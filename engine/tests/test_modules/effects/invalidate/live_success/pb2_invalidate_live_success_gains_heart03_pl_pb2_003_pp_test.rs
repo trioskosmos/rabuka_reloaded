@@ -11,6 +11,7 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::game_state::Phase;
 use rabuka_engine::zones::MemberArea;
 
 const NICO: &str = "PL!-pb2-003-PP";
@@ -41,9 +42,10 @@ fn fired_against(opponent: &str) -> (TestGame, i16) {
     game.assert_card_identity(nico, NICO);
     game.state.player1.hand.cards.push(nico);
     game.give_energy(20);
-    for _ in 0..5 {
-        game.pass();
-    }
+    // Step to the live-set window by name: a blind pass count works only while
+    // the phase sequence is frozen, and this is the window `set_live_card`
+    // belongs to.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(nico);
 
     let ability_id = {
@@ -144,9 +146,9 @@ fn our_own_live_success_abilities_are_not_invalidated() {
     let nico = game.id(NICO);
     game.state.player1.hand.cards.push(nico);
     game.give_energy(20);
-    for _ in 0..5 {
-        game.pass();
-    }
+    // Named phase, same window as `fired_against` — the two must stand in the
+    // same window or the negative compares nothing with the positive.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(nico);
 
     let ability_id = {

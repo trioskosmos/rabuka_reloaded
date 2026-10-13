@@ -136,6 +136,9 @@ use rabuka_engine::bot::v7_ismcts::*;
             promote_only: true,
             v7_leaf: false,
             min_z: 1.0,
+            // The v7-weights rollout this module was measured under; the v6
+            // arm is search_bot's (v9's) configuration.
+            rollout: RolloutPolicy::V7Weights,
         };
         let world = sample_world(&gs, 0, &cfg, 0);
         assert_eq!(world.player2.main_deck.cards.len(), deck_size);

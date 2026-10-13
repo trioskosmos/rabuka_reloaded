@@ -1376,6 +1376,25 @@ Q_INLINE_CARD_RE = re.compile(
     r"[A-Za-z_][A-Za-z0-9_]*\.(?:id|new_id)\s*\(\s*(?:\"[^\"]*\"|[A-Za-z_][A-Za-z0-9_]*)\s*\)"
 )
 
+# A LOCAL card helper — `card(&db, "PL!S-bp1-003-P＋")` in
+# `bot_strategy_azalea_tests.rs`, where the helper itself ends with
+# `assert_eq!(db.get_card(id).unwrap().card_no, name)`. The helper takes a
+# card-NUMBER literal, so each call is one slot and the literal pins the card.
+# Without this, the identifier scan reads the NUMBER as if it were code:
+# `"PL!S-pb1-003-P＋"` yields the tokens `PL`, `S`, `pb1`, `P`, `db`, `card`,
+# `PL!S-bp2-005-P` yields `P` again — and the whole three-distinct-card board is
+# reported as `P in 3 slots`. That is a false positive on the detector, not an
+# illegal fixture: the three cards are distinct by construction.
+Q_CARD_HELPER_RE = re.compile(
+    r"\bcard\s*\(\s*&?\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*\"[^\"]*\"\s*\)"
+)
+# Any quoted literal that survives the two collapse passes above. A string
+# literal is DATA, never an identifier binding a stage slot, so removing them
+# before the identifier scan is what makes the scan safe: the card numbers this
+# suite pins are quoted, and reading their characters as code is exactly the
+# false-positive mode above.
+Q_STRING_LITERAL_RE = re.compile(r"\"(?:[^\"\\]|\\.)*\"")
+
 
 def _collapse_inline_cards(fragment):
     seen = {}
@@ -1385,7 +1404,14 @@ def _collapse_inline_cards(fragment):
         seen[key] = True
         return key
 
-    return Q_INLINE_CARD_RE.sub(sub, fragment)
+    # The local `card(&db, "…")` helper first: it is a single slot, and the
+    # generic `.id(...)` pattern below would not match it.
+    fragment = Q_CARD_HELPER_RE.sub(sub, fragment)
+    fragment = Q_INLINE_CARD_RE.sub(sub, fragment)
+    # Then drop any remaining string literal so its characters are never read as
+    # identifiers.
+    fragment = Q_STRING_LITERAL_RE.sub(" ", fragment)
+    return fragment
 
 
 def _duplicate_stage_ids(body):

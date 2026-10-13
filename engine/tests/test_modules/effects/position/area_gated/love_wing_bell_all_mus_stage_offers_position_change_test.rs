@@ -48,12 +48,14 @@ const MUS_THREE: &str = "PL!-PR-008-PR"; // 小泉 花陽
 /// the series fallback rejects. So it is outside μ's on both readings.
 const NOT_MUS: &str = "PL!HS-bp5-005-AR"; // 徒町 小鈴
 
-/// Fire ab#0 with `members` on my stage and report whether the optional position
-/// change was offered.
+/// Fire ab#0 with `members` on my stage and return the choice the ability
+/// raised, if any.
 ///
-/// Deliberately does NOT assert that every staged member is μ's: one of the tests
-/// deliberately stages an outsider. Each test states the membership it relies on.
-fn offers_position_change(members: &[&str]) -> bool {
+/// Returns the prompt itself rather than a bool: "a prompt exists" cannot
+/// tell the position-change offer from any other prompt the queue could
+/// raise, and the swap offer is the thing under test. The caller states
+/// the membership it relies on.
+fn run_fire(members: &[&str]) -> Option<rabuka_engine::ability::types::Choice> {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let bell = game.id(LOVE_WING_BELL);
@@ -63,7 +65,48 @@ fn offers_position_change(members: &[&str]) -> bool {
     }
     game.give_energy(15);
     fire_trigger(&mut game, bell, AbilityTrigger::LiveStart, "ライブ開始時");
-    game.has_pending_choice()
+    game.state.get_pending_choice().cloned()
+}
+
+/// The prompt identity the ability must raise when the gate passes.
+///
+/// 「ポジションチェンジさせてもよい」 with no fixed destination is offered as the
+/// engine's `SelectTarget` with `target: "position|destination"` (the same
+/// prompt a 起動 ポジションチェンジ raises), `allow_skip` set by the してもよ, and
+/// an `options` list of the other two areas. Any other shape — a `SelectCard`,
+/// a bare `SelectPosition`, a prompt without skippable options — is not this
+/// offer.
+fn assert_position_offer(choice: &rabuka_engine::ability::types::Choice, ctx: &str) {
+    match choice {
+        rabuka_engine::ability::types::Choice::SelectTarget {
+            target,
+            allow_skip,
+            options,
+            ..
+        } => {
+            assert_eq!(
+                target, "position|destination",
+                "{ctx}: the position change is offered as a destination select"
+            );
+            assert!(
+                *allow_skip,
+                "{ctx}: させてもよい — the offer must be skippable, otherwise the \
+                 player cannot decline it"
+            );
+            let options = options.as_ref().expect("{ctx}: destination options");
+            assert!(
+                !options.is_empty(),
+                "{ctx}: the offer must carry destination options"
+            );
+            for o in options {
+                assert!(
+                    matches!(o.as_str(), "left" | "center" | "right"),
+                    "{ctx}: destinations are stage areas, got {o:?}"
+                );
+            }
+        }
+        other => panic!("{ctx}: expected a destination-select offer, got {other:?}"),
+    }
 }
 
 /// Assert a card's group membership from the database, so the test states the
@@ -89,11 +132,12 @@ fn love_wing_bell_offers_the_change_when_every_member_is_mus() {
             assert_group(&game, c, "μ's", true);
         }
     }
-    assert!(
-        offers_position_change(&[MUS_ONE, MUS_TWO, MUS_THREE]),
+    let choice = run_fire(&[MUS_ONE, MUS_TWO, MUS_THREE]);
+    let choice = choice.as_ref().expect(
         "「自分のステージにいるメンバーが『μ's』のみの場合」 — three μ's members, so the \
-         optional position change is offered"
+         optional position change is offered",
     );
+    assert_position_offer(choice, "all-μ's board");
 }
 
 /// One non-μ's member withholds the offer.
@@ -109,7 +153,7 @@ fn love_wing_bell_is_silent_when_one_member_is_not_mus() {
         assert_group(&game, MUS_ONE, "μ's", true);
     }
     assert!(
-        !offers_position_change(&[MUS_ONE, NOT_MUS, MUS_THREE]),
+        run_fire(&[MUS_ONE, NOT_MUS, MUS_THREE]).is_none(),
         "『μ's』のみの場合 — a DOLLCHESTRA member on my stage means no offer"
     );
 }
@@ -136,15 +180,20 @@ fn love_wing_bell_offers_the_change_with_an_empty_area() {
     game.state.player1.stage.stage[2] = two;
 
     assert_group(&game, MUS_ONE, "μ's", true);
+    assert_group(&game, MUS_TWO, "μ's", true);
 
     game.give_energy(15);
     fire_trigger(&mut game, bell, AbilityTrigger::LiveStart, "ライブ開始時");
 
-    assert!(
-        game.has_pending_choice(),
-        "two μ's members and an empty centre: the board holds no member that breaks \
-         『μ's』のみ, so the optional position change is still offered. This ability \
-         gates on all_members alone — unlike 乙宗 梢 and 安養寺 姫芽, whose のみ also \
-         requires every area occupied."
-    );
+    let choice = game
+        .state
+        .get_pending_choice()
+        .cloned()
+        .expect(
+            "two μ's members and an empty centre: the board holds no member that breaks \
+             『μ's』のみ, so the optional position change is still offered. This ability \
+             gates on all_members alone — unlike 乙宗 梢 and 安養寺 姫芽, whose のみ also \
+             requires every area occupied.",
+        );
+    assert_position_offer(&choice, "empty centre");
 }

@@ -77,11 +77,17 @@ const REPLAYS: usize = 3;
 const ITERATION_CAP: usize = 600;
 
 /// One game's worth of recorded history: the canonical board projection at the
-/// top of every loop iteration, and the action chosen at the bottom of it.
+/// top of every loop iteration, the action chosen at the bottom of it, and the
+/// result the engine settled on. `result` is what makes "the game finished" a
+/// recorded fact rather than a guess from the trace length — the loop has
+/// THREE exits (victory, the stuck-turn guard, and the iteration cap) and only
+/// the first one means finished.
 #[derive(Debug, PartialEq, Eq)]
 struct Replay {
     boards: Vec<String>,
     actions: Vec<String>,
+    result: GameResult,
+    turns: u8,
 }
 
 /// Same seed derivation as `sim_bench` / `bot_arena`, so this probes the same
@@ -183,6 +189,8 @@ fn play(card_numbers: &[String], engine_seed: u32, arena_seed: u64, policy: BotK
     let mut replay = Replay {
         boards: Vec::new(),
         actions: Vec::new(),
+        result: GameResult::Ongoing,
+        turns: 0,
     };
     let mut last_turn = 0u8;
     let mut stuck = 0u32;
@@ -286,6 +294,8 @@ fn play(card_numbers: &[String], engine_seed: u32, arena_seed: u64, policy: BotK
         bin_common::execute_and_settle(&mut gs, &chosen).expect("the chosen action executes");
     }
 
+    replay.result = gs.game_result.clone();
+    replay.turns = gs.turn_number;
     replay
 }
 
@@ -391,10 +401,33 @@ fn scripted_policy_is_reproducible_from_a_seed() {
 /// actually finish, otherwise "all replays agree" could mean "all replays
 /// stalled in the same place", which would make the two tests above agree with
 /// a completely broken engine.
+///
+/// The claim is asserted on the RESULT the engine settled on, not on the trace
+/// length: the play loop has three exits — victory, the stuck-turn guard, and
+/// the iteration cap — and `boards.len() < ITERATION_CAP` is true for the
+/// stuck-turn exit too, so a trace-length bound cannot tell "finished" from
+/// "gave up". Only a decided `GameResult` can. The cap and the length floor
+/// below remain, but they guard the specific exits the result pin does not:
+/// the cap bounds the trace, and the floor bounds what "too few actions to
+/// exercise the engine" means.
 #[test]
 fn each_replayed_game_reaches_a_terminal_result() {
     for (policy, runs) in matrix() {
         for run in runs {
+            assert!(
+                matches!(
+                    run.result,
+                    GameResult::FirstAttackerWins | GameResult::SecondAttackerWins | GameResult::Draw
+                ),
+                "policy `{}` did not finish: result {:?} after {} turns ({} boards, {} actions). \
+                 A game that never reaches a decided result cannot demonstrate reproducibility, \
+                 and replay agreement over a stalled game would still pass the two tests above",
+                policy.name(),
+                run.result,
+                run.turns,
+                run.boards.len(),
+                run.actions.len()
+            );
             assert!(
                 run.boards.len() < ITERATION_CAP,
                 "policy `{}` hit the {ITERATION_CAP}-iteration cap instead of finishing; \

@@ -166,16 +166,18 @@ fn a_select_auto_ability_choice_carries_its_seat_in_the_flattened_json() {
 /// a `SelectAutoAbility` with three options. But that card's ability is a plain
 /// **ライブ開始時** ability — 「heart02かheart05かheart06のうち1つを選ぶ」 — not a **自動**.
 /// The chooser at `abilities.rs:1726` is only built when two or more AUTO entries are
-/// queued for one seat, so the engine correctly answered with
-/// `SelectHeartColor { options: ["heart02","heart05","heart06"] }`, which is exactly that
-/// card's printed text.
+/// queued for one seat.
 ///
-/// The fixture was answering a question about prompt *types* while the test is about
-/// prompt *ownership*. So the prompt type is no longer asserted: what is asserted is
-/// that each real in-game prompt is stamped to a real seat, that the JSON key agrees,
-/// and that both seats are exercised. A stamp regression — always-p1,
-/// always-active-player, or absent — fails this either way, and a future change to
-/// which prompt type a card raises does not.
+/// The fixture also staged the same instance id in three stage slots, which is not a
+/// legal board and deduped to a single queued entry — so the chooser could not appear
+/// and the next rewrite silently narrowed the assertion to the one prompt an
+/// illegal board does raise. The fixture is now three DISTINCT instances per seat
+/// (`new_id`), the queue really does hold three entries per seat, and the loop
+/// accepts both prompt kinds that legal board produces — the seat chooser in front
+/// of the entries, and the chosen entry's own heart prompt — asserting the STAMP on
+/// each. A stamp regression — always-p1, always-active-player, or absent — fails this
+/// either way, and a future change to which prompt type a card raises does not,
+/// provided it stays one of the two kinds this board can produce.
 #[test]
 fn both_seats_live_start_abilities_get_distinctly_stamped_prompts() {
     let db = load_real_database();
@@ -183,10 +185,26 @@ fn both_seats_live_start_abilities_get_distinctly_stamped_prompts() {
 
     let filler = game.id("PL!-sd1-010-SD");
     let shizuku = game.id("PL!N-bp3-015-N");
+    game.assert_card_identity(shizuku, "PL!N-bp3-015-N");
     fill_decks(&mut game, filler);
 
-    game.state.player1.stage.stage = [shizuku, shizuku, shizuku];
-    game.state.player2.stage.stage = [shizuku, shizuku, shizuku];
+    // Three DISTINCT instances per seat. The same instance id in several stage
+    // slots is not a legal board — anything that counts members or dedupes by
+    // id/name measures a position that cannot occur — so each staged copy gets
+    // its own `new_id`. The count still is three per seat, and the prompt bound
+    // below still follows from it.
+    let p1_slots = [
+        game.new_id("PL!N-bp3-015-N"),
+        game.new_id("PL!N-bp3-015-N"),
+        game.new_id("PL!N-bp3-015-N"),
+    ];
+    let p2_slots = [
+        game.new_id("PL!N-bp3-015-N"),
+        game.new_id("PL!N-bp3-015-N"),
+        game.new_id("PL!N-bp3-015-N"),
+    ];
+    game.state.player1.stage.stage = p1_slots;
+    game.state.player2.stage.stage = p2_slots;
 
     // Into the ライブ開始時 window BY NAME. A blind pass count encodes the whole
     // phase list in the test; a named target does not, so a phase that gains or
@@ -201,21 +219,39 @@ fn both_seats_live_start_abilities_get_distinctly_stamped_prompts() {
     // Bounded, explicit arms rather than a `while has_pending_choice()` drain: each
     // prompt's TYPE is asserted before it is answered, so a mistyped prompt fails instead
     // of being answered with index 0 (docs/EDGE_CASE_FINDINGS.md C9, and the DRAIN_LOOP
-    // ratchet that enforces it). The bound is 3 because three copies of the card were
-    // staged, so a fourth prompt would itself be the failure.
+    // ratchet that enforces it).
+    //
+    // Two prompt kinds are part of this contract, because the board is legal now:
+    // three DISTINCT copies per seat queue three auto entries, and the engine
+    // raises its seat-level `SelectAutoAbility` chooser in front of them
+    // (abilities.rs:1726 — "two or more AUTO entries for one seat"). Answering
+    // the chooser then surfaces the chosen entry's own `SelectHeartColor`. Both
+    // kinds carry the stamp, so both are asserted for it — a stamp regression
+    // (always-p1, always-active-player, absent) fails on either.
+    //
+    // The bound is 12: three queued entries per seat, each costing at most one
+    // chooser plus one heart prompt across both seats, is six rounds; anything
+    // past that is a runaway loop, not a longer window.
     let mut answered = 0;
-    for round in 0..3 {
+    let mut saw_chooser = false;
+    let mut saw_heart = false;
+    for round in 0..12 {
         if !game.state.has_pending_choice() {
             break;
         }
         answered += 1;
-        assert_eq!(
-            game.pending_choice_type().as_deref(),
-            Some("SelectHeartColor"),
+        let ty = game.pending_choice_type();
+        assert!(
+            matches!(ty.as_deref(), Some("SelectAutoAbility") | Some("SelectHeartColor")),
             "round {round}: 桜坂しずく's ライブ開始時 is 「heart02かheart05かheart06のうち1つを \
-             選ぶ」, so a heart-colour prompt is expected. Anything else is a different \
-             prompt than this test is about."
+             選ぶ」, and a multi-entry queue raises the seat chooser in front of it. Those \
+             are the only prompts this board can produce; got {ty:?}"
         );
+        if ty.as_deref() == Some("SelectAutoAbility") {
+            saw_chooser = true;
+        } else {
+            saw_heart = true;
+        }
         let stamp = game
             .state
             .get_pending_choice_player_id()
@@ -241,11 +277,29 @@ fn both_seats_live_start_abilities_get_distinctly_stamped_prompts() {
             "round {round}: the client reads the top-level \"choice_player_id\"; a rename \
              or a missing key makes web_server.rs hide the prompt. json={json}"
         );
-        game.select_option(0);
+        match ty.as_deref() {
+            // The seat chooser: pick the first queued entry so its own prompt
+            // follows, which is the prompt the printed text is about.
+            Some("SelectAutoAbility") => game.select_indices(&[0]),
+            // 桜坂しずく's own 「heart02かheart05かheart06のうち1つを選ぶ」.
+            _ => game.select_option(0),
+        }
     }
     assert!(
         answered > 0,
         "the staged ライブ開始時 abilities must actually have prompted"
+    );
+    assert!(
+        saw_chooser,
+        "three distinct queued entries per seat must raise the seat-level \
+         SelectAutoAbility chooser in front of them; if the queue ever dedupes \
+         to one entry per seat again, the multi-entry path — and the stamp it \
+         carries — would silently stop being exercised"
+    );
+    assert!(
+        saw_heart,
+        "triggering a queued entry must surface its printed SelectHeartColor prompt; \
+         answering only choosers never reaches the card's own text"
     );
 
     // ── The discrimination this file exists for ──────────────────────────

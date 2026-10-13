@@ -389,7 +389,7 @@ fn main() {
             publish_hand(&p.hand.cards);
         }
         let picked = if auto {
-            let a = strategy_v8::choose_action_v8_entry(&gs, &actions, my_me);
+            let a = strategy_v8::choose_action(&gs, &actions, my_me);
             let idx = actions
                 .iter()
                 .position(|x| signature(x) == signature(&a))
@@ -410,7 +410,7 @@ fn main() {
                     println!("        raw params: {:?}", a.parameters);
                 }
             }
-            let v8a = strategy_v8::choose_action_v8_entry(&gs, &actions, my_me);
+            let v8a = strategy_v8::choose_action(&gs, &actions, my_me);
             let v8_idx = actions
                 .iter()
                 .position(|x| signature(x) == signature(&v8a));
@@ -511,7 +511,7 @@ fn main() {
         };
 
         let a = &actions[picked];
-        let v8a = strategy_v8::choose_action_v8_entry(&gs, &actions, my_me);
+        let v8a = strategy_v8::choose_action(&gs, &actions, my_me);
         let v8_matches = actions
             .iter()
             .position(|x| signature(x) == signature(&v8a))
@@ -634,7 +634,7 @@ fn route(
         }
         _ => {
             if v8 {
-                strategy_v8::choose_action_v8_entry(gs, actions, me)
+                strategy_v8::choose_action(gs, actions, me)
             } else {
                 strategy_v7::choose_action_v7(gs, actions, me)
             }

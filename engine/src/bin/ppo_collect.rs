@@ -562,7 +562,6 @@ fn ladder_opponent() -> BotKind {    let name = std::env::var("PPO_OPP_BOT").unw
         // which is the wrong distribution for a leaf that will only ever be
         // consulted while v9 searches.
         "v9" => BotKind::V9,
-        "v10" => BotKind::V10,
         other => {
             eprintln!("PPO_OPP_BOT={other} is not a known bot; falling back to v7");
             BotKind::V7

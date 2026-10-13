@@ -35,6 +35,7 @@
 
 use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::game_state::Phase;
 
 const HIKARI: &str = "PL!-pb2-039-L";
 /// μ's lives — both the spaced `lily white` spelling.
@@ -169,9 +170,8 @@ fn the_opponents_success_zone_does_not_count() {
             .add_card(game.id(c));
     }
     game.give_energy(20);
-    for _ in 0..5 {
-        game.pass();
-    }
+    // The live-set window by name, not a pass count.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(hikari);
     let pid = game.state.player1.id.clone();
     let _ = game.state.perform_cheer_check(&pid, BASE_BLADE);

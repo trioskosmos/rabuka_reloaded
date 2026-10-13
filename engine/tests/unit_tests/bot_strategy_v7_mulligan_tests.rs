@@ -107,11 +107,19 @@ use rabuka_engine::bot::strategy_v7::*;
             .as_ref()
             .and_then(|p| p.card_index)
             .expect("mulligan must select a card");
-        // A life at hand index < 3 is one of the first three seen, so keeping
-        // it is correct; anything else is the overflow.
-        assert!(
-            index >= 3,
-            "v7 kept a fourth live (index {index}) instead of dumping the overflow"
+        // The dump target is exactly the FOURTH card in hand — the first life
+        // past the three slots — and nothing else on this fixture is in play
+        // to make that a band. The hand is five lives and no members, so
+        // `choose_mulligan_v7` has an empty member dump list; its overflow
+        // scan collects the lives seen after the third, i.e. hand indices 3
+        // and 4, and returns the first of them the action list offers. Pinned
+        // exactly because a 1-in-4 lucky guess is what `>= 3` used to accept:
+        // dumping the FIFTH card (index 4) still leaves the fourth life held,
+        // which is precisely the bug the test exists to catch.
+        assert_eq!(
+            index, 3,
+            "v7 must dump the fourth live (hand index 3, the first overflow); \
+             index {index} keeps too many lives"
         );
     }
 

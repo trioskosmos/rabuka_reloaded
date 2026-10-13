@@ -6,21 +6,17 @@ Fn-level static signals over `engine/tests/**/*.rs`. Coverage counts (TEST_COVER
 answer “does it fire”; this answers “would the test notice if the trigger were wrong”.
 Report-only: rows are review prompts, not failures.
 
-## no_assert (1)
+## no_assert (0)
 
 _test never asserts (smoke at best — cannot pin behavior)_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/unit_tests/core_card_binary_tests.rs` | `test_decode_member_card` | 24 |  |
+None.
 
-## no_drive (1)
+## no_drive (0)
 
 _trigger-context test that mutates state and asserts but never drives the engine (no scan/activate/play/fire): vacuous negatives/positives_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_debut_recover_and_score_pl_pb2_000_duo_test.rs` | `the_debut_recovers_a_mus_live_card_from_the_waitroom` | 96 |  |
+None.
 
 ## synthetic_only (0)
 
@@ -28,13 +24,11 @@ _trigger event hand-pushed with no real ability resolution in the same fn (weake
 
 None.
 
-## pendency_only (1)
+## pendency_only (0)
 
 _has_pending_choice asserted without choice identity (pending_choice_type/summary/answer) or outcome asserts_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/effects/position/area_gated/love_wing_bell_all_mus_stage_offers_position_change_test.rs` | `love_wing_bell_offers_the_change_with_an_empty_area` | 127 |  |
+None.
 
 ## assert_only_negative (0)
 
@@ -42,22 +36,17 @@ _every assertion is a bare is_err()/is_none() — some guard fired, but nothing 
 
 None.
 
-## assert_only_counts (2)
+## assert_only_counts (0)
 
 _every assertion is about a count/size (len/count/>=1) — '3 options were offered' can hold while the 3 are the wrong 3_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/characterization/seed_reproduces_game_test.rs` | `each_replayed_game_reaches_a_terminal_result` | 394 |  |
-| `engine/tests/test_modules/effects/recover/to_hand/pb2_kidou_self_to_waitroom_recover_mus_live_then_energy_per_mus_pl_pb2_007_pp_test.rs` | `a_mus_live_is_recovered_from_the_waitroom` | 86 |  |
+None.
 
-## live_success_no_premise (1)
+## live_success_no_premise (0)
 
 _file CALLS trigger_live_success_abilities but never asserts the state of the ライブ成功時 window it dispatches through. That path checks `should_trigger_live_success`, so a live which failed silently dispatches nothing — and a NEGATIVE assertion in such a file then passes whether or not the ability does anything. The remedy is NOT always 'assert the window is open': a test of the heart requirement itself depends on the window being CLOSED, so each site must assert the state it actually relies on. Files built on `fire_trigger` are NOT flagged: it calls `trigger_auto_ability` directly and forces the dispatch, so there is no window to state. The fix is to assert `should_trigger_live_success` (or the performance snapshot) for the state the test depends on. See the comment above for the four scopings that were wrong first, and note that a live's `heart0` requirement is a COLORLESS WILDCARD satisfied by any colour, not a literal colour_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/effects/recover/to_hand/pb2_live_success_take_member_when_reveal_is_all_one_group_pl_pb2_037_l_test.rs` | `<file>` | 1 |  |
+None.
 
 ## live_success_impossible_live (0)
 
@@ -65,7 +54,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (54)
+## drain_zero_may_decline (55)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD IS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the two read to check are both exemplars that state the prompt before answering and pair every absence with a positive twin. Read a row as 'spend five minutes here', not as 49 problems_
 
@@ -115,6 +104,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs` | `PL!N-PR-003-PR` | 1 |  |
 | `engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs` | `PL!HS-bp1-009-P,PL!HS-bp1-009-R` | 1 |  |
 | `engine/tests/test_modules/integration/per_card/live_end_expiry_rollover_and_dual_trigger_window_gates_test.rs` | `PL!N-PR-008-PR` | 1 |  |
+| `engine/tests/test_modules/jidou/combination/reveal_until_live_remaining_discard_arms_waitroom_watcher_test.rs` | `PL!-sd1-004-SD,PL!S-sd1-003-SD` | 1 |  |
 | `engine/tests/test_modules/jidou/leaves_stage/self_discard_optional_hand_discard_recovers_live_and_member_test.rs` | `PL!N-PR-003-PR` | 1 |  |
 | `engine/tests/test_modules/jidou/leaves_stage/stage_to_discard_watcher_requires_actual_stage_leaving_move_test.rs` | `PL!HS-bp2-012-N` | 1 |  |
 | `engine/tests/test_modules/jidou/title_once/dive_ab0_does_not_arm_without_own_main_phase_discard_to_hand_test.rs` | `PL!N-PR-003-PR` | 1 |  |
@@ -138,24 +128,20 @@ _prompts answered by ORDINAL position (if step <= 2 { select 2 cards }) instead 
 
 None.
 
-## blind_phase_stepping (4)
+## blind_phase_stepping (0)
 
 _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or losing a step silently shifts the window the test thinks it is standing in; step to the phase by name instead_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/effects/invalidate/live_success/pb2_invalidate_live_success_gains_heart03_pl_pb2_003_pp_test.rs` | `our_own_live_success_abilities_are_not_invalidated` | 136 |  |
-| `engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs` | `hazuki_ren_bp5_005_a_live_phase_discard_does_not_trip_the_watcher` | 220 |  |
-| `engine/tests/test_modules/effects/modify_need_heart/pb2_need_heart_minus_3_minus_2_minus_1_per_activated_pl_pb2_040_l_test.rs` | `a_member_waited_again_after_being_activated_still_counts` | 247 |  |
-| `engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs` | `the_opponents_success_zone_does_not_count` | 158 |  |
+None.
 
-## similar_cards (27)
+## similar_cards (28)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/effects/compound/condition_and_effect/live_start_boosted_miraku_draws_and_reduces_need_heart_pl_hs_pb1_029_l_test.rs` | `<file>` | 1 | PL!HS-PR-005-PR, PL!HS-bp1-005-PR |
+| `engine/tests/test_modules/effects/compound/cost_and_effect/baton_touch_self_to_waitroom_recovers_liella_member_pl_sp_pb2_006_test.rs` | `<file>` | 1 | PL!SP-pb1-001-R, PL!SP-pb2-001-R |
 | `engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs` | `<file>` | 1 | PL!SP-bp2-008-R, PL!SP-pb1-008-R |
 | `engine/tests/test_modules/effects/compound/sequential_effects/debut_two_distinct_live_cards_opponent_picks_one_q118_test.rs` | `<file>` | 1 | PL!SP-bp2-011-R, PL!SP-pb2-011-R |
 | `engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs` | `<file>` | 1 | PL!S-bp2-016-N, PL!S-bp3-016-N, PL!S-bp7-016-N |
@@ -189,31 +175,25 @@ _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity p
 
 None.
 
-## duplicate_stage_id (2)
+## duplicate_stage_id (0)
 
 _the same card INSTANCE in two stage slots (`stage.stage = [filler, y, filler]`) — not a legal board; anything that counts members or dedupes by name measures a board that cannot occur, so use a second `new_id`_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/integration/choice_player_id_routing_test.rs` | `both_seats_live_start_abilities_get_distinctly_stamped_prompts` | 179 | shizuku in 3 slots |
-| `engine/tests/test_modules/integration/choice_player_id_routing_test.rs` | `both_seats_live_start_abilities_get_distinctly_stamped_prompts` | 179 | shizuku in 3 slots |
+None.
 
-## count_inequality_only (5)
+## count_inequality_only (4)
 
 _every assertion is an INEQUALITY on a count and there is no assert_eq anywhere — a band, not a value, so 1 card and 9 both pass; pin the number the card prints_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
-| `engine/tests/test_modules/characterization/seed_reproduces_game_test.rs` | `each_replayed_game_reaches_a_terminal_result` | 394 | 2 inequality assertion(s) on a count, vs baseline+threshold |
+| `engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs` | `audit_rule_log_shows_considered_abilities` | 1141 | 1 inequality assertion(s) on a count, vs baseline |
+| `engine/tests/test_modules/characterization/seed_reproduces_game_test.rs` | `each_replayed_game_reaches_a_terminal_result` | 413 | 2 inequality assertion(s) on a count, vs baseline+threshold |
 | `engine/tests/unit_tests/ability_vm_tests.rs` | `every_offset_slice_is_within_the_blob` | 49 | 1 inequality assertion(s) on a count, vs baseline |
-| `engine/tests/unit_tests/bot_encoding_locm_encoding_tests.rs` | `locm_encoding_separates_the_evaluated_deck` | 62 | 1 inequality assertion(s) on a count, vs threshold |
-| `engine/tests/unit_tests/bot_strategy_v7_mulligan_tests.rs` | `v7_mulligan_dumps_lives_beyond_the_three_slots` | 74 | 1 inequality assertion(s) on a count, vs threshold |
 | `engine/tests/unit_tests/bot_v8_model_tests.rs` | `the_forecast_rises_with_the_opponents_public_board` | 606 | 1 inequality assertion(s) on a count, vs threshold |
 
-## unresolvable_card_id (1)
+## unresolvable_card_id (0)
 
 _a card-number literal that is not in the database — either written inline in a `game.id("…")` or bound to a name (`const X: &str = "…"` / `let x: &str = "…"`), because const-bound card numbers are the dominant idiom here and the call-site form alone cannot see them. get_card_id's lenient fallback silently substitutes a DIFFERENT PRINT of the same card, so the test stages the wrong card and passes: `PL!SP-bp1-014-PR` resolved to `PL!SP-bp1-014-N` and left a "three DISTINCT names" premise unpinned_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/effects/compound/cost_and_effect/baton_touch_self_to_waitroom_recovers_liella_member_pl_sp_pb2_006_test.rs` | `<literal>` | 9 | PL!SP-pb2-001-P |
+None.

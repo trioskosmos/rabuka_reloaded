@@ -37,6 +37,9 @@ const R: &str = "PL!-pb2-000-R";
 const FILLER: &str = "PL!-sd1-010-SD";
 /// A μ's live (series ラブライブ！) already in the 控え室, waiting to be recovered.
 const MUS_LIVE: &str = "PL!-bp3-019-L"; // 僕らのLIVE
+/// A SECOND μ's live in the same 控え室, so the behavioral twin can pin 「1枚」:
+/// the prompt offers both and exactly one may leave.
+const MUS_LIVE_2: &str = "PL!-bp4-025-SRL"; // 微熱からMystery
 /// A non-μ's live in the same 控え室, which the 『μ's』 group filter must exclude.
 const NON_MUS_LIVE: &str = "PL!-sd1-021-SD";
 /// Two μ's members for the two-member touch the 登場 gate requires.
@@ -92,56 +95,27 @@ fn the_constant_is_an_optional_two_member_baton_touch_on_play() {
     }
 }
 
-/// Clause (1), the recovery. This is the step the old parse dropped entirely.
-#[test]
-fn the_debut_recovers_a_mus_live_card_from_the_waitroom() {
-    let db = load_real_database();
-    let game = TestGame::new(db);
-    for card in [DUO, R] {
-        let steps = debut_steps(&game, card);
-        assert_eq!(steps.len(), 2, "two printed effects, two steps: {card}");
-
-        let recover = &steps[0];
-        assert_eq!(
-            recover.action,
-            ActionType::MoveCards,
-            "自分の控え室にある『μ's』のライブカードを1枚手札に加え"
-        );
-        // This codebase spells 控え室 as the `discard` zone, and `zone_cards` maps
-        // `Zone::Discard` and `Zone::Waitroom` to the SAME `player.waitroom.cards`
-        // slice — so "discard" here means the waitroom, not a discard pile. Assert that
-        // the source really reads the waitroom rather than pinning the spelling, which
-        // a future rename would change without changing the mechanic.
-        use rabuka_engine::ability::enums::Zone;
-        let player = &game.state.player1;
-        let source_name = recover.source.map(|z| z.to_str().to_string()).unwrap_or_default();
-        let source = Zone::from_str(&source_name).expect("the recovery names a source zone");
-        assert!(
-            matches!(source, Zone::Discard | Zone::Waitroom),
-            "控え室 is the waitroom, got {source:?}"
-        );
-        assert_eq!(
-            rabuka_engine::ability::util::zone_cards(player, &source_name),
-            player.waitroom.cards.as_slice(),
-            "控え室 must resolve to the waitroom cards"
-        );
-        assert_eq!(
-            recover.destination,
-            Some(Zone::Hand),
-            "手札に加え"
-        );
-        assert_eq!(recover.count, Some(1), "1枚");
-        let groups: Vec<String> = recover
-            .group_names_any()
-            .map(|g| g.to_vec())
-            .unwrap_or_default();
-        assert_eq!(groups, vec!["μ's".to_string()], "『μ's』のライブカード");
-        assert!(
-            recover.card_type_any().is_some_and(|t| t.as_card_str() == "live_card"),
-            "ライブカード, not any card in the waitroom"
-        );
-    }
-}
+/// Clause (1), the recovery — pinned BEHAVIORALLY, at
+/// `the_recovery_moves_a_mus_live_out_of_the_waitroom` below.
+///
+/// This file used to carry a parse-shape test here: it read the resolved debut
+/// effect and asserted the recovery step's action, source zone, destination,
+/// count, group, and card type straight off the parsed data. It never drove the
+/// engine — no play, no scan — so it showed the ability as WRITTEN IN THE DATA
+/// while claiming to cover the clause the file is about, and every one of its
+/// pins is now asserted where the engine actually runs:
+///
+/// * the sequence shape (`steps.len() == 2`) — moved onto the clause-(2) test,
+///   which reads the same steps;
+/// * MoveCards out of the waitroom into hand, 『μ's』 filter, live_card type —
+///   the double-baton twin recovers exactly one of two μ's lives and leaves the
+///   non-μ's live, which no data-only pin can see;
+/// * `count == 1` — same twin: two eligible candidates, exactly one moves.
+///
+/// The parse those assertions guarded is still pinned by the two tests that
+/// remain in this section, and the historical parser gap this file documents is
+/// covered end to end: a parse that drops clause (1) again stops the recovery,
+/// and the twin fails.
 
 /// Clause (2), the score gain, and the thing that makes the debut a sequence rather
 /// than a single action.
@@ -151,6 +125,7 @@ fn the_debut_gains_a_constant_live_total_score_plus_one() {
     let game = TestGame::new(db);
     for card in [DUO, R] {
         let steps = debut_steps(&game, card);
+        assert_eq!(steps.len(), 2, "two printed effects, two steps: {card}");
         let gain = &steps[1];
         assert_eq!(
             gain.action,
@@ -255,9 +230,23 @@ fn the_recovery_moves_a_mus_live_out_of_the_waitroom() {
     game.assert_card_identity(duo, DUO);
 
     let mus_live = game.id(MUS_LIVE);
+    let mus_live_2 = game.id(MUS_LIVE_2);
     let other_live = game.id(NON_MUS_LIVE);
+    game.assert_card_identity(mus_live, MUS_LIVE);
+    game.assert_card_identity(mus_live_2, MUS_LIVE_2);
     game.assert_card_in_group(mus_live, "μ's", "the card the recovery must take");
+    game.assert_card_in_group(
+        mus_live_2,
+        "μ's",
+        "the second μ's live, equally eligible — this is what makes 1枚 countable",
+    );
+    // TWO μ's lives in the 控え室: the printed 「1枚」 is a count, and with a single
+    // candidate in the waitroom a recovery that took both — or offered a second
+    // round — would pass. Two candidates make the prompt a choice of two, so
+    // "exactly one left" becomes an assertion rather than an accident of the
+    // fixture.
     game.state.player1.waitroom.cards.push(mus_live);
+    game.state.player1.waitroom.cards.push(mus_live_2);
     game.state.player1.waitroom.cards.push(other_live);
 
     let m1 = game.id(MUS_MEMBER_1);
@@ -302,13 +291,39 @@ fn the_recovery_moves_a_mus_live_out_of_the_waitroom() {
     }
 
     // Then the printed clause: 自分の控え室にある『μ's』のライブカードを1枚手札に加え
+    //
+    // With TWO μ's lives in the waitroom the drain above answers one prompt for
+    // one card, so "exactly one μ's live moved" is the behavioral pin of 「1枚」,
+    // and the second μ's live plus the non-μ's live staying behind pins the
+    // count's ceiling. A contains-only assertion here would pass a recovery
+    // that grabbed both μ's lives across two prompt rounds.
+    let mus_in_hand = game
+        .state
+        .player1
+        .hand
+        .cards
+        .iter()
+        .filter(|&&c| c == mus_live || c == mus_live_2)
+        .count();
+    assert_eq!(
+        mus_in_hand, 1,
+        "『μ's』のライブカードを1枚 — exactly ONE of the two μ's lives in the 控え室 \
+         reaches hand, got {mus_in_hand}"
+    );
     assert!(
-        game.state.player1.hand.cards.contains(&mus_live),
-        "自分の控え室にある『μ's』のライブカードを1枚手札に加え — the μ's live must reach hand"
+        game.state.player1.hand.cards.contains(&mus_live)
+            || game.state.player1.hand.cards.contains(&mus_live_2),
+        "one of the two μ's lives must reach hand"
     );
     assert!(
         game.state.player1.waitroom.cards.contains(&other_live),
         "the group filter is 『μ's』 — a non-μ's live in the 控え室 must be left alone"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.iter().filter(|&&c| c == mus_live || c == mus_live_2).count()
+            == 1,
+        "『μ's』のライブカードを1枚 — the OTHER μ's live stays in the 控え室; 1枚 means one, \
+         not all of them"
     );
 }
 

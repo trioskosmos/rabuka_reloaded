@@ -147,9 +147,50 @@ pub struct Config {
     pub promote_only: bool,
     pub v7_leaf: bool,
     pub min_z: f64,
+    /// Which policy plays the determinized worlds out. The root search is
+    /// identical for both; only the rollout differs — and the rollout is what
+    /// a leaf value is defined over, so a search is only as good as the
+    /// policy it samples.
+    pub rollout: RolloutPolicy,
 }
 
-fn env_usize(name: &str, default: usize) -> usize {
+/// Which policy plays out a determinized world.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RolloutPolicy {
+    /// v7's own development weights: member deploys and energy plays scored
+    /// syntactically where the value is visible in the action's parameters,
+    /// everything else executed on a clone and priced by v7's `value()`
+    /// delta. The configuration this module was measured under.
+    V7Weights,
+    /// The v6 heuristic top to bottom — `strategy_v6::choose_action_v6`
+    /// makes every decision in the sampled game, live set included. The
+    /// `search_bot` (ladder rung 2 / `v9`) configuration: "PIMC over
+    /// determinized rollouts with the v6 heuristic as the rollout policy".
+    V6,
+    /// The v6 heuristic for development, but v8's OUTCOME-MODEL live-set
+    /// chooser for the live phase — on both seats.
+    ///
+    /// This exists because `V6` and the root disagree about which board is
+    /// better, and the disagreement is the whole story of v9's regression.
+    /// The root prior is v7's Main; v7's Main is built on v7's live-set
+    /// chooser; but a `V6` rollout prices the future with v6's live-set
+    /// chooser, which scores those same boards differently. The rollout then
+    /// returns a leaf value in a different currency from the one the root
+    /// acts on, and the search promotes the wrong actions. Measured: v9 at
+    /// defaults loses 43.4%, and a BIGGER search is monotonically worse
+    /// (38.3% at worlds=6 sims=10) — the signature of a rollout whose
+    /// ordering is wrong rather than merely noisy, since variance averages
+    /// out and bias does not.
+    ///
+    /// With `V8Live` the sampled game judges live sets the same way the live
+    /// set it is being compared against was chosen: the leaf model and the
+    /// root model finally speak the same language. Development stays on v6
+    /// because that half of the rollout is not what the root is asking about
+    /// — only the live set is.
+    V8Live,
+}
+
+pub(crate) fn env_usize(name: &str, default: usize) -> usize {
     std::env::var(name)
         .ok()
         .and_then(|value| value.parse().ok())
@@ -157,7 +198,7 @@ fn env_usize(name: &str, default: usize) -> usize {
         .unwrap_or(default)
 }
 
-fn env_f64(name: &str, default: f64) -> f64 {
+pub(crate) fn env_f64(name: &str, default: f64) -> f64 {
     std::env::var(name)
         .ok()
         .and_then(|value| value.parse().ok())
@@ -166,7 +207,7 @@ fn env_f64(name: &str, default: f64) -> f64 {
 }
 
 #[cfg(not(feature = "no_std"))]
-fn default_jobs() -> usize {
+pub(crate) fn default_jobs() -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get().saturating_sub(1).clamp(1, 8))
         .unwrap_or(1)
@@ -228,6 +269,16 @@ impl Config {
             // budget — the point is to concentrate overrides where they are
             // real, not to force one every move.
             min_z: env_f64("V7_ISMCTS_MINZ", 1.0),
+            // The rollout policy is the one dimension this module does not
+            // have a measurement for, so it stays at the configuration every
+            // number in this file was taken under unless asked for otherwise.
+            // `V7_ISMCTS_ROLLOUT=v6` switches the sampled games over to the
+            // v6 heuristic — the `search_bot` (v9) arm.
+            rollout: match std::env::var("V7_ISMCTS_ROLLOUT").as_deref() {
+                Ok("v6") => RolloutPolicy::V6,
+                Ok("v8live") => RolloutPolicy::V8Live,
+                _ => RolloutPolicy::V7Weights,
+            },
         }
     }
 }
@@ -604,8 +655,15 @@ fn executed_score(
 /// Rollout policy. One policy for both sides: value is then measured as
 /// self-play from the sampled position, which is the quantity an MCTS leaf is
 /// defined to estimate. Grading a move by v7's own `value()` keeps the rollout
-/// consistent with the prior it is refining.
-fn rollout_action(gs: &GameState, actions: &[Action], me: u8, exec_deploy: bool) -> Action {
+/// consistent with the prior it is refining. `RolloutPolicy::V6` hands every
+/// decision to the v6 heuristic instead — same shape, different policy.
+fn rollout_action(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    exec_deploy: bool,
+    rollout: RolloutPolicy,
+) -> Action {
     if actions.len() == 1 {
         return actions[0].clone();
     }
@@ -615,6 +673,15 @@ fn rollout_action(gs: &GameState, actions: &[Action], me: u8, exec_deploy: bool)
             return crate::bot::strategy_v4::choose_mulligan_v4(gs, actions, &gs.card_database);
         }
         _ => {}
+    }
+
+    // The v6 heuristic, top to bottom. Its chooser is a full action chooser
+    // (it executes each candidate on a clone and prices the result), so it
+    // covers every phase the rollouts walk through. The short-circuits above
+    // stay ahead of it: a single legal action is not a decision, and the
+    // RPS / first-attacker picks are harness conventions, not strategy.
+    if rollout == RolloutPolicy::V6 || rollout == RolloutPolicy::V8Live {
+        return crate::bot::strategy_v6::choose_action_v6(gs, actions, me);
     }
 
     let base = v7_main::features(gs, me);
@@ -713,14 +780,14 @@ fn play_out(
                         plan.clone()
                     }
                     _ => {
-                        let plan = live_set_plan(&sim, me);
+                        let plan = live_set_plan(&sim, me, cfg.rollout);
                         live_plan = Some((sim.turn_number, side, plan.clone()));
                         plan
                     }
                 };
                 crate::bot::strategy_common::emit_live_set(&sim, &actions, &plan)
             }
-            _ => rollout_action(&sim, &actions, me, cfg.exec_deploy),
+            _ => rollout_action(&sim, &actions, me, cfg.exec_deploy, cfg.rollout),
         };
         if game_setup::execute_action(&mut sim, &chosen).is_err() {
             crate::turn::TurnEngine::advance_phase(&mut sim);
@@ -747,8 +814,33 @@ fn play_out(
 
 /// The live-card portfolio for the seat now acting. Ours is v7's measured
 /// best; the opponent is v6, which is both the arena's default opposition and
-/// a fair stand-in for a competent player.
-fn live_set_plan(gs: &GameState, me: u8) -> Vec<usize> {
+/// a fair stand-in for a competent player. Under `RolloutPolicy::V6` both
+/// seats are v6 — the policy is ONE policy on both sides, which is what makes
+/// the leaf self-play value rather than a seat-specific artifact.
+fn live_set_plan(gs: &GameState, me: u8, rollout: RolloutPolicy) -> Vec<usize> {
+    if rollout == RolloutPolicy::V6 {
+        let actions = game_setup::generate_possible_actions(gs);
+        if actions.is_empty() {
+            return Vec::new();
+        }
+        let chosen = crate::bot::strategy_v6::choose_live_set_v6(gs, &actions, &gs.card_database);
+        return selected_after(gs, &chosen);
+    }
+    // `V8Live`: the rollout's live set is v8's outcome-model argmax for BOTH
+    // seats. This is the fix for the rollout/root disagreement above — the
+    // sampled game now scores the live set in the same currency the root
+    // does. `v8_live::choose_live_set_v8` emits one toggle per tick exactly
+    // like every other live-set chooser here, so `selected_after` recovers
+    // the plan it is walking.
+    if rollout == RolloutPolicy::V8Live {
+        let actions = game_setup::generate_possible_actions(gs);
+        if actions.is_empty() {
+            return Vec::new();
+        }
+        let chosen =
+            crate::bot::v8_live::choose_live_set_v8(gs, &actions, &gs.card_database);
+        return selected_after(gs, &chosen);
+    }
     if acting_seat(gs) == me {
         crate::bot::strategy_v7::live_set_plan(gs, &gs.card_database)
     } else {
@@ -1420,7 +1512,7 @@ pub(crate) fn ability_is_worth_spending(class: crate::bot::strategy_v7::AbilityC
 }
 
 pub fn choose_rollout_policy(gs: &GameState, actions: &[Action], me: u8) -> Action {
-    rollout_action(gs, actions, me, true)
+    rollout_action(gs, actions, me, true, RolloutPolicy::V7Weights)
 }
 
 thread_local! {

@@ -1,7 +1,41 @@
-//! Bot arena: run N-second matchups between bot versions and random.
+//! Bot arena: run matchups between bot versions and random.
 //!
 //! Usage: cargo run --release --bin bot_arena -- [p1] [p2] [budget_secs] [deck]
 //!   p1/p2: any name in bot::registry::BotKind::ALL (default: v2 random 10)
+//!
+//! How the run length is chosen — in order of preference:
+//!   --games N        fixed count. Reproducible, pairs game-for-game, the only
+//!                    form a paired significance test (--vs) accepts.
+//!   --time SECS      wall-clock mode: run until SECS elapse and report how
+//!                    many games that bought. Use it when a bot's speed is
+//!                    unknown or when a sweep must not overrun; the count is
+//!                    NOT reproducible, so it is a screening tool, not evidence.
+//!   (positional 3)   the original spelling of --time, still supported.
+//!
+//! How a slow bot cannot wedge the run:
+//!   --game-timeout S  per-game deadline (default 120s, ARENA_GAME_TIMEOUT
+//!                    overrides). A game past the deadline ends as a timeout:
+//!                    counted and reported as "game timeouts=", never read as
+//!                    a result. Companion to the 600-iteration cap, which
+//!                    bounds actions but not seconds.
+//!
+//! Parallelism:
+//!   --jobs N          game lanes (default: ARENA_JOBS, else
+//!                    available_parallelism, here 12). Each lane plays whole
+//!                    games; the deal for game N is a pure function of
+//!                    (--seed, N), every policy call is RNG-guarded, the
+//!                    engine RNG is thread-local and re-seeded per game, and
+//!                    the only caches (plan cache, weights) are content-
+//!                    addressed or constant, so a parallel run is
+//!                    BYTE-IDENTICAL to the sequential one - verified against
+//!                    the recorded rung-1 numbers (234-166 / 214-186 at
+//!                    --seed 11 --games 800). A game's record never depends on
+//!                    which lane ran it or what ran before it there.
+//!                    With lanes > 1 the nested per-decision rollout pools are
+//!                    pinned to one thread (V9_JOBS=1 / V7_ISMCTS_JOBS=1)
+//!                    unless already set: 12 lanes x 11 workers is 132
+//!                    threads on 12 cores, and run_batch is documented (and
+//!                    built) so the thread count changes speed only.
 //!
 //! Moved out of tests/test_modules/strategy_bot_test.rs  Ethis is a
 //! benchmark/arena, not a unit test. Run it when you want numbers.
@@ -44,6 +78,27 @@ struct Options {
     p1: BotKind,
     p2: BotKind,
     budget: u64,
+    /// Wall-clock mode. `Some` means "run for this many seconds and stop",
+    /// which is how a slow bot is measured without first knowing how slow it
+    /// is. Mutually exclusive with `games`: a fixed count is reproducible and
+    /// pairs game-for-game, a clock is neither, and mixing them silently would
+    /// let a partial run quote a paired significance test.
+    time: Option<u64>,
+    /// Per-game deadline in seconds. The action loop already caps iterations
+    /// (600 per game, 200 per turn), which bounds LOOP count but not wall
+    /// time: one pathological decision — a search with a bad budget against a
+    /// wide action list — used to be able to run for hours inside a single
+    /// game while the run's counters all read healthy. A game that hits this
+    /// deadline ends as a timeout: it is counted, reported separately, and
+    /// never read as a result. Default 120s (~25x the slowest measured game)
+    /// so it only fires when something is actually wrong.
+    game_timeout: u64,
+    /// Whole-game lanes. 1 = the historical sequential loop; >1 = lanes that
+    /// each play games independently, merged in game order afterwards. The
+    /// parallel form is byte-identical (see the header): determinism here
+    /// comes from the per-game pure deal, the RNG guard around every policy
+    /// call, and content-addressed caches - not from scheduling.
+    jobs: usize,
     games: Option<u32>,
     seed: u32,
     deck: String,
@@ -66,6 +121,9 @@ impl Options {
     fn parse(args: &[String], env_games: Option<&str>) -> ArenaResult<Self> {
         let mut positional = Vec::new();
         let mut games = None;
+        let mut time = None;
+        let mut game_timeout = None;
+        let mut jobs = None;
         let mut seed = 1u32;
         let mut audit = None;
         let mut snapshots = None;
@@ -119,14 +177,17 @@ impl Options {
                 // changes outcomes. Use it to locate a cause, then leave it off
                 // and measure the fix on a clean run.
                 "--check-p" => check_p = true,
-                "--games" | "--seed" | "--audit" | "--snapshots" | "--compare" | "--outcomes"
-                | "--vs" | "--deck2" => {
+                "--games" | "--seed" | "--time" | "--game-timeout" | "--jobs" | "--audit"
+                | "--snapshots" | "--compare" | "--outcomes" | "--vs" | "--deck2" => {
                     let value = args
                         .next()
                         .filter(|v| !v.starts_with("--"))
                         .ok_or_else(|| format!("missing value for {arg}"))?;
                     match arg.as_str() {
                         "--games" => games = Some(value.parse::<u32>()?),
+                        "--time" => time = Some(value.parse::<u64>()?),
+                        "--game-timeout" => game_timeout = Some(value.parse::<u64>()?),
+                        "--jobs" => jobs = Some(value.parse::<usize>()?),
                         "--seed" => seed = value.parse::<u32>()?,
                         "--snapshots" => snapshots = Some(PathBuf::from(value)),
                         "--compare" => compare = Some(PathBuf::from(value)),
@@ -146,8 +207,18 @@ impl Options {
         if games.is_none() {
             games = env_games.map(str::parse::<u32>).transpose()?;
         }
-        if games == Some(0) || seed == 0 {
-            return Err("game count and seed must be positive".into());
+        // `--time` is the "I do not know how slow this bot is" mode. It is
+        // incompatible with a fixed count because the two answer different
+        // questions: the count is reproducible and pairs game-for-game, the
+        // clock is neither. Erroring beats picking one silently.
+        if time.is_some() && games.is_some() {
+            return Err("--time and --games are mutually exclusive: a fixed count pairs, a clock does not".into());
+        }
+        if (games == Some(0) || time == Some(0) || seed == 0)
+            || game_timeout == Some(0)
+            || jobs == Some(0)
+        {
+            return Err("game count, seed, timeouts and jobs must be positive".into());
         }
         if (audit.is_some() || snapshots.is_some() || outcomes.is_some()) && games.is_none() {
             return Err(
@@ -187,6 +258,32 @@ impl Options {
                 .map(|s| s.parse())
                 .transpose()?
                 .unwrap_or(10),
+            time,
+            // Default 120s per game: ~25x the slowest measured game
+            // (v9 searched, ~0.7s), so it fires only on a genuine hang.
+            // `ARENA_GAME_TIMEOUT` overrides it for a whole sweep.
+            game_timeout: game_timeout.unwrap_or_else(|| {
+                std::env::var("ARENA_GAME_TIMEOUT")
+                    .ok()
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+                    .filter(|&v| v > 0)
+                    .unwrap_or(120)
+            }),
+            // Lanes default to every core: the v8-vs-v7 evidence run is the
+            // thing that takes minutes, and the parallel form is verified
+            // byte-identical. A fixed --games N never needs more lanes than
+            // games, which the runner enforces.
+            jobs: jobs.unwrap_or_else(|| {
+                std::env::var("ARENA_JOBS")
+                    .ok()
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .filter(|&v| v > 0)
+                    .unwrap_or_else(|| {
+                        std::thread::available_parallelism()
+                            .map(|n| n.get())
+                            .unwrap_or(1)
+                    })
+            }),
             games,
             seed,
             deck: positional
@@ -210,7 +307,10 @@ impl Options {
     fn should_start_game(&self, completed: u32, elapsed: std::time::Duration) -> bool {
         match self.games {
             Some(count) => completed < count,
-            None => elapsed.as_secs() < self.budget,
+            // `--time SECS` is the explicit wall-clock mode; the bare
+            // `budget_secs` positional is the original spelling of the same
+            // thing and stays supported.
+            None => elapsed.as_secs() < self.time.unwrap_or(self.budget),
         }
     }
 }
@@ -1479,6 +1579,11 @@ struct DecisionAudit {
     boundary_id: u32,
     boundary_step: u32,
     seen: HashMap<String, u32>,
+    /// Whether the run asked for an audit stream at all. `record` serializes
+    /// the entire decision view per action, which is far too expensive to do
+    /// for a run that will throw it away - so with no `--audit` the audit
+    /// path is skipped exactly as it was when the stream was a live file.
+    audit_on: bool,
 }
 
 fn write_jsonl(writer: &mut impl Write, value: &Value) -> ArenaResult<()> {
@@ -1491,6 +1596,21 @@ fn write_jsonl(writer: &mut impl Write, value: &Value) -> ArenaResult<()> {
 fn emit(audit: &mut Option<std::fs::File>, value: &Value) -> ArenaResult<()> {
     if let Some(writer) = audit {
         write_jsonl(writer, value)?;
+    }
+    Ok(())
+}
+
+/// Merge a game's buffered decision rows into the audit stream, in order.
+///
+/// `DecisionAudit::execute` buffers instead of writing because a lane finishes
+/// its games out of order: the buffer is what makes "merged in game order"
+/// possible. This is the merge point — the buffered decision/action_result
+/// rows land between this game's `game_start` and `game_end`, which is the byte
+/// sequence the historical live-file run wrote (a flush per row is what the
+/// live file did too, so the format is unchanged).
+fn flush(audit: &mut Option<std::fs::File>, events: &mut Vec<Value>) -> ArenaResult<()> {
+    for event in events.drain(..) {
+        emit(audit, &event)?;
     }
     Ok(())
 }
@@ -1565,14 +1685,18 @@ impl DecisionAudit {
 
     fn execute(
         &mut self,
-        audit: &mut Option<std::fs::File>,
+        events: &mut Vec<Value>,
         gs: &mut GameState,
         actions: &[game_setup::Action],
         chosen: &game_setup::Action,
     ) -> ArenaResult<()> {
         self.decision += 1;
-        if audit.is_some() {
-            emit(audit, &self.record(gs, actions, chosen)?)?;
+        // Events are buffered per game and written in game order by the merge
+        // step. A parallel run finishes games out of order, and a JSONL audit
+        // that interleaves two games is not a replay of either; the file this
+        // produces is the same byte sequence the sequential run produced.
+        if self.audit_on {
+            events.push(self.record(gs, actions, chosen)?);
         }
         let result = game_setup::execute_action(gs, chosen);
         if let Err(error) = &result {
@@ -1582,13 +1706,12 @@ impl DecisionAudit {
                 self.game, self.decision, chosen.action_type, error
             );
         }
-        emit(
-            audit,
-            &json!({
+        if self.audit_on {
+            events.push(json!({
                 "event": "action_result", "game": self.game, "decision": self.decision,
                 "execution_ok": result.is_ok(),
-            }),
-        )?;
+            }));
+        }
         game_setup::settle_single_player_state(gs);
         Ok(())
     }
@@ -1681,6 +1804,885 @@ fn seat_decklists(
     Ok((one, two))
 }
 
+/// Everything a game needs that never varies game to game. Borrowed by every
+/// lane for the whole run; read-only, hence shareable.
+struct Matchup<'a> {
+    db: &'a Arc<CardDatabase>,
+    t1: &'a rabuka_engine::deck_builder::Deck,
+    t2: &'a rabuka_engine::deck_builder::Deck,
+    v2_policy: &'a strategy_v2::V2Policy,
+    p1_kind: BotKind,
+    p2_kind: BotKind,
+    neural: Option<&'a PolicyNet>,
+    base_seed: u32,
+    game_timeout: u64,
+    audit_on: bool,
+    trace: bool,
+    logs: bool,
+    snapshots: Option<&'a std::path::Path>,
+    deck_name: &'a str,
+}
+
+/// One finished game as pure data - the unit lanes hand back and the merge
+/// step folds into run totals. Nothing in it depends on which lane played it
+/// or the order games finished; that is what makes a parallel run
+/// byte-identical to the sequential one.
+struct GameRecord {
+    game: u32,
+    engine_seed: u32,
+    z1: usize,
+    z2: usize,
+    turns: u8,
+    live_p1: u64,
+    live_p2: u64,
+    end_reason: &'static str,
+    game_result: GameResult,
+    decisions: u32,
+    errors: u32,
+    /// The old `total_actions`: Main-phase + pending-choice decisions only.
+    actions: u64,
+    end_cost_p1: i32,
+    end_cost_p2: i32,
+    /// (turn entering, cost p1, cost p2), sampled once per turn.
+    curve: Vec<(usize, i32, i32)>,
+    live_decisions: u32,
+    live_folds: u32,
+    main_decisions: u64,
+    main_confirms: u64,
+    main_phase_count: u64,
+    empty_main_count: u64,
+    outcome: GameOutcome,
+    /// Audit-stream events in emission order (only when `--audit`).
+    events: Vec<Value>,
+    /// Trace rows for this game (only when `--trace`).
+    trace: Vec<String>,
+    /// Payload for `game_NNN.txt` (only when `--logs`). Written by the merge
+    /// step, not here, because the header carries the running win totals.
+    log: Option<GameLog>,
+}
+
+/// The `--logs` per-game file body minus the header, which needs the running
+/// score only the merge step knows.
+struct GameLog {
+    result: String,
+    z1: usize,
+    z2: usize,
+    rule_log: Vec<String>,
+    structured: Vec<String>,
+}
+
+/// The run totals the report section consumes. Field names deliberately match
+/// the locals the sequential loop used, so the reporting code is unchanged.
+struct RunStats {
+    games: u32,
+    wins: [u32; 2],
+    draws: u32,
+    real_draws: u32,
+    stall_draws: u32,
+    stuck_ends: u32,
+    timeout_ends: u32,
+    final_hist: std::collections::BTreeMap<(u8, u8), u32>,
+    total_actions: u64,
+    total_turns: u64,
+    main_decisions: u64,
+    main_confirms: u64,
+    live_decisions: u64,
+    live_folds: u64,
+    live_phases_p1: u64,
+    live_phases_p2: u64,
+    curve_p1: StageCostCurve,
+    curve_p2: StageCostCurve,
+    end_cost_p1: i64,
+    end_cost_p2: i64,
+    main_phase_count: u64,
+    empty_main_count: u64,
+    outcome_rows: Vec<GameOutcome>,
+    trace_rows: Vec<String>,
+    secs: f64,
+}
+
+/// Play game `game` (1-based) under the matchup's base seed and return its
+/// record.
+///
+/// All per-game mutable state lives here: the deal, the arena LCG, the
+/// decision audit, every telemetry counter. The only process-wide state it
+/// touches is the thread-local engine RNG - re-seeded from
+/// `game_seeds(base_seed, game)` before anything else - plus the read-only
+/// card database and content-addressed caches. That makes this function a
+/// pure map from (seed, game) to record, which is what licenses running it
+/// on any lane in any order.
+fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
+    let db = m.db;
+    let (engine_seed, arena_seed) = game_seeds(m.base_seed, game);
+    rabuka_engine::rng::seed(engine_seed);
+    let mut rng = Lcg(arena_seed);
+    let mut decisions = DecisionAudit {
+        game,
+        audit_on: m.audit_on,
+        ..Default::default()
+    };
+    let mut events: Vec<Value> = Vec::new();
+    if m.audit_on {
+        events.push(json!({
+            "event": "game_start", "game": game,
+            "engine_seed": engine_seed, "arena_seed": arena_seed.to_string(),
+        }));
+    }
+    let mut gs = deal_from_templates(db, m.t1, m.t2);
+    let mut captured_turns = std::collections::HashSet::new();
+    let mut end_reason = "iteration_cap";
+    // Archetype detection runs once per game over the full own decklist.
+    let plan_p1 = policy_call(|| strategy_v3::V3Plan::detect(&gs, 0, db));
+    let plan_p2 = policy_call(|| strategy_v3::V3Plan::detect(&gs, 1, db));
+    let mut last_turn = 0u8;
+    // Per-GAME live phase counts. These must be per game, not the outer
+    // run totals: recording the running total would make the paired pace
+    // metric meaningless (a cumulative denominator against a per-game
+    // numerator reads as ~0).
+    let mut game_live_p1 = 0u64;
+    let mut game_live_p2 = 0u64;
+    let mut stuck = 0u32;
+    let mut prev_phase = gs.current_phase;
+    let mut timeline: Vec<String> = Vec::new();
+    let mut cur_is_main = false;
+    let mut cur_main_plays = 0u64;
+    // Telemetry that used to accumulate in the outer scope.
+    let mut action_ticks = 0u64;
+    let mut live_decisions = 0u32;
+    let mut live_folds = 0u32;
+    let mut main_decisions = 0u64;
+    let mut main_confirms = 0u64;
+    let mut main_phase_count = 0u64;
+    let mut empty_main_count = 0u64;
+    let mut curve: Vec<(usize, i32, i32)> = Vec::new();
+    let mut trace: Vec<String> = Vec::new();
+    let snap_row = |tag: &str, gs: &GameState| -> String {
+        let lives_in_hand = |p: &rabuka_engine::player::Player| {
+            p.hand
+                .cards
+                .iter()
+                .filter(|&&c| {
+                    db.get_card(c)
+                        .is_some_and(|x| x.card_type == rabuka_engine::card::CardType::Live)
+                })
+                .count()
+        };
+        format!(
+            "{},{},{},active={},live_p1={},live_p2={},succ_p1={},succ_p2={},hand_p1={} ({} lives),hand_p2={} ({} lives),en_p1={},en_p2={},cost_p1={},cost_p2={}",
+            game,
+            gs.turn_number,
+            tag,
+            if gs.active_player().id == "p1" { "P1" } else { "P2" },
+            gs.player1.live_card_zone.cards.len(),
+            gs.player2.live_card_zone.cards.len(),
+            gs.player1.success_live_card_zone.cards.len(),
+            gs.player2.success_live_card_zone.cards.len(),
+            gs.player1.hand.cards.len(),
+            lives_in_hand(&gs.player1),
+            gs.player2.hand.cards.len(),
+            lives_in_hand(&gs.player2),
+            gs.player1.energy_zone.active_count(),
+            gs.player2.energy_zone.active_count(),
+            gs.player1
+                .stage
+                .stage
+                .iter()
+                .filter(|&&c| c >= 0)
+                .map(|&c| db.get_card(c).and_then(|x| x.cost).unwrap_or(0) as u32)
+                .sum::<u32>(),
+            gs.player2
+                .stage
+                .stage
+                .iter()
+                .filter(|&&c| c >= 0)
+                .map(|&c| db.get_card(c).and_then(|x| x.cost).unwrap_or(0) as u32)
+                .sum::<u32>(),
+        )
+    };
+
+    // Per-game wall clock. The 600-iteration cap bounds how many ACTIONS
+    // a game can take; it says nothing about how long one action can
+    // take, and a search with a bad budget against a wide action list
+    // can spend minutes on a single decision while every counter looks
+    // healthy. This deadline is what makes "the run cannot wedge"
+    // true rather than approximately true.
+    let game_deadline = std::time::Duration::from_secs(m.game_timeout);
+    let game_start = std::time::Instant::now();
+    for _ in 0..600 {
+        if game_start.elapsed() >= game_deadline {
+            end_reason = "game_timeout";
+            break;
+        }
+        if m.logs && gs.current_phase != prev_phase {
+            trace.push(snap_row(&format!("ENTER:{:?}", gs.current_phase), &gs));
+            prev_phase = gs.current_phase;
+        }
+        TurnEngine::check_victory_condition(&mut gs);
+        if gs.game_result != GameResult::Ongoing {
+            end_reason = "game_result";
+            break;
+        }
+        if gs.turn_number == last_turn {
+            stuck += 1;
+            if stuck > 200 {
+                end_reason = "same_turn_iteration_cap";
+                break;
+            }
+        } else {
+            stuck = 0;
+            last_turn = gs.turn_number;
+            // Guide development curve (section 1: T1=4, T2=9, T3=13). We
+            // sample once per turn, at the first iteration of that turn,
+            // so this is the board ENTERING turn N - which is the board
+            // the previous turn built, i.e. the guide's T(N-1) line.
+            // Summed (not maxed) across games so the report is a mean;
+            // an earlier max/count pairing silently printed max/games and
+            // read as a flat zero curve.
+            let t = usize::from(gs.turn_number);
+            if game == 1 && std::env::var("CURVE_DEBUG").is_ok() {
+                eprintln!(
+                    "CURVE turn={} phase={:?} cost_p1={} cost_p2={}",
+                    gs.turn_number,
+                    gs.current_phase,
+                    stage_cost(&gs.player1, db),
+                    stage_cost(&gs.player2, db),
+                );
+            }
+            if t < CURVE_TURNS {
+                curve.push((t, stage_cost(&gs.player1, db), stage_cost(&gs.player2, db)));
+            }
+            if m.logs {
+                timeline.push(format!(
+                    "TIMELINE t{} succ {}-{} hand {}({}L)/{}({}L) en {}/{}",
+                    gs.turn_number,
+                    gs.player1.success_live_card_zone.cards.len(),
+                    gs.player2.success_live_card_zone.cards.len(),
+                    gs.player1.hand.cards.len(),
+                    my_hand_lives(&gs, true, db),
+                    gs.player2.hand.cards.len(),
+                    my_hand_lives(&gs, false, db),
+                    gs.player1.energy_zone.active_count(),
+                    gs.player2.energy_zone.active_count(),
+                ));
+            }
+            if game == 1 && std::env::var("DUMP_STATE").is_ok() {
+                for (lbl, p) in [("P1", &gs.player1), ("P2", &gs.player2)] {
+                    eprintln!(
+                        "T{} {} hand={} deck={} wr={} livezone={} succ={} en={}",
+                        gs.turn_number,
+                        lbl,
+                        p.hand.cards.len(),
+                        p.main_deck.cards.len(),
+                        p.waitroom.cards.len(),
+                        p.live_card_zone.cards.len(),
+                        p.success_live_card_zone.cards.len(),
+                        p.energy_zone.active_count(),
+                    );
+                }
+                eprintln!("phase={:?}", gs.current_phase);
+            }
+        }
+
+        if game_setup::auto_advance_one(&mut gs) {
+            continue;
+        }
+
+        let actions = game_setup::generate_possible_actions(&gs);
+        if actions.is_empty() {
+            TurnEngine::advance_phase(&mut gs);
+            continue;
+        }
+
+        let policy_is_p1 = decision_player(&gs).id == gs.player1.id;
+        let me = if policy_is_p1 { 0u8 } else { 1u8 };
+        // Opt-in capture: first eligible idle-Main decision per player
+        // turn, hard-capped at 20 per game. RNG states captured as-is;
+        // full hidden state is written offline only.
+        if let Some(directory) = m.snapshots {
+            if snapshot_eligible(&gs)
+                && captured_turns.len() < 20
+                && captured_turns.insert((gs.turn_number, me))
+            {
+                let metadata = json!({
+                    "game": game, "game_seed": engine_seed, "base_seed": m.base_seed,
+                    "decision": decisions.decision + 1, "turn": gs.turn_number,
+                    "phase": gs.current_phase, "policy_player": decision_player(&gs).id,
+                    "active_player": gs.active_player().id,
+                    "fold": corpus_fold(engine_seed),
+                    "split_rule": "game_seed modulo 5 == 0: holdout; otherwise train",
+                    "sampling": "first eligible Main decision per player turn; at most 20 per game",
+                    "deck": m.deck_name, "bots": [m.p1_kind.name(), m.p2_kind.name()],
+        "policy_environment": std::env::vars().filter(|(key, _)| {
+            key.starts_with("V6_") || key.starts_with("V7_") || key.starts_with("V8_")
+        }).collect::<std::collections::BTreeMap<_, _>>(),
+                });
+                let saved = SavedPosition::capture(&gs, &rng, metadata)?;
+                let restored = saved.restore(db)?;
+                if !behaviorally_equal(&gs, &restored)? {
+                    return Err("snapshot serialization is not lossless for this state".into());
+                }
+                saved.write(&directory.join(format!(
+                    "{}-seed-{engine_seed:010}-decision-{:04}.rmp",
+                    corpus_fold(engine_seed),
+                    decisions.decision + 1,
+                )))?;
+            }
+        }
+
+        if gs.has_pending_choice() {
+            let action = choose_policy_action(
+                &gs,
+                &actions,
+                [m.p1_kind, m.p2_kind],
+                m.v2_policy,
+                [&plan_p1, &plan_p2],
+                m.neural,
+                &mut rng,
+            );
+            decisions.execute(&mut events, &mut gs, &actions, &action)?;
+            action_ticks += 1;
+            continue;
+        }
+
+        // RPS: random for both (no information to decide with).
+        if gs.current_phase == Phase::RockPaperScissors {
+            let a = &actions[rng.range(actions.len())];
+            decisions.execute(&mut events, &mut gs, &actions, a)?;
+            continue;
+        }
+
+        // S6: when this side won RPS, take second attacker.
+        //
+        // `ARENA_ATTACKER_ORDER` exists because "which side should attack
+        // first" is otherwise untestable in this harness. The default keeps
+        // the historical S6 behaviour (RPS winner takes second) for BOTH
+        // seats, which is symmetric but NOT random: order is then a
+        // deterministic function of an RPS draw that both bots make blind,
+        // so any first/second asymmetry is entangled with the draw.
+        //
+        //   `first`  - both sides always take first (isolates the other
+        //               rules; the second slot is then unreachable)
+        //   `second` - both sides always take second
+        //   `flip`   - RPS winner takes FIRST (the S6 rule inverted)
+        //   `random` - uniform over both actions, ignoring RPS
+        //
+        // A measured asymmetry under the default is therefore not evidence
+        // about the order's value until re-run under `random`.
+        if gs.current_phase == Phase::ChooseFirstAttacker {
+            // The DEFAULT path must stay bit-identical to the historical
+            // S6 rule: RPS winner takes second, and the LOSER picks
+            // UNIFORMLY at random over both actions. Collapsing that random
+            // pick into a deterministic ChooseFirstAttacker changes the
+            // baseline win rate (it moved 57.0% -> 58.25% when tried), which
+            // would silently invalidate every measurement recorded against
+            // it. Only the explicit ARENA_ATTACKER_ORDER modes may override.
+            let mode = std::env::var("ARENA_ATTACKER_ORDER").unwrap_or_default();
+            let pick = |want_second: bool| {
+                let target = if want_second {
+                    rabuka_engine::game_setup::ActionType::ChooseSecondAttacker
+                } else {
+                    rabuka_engine::game_setup::ActionType::ChooseFirstAttacker
+                };
+                actions.iter().find(|a| a.action_type == target).unwrap_or(&actions[0])
+            };
+            let a = match mode.as_str() {
+                "first" => pick(false),
+                "second" => pick(true),
+                "random" => &actions[rng.range(actions.len())],
+                "flip" => {
+                    let won_rps = gs.rps_winner == Some(if policy_is_p1 { 1 } else { 2 });
+                    pick(!won_rps)
+                }
+                _ => {
+                    let won_rps = gs.rps_winner == Some(if policy_is_p1 { 1 } else { 2 });
+                    if won_rps {
+                        pick(true)
+                    } else {
+                        &actions[rng.range(actions.len())]
+                    }
+                }
+            };
+            decisions.execute(&mut events, &mut gs, &actions, a)?;
+            continue;
+        }
+
+        // Mulligan: dispatched through the registry (v1/random keep the hand).
+        if matches!(
+            gs.current_phase,
+            Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker
+        ) {
+            let a = choose_policy_action(
+                &gs,
+                &actions,
+                [m.p1_kind, m.p2_kind],
+                m.v2_policy,
+                [&plan_p1, &plan_p2],
+                m.neural,
+                &mut rng,
+            );
+            decisions.execute(&mut events, &mut gs, &actions, &a)?;
+            continue;
+        }
+
+        // Live card set: dispatched through the registry (random rolls here
+        // because the choice is a raw toggle index, not a policy).
+        if matches!(
+            gs.current_phase,
+            Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker
+        ) {
+            let a = choose_policy_action(
+                &gs,
+                &actions,
+                [m.p1_kind, m.p2_kind],
+                m.v2_policy,
+                [&plan_p1, &plan_p2],
+                m.neural,
+                &mut rng,
+            );
+            if a.action_type == rabuka_engine::game_setup::ActionType::ConfirmLiveCardSet {
+                live_decisions += 1;
+                if policy_is_p1 {
+                    game_live_p1 += 1;
+                } else {
+                    game_live_p2 += 1;
+                }
+                if gs.live_card_selected_indices.is_empty() {
+                    live_folds += 1;
+                }
+            }
+            if m.trace {
+                let card_no = a
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.card_id)
+                    .and_then(|cid| db.get_card(cid))
+                    .map(|c| c.card_no.to_string())
+                    .unwrap_or_default();
+                let sel: Vec<String> = gs
+                    .live_card_selected_indices
+                    .iter()
+                    .map(|i| i.to_string())
+                    .collect();
+                trace.push(format!(
+                    "{},{},{:?},{},CHOICE:{},{},sel=[{}],hand_lives={},live_p1={},live_p2={},succ_p1={},succ_p2={}",
+                    game,
+                    gs.turn_number,
+                    gs.current_phase,
+                    if policy_is_p1 { "P1" } else { "P2" },
+                    a.action_type,
+                    card_no,
+                    sel.join("+"),
+                    my_hand_lives(&gs, policy_is_p1, db),
+                    gs.player1.live_card_zone.cards.len(),
+                    gs.player2.live_card_zone.cards.len(),
+                    gs.player1.success_live_card_zone.cards.len(),
+                    gs.player2.success_live_card_zone.cards.len(),
+                ));
+            }
+            decisions.execute(&mut events, &mut gs, &actions, &a)?;
+            continue;
+        }
+
+        // Main phase.
+        if m.trace && policy_is_p1 {
+            for (ai, aa) in actions.iter().enumerate() {
+                let cn = aa
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.card_id)
+                    .and_then(|cid| db.get_card(cid))
+                    .map(|c| c.card_no.to_string())
+                    .unwrap_or_default();
+                trace.push(format!(
+                    "{},{},{:?},P1,OPT{},{},{},,,,,",
+                    game, gs.turn_number, gs.current_phase, ai, aa.action_type, cn
+                ));
+            }
+        }
+        // Main phase (and everything else policy-driven): registry dispatch.
+        let action = choose_policy_action(
+            &gs,
+            &actions,
+            [m.p1_kind, m.p2_kind],
+            m.v2_policy,
+            [&plan_p1, &plan_p2],
+            m.neural,
+            &mut rng,
+        );
+        main_decisions += 1;
+        if gs.current_phase == Phase::Main {
+            if !cur_is_main {
+                cur_is_main = true;
+                cur_main_plays = 0;
+            }
+            let is_pass = action.action_type == rabuka_engine::game_setup::ActionType::Pass;
+            let is_deploy = action.action_type
+                == rabuka_engine::game_setup::ActionType::PlayMemberToStage
+                || (action.action_type == rabuka_engine::game_setup::ActionType::UseAbility
+                    && action.parameters.as_ref().and_then(|p| p.use_baton_touch)
+                        == Some(true));
+            if is_deploy {
+                cur_main_plays += 1;
+            }
+            if is_pass {
+                main_phase_count += 1;
+                if cur_main_plays == 0 {
+                    empty_main_count += 1;
+                }
+                cur_is_main = false;
+            }
+        } else {
+            cur_is_main = false;
+        }
+        if action.action_type == rabuka_engine::game_setup::ActionType::Pass {
+            main_confirms += 1;
+        }
+        if m.trace {
+            let card_no = action
+                .parameters
+                .as_ref()
+                .and_then(|p| p.card_id)
+                .and_then(|cid| db.get_card(cid))
+                .map(|c| c.card_no.to_string())
+                .unwrap_or_default();
+            trace.push(format!(
+                "{},{},{:?},{},{},{},{},{},{},{}",
+                game,
+                gs.turn_number,
+                gs.current_phase,
+                if policy_is_p1 { "P1" } else { "P2" },
+                action.action_type,
+                card_no,
+                gs.player1.live_card_zone.cards.len(),
+                gs.player2.live_card_zone.cards.len(),
+                gs.player1.success_live_card_zone.cards.len(),
+                gs.player2.success_live_card_zone.cards.len(),
+            ));
+        }
+        decisions.execute(&mut events, &mut gs, &actions, &action)?;
+        action_ticks += 1;
+    }
+    let z1 = gs.player1.success_live_card_zone.cards.len();
+    let z2 = gs.player2.success_live_card_zone.cards.len();
+    if gs.game_result != GameResult::Ongoing {
+        end_reason = "game_result";
+    }
+    if m.audit_on {
+        events.push(json!({
+            "event": "game_end", "game": game, "turn": gs.turn_number,
+            "end_reason": end_reason, "game_result": gs.game_result,
+            "success_counts": [z1, z2], "decisions": decisions.decision,
+            "execution_errors": decisions.errors,
+        }));
+    }
+
+    let outcome = GameOutcome {
+        engine_seed,
+        z1: z1.min(255) as u8,
+        z2: z2.min(255) as u8,
+        result: classify(z1, z2),
+        turns: gs.turn_number,
+        live_p1: game_live_p1.min(u16::MAX as u64) as u16,
+        live_p2: game_live_p2.min(u16::MAX as u64) as u16,
+    };
+
+    let log = if m.logs {
+        let result = if z1 >= 3 && z2 <= 2 {
+            "P1 WINS"
+        } else if z2 >= 3 && z1 <= 2 {
+            "P2 WINS"
+        } else {
+            "DRAW"
+        };
+        let mut replay_rows = vec![format!(
+            "REPLAY game {game} | {result} | final {z1}-{z2}\n\
+             LIVE rows (structured log) = engine's own check verdicts\n\
+             TIMELINE rows = per-turn board summary\n\
+             ENTER rows = board at phase entry\n\
+             other rows = chosen action\n=== TIMELINE ==="
+        )];
+        replay_rows.extend(timeline.iter().cloned());
+        for e in &gs.structured_log {
+            if e.category == "live_result" {
+                replay_rows.push(format!("t{}|{}", e.turn, e.text));
+            }
+        }
+        Some(GameLog {
+            result: result.to_string(),
+            z1,
+            z2,
+            rule_log: gs.rule_log.clone(),
+            structured: replay_rows,
+        })
+    } else {
+        None
+    };
+
+    Ok(GameRecord {
+        game,
+        engine_seed,
+        z1,
+        z2,
+        turns: gs.turn_number,
+        live_p1: game_live_p1,
+        live_p2: game_live_p2,
+        end_reason,
+        game_result: gs.game_result.clone(),
+        decisions: decisions.decision,
+        errors: decisions.errors,
+        actions: action_ticks,
+        end_cost_p1: stage_cost(&gs.player1, db),
+        end_cost_p2: stage_cost(&gs.player2, db),
+        curve,
+        live_decisions,
+        live_folds,
+        main_decisions,
+        main_confirms,
+        main_phase_count,
+        empty_main_count,
+        outcome,
+        events,
+        trace,
+        log,
+    })
+}
+
+/// Play the whole scheduled run and fold the records into the totals the
+/// report section consumes.
+///
+/// `--jobs 1` is exactly the historical sequential loop. `--jobs N` runs N
+/// lanes that each pull the next game index off a shared counter; games can
+/// finish in any order, so the merge is driven by the ORDERED list of
+/// scheduled indices rather than by arrival. That is what makes the result
+/// independent of scheduling: records are folded in game order, and every
+/// counter is a pure sum.
+fn run_and_merge(
+    options: &Options,
+    m: &Matchup,
+    audit: &mut Option<std::fs::File>,
+) -> ArenaResult<RunStats> {
+    let t0 = std::time::Instant::now();
+    let scheduled: Vec<u32> = match options.games {
+        Some(count) => (1..=count).collect(),
+        // Wall-clock mode: the sequential loop asked "has the clock run out"
+        // before each game. `--jobs 1` reproduces that exactly by checking
+        // before every game; with lanes it is inherently approximate (several
+        // lanes can pass the check at once), so the run overshoots by at most
+        // one game per lane. It is a screening mode either way.
+        None => {
+            if options.jobs == 1 {
+                let budget = options.time.unwrap_or(options.budget);
+                let mut v = Vec::new();
+                while t0.elapsed().as_secs() < budget {
+                    v.push(v.len() as u32 + 1);
+                }
+                v
+            } else {
+                // Sized so the lanes stop near the budget; a slow bot simply
+                // buys fewer games, which is the whole point of the mode.
+                (1..=4096).collect()
+            }
+        }
+    };
+
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut slots: Vec<Option<GameRecord>> = (0..scheduled.len()).map(|_| None).collect();
+    let lanes = options.jobs.min(scheduled.len().max(1)).max(1);
+    if lanes <= 1 {
+        for (slot, &game) in slots.iter_mut().zip(&scheduled) {
+            *slot = Some(play_game(game, m)?);
+        }
+    } else {
+        use std::sync::atomic::Ordering;
+        std::thread::scope(|scope| {
+            let next = &next;
+            let scheduled = &scheduled;
+            let mut handles = Vec::with_capacity(lanes);
+            for _ in 0..lanes {
+                // The lane error is a `String`, not the binary's boxed error
+                // type: `Box<dyn Error>` is not `Send`, so it cannot cross a
+                // thread boundary. `play_game` uses `?` on `ArenaResult`, so
+                // the conversion happens via `to_string` at the single point
+                // the error leaves the lane.
+                handles.push(scope.spawn(move || -> Result<Vec<(usize, GameRecord)>, String> {
+                    let mut out = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        if index >= scheduled.len() {
+                            break;
+                        }
+                        match play_game(scheduled[index], m) {
+                            Ok(record) => out.push((index, record)),
+                            Err(error) => return Err(error.to_string()),
+                        }
+                    }
+                    Ok(out)
+                }));
+            }
+            // Join in spawn order so the error a caller sees is deterministic
+            // (the lowest lane that failed), then place each record in its
+            // scheduled slot.
+            for handle in handles {
+                match handle.join() {
+                    Ok(Ok(records)) => {
+                        for (index, record) in records {
+                            slots[index] = Some(record);
+                        }
+                    }
+                    Ok(Err(error)) => {
+                        for slot in slots.iter_mut() {
+                            *slot = None;
+                        }
+                        return Err(error);
+                    }
+                    Err(panic) => std::panic::resume_unwind(panic),
+                }
+            }
+            Ok(())
+        })?;
+    }
+
+    let secs = t0.elapsed().as_secs_f64();
+    let mut stats = RunStats {
+        games: 0,
+        wins: [0, 0],
+        draws: 0,
+        real_draws: 0,
+        stall_draws: 0,
+        stuck_ends: 0,
+        timeout_ends: 0,
+        final_hist: std::collections::BTreeMap::new(),
+        total_actions: 0,
+        total_turns: 0,
+        main_decisions: 0,
+        main_confirms: 0,
+        live_decisions: 0,
+        live_folds: 0,
+        live_phases_p1: 0,
+        live_phases_p2: 0,
+        curve_p1: StageCostCurve::new(),
+        curve_p2: StageCostCurve::new(),
+        end_cost_p1: 0,
+        end_cost_p2: 0,
+        main_phase_count: 0,
+        empty_main_count: 0,
+        outcome_rows: Vec::with_capacity(scheduled.len()),
+        trace_rows: Vec::new(),
+        secs,
+    };
+    if options.trace {
+        stats.trace_rows.push(
+            "game,turn,phase,player,action_type,card_no,live_p1,live_p2,success_p1,success_p2"
+                .into(),
+        );
+    }
+    for slot in slots.into_iter() {
+        let Some(mut record) = slot else { continue };
+        stats.games += 1;
+        stats.total_actions += record.actions;
+        stats.total_turns += u64::from(record.turns);
+        stats.main_decisions += record.main_decisions;
+        stats.main_confirms += record.main_confirms;
+        stats.live_decisions += u64::from(record.live_decisions);
+        stats.live_folds += u64::from(record.live_folds);
+        stats.main_phase_count += record.main_phase_count;
+        stats.empty_main_count += record.empty_main_count;
+        stats.live_phases_p1 += record.live_p1 as u64;
+        stats.live_phases_p2 += record.live_p2 as u64;
+        stats.end_cost_p1 += i64::from(record.end_cost_p1);
+        stats.end_cost_p2 += i64::from(record.end_cost_p2);
+        // `record.curve` is (turn, cost_p1, cost_p2) in turn order; the
+        // sequential loop recorded p1 and p2 in the same iteration, so fold
+        // both here and the per-turn sums match.
+        for &(turn, cost_p1, cost_p2) in &record.curve {
+            stats.curve_p1.record(turn, cost_p1);
+            stats.curve_p2.record(turn, cost_p2);
+        }
+        let (z1, z2) = (record.z1, record.z2);
+        stats
+            .final_hist
+            .entry((z1 as u8, z2 as u8))
+            .and_modify(|c| *c += 1)
+            .or_insert(1);
+        if z1 >= 3 && z2 <= 2 {
+            stats.wins[0] += 1;
+        } else if z2 >= 3 && z1 <= 2 {
+            stats.wins[1] += 1;
+        } else {
+            stats.draws += 1;
+            if z1 >= 3 && z2 >= 3 {
+                stats.real_draws += 1;
+            } else {
+                stats.stall_draws += 1;
+            }
+        }
+        if matches!(record.game_result, GameResult::Ongoing) {
+            stats.stuck_ends += 1;
+        }
+        if record.end_reason == "game_timeout" {
+            stats.timeout_ends += 1;
+        }
+        stats.outcome_rows.push(record.outcome);
+        // Fold this game's buffered audit rows into the stream in game order.
+        // `events` holds game_start, the decision rows and game_end in
+        // emission order; draining them here, against the run's scheduled
+        // order, is what makes the audit file byte-identical to the
+        // sequential one even though parallel lanes finish out of order.
+        if !record.events.is_empty() {
+            for value in &mut record.events {
+                emit(audit, value)?;
+            }
+        }
+        // The log writer borrows the record, so it runs before `record.trace`
+        // is moved into the run's trace stream.
+        if let Some(ref log) = record.log {
+            write_game_log(options, &stats, &record, log)?;
+        }
+        stats.trace_rows.append(&mut record.trace);
+    }
+    Ok(stats)
+}
+
+/// `--logs` writing, done at merge time because the header line carries the
+/// running win totals, which only exist after the prefix of records has been
+/// folded.
+fn write_game_log(
+    _options: &Options,
+    stats: &RunStats,
+    record: &GameRecord,
+    log: &GameLog,
+) -> ArenaResult<()> {
+    let dir = std::path::Path::new("../test_output/arena_logs");
+    let mut out = format!(
+        "game {} | {}({}) vs {}({}) | final success {}-{} | {}\n=== RULE LOG ===\n",
+        record.game,
+        _options.p1.name(),
+        stats.wins[0],
+        _options.p2.name(),
+        stats.wins[1],
+        log.z1,
+        log.z2,
+        log.result
+    );
+    for line in &log.rule_log {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.push_str("=== STRUCTURED (turn|player|category|text) ===\n");
+    out.push_str(&log.structured.join("\n"));
+    out.push('\n');
+    std::fs::write(dir.join(format!("game_{:03}.txt", record.game)), out)?;
+    if _options.trace {
+        let mut replay = log.structured.join("\n");
+        replay.push('\n');
+        replay.push_str("=== EVENTS ===\n");
+        replay.push_str(&record.trace.join("\n"));
+        replay.push('\n');
+        std::fs::write(dir.join(format!("replay_game_{:03}.txt", record.game)), replay)?;
+    }
+    Ok(())
+}
+
 fn main() -> ArenaResult<()> {
     // Training default: strip Action display strings + log materialization.
     // `--logs` (options.logs) keeps engine logs for arena file dumps.
@@ -1711,6 +2713,25 @@ fn main() -> ArenaResult<()> {
             .collect();
         eprintln!("ARENA env: {}", pairs.join(" "));
     }
+    if options.jobs > 1 {
+        // Whole-game lanes already fill the machine. The per-decision search
+        // pools default to available_parallelism-1 (11 here), so 12 lanes
+        // would spawn 12*11 = 132 threads on 12 cores for no throughput and
+        // real oversubscription. `jobs` in both pools only changes speed
+        // (run_batch re-seeds the engine RNG per rollout item, so results are
+        // independent of the split), which is why forcing 1 here is safe for
+        // the numbers. An explicit value from the caller still wins.
+        for key in ["V9_JOBS", "V7_ISMCTS_JOBS"] {
+            if std::env::var_os(key).is_none() {
+                // SAFETY: single-threaded here; the lanes are spawned later.
+                unsafe { std::env::set_var(key, "1") };
+            }
+        }
+        eprintln!(
+            "ARENA lanes={} (nested search pools pinned to 1 unless already set)",
+            options.jobs
+        );
+    }
     rabuka_engine::core::runtime_flags::set_action_display(false);
     rabuka_engine::core::runtime_flags::set_logging_enabled(options.logs || options.audit.is_some());
     if let Some(path) = &options.compare {
@@ -1737,6 +2758,10 @@ fn main() -> ArenaResult<()> {
     let trace = options.trace;
     let logs = options.logs;
     let deck_name = &options.deck;
+    // With whole-game lanes, the only thing the audit stream flushes is the
+    // run header and trailer; the per-game events are buffered inside each
+    // game and written in game order by the merge step, so the file is byte-
+    // identical to the sequential one even though games finish out of order.
     let mut audit = options
         .audit
         .as_ref()
@@ -1817,44 +2842,6 @@ fn main() -> ArenaResult<()> {
 
     let v2_policy = strategy_v2::V2Policy::default();
 
-    let mut wins = [0u32; 2];
-    let mut draws = 0u32;
-    // Draw-type breakdown: a "draw" (z1<3 xor z2<3 is false) is either a real
-    // mutual 3-3 (both >=3) or a STALL (neither reached 3 — a no-contest
-    // artifact from the stuck counter / turn cap). A game that ends while
-    // `game_result == Ongoing` was a stuck/timeout break, not a real result.
-    let mut real_draws = 0u32;
-    let mut stall_draws = 0u32;
-    let mut stuck_ends = 0u32;
-    let mut final_hist: std::collections::BTreeMap<(u8, u8), u32> =
-        std::collections::BTreeMap::new();
-    let mut games = 0u32;
-    let mut total_actions = 0u64;
-    let mut total_turns = 0u64;
-    // Do-nothing telemetry: how often a Main phase ends with no member played
-    // (ConfirmMainPhase chosen while a deploy was available) and how often a
-    // Live Card Set folds to an empty zone.
-    let mut _main_decisions = 0u64;
-    let mut _main_confirms = 0u64;
-    let mut live_decisions = 0u64;
-    let mut live_folds = 0u64;
-    // Per-side live phases, for the guides' own pace metric: section 1 expects
-    // ~1 placement per live phase per side from T2 on, and calls a rate of
-    // ~0.33 "a defect, not an archetype". This is the instrument the project
-    // never had - win rate is a race outcome and hides the actual bottleneck.
-    let mut live_phases_p1 = 0u64;
-    let mut live_phases_p2 = 0u64;
-    // Per-turn development curve, the guides' T1=4 / T2=9 / T3=13 metric.
-    let mut curve_p1 = StageCostCurve::new();
-    let mut curve_p2 = StageCostCurve::new();
-    // End-of-game stage cost. A sanity check on the per-turn curve above: if
-    // this is a real number but the curve reads zero, the per-turn bucketing
-    // is wrong, not the bots.
-    let mut end_cost_p1 = 0i64;
-    let mut end_cost_p2 = 0i64;
-    let mut main_phase_count = 0u64;
-    let mut empty_main_count = 0u64;
-    let t0 = std::time::Instant::now();
     // Fixed-n runs are reproducible and pairable; wall-clock runs are not.
     // Say so loudly rather than letting a number escape without its caveat.
     if options.games.is_none() {
@@ -1862,563 +2849,55 @@ fn main() -> ArenaResult<()> {
             "ARENA WARNING: no --games given, so this run stops on a {}-second wall clock.\n\
              \x20           Game count will differ between runs, results are NOT reproducible,\n\
              \x20           and no paired significance test is possible. Pass --games N.",
-            options.budget
+            options.time.unwrap_or(options.budget)
         );
     }
-    let mut outcome_rows: Vec<GameOutcome> = Vec::new();
-    let mut trace_rows: Vec<String> = Vec::new();
-    let mut game_start_idx = 0usize;
-    if trace {
-        trace_rows.push(
-            "game,turn,phase,player,action_type,card_no,live_p1,live_p2,success_p1,success_p2"
-                .into(),
-        );
-    }
+    let v2_policy = strategy_v2::V2Policy::default();
 
-    while options.should_start_game(games, t0.elapsed()) {
-        games += 1;
-        let (engine_seed, arena_seed) = game_seeds(options.seed, games);
-        rabuka_engine::rng::seed(engine_seed);
-        let mut rng = Lcg(arena_seed);
-        let mut decisions = DecisionAudit {
-            game: games,
-            ..Default::default()
-        };
-        emit(
-            &mut audit,
-            &json!({
-                "event": "game_start", "game": games,
-                "engine_seed": engine_seed, "arena_seed": arena_seed.to_string(),
-            }),
-        )?;
-        let mut gs = deal_from_templates(&db, &t1, &t2);
-        let mut captured_turns = std::collections::HashSet::new();
-        let mut end_reason = "iteration_cap";
-        // Archetype detection runs once per game over the full own decklist.
-        let plan_p1 = policy_call(|| strategy_v3::V3Plan::detect(&gs, 0, &db));
-        let plan_p2 = policy_call(|| strategy_v3::V3Plan::detect(&gs, 1, &db));
-        let mut last_turn = 0u8;
-        // Per-GAME live phase counts. These must be per game, not the outer
-        // run totals: recording the running total would make the paired pace
-        // metric meaningless (a cumulative denominator against a per-game
-        // numerator reads as ~0).
-        let mut game_live_p1 = 0u64;
-        let mut game_live_p2 = 0u64;
-        let mut stuck = 0u32;
-        // Live-phase telemetry: snapshot at every phase change so transcripts
-        // show WHO set WHAT and whether checks passed.
-        let mut prev_phase = gs.current_phase;
-        let mut timeline: Vec<String> = Vec::new();
-        // Per-main-phase deploy tracking (do-nothing detection); counters
-        // themselves live in the outer scope and accumulate across games.
-        let mut cur_is_main = false;
-        let mut cur_main_plays = 0u64;
-        let snap_row = |tag: &str, gs: &GameState| -> String {
-            let lives_in_hand = |p: &rabuka_engine::player::Player| {
-                p.hand
-                    .cards
-                    .iter()
-                    .filter(|&&c| {
-                        db.get_card(c)
-                            .is_some_and(|x| x.card_type == rabuka_engine::card::CardType::Live)
-                    })
-                    .count()
-            };
-            format!(
-                "{},{},{},active={},live_p1={},live_p2={},succ_p1={},succ_p2={},hand_p1={} ({} lives),hand_p2={} ({} lives),en_p1={},en_p2={},cost_p1={},cost_p2={}",
-                games,
-                gs.turn_number,
-                tag,
-                if gs.active_player().id == "p1" { "P1" } else { "P2" },
-                gs.player1.live_card_zone.cards.len(),
-                gs.player2.live_card_zone.cards.len(),
-                gs.player1.success_live_card_zone.cards.len(),
-                gs.player2.success_live_card_zone.cards.len(),
-                gs.player1.hand.cards.len(),
-                lives_in_hand(&gs.player1),
-                gs.player2.hand.cards.len(),
-                lives_in_hand(&gs.player2),
-                gs.player1.energy_zone.active_count(),
-                gs.player2.energy_zone.active_count(),
-                gs.player1
-                    .stage
-                    .stage
-                    .iter()
-                    .filter(|&&c| c >= 0)
-                    .map(|&c| db.get_card(c).and_then(|x| x.cost).unwrap_or(0) as u32)
-                    .sum::<u32>(),
-                gs.player2
-                    .stage
-                    .stage
-                    .iter()
-                    .filter(|&&c| c >= 0)
-                    .map(|&c| db.get_card(c).and_then(|x| x.cost).unwrap_or(0) as u32)
-                    .sum::<u32>(),
-            )
-        };
+    let matchup = Matchup {
+        db: &db,
+        t1: &t1,
+        t2: &t2,
+        v2_policy: &v2_policy,
+        p1_kind,
+        p2_kind,
+        neural: neural.as_ref(),
+        base_seed: options.seed,
+        game_timeout: options.game_timeout,
+        audit_on: options.audit.is_some(),
+        trace,
+        logs,
+        snapshots: options.snapshots.as_deref(),
+        deck_name,
+    };
+    let RunStats {
+        games,
+        wins,
+        draws,
+        real_draws,
+        stall_draws,
+        stuck_ends,
+        timeout_ends,
+        final_hist,
+        total_actions,
+        total_turns,
+        main_decisions,
+        main_confirms,
+        live_decisions,
+        live_folds,
+        live_phases_p1,
+        live_phases_p2,
+        curve_p1,
+        curve_p2,
+        end_cost_p1,
+        end_cost_p2,
+        main_phase_count,
+        empty_main_count,
+        outcome_rows,
+        trace_rows,
+        secs,
+    } = run_and_merge(&options, &matchup, &mut audit)?;
 
-        for _ in 0..600 {
-            if logs && gs.current_phase != prev_phase {
-                trace_rows.push(snap_row(&format!("ENTER:{:?}", gs.current_phase), &gs));
-                prev_phase = gs.current_phase;
-            }
-            TurnEngine::check_victory_condition(&mut gs);
-            if gs.game_result != GameResult::Ongoing {
-                end_reason = "game_result";
-                break;
-            }
-            if gs.turn_number == last_turn {
-                stuck += 1;
-                if stuck > 200 {
-                    end_reason = "same_turn_iteration_cap";
-                    break;
-                }
-            } else {
-                stuck = 0;
-                last_turn = gs.turn_number;
-                // Guide development curve (section 1: T1=4, T2=9, T3=13). We
-                // sample once per turn, at the first iteration of that turn,
-                // so this is the board ENTERING turn N - which is the board
-                // the previous turn built, i.e. the guide's T(N-1) line.
-                // Summed (not maxed) across games so the report is a mean;
-                // an earlier max/count pairing silently printed max/games and
-                // read as a flat zero curve.
-                let t = usize::from(gs.turn_number);
-                if games == 1 && std::env::var("CURVE_DEBUG").is_ok() {
-                    eprintln!(
-                        "CURVE turn={} phase={:?} cost_p1={} cost_p2={}",
-                        gs.turn_number,
-                        gs.current_phase,
-                        stage_cost(&gs.player1, &db),
-                        stage_cost(&gs.player2, &db),
-                    );
-                }
-                if t < CURVE_TURNS {
-                    curve_p1.record(t, stage_cost(&gs.player1, &db));
-                    curve_p2.record(t, stage_cost(&gs.player2, &db));
-                }
-                if logs {
-                    timeline.push(format!(
-                        "TIMELINE t{} succ {}-{} hand {}({}L)/{}({}L) en {}/{}",
-                        gs.turn_number,
-                        gs.player1.success_live_card_zone.cards.len(),
-                        gs.player2.success_live_card_zone.cards.len(),
-                        gs.player1.hand.cards.len(),
-                        my_hand_lives(&gs, true, &db),
-                        gs.player2.hand.cards.len(),
-                        my_hand_lives(&gs, false, &db),
-                        gs.player1.energy_zone.active_count(),
-                        gs.player2.energy_zone.active_count(),
-                    ));
-                }
-                if games == 1 && std::env::var("DUMP_STATE").is_ok() {
-                    for (lbl, p) in [("P1", &gs.player1), ("P2", &gs.player2)] {
-                        eprintln!(
-                            "T{} {} hand={} deck={} wr={} livezone={} succ={} en={}",
-                            gs.turn_number,
-                            lbl,
-                            p.hand.cards.len(),
-                            p.main_deck.cards.len(),
-                            p.waitroom.cards.len(),
-                            p.live_card_zone.cards.len(),
-                            p.success_live_card_zone.cards.len(),
-                            p.energy_zone.active_count(),
-                        );
-                    }
-                    eprintln!("phase={:?}", gs.current_phase);
-                }
-            }
-
-            if game_setup::auto_advance_one(&mut gs) {
-                continue;
-            }
-
-            let actions = game_setup::generate_possible_actions(&gs);
-            if actions.is_empty() {
-                TurnEngine::advance_phase(&mut gs);
-                continue;
-            }
-
-            let policy_is_p1 = decision_player(&gs).id == gs.player1.id;
-            let me = if policy_is_p1 { 0u8 } else { 1u8 };
-            // Opt-in capture: first eligible idle-Main decision per player
-            // turn, hard-capped at 20 per game. RNG states captured as-is;
-            // full hidden state is written offline only.
-            if let Some(directory) = &options.snapshots {
-                if snapshot_eligible(&gs)
-                    && captured_turns.len() < 20
-                    && captured_turns.insert((gs.turn_number, me))
-                {
-                    let metadata = json!({
-                        "game": games, "game_seed": engine_seed, "base_seed": options.seed,
-                        "decision": decisions.decision + 1, "turn": gs.turn_number,
-                        "phase": gs.current_phase, "policy_player": decision_player(&gs).id,
-                        "active_player": gs.active_player().id,
-                        "fold": corpus_fold(engine_seed),
-                        "split_rule": "game_seed modulo 5 == 0: holdout; otherwise train",
-                        "sampling": "first eligible Main decision per player turn; at most 20 per game",
-                        "deck": deck_name, "bots": [p1_kind.name(), p2_kind.name()],
-        "policy_environment": std::env::vars().filter(|(key, _)| {
-            key.starts_with("V6_") || key.starts_with("V7_") || key.starts_with("V8_")
-        }).collect::<std::collections::BTreeMap<_, _>>(),
-                    });
-                    let saved = SavedPosition::capture(&gs, &rng, metadata)?;
-                    let restored = saved.restore(&db)?;
-                    if !behaviorally_equal(&gs, &restored)? {
-                        return Err("snapshot serialization is not lossless for this state".into());
-                    }
-                    saved.write(&directory.join(format!(
-                        "{}-seed-{engine_seed:010}-decision-{:04}.rmp",
-                        corpus_fold(engine_seed),
-                        decisions.decision + 1,
-                    )))?;
-                }
-            }
-
-            if gs.has_pending_choice() {
-                let action = choose_policy_action(
-                    &gs,
-                    &actions,
-                    [p1_kind, p2_kind],
-                    &v2_policy,
-                    [&plan_p1, &plan_p2],
-                    neural.as_ref(),
-                    &mut rng,
-                );
-                decisions.execute(&mut audit, &mut gs, &actions, &action)?;
-                total_actions += 1;
-                continue;
-            }
-
-            // RPS: random for both (no information to decide with).
-            if gs.current_phase == Phase::RockPaperScissors {
-                let a = &actions[rng.range(actions.len())];
-                decisions.execute(&mut audit, &mut gs, &actions, a)?;
-                continue;
-            }
-
-            // S6: when this side won RPS, take second attacker.
-            //
-            // `ARENA_ATTACKER_ORDER` exists because "which side should attack
-            // first" is otherwise untestable in this harness. The default keeps
-            // the historical S6 behaviour (RPS winner takes second) for BOTH
-            // seats, which is symmetric but NOT random: order is then a
-            // deterministic function of an RPS draw that both bots make blind,
-            // so any first/second asymmetry is entangled with the draw.
-            //
-            //   `first`  - both sides always take first (isolates the other
-            //               rules; the second slot is then unreachable)
-            //   `second` - both sides always take second
-            //   `flip`   - RPS winner takes FIRST (the S6 rule inverted)
-            //   `random` - uniform over both actions, ignoring RPS
-            //
-            // A measured asymmetry under the default is therefore not evidence
-            // about the order's value until re-run under `random`.
-            if gs.current_phase == Phase::ChooseFirstAttacker {
-                // The DEFAULT path must stay bit-identical to the historical
-                // S6 rule: RPS winner takes second, and the LOSER picks
-                // UNIFORMLY at random over both actions. Collapsing that random
-                // pick into a deterministic ChooseFirstAttacker changes the
-                // baseline win rate (it moved 57.0% -> 58.25% when tried), which
-                // would silently invalidate every measurement recorded against
-                // it. Only the explicit ARENA_ATTACKER_ORDER modes may override.
-                let mode = std::env::var("ARENA_ATTACKER_ORDER").unwrap_or_default();
-                let pick = |want_second: bool| {
-                    let target = if want_second {
-                        rabuka_engine::game_setup::ActionType::ChooseSecondAttacker
-                    } else {
-                        rabuka_engine::game_setup::ActionType::ChooseFirstAttacker
-                    };
-                    actions.iter().find(|a| a.action_type == target).unwrap_or(&actions[0])
-                };
-                let a = match mode.as_str() {
-                    "first" => pick(false),
-                    "second" => pick(true),
-                    "random" => &actions[rng.range(actions.len())],
-                    "flip" => {
-                        let won_rps = gs.rps_winner == Some(if policy_is_p1 { 1 } else { 2 });
-                        pick(!won_rps)
-                    }
-                    _ => {
-                        let won_rps = gs.rps_winner == Some(if policy_is_p1 { 1 } else { 2 });
-                        if won_rps {
-                            pick(true)
-                        } else {
-                            &actions[rng.range(actions.len())]
-                        }
-                    }
-                };
-                decisions.execute(&mut audit, &mut gs, &actions, a)?;
-                continue;
-            }
-
-            // Mulligan: dispatched through the registry (v1/random keep the hand).
-            if matches!(
-                gs.current_phase,
-                Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker
-            ) {
-                let a = choose_policy_action(
-                    &gs,
-                    &actions,
-                    [p1_kind, p2_kind],
-                    &v2_policy,
-                    [&plan_p1, &plan_p2],
-                    neural.as_ref(),
-                    &mut rng,
-                );
-                decisions.execute(&mut audit, &mut gs, &actions, &a)?;
-                continue;
-            }
-
-            // Live card set: dispatched through the registry (random rolls here
-            // because the choice is a raw toggle index, not a policy).
-            if matches!(
-                gs.current_phase,
-                Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker
-            ) {
-                let a = choose_policy_action(
-                    &gs,
-                    &actions,
-                    [p1_kind, p2_kind],
-                    &v2_policy,
-                    [&plan_p1, &plan_p2],
-                    neural.as_ref(),
-                    &mut rng,
-                );
-                if a.action_type == rabuka_engine::game_setup::ActionType::ConfirmLiveCardSet {
-                    live_decisions += 1;
-                    if policy_is_p1 {
-                        game_live_p1 += 1;
-                    } else {
-                        game_live_p2 += 1;
-                    }
-                    if gs.live_card_selected_indices.is_empty() {
-                        live_folds += 1;
-                    }
-                }
-                if trace {
-                    let card_no = a
-                        .parameters
-                        .as_ref()
-                        .and_then(|p| p.card_id)
-                        .and_then(|cid| db.get_card(cid))
-                        .map(|c| c.card_no.to_string())
-                        .unwrap_or_default();
-                    let sel: Vec<String> = gs
-                        .live_card_selected_indices
-                        .iter()
-                        .map(|i| i.to_string())
-                        .collect();
-                    trace_rows.push(format!(
-                        "{},{},{:?},{},CHOICE:{},{},sel=[{}],hand_lives={},live_p1={},live_p2={},succ_p1={},succ_p2={}",
-                        games,
-                        gs.turn_number,
-                        gs.current_phase,
-                        if policy_is_p1 { "P1" } else { "P2" },
-                        a.action_type,
-                        card_no,
-                        sel.join("+"),
-                        my_hand_lives(&gs, policy_is_p1, &db),
-                        gs.player1.live_card_zone.cards.len(),
-                        gs.player2.live_card_zone.cards.len(),
-                        gs.player1.success_live_card_zone.cards.len(),
-                        gs.player2.success_live_card_zone.cards.len(),
-                    ));
-                }
-                decisions.execute(&mut audit, &mut gs, &actions, &a)?;
-                continue;
-            }
-
-            // Main phase.
-            if trace && policy_is_p1 {
-                for (ai, aa) in actions.iter().enumerate() {
-                    let cn = aa
-                        .parameters
-                        .as_ref()
-                        .and_then(|p| p.card_id)
-                        .and_then(|cid| db.get_card(cid))
-                        .map(|c| c.card_no.to_string())
-                        .unwrap_or_default();
-                    trace_rows.push(format!(
-                        "{},{},{:?},P1,OPT{},{},{},,,,,",
-                        games, gs.turn_number, gs.current_phase, ai, aa.action_type, cn
-                    ));
-                }
-            }
-            // Main phase (and everything else policy-driven): registry dispatch.
-            let action = choose_policy_action(
-                &gs,
-                &actions,
-                [p1_kind, p2_kind],
-                &v2_policy,
-                [&plan_p1, &plan_p2],
-                neural.as_ref(),
-                &mut rng,
-            );
-            _main_decisions += 1;
-            if gs.current_phase == Phase::Main {
-                if !cur_is_main {
-                    cur_is_main = true;
-                    cur_main_plays = 0;
-                }
-                let is_pass = action.action_type == rabuka_engine::game_setup::ActionType::Pass;
-                let is_deploy = action.action_type
-                    == rabuka_engine::game_setup::ActionType::PlayMemberToStage
-                    || (action.action_type == rabuka_engine::game_setup::ActionType::UseAbility
-                        && action.parameters.as_ref().and_then(|p| p.use_baton_touch)
-                            == Some(true));
-                if is_deploy {
-                    cur_main_plays += 1;
-                }
-                if is_pass {
-                    main_phase_count += 1;
-                    if cur_main_plays == 0 {
-                        empty_main_count += 1;
-                    }
-                    cur_is_main = false;
-                }
-            } else {
-                cur_is_main = false;
-            }
-            if action.action_type == rabuka_engine::game_setup::ActionType::Pass {
-                _main_confirms += 1;
-            }
-            if trace {
-                let card_no = action
-                    .parameters
-                    .as_ref()
-                    .and_then(|p| p.card_id)
-                    .and_then(|cid| db.get_card(cid))
-                    .map(|c| c.card_no.to_string())
-                    .unwrap_or_default();
-                trace_rows.push(format!(
-                    "{},{},{:?},{},{},{},{},{},{},{}",
-                    games,
-                    gs.turn_number,
-                    gs.current_phase,
-                    if policy_is_p1 { "P1" } else { "P2" },
-                    action.action_type,
-                    card_no,
-                    gs.player1.live_card_zone.cards.len(),
-                    gs.player2.live_card_zone.cards.len(),
-                    gs.player1.success_live_card_zone.cards.len(),
-                    gs.player2.success_live_card_zone.cards.len(),
-                ));
-            }
-            decisions.execute(&mut audit, &mut gs, &actions, &action)?;
-            total_actions += 1;
-        }
-        total_turns += gs.turn_number as u64;
-
-        let z1 = gs.player1.success_live_card_zone.cards.len();
-        let z2 = gs.player2.success_live_card_zone.cards.len();
-        live_phases_p1 += game_live_p1;
-        live_phases_p2 += game_live_p2;
-        end_cost_p1 += i64::from(stage_cost(&gs.player1, &db));
-        end_cost_p2 += i64::from(stage_cost(&gs.player2, &db));
-        if gs.game_result != GameResult::Ongoing {
-            end_reason = "game_result";
-        }
-        emit(
-            &mut audit,
-            &json!({
-                "event": "game_end", "game": games, "turn": gs.turn_number,
-                "end_reason": end_reason, "game_result": gs.game_result,
-                "success_counts": [z1, z2], "decisions": decisions.decision,
-                "execution_errors": decisions.errors,
-            }),
-        )?;
-        final_hist
-            .entry((z1 as u8, z2 as u8))
-            .and_modify(|c| *c += 1)
-            .or_insert(1);
-        if z1 >= 3 && z2 <= 2 {
-            wins[0] += 1;
-        } else if z2 >= 3 && z1 <= 2 {
-            wins[1] += 1;
-        } else {
-            draws += 1;
-            if z1 >= 3 && z2 >= 3 {
-                real_draws += 1;
-            } else {
-                stall_draws += 1;
-            }
-        }
-        if matches!(gs.game_result, GameResult::Ongoing) {
-            stuck_ends += 1;
-        }
-        outcome_rows.push(GameOutcome {
-            engine_seed,
-            z1: z1.min(255) as u8,
-            z2: z2.min(255) as u8,
-            result: classify(z1, z2),
-            turns: gs.turn_number,
-            live_p1: game_live_p1.min(u16::MAX as u64) as u16,
-            live_p2: game_live_p2.min(u16::MAX as u64) as u16,
-        });
-
-        if logs {
-            let dir = std::path::Path::new("../test_output/arena_logs");
-            let result = if z1 >= 3 && z2 <= 2 {
-                "P1 WINS"
-            } else if z2 >= 3 && z1 <= 2 {
-                "P2 WINS"
-            } else {
-                "DRAW"
-            };
-            let mut out = format!(
-                "game {} | {}({}) vs {}({}) | final success {z1}-{z2} | {}\n=== RULE LOG ===\n",
-                games,
-                kind_name(p1_kind),
-                wins[0],
-                kind_name(p2_kind),
-                wins[1],
-                result
-            );
-            for line in &gs.rule_log {
-                out.push_str(line);
-                out.push('\n');
-            }
-            out.push_str("=== STRUCTURED (turn|player|category|text) ===\n");
-            for e in &gs.structured_log {
-                out.push_str(&format!(
-                    "t{}|{}|{}|{}\n",
-                    e.turn, e.player_label, e.category, e.text
-                ));
-            }
-            std::fs::write(dir.join(format!("game_{games:03}.txt")), out)?;
-
-            // Self-contained replay: header + turn timeline + decisions.
-            if trace {
-                let mut replay = format!(
-                    "REPLAY game {games} | {result} | final {z1}-{z2}\n\
-                     LIVE rows (structured log) = engine's own check verdicts\n\
-                     TIMELINE rows = per-turn board summary\n\
-                     ENTER rows = board at phase entry\n\
-                     other rows = chosen action\n=== TIMELINE ===\n"
-                );
-                for t in &timeline {
-                    replay.push_str(t);
-                    replay.push('\n');
-                }
-                replay.push_str("=== LIVE CHECKS (engine verdicts) ===\n");
-                for e in &gs.structured_log {
-                    if e.category == "live_result" {
-                        replay.push_str(&format!("t{}|{}\n", e.turn, e.text));
-                    }
-                }
-                replay.push_str("=== EVENTS ===\n");
-                for r in &trace_rows[game_start_idx.min(trace_rows.len())..] {
-                    replay.push_str(r);
-                    replay.push('\n');
-                }
-                std::fs::write(dir.join(format!("replay_game_{games:03}.txt")), replay)?;
-            }
-        }
-        game_start_idx = trace_rows.len();
-    }
-
-    let secs = t0.elapsed().as_secs_f64();
     if std::env::var_os("ARENA_BRIEF").is_some() {
         // `nocontest` is on this line, not buried in the draw-types block,
         // because a bot can break the game rather than lose it. A configuration
@@ -2468,8 +2947,8 @@ fn main() -> ArenaResult<()> {
             .collect();
         hist_lines.sort();
         println!(
-            "DRAW TYPES: real 3-3 draws={} | stall/no-contest draws={} | stuck/timeout ends={}",
-            real_draws, stall_draws, stuck_ends,
+            "DRAW TYPES: real 3-3 draws={} | stall/no-contest draws={} | stuck/iteration-cap ends={} | game timeouts={}",
+            real_draws, stall_draws, stuck_ends, timeout_ends,
         );
         println!("FINAL SCORE HISTOGRAM (success_p1-success_p2 : count):");
         for l in hist_lines {

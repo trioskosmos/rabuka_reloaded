@@ -6,7 +6,12 @@ const LIELLA_MEMBER: &str = "PL!SP-pb1-001-R";
 /// A second, distinguishable Liella! member, so a test can say which card went
 /// where. Kanon is used only as a card sitting in the waitroom, never on the
 /// stage, so her own 登場 ability cannot add a prompt of its own.
-const OTHER_LIELLA_MEMBER: &str = "PL!SP-pb2-001-P";
+///
+/// The print must be one that exists in the database: `get_card_id`'s lenient
+/// fallback silently substitutes another print of the same card otherwise,
+/// which leaves the premise unpinned. Both tests that stage her pin her
+/// identity with `assert_card_no`.
+const OTHER_LIELLA_MEMBER: &str = "PL!SP-pb2-001-R";
 const NON_LIELLA_MEMBER: &str = "PL!-sd1-010-SD";
 const FILLER: &str = "PL!-sd1-010-SD";
 
@@ -115,6 +120,10 @@ fn a_preexisting_liella_member_is_not_offered_as_a_recovery_candidate() {
     let target = game.id(LIELLA_MEMBER);
     let bystander = game.id(OTHER_LIELLA_MEMBER);
     let (kinako, _) = setup(&mut game, Some(target));
+    game.assert_card_identity(kinako, KINAKO);
+    game.assert_card_identity(target, LIELLA_MEMBER);
+    game.assert_card_identity(bystander, OTHER_LIELLA_MEMBER);
+    game.assert_card_in_group(bystander, "Liella!", "the bystander must be a 『Liella!』 member for the waitroom-scan misreading to matter");
     game.state.player1.waitroom.cards.push(bystander);
 
     game.state.player1.hand.cards.push(kinako);
@@ -149,6 +158,8 @@ fn a_preexisting_liella_member_is_not_recovered_when_the_displaced_card_is_not_l
     let target = game.id(NON_LIELLA_MEMBER);
     let bystander = game.id(OTHER_LIELLA_MEMBER);
     let (kinako, _) = setup(&mut game, Some(target));
+    game.assert_card_identity(bystander, OTHER_LIELLA_MEMBER);
+    game.assert_card_in_group(bystander, "Liella!", "the bystander must be a 『Liella!』 member for the substitution misreading to matter");
     game.state.player1.waitroom.cards.push(bystander);
 
     game.state.player1.hand.cards.push(kinako);

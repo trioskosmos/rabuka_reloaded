@@ -23,10 +23,17 @@ use rabuka_engine::core::card_binary::*;
 
     #[test]
     fn test_decode_member_card() {
-        // Find a member card
+        // Find a member card — and ASSERT it is well-formed, not just print it.
+        // The println this replaces was the whole test: a decode that yields a
+        // member with no identity passed as long as SOME member appeared in
+        // the first 100. Fidelity against cards.json is `test_blob_matches_json`'s
+        // job; this is the blob standing alone, which is why the walk stays
+        // (index 0 alone is `test_decode_first_card`).
         for i in 0..100 {
             if let Some(card) = decode_card_from_blob(i) {
                 if card.is_member() {
+                    assert!(!card.card_no.is_empty(), "member {i}: card_no not empty");
+                    assert!(!card.name.is_empty(), "member {i}: name not empty");
                     println!(
                         "Member {}: {} cost={} blade={}",
                         i,

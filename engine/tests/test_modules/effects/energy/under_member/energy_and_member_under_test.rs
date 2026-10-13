@@ -644,24 +644,19 @@ fn rina_rule_1053_under_member_recycling_records_movement_event() {
     game.state.player1.hand.cards.push(arriver);
     game.state.player1.hand.cards.push(filler);
     game.play_to_stage_baton(arriver, MemberArea::Center);
-    // Answer the arriver's mandatory debut "draw 2, discard 1" choice.
-    while game.has_pending_choice() {
-        let is_required_discard = game.state.get_pending_choice().is_some_and(|c| {
-            matches!(
-                c,
-                rabuka_engine::ability::types::Choice::SelectCard {
-                    count: 1,
-                    allow_skip: false,
-                    ..
-                }
-            )
-        });
-        if is_required_discard {
-            game.select_indices(&[0]);
-        } else {
-            game.select_indices(&[]);
-        }
-    }
+    // Answer the arriver's mandatory debut "draw 2, discard 1" choice by
+    // identity: `drain_choices` answers mandatory prompts with their first
+    // option and declines the skippable ones — so the 1枚 discard prompt is
+    // answered with [0] rather than silently declined (an unanswered or
+    // wrongly-declined prompt parks mid-ability, leaving no under-cards and
+    // the absence the assertions below check). The prompt kinds are
+    // returned so the discard can be pinned as having really been raised.
+    let prompts = game.drain_choices();
+    assert!(
+        prompts.contains(&"SelectCard"),
+        "the arriver's debut raises the mandatory 1枚 discard as a SelectCard; \
+         prompts seen: {prompts:?}"
+    );
 
     // Rule 10.5.3: the under-card went to the waitroom...
     assert!(

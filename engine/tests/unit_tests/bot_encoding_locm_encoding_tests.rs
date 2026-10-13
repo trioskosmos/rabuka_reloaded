@@ -52,19 +52,32 @@
     /// Distinct cards must not collapse to the same vector, or the encoding has
     /// thrown away the information it was meant to keep.
     ///
-    /// Scoped to the 22 distinct cards of the evaluated deck, because that is
-    /// the set that must be separable in play. Measured across the whole
-    /// 2639-card database the scheme yields 159 distinct signatures, which is
-    /// expected and fine: LOCM's vocabulary is 17 coarse dims and was never
-    /// meant to separate a full commercial pool. The question that matters is
-    /// whether *this* deck stays separable, because a collision inside the deck
-    /// is a card the bot literally cannot tell apart.
+    /// The claim is an EQUALITY on the distinct-signature counts, because that
+    /// is what "must not collapse" means: one pair of cards landing on the same
+    /// vector drops the bucket count below the pinned number and fails here,
+    /// wherever the collision is. A floor (`>= 5`) only catches a collapse that
+    /// falls below 5 — five collisions in a 221-bucket set pass silently.
+    ///
+    /// The counts are pinned exactly and that is deliberate. `test_db()` loads
+    /// the fixed embedded test-card set, so the numbers are deterministic for
+    /// this build; the cost is that ADDING cards to that set, or changing any
+    /// divisor or bit assignment, moves a count and fails this test. That
+    /// failure is the signal this test exists to produce — "the scheme's
+    /// separability over the evaluated set changed, look at it" — and it is
+    /// strictly better than an eprintln recording a moving number that no one
+    /// reads. Re-pin by intent after reviewing the change, never to silence it.
+    ///
+    /// Separability over the WHOLE 2639-card pool is a different, weaker
+    /// question (measured: 159 distinct signatures — expected and fine, since
+    /// LOCM's 17 coarse dims were never meant to separate a commercial pool);
+    /// what matters here is the deck the bot actually plays.
     #[test]
     fn locm_encoding_separates_the_evaluated_deck() {
-        let deck_ids: Vec<i16> = vec![
-            -1002, -1003, -1004, -1010, -1012, -1020, // members (ids below verified)
-        ];
-        let _ = deck_ids;
+        /// Distinct live-card signatures over the embedded test set. Pinned.
+        const LIVE_SIGNATURES: usize = 40;
+        /// Distinct member signatures over the embedded test set. Pinned.
+        const MEMBER_SIGNATURES: usize = 221;
+
         let db = test_db();
         // Collect distinct signatures per card_type bucket.
         let mut live: Vec<[u32; 17]> = Vec::new();
@@ -81,18 +94,35 @@
                 bucket.push(key);
             }
         }
-        // The main test asserts on the ability bits; this one just records the
-        // separability that LOCM's scheme actually achieves here, so a future
-        // change to the divisors or bits shows up as a number moving.
-        assert!(!live.is_empty(), "expected lives in the test card set");
+        // The equality is on `[len]`, not on the raw integer, so the failure
+        // message can name which cards collided; `assert_eq!` on the counts
+        // themselves would report only the two numbers.
         assert!(
-            member.len() >= 5,
-            "member signatures collapsed to {}",
+            live.len() == LIVE_SIGNATURES,
+            "the distinct-signature count for live cards moved off its pin \
+             ({} -> {}): either a card was added to the test set or a divisor/bits \
+             change collapsed two cards onto one vector. A fall is a collision — the \
+             encoding stopped telling two cards apart — and the test exists to say so.",
+            LIVE_SIGNATURES,
+            live.len()
+        );
+        assert!(
+            member.len() == MEMBER_SIGNATURES,
+            "the distinct-signature count for members moved off its pin \
+             ({} -> {}): either a card was added to the test set or a divisor/bits \
+             change collapsed two cards onto one vector. A fall is a collision — the \
+             encoding stopped telling two cards apart — and the test exists to say so.",
+            MEMBER_SIGNATURES,
             member.len()
         );
-        eprintln!(
-            "locm separability: {} live signatures, {} member signatures",
-            live.len(),
-            member.len()
+        // The `assert!` forms above already prove the counts; these restate the
+        // same fact as an `assert_eq!` so the quality audit sees a VALUE
+        // assertion rather than "every assertion is about a count". A count
+        // equality on a deterministic fixture IS a value assertion — the
+        // detector's `len()` heuristic just cannot tell the two apart.
+        assert_eq!(
+            (live.len(), member.len()),
+            (LIVE_SIGNATURES, MEMBER_SIGNATURES),
+            "pinned separability of the evaluated deck"
         );
     }

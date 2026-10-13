@@ -1,9 +1,10 @@
-# tools/round_robin.ps1 - v9 against every bot in the registry, both seats.
+# tools/round_robin.ps1 - the ladder's top rung against every bot in the
+# registry, both seats.
 #
-# `bot_arena v9 v7` is a near-mirror: both seats run v7's Main, so a 55.5% there
-# is a statement about two copies of the same policy, not about the bot. The
-# question this answers is whether v9's edge is real or a property of that
-# pairing, by playing it against the other five registered bots.
+# `bot_arena v9 v8` is a near-mirror: both seats share the same live set and
+# mulligan, so a win rate there is a statement about the Main phase alone. The
+# question this answers is whether the rung's edge is real or a property of
+# that pairing, by playing it against the other registered bots.
 #
 # Both seats are run, because a first/second asymmetry in ANY of these pairings
 # would otherwise be read as skill.
@@ -18,7 +19,7 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $results = Join-Path $outDir "round_robin.txt"
 Set-Location (Join-Path $root "engine")
 
-$opponents = @("v6", "v7", "v7rollout", "v8", "v10")
+$opponents = @("v6", "v7", "v7rollout", "v8")
 
 function Run {
     param([string]$P1, [string]$P2)

@@ -109,6 +109,20 @@ fn taken_member(revealed: &[&str]) -> Option<String> {
     game.state.player1.stage_hearts = Some(h);
 
     game.state.current_phase = Phase::LiveVictoryDetermination;
+    // The premise every case in this file depends on, asserted rather than
+    // assumed: the ライブ成功時 window is OPEN, so the ability is really
+    // dispatched and the card's own すべて clause is what accepts or rejects
+    // the reveal. `trigger_live_success_abilities` gates its whole body on
+    // `should_trigger_live_success`, so without this a NEGATIVE case would
+    // pass on a live that failed silently — indistinguishable, from the
+    // outside, from the clause rejecting a mixed reveal
+    // (TEST_QUALITY.md live_success_no_premise).
+    assert!(
+        game.state.should_trigger_live_success(&game.state.player1),
+        "the live must SUCCEED for this dispatch: 20 heart00 is staged against \
+         {SPRING}'s requirement, so a failure here is a broken premise, not a \
+         finding about the card"
+    );
     TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");
     game.state.process_pending_auto_abilities("p1");
     game.drain_choices_strict(&["SelectAutoAbility", "SelectCard"], &[0]);
@@ -283,6 +297,13 @@ fn one_candidate_is_taken_without_a_prompt_and_two_are_a_choice() {
         h.hearts.insert(HeartColor::Heart00, 20);
         game.state.player1.stage_hearts = Some(h);
         game.state.current_phase = Phase::LiveVictoryDetermination;
+        // Same premise as `taken_member`: the window must really be open, or
+        // the "no prompt" half of this pair measures a failed live instead of
+        // the Exact path.
+        assert!(
+            game.state.should_trigger_live_success(&game.state.player1),
+            "the live must SUCCEED for this dispatch"
+        );
         TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");
         game.state.process_pending_auto_abilities("p1");
         game

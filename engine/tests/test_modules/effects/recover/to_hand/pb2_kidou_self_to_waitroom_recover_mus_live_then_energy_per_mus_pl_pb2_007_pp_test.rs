@@ -28,8 +28,13 @@ const MUS_LIVE2: &str = "PL!-bp4-025-SRL"; // 微熱からMystery, lily white
 const NON_MUS_LIVE: &str = "PL!S-bp2-019-L"; // WATER BLUE NEW WORLD
 
 /// Stand HANAYOME with `waitroom` and `success` seeded; pay the cost by activating.
-/// Returns (energy activated, whether she reached the waitroom, hand size).
-fn run(waitroom: &[&str], success: &[&str]) -> (i32, bool, usize) {
+/// Returns (energy activated, whether she reached the waitroom, hand contents).
+///
+/// The hand is seeded empty by this helper and the cost sends her to the
+/// waitroom, so the returned hand is exactly the recovery's yield — a length of
+/// 1 IS the 「1枚」 pin, and the ids still name which card it was. A contains-only
+/// assertion would pass a recovery that dragged the whole waitroom along.
+fn run(waitroom: &[&str], success: &[&str]) -> (i32, bool, Vec<i16>) {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let filler = game.id(FILLER);
@@ -68,7 +73,7 @@ fn run(waitroom: &[&str], success: &[&str]) -> (i32, bool, usize) {
     (
         after as i32 - before as i32,
         in_waitroom,
-        game.state.player1.hand.cards.len(),
+        game.state.player1.hand.cards.to_vec(),
     )
 }
 
@@ -82,14 +87,46 @@ fn the_cost_sends_her_to_the_waitroom() {
     );
 }
 
-/// The recovery: a μ's live in the waitroom reaches hand.
+/// The recovery: a μ's live in the waitroom reaches hand — THAT card, not
+/// merely "a card" and not "one more card than before".
+///
+/// The waitroom also holds a non-μ's live, so the 『μ's』 filter is pinned
+/// behaviourally: a recovery that ignores the group would land the Aqours
+/// live in hand instead.
 #[test]
 fn a_mus_live_is_recovered_from_the_waitroom() {
-    let (_energy, _wait, hand) = run(&[MUS_LIVE], &[]);
+    let probe = TestGame::new(load_real_database());
+    let mus_live = probe.id(MUS_LIVE);
+    let non_mus_live = probe.id(NON_MUS_LIVE);
+    probe.assert_card_identity(mus_live, MUS_LIVE);
+    probe.assert_card_identity(non_mus_live, NON_MUS_LIVE);
+    probe.assert_card_in_group(mus_live, "μ's", "the card the recovery must take");
+    probe.assert_card_in_group(non_mus_live, "Aqours", "the card it must not take");
+
+    // The non-μ's live is pushed FIRST, so `run`'s `[0]` answer lands on it if
+    // the 『μ's』 filter is ever dropped from the prompt's candidate list. A
+    // filtered prompt offers only the μ's live; an unfiltered one offers both
+    // and [0] takes the Aqours live — which the assertions below then catch.
+    let (_energy, _wait, hand) = run(&[NON_MUS_LIVE, MUS_LIVE], &[]);
+    // The hand starts EMPTY on this fixture (run seeds no hand cards), so an
+    // exact length IS the 「1枚」 pin: one card moved out of the waitroom, not
+    // two and not zero. A contains-only assertion would pass a recovery that
+    // dragged both lives along.
+    assert_eq!(
+        hand.len(),
+        1,
+        "『μ's』のライブカードを1枚手札に加える — exactly ONE card joins the hand, \
+         got {hand:?}"
+    );
     assert!(
-        hand >= 1,
-        "自分の控え室から『μ's』のライブカードを1枚手札に加える — the recovered card \
-         is in hand"
+        hand.contains(&mus_live),
+        "自分の控え室から『μ's』のライブカードを1枚手札に加える — the μ's live must \
+         reach hand, not just any card"
+    );
+    assert!(
+        !hand.contains(&non_mus_live),
+        "『μ's』のライブカード — the non-μ's live in the same 控え室 must be left \
+         there; a group-blind recovery would have taken it"
     );
 }
 

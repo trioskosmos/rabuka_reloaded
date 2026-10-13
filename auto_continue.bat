@@ -28,8 +28,6 @@ function Send-Message {
         Start-Sleep -Milliseconds 500
     }
     try {
-        [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
-        Start-Sleep -Milliseconds 200
         [System.Windows.Forms.SendKeys]::SendWait($Message)
         Start-Sleep -Milliseconds 200
         [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")

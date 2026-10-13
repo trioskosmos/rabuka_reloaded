@@ -21,6 +21,27 @@ impl GameState {
             };
             return Some(active.clone());
         }
+        // The seat-level auto-ability chooser is parked WITHOUT a queue entry
+        // (`QueueState::WaitingForAutoAbilityChoice`, ability/queue.rs), so
+        // `current_entry()` is None and there is no entry stamp to read — the
+        // accessor used to answer None here even though the prompt has a
+        // perfectly good owner. The choice itself names it (`SelectAutoAbility
+        // { player_id }`), and the JSON layer injects exactly that owner into
+        // `choice_player_id` (`inject_choice_ability_context`'s entry-less
+        // arm). Read it back from the same field so the typed accessor agrees
+        // with the wire: anything less makes every caller that asks this
+        // question — routing checks, tests, the bot's per-viewer view — see a
+        // stamp-less prompt the JSON says is stamped.
+        if matches!(
+            self.ability_queue.get_state(),
+            crate::ability::queue::QueueState::WaitingForAutoAbilityChoice { .. }
+        ) {
+            if let crate::ability::types::Choice::SelectAutoAbility { player_id, .. } =
+                self.ability_queue.is_waiting_for_choice()?
+            {
+                return Some(crate::core::player::PlayerId::from(player_id.clone()));
+            }
+        }
         let entry = self.ability_queue.current_entry();
         // A REAL entry always carries a stamp: `pause_for_choice` applies the universal
         // default from the entry's own `player_id` before parking the choice

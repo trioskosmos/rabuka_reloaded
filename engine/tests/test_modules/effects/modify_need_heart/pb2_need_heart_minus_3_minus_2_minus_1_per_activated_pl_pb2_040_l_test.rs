@@ -46,6 +46,7 @@
 //! ability. See docs/PBLL02_ABILITY_REVIEW.md 8.3 for the current result.
 
 use crate::helpers::*;
+use rabuka_engine::game_state::Phase;
 
 const HIKARI: &str = "PL!-pb2-040-L";
 const P_1: &str = "PL!-bp6-017-N"; // 小泉花陽
@@ -106,9 +107,9 @@ fn modifier_with(staged: usize, activated: usize) -> i16 {
     game.assert_card_identity(hikari, HIKARI);
     game.add_to_hand(hikari);
     game.give_energy(40);
-    for _ in 0..5 {
-        game.pass();
-    }
+    // The live-set window by name — a pass count encodes the whole phase list
+    // in the test and silently moves when a phase gains or loses a step.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(hikari);
     game.drain_choices();
 
@@ -267,9 +268,9 @@ fn a_member_waited_again_after_being_activated_still_counts() {
 
     game.add_to_hand(hikari);
     game.give_energy(40);
-    for _ in 0..5 {
-        game.pass();
-    }
+    // The live-set window by name — a pass count encodes the whole phase list
+    // in the test and silently moves when a phase gains or loses a step.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(hikari);
     game.drain_choices();
 

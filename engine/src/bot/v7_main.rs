@@ -869,7 +869,12 @@ fn rollout_suggestion(gs: &GameState, actions: &[Action], me: u8) -> Option<Acti
         .max_by(|(_, left), (_, right)| left.total_cmp(right))?;
     actions.get(index).cloned()
 }
-fn pick_best(gs: &GameState, me: u8, actions: &[Action], scores: &[(f64, String)]) -> usize {
+/// Pick the argmax of `scores`, with the `V7_FREE_BATON` ablation tie-break.
+/// `pub(crate)` so a sibling strategy can reuse v7's own selection rule
+/// after refining its scores — the selection rule is part of the policy, and
+/// a search that promotes a move only for the caller to pick a different one
+/// has measured nothing.
+pub(crate) fn pick_best(gs: &GameState, me: u8, actions: &[Action], scores: &[(f64, String)]) -> usize {
     let mut best = 0usize;
     for i in 1..scores.len() {
         let si = scores[i].0;

@@ -13,6 +13,7 @@
 /// Q233: Skipping the optional E cost allows re-triggering later in the same turn.
 use crate::helpers::*;
 use rabuka_engine::game_setup::ActionType;
+use rabuka_engine::game_state::Phase;
 use rabuka_engine::turn::TurnEngine;
 
 /// Ab#0: Activation sends deck top 3 to discard, grants 1 blade per Liella! member
@@ -239,12 +240,13 @@ fn hazuki_ren_bp5_005_a_live_phase_discard_does_not_trip_the_watcher() {
     let waitroom_before = game.state.player1.waitroom.cards.len();
 
     game.add_to_hand(performing);
-    for _ in 0..5 {
-        game.pass();
-    }
+    // Named phases, not a pass count: the live-set window by name (where
+    // `set_live_card` belongs), then the performance where ライブ開始時 is
+    // scanned. The walk stops on arrival WITHOUT answering the prompt raised
+    // there, which is the prompt the loop below exists to answer in order.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(performing);
-    game.pass();
-    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 
     // 夏美 asks twice per procedure: "mill it?" then "repeat?". Both are SelectTarget, so
     // they are told apart by ORDER, not by type — the first is the mill (Yes) and every
