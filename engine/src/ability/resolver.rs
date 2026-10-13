@@ -676,6 +676,47 @@ impl AbilityResolver {
                 };
                 // Cache the result if the condition asks for it
                 self.store_condition_verdict(gs, condition, passed);
+                // Performance review: log every ability that reached
+                // its condition gate during a performance window,
+                // whether the gate passed or failed, so the review
+                // can explain abilities that were considered but
+                // did not contribute (failed condition, or an
+                // effect that produced no hearts/blades).
+                // LiveVictoryDetermination is part of the window:
+                // ライブ成功時 abilities gate there, and a failed
+                // live_success condition must surface too.
+                if matches!(
+                    gs.current_phase,
+                    Phase::FirstAttackerPerformance
+                        | Phase::SecondAttackerPerformance
+                        | Phase::LiveVictoryDetermination
+                ) {
+                    gs.considered_abilities.push(crate::types::ConsideredAbility {
+                        source_card_id: gs.activating_card.unwrap_or(-1),
+                        effect_text: effect.text.clone(),
+                        condition_passed: passed,
+                    });
+                    // Rule log: the chronological log must show what
+                    // was involved in the performance too — not only
+                    // the abilities that applied. Gated HERE (like
+                    // `rule_log_activated`) because the card-name
+                    // lookup below is wasted work when logs are off.
+                    if crate::core::runtime_flags::logging_enabled() {
+                        let pp = self.player_prefix(gs);
+                        let cn = gs
+                            .activating_card
+                            .and_then(|id| gs.card_database.get_card(id))
+                            .map(|c| c.name.to_string())
+                            .unwrap_or_default();
+                        gs.push_rule_log_fmt(format_args!(
+                            "{} {}: [[log_ability_considered:passed={}]] {}",
+                            pp,
+                            cn,
+                            if passed { "result_pass" } else { "result_fail" },
+                            effect.text,
+                        ));
+                    }
+                }
                 if !passed {
                     let act = gs.activating_card;
                     let act_pos = effect.action.to_str();

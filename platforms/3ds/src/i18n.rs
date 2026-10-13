@@ -109,3 +109,65 @@ pub fn translate_ability(full_text: &str, lang: Lang) -> String {
         .cloned()
         .unwrap_or_else(|| full_text.to_string())
 }
+
+/// Translate inline engine log markers `[[key:p=v,...]]` in a
+/// rule-log line, mirroring the web UI's `translateLogMarkers`.
+/// The value side is translated too (`result_*` / `zone_*` /
+/// `trigger_*` keys go through `t`); a missing template keeps
+/// the original marker so gaps stay visible instead of
+/// rendering as empty text.
+pub fn translate_log_markers(text: &str, lang: Lang) -> String {
+    if !text.contains("[[") {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("[[") {
+        let Some(rel_end) = rest[start..].find("]]") else {
+            break;
+        };
+        out.push_str(&rest[..start]);
+        let content = &rest[start + 2..start + rel_end];
+        out.push_str(&translate_marker(content, lang));
+        rest = &rest[start + rel_end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn translate_marker(content: &str, lang: Lang) -> String {
+    let sep = content
+        .find(|c| c == ':' || c == ',')
+        .unwrap_or(content.len());
+    let key = content[..sep].trim();
+    let mut params: Vec<(&str, String)> = Vec::new();
+    for chunk in content[sep..].split(|c| c == ':' || c == ',') {
+        let Some(eq) = chunk.find('=') else {
+            continue;
+        };
+        let k = chunk[..eq].trim();
+        if k.is_empty() {
+            continue;
+        }
+        let mut v = chunk[eq + 1..].trim().to_string();
+        if v.starts_with("result_")
+            || v.starts_with("zone_")
+            || v.starts_with("trigger_")
+        {
+            let translated = t(&v, lang);
+            if translated != v {
+                v = translated;
+            }
+        }
+        params.push((k, v));
+    }
+    let template = t(key, lang);
+    if template == key {
+        return format!("[[{}]]", content);
+    }
+    let mut s = template;
+    for (k, v) in params {
+        s = s.replace(&format!("{{{}}}", k), &v);
+    }
+    s
+}

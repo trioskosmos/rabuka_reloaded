@@ -138,5 +138,9 @@
   "B=close, X=detail": "B=close, X=detail",
   "B=close, A/X=detail": "B=close, A/X=detail",
   "B=close, A/X=detail, U/D=scroll": "B=close, A/X=detail, U/D=scroll",
-  "Page {p}/{t}  L/R=pages  B=back": "Page {p}/{t}  L/R=pages  B=back"
+  "Page {p}/{t}  L/R=pages  B=back": "Page {p}/{t}  L/R=pages  B=back",
+  "log_ability_considered": "Ability considered (condition: {passed})",
+  "log_performance": "Performance: score={score} {result}",
+  "result_pass": "met",
+  "result_fail": "not met"
 }

@@ -54,7 +54,7 @@ pub fn execute_received_action(gs: &mut GameState, sync: &uds::ActionSync) {
         if sync.card_indices.is_empty() {
             None
         } else {
-            Some(sync.card_indices.clone())
+            Some(sync.card_indices.iter().copied().collect())
         },
         stage_area,
         if sync.use_baton_touch {
@@ -130,7 +130,8 @@ pub fn route_authoritative_action(
             card_indices: p
                 .as_ref()
                 .and_then(|x| x.card_indices.clone())
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .to_vec(),
             stage_area,
             use_baton_touch: p.as_ref().and_then(|x| x.use_baton_touch).unwrap_or(false),
             ability_index: p.as_ref().and_then(|x| x.ability_index).map(|x| x as u16),

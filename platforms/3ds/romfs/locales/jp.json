@@ -138,5 +138,9 @@
   "B=close, X=detail": "B=閉じる、X=詳細",
   "B=close, A/X=detail": "B=閉じる、A/X=詳細",
   "B=close, A/X=detail, U/D=scroll": "B=閉じる、A/X=詳細、上下=スクロール",
-  "Page {p}/{t}  L/R=pages  B=back": "ページ {p}/{t}  L/R=ページ  B=戻る"
+  "Page {p}/{t}  L/R=pages  B=back": "ページ {p}/{t}  L/R=ページ  B=戻る",
+  "log_ability_considered": "能力を検討しました（条件：{passed}）",
+  "log_performance": "パフォーマンス: スコア={score} {result}",
+  "result_pass": "成立",
+  "result_fail": "不成立"
 }

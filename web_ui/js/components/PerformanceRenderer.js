@@ -424,6 +424,35 @@ function renderPerfSteps(result) {
 
     const totalBlades = result.yell_count || 0;
     const passedLives = (result.lives || []).filter(l => l.passed).length;
+    const triggered = result.triggered_abilities || [];
+    // Applied abilities contributed hearts/blades; the
+    // considered-only ones reached their condition gate
+    // but did not contribute (failed condition, or an
+    // effect that grants no hearts/blades).
+    const appliedTriggered = triggered.filter((t) => t.applied !== false);
+    const consideredOnly = triggered.filter((t) => t.applied === false);
+    const renderTriggerRow = (t) => {
+        const cd = State.resolveCardData(t.source_card_id);
+        const label = escapeHtml(cd?.name || t.card_name || '?');
+        // `name` is a debug-only label ("Ability #N"); the
+        // effect text is the real content, so it leads and
+        // the debug label only fills in when it is absent.
+        const detail = t.effect_text && t.effect_text.length > 0
+            ? escapeHtml(t.effect_text)
+            : (escapeHtml(t.name) || 'triggered');
+        const verdict = t.condition_passed == null
+            ? ''
+            : (t.condition_passed
+                ? `<span class="perf-status-pill tiny success">${tr('perf_condition_met')}</span>`
+                : `<span class="perf-status-pill tiny failure">${tr('perf_condition_not_met')}</span>`);
+        const noEffect = t.condition_passed === true && t.applied === false
+            ? `<span class="perf-status-pill tiny">${tr('perf_considered_no_effect')}</span>`
+            : '';
+        const cond = t.condition_text
+            ? `<div class="perf-bonus-text">${enrichText(t.condition_text)}</div>`
+            : '';
+        return `<div class="perf-step-trigger">${label}: ${detail} ${verdict}${noEffect}${cond}</div>`;
+    };
 
     return `
         <section class="perf-steps-all">
@@ -456,12 +485,12 @@ function renderPerfSteps(result) {
 
             <!-- Step 2: Live Start Triggers -->
             <details class="perf-step-detail" open>
-                <summary class="perf-step-summary">${tr('perf_engine_triggers', { count: result.triggered_abilities?.length || 0 })}</summary>
+                <summary class="perf-step-summary">${tr('perf_engine_triggers', { count: appliedTriggered.length })}</summary>
                 <div class="perf-step-body">
-                    ${(result.triggered_abilities || []).map(t => {
-                        const cd = State.resolveCardData(t.source_card_id);
-                        return `<div class="perf-step-trigger">${escapeHtml(cd?.name || t.card_name || '?')}: ${escapeHtml(t.name || 'triggered')}</div>`;
-                    }).join('') || `<div class="perf-empty-state small">${tr('perf_no_triggers_step')}</div>`}
+                    ${appliedTriggered.map(renderTriggerRow).join('') || (triggered.length === 0 ? `<div class="perf-empty-state small">${tr('perf_no_triggers_step')}</div>` : '')}
+                    ${consideredOnly.length > 0 ? `
+                    <div class="perf-step-subheading">${tr('perf_considered_heading')}</div>
+                    ${consideredOnly.map(renderTriggerRow).join('')}` : ''}
                     <div class="perf-step-note">${tr('perf_note_triggers')}</div>
                 </div>
             </details>
@@ -1101,7 +1130,11 @@ function renderPlayerPanel(playerId, result) {
             if (bb?.ability_text) claimedTexts.add(bb.ability_text);
         }
     }
-    const globalTriggered = triggered.filter(t => !t.effect_text || !claimedTexts.has(t.effect_text));
+    // Only applied abilities granted bonuses; considered-but-
+    // not-applied entries (failed condition, or an effect
+    // with no hearts/blades) are surfaced in the triggers
+    // step, not here as if they had granted a bonus.
+    const globalTriggered = triggered.filter(t => t.applied !== false && (!t.effect_text || !claimedTexts.has(t.effect_text)));
 
     // Panel success if either heart check passed OR player won comparative
     const panelSuccess = isSuccess || selfWins;

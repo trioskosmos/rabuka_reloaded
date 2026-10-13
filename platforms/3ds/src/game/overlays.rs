@@ -16,7 +16,7 @@ use crate::ui::card_atlas::CardAtlas;
 use crate::ui::colors::*;
 use crate::ui::grid::{card_grid_input, render_card_detail, render_card_grid, GridAction};
 use crate::ui::hint::render_hint_bar;
-use crate::ui::text::{heart_label_to_icon, SCALE_BODY, SCALE_LARGE, SCALE_SMALL};
+use crate::ui::text::{heart_label_to_icon, segment_text, truncate_to_width, SCALE_BODY, SCALE_LARGE, SCALE_SMALL, TextSeg};
 
 /// Number of scrollable entries in a PerfTab for a given snapshot.
 fn perf_tab_len(s: &rabuka_engine::types::PerformanceSnapshot, tab: PerfTab) -> usize {
@@ -90,6 +90,31 @@ fn perf_outcome(s: &rabuka_engine::types::PerformanceSnapshot) -> (u32, &'static
     }
 }
 
+/// Flatten `{{img|alt}}` markers to their alt text so
+/// pixel measurement sees the rendered width instead of
+/// the raw markup bytes.
+fn plain_text(s: &str) -> String {
+    segment_text(s)
+        .into_iter()
+        .map(|seg| match seg {
+            TextSeg::Icon(icon) => icon.split('|').nth(1).unwrap_or("").to_string(),
+            TextSeg::Text(t) => t,
+        })
+        .collect()
+}
+
+/// Verdict marker for a triggered ability: OK = applied
+/// (contributed to the live); OK* = condition met but
+/// the effect grants no hearts/blades; NG = condition
+/// failed; -- = the ability carries no condition.
+fn ability_verdict(ta: &rabuka_engine::types::TriggeredAbility) -> String {
+    match ta.condition_passed {
+        Some(true) if ta.applied => tl("OK"),
+        Some(true) => tl("OK*"),
+        Some(false) => tl("NG"),
+        None => tl("--"),
+    }
+}
 
 /// Overlay input handling. Mutates `overlay` and `redraw` based on `keys`.
 /// No-op when `*overlay == Overlay::None`.
@@ -374,16 +399,21 @@ pub(crate) fn render_overlay(gs: &GameState, overlay: Overlay, is_host: bool, at
             let start_idx = end_idx.saturating_sub(max_vis);
             let mut ly = 20.0_f32;
             for idx in (start_idx..end_idx).rev() {
-                let entry = &logs[idx];
-                let truncated = if entry.chars().count() > 55 {
-                    let cutoff = entry
+                // Translate inline `[[key:...]]` markers (performance
+                // summaries, considered-ability verdicts) so the log
+                // reads in the active language; unknown markers keep
+                // their raw form.
+                let translated =
+                    i18n::translate_log_markers(&logs[idx], current_lang());
+                let truncated = if translated.chars().count() > 55 {
+                    let cutoff = translated
                         .char_indices()
                         .nth(55)
                         .map(|(i, _)| i)
-                        .unwrap_or(entry.len());
-                    &entry[..cutoff]
+                        .unwrap_or(translated.len());
+                    &translated[..cutoff]
                 } else {
-                    &entry[..]
+                    &translated[..]
                 };
                 let is_cursor = idx == cursor;
                 let col = if is_cursor { COL_GOLD } else { 0xFFCCCCCC };
@@ -698,14 +728,39 @@ pub(crate) fn render_overlay(gs: &GameState, overlay: Overlay, is_host: bool, at
                             } else {
                                 ta.card_name.to_string()
                             };
+                            let verdict = ability_verdict(ta);
+                            let name_col = if is_cur { COL_GOLD } else { COL_LIGHT };
+                            let head = format!("{} [{}] ", cn, verdict);
+                            let body = plain_text(&ta.effect_text);
                             unsafe {
                                 _3ds_top_queue_text(
                                     6.0,
                                     ly,
-                                    if is_cur { COL_GOLD } else { COL_MED },
+                                    name_col,
                                     SCALE_BODY,
-                                    format!("{}  {}\0", cn, ta.name).as_ptr(),
+                                    format!(
+                                        "{}\0",
+                                        truncate_to_width(&head, &body, SCALE_BODY, 392.0)
+                                    )
+                                    .as_ptr(),
                                 );
+                                if let Some(cond_raw) =
+                                    ta.condition_text.as_deref().filter(|s| !s.is_empty())
+                                {
+                                    ly += 15.0;
+                                    let cond = plain_text(cond_raw);
+                                    _3ds_top_queue_text(
+                                        10.0,
+                                        ly,
+                                        COL_MED,
+                                        SCALE_SMALL,
+                                        format!(
+                                            "{}\0",
+                                            truncate_to_width("    ", &cond, SCALE_SMALL, 388.0)
+                                        )
+                                        .as_ptr(),
+                                    );
+                                }
                             }
                             ly += 16.0;
                             if ly > 232.0 {

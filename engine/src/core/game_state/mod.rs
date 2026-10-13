@@ -235,6 +235,12 @@ pub struct GameState {
     pub play_time_cost_reduction_accepted: Option<bool>,
     pub looked_at_cards: SmallVec<[i16; 8]>,
     pub ability_applications: SmallVec<[crate::types::AbilityApplication; 4]>,
+    /// Abilities that reached their condition gate during a
+    /// performance window (see `types::ConsideredAbility`).
+    /// Split by performer at each snapshot build, mirroring
+    /// `ability_applications`; the remainder is cleared at
+    /// the turn rollover.
+    pub considered_abilities: SmallVec<[crate::types::ConsideredAbility; 4]>,
     /// Synced from batch_movements by push_movement_event().
     /// R1 slice 1b: writes route through `set_recently_moved_cards` /
     /// `accumulate_recently_moved` / `clear_recently_moved_batch`; external
@@ -663,6 +669,7 @@ impl GameState {
             play_time_cost_reduction_accepted: None,
             looked_at_cards: SmallVec::new(),
              ability_applications: SmallVec::new(),
+             considered_abilities: SmallVec::new(),
              recently_moved_cards: None,
              recently_appeared_cards: SmallVec::new(),
              recently_moved_from_zone: None,

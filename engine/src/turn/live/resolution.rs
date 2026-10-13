@@ -584,6 +584,93 @@ impl TurnEngine {
         );
     }
 
+    /// Merge abilities gated during LiveVictoryDetermination
+    /// (ライブ成功時 timing) into the owner's snapshot.
+    ///
+    /// Their conditions are evaluated outside the performance
+    /// phases, so the per-performance snapshot build never
+    /// sees them: without this merge a live_success ability
+    /// that recorded no application (e.g. a draw, or a
+    /// failed condition) was invisible to the performance
+    /// review. Abilities that DID record an application are
+    /// already represented by it (score apps merge into the
+    /// breakdown) and are skipped via the applied-keys set.
+    fn merge_late_considered(game_state: &mut GameState, p1_id: &str, p2_id: &str) {
+        let late_considered = core::mem::take(&mut game_state.considered_abilities);
+        if late_considered.is_empty() {
+            return;
+        }
+        // Ownership mirrors the snapshot build's `performer_owns`:
+        // the player whose stage / live / success zones hold the
+        // source card owns the ability's review window. At this
+        // point the live cards have not moved to the success zone
+        // yet (that happens in move_to_success_and_update_attacker
+        // below), so the live zone still holds them.
+        let p1_owned: crate::HashSet<i16> = game_state.player1.stage.stage
+            .iter()
+            .chain(game_state.player1.live_card_zone.cards.iter())
+            .chain(game_state.player1.success_live_card_zone.cards.iter())
+            .copied()
+            .collect();
+        let p2_owned: crate::HashSet<i16> = game_state.player2.stage.stage
+            .iter()
+            .chain(game_state.player2.live_card_zone.cards.iter())
+            .chain(game_state.player2.success_live_card_zone.cards.iter())
+            .copied()
+            .collect();
+        // An ability that recorded an application is represented
+        // by it — only application-less abilities need the
+        // considered entry so the review does not double-count.
+        let applied_keys: crate::HashSet<(i16, &crate::types::ArcStr)> = game_state
+            .ability_applications
+            .iter()
+            .map(|a| (a.source_card_id, &a.ability_text))
+            .collect();
+        for snap in game_state.performance_snapshots.iter_mut() {
+            let owned = if snap.player_id == p1_id {
+                &p1_owned
+            } else if snap.player_id == p2_id {
+                &p2_owned
+            } else {
+                continue;
+            };
+            // Already-surfaced (source, text) pairs: a
+            // live_success ability re-gated at victory
+            // determination must not duplicate the entry
+            // the performance-phase snapshot build added.
+            let existing: crate::HashSet<(i16, &crate::types::ArcStr)> = snap
+                .triggered_abilities
+                .iter()
+                .map(|ta| (ta.source_card_id, &ta.effect_text))
+                .collect();
+            let mine: Vec<crate::types::ConsideredAbility> = late_considered
+                .iter()
+                .filter(|c| {
+                    c.source_card_id != -1
+                        && owned.contains(&c.source_card_id)
+                        && !applied_keys.contains(&(c.source_card_id, &c.effect_text))
+                        && !existing.contains(&(c.source_card_id, &c.effect_text))
+                })
+                .cloned()
+                .collect();
+            if mine.is_empty() {
+                continue;
+            }
+            crate::turn::live::enrich_from_applications(
+                &mut snap.member_contributions,
+                &mut snap.breakdown,
+                &mut snap.triggered_abilities,
+                &[],
+                &mine,
+                &game_state.card_database,
+            );
+        }
+        log::debug!(
+            "[LATE_CONSIDERED] merged {} late considered abilities",
+            late_considered.len()
+        );
+    }
+
     fn merge_late_score_apps(game_state: &mut GameState, p1_id: &str, p2_id: &str) {
         let late_apps = core::mem::take(&mut game_state.ability_applications);
         if late_apps.is_empty() {
@@ -953,6 +1040,34 @@ impl TurnEngine {
                     snap.turn, player, snap.total_score, perf_result, detail_str,
                 ),
             );
+            // Ability involvement: every ability that reached its
+            // condition gate during the window — applied ones and
+            // considered-but-skipped ones — with the verdict and
+            // the gate condition, so the log explains what the
+            // performance involved without per-action tracing.
+            for ta in &snap.triggered_abilities {
+                let verdict = match (ta.condition_passed, ta.applied) {
+                    (Some(true), true) => "OK",
+                    (Some(true), false) => "OK*",
+                    (Some(false), _) => "NG",
+                    (None, _) => "--",
+                };
+                GameState::push_rule_log_to(
+                    &mut game_state.rule_log,
+                    format!(
+                        "  ability {} [{}] {}",
+                        ta.card_name, verdict, ta.effect_text,
+                    ),
+                );
+                if let Some(cond) =
+                    ta.condition_text.as_deref().filter(|s| !s.is_empty())
+                {
+                    GameState::push_rule_log_to(
+                        &mut game_state.rule_log,
+                        format!("    condition: {}", cond),
+                    );
+                }
+            }
         }
     }
 
@@ -1070,6 +1185,7 @@ impl TurnEngine {
                 .map(|s| (s.player_id.clone(), s.total_score))
                 .collect::<Vec<_>>()
         );
+        Self::merge_late_considered(game_state, &player1_id, &player2_id);
         Self::merge_late_score_apps(game_state, &player1_id, &player2_id);
         Self::compute_surplus_and_flags(
             game_state,

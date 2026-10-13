@@ -1062,6 +1062,26 @@ pub struct AbilityApplication {
     pub amount: i16,
 }
 
+/// An ability that reached its condition gate during a
+/// performance window. The performance review surfaces these
+/// so a viewer can see abilities that were considered but
+/// did not contribute — either because the condition failed
+/// or because the effect produced no hearts/blades.
+/// Recorded by `AbilityResolver::can_activate_effect` while
+/// the phase is a performance phase; split by performer and
+/// merged into the snapshot's `triggered_abilities` by
+/// `enrich_from_applications`.
+#[derive(Debug, Clone)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub struct ConsideredAbility {
+    pub source_card_id: i16,
+    pub effect_text: ArcStr,
+    pub condition_passed: bool,
+}
+
 #[derive(Debug, Clone)]
 #[cfg_attr(
     feature = "serde_support",
@@ -1073,6 +1093,20 @@ pub struct TriggeredAbility {
     pub card_name: ArcStr,
     pub effect_text: ArcStr,
     pub condition_text: Option<String>,
+    /// Whether the ability's condition was met when it was
+    /// considered during the performance. `Some(true)` for every
+    /// ability that actually applied (an application is only
+    /// recorded once its condition gate passed); `Some(false)`
+    /// for abilities the review surfaces as considered-but-skipped;
+    /// `None` when the ability carries no condition at all.
+    #[cfg_attr(feature = "serde_support", serde(default, skip_serializing_if = "Option::is_none"))]
+    pub condition_passed: Option<bool>,
+    /// Whether the ability actually applied (recorded an
+    /// `AbilityApplication`). False for the considered-but-
+    /// not-applied entries: the condition failed, or the
+    /// effect grants no hearts/blades.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub applied: bool,
     pub is_public: bool,
 }
 

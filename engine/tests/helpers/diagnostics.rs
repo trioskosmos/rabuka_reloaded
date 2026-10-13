@@ -111,6 +111,9 @@ impl Drop for TestGame {
             }
             eprintln!("=== END STRUCTURED LOG ===\n");
         }
+        if std::env::var("RABUKA_PERF_AUDIT").as_deref() == Ok("1") {
+            self.audit_perf_review_coverage();
+        }
     }
 }
 
@@ -152,6 +155,53 @@ impl TestGame {
     pub fn dump_rule_log(&self) {
         for line in &self.state.rule_log {
             eprintln!("[RULE_LOG] {}", line);
+        }
+    }
+
+    /// Cross-check the performance review against the rule
+    /// log: every ability the review surfaces as
+    /// considered-but-not-applied must have a matching
+    /// `log_ability_considered` line in the chronological
+    /// rule log. Runs for every test when
+    /// `RABUKA_PERF_AUDIT=1`, so a review entry with no
+    /// human-facing rule log line fails loudly instead of
+    /// passing silently. Skipped when logging is off, or
+    /// when the rule log hit its bound (old lines were
+    /// dropped, so a missing line proves nothing).
+    pub fn audit_perf_review_coverage(&self) {
+        if !rabuka_engine::core::runtime_flags::logging_enabled() {
+            return;
+        }
+        if self.state.rule_log.len()
+            >= rabuka_engine::game_state::LOG_BOUND_RULE
+        {
+            return;
+        }
+        for snap in &self.state.performance_snapshots {
+            for ta in &snap.triggered_abilities {
+                if ta.applied || ta.effect_text.is_empty() {
+                    continue;
+                }
+                let verdicts: Vec<&str> = match ta.condition_passed {
+                    Some(true) => vec!["result_pass"],
+                    Some(false) => vec!["result_fail"],
+                    None => vec!["result_pass", "result_fail"],
+                };
+                let found = self.state.rule_log.iter().any(|l| {
+                    l.contains("log_ability_considered")
+                        && verdicts.iter().any(|v| l.contains(v))
+                        && l.contains(ta.effect_text.as_ref())
+                });
+                assert!(
+                    found,
+                    "performance review (turn {} player {}) surfaces a considered ability with no rule log line: {} [condition_passed={:?}] {}",
+                    snap.turn,
+                    snap.player_id,
+                    ta.card_name,
+                    ta.condition_passed,
+                    ta.effect_text
+                );
+            }
         }
     }
 

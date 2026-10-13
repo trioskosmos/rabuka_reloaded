@@ -348,6 +348,10 @@ impl super::TurnEngine {
                     game_state.cannot_activate_members.clear();
                     game_state.cannot_live_players.clear();
                     game_state.wait_immune_members.clear();
+                    // Considered-ability log is performance-window
+                    // scoped: anything left after the second
+                    // snapshot belongs to no review window.
+                    game_state.considered_abilities.clear();
                     // Rule 9.6.2.1.2.1: only members deployed THIS turn are
                     // baton-protected. The set must reset each turn or no
                     // member is ever eligible for baton touch again (measured:
@@ -631,6 +635,8 @@ impl super::TurnEngine {
         let all_apps = core::mem::take(&mut game_state.ability_applications);
         let mut apps = Vec::new();
         let mut other_apps = Vec::new();
+        let mut considered = Vec::new();
+        let mut other_considered = Vec::new();
         {
             let p = if perf_player_id == game_state.player1.id {
                 &game_state.player1
@@ -654,12 +660,26 @@ impl super::TurnEngine {
                 }
             }
             game_state.ability_applications = other_apps.into();
+            // Same split for the considered-ability log: an ability
+            // gated on a card the performer owns belongs to their
+            // review window; the rest wait for the other performer's
+            // snapshot (or the turn rollover, which clears them).
+            let all_considered = core::mem::take(&mut game_state.considered_abilities);
+            for c in all_considered {
+                if c.source_card_id != -1 && performer_owns(c.source_card_id) {
+                    considered.push(c);
+                } else {
+                    other_considered.push(c);
+                }
+            }
+            game_state.considered_abilities = other_considered.into();
         }
         crate::turn::live::enrich_from_applications(
             &mut mc,
             &mut bd,
             &mut tas,
             &apps,
+            &considered,
             &game_state.card_database,
         );
 
@@ -672,6 +692,8 @@ impl super::TurnEngine {
                 card_name: crate::types::ArcStr::default(),
                 effect_text: "カードを引く効果が発動しました".to_string().into(),
                 condition_text: None,
+                condition_passed: None,
+                applied: true,
                 is_public: true,
             });
         }
