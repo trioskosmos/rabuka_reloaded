@@ -222,12 +222,24 @@ impl AbilityResolver {
 
     /// Grant `amount` blades to one card through the traced modifier API.
     fn grant_blade(gs: &mut GameState, effect: &AbilityEffect, card_id: i16, amount: i16) {
+        log::debug!(
+            "[GRANT_BLADE_DEBUG] before card_id={} amount={} mod_before={}",
+            card_id,
+            amount,
+            gs.mods.get_blade_modifier(card_id)
+        );
         gs.mods.add_blade_modifier_with_trace(
             card_id,
             amount,
             &mut gs.ability_applications,
             gs.activating_card.unwrap_or(-1),
             &effect.text,
+        );
+        log::debug!(
+            "[GRANT_BLADE_DEBUG] after card_id={} amount={} mod_after={}",
+            card_id,
+            amount,
+            gs.mods.get_blade_modifier(card_id)
         );
     }
 
@@ -1523,6 +1535,12 @@ pub(crate) fn execute_gain_surplus_heart(
                 // on the activating card when no other member qualifies.
                 && !effect.exclude_self_any().unwrap_or(false)
             {
+                log::debug!(
+                    "[BLADE_SELF_FALLBACK] activating_card_id={:?} blades_to_add={} text={}",
+                    activating_card_id,
+                    blades_to_add,
+                    effect.text
+                );
                 if let Some(card_id) = activating_card_id {
                     Self::grant_blade(gs, effect, card_id, blades_to_add);
                     if is_temporary {

@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-09T17:55:21.652191",
+  "generated_at": "2026-10-14T08:09:38.778616",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "5d258b69",
+  "engine_commit": "e8881420",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -36164,6 +36164,7 @@
         "action": "modify_required_hearts_global",
         "operation": "increase",
         "target": "opponent",
+        "count": 1,
         "heart_colors": [
           "heart00"
         ],
@@ -36199,6 +36200,7 @@
         "action": "modify_required_hearts_global",
         "operation": "increase",
         "target": "opponent",
+        "count": 1,
         "heart_colors": [
           "heart00"
         ],

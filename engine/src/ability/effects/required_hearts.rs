@@ -229,6 +229,7 @@ impl AbilityResolver {
         value: u8,
         heart_colors: &[String],
         target: &str,
+        count_limit: Option<u8>,
         effect_text: &str,
     ) -> Result<(), String> {
         // Both collections were `Vec`s built per call: the colors
@@ -244,7 +245,15 @@ impl AbilityResolver {
         }
         let card_ids: smallvec::SmallVec<[i16; 2]> = {
             let player = gs.resolve_target_player_mut(target);
-            player.live_card_zone.cards.iter().copied().collect()
+            // 「ライブカード1枚は…」 scopes the effect to a fixed NUMBER of cards;
+            // `None` (the constant form 「すべてのライブカード」) takes the whole
+            // zone. Without this the conditional form over-applies to every live
+            // card the opponent has (PL!S-bp5-010-N / PL!S-bp5-011-N).
+            let take = match count_limit {
+                Some(n) => n as usize,
+                None => usize::MAX,
+            };
+            player.live_card_zone.cards.iter().copied().take(take).collect()
         };
         for hc in &color_buf {
             let color = crate::card::parse_heart_color(hc);

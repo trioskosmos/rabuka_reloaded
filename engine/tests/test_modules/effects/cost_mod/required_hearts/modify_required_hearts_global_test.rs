@@ -185,6 +185,75 @@ fn riko_bp5_condition_met_increases_opponent_hearts() {
     );
 }
 
+/// 相手のライブカード置き場にあるライブカード**1枚** — ONE card, not all.
+///
+/// The print fixes the scope: 「相手のライブカード置き場にあるライブカード1枚は、…
+/// 必要ハートがheart0多くなる」. The sibling constant above, Wien
+/// `PL!SP-bp2-010-P`, is printed 「すべてのライブカード」 and is tested "applies to
+/// ALL" — so the contrast IS the content of this line, and it is the one
+/// qualifier neither `riko_bp5_*` test varies: both stage exactly ONE opponent
+/// live card, where "one" and "all" are indistinguishable.
+///
+/// The executor `execute_modify_required_hearts_standard`
+/// (`engine/src/ability/effects/required_hearts.rs`) iterates the WHOLE
+/// `live_card_zone` and never reads the effect's `count` (the dispatch at
+/// `dispatch.rs:189` passes `value_or_count` as the *amount*, dropping the
+/// 「1枚」). So an opponent live zone of two cards is where a sweep and a
+/// single-card grant finally differ — and this test is the one that can see it.
+///
+/// The setup is otherwise identical to `riko_bp5_condition_met_increases_opponent_hearts`
+/// (heart05 total = 5 exactly), so the ONLY new variable is the second live card.
+#[test]
+fn riko_bp5_condition_met_increases_exactly_one_opponent_live_card() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chika = game.id("PL!S-sd1-001-SD"); // heart05=2
+    let riko_sd = game.id("PL!S-sd1-011-SD"); // heart05=2
+    let riko_bp5 = game.id("PL!S-bp5-011-N"); // heart05=1, 登場 trigger
+    let opp_live_a = game.id("PL!-sd1-019-SD");
+    let opp_live_b = game.id("PL!-sd1-020-SD");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    // Two DIFFERENT opponent lives, so "the one card" cannot pass by matching
+    // the same print twice.
+    game.assert_distinct_card_names(opp_live_a, opp_live_b, "the two opponent lives");
+
+    // Total heart05 = 2 + 2 + 1 = 5 exactly, so the condition is met.
+    game.state.player1.stage.stage[0] = chika;
+    game.state.player1.stage.stage[1] = riko_sd;
+    game.state.player2.live_card_zone.cards =
+        vec![opp_live_a, opp_live_b].into();
+
+    game.add_to_hand(riko_bp5);
+    game.add_to_hand(filler);
+    game.give_energy(10);
+
+    game.play_to_stage(riko_bp5, MemberArea::RightSide);
+    game.drain_choices();
+
+    let mod_a = game
+        .state
+        .mods
+        .get_need_heart_modifier(opp_live_a, HeartColor::Heart00);
+    let mod_b = game
+        .state
+        .mods
+        .get_need_heart_modifier(opp_live_b, HeartColor::Heart00);
+
+    // 「1枚」 — exactly one of the two is raised, and the total across the zone
+    // is 1, not 2. A sweep over the zone would make this test fail loudly with
+    // (1, 1).
+    assert_eq!(
+        mod_a + mod_b,
+        1,
+        "ライブカード1枚は… — exactly ONE opponent live card gains +1 heart00; \
+         got {mod_a} on the first and {mod_b} on the second (a zone-wide sweep \
+         gives (1, 1), which the two single-card tests above cannot distinguish \
+         from the printed scope)"
+    );
+}
+
 /// Condition NOT met (heart05 < 5): no modifier applied.
 #[test]
 fn riko_bp5_condition_not_met_does_nothing() {

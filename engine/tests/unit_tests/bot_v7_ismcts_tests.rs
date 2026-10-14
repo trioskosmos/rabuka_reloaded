@@ -136,6 +136,11 @@ use rabuka_engine::bot::v7_ismcts::*;
             promote_only: true,
             v7_leaf: false,
             min_z: 1.0,
+            // Default leaf-gain gate (src/bot/v7_ismcts.rs `v7_env_min_gain`,
+            // overridable by V7_ISMCTS_MINGAIN). Pinned literally here for the
+            // same reason `min_z` is: the initializer names the values the
+            // module was measured under, not the current environment.
+            min_gain: 0.25,
             // The v7-weights rollout this module was measured under; the v6
             // arm is search_bot's (v9's) configuration.
             rollout: RolloutPolicy::V7Weights,

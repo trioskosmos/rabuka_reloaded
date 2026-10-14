@@ -334,6 +334,13 @@ impl GameModifiers {
 
     pub fn add_blade_modifier(&mut self, card_id: i16, delta: i16) {
         let entry = self.blade_modifiers.entry(card_id).or_default();
+        log::debug!(
+            "[ADD_BLADE_DEBUG] card_id={} delta={} before_additive={} before_set={}",
+            card_id,
+            delta,
+            entry.additive,
+            entry.set
+        );
         entry.additive = entry.additive.saturating_add(delta);
     }
 
@@ -363,6 +370,13 @@ impl GameModifiers {
 
     pub fn remove_blade_modifier(&mut self, card_id: i16, delta: i16) {
         if let Some(entry) = self.blade_modifiers.get_mut(&card_id) {
+            log::debug!(
+                "[REMOVE_BLADE_DEBUG] card_id={} delta={} before_additive={} before_set={}",
+                card_id,
+                delta,
+                entry.additive,
+                entry.set
+            );
             entry.additive = entry.additive.saturating_sub(delta);
             if entry.additive == 0 && entry.set == 0 {
                 self.blade_modifiers.remove(&card_id);

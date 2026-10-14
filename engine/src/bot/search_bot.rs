@@ -52,6 +52,45 @@
 //! help — the honest expectation from the v7_ismcts record is "no
 //! difference", and a null result is a result.
 //!
+//! ## Status: the evidence gate was the bug (measured 2026-10-14)
+//!
+//! v9 was a large regression at its defaults — **40.6%** against v8 (325-475,
+//! n=800, seed 22) — and, tellingly, a BIGGER search was monotonically worse
+//! (38.3% at a 4x budget). That signature (bias, not variance) pointed at the
+//! rollout, and the fix looked like it: give the sampled game v8's own
+//! live-set chooser (`RolloutPolicy::V8Live`, `V9_ROLLOUT=v8live`). It changed
+//! **nothing** — byte-identical override counts — because the real fault was
+//! one layer up, in the EVIDENCE GATE.
+//!
+//! The gate let the search override v8 whenever the paired z cleared 1.0. But
+//! the rollouts use common random numbers, so the paired samples of two
+//! actions are frequently IDENTICAL; the variance of their difference is then
+//! ~0 and z explodes. Measured directly: `z = 140000000.00` on a gain of
+//! **0.049**, and 339 overrides in 60 games at a median gain of 0.049 — where
+//! v8 pays 1000 for a success placement and ~50 for a good deploy. The search
+//! was overriding on noise, and selecting by `z` alone ranked the challengers
+//! the rollouts were LEAST sure about (a near-tie scores highest).
+//!
+//! The fix is `min_gain` (`V9_MINGAIN`, default 0.25 leaf units): a challenger
+//! must beat v8's pick by a real margin, not just by an unbounded z. Measured
+//! sweep, n=800, seed 22:
+//!
+//! | min_gain | v9 win rate vs v8 |
+//! |----------|-------------------|
+//! | 0 (old)  | 40.6%             |
+//! | 0.10     | 50.3%             |
+//! | 0.25     | 52.5%             |
+//! | 0.50     | 51.5%             |
+//! | 1.00     | 51.5%             |
+//!
+//! So the regression is gone and the search is now mildly positive — but it is
+//! a **coin flip, not a rung**: across seeds 11/22/33 at min_gain 0.25 and the
+//! default horizon it reads 51.4 / 52.5 / 47.4, averaging ~50.4%. That does
+//! NOT clear the ~56% the ladder requires to ship, and `V9_HORIZON=4`, which
+//! looked like a +1.5pp win on seed 11, failed to replicate (51.0% on seed 22,
+//! 47.8% on seed 33 — seed noise). The honest state is: the search no longer
+//! hurts, and it still does not know more than v8 at any budget tried.
+//!
 //! ## Budgets
 //!
 //! Deterministic on purpose (no wall-clock cap), same as v7_ismcts: two runs
@@ -137,6 +176,17 @@ fn config() -> Config {
         // scores the root, and only WHEN it is applied changes.
         v7_leaf: true,
         min_z: v7_ismcts::env_f64("V9_MINZ", 1.0),
+        // Minimum paired gain before the search may override v8's pick, in
+        // v7 leaf units (a placement is 1000, a good deploy ~50). Without
+        // this the search promoted every near-tie on a z that exploded to
+        // infinity under common random numbers — the measured cause of the
+        // regression. Default 0.25; `V9_MINGAIN=0` restores the old
+        // behaviour for the comparison.
+        min_gain: std::env::var("V9_MINGAIN")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .filter(|value: &f64| value.is_finite() && *value >= 0.0)
+            .unwrap_or(0.25),
         // The rollout policy. `v6` (default) plays the sampled game with the
         // v6 heuristic top to bottom; `v8live` keeps v6 for development but
         // scores the live set with v8's own outcome-model chooser, so the
@@ -145,6 +195,7 @@ fn config() -> Config {
         // search is monotonically worse — bias, not variance).
         rollout: match std::env::var("V9_ROLLOUT").as_deref() {
             Ok("v8live") => RolloutPolicy::V8Live,
+            Ok("v7main") => RolloutPolicy::V7Main,
             _ => RolloutPolicy::V6,
         },
     }

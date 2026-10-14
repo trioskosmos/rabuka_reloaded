@@ -54,6 +54,27 @@ total 3 in every area and never 9.
   all** — a position filter that was simply absent would pass. Now each asserts `== 0` at the
   other two positions.
 
+### `PL!S-bp5-010-N` 高海千歌 / `PL!S-bp5-011-N` 桜内梨子 — 「ライブカード**1枚**」 implemented as 「すべて」
+Printed: 「…相手のライブ開始時、相手のライブカード置き場にあるライブカード**1枚**は、成功させる
+ための必要ハートがheart0多くなる」 — **one** card. The sibling constant `PL!SP-bp2-010-P`
+(Wien) is printed 「**すべての**ライブカード」 and its three tests correctly pin "applies to ALL".
+The two-branch contrast is the whole content of the line, and it was lost **twice over**:
+
+1. **Parser.** `_set_global_modifier_fields` (`cards/ability_extraction/parser.py`) read the
+   `value` (the +N amount) and set `all` only when 「すべて」 was present — but never captured the
+   「1枚」 card **scope**. All three abilities parsed byte-identically (`value:1`, no `count`,
+   no `all`), so the engine could not tell Riko's "one card" from Wien's "every card".
+2. **Executor.** `execute_modify_required_hearts_standard`
+   (`engine/src/ability/effects/required_hearts.rs`) iterated the **whole** `live_card_zone`
+   and never read a card limit — and the dispatch passed `value_or_count` as the *amount*.
+
+Both `riko_bp5_*` tests staged exactly **one** opponent live card, where "one" and "all" are
+indistinguishable, so the sweep passed. The fix: the parser captures `count:1` from
+「ライブカード1枚」 (leaving `all` for the 「すべて」 form), and the executor `take()`s that many
+cards. New test `riko_bp5_condition_met_increases_exactly_one_opponent_live_card` stages **two**
+distinct opponent lives and asserts the modifier total is **1**, not 2 — it FAILED (got 2)
+before the fix and passes after. Wien's four "all" tests are unchanged and still green.
+
 ### `PL!S-bp3-019-L` MIRACLE WAVE — the OR's false branch
 「ブレードハートを持たないカードが0枚の場合**か**、または自分が余剰ハートを2つ以上持っている
 場合、このカードのスコアは4になる」. The single existing test stages two blade-less 高海千歌 for

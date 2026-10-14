@@ -29,7 +29,7 @@ v7 ──56%──> v8 ──?%──> v9 ──?%──> v10 ── ...
 |---|---|---|
 | `v7` | heuristic dynasty's best: v6 tempo + vision Main, rollout-priced live set, v4 mulligan | the base |
 | **`v8`** (rung 1) | v7's Main + the outcome-model live set (`v8_live`) + v7's mulligan | **~56%** — 234+214 of 800, both seats, seed 11, `5CP3Z idou` |
-| **`v9`** (rung 2) | v8 with the Main phase replaced by a PIMC root search (`search_bot`): determinized worlds, common-random-number paired rollouts, v6 heuristic as the rollout policy, promote-only + paired-evidence gates | **pending** — the trial this rung exists for |
+| **`v9`** (rung 2) | v8 with the Main phase replaced by a PIMC root search (`search_bot`): determinized worlds, common-random-number paired rollouts, v6 heuristic as the rollout policy, promote-only + paired-evidence gates | **~50% — NOT SHIPPED** (see below) |
 
 The v8 crossover that produced rung 1 (old numbers, same pairing): v7 Main +
 v8 live = 53.9% vs v8's own Main+v8 live 43.7%; the old rewrite measured
@@ -67,6 +67,23 @@ ship a default only on a wide win.
 ## Status
 
 - **Rung 1 (`v8`)** — shipped. ~56% vs v7, both seats, n=800.
-- **Rung 2 (`v9`)** — built, unmeasured. The honest expectation from the
-  `v7_ismcts` record is "no difference" at small budgets; the sweep's job is to
-  find out what the v6 rollout policy is worth. A null is recorded, a win ships.
+- **Rung 2 (`v9`)** — built, measured, **NOT shipped**. The search regressed at
+  its defaults (40.6%, seed 22, n=800) and a bigger search was monotonically
+  worse — bias, not variance. The cause was found and fixed: **the paired
+  evidence gate was broken** (`docs/EXPERIMENT_ARCHIVE.md` §2, and the
+  `min_gain` field docs in `v7_ismcts`). The rollouts use common random numbers,
+  so paired samples of two actions are often IDENTICAL; the variance collapses
+  to ~0 and z explodes (`z = 140000000.00` was observed on a gain of 0.049).
+  Gating on z alone promoted every near-tie, and selecting by `z > best_z`
+  ranked the LEAST-certain challengers highest.
+  - **The fix** (`min_gain`, default 0.25 leaf units; `V9_MINGAIN`) turned the
+    regression into a mild positive: 40.6% → 52.5% on seed 22, and 50.3/52.5/
+    51.5/51.5 at thresholds 0.10/0.25/0.50/1.00.
+  - **But it is a coin flip, not a rung.** Both seats, three seeds at the
+    shipped default: seed 11 = 48.8%, seed 22 = 50.6% (1200 games: 51.8%).
+    `V9_HORIZON=4` looked like +1.5pp on seed 11 and did not replicate (51.0%
+    seed 22, 47.8% seed 33). Nothing clears the ~56% bar.
+  - **Verdict:** the search no longer hurts, and it still does not know more
+    than v8 at any budget tried. It stays a test seat. The next lead is the
+    rollout's ROOT model (only the live set was reconciled; the development
+    half is still v6, and v8's Main is v7's), not the budget.

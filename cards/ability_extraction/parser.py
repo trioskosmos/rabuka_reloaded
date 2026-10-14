@@ -10325,6 +10325,14 @@ def _set_global_modifier_fields(text, result):
         result["target"] = "opponent" if "相手の" in raw_target else raw_target
     if "すべて" in text:
         result["all"] = True
+    # 「…ライブカード1枚は…」 — the effect scopes to a fixed NUMBER of cards, as
+    # opposed to 「すべてのライブカード」 (the constant form, which sets `all` and
+    # leaves this unset). Captured when the text names 「<n>枚は」 right before the
+    # 必要ハート clause; without it the engine cannot tell "one card" from "every
+    # card" and over-applies (PL!S-bp5-010-N / PL!S-bp5-011-N).
+    count_match = re.search(r"ライブカード(\d+)枚", text)
+    if count_match is not None and "すべて" not in text:
+        result["count"] = as_int(count_match.group(1))
     heart_match = re.search(HEART_ICON_ID, text)
     if heart_match:
         result["heart_colors"] = [f"heart{heart_match.group(1).zfill(2)}"]

@@ -192,6 +192,15 @@ pub fn execute_effect(
             effect.value_or_count(1),
             effect.heart_colors_any(),
             effect.target_name(),
+            // The printed scope: 「ライブカード1枚」 names a count; the constant
+            // form 「すべてのライブカード」 sets `all` and leaves `count` unset.
+            // `None` here means "every live card in the zone" (Wien), `Some(n)`
+            // means "at most n cards" (PL!S-bp5-010-N / PL!S-bp5-011-N).
+            if effect.all_any().unwrap_or(false) {
+                None
+            } else {
+                effect.count_any()
+            },
             &effect.text,
         ),
         ActionType::ModifyYellCount => {

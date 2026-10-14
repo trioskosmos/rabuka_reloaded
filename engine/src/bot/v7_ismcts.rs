@@ -147,6 +147,28 @@ pub struct Config {
     pub promote_only: bool,
     pub v7_leaf: bool,
     pub min_z: f64,
+    /// Minimum paired gain (in v7 leaf-value units) a challenger must beat the
+    /// incumbent by before the search may override, on top of `min_z`.
+    ///
+    /// `min_z` alone is not enough and the omission was expensive. Under
+    /// common random numbers the paired samples are frequently IDENTICAL
+    /// (the trace shows `paired_spread` containing 0.0), so the variance of
+    /// the difference is ~0 and z blows up: measured `z = 140000000.00` on a
+    /// gain of 0.05. Gating on z alone therefore promotes every near-tie,
+    /// and the search became v7 plus a coin flip — 339 overrides in 60 games,
+    /// median gain **0.049**, where v7 pays 1000 for a success placement and
+    /// ~50 for a good deploy. More search made it monotonically worse
+    /// (43.4% at defaults, 38.3% at a 4x budget) because more search bought
+    /// more overrides, not better ones.
+    ///
+    /// The threshold is in leaf units because that is the unit the gain is
+    /// measured in: v7's own `value()` delta, where a placement is 1000 and a
+    /// solid deploy is ~50. A gain below ~0.25 is a fraction of one deploy's
+    /// worth — indistinguishable from the check-flicker the trace is full of
+    /// — so the default refuses it. The bar is env-tunable (`V7_ISMCTS_MINGAIN`
+    /// / `V9_MINGAIN`) because where it should sit is a measurement, not an
+    /// argument.
+    pub min_gain: f64,
     /// Which policy plays the determinized worlds out. The root search is
     /// identical for both; only the rollout differs — and the rollout is what
     /// a leaf value is defined over, so a search is only as good as the
@@ -188,6 +210,16 @@ pub enum RolloutPolicy {
     /// because that half of the rollout is not what the root is asking about
     /// — only the live set is.
     V8Live,
+    /// The strongest same-model rollout: v7's OWN development policy
+    /// (`strategy_v7::choose_action`) for Main, and v8's live-set chooser.
+    ///
+    /// `V8Live` reconciled only the live set; development stayed v6, and v8's
+    /// Main is v7's, not v6's. `Both` makes the sampled game judge BOTH halves
+    /// the way the root does — the leaf and the root finally use one model
+    /// end to end. It is the expensive arm (v7's Main does a two-ply lookahead
+    /// per decision) and exists to answer whether the residual wash of `V8Live`
+    /// is the development half still speaking v6.
+    V7Main,
 }
 
 pub(crate) fn env_usize(name: &str, default: usize) -> usize {
@@ -204,6 +236,21 @@ pub(crate) fn env_f64(name: &str, default: f64) -> f64 {
         .and_then(|value| value.parse().ok())
         .filter(|value: &f64| value.is_finite() && *value > 0.0)
         .unwrap_or(default)
+}
+
+/// The evidence gate's minimum paired gain, read from the environment.
+///
+/// Unlike `env_f64` this must accept **0.0** (which disables the gate, for
+/// reproducing the pre-fix behaviour) and rejects only non-finite or negative
+/// values. Default 0.25 leaf units: a quarter of one good deploy, chosen
+/// because the observed override population sat below it — the whole point is
+/// to refuse the near-ties that z could not.
+pub(crate) fn v7_env_min_gain() -> f64 {
+    std::env::var("V7_ISMCTS_MINGAIN")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|value: &f64| value.is_finite() && *value >= 0.0)
+        .unwrap_or(0.25)
 }
 
 #[cfg(not(feature = "no_std"))]
@@ -269,6 +316,7 @@ impl Config {
             // budget — the point is to concentrate overrides where they are
             // real, not to force one every move.
             min_z: env_f64("V7_ISMCTS_MINZ", 1.0),
+            min_gain: v7_env_min_gain(),
             // The rollout policy is the one dimension this module does not
             // have a measurement for, so it stays at the configuration every
             // number in this file was taken under unless asked for otherwise.
@@ -277,6 +325,7 @@ impl Config {
             rollout: match std::env::var("V7_ISMCTS_ROLLOUT").as_deref() {
                 Ok("v6") => RolloutPolicy::V6,
                 Ok("v8live") => RolloutPolicy::V8Live,
+                Ok("v7main") => RolloutPolicy::V7Main,
                 _ => RolloutPolicy::V7Weights,
             },
         }
@@ -683,6 +732,11 @@ fn rollout_action(
     if rollout == RolloutPolicy::V6 || rollout == RolloutPolicy::V8Live {
         return crate::bot::strategy_v6::choose_action_v6(gs, actions, me);
     }
+    // `V7Main`: v8's Main IS v7's Main, so the rollout's development half uses
+    // the same policy the root acts on. This is the full same-model rollout.
+    if rollout == RolloutPolicy::V7Main {
+        return crate::bot::strategy_v7::choose_action(gs, actions, me);
+    }
 
     let base = v7_main::features(gs, me);
     let mut best = 0usize;
@@ -832,7 +886,7 @@ fn live_set_plan(gs: &GameState, me: u8, rollout: RolloutPolicy) -> Vec<usize> {
     // does. `v8_live::choose_live_set_v8` emits one toggle per tick exactly
     // like every other live-set chooser here, so `selected_after` recovers
     // the plan it is walking.
-    if rollout == RolloutPolicy::V8Live {
+    if rollout == RolloutPolicy::V8Live || rollout == RolloutPolicy::V7Main {
         let actions = game_setup::generate_possible_actions(gs);
         if actions.is_empty() {
             return Vec::new();
@@ -1219,6 +1273,15 @@ pub fn search(
             / (paired as f64 - 1.0);
         let z = mean / (variance / paired as f64).sqrt().max(1e-9);
         if z < cfg.min_z {
+            continue;
+        }
+        // Second gate: the gain itself must clear `min_gain`. z is not enough
+        // because identical paired samples collapse the variance to ~0 and
+        // send z to infinity — see the `min_gain` field docs. Selecting on
+        // `z > best_z` alone therefore ranks by "how few of my samples
+        // differed" (a near-tie scores highest), which is exactly backwards:
+        // it promotes the challengers the rollouts are LEAST sure about.
+        if mean < cfg.min_gain {
             continue;
         }
         if z > best_z {
