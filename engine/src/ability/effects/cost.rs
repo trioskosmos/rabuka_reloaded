@@ -169,10 +169,35 @@ impl AbilityResolver {
             )
             .into();
         }
-        // When self_target is set, only the activating card receives the modifier
-        // (e.g. "このメンバーのコストを+Nする" — only this member, not all matching).
-        if effect.is_self_target() {
+        // Restrict to the activating card when the effect says "this card":
+        //
+        //  * Legacy `self_target: true` boolean (村野さやか pb1-002-R
+        //    「このカードのコストを+4」, kosuzu bp6-005 「…コストを+6」): an
+        //    `add` on the activating card only. HEAD always restricted these;
+        //    an earlier attempt to AND the boolean with `set_from_reference`
+        //    disabled it and leaked the +N onto every matching stage member
+        //    (kosuzu's +6 hit Kanoha; two sayaka instances double-counted).
+        //
+        //  * `target: "self"` + `operation: set_from_reference`
+        //    (徒町 小鈴 PL!HS-bp5-005-*: 「このメンバーのコストは、選んだメンバーが
+        //    元々持つコストより1低い値に等しくなる」): the parser emits no boolean
+        //    here, so HEAD applied the copy to EVERY DOLLCHESTRA member on
+        //    stage. A SET overwrites one card's cost — restricting to the
+        //    holder is the printed reading.
+        //
+        // NOT restricted: `target: "self"` on an `add` with an in-step pick
+        // (村野さやか bp6-010-R 「…メンバー1人のコストを+5する」) — "self" means
+        // "your own side's stage" and the pick names the recipient.
+        let is_set_from_reference =
+            effect.operation_any().is_some_and(|op| op == "set_from_reference");
+        if effect.is_self_target()
+            || (effect.target_any() == Some("self") && is_set_from_reference)
+        {
             if let Some(cid) = gs.activating_card {
+                log::debug!(
+                    "[MOD_COST] set_from_reference on self restricts to activating card {}",
+                    cid
+                );
                 card_ids.retain(|id| *id == cid);
             }
         }

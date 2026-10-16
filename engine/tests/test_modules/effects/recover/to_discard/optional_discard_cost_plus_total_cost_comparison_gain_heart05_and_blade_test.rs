@@ -230,3 +230,94 @@ fn kosuzu_bp6_condition_not_met_no_heart05_no_blade() {
         heart05
     );
 }
+
+/// Printed rule: 「自分のステージにいる『蓮ノ空』のメンバーのコストの合計が、相手のステージにいる
+/// メンバーのコストの合計より高い場合」 — only the LEFT side carries the 『蓮ノ空』 filter.
+/// The opponent's side is every member on their stage, whatever their group.
+///
+/// Regression pin for the filter asymmetry, which is easy to "fix" into a bug: the
+/// engine keeps the two sides on different code paths, and only the left one filters.
+///   left  — `get_count_for_condition` (card_count.rs:1265-1296): sums modified costs
+///           after `group_names`, so only 『蓮ノ空』 members count.
+///   right — `get_count_for_target` → `count_for_player_target` (card_count.rs:1101):
+///           sums EVERY non-empty stage slot with no group filter.
+///
+/// Board: P1 has only kosuzu (蓮ノ空, cost 10, +6 → 16). P2 has one 蓮ノ空 (cost 11)
+/// and one high-cost non-蓮ノ空 (cost 15) = 26 if unfiltered, 11 if the group filter
+/// were wrongly applied to both sides. The condition must FAIL, because 16 is not
+/// greater than 26. Had the right side filtered too, 16 > 11 would wrongly grant.
+#[test]
+fn kosuzu_bp6_opponent_side_is_unfiltered() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let kosuzu = game.id("PL!HS-bp6-005-R＋"); // 蓮ノ空 cost 10
+    let p2_hasu = game.id("PL!HS-bp1-001-R"); // 蓮ノ空 (via series) cost 11
+    let p2_high = game.id("PL!-sd1-009-SD"); // cost 15, not 蓮ノ空
+    let filler = game.id("PL!-sd1-010-SD"); // cost 4, no abilities
+    let live = game.new_id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [-1, kosuzu, -1];
+    game.state.player2.stage.stage = [p2_hasu, p2_high, -1];
+
+    game.state.player1.hand.cards.push(filler);
+    game.state.player1.hand.cards.push(live);
+
+    for _ in 0..10 {
+        game.state
+            .player1
+            .main_deck
+            .cards
+            .push(game.new_id("PL!-sd1-010-SD"));
+        game.state
+            .player2
+            .main_deck
+            .cards
+            .push(game.new_id("PL!-sd1-010-SD"));
+    }
+    game.state
+        .player2
+        .hand
+        .cards
+        .push(game.new_id("PL!-sd1-010-SD"));
+
+    game.give_energy(20);
+
+    advance_to_live_card_set(&mut game);
+    game.set_live_card(live);
+    finish_live_setup(&mut game);
+
+    assert!(
+        game.has_pending_choice(),
+        "Should prompt for optional discard cost"
+    );
+    let hand_before_cost = game.state.player1.hand.cards.len();
+    game.select_indices(&[0]);
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        hand_before_cost - 1,
+        "paying the optional discard must remove exactly one card from hand"
+    );
+    game.drain_choices();
+
+    // P1 filtered total 16; P2 unfiltered 11+15=26. 16 is not > 26 → no grant.
+    // A wrongly-filtered P2 (11) would make 16 > 11 and grant the bonuses.
+    let blade = game.state.mods.get_blade_modifier(kosuzu);
+    assert_eq!(
+        blade, 0,
+        "opponent side must count EVERY stage member: 16 is not > 26, so no blade \
+         (a filtered opponent total of 11 would wrongly grant it), got {}",
+        blade
+    );
+
+    let heart05 = game
+        .state
+        .mods
+        .get_heart_modifier(kosuzu, HeartColor::Heart05);
+    assert_eq!(
+        heart05, 0,
+        "opponent side must count EVERY stage member: 16 is not > 26, so no heart05, \
+         got {}",
+        heart05
+    );
+}

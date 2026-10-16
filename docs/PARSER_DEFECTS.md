@@ -4,8 +4,26 @@ Found by auditing `cards/cards.json` (printed text, ground truth) against
 `cards/abilities.json` (parser output), effect family by effect family. Companion to
 `docs/ABILITY_AUDIT_2026-09-30.md` and `docs/EDGE_CASE_FINDINGS.md`.
 
-**Nothing here is fixed yet.** This is the standing list. One finding (D1) I verified myself
-end-to-end; the rest are as reported and need the same confirmation before any fix.
+**Status pass 2026-10-15** (each re-verified against the current `abilities.json` and the
+engine paths that consume it). Card names in this table are ASCII transliterations to avoid
+encoding damage in the table cells; the body sections below carry the real Japanese names.
+
+| | Status |
+|---|---|
+| D1 Kanan inverted restriction target | **FIXED** — node now `target: "self"`; `test_d1_cannot_wait_by_effect_targets_self` + Q274/Q275 Rust tests pin it |
+| D2 Ayumu Eli followup all/count | **FIXED** — followup carries `all: true`, no stray `count` |
+| D3 Kotori OR-payment as sequence | **FIXED 2026-10-02** (see below) |
+| D4 PSYCHIC FIRE effect inherits condition context | **FIXED** — effect node no longer carries `position`/`characters` |
+| D5 Dia per-branch filter collapse | **OPEN (S2)** — still one node; engine mitigates via `heart_count_for_threshold` = max(base, need), but the *per-branch* split (member=owned, live=required) is still not represented; a live with 2 owned heart04 and 0 required would wrongly pass |
+| D6 Umi alternative loses `card_property` | **FIXED** — `alternative_condition` now carries `card_property: "has_score_icon"` |
+| D7 Shangri-La Shower OR branches 2/3 lose context | **FIXED** — all three branches carry `location`/`target`/`card_type` |
+| D8 Toujo cost reduction as effect step | **MITIGATED** — engine applies it at cost time via `find_modify_cost`/`apply_per_unit_cost_reduction`; the leftover step is inert (reads `value`, absent → 0-delta). Parse artifact remains |
+| D9 Umi duplicated reduction | **FIXED** — single `cost_reduction_per_group` on cost, no duplicate step |
+| D10 Chisato value list + narrowing scalar | **MITIGATED** — engine's `values` path (`comparison.rs:135-170`) returns before `evaluate_cost_total`; tests pin 10/20 pass, 8/12 fail. Parse artifact (`count: 10`, `cost_total: 10`) remains |
+| D11 left/right side string position | **OPEN (S3)** — still `activation_position: "left_side,right_side"` string; nested trigger position only `left_side` |
+| D12 SUNNY DAY SONG leaked duration | **OPEN (S3)** — third tier still carries `duration: "live_end"` not printed in text |
+| D13 Sayaka P+ 「この能力では…3枚までしか数えない」 only caps the heart leg, not the cost leg | **FIXED 2026-10-15** — the cap was extracted per-action from whichever leg's sub-text carried the phrase, so with 4+ under-cards the cost leg over-applied (+16 vs printed +12). New `_propagate_ability_cap` in `parser.py` re-anchors the cap onto every per-unit sibling in the sequential. Regression: `sayaka_p_plus_over_cap_four_under_cards_cost_capped_at_12` + `…_five_under_cards…` in `energy_and_member_under_test.rs`. |
+| D14 「このメンバーのコストは、選んだメンバーが元々持つコストより1低い値に等しくなる」 (徒町 小鈴 PL!HS-bp5-005-AR/P/R) copies cost onto every matching stage member, not just the holder | **FIXED 2026-10-15 (engine)** — the `set_from_reference` copy node carries structured `target: "self"` but no legacy `self_target` boolean, so `execute_modify_cost`'s holder-restriction (`is_self_target()`) never fired and the SET applied to every DOLLCHESTRA member on stage; the 「これにより…10以上になった場合」 gate then also flipped on cards the copy never touched. Fix in `engine/src/ability/effects/cost.rs`: restrict to activating card when `is_self_target()` OR (`target_any() == "self"` AND `operation == "set_from_reference"`); plain `add` + `target: "self"` (村野さやか bp6-010-R chosen-member +5) stays unrestricted. Regression: `kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised` + `kokoro_copy_ignores_reference_cost_lowered_by_other_ability` in `hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs`. |
 
 Impact is graded: **S1** the engine will do the *opposite* of the printed text · **S2** a clause
 is dropped or broadened, so the effect fires in cases it should not or misses cases it should

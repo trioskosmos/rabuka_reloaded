@@ -1329,6 +1329,72 @@ fn awakening_targets_energy_owner_member_only() {
     );
 }
 
+/// PL!HS-pb1-002-P＋ 村野さやか — LiveStart: per-under cost+4 AND heart05,
+/// both capped at 3 by 「この能力では下にあるメンバーカードは3枚までしか数えない」.
+/// With 4 under-cards: cost must be +12 (3×4), NOT +16.
+#[test]
+fn sayaka_p_plus_over_cap_four_under_cards_cost_capped_at_12() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let sayaka = game.id("PL!HS-pb1-002-P＋");
+    assert_eq!(game.db.get_card(sayaka).unwrap().card_no, "PL!HS-pb1-002-P＋");
+    assert_eq!(game.db.get_card(sayaka).unwrap().cost, Some(2));
+    game.state.player1.stage.stage = [-1, sayaka, -1];
+    for _ in 0..4 {
+        let s = game.new_id("PL!HS-pb1-002-P＋");
+        game.state
+            .player1
+            .stage
+            .place_under_card(MemberArea::Center, s);
+    }
+    assert_eq!(
+        game.state
+            .player1
+            .stage
+            .get_under_cards(MemberArea::Center)
+            .len(),
+        4,
+        "4 under-cards staged"
+    );
+    trigger_sayaka_live_start(&mut game, sayaka);
+    game.drain_choices();
+    let cost_mod = game.state.mods.get_cost_modifier(sayaka);
+    let heart = game
+        .state
+        .mods
+        .get_heart_modifier(sayaka, rabuka_engine::card::HeartColor::Heart05);
+    assert_eq!(
+        cost_mod, 12,
+        "「この能力では…3枚までしか数えない」 caps cost at 3×4=12, not 4×4=16"
+    );
+    assert_eq!(heart, 3, "heart05 also capped at 3");
+}
+
+/// With 5 under-cards the cap still holds: cost +12, heart 3.
+#[test]
+fn sayaka_p_plus_over_cap_five_under_cards_cost_capped_at_12() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let sayaka = game.id("PL!HS-pb1-002-P＋");
+    game.state.player1.stage.stage = [-1, sayaka, -1];
+    for _ in 0..5 {
+        let s = game.new_id("PL!HS-pb1-002-P＋");
+        game.state
+            .player1
+            .stage
+            .place_under_card(MemberArea::Center, s);
+    }
+    trigger_sayaka_live_start(&mut game, sayaka);
+    game.drain_choices();
+    let cost_mod = game.state.mods.get_cost_modifier(sayaka);
+    let heart = game
+        .state
+        .mods
+        .get_heart_modifier(sayaka, rabuka_engine::card::HeartColor::Heart05);
+    assert_eq!(cost_mod, 12, "cost capped at 3×4=12 with 5 under-cards");
+    assert_eq!(heart, 3, "heart05 capped at 3 with 5 under-cards");
+}
+
 /// Move 2 energy → 6 heart02 (2 × 3).
 #[test]
 fn awakening_move_all_energy() {

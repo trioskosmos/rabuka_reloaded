@@ -53,8 +53,15 @@ fn kokoro_setup(game: &mut TestGame, stage_dolls: &[&str], hand_doll: Option<&st
 fn kokoro_high_member_sets_cost_and_grants_heart05() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    // PR-017-PR 大沢さやか original cost 17.
-    let me = kokoro_setup(&mut game, &["PL!HS-PR-017-PR"], Some("PL!HS-bp2-008-R"));
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+    let me = game.id("PL!HS-bp5-005-R"); // 小鈴, printed cost 4, DOLLCHESTRA
+    game.state.player1.stage.stage[1] = me;
+    let ref_id = game.new_id("PL!HS-PR-017-PR"); // さやか, printed cost 17
+    game.state.player1.stage.stage[0] = ref_id;
+    let hand_doll = game.new_id("PL!HS-bp2-008-R");
+    game.add_to_hand(hand_doll);
+    assert_eq!(game.db.get_card(ref_id).and_then(|c| c.cost), Some(17));
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
     assert!(
@@ -168,6 +175,121 @@ fn kokoro_no_dollchestra_in_hand_no_gate() {
         "no payable cost target -> no gate"
     );
     assert_eq!(effective_cost(&game, me), 4);
+}
+
+/// Two cost-copy abilities on one card, plus a third ability that raises the
+/// CHOSEN reference's cost — three abilities whose results feed each other.
+///
+/// Printed (PL!HS-bp5-005-R 徒町小鈴, ab#0 & ab#1 — the AR print splits them):
+///   「このメンバーのコストは、選んだメンバーが元々持つコストより1低い値に等しくなる」
+/// 「元々持つ」 is the reference's ORIGINAL printed cost. Whatever else has
+/// raised that member's cost must NOT count — the copy is from the printed
+/// value, not the live one.
+///
+/// The AR print's two abilities each run their own select step, so the card's
+/// own two copies stack. The interaction that is easy to get wrong: a third
+/// ability raising the chosen member's cost between the two copies. If the
+/// second copy read the live (raised) value instead of 「元々持つ」, its delta
+/// would be larger than printed and the two copies would disagree.
+#[test]
+fn kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+    let me = game.id("PL!HS-bp5-005-R"); // holder, printed cost 4
+    game.state.player1.stage.stage[1] = me;
+    let ref_id = game.new_id("PL!HS-PR-017-PR"); // reference, printed cost 17
+    game.state.player1.stage.stage[0] = ref_id;
+    let hand_doll = game.new_id("PL!HS-bp2-008-R");
+    game.add_to_hand(hand_doll);
+
+    // First copy: reference さやか printed 17 -> me = 16, heart05 = 1.
+    fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
+    assert!(game.has_pending_choice(), "first gate must be offered");
+    game.select_option(0);
+    let mut guard = 0;
+    while game.has_pending_choice() && guard < 10 {
+        guard += 1;
+        game.select_indices(&[0]);
+    }
+    assert_eq!(effective_cost(&game, me), 16, "first copy: 17 - 1");
+    assert_eq!(game.state.mods.get_heart_modifier(me, HeartColor::Heart05), 1);
+
+    // A third ability raises the REFERENCE's cost by +2, and recalc runs.
+    // さやか's printed cost is still 17; only the live value moved to 19.
+    game.state.mods.add_cost_modifier(ref_id, 2);
+    game.state.recalculate_constants();
+    assert_eq!(
+        effective_cost(&game, ref_id),
+        19,
+        "third ability raised the reference's LIVE cost to 19"
+    );
+
+    // Second copy. Printed semantics: still 17 - 1 = 16, NOT 19 - 1 = 18.
+    // The delta is applied to me's printed 4: 16 - 4 = +12 either way, so the
+    // assert below is what pins the choice of base.
+    fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
+    let mut guard = 0;
+    while game.has_pending_choice() && guard < 10 {
+        guard += 1;
+        game.select_indices(&[0]);
+    }
+    assert_eq!(
+        effective_cost(&game, me),
+        16,
+        "「元々持つコスト」 is the reference's PRINTED 17, so the second copy \
+         re-derives 16 — a raised reference cost must not leak into the copy"
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(me, HeartColor::Heart05),
+        1,
+        "「これにより…10以上になった場合」 is a THEREBY-BECAUSE gate: the second \
+         copy re-derives the SAME 16 the first already set, so the cost did not \
+         BECOME >= 10 again — no second heart"
+    );
+}
+
+/// Mirror: choosing a reference whose cost was LOWERED by another ability
+/// must also copy from the printed value, not the lowered one.
+#[test]
+fn kokoro_copy_ignores_reference_cost_lowered_by_other_ability() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+    // bp6-005-R+ 小鈴, printed cost 10 -> holder 10 - 1 = 9, below the 10 threshold.
+    let me = game.id("PL!HS-bp5-005-R"); // holder, printed cost 4
+    game.state.player1.stage.stage[1] = me;
+    let ref_id = game.new_id("PL!HS-bp6-005-R＋"); // printed cost 10
+    game.state.player1.stage.stage[0] = ref_id;
+    let hand_doll = game.new_id("PL!HS-bp2-004-R");
+    game.add_to_hand(hand_doll);
+    assert_eq!(game.db.get_card(ref_id).and_then(|c| c.cost), Some(10));
+
+    // A third ability lowers the REFERENCE by -2 before the copy runs.
+    game.state.mods.add_cost_modifier(ref_id, -2);
+    game.state.recalculate_constants();
+    assert_eq!(effective_cost(&game, ref_id), 8, "reference live cost is 8");
+
+    fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
+    game.select_option(0);
+    let mut guard = 0;
+    while game.has_pending_choice() && guard < 10 {
+        guard += 1;
+        game.select_indices(&[0]);
+    }
+    assert_eq!(
+        effective_cost(&game, me),
+        9,
+        "「元々持つコスト」 is printed 10, so 10 - 1 = 9; a lowered reference \
+         (8) must not produce 7"
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(me, HeartColor::Heart05),
+        0,
+        "9 < 10 -> no heart, as printed"
+    );
 }
 
 // ====================================================================

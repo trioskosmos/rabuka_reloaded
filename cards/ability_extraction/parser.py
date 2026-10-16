@@ -1409,6 +1409,7 @@ def _finalize_effect(
     # see docs/ABILITY_AUDIT_2026-09-30.md §A2.
     _add_score_threshold(result, result.get("text") or prefix_effect.get("text") or "")
     _enrich_card_pool_filters(result)
+    _propagate_ability_cap(result, result.get("text") or prefix_effect.get("text") or "")
     return result
 
 
@@ -1522,6 +1523,7 @@ def parse_effect(text: str) -> Dict[str, Any]:
     _add_score_threshold(effect, effect.get("text") or fallback_text)
     effect = _strip_coo_child_optional(effect)
     _enrich_card_pool_filters(effect)
+    _propagate_ability_cap(effect, effect.get("text") or fallback_text)
     return effect
 
 
@@ -14471,6 +14473,34 @@ def _strip_coo_child_optional(effect):
             sub = effect.get(sub_key)
             if isinstance(sub, dict):
                 sub.pop("optional", None)
+    return effect
+
+
+def _propagate_ability_cap(effect, text):
+    """「この能力では下にあるメンバーカードは3枚までしか数えない」 — the cap
+    belongs to the WHOLE ability, not the single action whose clause carried
+    the phrase. Only PL!HS-pb1-002-P＋ (村野さやか) uses this form today, but
+    the leak is structural: the regex in _fill_per_unit_extras attaches
+    max_repeats to whichever action's sub-text happens to contain 「N枚まで」
+    (here the heart-gain leg), leaving the sibling cost leg uncapped and
+    over-applying past the printed limit.
+    """
+    m = re.search(r"(\d+)(?:枚|回|つ)?までしか数えない", text or "")
+    if not m:
+        return effect
+    cap = as_int(m.group(1))
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("per_unit") and node.get("max_repeats") is None:
+                node["max_repeats"] = cap
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(effect)
     return effect
 
 
