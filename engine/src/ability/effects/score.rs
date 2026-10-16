@@ -49,6 +49,47 @@ pub(crate) fn per_unit_source_cards(player: &crate::player::Player, location: Op
     }
 }
 
+/// How many units a per-unit `modify_score` requirement counts, resolving the
+/// effective zone and the `"つ"` (energy-paid) special case. Shared by the
+/// live-total and per-card paths, which otherwise duplicate the whole block.
+pub(crate) fn per_unit_matching_count(
+    player: &crate::player::Player,
+    card_db: &CardDatabase,
+    effect: &AbilityEffect,
+    filter: &util::CardFilter,
+    heart_colors: &[String],
+    per_unit_type_str: Option<&str>,
+    location: Option<&str>,
+    orientation_modifiers: &crate::HashMap<i16, crate::core::game_modifiers::CardOrientation>,
+    last_energy: u8,
+) -> u8 {
+    // Special pseudo-zones like "heart_colors" come from per_unit_type and take
+    // priority; otherwise `location` overrides the zone (e.g. EMOTION has
+    // per_unit_type="枚" but location="success_live_zone").
+    let effective_per_unit_zone = match per_unit_type_str {
+        Some("heart_colors") => per_unit_type_str,
+        _ => location.or(per_unit_type_str),
+    };
+    if effective_per_unit_zone == Some("つ") {
+        // "つ" = counter for units; for energy costs this is the number of
+        // energy paid in the current cost step.
+        log::debug!("[PER_UNIT_つ] last_cost_energy_count={}", last_energy);
+        last_energy
+    } else {
+        util::resolve_per_unit_count(
+            true,
+            effective_per_unit_zone,
+            player,
+            card_db,
+            filter,
+            heart_colors,
+            effect.state_any(),
+            orientation_modifiers,
+            None,
+        )
+    }
+}
+
 /// Which cards count as one unit toward a 「〜1人につき」 requirement.
 ///
 /// The criteria are cumulative and each is optional, which is why they are
@@ -223,34 +264,18 @@ impl AbilityResolver {
                     filter.group = Some(g.as_str());
                 }
                 filter.exclude_self = exclude_self_id;
-                let pt = per_unit_type_str.as_deref();
-                let effective_per_unit_zone = match pt {
-                    Some("heart_colors") => pt,
-                    _ => location.as_deref().or(pt),
-                };
-                let matching_count = if effective_per_unit_zone == Some("つ") {
-                    log::debug!("[PER_UNIT_つ] last_cost_energy_count={}", last_energy);
-                    last_energy
-                } else {
-                    util::resolve_per_unit_count(
-                        true,
-                        effective_per_unit_zone,
-                        player,
-                        &card_db,
-                        &filter,
-                        heart_colors,
-                        effect.state_any(),
-                        &orientation_modifiers,
-                        None,
-                    )
-                };
-                let effective_units = matching_count / per_unit_count_val.max(1);
-                let effective_units = if let Some(cap) = effect.repeat_limit_any() {
-                    effective_units.min(cap)
-                } else {
-                    effective_units
-                };
-                value * effective_units
+                let matching_count = per_unit_matching_count(
+                    player,
+                    &card_db,
+                    effect,
+                    &filter,
+                    heart_colors,
+                    per_unit_type_str.as_deref(),
+                    location.as_deref(),
+                    &orientation_modifiers,
+                    last_energy,
+                );
+                value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())
             } else {
                 value
             };
@@ -399,42 +424,19 @@ impl AbilityResolver {
             target_filter.card_property = None;
 
             let final_value = if per_unit {
-                // Determine the effective zone for per-unit counting.
-                // - Special pseudo-zones like "heart_colors" come from per_unit_type
-                //   and must take priority (they trigger unique counting logic).
-                // - Otherwise, use location as the zone override (e.g. EMOTION
-                //   has per_unit_type="枚" but location="success_live_zone").
-                let pt = per_unit_type_str.as_deref();
-                let effective_per_unit_zone = match pt {
-                    Some("heart_colors") => pt,
-                    _ => location.as_deref().or(pt),
-                };
-                let matching_count = if effective_per_unit_zone == Some("つ") {
-                    // "つ" = counter for units; for energy costs this is the
-                    // number of energy paid in the current cost step.
-                    log::debug!("[PER_UNIT_つ] last_cost_energy_count={}", last_energy);
-                    last_energy
-                } else {
-                    util::resolve_per_unit_count(
-                        true,
-                        effective_per_unit_zone,
-                        player,
-                        &card_db,
-                        &filter,
-                        heart_colors,
-                        effect.state_any(),
-                        &orientation_modifiers,
-                        None,
-                    )
-                };
+                let matching_count = per_unit_matching_count(
+                    player,
+                    &card_db,
+                    effect,
+                    &filter,
+                    heart_colors,
+                    per_unit_type_str.as_deref(),
+                    location.as_deref(),
+                    &orientation_modifiers,
+                    last_energy,
+                );
                 // per_unit_count: apply value once per N units (e.g. 4 energy = +1)
-                let effective_units = matching_count / per_unit_count_val.max(1);
-                let effective_units = if let Some(cap) = effect.repeat_limit_any() {
-                    effective_units.min(cap)
-                } else {
-                    effective_units
-                };
-                value * effective_units
+                value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())
             } else {
                 value
             };

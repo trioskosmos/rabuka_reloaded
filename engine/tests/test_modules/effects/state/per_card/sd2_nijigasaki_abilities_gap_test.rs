@@ -12,7 +12,6 @@
 use crate::helpers::*;
 use crate::test_modules::support::bp7_wait_immunity_helpers::is_waited;
 use rabuka_engine::card::HeartColor;
-use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 // SD2 players under test (all 虹ヶ咲).

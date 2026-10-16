@@ -1045,8 +1045,6 @@ impl super::TurnEngine {
         card_db: &crate::card::CardDatabase,
     ) -> Result<(), String> {
         // Calculate cost before modifying state
-        let card_entry = card_db.get_card(card_id);
-        let card_cost = card_entry.and_then(|c| c.cost).unwrap_or(0);
         let combined_reduction: u8 = {
             let player = game_state.active_player();
             db_areas
@@ -1069,31 +1067,10 @@ impl super::TurnEngine {
                 })
                 .sum()
         };
-        let hand_count = game_state.active_player().hand.cards.len();
-        let stage = &game_state.active_player().stage;
-        let success_zone = &game_state.active_player().success_live_card_zone.cards;
-        let waited_stage_cards: smallvec::SmallVec<[i16; 3]> = stage
-            .stage
-            .iter()
-            .copied()
-            .filter(|card_id| {
-                *card_id != -1
-                    && game_state.mods.get_orientation_modifier(*card_id) == Some("wait")
-            })
-            .collect();
-        let cost_reduction = card_entry.map_or(0, |card| {
-            crate::ability::util::calculate_play_cost_reduction(
-                stage,
-                success_zone,
-                hand_count,
-                card_id,
-                card,
-                card_db,
-                &waited_stage_cards,
-            )
-        });
-        let final_cost = card_cost
-            .saturating_sub(cost_reduction)
+        // Single source of truth for the played card's own cost (conditions +
+        // set-override included — the old hand-rolled `card_cost − reduction`
+        // missed set-override). Baton replacement then subtracts as usual.
+        let final_cost = crate::ability::util::compute_play_cost(game_state, card_id, card_db)
             .saturating_sub(combined_reduction);
         if final_cost > 0 {
             let player = game_state.active_player_mut();
@@ -1369,23 +1346,16 @@ impl super::TurnEngine {
             .get_area(area)
             .map(|cid| game_state.mods.get_cost_modifier(cid))
             .unwrap_or(0);
-        // Set-override play cost for the card being played (コストはNになる).
-        // 0 when no set modifier applies, otherwise the absolute target cost.
-        let played_card_id = game_state.active_player().hand.cards.get(idx).copied();
-        let played_card_cost_mod = played_card_id
-            .and_then(|cid| game_state.mods.get_cost_modifier_set(cid))
-            .unwrap_or(0);
-        let waited_stage_cards: smallvec::SmallVec<[i16; 3]> = game_state
-            .active_player()
-            .stage
-            .stage
-            .iter()
-            .copied()
-            .filter(|card_id| {
-                *card_id != -1
-                    && game_state.mods.get_orientation_modifier(*card_id) == Some("wait")
-            })
-            .collect();
+        // Full play cost (reductions incl. conditions + set-override), computed
+        // HERE while the card is still in hand so per-unit hand counts are
+        // pre-removal — same semantics as generation and as the old
+        // post-removal `len() + 1`. util::compute_play_cost is the single
+        // source of truth (Q155: no success-zone increase term).
+        let computed_play_cost = crate::ability::util::compute_play_cost(
+            game_state,
+            card_id,
+            &card_db,
+        );
 
         let player = game_state.active_player_mut();
         let (
@@ -1402,8 +1372,7 @@ impl super::TurnEngine {
                 use_baton_touch,
                 &card_db,
                 replaced_member_cost_mod,
-                played_card_cost_mod,
-                &waited_stage_cards,
+                computed_play_cost,
             )?;
         game_state.baton_touch_zero_cost = baton_touch_used && cost_paid == 0;
         game_state.baton_touch_replaced_member_cost = replaced_member_cost;

@@ -579,14 +579,6 @@ impl LiveCardZone {
         core::mem::take(&mut self.cards)
     }
 
-    pub fn len(&self) -> usize {
-        self.cards.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.cards.is_empty()
-    }
-
     pub fn calculate_live_score(
         &self,
         card_db: &CardDatabase,
@@ -875,14 +867,6 @@ impl MainDeck {
     pub fn draw_multiple(&mut self, count: usize) -> Vec<i16> {
         (0..count).filter_map(|_| self.draw()).collect()
     }
-
-    pub fn is_empty(&self) -> bool {
-        self.cards.is_empty()
-    }
-
-    pub fn len(&self) -> usize {
-        self.cards.len()
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -957,14 +941,6 @@ impl Hand {
             None
         }
     }
-
-    pub fn len(&self) -> usize {
-        self.cards.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.cards.is_empty()
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -1003,14 +979,6 @@ impl Waitroom {
         crate::rng::shuffle_slice(&mut self.cards);
     }
 
-    pub fn len(&self) -> usize {
-        self.cards.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.cards.is_empty()
-    }
-
     pub fn remove_card(&mut self, card_id: i16) {
         self.cards.retain(|c| *c != card_id);
     }
@@ -1042,14 +1010,6 @@ impl SuccessLiveCardZone {
 
     pub fn add_card(&mut self, card_id: i16) {
         self.cards.push(card_id);
-    }
-
-    pub fn len(&self) -> usize {
-        self.cards.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.cards.is_empty()
     }
 }
 
@@ -1136,12 +1096,31 @@ impl ResolutionZone {
         self.owners.clear();
         core::mem::take(&mut self.cards)
     }
-
-    pub fn len(&self) -> usize {
-        self.cards.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.cards.is_empty()
-    }
 }
+
+/// Every zone's `len`/`is_empty` is the same forward to its `cards` vector, so
+/// they are generated once here rather than copy-pasted into six `impl` blocks.
+macro_rules! impl_zone_len_is_empty {
+    ($($zone:ty),+ $(,)?) => {
+        $(
+            impl $zone {
+                pub fn len(&self) -> usize {
+                    self.cards.len()
+                }
+
+                pub fn is_empty(&self) -> bool {
+                    self.cards.is_empty()
+                }
+            }
+        )+
+    };
+}
+
+impl_zone_len_is_empty!(
+    LiveCardZone,
+    MainDeck,
+    Hand,
+    Waitroom,
+    SuccessLiveCardZone,
+    ResolutionZone,
+);

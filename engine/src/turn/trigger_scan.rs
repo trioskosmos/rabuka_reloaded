@@ -8,6 +8,46 @@ use alloc::{
     vec::Vec,
 };
 
+/// Emit a `trigger_evaluation` structured-log entry for a candidate ability,
+/// gated on `ABILITY_DEBUG`. The four scan loops below share this exact shape;
+/// only the human-readable `text`, the `trigger` name, the `zone`, and whether
+/// the source has a printable name differ. `text` is a closure so the message is
+/// only formatted when debug logging is actually on.
+fn push_trigger_eval_log(
+    structured_log: &mut Vec<LogEntry>,
+    turn: u8,
+    player_id: &str,
+    card_id: i16,
+    card_name: Option<&str>,
+    trigger: &str,
+    zone: &str,
+    ability_index: usize,
+    ability_text: &str,
+    text: impl FnOnce() -> String,
+) {
+    if !crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    GameState::push_structured_log_to(
+        structured_log,
+        LogEntry {
+            text: text(),
+            turn,
+            player_label: player_id.to_string(),
+            source_card_id: Some(card_id),
+            source_card_name: card_name.map(|n| n.to_string()),
+            category: "trigger_evaluation".to_string(),
+            metadata: Some(crate::core::types::LogMetadata::TriggerEvaluation {
+                trigger: trigger.to_string(),
+                zone: zone.to_string(),
+                result: "pending".to_string(),
+                ability_index,
+                ability_text: ability_text.to_string(),
+            }),
+        },
+    );
+}
+
 impl super::TurnEngine {
     /// Queue the 登場 abilities of a member that just debuted.
     ///
@@ -122,30 +162,18 @@ impl super::TurnEngine {
                     {
                         continue;
                     }
-                    if crate::ability::debug::ABILITY_DEBUG
-                        .load(core::sync::atomic::Ordering::Relaxed)
-                    {
-                        GameState::push_structured_log_to(
-                            &mut game_state.structured_log,
-                            LogEntry {
-                                text: format!("{} {} [ステージ]: 能力確認 [登場]", player_id, card.name),
-                                turn: game_state.turn_number,
-                                player_label: player_id.to_string(),
-                                source_card_id: Some(card_id),
-                                source_card_name: Some(card.name.to_string()),
-                                category: "trigger_evaluation".to_string(),
-                                metadata: Some(
-                                    crate::core::types::LogMetadata::TriggerEvaluation {
-                                        trigger: "debut".to_string(),
-                                        zone: "stage".to_string(),
-                                        result: "pending".to_string(),
-                                        ability_index,
-                                        ability_text: ability.full_text.clone(),
-                                    },
-                                ),
-                            },
-                        );
-                    }
+                    push_trigger_eval_log(
+                        &mut game_state.structured_log,
+                        game_state.turn_number,
+                        player_id,
+                        card_id,
+                        Some(card.name.as_ref()),
+                        "debut",
+                        "stage",
+                        ability_index,
+                        &ability.full_text,
+                        || format!("{} {} [ステージ]: 能力確認 [登場]", player_id, card.name),
+                    );
                     abilities_to_trigger.push((
                         ability_index,
                         card.card_no.clone(),
@@ -322,33 +350,23 @@ impl super::TurnEngine {
                     if !seen.insert((card_id, ability_index)) {
                         continue;
                     }
-                    if crate::ability::debug::ABILITY_DEBUG
-                        .load(core::sync::atomic::Ordering::Relaxed)
-                    {
-                        GameState::push_structured_log_to(
-                            &mut game_state.structured_log,
-                            LogEntry {
-                                text: format!(
-                                    "{} {} [{zone_label}]: 能力確認 [ライブ開始時]",
-                                    player_id, card.name
-                                ),
-                                turn: game_state.turn_number,
-                                player_label: player_id.to_string(),
-                                source_card_id: Some(card_id),
-                                source_card_name: Some(card.name.to_string()),
-                                category: "trigger_evaluation".to_string(),
-                                metadata: Some(
-                                    crate::core::types::LogMetadata::TriggerEvaluation {
-                                        trigger: "live_start".to_string(),
-                                        zone: zone.to_string(),
-                                        result: "pending".to_string(),
-                                        ability_index,
-                                        ability_text: ability.full_text.clone(),
-                                    },
-                                ),
-                            },
-                        );
-                    }
+                    push_trigger_eval_log(
+                        &mut game_state.structured_log,
+                        game_state.turn_number,
+                        player_id,
+                        card_id,
+                        Some(card.name.as_ref()),
+                        "live_start",
+                        zone,
+                        ability_index,
+                        &ability.full_text,
+                        || {
+                            format!(
+                                "{} {} [{zone_label}]: 能力確認 [ライブ開始時]",
+                                player_id, card.name
+                            )
+                        },
+                    );
                     abilities_to_trigger.push((
                         ability_index,
                         card.card_no.to_string(),
@@ -498,33 +516,23 @@ impl super::TurnEngine {
                     if !seen.insert((card_id, ability_index)) {
                         continue;
                     }
-                    if crate::ability::debug::ABILITY_DEBUG
-                        .load(core::sync::atomic::Ordering::Relaxed)
-                    {
-                        GameState::push_structured_log_to(
-                            &mut game_state.structured_log,
-                            LogEntry {
-                                text: format!(
-                                    "{} {} [{zone_label}]: 能力確認 [ライブ成功時]",
-                                    player_id, card.name
-                                ),
-                                turn: game_state.turn_number,
-                                player_label: player_id.to_string(),
-                                source_card_id: Some(card_id),
-                                source_card_name: Some(card.name.to_string()),
-                                category: "trigger_evaluation".to_string(),
-                                metadata: Some(
-                                    crate::core::types::LogMetadata::TriggerEvaluation {
-                                        trigger: "live_success".to_string(),
-                                        zone: zone.to_string(),
-                                        result: "pending".to_string(),
-                                        ability_index,
-                                        ability_text: ability.full_text.clone(),
-                                    },
-                                ),
-                            },
-                        );
-                    }
+                    push_trigger_eval_log(
+                        &mut game_state.structured_log,
+                        game_state.turn_number,
+                        player_id,
+                        card_id,
+                        Some(card.name.as_ref()),
+                        "live_success",
+                        zone,
+                        ability_index,
+                        &ability.full_text,
+                        || {
+                            format!(
+                                "{} {} [{zone_label}]: 能力確認 [ライブ成功時]",
+                                player_id, card.name
+                            )
+                        },
+                    );
                     let card_no =
                         card_no.get_or_insert_with(|| card.card_no.to_string());
                     printed_to_trigger.push((
@@ -555,31 +563,23 @@ impl super::TurnEngine {
                     {
                         continue;
                     }
-                    if crate::ability::debug::ABILITY_DEBUG
-                        .load(core::sync::atomic::Ordering::Relaxed)
-                    {
-                        GameState::push_structured_log_to(
-                            &mut game_state.structured_log,
-                            LogEntry {
-                                text: format!(
-                                    "{} card#{card_id} [success/獲得]: 能力確認 [ライブ成功時]",
-                                    player_id
-                                ),
-                                turn: game_state.turn_number,
-                                player_label: player_id.to_string(),
-                                source_card_id: Some(card_id),
-                                source_card_name: None,
-                                category: "trigger_evaluation".to_string(),
-                                metadata: Some(crate::core::types::LogMetadata::TriggerEvaluation {
-                                    trigger: "live_success".to_string(),
-                                    zone: "success_gained".to_string(),
-                                    result: "pending".to_string(),
-                                    ability_index,
-                                    ability_text: ability.full_text.clone(),
-                                }),
-                            },
-                        );
-                    }
+                    push_trigger_eval_log(
+                        &mut game_state.structured_log,
+                        game_state.turn_number,
+                        player_id,
+                        card_id,
+                        None,
+                        "live_success",
+                        "success_gained",
+                        ability_index,
+                        &ability.full_text,
+                        || {
+                            format!(
+                                "{} card#{card_id} [success/獲得]: 能力確認 [ライブ成功時]",
+                                player_id
+                            )
+                        },
+                    );
                     let card_no =
                         card_no.get_or_insert_with(|| card.card_no.to_string());
                     gained_to_trigger.push((

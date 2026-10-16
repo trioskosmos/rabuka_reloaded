@@ -733,21 +733,17 @@ fn q206_waited_emma_reduces_baton_cost_to_fifteen() {
         game.state.player1.main_deck.cards.push(filler);
     }
     game.give_energy(15);
-    let normal_cost = rabuka_engine::ability::util::compute_play_cost(
-        &game.state.player1,
-        emma,
-        &game.db,
-        0,
-        &[],
+    // Official FAQ Q206: with a wait-state 『虹ヶ咲』 member on stage, エマ's
+    // cost is evaluated as 15 (17 − 2), BEFORE the baton swap. The old
+    // assertion was a bare delta (`waited == normal − 2`), which passed for
+    // 17/15 just as happily as for the engine's then-wrong 15/13 — it could
+    // not see the condition-blind payment or the staged-copy double-count.
+    // Pin the printed number exactly.
+    let cost = rabuka_engine::ability::util::compute_play_cost(&game.state, emma, &game.db);
+    assert_eq!(
+        cost, 15,
+        "wait-state 『虹ヶ咲』 member on stage -> exactly 15 (17 − 2) per Q206"
     );
-    let waited_cost = rabuka_engine::ability::util::compute_play_cost(
-        &game.state.player1,
-        emma,
-        &game.db,
-        0,
-        &[waited_emma],
-    );
-    assert_eq!(waited_cost, normal_cost.saturating_sub(2));
     TurnEngine::execute_main_phase_action(
         &mut game.state,
         &ActionType::PlayMemberToStage,
@@ -758,6 +754,14 @@ fn q206_waited_emma_reduces_baton_cost_to_fifteen() {
     )
     .expect("Q206 15-energy baton touch should succeed");
 
+    // Baton replacement: 15 − 17 (the waited copy's cost) saturates at 0, so
+    // the play itself is free; the 15 energy stays. What the FAQ settles is
+    // the COST (15), asserted above.
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        15,
+        "baton replacement covers the 15-cost payment entirely (15 − 17 -> 0)"
+    );
     assert_eq!(game.state.player1.stage.stage[1], emma);
     assert!(game.state.player1.waitroom.cards.contains(&waited_emma));
 }

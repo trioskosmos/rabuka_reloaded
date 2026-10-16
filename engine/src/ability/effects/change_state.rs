@@ -138,6 +138,46 @@ impl AbilityResolver {
         (effect.blade_limit_any(), false)
     }
 
+    /// Any stage member of `target_player_id` that satisfies the orientation
+    /// requirement and the optional card-type / group filters. Used to decide
+    /// whether an optional state change is worth offering at all.
+    ///
+    /// `want_wait` is `true` for 「アクティブにする」 (only a wait member can
+    /// change) and `false` for 「ウェイトにする」 (Q137: only an active member
+    /// can be put to wait).
+    fn has_change_state_target(
+        gs: &GameState,
+        target_player_id: &str,
+        want_wait: bool,
+        card_type_filter: Option<&str>,
+        group_filter: Option<&str>,
+    ) -> bool {
+        let p = gs.resolve_target_player(target_player_id);
+        p.stage.stage.iter().any(|&cid| {
+            if cid == -1 {
+                return false;
+            }
+            let is_wait = gs
+                .mods
+                .get_orientation_modifier(cid)
+                .is_some_and(|o| o == "wait");
+            if is_wait != want_wait {
+                return false;
+            }
+            if let Some(t) = card_type_filter {
+                if !util::card_matches_type(&gs.card_database, cid, Some(t)) {
+                    return false;
+                }
+            }
+            if let Some(g) = group_filter {
+                if !util::card_matches_group_str(&gs.card_database, cid, Some(g)) {
+                    return false;
+                }
+            }
+            true
+        })
+    }
+
     pub(crate) fn execute_change_state(
         &mut self,
         gs: &mut GameState,
@@ -197,92 +237,24 @@ impl AbilityResolver {
                 // For state_change="wait", any member works.
                 // If no valid targets exist, return early without creating the choice.
                 let can_target = if state_change == "active" {
-                    let p = gs.resolve_target_player(&target);
-                    let ct = card_type_filter.as_deref();
-                    let gf = group_filter.as_deref();
-                    p.stage.stage.iter().any(|&cid| {
-                        if cid == -1 {
-                            return false;
-                        }
-                        let is_wait = gs
-                            .mods
-                            .get_orientation_modifier(cid)
-                            .is_some_and(|o| o == "wait");
-                        if !is_wait {
-                            return false;
-                        }
-                        if let Some(t) = ct {
-                            if !util::card_matches_type(&gs.card_database, cid, Some(t)) {
-                                return false;
-                            }
-                        }
-                        if let Some(g) = gf {
-                            if !util::card_matches_group_str(&gs.card_database, cid, Some(g)) {
-                                return false;
-                            }
-                        }
-                        true
-                    })
-                } else if state_change == "wait" && effect.state_any() == Some("active")
-                {
-                    // wait effect targeting only active members:
-                    // check if there is at least one active (non-wait) member
-                    let p = gs.resolve_target_player(&target);
-                    let ct = card_type_filter.as_deref();
-                    let gf = group_filter.as_deref();
-                    p.stage.stage.iter().any(|&cid| {
-                        if cid == -1 {
-                            return false;
-                        }
-                        // member is active when there is no "wait" orientation modifier
-                        let is_active = gs
-                            .mods
-                            .get_orientation_modifier(cid)
-                            .is_none_or(|o| o != "wait");
-                        if !is_active {
-                            return false;
-                        }
-                        if let Some(t) = ct {
-                            if !util::card_matches_type(&gs.card_database, cid, Some(t)) {
-                                return false;
-                            }
-                        }
-                        if let Some(g) = gf {
-                            if !util::card_matches_group_str(&gs.card_database, cid, Some(g)) {
-                                return false;
-                            }
-                        }
-                        true
-                    })
+                    // 「アクティブにする」: only a member currently in wait.
+                    Self::has_change_state_target(
+                        gs,
+                        &target,
+                        true,
+                        card_type_filter.as_deref(),
+                        group_filter.as_deref(),
+                    )
                 } else if state_change == "wait" {
                     // Q137: 「ウェイトにする」とは、アクティブ状態のメンバーをウェイト状態に
                     // することを意味します。既にウェイト状態のメンバーは対象外です。
-                    let p = gs.resolve_target_player(&target);
-                    let ct = card_type_filter.as_deref();
-                    let gf = group_filter.as_deref();
-                    p.stage.stage.iter().any(|&cid| {
-                        if cid == -1 {
-                            return false;
-                        }
-                        let is_active = gs
-                            .mods
-                            .get_orientation_modifier(cid)
-                            .is_none_or(|o| o != "wait");
-                        if !is_active {
-                            return false;
-                        }
-                        if let Some(t) = ct {
-                            if !util::card_matches_type(&gs.card_database, cid, Some(t)) {
-                                return false;
-                            }
-                        }
-                        if let Some(g) = gf {
-                            if !util::card_matches_group_str(&gs.card_database, cid, Some(g)) {
-                                return false;
-                            }
-                        }
-                        true
-                    })
+                    Self::has_change_state_target(
+                        gs,
+                        &target,
+                        false,
+                        card_type_filter.as_deref(),
+                        group_filter.as_deref(),
+                    )
                 } else {
                     true // no state filter for non-wait: any member is a valid target
                 };

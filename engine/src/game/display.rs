@@ -1377,6 +1377,21 @@ pub fn player_to_display(
     }
 }
 
+/// Split a flat per-card `ModifierEntry` map into the two maps the UI reads:
+/// the additive `total()` and the `set` replacement value. Shared by the blade,
+/// score and cost projections below, which were byte-identical.
+fn modifier_totals_and_sets(
+    mods: &HashMap<i16, crate::core::game_modifiers::ModifierEntry>,
+) -> (HashMap<i16, i16>, HashMap<i16, i16>) {
+    let mut totals = HashMap::with_capacity_and_hasher(mods.len(), Default::default());
+    let mut sets = HashMap::with_capacity_and_hasher(mods.len(), Default::default());
+    for (&k, v) in mods {
+        totals.insert(k, v.total());
+        sets.insert(k, v.set);
+    }
+    (totals, sets)
+}
+
 pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
     // Collect publicly visible revealed cards + pending_choice selection cards
     let mut looked_ids: Vec<i16> = game_state.looked_at_cards.to_vec();
@@ -1484,31 +1499,11 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
     // something the UI can read per-card. All of them are `i16` for the reason
     // the entries are: the value IS the entry total, so keeping it wider only
     // bought a cast on the way out and a `try_from` on the way into JSON.
-    let mut blade_flat: HashMap<i16, i16> = HashMap::with_capacity_and_hasher(
-        game_state.mods.blade_modifiers.len(),
-        Default::default(),
-    );
-    let mut blade_set_flat: HashMap<i16, i16> = HashMap::with_capacity_and_hasher(
-        game_state.mods.blade_modifiers.len(),
-        Default::default(),
-    );
-    for (&k, v) in &game_state.mods.blade_modifiers {
-        blade_flat.insert(k, v.total());
-        blade_set_flat.insert(k, v.set);
-    }
+    let (blade_flat, blade_set_flat) =
+        modifier_totals_and_sets(&game_state.mods.blade_modifiers);
 
-    let mut score_flat: HashMap<i16, i16> = HashMap::with_capacity_and_hasher(
-        game_state.mods.score_modifiers.len(),
-        Default::default(),
-    );
-    let mut score_set_flat: HashMap<i16, i16> = HashMap::with_capacity_and_hasher(
-        game_state.mods.score_modifiers.len(),
-        Default::default(),
-    );
-    for (&k, v) in &game_state.mods.score_modifiers {
-        score_flat.insert(k, v.total());
-        score_set_flat.insert(k, v.set);
-    }
+    let (mut score_flat, score_set_flat) =
+        modifier_totals_and_sets(&game_state.mods.score_modifiers);
 
     // Gained constant abilities (gain_ability 常時 → +N live score) apply
     // through constant_score_sources / constant_total_score_bonus so they are
@@ -1553,14 +1548,8 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
         })
         .collect();
 
-    let mut cost_flat: HashMap<i16, i16> =
-        HashMap::with_capacity_and_hasher(game_state.mods.cost_modifiers.len(), Default::default());
-    let mut cost_set_flat: HashMap<i16, i16> =
-        HashMap::with_capacity_and_hasher(game_state.mods.cost_modifiers.len(), Default::default());
-    for (&k, v) in &game_state.mods.cost_modifiers {
-        cost_flat.insert(k, v.total());
-        cost_set_flat.insert(k, v.set);
-    }
+    let (cost_flat, cost_set_flat) =
+        modifier_totals_and_sets(&game_state.mods.cost_modifiers);
 
     // ── Build bonus_triggers map from gained_card_abilities ────────
     // gain_ability and gain_ability_from_source store the gained ability

@@ -371,8 +371,7 @@ pub fn move_card_from_hand_to_stage(
         use_baton_touch: bool,
         card_db: &CardDatabase,
         replaced_member_cost_mod: i16,
-        played_card_cost_mod: i16,
-        waited_stage_cards: &[i16],
+        computed_play_cost: u8,
     ) -> Result<(u8, bool, Option<u8>, Option<i16>, Vec<i16>, Vec<i16>), String> {
         // Rule 8.2: Main Phase - Play member card from hand to stage
 
@@ -394,15 +393,11 @@ pub fn move_card_from_hand_to_stage(
             // Rule 9.6.2.3: Cost is equal to the card's cost value in energy
 
             // Rule 9.6.2.3: Determine cost and pay all costs.
-            // Single consolidated play-cost computation (reductions + increase +
-            // set-override) in util::compute_play_cost.
-            let mut cost_to_pay = crate::ability::util::compute_play_cost(
-                self,
-                card_id,
-                card_db,
-                played_card_cost_mod,
-                waited_stage_cards,
-            );
+            // The caller precomputes the full play cost (reductions +
+            // set-override, single source of truth in util::compute_play_cost)
+            // BEFORE this call, while the card is still in hand — so the
+            // per-unit hand counts see the true hand, not the post-removal one.
+            let mut cost_to_pay = computed_play_cost;
 
             // Rule 9.6.2.3.2: Baton touch - if 1+ energy to pay, can send member from target area to waitroom instead
 

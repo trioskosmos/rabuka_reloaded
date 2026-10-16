@@ -268,14 +268,14 @@ impl GameState {
                     .unwrap_or(effect.count_any().unwrap_or(1))
                     as i16;
                 *exp_blade.entry(host).or_insert(0) += count;
-                exp_blade_sources.push(crate::core::game_modifiers::BonusSource {
-                    source_card_id: under_cid,
-                    ability_text: ui_text(&effect.text),
-                    target_card_id: host,
-                    amount: count,
-                    color: None,
-                    kind: ui_kind("blade"),
-                });
+                exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                    under_cid,
+                    ui_text(&effect.text),
+                    host,
+                    count,
+                    None,
+                    ui_kind("blade"),
+                ));
             }
         }
     }
@@ -855,6 +855,32 @@ fn commit_constant_results(
     /// read outside this function. gps is not comparable across builds because a faster
     /// engine fits more games into the same warmup window.
     #[inline(never)]
+    /// The stage whose units a per-unit constant counts: the opposing side when
+    /// `target: "opponent"` (相手のステージにいる…), otherwise the host's own side.
+    fn constant_per_unit_player(
+        &self,
+        card_id: i16,
+        target: Option<&str>,
+    ) -> &crate::player::Player {
+        let host_on_p1 = self.player1.stage.stage.contains(&card_id);
+        match target {
+            Some("opponent") => {
+                if host_on_p1 {
+                    &self.player2
+                } else {
+                    &self.player1
+                }
+            }
+            _ => {
+                if host_on_p1 {
+                    &self.player1
+                } else {
+                    &self.player2
+                }
+            }
+        }
+    }
+
     pub fn recalculate_constants(&mut self) {
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("recalculate_constants");
@@ -1000,24 +1026,10 @@ fn commit_constant_results(
                                             // `target: "opponent"` (相手のステージにいる…)
                                             // counts the OPPOSING player's stage; anything
                                             // else defaults to the host's own side.
-                                            let host_on_p1 =
-                                                self.player1.stage.stage.contains(&card_id);
-                                            let player = match effect.target_any() {
-                                                Some("opponent") => {
-                                                    if host_on_p1 {
-                                                        &self.player2
-                                                    } else {
-                                                        &self.player1
-                                                    }
-                                                }
-                                                _ => {
-                                                    if host_on_p1 {
-                                                        &self.player1
-                                                    } else {
-                                                        &self.player2
-                                                    }
-                                                }
-                                            };
+                                            let player = self.constant_per_unit_player(
+                                                card_id,
+                                                effect.target_any(),
+                                            );
                                             let units = crate::ability::util::constant_per_unit_units(
                                                 effect,
                                                 player,
@@ -1071,14 +1083,14 @@ fn commit_constant_results(
                                         if is_front {
                                             for tid in self.constant_front_targets(card_id, effect) {
                                                 *acc.exp_blade.entry(tid).or_insert(0) += delta;
-                                                acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource {
-                                                    source_card_id: card_id,
-                                                    ability_text: ui_text(&effect.text),
-                                                    target_card_id: tid,
-                                                    amount: delta,
-                                                    color: None,
-                                                    kind: ui_kind("blade"),
-                                                });
+                                                acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                                    card_id,
+                                                    ui_text(&effect.text),
+                                                    tid,
+                                                    delta,
+                                                    None,
+                                                    ui_kind("blade"),
+                                                ));
                                             }
                                         } else if effect.all_any().unwrap_or(false) {
                                             // Grant to ALL matching stage members on the
@@ -1112,25 +1124,25 @@ fn commit_constant_results(
                                                 }
                                             }
                                                 *acc.exp_blade.entry(mid).or_insert(0) += delta;
-                                                acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource {
-                                                    source_card_id: card_id,
-                                                    ability_text: ui_text(&effect.text),
-                                                    target_card_id: mid,
-                                                    amount: delta,
-                                                    color: None,
-                                                    kind: ui_kind("blade"),
-                                                });
+                                                acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                                    card_id,
+                                                    ui_text(&effect.text),
+                                                    mid,
+                                                    delta,
+                                                    None,
+                                                    ui_kind("blade"),
+                                                ));
                                             }
                                         } else {
                                             *acc.exp_blade.entry(card_id).or_insert(0) += delta;
-                                            acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource {
-                                                source_card_id: card_id,
-                                                ability_text: ui_text(&effect.text),
-                                                target_card_id: card_id,
-                                                amount: delta,
-                                                color: None,
-                                                kind: ui_kind("blade"),
-                                            });
+                                            acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                                card_id,
+                                                ui_text(&effect.text),
+                                                card_id,
+                                                delta,
+                                                None,
+                                                ui_kind("blade"),
+                                            ));
                                         }
                                     }
                                     "heart" => {
@@ -1148,24 +1160,10 @@ fn commit_constant_results(
                                         } else if effect.per_unit_any().unwrap_or(false) {
                                             // Same target=opponent resolution as the
                                             // blade path above.
-                                            let host_on_p1 =
-                                                self.player1.stage.stage.contains(&card_id);
-                                            let player = match effect.target_any() {
-                                                Some("opponent") => {
-                                                    if host_on_p1 {
-                                                        &self.player2
-                                                    } else {
-                                                        &self.player1
-                                                    }
-                                                }
-                                                _ => {
-                                                    if host_on_p1 {
-                                                        &self.player1
-                                                    } else {
-                                                        &self.player2
-                                                    }
-                                                }
-                                            };
+                                            let player = self.constant_per_unit_player(
+                                                card_id,
+                                                effect.target_any(),
+                                            );
                                             crate::ability::util::constant_per_unit_units(
                                                 effect,
                                                 player,
@@ -1182,14 +1180,14 @@ fn commit_constant_results(
                                                 .or_default()
                                                 .entry(crate::ability::util::HEART_ALL_KEY.to_string())
                                                 .or_insert(0) += i16::try_from(n).unwrap();
-                                            acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource {
-                                                source_card_id: card_id,
-                                                ability_text: ui_text(&effect.text),
-                                                target_card_id: card_id,
-                                                amount: n,
-                                                color: Some(crate::ability::util::HEART_ALL_KEY.to_string()),
-                                                kind: ui_kind("heart"),
-                                            });
+                                            acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                                card_id,
+                                                ui_text(&effect.text),
+                                                card_id,
+                                                n,
+                                                Some(crate::ability::util::HEART_ALL_KEY.to_string()),
+                                                ui_kind("heart"),
+                                            ));
                                         } else {
                                             let hc_list = effect.heart_colors_any();
                                             let per_entry = n / hc_list.len().max(1).max(1) as i16;
@@ -1199,14 +1197,14 @@ fn commit_constant_results(
                                                     .or_default()
                                                     .entry(hc.clone())
                                                     .or_insert(0) += per_entry;
-                                                acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource {
-                                                    source_card_id: card_id,
-                                                    ability_text: ui_text(&effect.text),
-                                                    target_card_id: card_id,
-                                                    amount: per_entry,
-                                                    color: Some(hc.clone()),
-                                                    kind: ui_kind("heart"),
-                                                });
+                                                acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                                    card_id,
+                                                    ui_text(&effect.text),
+                                                    card_id,
+                                                    per_entry,
+                                                    Some(hc.clone()),
+                                                    ui_kind("heart"),
+                                                ));
                                             }
                                         }
                                     }
@@ -1327,14 +1325,14 @@ fn commit_constant_results(
                                         .or_default()
                                         .entry("all".to_string())
                                         .or_insert(0) += 1i16;
-                                    acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource {
-                                        source_card_id: card_id,
-                                        ability_text: ui_text(&effect.text),
-                                        target_card_id: card_id,
-                                        amount: 1,
-                                        color: Some("all".to_string()),
-                                        kind: ui_kind("gained_ability"),
-                                    });
+                                    acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                        card_id,
+                                        ui_text(&effect.text),
+                                        card_id,
+                                        1,
+                                        Some("all".to_string()),
+                                        ui_kind("gained_ability"),
+                                    ));
                                 } else if let Some(gain_text) = effect.ability_gain_any()
                                 {
                                     // Determine which player this card belongs to
@@ -1434,14 +1432,14 @@ fn commit_constant_results(
                                             delta,
                                         ));
                                         acc.exp_global_nh_sources.push(
-                                            crate::core::game_modifiers::BonusSource {
-                                                source_card_id: host_id,
-                                                ability_text: ui_text(&effect.text),
-                                                target_card_id: *card_id,
-                                                amount: delta,
-                                                color: Some(color.to_string()),
-                                                kind: ui_kind("need_heart"),
-                                            },
+                                            crate::core::game_modifiers::BonusSource::new(
+                                                host_id,
+                                                ui_text(&effect.text),
+                                                *card_id,
+                                                delta,
+                                                Some(color.to_string()),
+                                                ui_kind("need_heart"),
+                                            ),
                                         );
                                     }
                                 }
@@ -1478,14 +1476,14 @@ for sub in actions.iter().map(|b| b.as_ref()) {
                                                             .unwrap_or(sub.count.unwrap_or(1)),
                                                     );
                                                     *acc.exp_blade.entry(card_id).or_insert(0) += n;
-                                                    acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource {
-                                                        source_card_id: card_id,
-                                                        ability_text: ui_text(&effect.text),
-                                                        target_card_id: card_id,
-                                                        amount: n,
-                                                        color: None,
-                                                        kind: ui_kind("blade"),
-                                                    });
+                                                    acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                                        card_id,
+                                                        ui_text(&effect.text),
+                                                        card_id,
+                                                        n,
+                                                        None,
+                                                        ui_kind("blade"),
+                                                    ));
                                                 }
                                                 "heart" => {
                                                     let n = i16::from(sub.count.unwrap_or(1));
@@ -1505,14 +1503,14 @@ for sub in actions.iter().map(|b| b.as_ref()) {
                                                             .or_default()
                                                             .entry(hc.clone())
                                                             .or_insert(0) += per_color;
-                                                        acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource {
-                                                            source_card_id: card_id,
-                                                            ability_text: ui_text(&effect.text),
-                                                            target_card_id: card_id,
-                                                            amount: per_color,
-                                                            color: Some(hc.clone()),
-                                                            kind: ui_kind("heart"),
-                                                        });
+                                                        acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                                            card_id,
+                                                            ui_text(&effect.text),
+                                                            card_id,
+                                                            per_color,
+                                                            Some(hc.clone()),
+                                                            ui_kind("heart"),
+                                                        ));
                                                     }
                                                 }
                                                 _ => {}
@@ -1727,6 +1725,25 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 } else {
                     None
                 };
+                // Owner-zone gate for self-referential text: 「手札にあるこの
+                // メンバーカードのコストは２減る」 (source `hand`) only modifies
+                // the card while it is in hand — a staged copy must not carry
+                // the −2 into its displayed/baton-replace cost — and symmetric
+                // 「ステージにいるこのメンバーのコストを＋１する」 (source `stage`,
+                // Q155 国木田花丸) applies only to the staged copy, never to an
+                // identical card sitting in hand. `None` source = unconditional
+                // (or the target zone is stated by the condition), no gate.
+                if effect.self_target_any() == Some(true) {
+                    let owner_zone_ok = match effect.source_any() {
+                        None => true,
+                        Some("hand") => self_player.is_some_and(|p| p.hand.cards.contains(&cid)),
+                        Some("stage") => self_player.is_some_and(|p| p.stage.stage.contains(&cid)),
+                        Some(_) => true,
+                    };
+                    if !owner_zone_ok {
+                        continue;
+                    }
+                }
                 let mut ctx =
                     crate::ability::condition::ConditionContext::new_with_self(self, self_player);
                 ctx.skip_phase_gate = true;
@@ -1825,41 +1842,41 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                             // Display-only attribution (constant_cost_sources
                             // is read solely by game/display.rs).
                             if crate::core::runtime_flags::action_display_enabled() {
-                                cost_sources.push(crate::core::game_modifiers::BonusSource {
-                                    source_card_id: cid,
-                                    ability_text: ui_text(&effect.text),
-                                    target_card_id: cid,
-                                    amount: value,
-                                    color: None,
-                                    kind: ui_kind("cost"),
-                                });
+                                cost_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                    cid,
+                                    ui_text(&effect.text),
+                                    cid,
+                                    value,
+                                    None,
+                                    ui_kind("cost"),
+                                ));
                             }
                         }
                         "subtract" => {
                             *expected.entry(cid).or_insert(0) -=
                                 crate::constants::saturate_i16(i32::from(value));
                             if crate::core::runtime_flags::action_display_enabled() {
-                                cost_sources.push(crate::core::game_modifiers::BonusSource {
-                                    source_card_id: cid,
-                                    ability_text: ui_text(&effect.text),
-                                    target_card_id: cid,
-                                    amount: value.saturating_neg(),
-                                    color: None,
-                                    kind: ui_kind("cost"),
-                                });
+                                cost_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                    cid,
+                                    ui_text(&effect.text),
+                                    cid,
+                                    value.saturating_neg(),
+                                    None,
+                                    ui_kind("cost"),
+                                ));
                             }
                         }
                         "set" => {
                             expected_set.insert(cid, value);
                             if crate::core::runtime_flags::action_display_enabled() {
-                                cost_sources.push(crate::core::game_modifiers::BonusSource {
-                                    source_card_id: cid,
-                                    ability_text: ui_text(&effect.text),
-                                    target_card_id: cid,
-                                    amount: value,
-                                    color: None,
-                                    kind: ui_kind("cost_set"),
-                                });
+                                cost_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                    cid,
+                                    ui_text(&effect.text),
+                                    cid,
+                                    value,
+                                    None,
+                                    ui_kind("cost_set"),
+                                ));
                             }
                         }
                         _ => {}
@@ -2796,14 +2813,14 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                             // DisplaySources already does.
                             if crate::core::runtime_flags::action_display_enabled() {
                                 self.mods.success_zone_blade_sources.push(
-                                    crate::core::game_modifiers::BonusSource {
-                                        source_card_id: cid,
-                                        ability_text: ui_text(&effect.text),
-                                        target_card_id: target_id,
+                                    crate::core::game_modifiers::BonusSource::new(
+                                        cid,
+                                        ui_text(&effect.text),
+                                        target_id,
                                         amount,
-                                        color: None,
-                                        kind: ui_kind("blade"),
-                                    },
+                                        None,
+                                        ui_kind("blade"),
+                                    ),
                                 );
                             }
                         }
@@ -2831,14 +2848,14 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 // `color_str.to_string()` allocation.
                                 if crate::core::runtime_flags::action_display_enabled() {
                                     self.mods.success_zone_heart_sources.push(
-                                        crate::core::game_modifiers::BonusSource {
-                                            source_card_id: cid,
-                                            ability_text: ui_text(&effect.text),
-                                            target_card_id: target_id,
-                                            amount: per_color,
-                                            color: Some(color_str.to_string()),
-                                            kind: ui_kind("heart"),
-                                        },
+                                        crate::core::game_modifiers::BonusSource::new(
+                                            cid,
+                                            ui_text(&effect.text),
+                                            target_id,
+                                            per_color,
+                                            Some(color_str.to_string()),
+                                            ui_kind("heart"),
+                                        ),
                                     );
                                 }
                             }
@@ -2904,14 +2921,14 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                             // Display-only attribution; see the blade arm.
                             if crate::core::runtime_flags::action_display_enabled() {
                                 self.mods.success_zone_score_sources.push(
-                                    crate::core::game_modifiers::BonusSource {
-                                        source_card_id: cid,
-                                        ability_text: ui_text(&effect.text),
-                                        target_card_id: target_id,
-                                        amount: value,
-                                        color: None,
-                                        kind: ui_kind("score_set"),
-                                    },
+                                    crate::core::game_modifiers::BonusSource::new(
+                                        cid,
+                                        ui_text(&effect.text),
+                                        target_id,
+                                        value,
+                                        None,
+                                        ui_kind("score_set"),
+                                    ),
                                 );
                             }
                         }
@@ -2925,14 +2942,14 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                             // Display-only attribution; see the blade arm.
                             if crate::core::runtime_flags::action_display_enabled() {
                                 self.mods.success_zone_score_sources.push(
-                                    crate::core::game_modifiers::BonusSource {
-                                        source_card_id: cid,
-                                        ability_text: ui_text(&effect.text),
-                                        target_card_id: target_id,
-                                        amount: value,
-                                        color: None,
-                                        kind: ui_kind("score"),
-                                    },
+                                    crate::core::game_modifiers::BonusSource::new(
+                                        cid,
+                                        ui_text(&effect.text),
+                                        target_id,
+                                        value,
+                                        None,
+                                        ui_kind("score"),
+                                    ),
                                 );
                             }
                         }

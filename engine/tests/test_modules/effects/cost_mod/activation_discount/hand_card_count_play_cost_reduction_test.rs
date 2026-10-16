@@ -111,13 +111,10 @@ fn on_stage_card_does_not_reduce_other_cards_cost() {
 
     // Calculate play cost reduction for `other` while `card` is on stage
     let reduction = rabuka_engine::ability::util::calculate_play_cost_reduction(
-        &game.state.player1.stage,
-        &game.state.player1.success_live_card_zone.cards,
-        game.state.player1.hand.cards.len(),
+        &game.state,
         other,
         db_other,
         &game.db,
-        &[],
     );
 
     assert_eq!(
@@ -147,13 +144,10 @@ fn on_stage_card_ignores_hand_for_other_card_cost() {
 
     // 4 cards in hand: other + 3 fillers. Stage card should NOT give reduction.
     let reduction = rabuka_engine::ability::util::calculate_play_cost_reduction(
-        &game.state.player1.stage,
-        &game.state.player1.success_live_card_zone.cards,
-        game.state.player1.hand.cards.len(),
+        &game.state,
         other,
         db_other,
         &game.db,
-        &[],
     );
 
     assert_eq!(

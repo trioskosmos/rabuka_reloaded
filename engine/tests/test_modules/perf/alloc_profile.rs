@@ -129,19 +129,10 @@ fn allocation_profile_report() {
         let hand = g.state.player1.hand.cards.clone();
         let card = hand.first().copied();
         match card {
-            Some(cid) => {
-                let mut waited: smallvec::SmallVec<[i16; 3]> = smallvec::SmallVec::new();
-                allocs_of(|| {
-                    rabuka_engine::ability::util::compute_play_cost(
-                        &g.state.player1,
-                        cid,
-                        &db,
-                        -1,
-                        &waited,
-                    );
-                })
-                .0
-            }
+            Some(cid) => allocs_of(|| {
+                rabuka_engine::ability::util::compute_play_cost(&g.state, cid, &db)
+            })
+            .0,
             None => 0,
         }
     };
@@ -241,12 +232,8 @@ fn allocation_budgets() {
     // should be small and, critically, should not grow with hand size.
     let hand_card = g.state.player1.hand.cards.first().copied();
     if let Some(cid) = hand_card {
-        let waited: smallvec::SmallVec<[i16; 3]> = smallvec::SmallVec::new();
-        let (cost, _) = allocs_of(|| {
-            rabuka_engine::ability::util::compute_play_cost(
-                &g.state.player1, cid, &db, -1, &waited,
-            )
-        });
+        let (cost, _) =
+            allocs_of(|| rabuka_engine::ability::util::compute_play_cost(&g.state, cid, &db));
         assert!(
             cost <= COST_BUDGET,
             "compute_play_cost allocated {cost} allocations for ONE hand card \
@@ -274,13 +261,7 @@ fn cost_per_card_is_independent_of_hand_size() {
     let Some(probe) = probe else { return };
 
     let cost_with_small_hand = {
-        let waited: smallvec::SmallVec<[i16; 3]> = smallvec::SmallVec::new();
-        allocs_of(|| {
-            rabuka_engine::ability::util::compute_play_cost(
-                &g.state.player1, probe, &db, -1, &waited,
-            )
-        })
-        .0
+        allocs_of(|| rabuka_engine::ability::util::compute_play_cost(&g.state, probe, &db)).0
     };
 
     // Fatten the hand substantially.
@@ -289,13 +270,7 @@ fn cost_per_card_is_independent_of_hand_size() {
         g.add_to_hand(filler);
     }
     let cost_with_big_hand = {
-        let waited: smallvec::SmallVec<[i16; 3]> = smallvec::SmallVec::new();
-        allocs_of(|| {
-            rabuka_engine::ability::util::compute_play_cost(
-                &g.state.player1, probe, &db, -1, &waited,
-            )
-        })
-        .0
+        allocs_of(|| rabuka_engine::ability::util::compute_play_cost(&g.state, probe, &db)).0
     };
 
     println!(

@@ -208,11 +208,7 @@ fn kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised() {
     fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
     assert!(game.has_pending_choice(), "first gate must be offered");
     game.select_option(0);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    game.drain_choices();
     assert_eq!(effective_cost(&game, me), 16, "first copy: 17 - 1");
     assert_eq!(game.state.mods.get_heart_modifier(me, HeartColor::Heart05), 1);
 
@@ -230,11 +226,7 @@ fn kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised() {
     // The delta is applied to me's printed 4: 16 - 4 = +12 either way, so the
     // assert below is what pins the choice of base.
     fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    game.drain_choices();
     assert_eq!(
         effective_cost(&game, me),
         16,
@@ -274,11 +266,7 @@ fn kokoro_copy_ignores_reference_cost_lowered_by_other_ability() {
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
     game.select_option(0);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    game.drain_choices();
     assert_eq!(
         effective_cost(&game, me),
         9,

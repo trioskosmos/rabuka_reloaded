@@ -93,6 +93,25 @@ impl AbilityResolver {
         Ok(())
     }
 
+    /// Build the shared "position|destination" selection prompt used by every
+    /// position-change path. The `description` field mirrors the English text.
+    fn emit_position_destination_choice(
+        &mut self,
+        allow_skip: bool,
+        description: String,
+        description_ja: String,
+        options: Vec<String>,
+    ) {
+        self.awaiting.choice = Some(Choice::SelectTarget {
+            target: "position|destination".to_string(),
+            description: description.clone(),
+            description_en: Some(description),
+            description_ja: Some(description_ja),
+            allow_skip,
+            options: Some(options),
+        });
+    }
+
     pub fn execute_position_change(
         &mut self,
         gs: &mut GameState,
@@ -154,26 +173,20 @@ impl AbilityResolver {
                     )));
                 }
                 let member_name = self.card_name(triggering_member);
-                self.awaiting.choice = Some(Choice::SelectTarget {
-                    target: "position|destination".to_string(),
-                    description: format!(
+                self.emit_position_destination_choice(
+                    effect.optional.unwrap_or(false),
+                    format!(
                         "Choose destination for {} (currently at {})",
                         member_name,
                         util::pos_to_area(cur_idx)
                     ),
-                    description_en: Some(format!(
-                        "Choose destination for {} (currently at {})",
-                        member_name,
-                        util::pos_to_area(cur_idx)
-                    )),
-                    description_ja: Some(format!(
+                    format!(
                         "{}の移動先を選択（現在: {}）",
                         member_name,
                         util::pos_to_area(cur_idx)
-                    )),
-                    allow_skip: effect.optional.unwrap_or(false),
-                    options: Some(valid_destinations),
-                });
+                    ),
+                    valid_destinations,
+                );
                 return Ok(());
             }
         }
@@ -206,14 +219,12 @@ impl AbilityResolver {
                         "position_change:opponent:front".to_string(),
                     ));
                 }
-                self.awaiting.choice = Some(Choice::SelectTarget {
-                    target: "position|destination".to_string(),
-                    description: "Choose which opponent member to move".to_string(),
-                    description_en: Some("Choose which opponent member to move".to_string()),
-                    description_ja: Some("移動する相手のメンバーを選択".to_string()),
-                    allow_skip: effect.optional.unwrap_or(false),
-                    options: Some(valid_sources),
-                });
+                self.emit_position_destination_choice(
+                    effect.optional.unwrap_or(false),
+                    "Choose which opponent member to move".to_string(),
+                    "移動する相手のメンバーを選択".to_string(),
+                    valid_sources,
+                );
                 return Ok(());
             } else {
                 return self.execute_position_change_with_destination(gs, effect, dest);
@@ -276,14 +287,12 @@ impl AbilityResolver {
                     target
                 )));
             }
-            self.awaiting.choice = Some(Choice::SelectTarget {
-                target: "position|destination".to_string(),
-                description: "Choose which member to move".to_string(),
-                description_en: Some("Choose which member to move".to_string()),
-                description_ja: Some("移動するメンバーを選択".to_string()),
-                allow_skip: effect.optional.unwrap_or(false),
-                options: Some(valid_sources),
-            });
+            self.emit_position_destination_choice(
+                effect.optional.unwrap_or(false),
+                "Choose which member to move".to_string(),
+                "移動するメンバーを選択".to_string(),
+                valid_sources,
+            );
             return Ok(());
         }
 
@@ -378,9 +387,9 @@ impl AbilityResolver {
                         first_card_id
                     )));
                 }
-                self.awaiting.choice = Some(Choice::SelectTarget {
-                    target: "position|destination".to_string(),
-                    description: format!(
+                self.emit_position_destination_choice(
+                    effect.optional.unwrap_or(false),
+                    format!(
                         "Choose destination for {} (currently at {})",
                         card_db
                             .get_card(first_card_id)
@@ -388,25 +397,16 @@ impl AbilityResolver {
                             .unwrap_or("member"),
                         pos_name
                     ),
-                    description_en: Some(format!(
-                        "Choose destination for {} (currently at {})",
-                        card_db
-                            .get_card(first_card_id)
-                            .map(|c| c.name.as_ref())
-                            .unwrap_or("member"),
-                        pos_name
-                    )),
-                    description_ja: Some(format!(
+                    format!(
                         "{}の移動先を選択（現在: {}）",
                         card_db
                             .get_card(first_card_id)
                             .map(|c| c.name.as_ref())
                             .unwrap_or("member"),
                         pos_name
-                    )),
-                    allow_skip: effect.optional.unwrap_or(false),
-                    options: Some(valid_destinations),
-                });
+                    ),
+                    valid_destinations,
+                );
                 return Ok(());
             }
 
@@ -436,20 +436,15 @@ impl AbilityResolver {
                     "right" | "right_side" => "Right",
                     _ => position_str,
                 };
-                self.awaiting.choice = Some(Choice::SelectTarget {
-                    target: "position|destination".to_string(),
-                    description: format!(
+                self.emit_position_destination_choice(
+                    effect.optional.unwrap_or(false),
+                    format!(
                         "Choose destination for position change (currently at {})",
                         from_label
                     ),
-                    description_en: Some(format!(
-                        "Choose destination for position change (currently at {})",
-                        from_label
-                    )),
-                    description_ja: Some(format!("移動先を選択（現在: {}）", from_label)),
-                    allow_skip: effect.optional.unwrap_or(false),
-                    options: Some(valid_destinations),
-                });
+                    format!("移動先を選択（現在: {}）", from_label),
+                    valid_destinations,
+                );
                 return Ok(());
             }
 
@@ -488,20 +483,15 @@ impl AbilityResolver {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.choice_card_no = Some(ChoiceRoute::Raw("position_change:self".to_string()));
             }
-            self.awaiting.choice = Some(Choice::SelectTarget {
-                target: "position|destination".to_string(),
-                description: format!(
+            self.emit_position_destination_choice(
+                effect.optional.unwrap_or(false),
+                format!(
                     "Choose destination for position change (currently at {})",
                     from_label
                 ),
-                description_en: Some(format!(
-                    "Choose destination for position change (currently at {})",
-                    from_label
-                )),
-                description_ja: Some(format!("移動先を選択（現在: {}）", from_label)),
-                allow_skip: effect.optional.unwrap_or(false),
-                options: Some(valid_destinations),
-            });
+                format!("移動先を選択（現在: {}）", from_label),
+                valid_destinations,
+            );
             return Ok(());
         }
 
@@ -556,23 +546,18 @@ impl AbilityResolver {
                         card_no
                     )));
                 }
-                self.awaiting.choice = Some(Choice::SelectTarget {
-                    target: "position|destination".to_string(),
-                    description: format!(
+                self.emit_position_destination_choice(
+                    optional,
+                    format!(
                         "Choose destination for {} (currently at {})",
                         card_name, pos_name
                     ),
-                    description_en: Some(format!(
-                        "Choose destination for {} (currently at {})",
-                        card_name, pos_name
-                    )),
-                    description_ja: Some(format!(
+                    format!(
                         "{}の移動先を選択（現在: {}）",
                         card_name, pos_name
-                    )),
-                    allow_skip: optional,
-                    options: Some(valid_destinations),
-                });
+                    ),
+                    valid_destinations,
+                );
             }
             return Ok(());
         }

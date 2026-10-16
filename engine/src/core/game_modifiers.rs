@@ -199,6 +199,29 @@ pub struct BonusSource {
     pub kind: String,
 }
 
+impl BonusSource {
+    /// Construct a provenance record for one bonus contribution. `kind` is the
+    /// texticon category: "blade" | "heart" | "score" | "cost" | "need_heart" |
+    /// "gained_ability".
+    pub fn new(
+        source_card_id: i16,
+        ability_text: String,
+        target_card_id: i16,
+        amount: i16,
+        color: Option<String>,
+        kind: impl Into<String>,
+    ) -> Self {
+        Self {
+            source_card_id,
+            ability_text,
+            target_card_id,
+            amount,
+            color,
+            kind: kind.into(),
+        }
+    }
+}
+
 /// Holds all modifier data for GameState.
 /// Extracted to reduce the 99-field GameState struct.
 #[derive(Debug, Clone)]

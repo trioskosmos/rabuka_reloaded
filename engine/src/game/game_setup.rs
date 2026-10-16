@@ -757,6 +757,114 @@ fn make_pay_skip_pair(
     ]
 }
 
+/// Build one `ChoiceOption` action per option string, keyed by its index.
+fn choice_option_actions(opts: &[String]) -> Vec<Action> {
+    opts.iter()
+        .enumerate()
+        .map(|(i, opt)| {
+            make_action_params(
+                ActionType::ChoiceOption,
+                opt,
+                ActionParameters {
+                    card_id: Some(i.i16_count()),
+                    card_no: display_str(i),
+                    ..make_params()
+                },
+            )
+        })
+        .collect()
+}
+
+/// Candidate `(zone_index, card_id)` pairs offered by a `SelectCard` prompt,
+/// resolved against the requesting player and the named zone.
+fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> Vec<(usize, i16)> {
+    let master = game_state.ability_master_id();
+    let player = match (target, master) {
+        ("self", Some("player2") | Some("p2")) => &game_state.player2,
+        ("self", _) => &game_state.player1,
+        ("opponent", Some("player2") | Some("p2")) => &game_state.player1,
+        ("opponent", _) => &game_state.player2,
+        _ => &game_state.player1,
+    };
+    match Zone::from_str(zone) {
+        Some(Zone::Hand) => player.hand.cards.iter().copied().enumerate().collect(),
+        Some(Zone::Discard) | Some(Zone::Waitroom) => {
+            player.waitroom.cards.iter().copied().enumerate().collect()
+        }
+        Some(Zone::Stage) => player
+            .stage
+            .stage
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|&(_, id)| id != -1)
+            .collect(),
+        Some(Zone::Energy) | Some(Zone::EnergyZone) => player
+            .energy_zone
+            .cards
+            .iter()
+            .copied()
+            .enumerate()
+            .collect(),
+        Some(Zone::UnderMember) => {
+            let mut ids = Vec::new();
+            for si in 0..3 {
+                for &cid in &player.stage.under_cards[si] {
+                    ids.push((ids.len(), cid));
+                }
+            }
+            ids
+        }
+        Some(Zone::LookedAt) => game_state
+            .looked_at_cards
+            .iter()
+            .copied()
+            .enumerate()
+            .collect(),
+        Some(Zone::RevealedCards) => {
+            let cheer = game_state.cheer_revealed_cards();
+            // Try to use game_state.revealed_cards when possible since it's
+            // kept in sync with ability resolution (cheer buffer may be stale
+            // after live_success check moves cards to waitroom).
+            // Only use cheer buffer if revealed_cards is empty but cheer isn't.
+            let use_gs_revealed = !game_state.revealed_cards.is_empty() || cheer.is_empty();
+            if use_gs_revealed {
+                let player = game_state.resolve_target_player(target);
+                game_state
+                    .revealed_cards
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .filter(|(_, cid)| {
+                        player.hand.cards.contains(cid)
+                            || player.waitroom.cards.contains(cid)
+                            || player.stage.stage.contains(cid)
+                            || player.stage.under_cards.iter().any(|v| v.contains(cid))
+                            || player.energy_zone.cards.contains(cid)
+                            || player.main_deck.cards.contains(cid)
+                            || player.energy_deck.cards.contains(cid)
+                            || player.live_card_zone.cards.contains(cid)
+                            || player.success_live_card_zone.cards.contains(cid)
+                            || game_state.resolution_zone.cards.contains(cid)
+                    })
+                    .collect()
+            } else {
+                cheer.iter().copied().enumerate().collect()
+            }
+        }
+        Some(Zone::SelectedCards) => game_state
+            .ability_queue
+            .current_entry()
+            .and_then(|e| e.resolver.as_ref())
+            .map(|r| r.selection.cards.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> Vec<Action> {
     #[cfg(not(feature = "no_std"))]
     let _timer = crate::timer::Timer::start("generate_pending_choice_actions");
@@ -1045,62 +1153,19 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
             if target == "self_or_opponent" {
                 let opts = options.as_ref().map(|v| v.as_slice()).unwrap_or(&[]);
                 if !opts.is_empty() {
-                    return opts
-                        .iter()
-                        .enumerate()
-                        .map(|(i, opt)| {
-                            make_action_params(
-                                ActionType::ChoiceOption,
-                                opt,
-                                ActionParameters {
-                                    card_id: Some(i.i16_count()),
-                                    card_no: display_str(i),
-                                    ..make_params()
-                                },
-                            )
-                        })
-                        .collect();
+                    return choice_option_actions(opts);
                 }
             }
             if target == "rule_12_1" {
                 return options
                     .as_ref()
-                    .map(|opts| {
-                        opts.iter()
-                            .enumerate()
-                            .map(|(i, opt)| {
-                                make_action_params(
-                                    ActionType::ChoiceOption,
-                                    opt,
-                                    ActionParameters {
-                                        card_id: Some(i.i16_count()),
-                                        card_no: display_str(i),
-                                        ..make_params()
-                                    },
-                                )
-                            })
-                            .collect()
-                    })
+                    .map(|opts| choice_option_actions(opts))
                     .unwrap_or_default();
             }
             if target == "choice_string" || target == "conditional_optional" {
                 if let Some(ref opts) = options {
                     // Enumerate all options directly — no fallback to Yes/No+description
-                    return opts
-                        .iter()
-                        .enumerate()
-                        .map(|(i, opt)| {
-                            make_action_params(
-                                ActionType::ChoiceOption,
-                                opt,
-                                ActionParameters {
-                                    card_id: Some(i.i16_count()),
-                                    card_no: display_str(i),
-                                    ..make_params()
-                                },
-                            )
-                        })
-                        .collect();
+                    return choice_option_actions(opts);
                 }
                 let mut pair = make_choice_pair(ActionType::ChoiceOption, "Yes", "No");
                 pair[0].description_ja = Some("はい".into());
@@ -1110,21 +1175,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
             if target == "choice_condition" {
                 let opts = options.as_ref().map(|v| v.as_slice()).unwrap_or(&[]);
                 if !opts.is_empty() {
-                    return opts
-                        .iter()
-                        .enumerate()
-                        .map(|(i, opt)| {
-                            make_action_params(
-                                ActionType::ChoiceOption,
-                                opt,
-                                ActionParameters {
-                                    card_id: Some(i.i16_count()),
-                                    card_no: display_str(i),
-                                    ..make_params()
-                                },
-                            )
-                        })
-                        .collect();
+                    return choice_option_actions(opts);
                 }
             }
             // Generic fallback for unrecognized targets
@@ -1149,95 +1200,11 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
             ..
         } => {
             let mut actions = Vec::new();
-            let target = target_player_id.as_deref().unwrap_or("self");
-            let master = game_state.ability_master_id();
-            let card_ids: Vec<(usize, i16)> = {
-                let player = match (target, master) {
-                    ("self", Some("player2") | Some("p2")) => &game_state.player2,
-                    ("self", _) => &game_state.player1,
-                    ("opponent", Some("player2") | Some("p2")) => &game_state.player1,
-                    ("opponent", _) => &game_state.player2,
-                    _ => &game_state.player1,
-                };
-                match Zone::from_str(zone.as_str()) {
-                    Some(Zone::Hand) => player.hand.cards.iter().copied().enumerate().collect(),
-                    Some(Zone::Discard) | Some(Zone::Waitroom) => {
-                        player.waitroom.cards.iter().copied().enumerate().collect()
-                    }
-                    Some(Zone::Stage) => player
-                        .stage
-                        .stage
-                        .iter()
-                        .copied()
-                        .enumerate()
-                        .filter(|&(_, id)| id != -1)
-                        .collect(),
-                    Some(Zone::Energy) | Some(Zone::EnergyZone) => player
-                        .energy_zone
-                        .cards
-                        .iter()
-                        .copied()
-                        .enumerate()
-                        .collect(),
-                    Some(Zone::UnderMember) => {
-                        let mut ids = Vec::new();
-                        for si in 0..3 {
-                            for &cid in &player.stage.under_cards[si] {
-                                ids.push((ids.len(), cid));
-                            }
-                        }
-                        ids
-                    }
-                    Some(Zone::LookedAt) => game_state
-                        .looked_at_cards
-                        .iter()
-                        .copied()
-                        .enumerate()
-                        .collect(),
-                    Some(Zone::RevealedCards) => {
-                        let cheer = game_state.cheer_revealed_cards();
-                        // Try to use game_state.revealed_cards when possible since it's
-                        // kept in sync with ability resolution (cheer buffer may be stale
-                        // after live_success check moves cards to waitroom).
-                        // Only use cheer buffer if revealed_cards is empty but cheer isn't.
-                        let use_gs_revealed =
-                            !game_state.revealed_cards.is_empty() || cheer.is_empty();
-                        if use_gs_revealed {
-                            let player = game_state.resolve_target_player(target);
-                            game_state
-                                .revealed_cards
-                                .iter()
-                                .copied()
-                                .enumerate()
-                                .filter(|(_, cid)| {
-                                    player.hand.cards.contains(cid)
-                                        || player.waitroom.cards.contains(cid)
-                                        || player.stage.stage.contains(cid)
-                                        || player.stage.under_cards.iter().any(|v| v.contains(cid))
-                                        || player.energy_zone.cards.contains(cid)
-                                        || player.main_deck.cards.contains(cid)
-                                        || player.energy_deck.cards.contains(cid)
-                                        || player.live_card_zone.cards.contains(cid)
-                                        || player.success_live_card_zone.cards.contains(cid)
-                                        || game_state.resolution_zone.cards.contains(cid)
-                                })
-                                .collect()
-                        } else {
-                            cheer.iter().copied().enumerate().collect()
-                        }
-                    }
-                    Some(Zone::SelectedCards) => game_state
-                        .ability_queue
-                        .current_entry()
-                        .and_then(|e| e.resolver.as_ref())
-                        .map(|r| r.selection.cards.clone())
-                        .unwrap_or_default()
-                        .into_iter()
-                        .enumerate()
-                        .collect(),
-                    _ => Vec::new(),
-                }
-            };
+            let card_ids = select_card_candidates(
+                game_state,
+                zone.as_str(),
+                target_player_id.as_deref().unwrap_or("self"),
+            );
             // filtered_indices (if set) narrows selectable set; otherwise all cards are candidates
             let fi_set: Option<HashSet<usize>> = match filtered_indices {
                 Some(fi) if !fi.is_empty() => Some(fi.iter().copied().collect()),
@@ -1755,6 +1722,36 @@ fn area_candidates_for<'a>(
     (candidates, any_available)
 }
 
+/// Effective `(base, final)` activation cost, or `None` when a mandatory cost
+/// cannot be paid — such abilities must not be offered (rules 9.4.2.3 / Q56).
+/// Optional-payment components stay offerable so the player can skip just that
+/// part (wakana/umi Q228).
+fn activation_cost_if_payable(
+    game_state: &GameState,
+    ability: &crate::card::Ability,
+    stage_groups: u8,
+    active_energy: u8,
+    card_id: i16,
+) -> Option<(u8, u8)> {
+    let (base_cost, effective_cost) =
+        crate::ability::util::ability_effective_cost(game_state, ability, stage_groups);
+    if let Some(c) = ability.cost.as_ref() {
+        if !c.has_optional_payment() && effective_cost > active_energy {
+            return None;
+        }
+        if crate::ability::resolver::AbilityResolver::validate_mandatory_cost(
+            game_state,
+            &c.0,
+            Some(card_id),
+        )
+        .is_err()
+        {
+            return None;
+        }
+    }
+    Some((base_cost, effective_cost))
+}
+
 fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
     #[cfg(not(feature = "no_std"))]
     let _timer = crate::timer::Timer::start("generate_main_phase_actions");
@@ -1808,24 +1805,6 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
             game_state.card_database.get_card(stage_card_ids[2]),
         ];
 
-        // Members currently holding the 「待机」 orientation. This is a property
-        // of the STAGE, not of the hand card being considered, so it is built
-        // once per call rather than once per hand card (it was a per-card Vec
-        // allocation + rescan of all three slots, 34k+ times a bench run).
-        // `SmallVec` because the stage is exactly 3 slots, so this never spills:
-        // the callee takes `&[i16]`, which `&SmallVec` derefs to, so no
-        // signature anywhere changes.
-        let waited_stage_cards: smallvec::SmallVec<[i16; 3]> = active_player
-            .stage
-            .stage
-            .iter()
-            .copied()
-            .filter(|card_id| {
-                *card_id != -1
-                    && game_state.mods.get_orientation_modifier(*card_id) == Some("wait")
-            })
-            .collect();
-
         // `cannot_baton_touch` restrictions on the three stage members,
         // resolved ONCE per call rather than once per hand card.
         //
@@ -1846,32 +1825,29 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                 )
             });
 
-        // Loop-invariant: both depend only on `active_player`, not on the
-        // hand card, so they are computed once instead of per hand card.
-        let hand_count = active_player.hand.cards.len();
+        // Loop-invariant: depends only on `active_player`, not on the hand
+        // card, so it is computed once instead of once per hand card.
         let active_energy_count = active_player.energy_zone.active_count();
 
         for (hand_index, card_id) in active_player.hand.cards.iter().enumerate() {
             if let Some(card) = game_state.card_database.get_card(*card_id) {
                 if card.is_member() && !card.is_live() {
                     let card_cost = card.cost.unwrap_or(0);
-                    let reduction = {
+                    // Full play cost via the single source of truth (conditions
+                    // evaluated, set-override included) — generation, double
+                    // baton and payment all read the same numbers now.
+                    let effective_cost = {
                         #[cfg(not(feature = "no_std"))]
                         let _t = crate::timer::Timer::start("gen::cost_reduction");
                         #[cfg(feature = "alloc_tracker")]
                         let _alloc_trace =
                             crate::alloc_counter::maybe_arm("gen_cost_reduction");
-                        crate::ability::util::calculate_play_cost_reduction(
-                            &active_player.stage,
-                            &active_player.success_live_card_zone.cards,
-                            hand_count,
+                        crate::ability::util::compute_play_cost(
+                            game_state,
                             *card_id,
-                            card,
                             &game_state.card_database,
-                            &waited_stage_cards,
                         )
                     };
-                    let effective_cost = card_cost.saturating_sub(reduction);
 
                     // Per-area baton-touch protection. The restriction walk is
                     // pre-resolved above; this is only the group test, which is
@@ -2258,35 +2234,15 @@ stage_area_index: Some(slot.u8_count()),
                 // costs that cannot be paid are NOT offered (rules 9.6.2.3);
                 // optional-payment components keep the ability offered so the
                 // player can skip just that part (wakana bp2-008).
-                let (base_cost, effective_cost) = if ability.cost.is_some() {
-                    crate::ability::util::ability_effective_cost(
-                        game_state,
-                        ability,
-                        stage_groups,
-                    )
-                } else {
-                    (0, 0)
+                let Some((base_cost, effective_cost)) = activation_cost_if_payable(
+                    game_state,
+                    ability,
+                    stage_groups,
+                    active_player.energy_zone.active_count(),
+                    card_id,
+                ) else {
+                    return;
                 };
-                if let Some(c) = ability.cost.as_ref() {
-                    if !c.has_optional_payment()
-                        && effective_cost > active_player.energy_zone.active_count()
-                    {
-                        return;
-                    }
-                    // Mandatory non-energy costs (discard, wait, ...) must
-                    // also be payable or the ability is not offered
-                    // (Rule 9.4.2.3/Q56). Optional components stay offerable
-                    // (wakana/umi Q228 skip at pay time).
-                    if crate::ability::resolver::AbilityResolver::validate_mandatory_cost(
-                        game_state,
-                        &c.0,
-                        Some(card_id),
-                    )
-                    .is_err()
-                    {
-                        return;
-                    }
-                }
                 let mut ua = make_action_params(
                     ActionType::UseAbility,
                     action_desc!(
@@ -2413,32 +2369,15 @@ let owned;
 
                 // Same effective-cost gate as stage activations: mandatory
                 // unpayable costs are withheld, optional ones stay offered.
-                let (base_cost, effective_cost) = if ability.cost.is_some() {
-                    crate::ability::util::ability_effective_cost(
-                        game_state,
-                        &ability,
-                        stage_groups,
-                    )
-                } else {
-                    (0, 0)
+                let Some((base_cost, effective_cost)) = activation_cost_if_payable(
+                    game_state,
+                    ability,
+                    stage_groups,
+                    active_player.energy_zone.active_count(),
+                    card_id,
+                ) else {
+                    continue;
                 };
-                if let Some(c) = ability.cost.as_ref() {
-                    if !c.has_optional_payment()
-                        && effective_cost > active_player.energy_zone.active_count()
-                    {
-                        continue;
-                    }
-                    // Same mandatory-cost gate as stage activations above.
-                    if crate::ability::resolver::AbilityResolver::validate_mandatory_cost(
-                        game_state,
-                        &c.0,
-                        Some(card_id),
-                    )
-                    .is_err()
-                    {
-                        continue;
-                    }
-                }
                 let mut ua = make_action_params(
                     ActionType::UseAbility,
                     action_desc!(

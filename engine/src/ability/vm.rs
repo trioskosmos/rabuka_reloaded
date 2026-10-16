@@ -445,6 +445,57 @@ impl<'a> BcReader<'a> {
         get_string(idx)
     }
 
+    /// Read a `TAG_ARRAY` whose elements are each produced by `elem`. Any other
+    /// tag (including `TAG_NULL`) yields `None`. Shared skeleton of the
+    /// `read_*_vec_value` readers below.
+    fn read_array<T>(&mut self, mut elem: impl FnMut(&mut Self) -> Option<T>) -> Option<Vec<T>> {
+        let tag = self.read_u8()?;
+        match tag {
+            TAG_ARRAY => {
+                let len = self.read_len()?;
+                let mut v = Vec::with_capacity(len);
+                for _ in 0..len {
+                    v.push(elem(self)?);
+                }
+                Some(v)
+            }
+            _ => None,
+        }
+    }
+
+    /// Read a keyed-field object whose tag has already been consumed. Each field
+    /// is dispatched to `f`; unknown tags yield `None`, and *unknown fields* are
+    /// the caller's to skip. Shared skeleton of the `read_*_value` object readers.
+    fn read_object_map_tail(
+        &mut self,
+        tag: u8,
+        mut f: impl FnMut(&mut Self, &str) -> Option<()>,
+    ) -> Option<()> {
+        match tag {
+            TAG_OBJECT | TAG_OBJECT_VARIANT => {
+                if tag == TAG_OBJECT_VARIANT {
+                    self.read_u8()?;
+                }
+                let count = self.read_len()?;
+                for _ in 0..count {
+                    let kstr = self.key()?;
+                    f(self, kstr)?;
+                }
+                Some(())
+            }
+            _ => None,
+        }
+    }
+
+    /// [`read_object_map_tail`] for callers that have not consumed the tag yet.
+    fn read_object_map(
+        &mut self,
+        f: impl FnMut(&mut Self, &str) -> Option<()>,
+    ) -> Option<()> {
+        let tag = self.read_u8()?;
+        self.read_object_map_tail(tag, f)
+    }
+
     fn read_idx(&mut self) -> Option<usize> {
         let b = self.read_u8()?;
         if b == 0xFE {
@@ -583,19 +634,7 @@ impl<'a> BcReader<'a> {
 
     #[allow(clippy::box_collection)]
     fn read_opt_str_vec_value(&mut self) -> Option<Box<Vec<String>>> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_ARRAY => {
-                let len = self.read_len()?;
-                let mut v = Vec::with_capacity(len);
-                for _ in 0..len {
-                    v.push(self.read_string_value()?);
-                }
-                Some(Box::new(v))
-            }
-            _ => None,
-        }
+        self.read_array(|s| s.read_string_value()).map(Box::new)
     }
 
     #[allow(clippy::box_collection)]
@@ -630,36 +669,12 @@ impl<'a> BcReader<'a> {
 
     #[allow(clippy::vec_box)]
     fn read_condition_vec_value(&mut self) -> Option<Vec<Box<Condition>>> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_ARRAY => {
-                let len = self.read_len()?;
-                let mut v = Vec::with_capacity(len);
-                for _ in 0..len {
-                    v.push(self.read_condition_value()?);
-                }
-                Some(v)
-            }
-            _ => None,
-        }
+        self.read_array(|s| s.read_condition_value())
     }
 
     #[allow(clippy::box_collection)]
     fn read_opt_u8_vec_value(&mut self) -> Option<Box<Vec<u8>>> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_ARRAY => {
-                let len = self.read_len()?;
-                let mut v = Vec::with_capacity(len);
-                for _ in 0..len {
-                    v.push(self.read_u8_value()?);
-                }
-                Some(Box::new(v))
-            }
-            _ => None,
-        }
+        self.read_array(|s| s.read_u8_value()).map(Box::new)
     }
 
     fn read_distinct_info_value(&mut self) -> Option<Box<crate::card::DistinctInfo>> {
@@ -731,216 +746,106 @@ impl<'a> BcReader<'a> {
 
      // deserialization mirror kept for symmetry with the serializer
     fn read_cost_comparison_value(&mut self) -> Option<crate::card::CostComparison> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_OBJECT | TAG_OBJECT_VARIANT => {
-                if tag == TAG_OBJECT_VARIANT {
-                    self.read_u8()?;
-                }
-                let count = self.read_len()?;
-                let mut operator = None;
-                let mut relative_to = None;
-                let mut cost_limit = None;
-                let mut cost_limit_operator = None;
-                for _ in 0..count {
-                    let kidx = self.read_idx()?;
-                        let kstr = get_string(kidx)?;
-                        match kstr {
-                        "operator" => {
-                            operator = self.read_operator_value();
-                        }
-                        "relative_to" => {
-                            relative_to = self.read_arc_str_value();
-                        }
-                        "cost_limit" => {
-                            cost_limit = self.read_u8_value();
-                        }
-                        "cost_limit_operator" => {
-                            cost_limit_operator = self.read_operator_value();
-                        }
-                        _ => {
-                            self.skip_value()?;
-                        }
-                    }
-                }
-                Some(crate::card::CostComparison {
-                    operator,
-                    relative_to,
-                    cost_limit,
-                    cost_limit_operator,
-                })
+        let mut operator = None;
+        let mut relative_to = None;
+        let mut cost_limit = None;
+        let mut cost_limit_operator = None;
+        self.read_object_map(|s, k| {
+            match k {
+                "operator" => operator = s.read_operator_value(),
+                "relative_to" => relative_to = s.read_arc_str_value(),
+                "cost_limit" => cost_limit = s.read_u8_value(),
+                "cost_limit_operator" => cost_limit_operator = s.read_operator_value(),
+                _ => return s.skip_value(),
             }
-            _ => None,
-        }
+            Some(())
+        })?;
+        Some(crate::card::CostComparison {
+            operator,
+            relative_to,
+            cost_limit,
+            cost_limit_operator,
+        })
     }
 
      // deserialization mirror kept for symmetry with the serializer
     fn read_trigger_event_value(&mut self) -> Option<Box<crate::card::TriggerEvent>> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_OBJECT | TAG_OBJECT_VARIANT => {
-                if tag == TAG_OBJECT_VARIANT {
-                    self.read_u8()?;
-                }
-                let count = self.read_len()?;
-                let mut te = crate::card::TriggerEvent::default();
-                for _ in 0..count {
-                    let kidx = self.read_idx()?;
-                        let kstr = get_string(kidx)?;
-                        match kstr {
-                        "type" => {
-                            te.event_type = self.read_arc_str_value();
+        let mut te = crate::card::TriggerEvent::default();
+        self.read_object_map(|s, k| {
+            match k {
+                "type" => te.event_type = s.read_arc_str_value(),
+                "tense" => te.tense = s.read_arc_str_value(),
+                "location" => te.location = s.read_arc_str_value(),
+                "source_character" => te.source_character = s.read_arc_str_value(),
+                "source_group" => te.source_group = s.read_arc_str_value(),
+                "cost_comparison" => te.cost_comparison = s.read_cost_comparison_value(),
+                "min_count" => te.min_count = s.read_u8_value(),
+                "exclude_characters" => te.exclude_characters = s.read_opt_str_vec_value(),
+                "ability_filter" => te.ability_filter = s.read_ability_filter_value(),
+                "self_effect_only" => te.self_effect_only = s.read_bool_value(),
+                "energy_placed" => te.energy_placed = s.read_bool_value(),
+                "watches_area_move" => te.watches_area_move = s.read_bool_value(),
+                "phase" => te.phase = s.read_arc_str_value(),
+                "phase_target" => te.phase_target = s.read_arc_str_value(),
+                "recurrence" => te.recurrence = s.read_arc_str_value(),
+                "events" => {
+                    let etag = s.read_u8()?;
+                    if etag == TAG_ARRAY {
+                        let elen = s.read_len()?;
+                        let mut events = Vec::with_capacity(elen);
+                        for _ in 0..elen {
+                            events.push(*s.read_trigger_event_value()?);
                         }
-                        "tense" => {
-                            te.tense = self.read_arc_str_value();
-                        }
-                        "location" => {
-                            te.location = self.read_arc_str_value();
-                        }
-                        "source_character" => {
-                            te.source_character = self.read_arc_str_value();
-                        }
-                        "source_group" => {
-                            te.source_group = self.read_arc_str_value();
-                        }
-                        "cost_comparison" => {
-                            te.cost_comparison = self.read_cost_comparison_value();
-                        }
-                        "min_count" => {
-                            te.min_count = self.read_u8_value();
-                        }
-                        "exclude_characters" => {
-                            te.exclude_characters = self.read_opt_str_vec_value();
-                        }
-                        "ability_filter" => {
-                            te.ability_filter = self.read_ability_filter_value();
-                        }
-                        "self_effect_only" => {
-                            te.self_effect_only = self.read_bool_value();
-                        }
-                        "energy_placed" => {
-                            te.energy_placed = self.read_bool_value();
-                        }
-                        "watches_area_move" => {
-                            te.watches_area_move = self.read_bool_value();
-                        }
-                        "phase" => {
-                            te.phase = self.read_arc_str_value();
-                        }
-                        "phase_target" => {
-                            te.phase_target = self.read_arc_str_value();
-                        }
-                        "recurrence" => {
-                            te.recurrence = self.read_arc_str_value();
-                        }
-                        "events" => {
-                            let etag = self.read_u8()?;
-                            if etag == TAG_ARRAY {
-                                let elen = self.read_len()?;
-                                let mut events = Vec::with_capacity(elen);
-                                for _ in 0..elen {
-                                    events.push(*self.read_trigger_event_value()?);
-                                }
-                                te.events = Some(events);
-                            } else {
-                                skip_value_with_tag(self, etag)?;
-                            }
-                        }
-                        "source" => {
-                            te.source = self.read_arc_str_value();
-                        }
-                        "destination" => {
-                            te.destination = self.read_arc_str_value();
-                        }
-                        "from_state" => {
-                            te.from_state = self.read_arc_str_value();
-                        }
-                        "to_state" => {
-                            te.to_state = self.read_arc_str_value();
-                        }
-                        _ => {
-                            self.skip_value()?;
-                        }
+                        te.events = Some(events);
+                    } else {
+                        skip_value_with_tag(s, etag)?;
                     }
                 }
-                Some(Box::new(te))
+                "source" => te.source = s.read_arc_str_value(),
+                "destination" => te.destination = s.read_arc_str_value(),
+                "from_state" => te.from_state = s.read_arc_str_value(),
+                "to_state" => te.to_state = s.read_arc_str_value(),
+                _ => return s.skip_value(),
             }
-            _ => None,
-        }
+            Some(())
+        })?;
+        Some(Box::new(te))
     }
 
     fn read_location_sub_checks_value(&mut self) -> Option<Box<crate::card::LocationSubChecks>> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_OBJECT | TAG_OBJECT_VARIANT => {
-                if tag == TAG_OBJECT_VARIANT {
-                    self.read_u8()?;
+        let mut lsc = crate::card::LocationSubChecks::default();
+        self.read_object_map(|s, k| {
+            match k {
+                "card_property" => {
+                    lsc.card_property = s
+                        .read_arc_str_value()
+                        .map(|s| crate::card::CardProperty::from_str(&s));
                 }
-                let count = self.read_len()?;
-                let mut lsc = crate::card::LocationSubChecks::default();
-                for _ in 0..count {
-                    let kidx = self.read_idx()?;
-                        let kstr = get_string(kidx)?;
-                        match kstr {
-                        "card_property" => {
-                            let s = self.read_arc_str_value();
-                            lsc.card_property = s.map(|s| crate::card::CardProperty::from_str(&s));
-                        }
-                        "baton_touch_trigger" => {
-                            lsc.baton_touch_trigger = self.read_bool_value();
-                        }
-                        "baton_touch_source" => {
-                            lsc.baton_touch_source = self.read_arc_str_value();
-                        }
-                        "min_baton_touch_count" => {
-                            lsc.min_baton_touch_count = self.read_u8_value();
-                        }
-                        "ability_filter" => {
-                            let s = self.read_arc_str_value();
-                            lsc.ability_filter =
-                                s.map(|s| crate::card::AbilityFilter::from_str(&s));
-                        }
-                        "ability_filter_triggers" => {
-                            lsc.ability_filter_triggers = self
-                                .read_opt_str_vec_value()
-                                .map(|b| (*b).into_iter().collect());
-                        }
-                        "aggregate" => {
-                            lsc.aggregate = self.read_arc_str_value();
-                        }
-                        "no_excess_heart" => {
-                            lsc.no_excess_heart = self.read_bool_value();
-                        }
-                        "original_value" => {
-                            lsc.original_value = self.read_bool_value();
-                        }
-                        "activation_position" => {
-                            lsc.activation_position = self.read_arc_str_value();
-                        }
-                        "unit" => {
-                            lsc.unit = self.read_arc_str_value();
-                        }
-                        "values" => {
-                            lsc.values = self.read_opt_u8_vec_value().map(|b| *b);
-                        }
-                        "group_reference" => {
-                            lsc.group_reference = self.read_arc_str_value();
-                        }
-                        "reference_card" => {
-                            lsc.reference_card = self.read_arc_str_value();
-                        }
-                        _ => {
-                            self.skip_value()?;
-                        }
-                    }
+                "baton_touch_trigger" => lsc.baton_touch_trigger = s.read_bool_value(),
+                "baton_touch_source" => lsc.baton_touch_source = s.read_arc_str_value(),
+                "min_baton_touch_count" => lsc.min_baton_touch_count = s.read_u8_value(),
+                "ability_filter" => {
+                    lsc.ability_filter = s
+                        .read_arc_str_value()
+                        .map(|s| crate::card::AbilityFilter::from_str(&s));
                 }
-                Some(Box::new(lsc))
+                "ability_filter_triggers" => {
+                    lsc.ability_filter_triggers =
+                        s.read_opt_str_vec_value().map(|b| (*b).into_iter().collect());
+                }
+                "aggregate" => lsc.aggregate = s.read_arc_str_value(),
+                "no_excess_heart" => lsc.no_excess_heart = s.read_bool_value(),
+                "original_value" => lsc.original_value = s.read_bool_value(),
+                "activation_position" => lsc.activation_position = s.read_arc_str_value(),
+                "unit" => lsc.unit = s.read_arc_str_value(),
+                "values" => lsc.values = s.read_opt_u8_vec_value().map(|b| *b),
+                "group_reference" => lsc.group_reference = s.read_arc_str_value(),
+                "reference_card" => lsc.reference_card = s.read_arc_str_value(),
+                _ => return s.skip_value(),
             }
-            _ => None,
-        }
+            Some(())
+        })?;
+        Some(Box::new(lsc))
     }
 
     fn read_effect_value(&mut self) -> Option<Box<AbilityEffect>> {
@@ -991,7 +896,6 @@ impl<'a> BcReader<'a> {
     fn read_position_value(&mut self) -> Option<Box<crate::card::PositionInfo>> {
         let tag = self.read_u8()?;
         match tag {
-            TAG_NULL => None,
             TAG_STR => {
                 let idx = self.read_idx()?;
                 if idx >= (STRINGS_OFFSETS.len() - 1) {
@@ -1002,27 +906,16 @@ impl<'a> BcReader<'a> {
                 )))
             }
             TAG_OBJECT | TAG_OBJECT_VARIANT => {
-                if tag == TAG_OBJECT_VARIANT {
-                    self.read_u8()?;
-                }
-                let count = self.read_len()?;
                 let mut position = None;
                 let mut target = None;
-                for _ in 0..count {
-                    let kidx = self.read_idx()?;
-                        let kstr = get_string(kidx)?;
-                        match kstr {
-                        "position" => {
-                            position = self.read_arc_str_value();
-                        }
-                        "target" => {
-                            target = self.read_arc_str_value();
-                        }
-                        _ => {
-                            self.skip_value()?;
-                        }
+                self.read_object_map_tail(tag, |s, k| {
+                    match k {
+                        "position" => position = s.read_arc_str_value(),
+                        "target" => target = s.read_arc_str_value(),
+                        _ => return s.skip_value(),
                     }
-                }
+                    Some(())
+                })?;
                 Some(Box::new(crate::card::PositionInfo::Struct {
                     position,
                     target,
@@ -1033,58 +926,32 @@ impl<'a> BcReader<'a> {
     }
 
     fn read_dynamic_count_value(&mut self) -> Option<Box<crate::card::DynamicCount>> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_OBJECT | TAG_OBJECT_VARIANT => {
-                if tag == TAG_OBJECT_VARIANT {
-                    self.read_u8()?;
-                }
-                let count = self.read_len()?;
-                let mut count_type = String::new();
-                let mut reference = None;
-                let mut mode = None;
-                let mut base_reference = None;
-                let mut calculation = None;
-                let mut calculation_value = None;
-                for _ in 0..count {
-                    let kidx = self.read_idx()?;
-                        let kstr = get_string(kidx)?;
-                        match kstr {
-                        "type" => {
-                            count_type = self.read_string_value().unwrap_or_default();
-                        }
-                        "reference" => {
-                            reference = self.read_arc_str_value();
-                        }
-                        "mode" => {
-                            mode = self.read_arc_str_value();
-                        }
-                        "base_reference" => {
-                            base_reference = self.read_arc_str_value();
-                        }
-                        "calculation" => {
-                            calculation = self.read_arc_str_value();
-                        }
-                        "calculation_value" => {
-                            calculation_value = self.read_u8_value();
-                        }
-                        _ => {
-                            self.skip_value()?;
-                        }
-                    }
-                }
-                Some(Box::new(crate::card::DynamicCount {
-                    count_type,
-                    reference,
-                    mode,
-                    base_reference,
-                    calculation,
-                    calculation_value,
-                }))
+        let mut count_type = String::new();
+        let mut reference = None;
+        let mut mode = None;
+        let mut base_reference = None;
+        let mut calculation = None;
+        let mut calculation_value = None;
+        self.read_object_map(|s, k| {
+            match k {
+                "type" => count_type = s.read_string_value().unwrap_or_default(),
+                "reference" => reference = s.read_arc_str_value(),
+                "mode" => mode = s.read_arc_str_value(),
+                "base_reference" => base_reference = s.read_arc_str_value(),
+                "calculation" => calculation = s.read_arc_str_value(),
+                "calculation_value" => calculation_value = s.read_u8_value(),
+                _ => return s.skip_value(),
             }
-            _ => None,
-        }
+            Some(())
+        })?;
+        Some(Box::new(crate::card::DynamicCount {
+            count_type,
+            reference,
+            mode,
+            base_reference,
+            calculation,
+            calculation_value,
+        }))
     }
 
     fn read_effect_state_value(&mut self) -> Option<Box<super::enums::EffectState>> {
@@ -1170,48 +1037,30 @@ impl<'a> BcReader<'a> {
 
     #[allow(clippy::box_collection)]
     fn read_or_ability_filters_value(&mut self) -> Option<Box<Vec<AbilityFilterBranch>>> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_ARRAY => {
-                let len = self.read_len()?;
-                let mut v = Vec::with_capacity(len);
-                for _ in 0..len {
-                    let tag2 = self.read_u8()?;
-                    if tag2 == TAG_OBJECT || tag2 == TAG_OBJECT_VARIANT {
-                        if tag2 == TAG_OBJECT_VARIANT {
-                            self.read_u8()?;
+        let v = self.read_array(|s| {
+            let tag2 = s.read_u8()?;
+            let mut af = None;
+            let mut aft = None;
+            if tag2 == TAG_OBJECT || tag2 == TAG_OBJECT_VARIANT {
+                s.read_object_map_tail(tag2, |s, k| {
+                    match k {
+                        "ability_filter" => af = Some(s.read_ability_filter_value()?),
+                        "ability_filter_triggers" => {
+                            aft = s.read_opt_str_vec_value().map(|b| *b)
                         }
-                        let count = self.read_len()?;
-                        let mut af = None;
-                        let mut aft = None;
-                        for _ in 0..count {
-                            let kidx = self.read_idx()?;
-                        let kstr = get_string(kidx)?;
-                        match kstr {
-                                "ability_filter" => {
-                                    af = Some(self.read_ability_filter_value()?);
-                                }
-                                "ability_filter_triggers" => {
-                                    aft = self.read_opt_str_vec_value().map(|b| *b);
-                                }
-                                _ => {
-                                    self.skip_value()?;
-                                }
-                            }
-                        }
-                        v.push(AbilityFilterBranch {
-                            ability_filter: af,
-                            ability_filter_triggers: aft,
-                        });
-                    } else {
-                        self.skip_value()?;
+                        _ => return s.skip_value(),
                     }
-                }
-                Some(Box::new(v))
+                    Some(())
+                })?;
+            } else {
+                s.skip_value()?;
             }
-            _ => None,
-        }
+            Some(AbilityFilterBranch {
+                ability_filter: af,
+                ability_filter_triggers: aft,
+            })
+        })?;
+        Some(Box::new(v))
     }
 
     fn read_placement_order_value(&mut self) -> Option<crate::card::PlacementOrder> {
@@ -1231,35 +1080,17 @@ impl<'a> BcReader<'a> {
     }
 
     fn read_quoted_text_value(&mut self) -> Option<Box<crate::card::QuotedText>> {
-        let tag = self.read_u8()?;
-        match tag {
-            TAG_NULL => None,
-            TAG_OBJECT | TAG_OBJECT_VARIANT => {
-                if tag == TAG_OBJECT_VARIANT {
-                    self.read_u8()?;
-                }
-                let count = self.read_len()?;
-                let mut text = String::new();
-                let mut quoted_type = String::new();
-                for _ in 0..count {
-                    let kidx = self.read_idx()?;
-                        let kstr = get_string(kidx)?;
-                        match kstr {
-                        "text" => {
-                            text = self.read_string_value().unwrap_or_default();
-                        }
-                        "quoted_type" => {
-                            quoted_type = self.read_string_value().unwrap_or_default();
-                        }
-                        _ => {
-                            self.skip_value()?;
-                        }
-                    }
-                }
-                Some(Box::new(crate::card::QuotedText { text, quoted_type }))
+        let mut text = String::new();
+        let mut quoted_type = String::new();
+        self.read_object_map(|s, k| {
+            match k {
+                "text" => text = s.read_string_value().unwrap_or_default(),
+                "quoted_type" => quoted_type = s.read_string_value().unwrap_or_default(),
+                _ => return s.skip_value(),
             }
-            _ => None,
-        }
+            Some(())
+        })?;
+        Some(Box::new(crate::card::QuotedText { text, quoted_type }))
     }
 }
 
