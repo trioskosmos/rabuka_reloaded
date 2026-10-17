@@ -48,6 +48,26 @@ fn push_trigger_eval_log(
     );
 }
 
+/// A stage-positioned candidate (`position = Some(area)` — e.g. a 登場 or 移動
+/// ability printed 「左サイドエリアに登場した場合のみ発動する」) is eligible only
+/// when its printed `activation_position` admits that area; a candidate with no
+/// position (`None`, i.e. a live-zone card) is unscoped and always passes.
+/// The debut, live-start and live-success scans each ran this same gate inline.
+fn activation_position_allows(
+    position: Option<crate::zones::MemberArea>,
+    ability: &crate::card::Ability,
+) -> bool {
+    position.is_none_or(|area| {
+        crate::zones::check_effect_position(
+            ability
+                .effect
+                .as_ref()
+                .and_then(|effect| effect.activation_position_any()),
+            area,
+        )
+    })
+}
+
 impl super::TurnEngine {
     /// Queue the 登場 abilities of a member that just debuted.
     ///
@@ -142,13 +162,7 @@ impl super::TurnEngine {
                         player_id, card.name, card.card_no, card_id,
                         ability_index, ability.triggers
                     );
-                    if !crate::zones::check_effect_position(
-                        ability
-                            .effect
-                            .as_ref()
-                            .and_then(|effect| effect.activation_position_any()),
-                        area,
-                    ) {
+                    if !activation_position_allows(Some(area), &ability) {
                         continue;
                     }
                     if !baton_touch_used
@@ -326,15 +340,7 @@ impl super::TurnEngine {
                         continue;
                     };
                     let ability = ability_ref.resolve();
-                    if position.is_some_and(|area| {
-                        !crate::zones::check_effect_position(
-                            ability
-                                .effect
-                                .as_ref()
-                                .and_then(|effect| effect.activation_position_any()),
-                            area,
-                        )
-                    }) {
+                    if !activation_position_allows(position, &ability) {
                         continue;
                     }
                     if position.is_none() {
@@ -495,22 +501,8 @@ impl super::TurnEngine {
                     // path; `resolve()` only covers a not-yet-decoded
                     // slot.
                     let owned;
-                    let ability = match ability_ref.peek() {
-                        Some(a) => a,
-                        None => {
-                            owned = ability_ref.resolve();
-                            &owned
-                        }
-                    };
-                    if position.is_some_and(|area| {
-                        !crate::zones::check_effect_position(
-                            ability
-                                .effect
-                                .as_ref()
-                                .and_then(|effect| effect.activation_position_any()),
-                            area,
-                        )
-                    }) {
+                    let ability = crate::resolve_ability!(ability_ref, owned);
+                    if !activation_position_allows(position, ability) {
                         continue;
                     }
                     if !seen.insert((card_id, ability_index)) {
@@ -545,15 +537,7 @@ impl super::TurnEngine {
                     continue;
                 };
                 for (gained_index, ability) in gained_list.iter().enumerate() {
-                    if position.is_some_and(|area| {
-                        !crate::zones::check_effect_position(
-                            ability
-                                .effect
-                                .as_ref()
-                                .and_then(|effect| effect.activation_position_any()),
-                            area,
-                        )
-                    }) {
+                    if !activation_position_allows(position, ability) {
                         continue;
                     }
                     let ability_index =

@@ -20,12 +20,14 @@ encoding damage in the table cells; the body sections below carry the real Japan
 | D8 Toujo cost reduction as effect step | **MITIGATED** — engine applies it at cost time via `find_modify_cost`/`apply_per_unit_cost_reduction`; the leftover step is inert (reads `value`, absent → 0-delta). Parse artifact remains |
 | D9 Umi duplicated reduction | **FIXED** — single `cost_reduction_per_group` on cost, no duplicate step |
 | D10 Chisato value list + narrowing scalar | **MITIGATED** — engine's `values` path (`comparison.rs:135-170`) returns before `evaluate_cost_total`; tests pin 10/20 pass, 8/12 fail. Parse artifact (`count: 10`, `cost_total: 10`) remains |
-| D11 left/right side string position | **OPEN (S3)** — still `activation_position: "left_side,right_side"` string; nested trigger position only `left_side` |
-| D12 SUNNY DAY SONG leaked duration | **OPEN (S3)** — third tier still carries `duration: "live_end"` not printed in text |
+| D11 left/right side string position | **NON-DEFECT (verified 2026-10-17)** — `activation_position: "left_side,right_side"` stays a joined string, but every consumer splits on `,`: `check_effect_position` (`core/zones.rs`), `condition/mod.rs`, `resolver.rs`, `appearance.rs`, `core/game_state/modifiers.rs`. The nested `trigger_event.position` (`"left_side"` only) is not consumed. No behavior bug. |
+| D12 SUNNY DAY SONG leaked duration | **FIXED 2026-10-17** — the third tier 「さらにこのカードのスコアを＋１する」 carried `duration: "live_end"` that only the previous sentence printed. Root cause is `_stamp_mid_sentence_duration` (`parser.py`), **not** `_propagate_effect_duration` as first recorded there: it read a duration off the whole-effect root text and stamped every `TEMP` sibling. Now a duration is carried across a 「。」 boundary only onto siblings whose `action` matches the clause that printed it (`PL!-bp4-021`-style alignment). Regression: `test_d12_score_tier_does_not_inherit_duration` + `test_d12_same_action_repeat_keeps_duration` (the latter pins that the 「同じことを行う」 repeat *does* keep the scope, so a blanket drop would fail too). |
 | D13 Sayaka P+ 「この能力では…3枚までしか数えない」 only caps the heart leg, not the cost leg | **FIXED 2026-10-15** — the cap was extracted per-action from whichever leg's sub-text carried the phrase, so with 4+ under-cards the cost leg over-applied (+16 vs printed +12). New `_propagate_ability_cap` in `parser.py` re-anchors the cap onto every per-unit sibling in the sequential. Regression: `sayaka_p_plus_over_cap_four_under_cards_cost_capped_at_12` + `…_five_under_cards…` in `energy_and_member_under_test.rs`. |
-| D14 「このメンバーのコストは、選んだメンバーが元々持つコストより1低い値に等しくなる」 (徒町 小鈴 PL!HS-bp5-005-AR/P/R) copies cost onto every matching stage member, not just the holder | **FIXED 2026-10-15 (engine)** — the `set_from_reference` copy node carries structured `target: "self"` but no legacy `self_target` boolean, so `execute_modify_cost`'s holder-restriction (`is_self_target()`) never fired and the SET applied to every DOLLCHESTRA member on stage; the 「これにより…10以上になった場合」 gate then also flipped on cards the copy never touched. Fix in `engine/src/ability/effects/cost.rs`: restrict to activating card when `is_self_target()` OR (`target_any() == "self"` AND `operation == "set_from_reference"`); plain `add` + `target: "self"` (村野さやか bp6-010-R chosen-member +5) stays unrestricted. Regression: `kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised` + `kokoro_copy_ignores_reference_cost_lowered_by_other_ability` in `hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs`. |
+| D14 「このメンバーのコストは、選んだメンバーが元々持つコストより1低い値に等しくなる」 (徒町 小鈴 PL!HS-bp5-005-AR/P/R) copies cost onto every matching stage member, not just the holder | **FIXED 2026-10-15 (engine)** — the `set_from_reference` copy node carries structured `target: "self"` but no legacy `self_target` boolean, so `execute_modify_cost`'s holder-restriction (`is_self_target()`) never fired and the SET applied to every DOLLCHESTRA member on stage; the 「これにより…10以上になった場合」 gate then also flipped on cards the copy never touched. Fix in `engine/src/ability/effects/cost.rs`: restrict to activating card when `is_self_target()` OR (`target_any() == "self"` AND `operation == "set_from_reference"`); plain `add` + `target: "self"` (村野さやか bp6-010-R chosen-member +5) was deliberately left unrestricted here and is scoped to the pick by D17 instead. Regression: `kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised` + `kokoro_copy_ignores_reference_cost_lowered_by_other_ability` in `hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs`. |
 | D15 conditional 常時 self-reductions 「…かぎり、手札にあるこのメンバーカードのコストは２減る」 paid unconditionally, and double-counted through a staged copy | **FIXED 2026-10-16 (engine)** — the payment path (`calculate_play_cost_reduction` §1, `engine/src/ability/util.rs`) matched only `action/op/location` and never evaluated `effect.condition`, so 桜坂しずく PL!N-sd2-003-SD2 (success-zone 『虹ヶ咲』), 星空 凛 PL!-pb1-014-R (success-zone 『lilywhite』), エマ PL!N-pb1-008-R (wait-state 『虹ヶ咲』 on stage) and 桜小路きな子 PL!SP-bp5-017-N (『Liella!』 moved this turn) each charged −2 even when the clause was false. §2 additionally read a STAGED copy's own `source: "hand"` self-text as an unconditional aura onto the card being played (double −2: e.g. emma + wait nijigasaki paid 13, not 15), because `hand_condition_guard` keys only on `condition.location`. Fixes: §1/§2/§3 now evaluate `effect.condition` through a `ConditionContext` (skipping the phase gate, activating as the scanned carrier so `check_self` 「このカードが…」 judges the right card); a `self_target && source != owner_zone` gate kills the aura misread in both payment and the `recalculate_constants` display scan; §3's `if cost_reduction == 0` mask (which hid a qualifying success-zone reduction behind any §1/§2 hit) removed. Regression: 11 payment-exact tests in `conditional_self_reduction_payment_test.rs` (8 were RED pre-fix); `q206_waited_emma_reduces_baton_cost_to_fifteen` rewritten from a vacuous `waited == normal − 2` delta to the FAQ's exact 15 + a payment assertion. |
 | D16 success-zone cost INCREASE charged when deploying (国木田花丸 PL!S-bp3-016-N), contradicting official Q155 | **FIXED 2026-10-16 (engine)** — `compute_play_cost` added `+ success_zone count` to the played card's deploy cost, and `success_zone_stage_cost_ability_deploy_spends_at_least_base_plus_one` pinned that behaviour. Official Q155: 「いいえ、されません。この能力はステージにいる場合、コストが＋１されます。」 — the printed 「ステージにいるこのメンバーのコストを＋１する」 raises the STAGED member's own cost only (read via `mods.get_cost_modifier` when that member is the baton-touch replacement). Fixes: the increase loop deleted from `compute_play_cost` (now `base − reductions`, then set-override, one source of truth shared by `move_card_from_hand_to_stage`/`play_double_baton`/generation); an owner-zone gate added to `recalculate_constant_cost_modifiers_with_ids` so an in-hand copy no longer displays/carries the stage-only +1 (and vice versa for `source: "hand"` self-reductions on staged copies). Regression: `q155_deploy_pays_exact_base_success_zone_increase_does_not_apply` + `q155_staged_cost_increases_baton_replacement_credit` in `success_zone_stage_cost_deploy_energy_test.rs` (the old test asserted the contradicted behaviour and was rewritten). |
+| D17 「…メンバー1人のコストを＋Nする」 boosts every group member (村野さやか PL!HS-bp6-010-R) | **FIXED 2026-10-17** — the printed 「1人」 makes the player choose ONE stage member, but the clause has no 「選ぶ」 verb, so the parser emitted only the `modify_cost` and `execute_modify_cost`'s `add` path added +5 to EVERY 『DOLLCHESTRA』 member on stage (the D14 fix had deliberately left plain `add` + `target: "self"` unrestricted). Fix: parser `_insert_implicit_single_member_cost_pick` inserts the pick the 「1人」 requires (`select`, count 1, same group/card_type/source/target) immediately before the boost; `execute_modify_cost` restricts the `add`/`subtract` delta to that stored selection for the shape `target: "self"` + group/character filter + neither `self_target` nor `per_unit`. Regression: `test_d17_single_member_cost_emits_its_pick` + `test_d17_no_pick_inserted_for_self_target_cost_boost` (parser) and `…_modify_cost_pick_applies_to_chosen_member_only` + `…_pick_can_choose_activating_card` (engine). |
+| D18 「グループ名が異なる」 read as a card-name distinct (ミア・テイラー PL!N-bp5-011-AR) | **FIXED 2026-10-17 (latent)** — `_post_fix_cost_and_select` matched the bare 「名が異なる」 inside 「グルー**プ名が異なる**」 and stamped `distinct: card_name` on option 2's retrieval (「…ライブカードを2枚手札に加える」), a name restriction the printed text never states; the group-distinct reading already lives on the option's own `condition` (`group_reference: different_group_names`). No observable change today (the retrieval is a `SelectCard` prompt whose answer path places directly and bypasses `move`'s dedupe), so this removes a wrong field before it can bite. Regression: `test_d18_group_distinct_option_does_not_set_card_name_distinct` + `test_d18_no_group_distinct_clause_ever_sets_card_name_distinct` (parser) and `mia_group_distinct_option_adds_two_same_named_lives` (engine, pins that the group branch adds BOTH same-named lives). |
 
 Impact is graded: **S1** the engine will do the *opposite* of the printed text · **S2** a clause
 is dropped or broadened, so the effect fires in cases it should not or misses cases it should
@@ -188,11 +190,84 @@ scalar narrows it. An engine keying on `cost_total` silently drops 20–50.
 `trigger_event.position` of only `"left_side"`. `is_zone_disjunction` (`parser.py:428`)
 exists but was not consulted.
 
-### D12 — a duration propagated onto a step that never printed it
-`PL!-bp5-021-L` / `-SRL`: the third tier 「…さらにこのカードのスコアを＋１する」 prints no
-「ライブ終了時まで」 — only the second tier does — yet the step carries `duration: "live_end"`.
-The structurally identical sibling `PL!-bp4-021` emits no duration, so this is an artifact of
-sibling order in `_propagate_effect_duration` (`parser.py:1343-1367`).
+### D12 — a duration propagated onto a step that never printed it  —  FIXED 2026-10-17
+`PL!-bp5-021-L` / `-SRL`: the third tier 「…さらにこのカードのスコアを＋１する」 printed no
+「ライブ終了時まで」 — only the second tier did — yet the step carried `duration: "live_end"`.
+The structurally identical sibling `PL!-bp4-021` emitted no duration, so this was an artifact of
+sibling order.
+
+**Corrected root cause.** The first write-up blamed `_propagate_effect_duration`
+(`parser.py:1360`, formerly cited as 1343–1367). That function is *not* the culprit. The leak is
+in **`_stamp_mid_sentence_duration`** (`parser.py`), which stamps a duration onto a `TEMP`
+node from `prop = node.get("duration") or local` where `local = detect_duration_code(node.text)`.
+At the root of the sequential, `node.text` is the WHOLE effect string, so a duration phrase in
+any one clause leaked to *every* `TEMP` sibling lacking one.
+
+**Fix.** A `local` read off the node's own text (i.e. the phrase is not attributed to a child
+clause) is propagated across a 「。」 sentence boundary only to siblings whose `action` matches
+the clause that actually printed the phrase. When a child clause is the one that printed it, the
+existing propagation is untouched. Net corpus change: 2 nodes — this `modify_score` (now
+correct) and `PL!SP-bp5-002` 唐可可's `change_state`, whose dropped duration is inert
+(`execute_change_state` reads no `duration`). The 「代わりに」/alternative case (`PL!-pb1-004`
+園田海未) and the 「同じことを行う」 repeat (`PL!N-bp3-011` ミア・テイラー) both keep their
+inherited scope — which is correct, and why a blanket "drop every cross-sentence duration" was
+rejected.
+
+### D17 — a single-member cost boost with no pick hits the whole group  —  FIXED 2026-10-17
+`PL!HS-bp6-010-R` 村野さやか: 「カードを1枚引き、ライブ終了時まで、自分のステージにいる
+『DOLLCHESTRA』のメンバー1人のコストを＋５する。」 The printed 「1人」 is a *choice* — the
+player names ONE stage member. But the clause has no 「選ぶ」 verb, so the parser emitted only
+`[draw_card, modify_cost{operation: add, value: 5, target: "self", group_names:
+["DOLLCHESTRA"]}]` and `execute_modify_cost`'s `add` path applied the delta to **every** card
+in `card_ids` (all own-stage 『DOLLCHESTRA』 members). The sibling `PL!HS-bp5-005-*` 徒町小鈴
+prints the pick explicitly (「…メンバー1人を選ぶ。…」) and parses a `select` before its
+`modify_cost`, which is exactly why only the no-「選ぶ」 form leaked.
+
+**Fix (parser + engine).** `_insert_implicit_single_member_cost_pick` (`parser.py`) inserts the
+pick the 「1人」 demands — a `select` node (`count: 1`, copying `card_type`/`source`/`target`/
+group filters off the `modify_cost`) immediately before it — for the shape the engine keys on:
+`add`/`subtract`, `count: 1`, `target: "self"`, `card_type: "member_card"`, a group/character
+filter, and neither `self_target` (this card) nor `per_unit` (N per copy). `execute_modify_cost`
+(`engine/src/ability/effects/cost.rs`) now retains only the ids in the stored selection for that
+same shape, mirroring the `set_from_reference` path. Net corpus change: 1 node (the inserted
+`select`); a corpus probe confirms `PL!HS-bp6-010-R` is the *only* match.
+
+**Tests.** `test_d17_single_member_cost_emits_its_pick` (the pick precedes and filters like the
+boost's own group) and `test_d17_no_pick_inserted_for_self_target_cost_boost` (a `self_target`
+「このメンバーのコストを＋N」 gains no pick — guards over-firing) in the parser suite; the
+engine test `live_start_optional_unit_discard_draw_unit_cost_gain_test.rs` was rewritten from
+`…_only_applies_to_dollchestra` (which pinned the wrong all-members behaviour) to
+`…_modify_cost_pick_applies_to_chosen_member_only` (exactly the chosen member gets +5) plus
+`…_pick_can_choose_activating_card` (the pick decides; choosing the activating card works too).
+
+---
+
+### D18 — 「グループ名が異なる」 read as a card-name distinct  —  FIXED 2026-10-17 (latent)
+`PL!N-bp5-011-AR` ミア・テイラー 登場: 「…・自分の控え室に**グループ名が異なる**ライブカードが
+3枚以上ある場合、自分の控え室からライブカードを**2枚**手札に加える。」 The group-distinct clause is
+the *condition*; the retrieval prints no name restriction. `_post_fix_cost_and_select` (`parser.py`,
+added for the 「名前の異なる」 cost/select cases) tests `"名が異なる" in text`, which also matches the
+substring inside 「グルー**プ名が異なる**」, so it stamped `distinct: card_name` on the `move_cards`
+option. The engine's `move` path (`engine/src/ability/effects/move/mod.rs:656`) dedupes the retrieved
+cards by normalized name and **clears the whole move** if the deduped count drops below `count`.
+
+**Why latent.** The retrieval is a `SelectCard` prompt (`filtered_indices` offers every matching life);
+the answer is placed by `move_cards::handlers` directly, bypassing the `move` dedupe — a debug trace
+shows both same-named lives moving either way. So today the spurious field changes only *which* pair a
+hypothetical auto-take would pick, never the outcome. It is fixed because the emitted field is simply
+wrong, and because any future change that routes the prompted answer through the dedupe would then
+silently drop one of two same-named lives.
+
+**Fix.** `_post_fix_cost_and_select` now excludes a `グループ名(が|の)異なる` clause from the
+card-name branch. A corpus prefix probe shows `名が(の)異なる` is preceded only by `カード` or
+`グループ` across all 996 abilities, so the exclusion is exact. Net corpus change: 1 node (the
+`distinct` removed from option 2).
+
+**Tests.** `test_d18_group_distinct_option_does_not_set_card_name_distinct` (option 2 is not
+name-distinct; its condition keeps `group_reference: different_group_names`; option 1 「カード名が
+異なる」 still is) and `test_d18_no_group_distinct_clause_ever_sets_card_name_distinct` (corpus-wide
+guard) in the parser suite; the engine test `mia_bp5_011_group_distinct_live_two_to_hand_test.rs`
+pins the printed outcome (the group branch adds BOTH chosen same-named lives).
 
 ---
 

@@ -12344,13 +12344,41 @@ def _stamp_mid_sentence_duration(node, root_text):
         local = detect_duration_code(txt)
     if local and node.get("action") in TEMP and "duration" not in node:
         node["duration"] = local
+    # A duration phrase scopes only its own sentence. On a multi-sentence node —
+    # most importantly the root effect, whose text is the WHOLE ability — a
+    # phrase printed in one clause must not leak onto an unrelated later clause:
+    # PL!-bp5-021-L's third tier 「さらに…スコアを＋１する」 never printed
+    # 「ライブ終了時まで」 (D12). It DOES still carry to a later clause that
+    # repeats the very action that printed the phrase (「…についても同じことを
+    # 行う」, PL!N-bp3-011), so when the phrase sits on a SIBLING clause,
+    # cross-sentence propagation is limited to siblings of that same action. When
+    # the phrase is only on this node's own text (a clause spanning its children,
+    # e.g. a 代わりに alternative) every child still inherits it as before.
     prop = node.get("duration") or local
+    phrase_actions = None
+    if node.get("duration") is None and local is not None and "。" in txt:
+        phrase_actions = {
+            child.get("action")
+            for key in ("actions", "options")
+            for child in (node.get(key) or [])
+            if isinstance(child, dict)
+            and detect_duration_code(child.get("text", "") or "") == local
+        } or None
+
+    def _may_stamp(child):
+        return phrase_actions is None or child.get("action") in phrase_actions
+
     for key in ("actions", "options", "conditions"):
         arr = node.get(key)
         if isinstance(arr, list):
             for child in arr:
                 if isinstance(child, dict):
-                    if prop and child.get("action") in TEMP and "duration" not in child:
+                    if (
+                        prop
+                        and child.get("action") in TEMP
+                        and "duration" not in child
+                        and _may_stamp(child)
+                    ):
                         child["duration"] = prop
                     _stamp_mid_sentence_duration(child, root_text)
     for key in ("condition", "primary_effect", "alternative_effect",
@@ -12358,7 +12386,12 @@ def _stamp_mid_sentence_duration(node, root_text):
                 "gained_effect", "select_action", "look_action"):
         ch = node.get(key)
         if isinstance(ch, dict):
-            if prop and ch.get("action") in TEMP and "duration" not in ch:
+            if (
+                prop
+                and ch.get("action") in TEMP
+                and "duration" not in ch
+                and _may_stamp(ch)
+            ):
                 ch["duration"] = prop
             _stamp_mid_sentence_duration(ch, root_text)
     if (node.get("action") in ("conditional_alternative", "conditional_on_result")
@@ -12447,7 +12480,83 @@ def _normalize_parsed_effect(effect, original_text=None):
     if "からバトンタッチして登場した場合" in src:
         _attach_baton_touch_from_group_condition(effect, src)
     _infer_baton_placement_source(effect)
+    _insert_implicit_single_member_cost_pick(effect)
     return effect
+
+
+def _insert_implicit_single_member_cost_pick(effect):
+    """Give 「…メンバー1人のコストを＋Nする」 the pick its 「1人」 requires.
+
+    The clause names ONE chosen stage member but, unlike the sibling
+    PL!HS-bp5-005 (「…メンバー1人を選ぶ。…コストは…」), it carries no 「選ぶ」
+    verb, so the parser emitted no `select` and the engine's
+    execute_modify_cost then applied the delta to EVERY matching member
+    (村野さやか PL!HS-bp6-010-R: +5 hit every DOLLCHESTRA member on stage).
+
+    Insert the pick the printed 「1人」 demands, mirroring the explicit form's
+    node exactly (source/target/card_type/group filters copied from the
+    modify_cost it precedes), so the engine can restrict the delta to the
+    chosen member. Matches only an `add`/`subtract` modify_cost that states
+    「1人」, targets your own stage, and is neither `self_target` (this card)
+    nor `per_unit` (N per copy) — the same signature the engine keys on.
+    """
+    def visit(node):
+        if isinstance(node, dict):
+            actions = node.get("actions")
+            if isinstance(actions, list):
+                rebuilt = []
+                for child in actions:
+                    if (
+                        isinstance(child, dict)
+                        and child.get("action") == "modify_cost"
+                        and child.get("operation") in ("add", "subtract")
+                        and child.get("count") == 1
+                        and child.get("target") == "self"
+                        and not child.get("self_target")
+                        and not child.get("per_unit")
+                        and child.get("card_type") == "member_card"
+                        and (child.get("group_names") or child.get("characters"))
+                        and "1人" in (child.get("text") or "")
+                        and not (
+                            isinstance(rebuilt[-1] if rebuilt else None, dict)
+                            and rebuilt[-1].get("action") == "select"
+                        )
+                    ):
+                        # The pick's own text reads 「…メンバー1人を選ぶ」. Derive it
+                        # from the boost's text by cutting the cost clause that
+                        # follows 「…1人」 (「の{E}を+5する」) and appending the verb;
+                        # fall back to the boost text unchanged if the shape is
+                        # unexpected.
+                        pick_text = child.get("text", "")
+                        head = pick_text.split("の{{icon_", 1)[0]
+                        if head != pick_text:
+                            pick_text = head + "を選ぶ"
+                        pick = {
+                            "text": pick_text,
+                            "source": child.get("source", "stage"),
+                            "count": 1,
+                            "card_type": "member_card",
+                            "target": "self",
+                            "action": "select",
+                        }
+                        for key in (
+                            "group_names",
+                            "characters",
+                            "exclude_group_names",
+                            "exclude_characters",
+                        ):
+                            if child.get(key):
+                                pick[key] = child[key]
+                        rebuilt.append(pick)
+                    rebuilt.append(child)
+                node["actions"] = rebuilt
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for item in node:
+                visit(item)
+
+    visit(effect)
 
 
 # Fields a collapsed step inherits from the step it absorbed, when it has
@@ -12895,10 +13004,20 @@ def _post_fix_cost_and_select(ability):
                 "look_and_select",
                 "move_cards",
             )
+            # 「グループ名が異なる」 is a group-distinct clause, not a
+            # card-name-distinct one. The bare 「名が異なる」 substring inside it
+            # must not stamp `distinct: card_name` on the retrieval: `PL!N-bp5-011-AR`
+            # option 2 (グループ名が異なる…ライブカードを2枚手札に加える) already carries the
+            # group-distinct reading on its own `condition` (group_reference:
+            # different_group_names); the retrieval itself has no name restriction.
+            group_name_distinct = (
+                "グループ名が異なる" in text or "グループ名の異なる" in text
+            )
             if (
                 cost_like
                 and not node.get("distinct")
                 and ("名前の異なる" in text or "名が異なる" in text)
+                and not group_name_distinct
             ):
                 node["distinct"] = "card_name"
             nht = re.search(r"必要ハートの合計が(\d+)以上", text)

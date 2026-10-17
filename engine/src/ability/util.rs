@@ -321,13 +321,7 @@ pub fn calculate_play_cost_reduction(
     for ar in &card.abilities {
         // `peek()` — read-only, and this runs per hand card per play.
         let owned;
-        let ability = match ar.peek() {
-            Some(a) => a,
-            None => {
-                owned = ar.resolve();
-                &owned
-            }
-        };
+        let ability = crate::resolve_ability!(ar, owned);
         if let Some(ref effect) = ability.effect {
             if let Some(mod_cost) = find_modify_cost(effect, Some("subtract"), Some("hand")) {
                 if !play_cost_reduction_matches(mod_cost, card_id, card, card_db) {
@@ -486,13 +480,7 @@ fn scan_abilities_for_cost_reduction(
         // Both arms bind the effect by value rather than holding a reference
         // across `resolve()`'s temporary `Arc`.
         let owned;
-        let ability = match ar.peek() {
-            Some(a) => a,
-            None => {
-                owned = ar.resolve();
-                &owned
-            }
-        };
+        let ability = crate::resolve_ability!(ar, owned);
         if let Some(ref effect) = ability.effect {
             if effect.action != ActionType::ModifyCost
                 || effect.operation_any() != Some("subtract")
@@ -905,13 +893,7 @@ pub fn card_matches_group_str_card(
             // by every worker thread) purely to read a few fields. The
             // `resolve()` arm covers a not-yet-decoded slot.
             let owned;
-            let ability = match ar.peek() {
-                Some(a) => a,
-                None => {
-                    owned = ar.resolve();
-                    &owned
-                }
-            };
+            let ability = crate::resolve_ability!(ar, owned);
             ability.effect.as_ref().is_some_and(|eff| {
                 eff.action == ActionType::SetCardIdentity
                     && eff.identities_any().as_ref().is_some_and(|ids| {

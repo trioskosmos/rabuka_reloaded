@@ -156,6 +156,42 @@ pub fn select_opt(
     select_impl(ui, items, title, initial, true)
 }
 
+/// Scroll `sel` into view and draw one page of a flat option list — the section
+/// shared by every non-detailed selector below: title, the visible pre-wrapped
+/// rows (bytes `[0..2]` are the cursor slot), and a 「…もっと」 line when rows
+/// remain below the fold. `extra` appends a per-row suffix (e.g. the dim
+/// marker); pass `|_| ""` when there is none. `scroll` is the caller's top row.
+fn draw_option_page(
+    ui: &mut dyn PlatformUi,
+    title: &str,
+    rows: &[String],
+    sel: usize,
+    scroll: &mut usize,
+    vis: usize,
+    extra: impl Fn(usize) -> &'static str,
+) {
+    if sel < *scroll {
+        *scroll = sel;
+    }
+    if sel >= *scroll + vis {
+        *scroll = sel + 1 - vis;
+    }
+    ui.clear_screen();
+    ui.println(title);
+    let end = (*scroll + vis).min(rows.len());
+    let mut buf = String::new();
+    for (n, row) in rows.iter().enumerate().skip(*scroll).take(end - *scroll) {
+        buf.clear();
+        buf.push_str(if n == sel { " >" } else { "  " });
+        buf.push_str(&row[2..]);
+        buf.push_str(extra(n));
+        ui.println(&buf);
+    }
+    if rows.len() > end {
+        ui.println(&more_line(rows.len() - end, ui.ui_lang()));
+    }
+}
+
 fn select_impl(
     ui: &mut dyn PlatformUi,
     items: &[&str],
@@ -176,25 +212,7 @@ fn select_impl(
         .map(|item| one_line(&format!("   {item}"), cols))
         .collect();
     loop {
-        if sel < scroll {
-            scroll = sel;
-        }
-        if sel >= scroll + vis {
-            scroll = sel + 1 - vis;
-        }
-        ui.clear_screen();
-        ui.println(title);
-        let end = (scroll + vis).min(items.len());
-        let mut buf = String::new();
-        for (n, row) in rows.iter().enumerate().skip(scroll).take(end - scroll) {
-            buf.clear();
-            buf.push_str(if n == sel { " >" } else { "  " });
-            buf.push_str(&row[2..]);
-            ui.println(&buf);
-        }
-        if items.len() > end {
-            ui.println(&more_line(items.len() - end, ui.ui_lang()));
-        }
+        draw_option_page(ui, title, &rows, sel, &mut scroll, vis, |_| "");
         ui.swap_buffers();
         ui.poll_input();
         if ui.just_pressed_up() {
@@ -248,25 +266,7 @@ pub fn menu_select(
         .map(|item| one_line(&format!("   {item}"), cols))
         .collect();
     loop {
-        if sel < scroll {
-            scroll = sel;
-        }
-        if sel >= scroll + vis {
-            scroll = sel + 1 - vis;
-        }
-        ui.clear_screen();
-        ui.println(title);
-        let end = (scroll + vis).min(all_items.len());
-        let mut buf = String::new();
-        for (n, row) in rows.iter().enumerate().skip(scroll).take(end - scroll) {
-            buf.clear();
-            buf.push_str(if n == sel { " >" } else { "  " });
-            buf.push_str(&row[2..]);
-            ui.println(&buf);
-        }
-        if all_items.len() > end {
-            ui.println(&more_line(all_items.len() - end, ui.ui_lang()));
-        }
+        draw_option_page(ui, title, &rows, sel, &mut scroll, vis, |_| "");
         ui.swap_buffers();
         ui.poll_input();
         if ui.just_pressed_up() {
@@ -341,29 +341,14 @@ pub fn menu_select_with_cards(
         }
     };
     loop {
-        if sel < scroll {
-            scroll = sel;
-        }
-        if sel >= scroll + vis {
-            scroll = sel + 1 - vis;
-        }
-        ui.clear_screen();
-        ui.println(title);
-        let end = (scroll + vis).min(all_items.len());
-        let mut buf = String::new();
-        for (n, row) in rows.iter().enumerate().skip(scroll).take(end - scroll) {
-            buf.clear();
-            buf.push_str(if n == sel { " >" } else { "  " });
-            buf.push_str(&row[2..]);
+        draw_option_page(ui, title, &rows, sel, &mut scroll, vis, |n| {
             // Dimmed rows read as unpickable on text-only ports too.
             if Some(n) != skip_idx && is_dimmed(n) {
-                buf.push_str(" --");
+                " --"
+            } else {
+                ""
             }
-            ui.println(&buf);
-        }
-        if all_items.len() > end {
-            ui.println(&more_line(all_items.len() - end, ui.ui_lang()));
-        }
+        });
         ui.swap_buffers();
         ui.poll_input();
         if ui.just_pressed_up() {

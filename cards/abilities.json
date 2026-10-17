@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-15T20:20:48.202045",
+  "generated_at": "2026-10-17T21:35:18.692761",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "867e8f82",
+  "engine_commit": "f0f8435a",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -6665,8 +6665,7 @@
               "target": "self",
               "self_target": true,
               "count": 1,
-              "activation_position": "left_side",
-              "duration": "live_end"
+              "activation_position": "left_side"
             },
             {
               "text": "2枚ある場合、さらにライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -8974,8 +8973,7 @@
               "target": "self",
               "group_reference": "different_group_names"
             },
-            "group_reference": "different_group_names",
-            "distinct": "card_name"
+            "group_reference": "different_group_names"
           }
         ],
         "count": 1,
@@ -11683,8 +11681,7 @@
             "value": 1,
             "operation": "add",
             "self_target": true,
-            "multiple_targets": true,
-            "duration": "live_end"
+            "multiple_targets": true
           }
         ],
         "heart_colors": [
@@ -29976,6 +29973,17 @@
             "action": "draw_card",
             "source": "deck",
             "destination": "hand"
+          },
+          {
+            "text": "自分のステージにいる『DOLLCHESTRA』のメンバー1人を選ぶ",
+            "source": "stage",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "action": "select",
+            "group_names": [
+              "DOLLCHESTRA"
+            ]
           },
           {
             "text": "自分のステージにいる『DOLLCHESTRA』のメンバー1人の{{icon_energy.png|E}}を+5する",

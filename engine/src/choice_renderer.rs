@@ -94,6 +94,21 @@ pub fn render_card_choice_grid(
 
     let is_dimmed = |idx: usize| -> bool { dimmed.and_then(|d| d.get(idx).copied()).unwrap_or(false) };
 
+    // One redraw helper for the three sites below (initial paint, after the
+    // board overlay, after the start menu). They differ only in `ui` and the
+    // page/sel values, all passed in; every other argument is fixed for this
+    // prompt.
+    let redraw = |ui: &mut dyn PlatformUi,
+                  page_start: usize,
+                  page_end: usize,
+                  sel: usize,
+                  total_pages: usize| {
+        render_choice_page(
+            ui, &cards, page_start, page_end, sel, title, allow_skip, skip_idx, total_pages,
+            dimmed,
+        );
+    };
+
     // Fresh pool for the grid art + text: the previous screen's dead tiles
     // would otherwise pile onto this screen's demand (see reset_vram).
     ui.reset_vram();
@@ -103,18 +118,7 @@ pub fn render_card_choice_grid(
         let page_start = page * CARDS_PER_PAGE;
         let page_end = (page_start + CARDS_PER_PAGE).min(total_items);
 
-        render_choice_page(
-            ui,
-            &cards,
-            page_start,
-            page_end,
-            sel,
-            title,
-            allow_skip,
-            skip_idx,
-            total_pages,
-            dimmed,
-        );
+        redraw(ui, page_start, page_end, sel, total_pages);
 
         ui.swap_buffers();
 
@@ -139,18 +143,7 @@ pub fn render_card_choice_grid(
                 ui.wait_vblank();
             }
             // Redraw the choice page after overlay
-            render_choice_page(
-                ui,
-                &cards,
-                page_start,
-                page_end,
-                sel,
-                title,
-                allow_skip,
-                skip_idx,
-                total_pages,
-                dimmed,
-            );
+            redraw(ui, page_start, page_end, sel, total_pages);
             ui.swap_buffers();
         } else if ui.just_pressed_l() {
             // Choice hint detail: the full prompt text plus the source
@@ -217,18 +210,7 @@ pub fn render_card_choice_grid(
             // resumes when it closes.
             ui.open_start_menu(gs);
             // Redraw the choice page after the menu
-            render_choice_page(
-                ui,
-                &cards,
-                page_start,
-                page_end,
-                sel,
-                title,
-                allow_skip,
-                skip_idx,
-                total_pages,
-                dimmed,
-            );
+            redraw(ui, page_start, page_end, sel, total_pages);
             ui.swap_buffers();
         } else if ui.just_pressed_left() {
             sel = (sel + total_items - 1) % total_items;

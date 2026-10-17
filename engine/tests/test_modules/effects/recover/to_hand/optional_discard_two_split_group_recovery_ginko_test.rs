@@ -48,6 +48,26 @@ fn ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live() {
 }
 
 #[test]
+fn ginko_recovery_is_mandatory_not_up_to() {
+    let (mut game, ginko, _cost, _member, _wrong_member, _live) = setup(3);
+    fire_trigger(&mut game, ginko, AbilityTrigger::Debut, "登場");
+    game.select_indices(&[0, 1]);
+    assert!(
+        game.has_pending_choice(),
+        "expected the 『スリーズブーケ』 recovery prompt, got none"
+    );
+    // 「…メンバーカード1枚と…ライブカード1枚を手札に加える」 prints no 「まで」, so
+    // each recovery is MANDATORY: the prompt must not offer a skip. A stray
+    // `max: true` from the parser would make it skippable and let the player
+    // take fewer than the print requires.
+    assert!(
+        !game.get_pending_choice().allow_skip(),
+        "recovery must be mandatory, but the prompt is skippable: {}",
+        game.pending_choice_summary()
+    );
+}
+
+#[test]
 fn ginko_declines_pay_two_and_recovers_nothing() {
     let (mut game, ginko, cost, member, wrong_member, live) = setup(3);
     let waitroom = game.state.player1.waitroom.cards.clone();

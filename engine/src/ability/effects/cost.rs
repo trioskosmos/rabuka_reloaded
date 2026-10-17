@@ -20,6 +20,34 @@ use alloc::{
     vec::Vec,
 };
 
+/// Narrow `card_ids` to the effect's group/character filter when it carries
+/// one. A no-op when the effect names only a card type or a location, so the
+/// caller's own zone/card-type selection stands. Shared by `set_cost` and
+/// `modify_cost`, whose candidates are gathered identically before this step.
+fn apply_group_character_filter(
+    card_ids: &mut SmallVec<[i16; 8]>,
+    gs: &GameState,
+    effect: &AbilityEffect,
+) {
+    if effect.group_names_any().is_some()
+        || effect.exclude_group_names_any().is_some()
+        || effect.characters_any().is_some()
+        || effect.exclude_characters_any().is_some()
+    {
+        let filter = effect.filter_subset();
+        *card_ids = util::matching_ids_filtered(
+            &*card_ids,
+            &gs.card_database,
+            &filter,
+            true,
+            None,
+            None,
+            None,
+        )
+        .into();
+    }
+}
+
 impl AbilityResolver {
 
     pub(crate) fn execute_set_cost(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
@@ -41,23 +69,7 @@ impl AbilityResolver {
         } else {
             player.hand.cards.iter().copied().collect()
         };
-        if effect.group_names_any().is_some()
-            || effect.exclude_group_names_any().is_some()
-            || effect.characters_any().is_some()
-            || effect.exclude_characters_any().is_some()
-        {
-            let filter = effect.filter_subset();
-            card_ids = util::matching_ids_filtered(
-                &card_ids,
-                &gs.card_database,
-                &filter,
-                true,
-                None,
-                None,
-                None,
-            )
-            .into();
-        }
+        apply_group_character_filter(&mut card_ids, gs, effect);
         let pp = self.player_prefix(gs);
         if crate::core::runtime_flags::logging_enabled() {
             let act_name = gs
@@ -152,23 +164,7 @@ impl AbilityResolver {
             player.hand.cards.iter().copied().collect()
         };
         // Filter by group_names etc. using the effect's CardFilter
-        if effect.group_names_any().is_some()
-            || effect.exclude_group_names_any().is_some()
-            || effect.characters_any().is_some()
-            || effect.exclude_characters_any().is_some()
-        {
-            let filter = effect.filter_subset();
-            card_ids = util::matching_ids_filtered(
-                &card_ids,
-                &gs.card_database,
-                &filter,
-                true,
-                None,
-                None,
-                None,
-            )
-            .into();
-        }
+        apply_group_character_filter(&mut card_ids, gs, effect);
         // Restrict to the activating card when the effect says "this card":
         //
         //  * Legacy `self_target: true` boolean (村野さやか pb1-002-R
@@ -185,9 +181,11 @@ impl AbilityResolver {
         //    stage. A SET overwrites one card's cost — restricting to the
         //    holder is the printed reading.
         //
-        // NOT restricted: `target: "self"` on an `add` with an in-step pick
-        // (村野さやか bp6-010-R 「…メンバー1人のコストを+5する」) — "self" means
-        // "your own side's stage" and the pick names the recipient.
+        // NOT restricted to the activating card: `target: "self"` on an `add`
+        // with an in-step pick (村野さやか bp6-010-R 「…メンバー1人のコストを
+        // +5する」) — "self" means "your own side's stage" and the pick names
+        // the recipient. That pick is honoured by the selection restriction
+        // below, not by this activating-card restriction.
         let is_set_from_reference =
             effect.operation_any().is_some_and(|op| op == "set_from_reference");
         if effect.is_self_target()
@@ -200,6 +198,28 @@ impl AbilityResolver {
                 );
                 card_ids.retain(|id| *id == cid);
             }
+        }
+        // 「…のメンバー1人のコストを＋Nする」 (村野さやか PL!HS-bp6-010-R): the pick
+        // stored by the preceding `select` decides the recipient. Restrict the
+        // delta to the chosen member(s) instead of every matching member on
+        // stage. Keyed on the same shape the parser inserts that pick for
+        // (parser `_insert_implicit_single_member_cost_pick`) — an
+        // add/subtract on your own stage member with a group/character filter,
+        // neither self_target nor per_unit — gated on a populated selection so
+        // a bare `add` with a lingering selection is left alone.
+        if effect.target_any() == Some("self")
+            && !effect.is_self_target()
+            && !is_set_from_reference
+            && !effect.per_unit_any().unwrap_or(false)
+            && (effect.group_names_any().is_some() || effect.characters_any().is_some())
+            && !self.selection.cards.is_empty()
+        {
+            log::debug!(
+                "[MOD_COST] single-member pick restricts {} -> {:?}",
+                card_ids.len(),
+                self.selection.cards
+            );
+            card_ids.retain(|id| self.selection.cards.contains(id));
         }
         log::debug!(
             "[MOD_COST_ENTRY] op={:?} offset={:?} reference={:?} value={:?} ids={:?}",

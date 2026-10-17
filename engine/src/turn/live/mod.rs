@@ -236,6 +236,40 @@ pub(crate) fn bonus_source(card_db: &CardDatabase, source_card_id: i16) -> crate
     format!("Ability: {}", name).into()
 }
 
+/// True when `filled` hearts satisfy `required`. Both are 8-wide: index 0 is
+/// the colorless/heart0 bucket, 1..=6 are the six colours, and index 7 is
+/// `icon_all`.
+///
+/// COLORLESS hearts (`filled[0]`, e.g. from a b_heart07) and `icon_all` cover
+/// the heart0 bucket, but a specific-colour deficit can only be paid by
+/// `icon_all` — never by a colorless heart. One definition, shared by live
+/// resolution and live scoring so the two cannot drift.
+pub(crate) fn hearts_satisfy(filled: &[u8; 8], required: &[u8; 8]) -> bool {
+    if filled.iter().sum::<u8>() < required.iter().sum::<u8>() {
+        return false;
+    }
+    let mut icon_all = filled[7];
+    if required[0] > 0 {
+        let any_hearts: u8 = filled[1..7].iter().sum::<u8>() + filled[0];
+        if any_hearts + icon_all < required[0] {
+            return false;
+        }
+        icon_all = icon_all.saturating_sub(required[0].saturating_sub(any_hearts));
+    }
+    for (idx, (&f, &r)) in filled[1..7].iter().zip(required[1..7].iter()).enumerate() {
+        if f < r {
+            let actual_idx = idx + 1;
+            let deficit = required[actual_idx] - filled[actual_idx];
+            if icon_all >= deficit {
+                icon_all -= deficit;
+            } else {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn build_snapshot(
     turn: u8,

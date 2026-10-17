@@ -1,5 +1,50 @@
 use super::*;
 
+/// The `/`-joined JA and EN labels for a per-card choice re-prompt. JA is each
+/// option's listed answers (or its raw text when it has none); EN is the
+/// described effect, falling back to the same answers/text when the description
+/// is empty (so EN and JA stay in sync, matching choice creation in `misc.rs`).
+fn choice_option_labels(options: &[Box<AbilityEffect>]) -> (String, String) {
+    let ja: Vec<String> = options
+        .iter()
+        .map(|o| {
+            o.answers_any()
+                .as_ref()
+                .map(|a| a.join(", "))
+                .unwrap_or_else(|| o.text.to_string())
+        })
+        .collect();
+    let en: Vec<String> = options
+        .iter()
+        .map(|o| {
+            let en = crate::ability::describe::describe_effect_en(o);
+            if en.trim().is_empty() {
+                o.answers_any()
+                    .as_ref()
+                    .map(|a| a.join(", "))
+                    .unwrap_or_else(|| o.text.to_string())
+            } else {
+                en
+            }
+        })
+        .collect();
+    (ja.join(" / "), en.join(" / "))
+}
+
+/// The generic "pick one of these options" re-prompt: a `SelectTarget` keyed on
+/// `"choice"`, skippable, with no embedded option strings (the menu rebuilds
+/// them from the pending actions).
+fn choice_reprompt(description: String, description_en: String) -> Choice {
+    Choice::SelectTarget {
+        target: "choice".to_string(),
+        description: description.clone(),
+        description_en: Some(description_en),
+        description_ja: Some(description),
+        allow_skip: true,
+        options: None,
+    }
+}
+
 impl super::resolver::AbilityResolver {
     pub(in crate::ability::choice) fn handle_select_target(
         &mut self,
@@ -53,42 +98,13 @@ impl super::resolver::AbilityResolver {
                                 entry.choice_repeats_remaining -= 1;
                                 entry.conditional_choice = Some(ConditionalChoice::Effects(full.clone()));
                             }
-                            let desc: Vec<String> = full
-                                .iter()
-                                .map(|o| {
-                                    o.answers_any()
-                                        .as_ref()
-                                        .map(|a| a.join(", "))
-                                        .unwrap_or_else(|| o.text.to_string())
-                                })
-                                .collect();
-                            let desc_en: Vec<String> = full
-                                .iter()
-                                .map(|o| {
-                                    let en = crate::ability::describe::describe_effect_en(o);
-                                    if en.trim().is_empty() {
-                                        o.answers_any()
-                                            .as_ref()
-                                            .map(|a| a.join(", "))
-                                            .unwrap_or_else(|| o.text.to_string())
-                                    } else {
-                                        en
-                                    }
-                                })
-                                .collect();
+                            let (desc, desc_en) = choice_option_labels(&full);
                             let n_full = full.len();
                             log::debug!(
                                 "[CHOICE_PER_CARD] re-prompting over {n_full} options; the same \
                                  option may be picked again (同じ選択肢を2回以上選んでもよい)"
                             );
-                            self.awaiting.reprompt = Some(Choice::SelectTarget {
-                                target: "choice".to_string(),
-                                description: desc.join(" / "),
-                                description_en: Some(desc_en.join(" / ")),
-                                description_ja: Some(desc.join(" / ")),
-                                allow_skip: true,
-                                options: None,
-                            });
+                            self.awaiting.reprompt = Some(choice_reprompt(desc, desc_en));
                             gs.ability_queue.set_pending_actions(commands);
                             self.awaiting.choice = None;
                             return self.resume_pending_actions(gs);
@@ -110,44 +126,14 @@ impl super::resolver::AbilityResolver {
                                 }
                             });
                         if wants_re_prompt {
-                            let desc: Vec<String> = remaining
-                                .iter()
-                                .map(|o| {
-                                    o.answers_any()
-                                        .as_ref()
-                                        .map(|a| a.join(", "))
-                                        .unwrap_or_else(|| o.text.to_string())
-                                })
-                                .collect();
                             // Keep EN/JA in sync with creation (misc.rs):
                             // EN generated per remaining effect, JA from text.
-                            let desc_en: Vec<String> = remaining
-                                .iter()
-                                .map(|o| {
-                                    let en =
-                                        crate::ability::describe::describe_effect_en(o);
-                                    if en.trim().is_empty() {
-                                        o.answers_any()
-                                            .as_ref()
-                                            .map(|a| a.join(", "))
-                                            .unwrap_or_else(|| o.text.to_string())
-                                    } else {
-                                        en
-                                    }
-                                })
-                                .collect();
+                            let (desc, desc_en) = choice_option_labels(&remaining);
                             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                                 entry.conditional_choice =
                                     Some(ConditionalChoice::Effects(remaining));
                             }
-                            self.awaiting.reprompt = Some(Choice::SelectTarget {
-                                target: "choice".to_string(),
-                                description: desc.join(" / "),
-                                description_en: Some(desc_en.join(" / ")),
-                                description_ja: Some(desc.join(" / ")),
-                                allow_skip: true,
-                                options: None,
-                            });
+                            self.awaiting.reprompt = Some(choice_reprompt(desc, desc_en));
                         }
                         gs.ability_queue.set_pending_actions(commands);
                         self.awaiting.choice = None; // clear stale

@@ -19,6 +19,7 @@ use core::sync::atomic::Ordering;
 use super::scoring::EMPTY_H8;
 use super::cheer::record_pretrigger_live_results;
 use super::fmt_player_id;
+use super::hearts_satisfy;
 impl TurnEngine {
     fn drain_pending_live_success_choices(
         game_state: &mut GameState,
@@ -227,49 +228,16 @@ impl TurnEngine {
                     );
                 }
                 let passed = {
-                    let mut icon_all = filled[7];
-                    let mut ok = true;
-                    let total_filled: u8 = filled.iter().sum();
-                    let total_required: u8 = required_arr.iter().sum();
                     if ABILITY_DEBUG.load(Ordering::Relaxed) {
                         log::debug!(
                             "[LIVE-DBG] live[{}] total_filled={} total_required={} icon_all={}",
                             i,
-                            total_filled,
-                            total_required,
-                            icon_all
+                            filled.iter().sum::<u8>(),
+                            required_arr.iter().sum::<u8>(),
+                            filled[7]
                         );
                     }
-                    if total_filled < total_required {
-                        ok = false;
-                    }
-                    if ok && required_arr[0] > 0 {
-                        let any_hearts: u8 = filled[1..7].iter().sum::<u8>() + filled[0];
-                        if any_hearts + icon_all < required_arr[0] {
-                            ok = false;
-                        } else {
-                            let used = required_arr[0].saturating_sub(any_hearts);
-                            icon_all = icon_all.saturating_sub(used);
-                        }
-                    }
-                    if ok {
-                        for (idx, (&f, &r)) in filled[1..7]
-                            .iter()
-                            .zip(required_arr[1..7].iter())
-                            .enumerate()
-                        {
-                            if f < r {
-                                let actual_idx = idx + 1;
-                                let deficit = required_arr[actual_idx] - filled[actual_idx];
-                                if icon_all >= deficit {
-                                    icon_all -= deficit;
-                                } else {
-                                    ok = false;
-                                    break;
-                                }
-                            }
-                        }
-                    }
+                    let ok = hearts_satisfy(&filled, &required_arr);
                     if ABILITY_DEBUG.load(Ordering::Relaxed) {
                         log::debug!(
                             "[LIVE-DBG] live[{}] VERDICT: passed={} filled={:?} required={:?}",

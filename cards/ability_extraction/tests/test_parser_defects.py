@@ -293,6 +293,187 @@ def test_d7_or_branches_share_zone_owner_and_card_type():
     assert checked, "expected a grouped or_condition on PL!-pb2-037-L"
 
 
+# ─── D12: a duration must not leak past the sentence that printed it ───
+
+
+def test_d12_score_tier_does_not_inherit_duration():
+    """PL!-bp5-021-L SUNNY DAY SONG: only the tier that printed it is scoped.
+
+    「…2人以上いる場合、さらに…は、ライブ終了時まで、heart03を得る。3人以上おり、
+    かつそれぞれ名前が異なる場合、さらにこのカードのスコアを＋１する。」 — the third
+    tier prints no 「ライブ終了時まで」, so its modify_score must not carry
+    duration=live_end. The structurally identical sibling PL!-bp4-021 emits no
+    duration on its score tier either. The second tier, which DOES print it, must
+    keep it.
+    """
+    data = load()
+    scoped = unscoped = 0
+    for u in abilities_for(data, "PL!-bp5-021-L"):
+        for node in walk_nodes(u.get("effect")):
+            if node.get("action") == "gain_resource" and node.get("resource") == "heart":
+                if node.get("duration") == "live_end":
+                    scoped += 1
+            if node.get("action") == "modify_score":
+                unscoped += 1
+                assert node.get("duration") != "live_end", (
+                    "the third tier 「さらにこのカードのスコアを＋１する」 prints no "
+                    "ライブ終了時まで; its duration leaked in from the previous sentence: "
+                    f"{json.dumps(node, ensure_ascii=False)}"
+                )
+    assert scoped == 1 and unscoped == 1, (scoped, unscoped)
+
+
+def test_d12_same_action_repeat_keeps_duration():
+    """PL!N-bp3-011-P: 「…についても同じことを行う」 repeats the scoped gain.
+
+    A D12 fix that simply dropped every cross-sentence duration would wrongly strip
+    this one: the repeat re-grants the very blade the first clause grants until live
+    end. Both gains must stay live_end-scoped.
+    """
+    data = load()
+    gains = 0
+    for u in abilities_for(data, "PL!N-bp3-011-P"):
+        for node in walk_nodes(u.get("effect")):
+            if node.get("action") == "gain_resource" and node.get("resource") == "blade":
+                gains += 1
+                assert node.get("duration") == "live_end", (
+                    "the 「同じことを行う」 repeat re-grants the live-end-scoped blade: "
+                    f"{json.dumps(node, ensure_ascii=False)}"
+                )
+    assert gains == 2, gains
+
+
+# ─── D17: 「…メンバー1人のコストを＋N」 needs the pick its 「1人」 prints ───
+
+
+def test_d17_single_member_cost_emits_its_pick():
+    """PL!HS-bp6-010-R 村野さやか must pick the member it boosts.
+
+    「…自分のステージにいる『DOLLCHESTRA』のメンバー1人のコストを＋５する」 names ONE
+    chosen stage member, but (unlike the sibling PL!HS-bp5-005 「…メンバー1人を選ぶ」)
+    it has no 「選ぶ」 verb, so the parser emitted only the modify_cost and the
+    engine then added +5 to EVERY DOLLCHESTRA member on stage. The pick the printed
+    「1人」 demands must immediately precede the boost, filtered to the same group.
+    """
+    data = load()
+    checked = 0
+    for u in abilities_for(data, "PL!HS-bp6-010"):
+        effect = u.get("effect")
+        actions = effect.get("actions") if isinstance(effect, dict) else None
+        if not actions:
+            continue
+        idx = next(
+            (i for i, a in enumerate(actions) if a.get("action") == "modify_cost"),
+            None,
+        )
+        assert idx is not None, "expected the cost-boost modify_cost"
+        checked += 1
+        assert idx > 0 and actions[idx - 1].get("action") == "select", (
+            "「…メンバー1人のコストを＋５する」 prints a pick that must immediately "
+            f"precede the cost boost: {json.dumps(actions, ensure_ascii=False)}"
+        )
+        pick = actions[idx - 1]
+        assert pick.get("count") == 1, pick
+        assert pick.get("group_names") == ["DOLLCHESTRA"], pick
+        assert pick.get("card_type") == "member_card", pick
+        assert pick.get("source") == "stage", pick
+        assert pick.get("target") == "self", pick
+        mod = actions[idx]
+        assert mod.get("operation") == "add" and mod.get("value") == 5, mod
+    assert checked, "expected the DOLLCHESTRA single-member cost boost on PL!HS-bp6-010"
+
+
+def test_d17_no_pick_inserted_for_self_target_cost_boost():
+    """The sibling 「このメンバーのコストを＋N」 is self_target and gets no pick.
+
+    Guards the D17 insertion against over-firing: 村野さやか PL!HS-bp6-005 family
+    prints 「このメンバーのコストを＋Nする」 with no 「1人」, so no `select` may be
+    inserted before its modify_cost.
+    """
+    data = load()
+    bad = []
+    for u in data["unique_abilities"]:
+        effect = u.get("effect")
+        actions = effect.get("actions") if isinstance(effect, dict) else None
+        if not isinstance(actions, list):
+            continue
+        for i in range(1, len(actions)):
+            prev, cur = actions[i - 1], actions[i]
+            if (
+                isinstance(cur, dict)
+                and cur.get("action") == "modify_cost"
+                and cur.get("self_target")
+                and isinstance(prev, dict)
+                and prev.get("action") == "select"
+            ):
+                bad.append((u.get("cards", [""])[0], cur.get("text")))
+    assert not bad, f"self_target cost boosts must not gain a pick: {bad[:5]}"
+
+
+# ─── D18: グループ名が異なる is a group condition, not a name-distinct retrieval ───
+
+
+def test_d18_group_distinct_option_does_not_set_card_name_distinct():
+    """PL!N-bp5-011-AR ミア・テイラー option 2: グループ名が異なる ≠ distinct card_name.
+
+    「自分の控え室にグループ名が異なるライブカードが3枚以上ある場合、自分の控え室から
+    ライブカードを2枚手札に加える。」 — the group-distinct reading is the CONDITION; the
+    retrieval itself prints no name restriction. `_post_fix_cost_and_select` matched the
+    bare 「名が異なる」 inside 「グルー**プ名が異なる**」 and stamped `distinct: card_name`
+    on the move, which the engine's move path uses to dedupe the retrieved pair by name.
+    Option 1 (カード名が異なる) legitimately keeps its card_name distinct.
+    """
+    data = load()
+    checked = 0
+    for u in abilities_for(data, "PL!N-bp5-011-AR"):
+        eff = u.get("effect")
+        opts = eff.get("options") if isinstance(eff, dict) else None
+        if not opts:
+            continue
+        for opt in opts:
+            text = opt.get("text", "")
+            if opt.get("action") != "move_cards" or "ライブカードを" not in text:
+                continue
+            checked += 1
+            if "グループ名が異なる" in text:
+                assert opt.get("distinct") != "card_name", (
+                    "グループ名が異なる is a group-distinct CONDITION, not a name "
+                    "restriction on the retrieval: "
+                    f"{json.dumps(opt, ensure_ascii=False)}"
+                )
+                assert (
+                    (opt.get("condition") or {}).get("group_reference")
+                    == "different_group_names"
+                ), opt.get("condition")
+            elif "カード名が異なる" in text:
+                assert opt.get("distinct") == "card_name", (
+                    "カード名が異なる must still set distinct=card_name: "
+                    f"{json.dumps(opt, ensure_ascii=False)}"
+                )
+    assert checked == 2, checked
+
+
+def test_d18_no_group_distinct_clause_ever_sets_card_name_distinct():
+    """No node may pair a グループ名が異なる clause with `distinct: card_name`.
+
+    The bare-substring match would fire on any 「…名が異なる」 that is not a
+    card-name clause; this pins that the whole corpus stays clean.
+    """
+    data = load()
+    bad = []
+    for u in data["unique_abilities"]:
+        for root in (u.get("effect"), u.get("cost")):
+            for node in walk_nodes(root):
+                text = node.get("text")
+                if not isinstance(text, str):
+                    continue
+                if "グループ名が異なる" in text and node.get("distinct") == "card_name":
+                    bad.append((u.get("cards", [""])[0], text))
+    assert not bad, (
+        "a グループ名が異なる clause wrongly stamped distinct=card_name: " f"{bad[:5]}"
+    )
+
+
 # ─── The trigger clause must survive the condition-text strip ───
 
 

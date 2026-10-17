@@ -181,6 +181,60 @@ impl AbilityQueueEntry {
     pub fn mark_cost_paid(&mut self) {
         self.cost_paid = true;
     }
+
+    /// A placeholder entry whose stub `Ability` is never executed. Two callers
+    /// need one: `pause_for_choice` uses it to carry a bare `Choice` when the
+    /// queue is idle, and `push_constant_context` uses it to give
+    /// `resolve_target_player` the activating player's context for a constant
+    /// evaluation. The only way they differ is `player_id` (default vs the
+    /// invoking player) and `ability.is_null` (false vs true).
+    pub(crate) fn placeholder(
+        player_id: crate::core::player::PlayerId,
+        is_null: bool,
+    ) -> Self {
+        Self {
+            card_no: crate::core::types::ArcStr::default(),
+            player_id,
+            ability: Arc::new(Ability {
+                full_text: String::new(),
+                triggerless_text: None,
+                triggers: None,
+                use_limit: None,
+                is_null,
+                cost: None,
+                effect: None,
+                keywords: None,
+                #[cfg(not(feature = "no_std"))]
+                trigger_mask: Default::default(),
+                #[cfg(not(feature = "no_std"))]
+                trigger_position_mask: Default::default(),
+                #[cfg(not(feature = "no_std"))]
+                activation_overlay: Default::default(),
+            }),
+            ability_index: 0,
+            card_id: None,
+            trigger_type: AbilityTrigger::Auto,
+            completed: false,
+            cost_paid: false,
+            cost_paid_index: 0,
+            choice_card_no: None,
+            conditional_choice: None,
+            effect_started: false,
+            use_limit_recorded: false,
+            optional_cost_result: None,
+            optional_moves_all_moved: None,
+            choice_player_id: None,
+            pending_actions: Vec::new(),
+            resolver: None,
+            trigger_moved_cards: None,
+            trigger_appeared_cards: SmallVec::new(),
+            triggering_member_id: None,
+            snapshot_movements: SmallVec::new(),
+            choice_effect_text: None,
+            choice_repeats_remaining: 0,
+            condition_cache: SmallVec::new(),
+        }
+    }
 }
 
 /// Unified ability queue with proper state management
@@ -431,52 +485,16 @@ impl AbilityQueue {
                     }
                 }
                 self.state = QueueState::WaitingForChoice {
-entry_index: u8::try_from(idx).unwrap(),
+                    entry_index: u8::try_from(idx).unwrap(),
                     choice: Some(choice),
                 };
             }
             QueueState::Idle | QueueState::Completed { .. } => {
                 // Store the choice directly without an entry
-                let dummy_entry = AbilityQueueEntry {
-                    card_no: crate::core::types::ArcStr::default(),
-                    player_id: crate::core::player::PlayerId::default(),
-                    ability: Arc::new(Ability {
-                        full_text: String::new(),
-                        triggerless_text: None,
-                        triggers: None,
-                        use_limit: None,
-                        is_null: false,
-                        cost: None,
-                        effect: None,
-                        keywords: None,
-                        #[cfg(not(feature = "no_std"))]
-                        trigger_mask: Default::default(),
-                        #[cfg(not(feature = "no_std"))]
-                        trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(),
-                    }),
-                    ability_index: 0,
-                    card_id: None,
-                    trigger_type: AbilityTrigger::Auto,
-                    completed: false,
-                    cost_paid: false,
-                    cost_paid_index: 0,
-                    choice_card_no: None,
-                    conditional_choice: None,
-                    effect_started: false,
-                    use_limit_recorded: false,
-                    optional_cost_result: None,
-                    optional_moves_all_moved: None,
-                    choice_player_id: None,
-                    pending_actions: Vec::new(),
-                    resolver: None,
-                    trigger_moved_cards: None,
-                    trigger_appeared_cards: SmallVec::new(),
-                    triggering_member_id: None,
-                    snapshot_movements: SmallVec::new(),
-            choice_effect_text: None,
-            choice_repeats_remaining: 0,
-            condition_cache: SmallVec::new(),
-                };
+                let dummy_entry = AbilityQueueEntry::placeholder(
+                    crate::core::player::PlayerId::default(),
+                    false,
+                );
                 self.entries.push(dummy_entry);
                 self.state = QueueState::WaitingForChoice {
                     entry_index: u8::try_from(self.entries.len() - 1).unwrap(),
@@ -542,46 +560,8 @@ entry_index: u8::try_from(idx).unwrap(),
     /// outside the normal ability queue flow.
     pub fn push_constant_context(&mut self, player_id: crate::core::player::PlayerId) {
         let idx = self.entries.len();
-        self.entries.push(AbilityQueueEntry {
-            card_no: crate::core::types::ArcStr::default(),
-            player_id,
-            ability: Arc::new(Ability {
-                full_text: String::new(),
-                triggerless_text: None,
-                triggers: None,
-                use_limit: None,
-                is_null: true,
-                cost: None,
-                effect: None,
-                keywords: None,
-                #[cfg(not(feature = "no_std"))]
-                trigger_mask: Default::default(),
-                #[cfg(not(feature = "no_std"))]
-                trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(),
-            }),
-            ability_index: 0,
-            card_id: None,
-            trigger_type: AbilityTrigger::Auto,
-            completed: false,
-            cost_paid: false,
-            cost_paid_index: 0,
-            choice_card_no: None,
-            conditional_choice: None,
-            effect_started: false,
-            use_limit_recorded: false,
-            optional_cost_result: None,
-            optional_moves_all_moved: None,
-            choice_player_id: None,
-            pending_actions: Vec::new(),
-            resolver: None,
-            trigger_moved_cards: None,
-            trigger_appeared_cards: SmallVec::new(),
-            triggering_member_id: None,
-            snapshot_movements: SmallVec::new(),
-            choice_effect_text: None,
-            choice_repeats_remaining: 0,
-            condition_cache: SmallVec::new(),
-        });
+        self.entries
+            .push(AbilityQueueEntry::placeholder(player_id, true));
         self.state = QueueState::ExecutingEffect {
             entry_index: u8::try_from(idx).unwrap(),
         };

@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-16T05:37:14.307877+00:00",
+  "generated_at": "2026-10-17T10:40:52.881477+00:00",
   "stats": {
     "total_cards": 2674,
     "cards_with_abilities": 1664,
     "total_abilities": 2132,
     "unique_abilities": 996
   },
-  "n_files": 1055,
-  "n_tests": 4401,
+  "n_files": 1056,
+  "n_tests": 4403,
   "total_cards": 818,
   "covered_cards": 818,
   "abilities_on_covered": 996,
@@ -999,7 +999,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4401,
+  "n_test_fns_parsed": 4403,
   "abilities": [
     {
       "idx": 0,
@@ -14297,6 +14297,7 @@
         "engine/tests/test_modules/effects/ability_mod/live_total_threshold_pl_pr_020_pr_test.rs",
         "engine/tests/test_modules/effects/ability_mod/nonempty_success_zone_score_at_most_one_grants_total_score_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs",
+        "engine/tests/test_modules/effects/choice/per_card/mia_bp5_011_group_distinct_live_two_to_hand_test.rs",
         "engine/tests/test_modules/effects/choice/target_player/opponent_routed_optional_discard_choice_test.rs",
         "engine/tests/test_modules/effects/choice/target_player/target_player_deck_routing_pl_n_bp3_010_r_pl_n_bp4_002_r_test.rs",
         "engine/tests/test_modules/effects/choice/target_player/target_player_recycle_pl_s_bp7_013_n_test.rs",
@@ -14469,7 +14470,7 @@
         "audit_p1_passes_p2_fails_p1_wins",
         "audit_perf_review_condition_met_without_resource_effect"
       ],
-      "covering_test_count": 944,
+      "covering_test_count": 945,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -14502,7 +14503,7 @@
         "chisato_promo_ab1_live_start",
         "combined_success_count_blades_apply_independently_to_two_copies_pl_s_pb1_009_r"
       ],
-      "direct_test_count": 413,
+      "direct_test_count": 414,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16047,6 +16048,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/choice/per_card/mia_bp5_011_group_distinct_live_two_to_hand_test.rs",
         "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs"
       ],
       "covering_tests": [
@@ -16066,6 +16068,7 @@
         "mia_bp5_distinct_names_2_names_no_effect",
         "mia_bp5_distinct_names_3_names_returns_1",
         "mia_bp5_distinct_names_all_same_name_no_effect",
+        "mia_group_distinct_option_adds_two_same_named_lives",
         "mirakura_discard_then_draws_count_plus_one",
         "q244_mirakura_no_discard_draws_one",
         "q244_mirakura_p_plus_no_discard_draws_one",
@@ -16078,10 +16081,9 @@
         "rurino_ozora_empty_discard",
         "rurino_ozora_multiple_copies_on_stage",
         "rurino_ozora_no_trigger_when_alone_on_stage",
-        "rurino_ozora_only_selects_mirakura_cards",
-        "rurino_ozora_optional_cost_no_payment"
+        "rurino_ozora_only_selects_mirakura_cards"
       ],
-      "covering_test_count": 39,
+      "covering_test_count": 40,
       "direct_tests": [
         "mia_bp5_different_groups_2_cards_total_no_effect",
         "mia_bp5_different_groups_2_distinct_groups_no_effect",
@@ -16092,9 +16094,10 @@
         "mia_bp5_distinct_names_2_cards_no_effect",
         "mia_bp5_distinct_names_2_names_no_effect",
         "mia_bp5_distinct_names_3_names_returns_1",
-        "mia_bp5_distinct_names_all_same_name_no_effect"
+        "mia_bp5_distinct_names_all_same_name_no_effect",
+        "mia_group_distinct_option_adds_two_same_named_lives"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -46743,19 +46746,21 @@
         "mill_four_all_group_cards_grants_one_blade_until_live_end",
         "mill_four_any_wrong_group_card_prevents_blade_rider",
         "nothing_placeable_earns_nothing_despite_a_full_hand",
-        "optional_unit_discard_draw_cost_gain_live_start_modify_cost_only_applies_to_dollchestra",
+        "optional_unit_discard_draw_cost_gain_live_start_modify_cost_pick_applies_to_chosen_member_only",
+        "optional_unit_discard_draw_cost_gain_live_start_pick_can_choose_activating_card",
         "optional_unit_discard_draw_cost_gain_skip_cost_no_cost_modifier"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 7,
       "direct_tests": [
         "blades_count_the_cards_this_step_placed_not_the_hand",
         "mill_four_all_group_cards_grants_one_blade_until_live_end",
         "mill_four_any_wrong_group_card_prevents_blade_rider",
         "nothing_placeable_earns_nothing_despite_a_full_hand",
-        "optional_unit_discard_draw_cost_gain_live_start_modify_cost_only_applies_to_dollchestra",
+        "optional_unit_discard_draw_cost_gain_live_start_modify_cost_pick_applies_to_chosen_member_only",
+        "optional_unit_discard_draw_cost_gain_live_start_pick_can_choose_activating_card",
         "optional_unit_discard_draw_cost_gain_skip_cost_no_cost_modifier"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -53301,6 +53306,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/choice/per_card/mia_bp5_011_group_distinct_live_two_to_hand_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/debut_two_distinct_live_cards_opponent_picks_one_q118_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/debut_two_distinct_live_cards_opponent_picks_one_to_hand_q118_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/heart01_filtered_live_recovery_pl_pr_004_pr_test.rs",
@@ -53339,7 +53345,7 @@
         "issue6_natsumi_low_energy_no_blade",
         "issue6_natsumi_self_and_other_blade"
       ],
-      "covering_test_count": 47,
+      "covering_test_count": 48,
       "direct_tests": [
         "dream_with_you_blade_10_score_plus_1",
         "dream_with_you_blade_6_no_score",
@@ -53347,11 +53353,12 @@
         "fuyumari_q118_three_distinct_cards_opponent_picks_middle",
         "issue10_dream_with_you_high_blade_plus_1_score",
         "issue10_dream_with_you_no_blade_no_score",
+        "mia_group_distinct_option_adds_two_same_named_lives",
         "pl_pr_004_pr_recovers_live_requiring_at_least_three_heart01",
         "toubatsu_duplicate_names_in_discard_opponent_only_sees_correct_cards",
         "toubatsu_q118_2_distinct_live_cards_works"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57921,6 +57928,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/choice/per_card/mia_bp5_011_group_distinct_live_two_to_hand_test.rs",
         "engine/tests/test_modules/effects/draw/chains/full_group_cost_twenty_draw_three_topdeck_three_test.rs",
         "engine/tests/test_modules/effects/energy/place/start_true_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/group_live_need_heart_eight_constant_heart03_test.rs",
@@ -57940,6 +57948,7 @@
         "group_total_need_heart_non_liella_live_no_bonus",
         "group_total_need_heart_success_zone_does_not_count",
         "group_total_need_heart_two_liella_live_cards_sum_to_8",
+        "mia_group_distinct_option_adds_two_same_named_lives",
         "neo_sky_live_start_does_not_fire_at_total_cost_nineteen",
         "neo_sky_live_start_draws_three_and_places_them_in_chosen_order",
         "neo_sky_live_start_requires_every_area_to_be_nijigasaki",
@@ -57960,7 +57969,7 @@
         "threshold_met_but_no_liella_live_revealed_retrieves_no_card_at_all",
         "two_distinct_names_retrieve_nothing_however_many_copies_are_revealed"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 28,
       "direct_tests": [
         "group_total_need_heart_bonus_removed_when_cards_leaves_zone",
         "group_total_need_heart_empty_live_card_zone_no_bonus",
@@ -57969,6 +57978,7 @@
         "group_total_need_heart_non_liella_live_no_bonus",
         "group_total_need_heart_success_zone_does_not_count",
         "group_total_need_heart_two_liella_live_cards_sum_to_8",
+        "mia_group_distinct_option_adds_two_same_named_lives",
         "neo_sky_live_start_does_not_fire_at_total_cost_nineteen",
         "neo_sky_live_start_draws_three_and_places_them_in_chosen_order",
         "neo_sky_live_start_requires_every_area_to_be_nijigasaki",
@@ -57983,7 +57993,7 @@
         "three_names_that_are_not_liella_retrieve_nothing",
         "two_distinct_names_retrieve_nothing_however_many_copies_are_revealed"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 21,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -58010,6 +58020,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/choice/per_card/mia_bp5_011_group_distinct_live_two_to_hand_test.rs",
         "engine/tests/test_modules/effects/draw/chains/full_group_cost_twenty_draw_three_topdeck_three_test.rs",
         "engine/tests/test_modules/effects/energy/place/start_true_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/group_live_need_heart_eight_constant_heart03_test.rs",
@@ -58029,6 +58040,7 @@
         "group_total_need_heart_non_liella_live_no_bonus",
         "group_total_need_heart_success_zone_does_not_count",
         "group_total_need_heart_two_liella_live_cards_sum_to_8",
+        "mia_group_distinct_option_adds_two_same_named_lives",
         "neo_sky_live_start_does_not_fire_at_total_cost_nineteen",
         "neo_sky_live_start_draws_three_and_places_them_in_chosen_order",
         "neo_sky_live_start_requires_every_area_to_be_nijigasaki",
@@ -58049,7 +58061,7 @@
         "threshold_met_but_no_liella_live_revealed_retrieves_no_card_at_all",
         "two_distinct_names_retrieve_nothing_however_many_copies_are_revealed"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 28,
       "direct_tests": [
         "group_total_need_heart_bonus_removed_when_cards_leaves_zone",
         "group_total_need_heart_empty_live_card_zone_no_bonus",

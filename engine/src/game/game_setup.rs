@@ -723,6 +723,15 @@ fn make_choice_pair(action_type: ActionType, yes_text: &str, no_text: &str) -> V
     ]
 }
 
+/// `make_choice_pair` with the standard Japanese labels — the shared shape of
+/// the "Yes/No" fallbacks in `generate_pending_choice_actions`.
+fn yes_no_pair(action_type: ActionType) -> Vec<Action> {
+    let mut pair = make_choice_pair(action_type, "Yes", "No");
+    pair[0].description_ja = Some("はい".into());
+    pair[1].description_ja = Some("いいえ".into());
+    pair
+}
+
 /// Pay/skip (or yes/no) decision pair. ONE builder for the PAY_SKIP and
 /// pay_cost_all arms of `generate_pending_choice_actions` below, which
 /// only differ in labels and the pay card_no.
@@ -757,6 +766,44 @@ fn make_pay_skip_pair(
     ]
 }
 
+/// One "hand card, toggled with A" row, shared by the mulligan and
+/// live-card-set pickers (which differ only in `ActionType` and in the
+/// selected-index set they read): the marker-prefixed description, the
+/// hand-card `ActionParameters`, the `selected` flag, and the localized
+/// description. `card` is the database entry for `card_id`, if any.
+fn hand_card_toggle_row(
+    action_type: ActionType,
+    card: Option<&crate::card::Card>,
+    card_id: i16,
+    hand_index: usize,
+    is_selected: bool,
+) -> Action {
+    let card_name = card.map(|c| c.name.as_ref()).unwrap_or("Unknown");
+    let card_no: &str = card.map(|c| c.card_no.as_ref()).unwrap_or("");
+    let desc = action_desc!(
+        "[{}] {}",
+        if is_selected { "x" } else { " " },
+        card_name
+    );
+    let mut a = make_action_params(
+        action_type,
+        desc.clone(),
+        ActionParameters {
+            card_id: Some(card_id),
+            card_index: Some(hand_index),
+            card_indices: Some(smallvec::smallvec![hand_index]),
+            card_name: display_str(card_name),
+            card_no: display_str(card_no),
+            ..make_params()
+        },
+    );
+    a.selected = Some(is_selected);
+    if action_display_enabled() {
+        a.description_ja = Some(desc);
+    }
+    a
+}
+
 /// Build one `ChoiceOption` action per option string, keyed by its index.
 fn choice_option_actions(opts: &[String]) -> Vec<Action> {
     opts.iter()
@@ -768,6 +815,31 @@ fn choice_option_actions(opts: &[String]) -> Vec<Action> {
                 ActionParameters {
                     card_id: Some(i.i16_count()),
                     card_no: display_str(i),
+                    ..make_params()
+                },
+            )
+        })
+        .collect()
+}
+
+/// Option rows keyed by card name — auto-ability resolution order
+/// (`SelectAutoAbility`, Rule 9.5.3) and the live→success-zone choice
+/// (`SelectLiveSuccess`, Rule 8.4.7) render identically: label
+/// `"<card name>: <prompt>"`, value = the option's index. They differ only in
+/// the option struct's type, so the shared body takes the names as a slice.
+fn named_option_actions<'a>(
+    names: impl Iterator<Item = &'a str>,
+    description: &str,
+) -> Vec<Action> {
+    names
+        .enumerate()
+        .map(|(i, name)| {
+            make_action_params(
+                ActionType::ChoiceOption,
+                action_desc!("{}: {}", name, description),
+                ActionParameters {
+                    card_id: Some(i.i16_count()),
+                    card_no: display_str(name),
                     ..make_params()
                 },
             )
@@ -1150,7 +1222,7 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                 pair[1].description_ja = Some("適用しない".into());
                 return pair;
             }
-            if target == "self_or_opponent" {
+            if matches!(target.as_str(), "self_or_opponent" | "choice_condition") {
                 let opts = options.as_ref().map(|v| v.as_slice()).unwrap_or(&[]);
                 if !opts.is_empty() {
                     return choice_option_actions(opts);
@@ -1167,22 +1239,10 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
                     // Enumerate all options directly — no fallback to Yes/No+description
                     return choice_option_actions(opts);
                 }
-                let mut pair = make_choice_pair(ActionType::ChoiceOption, "Yes", "No");
-                pair[0].description_ja = Some("はい".into());
-                pair[1].description_ja = Some("いいえ".into());
-                return pair;
-            }
-            if target == "choice_condition" {
-                let opts = options.as_ref().map(|v| v.as_slice()).unwrap_or(&[]);
-                if !opts.is_empty() {
-                    return choice_option_actions(opts);
-                }
+                return yes_no_pair(ActionType::ChoiceOption);
             }
             // Generic fallback for unrecognized targets
-            let mut pair = make_choice_pair(ActionType::ChoiceDecision, "Yes", "No");
-            pair[0].description_ja = Some("はい".into());
-            pair[1].description_ja = Some("いいえ".into());
-            pair
+            yes_no_pair(ActionType::ChoiceDecision)
         }
         Choice::SelectCard {
             zone,
@@ -1418,40 +1478,12 @@ fn generate_pending_choice_actions(game_state: &GameState, choice: &Choice) -> V
             options,
             description,
             ..
-        } => options
-            .iter()
-            .enumerate()
-            .map(|(i, opt)| {
-                make_action_params(
-                    ActionType::ChoiceOption,
-                    action_desc!("{}: {}", opt.card_name, description),
-                    ActionParameters {
-                        card_id: Some(i.i16_count()),
-                        card_no: display_str(&opt.card_name),
-                        ..make_params()
-                    },
-                )
-            })
-            .collect(),
+        } => named_option_actions(options.iter().map(|o| o.card_name.as_str()), description),
         Choice::SelectAutoAbility {
             options,
             description,
             ..
-        } => options
-            .iter()
-            .enumerate()
-            .map(|(i, opt)| {
-                make_action_params(
-                    ActionType::ChoiceOption,
-                    action_desc!("{}: {}", opt.card_name, description),
-                    ActionParameters {
-                        card_id: Some(i.i16_count()),
-                        card_no: display_str(&opt.card_name),
-                        ..make_params()
-                    },
-                )
-            })
-            .collect(),
+        } => named_option_actions(options.iter().map(|o| o.card_name.as_str()), description),
     }
 }
 
@@ -1503,43 +1535,15 @@ fn generate_mulligan_actions(game_state: &GameState) -> Vec<Action> {
             .mulligan_selected_indices
             .contains(&hand_index.u8_count());
         let card = game_state.card_database.get_card(*card_id);
-        let card_name = card.map(|c| c.name.as_ref()).unwrap_or("Unknown");
-        let display = action_display_enabled();
-        let card_no_str = if display {
-            card.map(|c| c.card_no.to_string()).unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let mut a = make_action_params(
+        // Marker-prefix convention (shared with the multi-pick menus):
+        // state first, name second — the title already says mulligan.
+        let a = hand_card_toggle_row(
             ActionType::SelectMulligan,
-            // Marker-prefix convention (shared with the multi-pick menus):
-            // state first, name second — the title already says mulligan.
-            action_desc!(
-                "[{}] {}",
-                if is_selected { "x" } else { " " },
-                card_name
-            ),
-            ActionParameters {
-                card_id: Some(*card_id),
-                card_index: Some(hand_index),
-                card_indices: Some(smallvec::smallvec![hand_index]),
-                card_name: if display {
-                    Some(card_name.to_string())
-                } else {
-                    None
-                },
-                card_no: if display { Some(card_no_str) } else { None },
-                ..make_params()
-            },
+            card,
+            *card_id,
+            hand_index,
+            is_selected,
         );
-        a.selected = Some(is_selected);
-        if display {
-            a.description_ja = Some(action_desc!(
-                "[{}] {}",
-                if is_selected { "x" } else { " " },
-                card_name
-            ));
-        }
         actions.push(a);
     }
 
@@ -1621,13 +1625,7 @@ fn has_double_baton(card: &Card) -> bool {
     // slot.
     let mut owned;
     for ar in &card.abilities {
-        let ability = match ar.peek() {
-            Some(a) => a,
-            None => {
-                owned = ar.resolve();
-                &owned
-            }
-        };
+        let ability = crate::resolve_ability!(ar, owned);
         if ability.effect.as_ref().is_some_and(|ef| {
             ef.action == crate::ability::enums::ActionType::PlayBatonTouch
                 && ef.count.unwrap_or(1) > 1
@@ -2298,13 +2296,7 @@ stage_area_index: Some(slot.u8_count()),
 // `peek()` — read-only, so repeat generation passes skip
                 // the `resolve()` atomic entirely (see `AbilityRef::peek`).
 let owned;
-                let ability = match ar.peek() {
-                    Some(a) => a,
-                    None => {
-                        owned = ar.resolve();
-                        &owned
-                    }
-                };
+                let ability = crate::resolve_ability!(ar, owned);
                 offer_activation(ability_index, ability);
             }
             if let Some(gained_list) = game_state.gained_card_abilities.get(&card_id) {
@@ -2344,13 +2336,7 @@ let owned;
                 // every worker thread) purely to read a few fields. The
                 // `resolve()` arm covers a not-yet-decoded slot.
                 let owned;
-                let ability = match ar.peek() {
-                    Some(a) => a,
-                    None => {
-                        owned = ar.resolve();
-                        &owned
-                    }
-                };
+                let ability = crate::resolve_ability!(ar, owned);
                 if !crate::ability::util::ability_trigger_can_activate(&ability) {
                     continue;
                 }
@@ -2470,42 +2456,14 @@ fn generate_live_card_set_actions(game_state: &GameState) -> Vec<Action> {
             continue;
         }
         let card = game_state.card_database.get_card(*card_id);
-        let card_name = card.map(|c| c.name.as_ref()).unwrap_or("Unknown");
-        let display = action_display_enabled();
-        let card_no_str = if display {
-            card.map(|c| c.card_no.to_string()).unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let mut a = make_action_params(
+        // Same marker-prefix convention as mulligan rows.
+        let a = hand_card_toggle_row(
             ActionType::SelectLiveCard,
-            // Same marker-prefix convention as mulligan rows.
-            action_desc!(
-                "[{}] {}",
-                if is_selected { "x" } else { " " },
-                card_name
-            ),
-            ActionParameters {
-                card_id: Some(*card_id),
-                card_index: Some(hand_index),
-                card_indices: Some(smallvec::smallvec![hand_index]),
-                card_name: if display {
-                    Some(card_name.to_string())
-                } else {
-                    None
-                },
-                card_no: if display { Some(card_no_str) } else { None },
-                ..make_params()
-            },
+            card,
+            *card_id,
+            hand_index,
+            is_selected,
         );
-        a.selected = Some(is_selected);
-        if display {
-            a.description_ja = Some(action_desc!(
-                "[{}] {}",
-                if is_selected { "x" } else { " " },
-                card_name
-            ));
-        }
         actions.push(a);
     }
 

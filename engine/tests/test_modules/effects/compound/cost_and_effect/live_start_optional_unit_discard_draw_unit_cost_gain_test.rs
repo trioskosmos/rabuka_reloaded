@@ -12,7 +12,7 @@ fn finish_live_setup(game: &mut TestGame) {
 }
 
 #[test]
-fn optional_unit_discard_draw_cost_gain_live_start_modify_cost_only_applies_to_dollchestra() {
+fn optional_unit_discard_draw_cost_gain_live_start_modify_cost_pick_applies_to_chosen_member_only() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
 
@@ -43,22 +43,74 @@ fn optional_unit_discard_draw_cost_gain_live_start_modify_cost_only_applies_to_d
     assert!(game.has_pending_choice(), "Should prompt for optional cost");
     game.select_indices(&[0]);
 
-    // Draw happens automatically. No more choices expected.
-    // Answer what cannot be declined, decline what can: a mandatory
-    // prompt left parked mid-ability produces exactly the absence
-    // the next assertion checks, so nothing fails.
+    // 「…メンバー1人のコストを＋５する」 names ONE chosen member: a pick prompt
+    // must follow, offering exactly the two DOLLCHESTRA members on stage.
+    assert!(
+        game.has_pending_choice(),
+        "Should prompt to choose 1 DOLLCHESTRA member"
+    );
+    game.select_indices(&[0]); // choose 徒町小鈴 (doll)
+
     game.drain_choices();
 
-    let doll_mod = game.state.mods.get_cost_modifier(doll);
-    let sayaka_mod = game.state.mods.get_cost_modifier(sayaka);
-    let non_doll_mod = game.state.mods.get_cost_modifier(non_doll);
-
-    assert_eq!(doll_mod, 5, "DOLLCHESTRA member should get +5 cost");
     assert_eq!(
-        sayaka_mod, 5,
-        "Activating card (DOLLCHESTRA) should get +5 cost"
+        game.state.mods.get_cost_modifier(doll),
+        5,
+        "chosen DOLLCHESTRA member should get +5 cost"
     );
-    assert_eq!(non_doll_mod, 0, "Non-DOLLCHESTRA member should get 0 cost");
+    assert_eq!(
+        game.state.mods.get_cost_modifier(sayaka),
+        0,
+        "the other DOLLCHESTRA member must NOT also get +5"
+    );
+    assert_eq!(
+        game.state.mods.get_cost_modifier(non_doll),
+        0,
+        "non-DOLLCHESTRA member should get 0 cost"
+    );
+}
+
+#[test]
+fn optional_unit_discard_draw_cost_gain_live_start_pick_can_choose_activating_card() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let sayaka = game.id("PL!HS-bp6-010-R");
+    let doll = game.id("PL!HS-PR-008-PR");
+    let live = game.id("PL!-sd1-020-SD");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [doll, sayaka, -1];
+    let cost_card = game.new_id("PL!HS-bp1-013-N");
+    game.add_to_hand(cost_card);
+    game.add_to_hand(live);
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.state.player2.hand.cards.push(filler);
+    game.give_energy(10);
+
+    advance_to_live_set(&mut game);
+    game.set_live_card(live);
+    finish_live_setup(&mut game);
+
+    assert!(game.has_pending_choice(), "Should prompt for optional cost");
+    game.select_indices(&[0]);
+    assert!(game.has_pending_choice(), "Should prompt to choose a member");
+    game.select_indices(&[1]); // choose 村野さやか, the activating card
+    game.drain_choices();
+
+    assert_eq!(
+        game.state.mods.get_cost_modifier(sayaka),
+        5,
+        "activating card chosen by the pick should get +5"
+    );
+    assert_eq!(
+        game.state.mods.get_cost_modifier(doll),
+        0,
+        "the unchosen DOLLCHESTRA member should get 0"
+    );
 }
 
 #[test]
@@ -87,7 +139,7 @@ fn optional_unit_discard_draw_cost_gain_skip_cost_no_cost_modifier() {
     assert!(game.has_pending_choice(), "optional cost prompt expected");
     // Skip the cost (empty selection)
     game.select_indices(&[]);
-    while game.has_pending_choice() { game.select_indices(&[]); }
+    game.drain_choices();
     // No draw, no cost mod when cost skipped
     assert_eq!(game.state.mods.get_cost_modifier(doll), 0, "skipped cost should give 0");
     assert_eq!(game.state.mods.get_cost_modifier(sayaka), 0, "skipped cost should give 0");

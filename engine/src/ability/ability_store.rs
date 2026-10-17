@@ -99,3 +99,26 @@ impl AbilityRef {
         self.resolve()
     }
 }
+
+/// Bind a borrowed `Ability` for the current scope, preferring the decoded
+/// cache (`peek`, no atomic RMW) and falling back to an owned `Arc` only when
+/// the slot is not yet decoded. Callers declare the storage, since the borrow
+/// must outlive the macro:
+///
+///     let owned;
+///     let ability = crate::resolve_ability!(ability_ref, owned);
+///
+/// `owned` is only written on the fallback path; `peek()` is a plain field
+/// read, so a loop that only READS an ability pays no `Arc::clone`.
+#[macro_export]
+macro_rules! resolve_ability {
+    ($ability_ref:expr, $owned:ident) => {
+        match $ability_ref.peek() {
+            Some(a) => a,
+            None => {
+                $owned = $ability_ref.resolve();
+                &$owned
+            }
+        }
+    };
+}

@@ -900,41 +900,7 @@ fn try_all_distribution(
                 // COLORLESS hearts (filled[0], e.g. from b_heart07) count toward the
                 // heart0/total bucket but can NEVER be used as a specific color —
                 // only icon_all (filled[7]) can cover a colored-note deficit.
-                let mut icon_all = filled[7];
-                let mut ok = true;
-                let total_filled: u8 = filled.iter().sum();
-                let total_required: u8 = required_arr.iter().sum();
-                if total_filled < total_required {
-                    ok = false;
-                }
-                if ok && required_arr[0] > 0 {
-                    let any_hearts: u8 = filled[1..7].iter().sum::<u8>() + filled[0];
-                    if any_hearts + icon_all < required_arr[0] {
-                        ok = false;
-                    } else {
-                        icon_all =
-                            icon_all.saturating_sub(required_arr[0].saturating_sub(any_hearts));
-                    }
-                }
-                if ok {
-                    for (idx, (&f, &r)) in filled[1..7]
-                        .iter()
-                        .zip(required_arr[1..7].iter())
-                        .enumerate()
-                    {
-                        if f < r {
-                            let actual_idx = idx + 1;
-                            let deficit = required_arr[actual_idx] - filled[actual_idx];
-                            if icon_all >= deficit {
-                                icon_all -= deficit;
-                            } else {
-                                ok = false;
-                                break;
-                            }
-                        }
-                    }
-                }
-                !ok
+                !super::hearts_satisfy(&filled, &required_arr)
             })
         });
         let moved_live_card_ids: Vec<i16> = if any_requirement_failed {
