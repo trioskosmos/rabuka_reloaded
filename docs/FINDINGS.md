@@ -1,0 +1,112 @@
+# Findings ledger (canonical)
+
+**This is the single place to record and track defects.** Do not start a new
+numbered family (`D#`, `F#`, `A#`, `PE#`, edge-case handover numbers, …) — add a
+row to the **OPEN** table below, or close one. Detail docs are history; **status
+lives here.**
+
+Conventions:
+- One row per defect. `ID` keeps the legacy label so old references still resolve.
+- `Status`: `OPEN` · `MITIGATED` (engine works around a parse/runtime artifact) ·
+  `FIXED` (with date) · `NON-DEFECT`/`DATA`/`COVERED` (recorded negative).
+- `Where` points at long-form detail when it still exists. Otherwise the write-up
+  is in `git log` / the fixing commit.
+
+---
+
+## OPEN
+
+| ID | Summary | Card / site | Status | Where |
+|----|---------|-------------|--------|-------|
+| **D5** | Two different card-property filters (owned `heart_colors` vs required hearts) OR-ed into one node; the live branch loses its 必要ハート filter | `PL!S-pb1-013-N` 黒澤ダイヤ | **OPEN (S2)** | §Open detail |
+| **D8** | Activation-cost reduction emitted as an effect step instead of (only) on `cost` | `PL!-pb1-007-P＋` 東條希 | **MITIGATED** — engine applies at cost time; leftover step inert. Parse artifact remains | §Open detail |
+| **D10** | Value list 「10,20,30,40,50のいずれか」 narrowed to a scalar + `cost_total` | `PL!SP-bp1-003-*` 嵐千砂都 | **MITIGATED** — engine `values` path returns before `evaluate_cost_total`; tests pin 10/20 pass, 8/12 fail | §Open detail |
+| **F2** | `sequential`: one concept, 37 producers. Highest regression risk; needs a golden diff before unifying | `parser.py` | **OPEN** | `PARSER_CONSOLIDATION_SWEEP.md` §F2, ¶Still open |
+| **F3** | The reveal-and-take mechanic has four different output shapes | `parser.py` | **OPEN** | `PARSER_CONSOLIDATION_SWEEP.md` §F3 |
+| **F5** | Cost comparison: one concept, four implementations, two operator vocabularies. Latent (divergent forms appear on 0 cards) | `parser.py` | **FIXED** — one `extract_cost_comparison` (value/operator/is_original/range) now backs `extract_cost_limit`, `extract_cost_limit_with_operator`, `extract_cost_range` and the inline regex; vocab unified (`>= <= > <`, bare `コストN` = `=`). Corpus diff: 2 nodes, both benign (`==`→`=`, both decode to `Eq`; one redundant operator on a score comparison) | `PARSER_CONSOLIDATION_SWEEP.md` §F5 |
+| **F6** | Count extraction: two implementations that disagree (`_count_from_cards` default `1` for 人-counts). Latent | `parser.py` | **FIXED** — `_count_from_cards` delegates to `extract_count` (preserves the historical default when unstated); duplicate `(\d+)枚` regex removed, output-neutral (corpus diff 0) | `PARSER_CONSOLIDATION_SWEEP.md` §F6 |
+| **G1** | `group_names` set at 25 `extract_all_groups` call sites; fold into the F1 one-place treatment | `parser.py` | **PARTIAL** — one extractor now: `_quoted_group_names` delegates to `extract_all_groups` (was a second regex that silently dropped the mixed `『…」` form; output-neutral merge). Call-site fold still open | `PARSER_CONSOLIDATION_SWEEP.md` ¶Still open |
+| **HBH** | `Card::has_blade_heart()` returns `true` for every live (a live prints hearts in `special_heart`); makes 「ブレードハートを持たない」 untestable in isolation and possibly wrong on 4 of 49 clauses. Needs a **rules decision** | `core/card.rs:4311-4317`; `PL!S-bp3-019-L`, `PL!HS-bp6-027-L` | **OPEN (rules)** | `PARSER_CONSOLIDATION_SWEEP.md` ¶New open item |
+| **H1** | What satisfies 「『R3BIRTH』のメンバーが3人以上いる場合」 | `PL!N-bp7-024-N` | **OPEN** | `EDGE_CASE_FINDINGS.md` handover #1 |
+| **H2** | Q172 first half — possibly covered | `PL!-pb3-026-L` Oh,Love&Peace! | **OPEN?** | `EDGE_CASE_FINDINGS.md` handover #2 |
+| **H4** | Declining the formation change is unhandled | `PL!SP-pb2-050-L` Jellyfish | **OPEN (defect, localised)** | `EDGE_CASE_FINDINGS.md` handover #4 |
+| **H7** | The inequality scan (assert exact printed amounts, not inequalities) — how to finish it | test corpus | **PARTIAL** | `EDGE_CASE_FINDINGS.md` handover #7 |
+| **H8** | Cost ≤9 bound: harness-blocked | `PL!-bp5-333-P＋` | **OPEN** | `EDGE_CASE_FINDINGS.md` handover #8 |
+| **T3** | Discarded `Result` from `try_*` APIs (23 sites): mostly benign, one systematic risk | `engine/tests` | **OPEN (audit)** | `ENGINE_AUDIT_FINDINGS.md` §4.4 |
+| **PEK** | `peek()` dangling-reference pattern is not made unrepresentable | engine | **OPEN (audit)** | `ENGINE_AUDIT_FINDINGS.md` §2.7, §5.6 |
+| **PED** | Dead `GameState`/`AbilityQueueEntry` fields (`recently_moved_from_zone`, `trigger_type`/`player_id` strings, `entry_snapshot_last_energy_placed_by_player()`) need a reader audit before removal | engine | **OPEN (audit)** | `ENGINE_AUDIT_FINDINGS.md` §4 |
+| **PEP** | Perf gate lacks the two cheap preconditions (no commits since baseline; diff does not touch rules code) | CI | **OPEN (audit)** | `ENGINE_AUDIT_FINDINGS.md` §5.5 |
+| **PE01–PE20** | Parser↔engine representation comparison (zone lossiness, unknown-value policy, alias→Custom, round-trip fidelity, …). Untriaged into this ledger | pipeline | **OPEN (see doc)** | `PARSER_ENGINE_COMPARISON.md` |
+
+---
+
+## CLOSED
+
+`FIXED` means the parse/engine matches the printed text and a behavioural test
+pins it; the write-up (if any) is in the named doc or the fixing commit.
+
+| ID | Summary | Closure | Where |
+|----|---------|---------|-------|
+| D1 | 松浦果南 inverted restriction target | **FIXED** — parse `target: "self"`; Q274/Q275 Rust tests (re-verified 2026-10-19) | `forced_self_wait_excludes_immune_q275_test.rs` |
+| D2 | 「すべて」 became a hard `count: 3` | **FIXED** — followup carries `all: true`, no stray `count` | git history |
+| D3 | OR of two payment options as a mandatory sequence | **FIXED 2026-10-02** | `engine/.../pb2_kidou_additional_cost_..._test.rs` |
+| D4 | Effect inherits its condition's area/characters | **FIXED** — no `position`/`characters` on the effect node | git history |
+| D6 | `代わりに` alternative loses `card_property` | **FIXED** — carries `card_property: "has_score_icon"` | git history |
+| D7 | OR branches 2/3 lose zone/owner/card type | **FIXED** — all branches carry `location`/`target`/`card_type` | git history |
+| D9 | Duplicated cost reduction | **FIXED** — single `cost_reduction_per_group` on cost | git history |
+| D11 | left/right side string position | **NON-DEFECT (2026-10-17)** — every consumer splits on `,` | git history |
+| D12 | SUNNY DAY SONG leaked duration | **FIXED 2026-10-17** | `test_d12_*` |
+| D13 | Sayaka cap only on heart leg, not cost leg | **FIXED 2026-10-15** | `energy_and_member_under_test.rs` |
+| D14 | cost-copy applies to every matching stage member | **FIXED 2026-10-15 (engine)** | `hard_tier_cards_cost_copy_..._test.rs` |
+| D15 | conditional 常時 self-reductions paid unconditionally / double-counted | **FIXED 2026-10-16 (engine)** | `conditional_self_reduction_payment_test.rs` |
+| D16 | success-zone cost INCREASE charged when deploying | **FIXED 2026-10-16 (engine)** | `success_zone_stage_cost_deploy_energy_test.rs` |
+| D17 | 「1人」 cost boost hits the whole group | **FIXED 2026-10-17** | `test_d17_*`; `..._live_start_optional_unit_discard_draw_unit_cost_gain_test.rs` |
+| D18 | 「グループ名が異なる」 read as card-name distinct | **FIXED 2026-10-17 (latent)** | `test_d18_*`; `mia_bp5_011_group_distinct_live_two_to_hand_test.rs` |
+| D19 | 「AとBを加える」 split stamped `max` falsely | **FIXED 2026-10-17** | `test_d19_typed_card_split_inherits_parent_max_flag` |
+| D20 | opponent-member wait by own effect not a state-change trigger | **FIXED 2026-10-19** | `opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs` |
+| D21 | group-qualified own-effect cause read as a filter on the clause | **FIXED 2026-10-19** | `pb2_activate_bibi_or_two_energy_pl_pb2_015_p_plus_test.rs` |
+| A1 | 「heart04を2つ以上持つ」 count dropped | **FIXED (parser)** | git history |
+| A2 | 「スコア6以上のライブカード」 filter dropped | **FIXED (parser)** | git history |
+| B1 | A1's only test passed for the wrong reason | **FIXED** | git history |
+| C1 | `PL!N-bp4-028-L` never pinned 5 distinct names | **FIXED** — engine already correct | git history |
+| C2 | `PL!-pb2-038-L` non-stackable tested in one zone | **FIXED** — engine already correct | git history |
+| C3 | `PL!S-bp3-008-R` bound never staged at 6 | **FIXED** — engine already correct | git history |
+| AD1 | Formation-change area capacity | **MISDIAGNOSED** — enforced by `planned_zones`, already tested | git history |
+| AD2 | `exclude_self: true` on 5 whole-stage formation changes | **FIXED (parser)** | git history |
+| F1 | `exclude_self`: nine extraction sites, 5/7 disagreed | **FIXED** — one answer | `PARSER_CONSOLIDATION_SWEEP.md` §Done |
+| F4 | Filter enrichment opt-in per builder | **FIXED** — one central enrichment walk | `PARSER_CONSOLIDATION_SWEEP.md` §Done |
+| H3 | `PL!-bp4-018-N` `<=`→`<` rewrite | **COVERED — do not redo** | `EDGE_CASE_FINDINGS.md` handover #3 |
+| H5 | `PL!S-bp7-003-P` inverted restriction target | **= D1, FIXED** (duplicate ID, collapsed) | see D1 |
+| H6 | 13 phantom card entries (byte-exact `card_no` duplicates) | **DATA — recorded, not changed** | `EDGE_CASE_FINDINGS.md` handover #6 |
+| EF4 | `available_areas` rebuilt per action | **FIXED** — one `Arc` per hand card | `ENGINE_AUDIT_FINDINGS.md` header |
+| EF5 | build "does not compile" | **FIXED** (re-verified 2026-10-05) | `ENGINE_AUDIT_FINDINGS.md` header |
+| EF6 | `recently_moved_from_zone` allocates per movement | **FIXED** — writers compare before assigning | `ENGINE_AUDIT_FINDINGS.md` header |
+| ET1 | inverted guard, test cannot fail | **FIXED** — `drain_choices_strict` | `ENGINE_AUDIT_FINDINGS.md` header |
+| ET2 | assertion restates a precondition | **FIXED** | `ENGINE_AUDIT_FINDINGS.md` header |
+
+---
+
+## Open detail
+
+### D5 — two card-property filters OR-ed into one node
+`PL!S-pb1-013-N` 黒澤ダイヤ. **Printed** 「ハートにheart04を2個以上持つ**メンバーカードか**、
+**必要ハートにheart04を2以上含むライブカード**を1枚…」. **Parsed**: one node with
+`heart_colors: ["heart04"]`, `heart_color_count: 2`, `or_card_types: ["live_card","member_card"]`.
+The two branches test *different properties* (owned hearts vs required hearts), so a live with 2
+owned heart04 but 0 required passes. The `か` collapses to a bare type list, losing the per-branch
+filters. (The `個/つ` threshold half of this card was A1 and is fixed; the *count* is right, the
+*per-branch property* is not.)
+
+### D8 — cost reduction demoted as a post-effect step
+`PL!-pb1-007-P＋` / `-R` 東條希: 「この能力を起動するためのコストは、自分の成功ライブカード置き場にある
+カード1枚につき、控え室に置く手札の数が1枚減る」 is emitted as step 2 of the **effect**, so it nominally
+fires after resolution rather than while the cost is paid; it also inherits `group_names` and
+`exclude_self` from the effect's gate. **Mitigated**: the engine applies the reduction at cost time
+via `find_modify_cost`/`apply_per_unit_cost_reduction`; the leftover step is inert (reads `value`,
+absent → 0-delta). Parse artifact remains.
+
+### D10 — a value list narrowed by a scalar
+`PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 parses to
+`values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10`. The list is correct; the scalar
+narrows it. **Mitigated**: an engine keying on `values` (not `cost_total`) returns first, so 10/20
+pass and 8/12 fail (`comparison.rs:135-170`), pinned by tests. Parse artifact remains.

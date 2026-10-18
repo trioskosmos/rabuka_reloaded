@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-19T03:55:18.603622",
+  "generated_at": "2026-10-19T04:45:54.287708",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "e9ca41b6",
+  "engine_commit": "62fbae11",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -11171,6 +11171,7 @@
               "comparison_type": "score",
               "aggregate": "total",
               "cost_limit": 1,
+              "cost_limit_operator": "<=",
               "type": "comparison_condition",
               "count": 1,
               "location": "success_live_card_zone",
@@ -11181,6 +11182,8 @@
           "target": "self",
           "location": "success_live_card_zone",
           "card_type": "live_card",
+          "cost_limit": 1,
+          "cost_limit_operator": "<=",
           "aggregate": "total"
         },
         "action": "gain_ability",
@@ -35750,7 +35753,7 @@
             "location": "stage"
           },
           "cost_limit": 7,
-          "cost_limit_operator": "=="
+          "cost_limit_operator": "="
         },
         "action": "sequential",
         "actions": [

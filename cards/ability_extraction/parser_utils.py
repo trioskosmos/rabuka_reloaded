@@ -218,20 +218,8 @@ _COUNT_PATTERNS: Tuple[Any, ...] = (
     ITEM_PATTERN,
     re.compile(r"(\d+)以上"),
 )
-# Ordered cost-limit shapes for extract_cost_limit, most specific first.
-_COST_LIMIT_PATTERNS: Tuple[Any, ...] = tuple(
-    re.compile(pattern)
-    for pattern in (
-        r"元々のコスト[がは](\d+)(?:以上|以下|未満|超)",
-        r"(\d+)コスト(?:以上|以下|未満|超)",
-        r"コスト(\d+)(?:以上|以下|未満|超)",
-        r"コスト[がは](\d+)(?:以上|以下|未満|超)",
-        r"(\d+)\s*以下",
-        r"以下\s*(\d+)",
-        r"(\d+)\s*合計",
-        r"コスト(\d+)の",
-    )
-)
+# Every printed cost-comparison shape is read by `extract_cost_comparison`
+# below; there is no second pattern list.
 
 
 def extract_count(text):
@@ -742,30 +730,100 @@ def detect_require_all_hearts(text: str) -> bool:
     return True
 
 
-def extract_cost_limit(text: str) -> Optional[int]:
-    """Extract cost limit value from text."""
-    for pattern in _COST_LIMIT_PATTERNS:
-        match = pattern.search(text)
-        if match:
-            return int(match.group(1))
+_COST_COMPARISON_OP = {
+    "以上": ">=",
+    "以下": "<=",
+    "超": ">",
+    "より大きい": ">",
+    "未満": "<",
+    "より小さい": "<",
+}
+_COST_COMPARISON_SUFFIX = r"(以上|以下|超|より大きい|未満|より小さい)"
+
+
+def extract_cost_comparison(text: str) -> Optional[dict]:
+    """Read one printed cost-comparison shape, with its operator.
+
+    Returns ``{"value", "operator", "is_original", "range"}`` or ``None``.
+    Operator vocabulary is unified here: 以上 ``>=`` / 以下 ``<=`` /
+    超・より大きい ``>`` / 未満・より小さい ``<``; a bare 「コストNの」 is ``=``.
+    A range （「コスト4以上9以下」） carries ``range={"min", "max"}``.
+
+    Order is most-specific first and is part of the contract.
+    """
+    m = re.search(r"コスト(\d+)以上(\d+)以下", text)
+    if m:
+        lo, hi = int(m.group(1)), int(m.group(2))
+        return {
+            "value": lo,
+            "operator": ">=",
+            "is_original": False,
+            "range": {"min": lo, "max": hi},
+        }
+    m = re.search(rf"元々のコスト[がは](\d+){_COST_COMPARISON_SUFFIX}", text)
+    if m:
+        return {
+            "value": int(m.group(1)),
+            "operator": _COST_COMPARISON_OP[m.group(2)],
+            "is_original": True,
+            "range": None,
+        }
+    m = re.search(rf"(\d+)コスト{_COST_COMPARISON_SUFFIX}", text)
+    if m:
+        return {
+            "value": int(m.group(1)),
+            "operator": _COST_COMPARISON_OP[m.group(2)],
+            "is_original": False,
+            "range": None,
+        }
+    m = re.search(rf"コスト[がは]?(\d+){_COST_COMPARISON_SUFFIX}", text)
+    if m:
+        return {
+            "value": int(m.group(1)),
+            "operator": _COST_COMPARISON_OP[m.group(2)],
+            "is_original": False,
+            "range": None,
+        }
+    m = re.search(r"(\d+)\s*以下", text) or re.search(r"以下\s*(\d+)", text)
+    if m:
+        return {
+            "value": int(m.group(1)),
+            "operator": "<=",
+            "is_original": False,
+            "range": None,
+        }
+    m = re.search(r"(\d+)\s*合計", text)
+    if m:
+        return {
+            "value": int(m.group(1)),
+            "operator": "=",
+            "is_original": False,
+            "range": None,
+        }
+    m = re.search(r"コスト(\d+)の", text)
+    if m:
+        return {
+            "value": int(m.group(1)),
+            "operator": "=",
+            "is_original": False,
+            "range": None,
+        }
     return None
+
+
+def extract_cost_limit(text: str) -> Optional[int]:
+    """The cost value in `text`, or None. Thin wrapper over the one reader."""
+    result = extract_cost_comparison(text)
+    return result["value"] if result else None
 
 
 def extract_cost_limit_with_operator(text: str) -> Optional[Tuple[int, str]]:
-    """Extract cost limit value AND operator together.
-    Returns (value, operator) e.g. (13, '>=') or None if no match."""
-    m = re.search(r"コスト(\d+)(以上|以下|より大きい|より小さい|未満)", text)
-    if m:
-        value = int(m.group(1))
-        op_map = {
-            "以上": ">=",
-            "以下": "<=",
-            "より大きい": ">",
-            "より小さい": "<",
-            "未満": "<",
-        }
-        return (value, op_map.get(m.group(2), ">="))
-    return None
+    """The cost value and operator, e.g. (13, '>='), or None.
+
+    Thin wrapper over `extract_cost_comparison`.
+    """
+    result = extract_cost_comparison(text)
+    return (result["value"], result["operator"]) if result else None
 
 
 def extract_cost_values(text: str) -> Optional[List[int]]:

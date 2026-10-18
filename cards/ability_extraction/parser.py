@@ -130,6 +130,7 @@ from parser_utils import (
     extract_operator,
     extract_cost_limit,
     extract_cost_limit_with_operator,
+    extract_cost_comparison,
     extract_picker,
     detect_require_all_hearts,
     check_original_value,
@@ -430,12 +431,12 @@ def extract_locations(text: str) -> Optional[List[str]]:
 
 
 def extract_cost_range(text: str) -> Optional[Dict[str, int]]:
-    """Extract cost range pattern like 'コスト4以上9以下' (cost >=4 AND <=9).
-    Returns {"min": min_val, "max": max_val} or None."""
-    m = re.search(r"コスト(\d+)以上(\d+)以下", text)
-    if m:
-        return {"min": as_int(m.group(1)), "max": as_int(m.group(2))}
-    return None
+    """The range in 'コスト4以上9以下' as {"min", "max"}, or None.
+
+    Delegates to `extract_cost_comparison`; the range regex lives there.
+    """
+    result = extract_cost_comparison(text)
+    return result["range"] if result else None
 
 
 # Single source for blade-count-limit matching. Each entry is (regex, operator_kind)
@@ -563,8 +564,13 @@ def deduped_groups(text):
 
 
 def _quoted_group_names(text: str) -> List[str]:
-    """All 『...』 group names. Single owner for the group-name regex."""
-    return re.findall(r"『([^』]+)』", text)
+    """All group names in `text`.
+
+    Delegates to `extract_all_groups` (parser_utils) so the 25 `extract_all_groups`
+    call sites and this context-walk helper cannot disagree. A previous local regex
+    here only matched 『…』 and silently dropped the mixed-bracket 『…」 form.
+    """
+    return extract_all_groups(text)
 
 
 _OWN_CARD_EFFECT_CAUSE_RE = re.compile(r"自分の(?:『[^』]+』の)?カードの効果")
@@ -4944,9 +4950,13 @@ def _split_optional_offer(text):
 
 
 def _count_from_cards(text, default=1):
-    """The 「N枚」 count in `text`, or `default` when the count is unstated."""
-    m = re.search(r"(\d+)枚", text)
-    return as_int(m.group(1)) if m else default
+    """The card count in `text` (枚/人/つ/個/まで), or `default` when unstated.
+
+    Delegates to `extract_count` so 人-counts are not silently read as the
+    default; a local `(\\d+)枚` regex used to return `default` for them.
+    """
+    n = extract_count(text)
+    return n if n is not None else default
 
 
 def _committed(action):
@@ -9030,7 +9040,7 @@ def _try_look_and_select(text):
 
 
 def _set_reveal_until_chosen_card(text, result):
-    cost_match = re.search(r"コスト(\d+)以上", text)
+    cost_match = extract_cost_comparison(text)
     first = {
         "action": "select",
         "or_card_types": ["live_card", "member_card"],
@@ -9038,8 +9048,8 @@ def _set_reveal_until_chosen_card(text, result):
         "all": False,
     }
     if cost_match:
-        first["cost_limit"] = as_int(cost_match.group(1))
-        first["cost_limit_operator"] = ">="
+        first["cost_limit"] = cost_match["value"]
+        first["cost_limit_operator"] = cost_match["operator"]
     result["actions"] = [
         first,
         {
