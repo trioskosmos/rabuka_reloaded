@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-17T10:40:52.881477+00:00",
+  "generated_at": "2026-10-18T16:17:13.508895+00:00",
   "stats": {
     "total_cards": 2674,
     "cards_with_abilities": 1664,
     "total_abilities": 2132,
     "unique_abilities": 996
   },
-  "n_files": 1056,
-  "n_tests": 4403,
+  "n_files": 1057,
+  "n_tests": 4407,
   "total_cards": 818,
   "covered_cards": 818,
   "abilities_on_covered": 996,
@@ -202,8 +202,8 @@
       2
     ],
     "group_condition": [
-      47,
-      47
+      46,
+      46
     ],
     "card_count_condition": [
       93,
@@ -246,8 +246,8 @@
       5
     ],
     "state_change_condition": [
-      3,
-      3
+      4,
+      4
     ],
     "card_blade_condition": [
       1,
@@ -999,7 +999,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4403,
+  "n_test_fns_parsed": 4407,
   "abilities": [
     {
       "idx": 0,
@@ -1105,6 +1105,7 @@
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/copied_ability_registration_lifecycle_test.rs",
         "engine/tests/test_modules/jidou/energy_watch/energy_placement_blade_excludes_area_move_and_under_member_test.rs",
+        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs",
         "engine/tests/test_modules/jidou/state_watch/own_effect_wait_cheap_opponent_draw_one_q177_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_replacement_name_and_cost_gate_test.rs",
         "engine/tests/unit_tests/bot_observation_tests.rs",
@@ -1143,7 +1144,7 @@
         "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r",
         "both_sides_cost13_still_only_two_blades"
       ],
-      "covering_test_count": 449,
+      "covering_test_count": 452,
       "direct_tests": [
         "all_members_excluded_no_reduction",
         "center_mus_zero_heart03_no_reduction",
@@ -1176,7 +1177,7 @@
         "ginako_discard_self_gains_two_blades",
         "ginako_skip_cost_gains_zero_blades"
       ],
-      "direct_test_count": 148,
+      "direct_test_count": 151,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -13795,7 +13796,8 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/look_select/reveal/look_five_reveal_cost9_group_member_test.rs",
-        "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs"
+        "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs",
+        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs"
       ],
       "covering_tests": [
         "aqours_decline_pick",
@@ -13814,17 +13816,21 @@
         "liella_no_eligible",
         "nijigasaki_decline_pick",
         "nijigasaki_declined_cost",
-        "nijigasaki_no_eligible"
+        "nijigasaki_no_eligible",
+        "no_wait_transition_places_nothing",
+        "own_effect_wait_places_a_bibi_member_under_this_member",
+        "three_under_cards_block_the_placement"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 20,
       "direct_tests": [
         "eli_bp5_a_mu_member_below_cost_nine_is_rejected_on_cost_alone",
         "eli_bp5_look_select_optional_skip_keeps_hand",
         "eli_bp5_no_eligible_look_discards_all",
         "eli_bp5_sequential_wait_then_discard_works",
-        "eli_bp5_skip_costs_skips_look_entirely"
+        "eli_bp5_skip_costs_skips_look_entirely",
+        "three_under_cards_block_the_placement"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -13934,7 +13940,8 @@
       "covering_files": [
         "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
         "engine/tests/test_modules/effects/draw/flat/live_zone_count_gated_draw_test.rs",
-        "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs"
+        "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs",
+        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs"
       ],
       "covering_tests": [
         "audit_additive_modifier_can_cause_failure",
@@ -13958,14 +13965,17 @@
         "bp5_006_live_start_draws_when_live_zone_has_two_cards",
         "bp5_006_live_start_no_draw_when_zone_below_two",
         "mixed_under_counts_only_bibi_members",
+        "no_wait_transition_places_nothing",
         "non_bibi_member_under_is_not_counted",
         "nothing_under_grants_nothing",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
+        "own_effect_wait_places_a_bibi_member_under_this_member",
         "three_bibi_under_grant_three_blades",
+        "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 30,
       "direct_tests": [
         "audit_perf_review_condition_met_without_resource_effect",
         "bibi_members_elsewhere_are_not_counted",
@@ -13973,10 +13983,13 @@
         "bp5_006_live_start_draws_when_live_zone_has_two_cards",
         "bp5_006_live_start_no_draw_when_zone_below_two",
         "mixed_under_counts_only_bibi_members",
+        "no_wait_transition_places_nothing",
+        "own_effect_wait_places_a_bibi_member_under_this_member",
         "three_bibi_under_grant_three_blades",
+        "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -14470,7 +14483,7 @@
         "audit_p1_passes_p2_fails_p1_wins",
         "audit_perf_review_condition_met_without_resource_effect"
       ],
-      "covering_test_count": 945,
+      "covering_test_count": 946,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -14503,7 +14516,7 @@
         "chisato_promo_ab1_live_start",
         "combined_success_count_blades_apply_independently_to_two_copies_pl_s_pb1_009_r"
       ],
-      "direct_test_count": 414,
+      "direct_test_count": 415,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23769,26 +23782,33 @@
       "has_choice": false,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs"
+        "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs",
+        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs"
       ],
       "covering_tests": [
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
         "mixed_under_counts_only_bibi_members",
+        "no_wait_transition_places_nothing",
         "non_bibi_member_under_is_not_counted",
         "nothing_under_grants_nothing",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
+        "own_effect_wait_places_a_bibi_member_under_this_member",
         "three_bibi_under_grant_three_blades",
+        "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 12,
       "direct_tests": [
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
-        "off_stage_grants_nothing"
+        "no_wait_transition_places_nothing",
+        "off_stage_grants_nothing",
+        "own_effect_wait_places_a_bibi_member_under_this_member",
+        "three_under_cards_block_the_placement"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23816,26 +23836,33 @@
       "has_choice": false,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs"
+        "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs",
+        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs"
       ],
       "covering_tests": [
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
         "mixed_under_counts_only_bibi_members",
+        "no_wait_transition_places_nothing",
         "non_bibi_member_under_is_not_counted",
         "nothing_under_grants_nothing",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
+        "own_effect_wait_places_a_bibi_member_under_this_member",
         "three_bibi_under_grant_three_blades",
+        "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 12,
       "direct_tests": [
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
-        "off_stage_grants_nothing"
+        "no_wait_transition_places_nothing",
+        "off_stage_grants_nothing",
+        "own_effect_wait_places_a_bibi_member_under_this_member",
+        "three_under_cards_block_the_placement"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -24049,7 +24076,7 @@
         "自動"
       ],
       "action": "choice",
-      "condition": "group_condition",
+      "condition": "state_change_condition",
       "set": "pb2",
       "cards": [
         "PL!-pb2-015-P＋",
@@ -41554,7 +41581,8 @@
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/color_choice/success_pile_chosen_heart_color_test.rs",
-        "engine/tests/test_modules/jidou/debut_watch/three_way_choices_and_look_at_three_test.rs"
+        "engine/tests/test_modules/jidou/debut_watch/three_way_choices_and_look_at_three_test.rs",
+        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs"
       ],
       "covering_tests": [
         "bibi_members_elsewhere_are_not_counted",
@@ -41562,16 +41590,19 @@
         "ericho_gains_nothing_with_an_empty_success_zone",
         "ericho_gains_only_the_chosen_heart_two_per_success_card",
         "mixed_under_counts_only_bibi_members",
+        "no_wait_transition_places_nothing",
         "non_bibi_member_under_is_not_counted",
         "nothing_under_grants_nothing",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
+        "own_effect_wait_places_a_bibi_member_under_this_member",
         "pl_bp5_011_n_live_start_chosen_heart05_matches_two_success_cards",
         "three_bibi_under_grant_three_blades",
+        "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades",
         "wakana_the_chosen_heart_replaces_her_printed_hearts"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 16,
       "direct_tests": [
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
@@ -41582,9 +41613,10 @@
         "one_bibi_under_grants_one_blade",
         "pl_bp5_011_n_live_start_chosen_heart05_matches_two_success_cards",
         "three_bibi_under_grant_three_blades",
+        "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -48140,16 +48172,18 @@
       ],
       "covering_tests": [
         "ginko_declines_pay_two_and_recovers_nothing",
+        "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 4,
       "direct_tests": [
         "ginko_declines_pay_two_and_recovers_nothing",
+        "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -48416,21 +48450,23 @@
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "ginko_declines_pay_two_and_recovers_nothing",
+        "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 8,
       "direct_tests": [
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "ginko_declines_pay_two_and_recovers_nothing",
+        "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -48689,6 +48725,7 @@
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "ginko_declines_pay_two_and_recovers_nothing",
+        "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery",
         "hana_001_ally_appears_choice_shows",
@@ -48700,10 +48737,9 @@
         "hana_009_p_plus_q245_self_deploy_to_center_triggers_each_time",
         "hana_009_play_ally_triggers_blade",
         "hana_009_q245_self_deploy_non_center_no_trigger",
-        "hana_009_q245_self_deploy_to_center_triggers_each_time",
-        "hanaho_baton_touch_low_cost_no_trigger"
+        "hana_009_q245_self_deploy_to_center_triggers_each_time"
       ],
-      "covering_test_count": 72,
+      "covering_test_count": 73,
       "direct_tests": [
         "awake_q36_low_cheers_no_score",
         "baton_touch_activates_energy",
@@ -48716,6 +48752,7 @@
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "ginko_declines_pay_two_and_recovers_nothing",
+        "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery",
         "hana_001_play_ally_shows_choice",
@@ -48733,10 +48770,9 @@
         "pl_hs_bp5_021_l_heart01_conversion_preserves_exact_total",
         "pl_hs_bp5_021_l_multiple_hasunosora_members_only_selected_converted",
         "proof_cost_total_of_exactly_twenty_triggers_the_look",
-        "proof_threshold_table_across_seven_totals",
-        "q213_a_renosora_member_in_the_slot_reduces_nothing"
+        "proof_threshold_table_across_seven_totals"
       ],
-      "direct_test_count": 33,
+      "direct_test_count": 34,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -48775,6 +48811,7 @@
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "ginko_declines_pay_two_and_recovers_nothing",
+        "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery",
         "hanaho_baton_touch_low_cost_no_trigger",
@@ -48798,12 +48835,13 @@
         "serasu_played_to_stage_triggers_self",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 28,
       "direct_tests": [
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "ginko_declines_pay_two_and_recovers_nothing",
+        "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery",
         "ladybug_q114_both_members_on_stage_reduces_hearts",
@@ -48813,7 +48851,7 @@
         "serasu_on_stage_non_edelnote_appears_no_trigger",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

@@ -28,6 +28,7 @@ encoding damage in the table cells; the body sections below carry the real Japan
 | D16 success-zone cost INCREASE charged when deploying (国木田花丸 PL!S-bp3-016-N), contradicting official Q155 | **FIXED 2026-10-16 (engine)** — `compute_play_cost` added `+ success_zone count` to the played card's deploy cost, and `success_zone_stage_cost_ability_deploy_spends_at_least_base_plus_one` pinned that behaviour. Official Q155: 「いいえ、されません。この能力はステージにいる場合、コストが＋１されます。」 — the printed 「ステージにいるこのメンバーのコストを＋１する」 raises the STAGED member's own cost only (read via `mods.get_cost_modifier` when that member is the baton-touch replacement). Fixes: the increase loop deleted from `compute_play_cost` (now `base − reductions`, then set-override, one source of truth shared by `move_card_from_hand_to_stage`/`play_double_baton`/generation); an owner-zone gate added to `recalculate_constant_cost_modifiers_with_ids` so an in-hand copy no longer displays/carries the stage-only +1 (and vice versa for `source: "hand"` self-reductions on staged copies). Regression: `q155_deploy_pays_exact_base_success_zone_increase_does_not_apply` + `q155_staged_cost_increases_baton_replacement_credit` in `success_zone_stage_cost_deploy_energy_test.rs` (the old test asserted the contradicted behaviour and was rewritten). |
 | D17 「…メンバー1人のコストを＋Nする」 boosts every group member (村野さやか PL!HS-bp6-010-R) | **FIXED 2026-10-17** — the printed 「1人」 makes the player choose ONE stage member, but the clause has no 「選ぶ」 verb, so the parser emitted only the `modify_cost` and `execute_modify_cost`'s `add` path added +5 to EVERY 『DOLLCHESTRA』 member on stage (the D14 fix had deliberately left plain `add` + `target: "self"` unrestricted). Fix: parser `_insert_implicit_single_member_cost_pick` inserts the pick the 「1人」 requires (`select`, count 1, same group/card_type/source/target) immediately before the boost; `execute_modify_cost` restricts the `add`/`subtract` delta to that stored selection for the shape `target: "self"` + group/character filter + neither `self_target` nor `per_unit`. Regression: `test_d17_single_member_cost_emits_its_pick` + `test_d17_no_pick_inserted_for_self_target_cost_boost` (parser) and `…_modify_cost_pick_applies_to_chosen_member_only` + `…_pick_can_choose_activating_card` (engine). |
 | D18 「グループ名が異なる」 read as a card-name distinct (ミア・テイラー PL!N-bp5-011-AR) | **FIXED 2026-10-17 (latent)** — `_post_fix_cost_and_select` matched the bare 「名が異なる」 inside 「グルー**プ名が異なる**」 and stamped `distinct: card_name` on option 2's retrieval (「…ライブカードを2枚手札に加える」), a name restriction the printed text never states; the group-distinct reading already lives on the option's own `condition` (`group_reference: different_group_names`). No observable change today (the retrieval is a `SelectCard` prompt whose answer path places directly and bypasses `move`'s dedupe), so this removes a wrong field before it can bite. Regression: `test_d18_group_distinct_option_does_not_set_card_name_distinct` + `test_d18_no_group_distinct_clause_ever_sets_card_name_distinct` (parser) and `mia_group_distinct_option_adds_two_same_named_lives` (engine, pins that the group branch adds BOTH same-named lives). |
+| D19 「AとBを加える」 split stamped `max` even with no 「まで」 (百生吟子 PL!HS-pb1-020-N) | **FIXED 2026-10-17** — `_expand_typed_card_move` split the 「『X』のメンバーカード1枚と『Y』のライブカード1枚を手札に加える」 move into one move per card type and **hard-coded `max: true`** on every sub instead of inheriting the parent's flag. The print carries no 「まで」, so both recoveries were marked up-to/optional; the engine reads `max` as a skippable ceiling (`source.rs` `can_skip = is_max || optional`) and offered a "take fewer than printed" prompt (RED: `allow_skip=true`). The split now propagates `action.get("max")`; the only other user of the group-typed branch, 日野下花帆 PL!HS-bp6-017-N, prints 「それぞれ1枚まで」 and correctly keeps it. Net corpus change: 2 nodes (the two `max` removals). Regression: `test_d19_typed_card_split_inherits_parent_max_flag` (parser) + `ginko_recovery_is_mandatory_not_up_to` (engine, pins `allow_skip == false`). |
 
 Impact is graded: **S1** the engine will do the *opposite* of the printed text · **S2** a clause
 is dropped or broadened, so the effect fires in cases it should not or misses cases it should
@@ -268,6 +269,68 @@ name-distinct; its condition keeps `group_reference: different_group_names`; opt
 異なる」 still is) and `test_d18_no_group_distinct_clause_ever_sets_card_name_distinct` (corpus-wide
 guard) in the parser suite; the engine test `mia_bp5_011_group_distinct_live_two_to_hand_test.rs`
 pins the printed outcome (the group branch adds BOTH chosen same-named lives).
+
+---
+
+### D19 — an 「AとB」 move split stamped `max` regardless of 「まで」  —  FIXED 2026-10-17
+`PL!HS-pb1-020-N` 百生吟子 登場: 「…そうした場合、自分の控え室から**『スリーズブーケ』のメンバー
+カード1枚と『蓮ノ空』のライブカード1枚を手札に加える**。」 The 「AとB」 move is split into one
+`move_cards` per card type by `_expand_typed_card_move` (`parser.py`). That builder built each sub with
+a literal `"max": True` — it never consulted the print. `max` is the 「まで」/up-to flag: the engine
+sets `can_skip = is_max || optional` (`engine/src/ability/effects/move/source.rs`, `Zone::Discard`
+arm) and turns the pick into a skippable ceiling (`allow_skip`), so a mandatory 「1枚と1枚」 let the
+player take fewer than the print requires.
+
+**Why it stayed hid.** Across the whole corpus only one card takes the group-typed branch of this
+splitter, and the other user of the `AとB` shape, 日野下花帆 `PL!HS-bp6-017-N`, prints
+「ライブカードとメンバーカードを**それぞれ1枚まで**手札に加える」 — there the literal happened to
+match the print. A probe over every split's `(parent まで, sub max)` pair shows 百生吟子 as the *only*
+mismatch.
+
+**Fix.** `_expand_typed_card_move` now propagates `max` from the move it split
+(`if action.get("max"): sub["max"] = True`). Net corpus change: 2 nodes — the `max` removed from
+百生吟子's member and live sub-moves; 日野下花帆 is unchanged (both its sub-moves keep `max`).
+
+**Tests.** `test_d19_typed_card_split_inherits_parent_max_flag` (parser: 百生吟子's split carries no
+`max`, 日野下花帆's keeps it) and `ginko_recovery_is_mandatory_not_up_to` (engine: after paying the two
+hand cards the 『スリーズブーケ』 recovery prompt is `allow_skip == false`; RED before the fix, where a
+lone candidate still prompted because `max` made it skippable).
+
+---
+
+### D20 — an opponent-member wait caused by your own effect was not a state-change trigger  —  FIXED 2026-10-19
+`PL!-pb2-011-P＋` 絢瀬絵里 ab#1 (自動・ターン1回): 「**相手のステージにいるメンバーが自分のカードの
+効果によってウェイト状態になるたび**、このメンバーの下に置かれているカードが2枚以下の場合、自分の
+控え室にある『BiBi』のメンバーカード1枚をこのメンバーの下に置く。」 Two independent slips:
+
+1. `_try_state_change` (`parser.py`) bailed out of ANY `…効果によってウェイト状態にな…` clause unless
+   アクティブ状態 was named, deferring to `_try_self_became_wait` — but that rule only owns the
+   **self-card** subject (「このメンバーが…ウェイト状態になった」). An opponent member waited by the
+   plain 「自分のカードの効果」 fell through to a bare `location_condition`, so the ability stopped
+   watching a transition and fired on every scan. The bail now keeps only its self-subject case and
+   additionally proceeds for the plain own-card cause it can scope with `self_effect_only`.
+2. 「このメンバーの下に置かれているカードが2枚以下」 parsed with no `target`, so
+   `_propagate_compound_branch_context` stamped the sibling trigger's `target: opponent` onto it. The
+   engine reads an `under_member` count off the resolved seat's stage (`card_count.rs`), so the gate
+   counted the *opponent's* under-cards — always 0 — and `0 <= 2` never closed. The under-member count
+   is now explicitly `target: self` at its producer (`_enrich_card_count_condition`, and the generic
+   `_extract_target_location` for the `group_condition` shape of `PL!SP-bp7-001`).
+
+**Fix.** `_try_state_change` (self-subject bail + plain-own-cause proceed) and the `under_member` →
+`target: self` defaults. Net corpus change: 4 abilities — pb2-011 ab#1, plus `target: self` made
+explicit on three already-self `under_member` counts (`PL!SP-bp7-001`, `PL!SP-bp7-003`, `PL!N-pb1-002`;
+all no-ops, where the engine already defaulted `None` → self).
+
+**Tests.** `test_d20_own_effect_wait_of_opponent_member_is_state_change` (parser) and
+`opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs` (engine: own-effect wait places the
+discard BiBi member under Eri; with three already under, the ≤2 gate **blocks** the fourth; and a scan
+with no wait transition places nothing — the last two RED before the fix).
+
+**Left alone (out of scope).** The same trigger shape qualified by a group causer — `PL!-pb2-015-P＋`
+西木野真姫 ab#0 「自分の『BiBi』のカードの効果によって、相手のステージにいるメンバーがウェイト状態に
+なったとき」 — is a distinct `…』のカードの効果…` form whose proper scoping the engine cannot express
+(only `self_effect_only` keyed to the seat). Reclassifying it from its `group_condition` also breaks its
+existing fixture, so it is deliberately not touched here.
 
 ---
 

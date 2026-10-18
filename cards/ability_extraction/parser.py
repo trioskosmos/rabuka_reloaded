@@ -2835,6 +2835,18 @@ def _enrich_card_count_condition(result, text):
     if "メンバーの下" in text or "このメンバーの下" in text:
         if not result.get("location") and not result.get("resource_type"):
             result["location"] = "under_member"
+    # 「このメンバーの下に置かれているカードがN枚以下」 is scoped to the
+    # ACTIVATING card. Make that explicit so a compound sibling clause scoped to
+    # the opponent (e.g. the trigger of PL!-pb2-011-P＋ 絢瀬絵里 ab#1: 相手の
+    # ステージにいるメンバーが…ウェイト状態になるたび) cannot bleed
+    # `target: opponent` onto it via _propagate_compound_branch_context and read
+    # the count off the wrong stage.
+    if (
+        result.get("location") == "under_member"
+        and not result.get("target")
+        and "この" in text
+    ):
+        result["target"] = "self"
     # Energy zone
     if (
         "エネルギー" in text
@@ -4165,9 +4177,14 @@ def _try_state_change(text):
     Also covers a transition into wait with NO stated starting state
     (「自分か相手のステージにいるメンバーがウェイト状態になるたび」, PL!-PR-023-PR):
     stage members are active unless marked wait, so the effective start is
-    active. Cause-attributed transitions (「自分のカードの効果によってウェイト状態に…」)
-    carry a scope other rules own (_try_self_became_wait, and this rule's own
-    self_effect_only branch when アクティブ状態 IS named) — leave those alone.
+    active. A cause-attributed transition whose SUBJECT is the activating card
+    itself is owned by _try_self_became_wait — leave those alone. A transition
+    of ANOTHER member caused by the plain 「自分のカードの効果」 (「相手のステージに
+    いるメンバーが自分のカードの効果によってウェイト状態になるたび」,
+    PL!-pb2-011-P＋ 絢瀬絵里 ab#1) is a real state-change trigger: it carries
+    self_effect_only below, exactly the scoping _try_self_became_wait cannot
+    express. A group-qualified causer (「自分の『X』のカードの効果」) is left to
+    the rules that own that shape.
     """
     named_active = "アクティブ状態からウェイト状態になった" in text or (
         "アクティブ状態" in text and "ウェイト状態" in text
@@ -4179,7 +4196,14 @@ def _try_state_change(text):
         if any(
             k in text for k in ("効果によって", "効果で", "コストを支払うため")
         ):
-            return None
+            # _try_self_became_wait owns the self-card subject (「このメンバー
+            # が…ウェイト状態になった」); only bail for that subject. Otherwise
+            # proceed only for the plain own-card cause that self_effect_only
+            # scopes; a group-qualified causer is another rule's shape.
+            if "このメンバー" in text or "このカード" in text:
+                return None
+            if "自分のカードの効果" not in text:
+                return None
     result = {
         "type": "state_change_condition",
         "text": text,
@@ -5400,6 +5424,19 @@ def _extract_target_location(condition, text):
         "の下に置かれている" in text or "の下に置かれていて" in text
     ):
         condition["location"] = "under_member"
+    # 「このメンバーの下に置かれているカードがN枚以下」 is scoped to the
+    # ACTIVATING card. Make that explicit so a compound sibling clause scoped to
+    # the opponent (e.g. the trigger of PL!-pb2-011-P＋ 絢瀬絵里 ab#1: 相手の
+    # ステージにいるメンバーが…ウェイト状態になるたび) cannot bleed
+    # `target: opponent` onto it via _propagate_compound_branch_context and read
+    # the count off the wrong stage. `extract_location` may have set
+    # `under_member` above, so this is checked on the location, not on the branch.
+    if (
+        condition.get("location") == "under_member"
+        and condition.get("target") is None
+        and "この" in text
+    ):
+        condition["target"] = "self"
 
 
 def _extract_ability_filter(condition, text):
@@ -6463,9 +6500,9 @@ def _expand_typed_card_move(action, text):
         sub_text = action.get("text", "")
         if group:
             phrase = CARD_TYPE_PHRASE[card_type]
-            sub_text = re.search(
-                rf"『{re.escape(group)}』の{phrase}\d*枚?", text
-            ).group(0)
+            phrase_match = re.search(rf"『{re.escape(group)}』の{phrase}\d*枚?", text)
+            if phrase_match:
+                sub_text = phrase_match.group(0)
         sub = {
             "text": sub_text,
             "action": "move_cards",
@@ -6473,9 +6510,15 @@ def _expand_typed_card_move(action, text):
             "destination": action["destination"],
             "card_type": card_type,
             "count": action.get("count", 1),
-            "max": True,
             "target": action.get("target", "self"),
         }
+        # A split keeps the parent move's 「まで」/up-to flag only when the print
+        # actually carried one. It is NOT implicitly per-type: 「…1枚と…1枚を
+        # 手札に加える」 (no まで) is a mandatory one-of-each, and stamping
+        # `max` there turns each recovery into an optional "up to 1" (D19,
+        # PL!HS-pb1-020-N 百生吟子).
+        if action.get("max"):
+            sub["max"] = True
         if group:
             sub["group_names"] = [group]
         if action.get("optional") is not None:

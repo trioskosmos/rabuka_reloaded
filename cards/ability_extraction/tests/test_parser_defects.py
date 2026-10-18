@@ -474,8 +474,63 @@ def test_d18_no_group_distinct_clause_ever_sets_card_name_distinct():
     )
 
 
-# ─── The trigger clause must survive the condition-text strip ───
+# ─── D19: an AとB move split must inherit the parent's up-to (まで) flag ───
 
+
+def _typed_split_subs(u, needle):
+    """The per-card-type sub-moves of the 「AとB」 split whose parent text carries `needle`."""
+    for root in (u.get("effect"), u.get("cost")):
+        for node in walk_nodes(root):
+            if node.get("action") != "sequential":
+                continue
+            if needle not in (node.get("text") or ""):
+                continue
+            subs = [s for s in (node.get("actions") or []) if isinstance(s, dict)]
+            if len(subs) >= 2 and all(s.get("action") == "move_cards" for s in subs):
+                return subs
+    return None
+
+
+def test_d19_typed_card_split_inherits_parent_max_flag():
+    """PL!HS-pb1-020-N 百生吟子: 「…1枚と…1枚を手札に加える」 is a mandatory one-of-each.
+
+    `_expand_typed_card_move` split the 「AとB」 move into one move per card type
+    and hard-stamped `max: true` on every sub rather than inheriting the parent's
+    flag. On this card the print carries no 「まで」, so that stamp made both
+    recoveries up-to/optional — the engine reads `max` as a skippable ceiling
+    (allow_skip), which let the player take fewer than the print requires. The
+    mirror case, 日野下花帆's 「それぞれ1枚まで」, prints the まで and must keep it.
+    """
+    data = load()
+
+    checked = 0
+    for u in abilities_for(data, "PL!HS-pb1-020-N"):
+        subs = _typed_split_subs(u, "メンバーカード1枚と")
+        if subs is None:
+            continue
+        checked += 1
+        for s in subs:
+            assert s.get("max") is not True, (
+                "「…1枚と…1枚を手札に加える」 prints no 「まで」: the split must not "
+                f"be up-to (max): {json.dumps(s, ensure_ascii=False)}"
+            )
+    assert checked == 1, checked
+
+    kept = 0
+    for u in abilities_for(data, "PL!HS-bp6-017-N"):
+        subs = _typed_split_subs(u, "それぞれ1枚まで")
+        if subs is None:
+            continue
+        kept += 1
+        for s in subs:
+            assert s.get("max") is True, (
+                "「それぞれ1枚まで」 must keep the up-to flag on each split move: "
+                f"{json.dumps(s, ensure_ascii=False)}"
+            )
+    assert kept == 1, kept
+
+
+# ─── The trigger clause must survive the condition-text strip ───
 
 def test_effect_rule_recognises_its_own_trigger_clause():
     """bp7-022 keeps the state_change trigger that identifies its shape.
@@ -510,6 +565,51 @@ def test_effect_rule_recognises_its_own_trigger_clause():
             f"condition: {json.dumps(cond, ensure_ascii=False)}"
         )
     assert checked, "expected the discard-then-activate ability (Shioriko bp7-022)"
+
+
+# ─── D20: an own-effect wait of another member is a state-change trigger ───
+
+
+def test_d20_own_effect_wait_of_opponent_member_is_state_change():
+    """PL!-pb2-011-P＋ 絢瀬絵里 ab#1.
+
+    「相手のステージにいるメンバーが自分のカードの効果によってウェイト状態に
+    なるたび、このメンバーの下に置かれているカードが2枚以下の場合、…」.
+    The trigger names no アクティブ状態, so `_try_state_change` bailed on the
+    「効果によって」 cause marker and the clause fell through to a bare
+    `location_condition`. The ability then no longer watched a state change: it
+    fired on every scan. The under-count gate must also stay scoped to the
+    activating member (target self), not inherit the trigger's opponent scope.
+    """
+    data = load()
+    for u in abilities_for(data, "PL!-pb2-011"):
+        cond = (u.get("effect") or {}).get("condition")
+        if not isinstance(cond, dict) or cond.get("type") != "compound":
+            continue
+        legs = [c for c in cond.get("conditions") or [] if isinstance(c, dict)]
+        state = [c for c in legs if c.get("type") == "state_change_condition"]
+        assert state, (
+            "the 『…自分のカードの効果によってウェイト状態になるたび』 clause must "
+            f"parse as a state_change trigger, not a location: {json.dumps(cond, ensure_ascii=False)}"
+        )
+        te = state[0].get("trigger_event") or {}
+        assert te.get("self_effect_only") is True, (
+            "the wait must be scoped to the watcher's own card effects: "
+            f"{json.dumps(state[0], ensure_ascii=False)}"
+        )
+        gate = [
+            c
+            for c in legs
+            if c.get("type") == "card_count_condition"
+            and c.get("location") == "under_member"
+        ]
+        assert gate, "expected the under_member ≤2 gate leg"
+        assert gate[0].get("target") in (None, "self"), (
+            "「このメンバーの下に置かれているカード」 is scoped to the activating "
+            f"member (self), not the opponent: {json.dumps(gate[0], ensure_ascii=False)}"
+        )
+        return
+    raise AssertionError("PL!-pb2-011 ab#1 compound condition not found")
 
 
 if __name__ == "__main__":

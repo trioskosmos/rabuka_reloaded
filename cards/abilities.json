@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-17T21:35:18.692761",
+  "generated_at": "2026-10-19T03:21:02.957170",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "f0f8435a",
+  "engine_commit": "9b153516",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -7001,7 +7001,8 @@
           "operator": ">=",
           "text": "このメンバーの下にメンバーカードが3枚以上置かれているかぎり",
           "card_type": "member_card",
-          "location": "under_member"
+          "location": "under_member",
+          "target": "self"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -12111,8 +12112,8 @@
             "destination": "hand",
             "card_type": "member_card",
             "count": 1,
-            "max": true,
             "target": "self",
+            "max": true,
             "heart_colors": [
               "heart03"
             ]
@@ -12124,8 +12125,8 @@
             "destination": "hand",
             "card_type": "live_card",
             "count": 1,
-            "max": true,
             "target": "self",
+            "max": true,
             "heart_colors": [
               "heart03"
             ]
@@ -13893,14 +13894,20 @@
               "text": "このメンバーの下に置かれているカードが2枚以下の場合",
               "card_type": "member_card",
               "location": "under_member",
-              "target": "opponent"
+              "target": "self"
             },
             {
+              "type": "state_change_condition",
               "text": "相手のステージにいるメンバーが自分のカードの効果によってウェイト状態になる",
+              "trigger_event": {
+                "type": "state_change",
+                "from_state": "active",
+                "to_state": "wait",
+                "self_effect_only": true
+              },
               "target": "opponent",
               "location": "stage",
-              "card_type": "member_card",
-              "type": "location_condition"
+              "card_type": "member_card"
             }
           ],
           "text": "このメンバーの下に置かれているカードが2枚以下の場合、かつ、相手のステージにいるメンバーが自分のカードの効果によってウェイト状態になる"
@@ -18353,7 +18360,8 @@
           "operator": ">=",
           "text": "このメンバーの下にエネルギーカードが2枚以上置かれているかぎり",
           "card_type": "energy_card",
-          "location": "under_member"
+          "location": "under_member",
+          "target": "self"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -23006,6 +23014,7 @@
             "Liella!"
           ],
           "location": "under_member",
+          "target": "self",
           "card_type": "member_card",
           "self_target": true,
           "type": "group_condition"
@@ -30271,8 +30280,8 @@
                 "destination": "hand",
                 "card_type": "live_card",
                 "count": 1,
-                "max": true,
                 "target": "self",
+                "max": true,
                 "multiple_targets": true
               },
               {
@@ -30282,8 +30291,8 @@
                 "destination": "hand",
                 "card_type": "member_card",
                 "count": 1,
-                "max": true,
                 "target": "self",
+                "max": true,
                 "multiple_targets": true
               }
             ],
@@ -31228,7 +31237,6 @@
                 "destination": "hand",
                 "card_type": "member_card",
                 "count": 1,
-                "max": true,
                 "target": "self",
                 "group_names": [
                   "スリーズブーケ"
@@ -31241,7 +31249,6 @@
                 "destination": "hand",
                 "card_type": "live_card",
                 "count": 1,
-                "max": true,
                 "target": "self",
                 "group_names": [
                   "蓮ノ空"
