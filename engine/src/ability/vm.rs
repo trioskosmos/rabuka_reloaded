@@ -783,6 +783,7 @@ impl<'a> BcReader<'a> {
                 "exclude_characters" => te.exclude_characters = s.read_opt_str_vec_value(),
                 "ability_filter" => te.ability_filter = s.read_ability_filter_value(),
                 "self_effect_only" => te.self_effect_only = s.read_bool_value(),
+                "cause_group_names" => te.cause_group_names = s.read_opt_str_vec_value(),
                 "energy_placed" => te.energy_placed = s.read_bool_value(),
                 "watches_area_move" => te.watches_area_move = s.read_bool_value(),
                 "phase" => te.phase = s.read_arc_str_value(),

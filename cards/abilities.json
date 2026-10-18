@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-19T03:21:02.957170",
+  "generated_at": "2026-10-19T03:55:18.603622",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "9b153516",
+  "engine_commit": "e9ca41b6",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -14157,14 +14157,20 @@
       "effect": {
         "text": "自分の『BiBi』のカードの効果によって、相手のステージにいるメンバーがウェイト状態になったとき、以下から1つを選ぶ。\n・自分のステージにいる『BiBi』のメンバー1人をアクティブにする。\n・エネルギーを2枚アクティブにする",
         "condition": {
+          "type": "state_change_condition",
           "text": "自分の『BiBi』のカードの効果によって、相手のステージにいるメンバーがウェイト状態になったとき",
-          "group_names": [
-            "BiBi"
-          ],
-          "target": "both",
+          "trigger_event": {
+            "type": "state_change",
+            "from_state": "active",
+            "to_state": "wait",
+            "self_effect_only": true,
+            "cause_group_names": [
+              "BiBi"
+            ]
+          },
+          "target": "opponent",
           "location": "stage",
-          "card_type": "member_card",
-          "type": "group_condition"
+          "card_type": "member_card"
         },
         "action": "choice",
         "options": [
@@ -27960,9 +27966,6 @@
             ],
             "operation": "decrease",
             "self_target": true,
-            "group_names": [
-              "Printemps"
-            ],
             "value": 3,
             "activated_this_turn": true
           },
@@ -27983,9 +27986,6 @@
               "heart00"
             ],
             "operation": "decrease",
-            "group_names": [
-              "Printemps"
-            ],
             "value": 2
           },
           {
@@ -28005,14 +28005,8 @@
               "heart00"
             ],
             "operation": "decrease",
-            "group_names": [
-              "Printemps"
-            ],
             "value": 1
           }
-        ],
-        "group_names": [
-          "Printemps"
         ],
         "activated_this_turn": true,
         "heart_colors": [
@@ -34953,10 +34947,7 @@
           "action": "modify_score",
           "value": 2,
           "operation": "add"
-        },
-        "group_names": [
-          "虹ヶ咲"
-        ]
+        }
       }
     },
     {

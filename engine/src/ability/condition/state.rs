@@ -584,8 +584,13 @@ impl<'a> ConditionContext<'a> {
             // trigger. The cause is recorded at push time; "" = unknown and
             // does NOT satisfy a scoping requirement.
             let require_self_effect = condition.get_self_effect_only().unwrap_or(false);
+            // 「自分の『X』のカードの効果によって…」 scopes the CAUSE by group:
+            // the card that caused the transition (not the transitioned card)
+            // must belong to one of these groups. Requires the cause card id,
+            // recorded alongside the cause player in the window.
+            let cause_groups = condition.get_cause_group_names();
             let owner_id = self.resolve_condition_player("self").id.clone();
-            for (cid, cfrom, cto, cause) in &self.game_state.recently_state_changed {
+            for (cid, cfrom, cto, cause, cause_card) in &self.game_state.recently_state_changed {
                 if !stage_set.contains(cid) {
                     continue;
                 }
@@ -598,6 +603,24 @@ impl<'a> ConditionContext<'a> {
                         cid, cfrom, cto, cause, owner_id
                     );
                     continue;
+                }
+                if let Some(groups) = cause_groups {
+                    if !groups.is_empty() {
+                        let card_db = &self.game_state.card_database;
+                        let cause_ok = *cause_card >= 0
+                            && groups.iter().any(|g| {
+                                crate::ability::util::card_matches_group_str(
+                                    card_db, *cause_card, Some(g),
+                                )
+                            });
+                        if !cause_ok {
+                            log::debug!(
+                                "[STATE_CHANGE_COND] card={} transition {}→{} rejected: cause_card={} not in {:?} (cause_group_names)",
+                                cid, cfrom, cto, cause_card, groups
+                            );
+                            continue;
+                        }
+                    }
                 }
                 // Apply extra filters (cost_limit, etc.)
                 if let Some(cl) = condition.get_cost_limit() {

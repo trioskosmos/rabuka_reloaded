@@ -17,20 +17,18 @@
 //! `game.state.get_pending_choice_json()` and answered with `select_option(n)`; see
 //! `conditional_choice_options_execution_test.rs::bouken_three_options`.
 //!
-//! # What is pinned here, and what is not
+//! # What is pinned here
 //!
-//! Branch 2 is pinned end to end: choosing it activates exactly two energy cards and
-//! asks nothing further. Branch 1 is NOT pinned — its outcome depends on the board
-//! having a BiBi member in wait, and a member written into the stage with
-//! `add_orientation_modifier(..., "wait")` is read back as having no orientation
-//! modifier by the time the ability fires, so the fixture could not be built
-//! reliably. The 「1人をアクティブにする」 branch and its follow-up "which member?"
-//! prompt are therefore untested. See docs/PBLL02_ABILITY_REVIEW.md §8.3.
+//! Both branches are pinned end to end: branch 2 activates exactly two energy cards
+//! and asks nothing further; branch 1 activates the 『BiBi』 member on the stage. The
+//! gate is also pinned negatively — a non-BiBi own card's effect that waits an
+//! opponent member must NOT satisfy the 自動.
 //!
-//! A correction to an earlier claim: I reported this card as applying BOTH branches.
-//! That was wrong — it was my test, twice. Activation is recorded as the orientation
-//! modifier `"active"`, not as its absence; and a blind `drain_auto_ability_choices()`
-//! was answering branch 1's "which member?" prompt on the branch-2 run.
+//! The trigger is a `state_change_condition` scoped by `self_effect_only` +
+//! `cause_group_names: [BiBi]` (see `evaluate_state_change_condition` and the parser's
+//! `_try_state_change`). The fixture therefore stages a REAL recorded transition —
+//! pushing onto `recently_state_changed` with the causing card id — rather than only
+//! setting an orientation modifier. See docs/PBLL02_ABILITY_REVIEW.md §8.3.
 
 use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
@@ -39,7 +37,7 @@ use rabuka_engine::zones::MemberArea;
 const ERI: &str = "PL!-pb2-015-P＋";
 const BIBI_MEMBER: &str = "PL!-pb2-002-PP"; // 絢瀬絵里, BiBi
 const ENERGY: &str = "LL-E-001-SD";
-const FILLER: &str = "PL!-sd1-010-SD";
+const FILLER: &str = "PL!-sd1-010-SD"; // 高坂穂乃果, μ's — a NON-BiBi own card
 const OPPONENT: &str = "PL!S-bp5-012-N";
 
 fn fill_decks(game: &mut TestGame) {
@@ -53,19 +51,40 @@ fn fill_decks(game: &mut TestGame) {
 /// Stage ERI, wait an opponent member (the trigger), and fire the 自動 with the
 /// choice pending. Three energy cards sit in the zone and none are active, so
 /// 「2枚」 is observable.
-fn fired() -> TestGame {
+///
+/// The trigger must be a real recorded transition caused by a BiBi card:
+/// `cause_group = Some(bibi_cause)`. The card's condition is a
+/// `state_change_condition` scoped with `self_effect_only` + `cause_group_names:
+/// [BiBi]`, so a bare `add_orientation_modifier` (no recorded transition) no
+/// longer satisfies it — see `evaluate_state_change_condition`.
+fn fired_with_cause(bibi_cause: bool) -> TestGame {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     fill_decks(&mut game);
 
     let eri = game.id(ERI);
     game.assert_card_identity(eri, ERI);
-    game.assert_card_in_group(game.id(BIBI_MEMBER), "BiBi", "branch-1 target");
+    let bibi = game.id(BIBI_MEMBER);
+    game.assert_card_in_group(bibi, "BiBi", "branch-1 target");
+    let opp = game.id(OPPONENT);
+    game.assert_card_identity(opp, OPPONENT);
 
     game.state.player1.stage.stage[MemberArea::LeftSide as usize] = eri;
-    game.state.player1.stage.stage[MemberArea::Center as usize] = game.id(BIBI_MEMBER);
-    game.state.player2.stage.stage[MemberArea::Center as usize] = game.id(OPPONENT);
-    game.state.mods.add_orientation_modifier(game.id(OPPONENT), "wait");
+    game.state.player1.stage.stage[MemberArea::Center as usize] = bibi;
+    game.state.player2.stage.stage[MemberArea::Center as usize] = opp;
+
+    // The causer: a BiBi card (Eri herself) or a non-BiBi own card (Honoka).
+    let cause = if bibi_cause { eri } else { game.id(FILLER) };
+    let pid = game.state.player1.id.clone();
+    game.state.activating_card = Some(cause);
+    game.state.recently_state_changed.push((
+        opp,
+        "active".to_string(),
+        "wait".to_string(),
+        pid.to_string(),
+        cause,
+    ));
+    game.state.mods.add_orientation_modifier(opp, "wait");
 
     for _ in 0..3 {
         game.state.player1.energy_zone.cards.push(game.id(ENERGY));
@@ -80,7 +99,6 @@ fn fired() -> TestGame {
         format!("{}_{}", card.card_no, ab.full_text)
     };
     let card_no = game.db.get_card(eri).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
     game.state.activating_card = Some(eri);
     game.state.trigger_auto_ability(
         ability_id,
@@ -93,6 +111,11 @@ fn fired() -> TestGame {
     );
     game.state.process_pending_auto_abilities(&pid);
     game
+}
+
+/// BiBi-caused wait: the trigger is satisfied.
+fn fired() -> TestGame {
+    fired_with_cause(true)
 }
 
 /// A choice is presented when the trigger fires.
@@ -186,5 +209,17 @@ fn option_two_activates_no_member() {
         Some("active"),
         "エネルギーを2枚 branch must not also activate the BiBi member — \
          「以下から1つを選ぶ」 means exactly one branch applies"
+    );
+}
+
+/// The 自動 is scoped to 自分の『BiBi』のカードの効果. A non-BiBi own card's
+/// effect putting an opponent member into wait must NOT satisfy it.
+#[test]
+fn a_non_bibi_cause_does_not_fire() {
+    let game = fired_with_cause(false);
+    assert!(
+        !game.has_pending_choice(),
+        "cause_group_names: [BiBi] must reject a μ's card as the cause; got prompt {:?}",
+        game.pending_choice_type()
     );
 }

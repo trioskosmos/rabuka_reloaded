@@ -563,6 +563,23 @@ def _quoted_group_names(text: str) -> List[str]:
     return re.findall(r"『([^』]+)』", text)
 
 
+_OWN_CARD_EFFECT_CAUSE_RE = re.compile(r"自分の(?:『[^』]+』の)?カードの効果")
+
+
+def _strip_own_card_effect_cause(text: str) -> str:
+    """Remove the own-card cause phrase from `text`.
+
+    「自分の『X』のカードの効果によって…」 names the GROUP of the CAUSING card,
+    not the group of anything the clause targets. The engine carries that group
+    on the trigger as `cause_group_names`; leaving it in the clause text makes
+    every group-name extractor (target filter, `group_names` propagation) treat
+    the CAUSER's group as a filter on the clause's own cards — which is how
+    PL!-pb2-015 西木野真姫 ab#0 grew a spurious `group_names: [BiBi]` that then
+    filtered the WAITED opponent member.
+    """
+    return _OWN_CARD_EFFECT_CAUSE_RE.sub("", text or "")
+
+
 def normalize(text: str) -> str:
     """Canonicalize variant patterns before parsing."""
     text = re.sub(r"'([^']{1,10})'", r"『\1』", text)
@@ -4179,17 +4196,21 @@ def _try_state_change(text):
     stage members are active unless marked wait, so the effective start is
     active. A cause-attributed transition whose SUBJECT is the activating card
     itself is owned by _try_self_became_wait — leave those alone. A transition
-    of ANOTHER member caused by the plain 「自分のカードの効果」 (「相手のステージに
-    いるメンバーが自分のカードの効果によってウェイト状態になるたび」,
-    PL!-pb2-011-P＋ 絢瀬絵里 ab#1) is a real state-change trigger: it carries
-    self_effect_only below, exactly the scoping _try_self_became_wait cannot
-    express. A group-qualified causer (「自分の『X』のカードの効果」) is left to
-    the rules that own that shape.
+    of ANOTHER member caused by an own-card effect is a real state-change
+    trigger: it carries self_effect_only (and, for a group-qualified causer
+    「自分の『X』のカードの効果」, cause_group_names) below — exactly the
+    scoping _try_self_became_wait cannot express. See PL!-pb2-011-P＋ 絢瀬絵里
+    ab#1 (plain) and PL!-pb2-015-P＋ 西木野真姫 ab#0 (BiBi-qualified).
     """
     named_active = "アクティブ状態からウェイト状態になった" in text or (
         "アクティブ状態" in text and "ウェイト状態" in text
     )
     becomes_wait = "ウェイト状態になる" in text or "ウェイト状態になった" in text
+    # Own-card cause, optionally group-qualified: 「自分のカードの効果」 or
+    # 「自分の『X』のカードの効果」. The captured group (None for the plain
+    # form) is the GROUP the CAUSING card must belong to, recorded below as
+    # cause_group_names — distinct from the transitioned card's own filters.
+    cause_match = re.search(r"自分の(?:『([^』]+)』の)?カードの効果", text)
     if not named_active:
         if not becomes_wait:
             return None
@@ -4198,11 +4219,11 @@ def _try_state_change(text):
         ):
             # _try_self_became_wait owns the self-card subject (「このメンバー
             # が…ウェイト状態になった」); only bail for that subject. Otherwise
-            # proceed only for the plain own-card cause that self_effect_only
-            # scopes; a group-qualified causer is another rule's shape.
+            # proceed only for an own-card cause — plain or group-qualified —
+            # which self_effect_only / cause_group_names scope.
             if "このメンバー" in text or "このカード" in text:
                 return None
-            if "自分のカードの効果" not in text:
+            if not cause_match:
                 return None
     result = {
         "type": "state_change_condition",
@@ -4222,14 +4243,22 @@ def _try_state_change(text):
     # Extract "自分のカードの効果" (own card effect) constraint, e.g. Maki
     # pb1-015 ab#1: 自分のカードの効果によって、相手のステージにいる...
     # メンバーがウェイト状態になったとき. Absent means False (the pipeline
-    # normalizer strips False).
-    if "自分のカードの効果" in text:
+    # normalizer strips False). A group-qualified causer (西木野真姫
+    # PL!-pb2-015 ab#0: 自分の『BiBi』のカードの効果によって…) additionally
+    # scopes the cause to that group.
+    if cause_match:
         result["trigger_event"]["self_effect_only"] = True
+        cause_group = cause_match.group(1)
+        if cause_group:
+            result["trigger_event"]["cause_group_names"] = [cause_group]
 
     _apply_phase_restriction(text, "main", result["trigger_event"])
 
-    # Extract target (self/opponent/both)
-    tgt = extract_target(text)
+    # Extract target (self/opponent/both). Strip the cause phrase first: it
+    # names the SEAT/group that caused the event, not the clause's subject, so
+    # 「自分の『BiBi』のカードの効果によって、相手の…」 must read opponent.
+    target_text = re.sub(r"自分の(?:『[^』]+』の)?カードの効果", "", text)
+    tgt = extract_target(target_text)
     if tgt:
         result["target"] = tgt
 
@@ -4248,8 +4277,12 @@ def _try_state_change(text):
                 result["unit"] = unit
             break
 
-    # Extract generic fields (cost_limit, position, card_type, blade_limit, etc.)
-    _extract_generic_fields(result, text)
+    # Extract generic fields (cost_limit, position, card_type, blade_limit,
+    # etc.) from the cause-stripped text: the cause phrase 「自分の『X』のカード
+    # の効果」 names the causer, not the transitioned member, so it must not
+    # leak the causer's group into `group_names` (which filters the WAITED card)
+    # nor flip `target` to both.
+    _extract_generic_fields(result, target_text)
 
     return result
 
@@ -11495,10 +11528,15 @@ def _group_names_from_context(d, d_ctx, ctx_text):
     """
     if not (d.get("action") or d.get("type") or d.get("condition") or "text" in d):
         return []
-    groups = _quoted_group_names(d_ctx or "")
-    from_parent = not groups and bool(ctx_text)
+    # Strip the own-card CAUSE phrase first: its 『X』 names the causer, scoped
+    # on the trigger as cause_group_names, and must not be read as this node's
+    # group filter (PL!-pb2-015 西木野真姫 ab#0).
+    own_ctx = _strip_own_card_effect_cause(d_ctx)
+    parent_ctx = _strip_own_card_effect_cause(ctx_text)
+    groups = _quoted_group_names(own_ctx or "")
+    from_parent = not groups and bool(parent_ctx)
     if from_parent:
-        groups = _quoted_group_names(ctx_text or "")
+        groups = _quoted_group_names(parent_ctx or "")
     if not groups or not _accepts_group_filter(d):
         return []
     # The same group may be named several times in one clause.
@@ -11509,7 +11547,7 @@ def _group_names_from_context(d, d_ctx, ctx_text):
         # cards to compare), may take a parent's group. Pushing it anywhere
         # else would make e.g. "『みらくらぱーく！』" or a condition-only
         # "『Liella!』のメンバーからバトンタッチ" filter the action itself.
-        named_own = any(group in (d.get("text") or "") for group in groups)
+        named_own = any(group in (own_ctx or "") for group in groups)
         return groups if named_own or d.get("distinct") else []
     # The group may belong to the condition alone ("『スリーズブーケ』のメンバーが
     # いる場合"), so it filters the action only when the action draws on the

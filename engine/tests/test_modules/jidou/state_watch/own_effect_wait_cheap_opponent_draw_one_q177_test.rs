@@ -366,6 +366,7 @@ fn cheap_opponent_wait_draw_cause_player_decides() {
         "active".to_string(),
         "wait".to_string(),
         "p2".to_string(),
+        -1,
     ));
     scan_autos_both(&mut game);
     assert_eq!(
@@ -380,6 +381,7 @@ fn cheap_opponent_wait_draw_cause_player_decides() {
         "active".to_string(),
         "wait".to_string(),
         "p1".to_string(),
+        -1,
     ));
     scan_autos_both(&mut game);
     assert_eq!(

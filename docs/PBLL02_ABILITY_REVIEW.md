@@ -1188,12 +1188,15 @@ These cannot be settled by a test and are recorded rather than guessed.
      「どのメンバー」 follow-up prompt on the *branch-2* run, which is what made the
      member appear to activate either way.
 
-   With the prompts answered deliberately, branch 2 is correct end to end (exactly two
-   energy cards activate, no follow-up prompt, no member activated) and that is
-   pinned. Branch 1 is **not** pinned: it needs a BiBi member in wait, and a member
-   written into the stage with `add_orientation_modifier(..., "wait")` reads back with
-   no orientation modifier by the time the ability fires, so the fixture could not be
-   built reliably.
+   With the prompts answered deliberately, both branches are now correct and pinned:
+   branch 2 activates exactly two energy cards (no follow-up, no member); branch 1
+   activates the 『BiBi』 member. The earlier "branch 1 can't be built" verdict was
+   itself wrong — the trigger's real cause was never in the fixture at all. This card
+   is a **group-qualified state-change watcher** (「自分の『BiBi』のカードの効果によって…」),
+   so the fixture now stages a genuine recorded transition (`recently_state_changed`
+   with the causing card id) and the parse was rebuilt to carry `cause_group_names:
+   [BiBi]` on the trigger — see D21 in `docs/PARSER_DEFECTS.md`. A negative test pins
+   that a non-BiBi own card's wait does not fire the 自動.
 
    The mechanism itself is shared with 19 other cards (all `action: choice` with N
    sub-effects; `PL!S-bp6-020-L` and `PL!SP-pb2-011-PP` have 3) and works — a claim

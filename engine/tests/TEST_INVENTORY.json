@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-18T16:17:13.508895+00:00",
+  "generated_at": "2026-10-18T17:04:41.675905+00:00",
   "stats": {
     "total_cards": 2674,
     "cards_with_abilities": 1664,
@@ -8,7 +8,7 @@
     "unique_abilities": 996
   },
   "n_files": 1057,
-  "n_tests": 4407,
+  "n_tests": 4408,
   "total_cards": 818,
   "covered_cards": 818,
   "abilities_on_covered": 996,
@@ -999,7 +999,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4407,
+  "n_test_fns_parsed": 4408,
   "abilities": [
     {
       "idx": 0,
@@ -23130,6 +23130,7 @@
         "a_member_that_appeared_before_the_rule_is_unaffected",
         "a_mus_and_a_non_mus_member_do_not_qualify",
         "a_non_bibi_ally_blocks_the_wait",
+        "a_non_bibi_cause_does_not_fire",
         "a_non_mus_member_does_not_qualify",
         "a_non_mus_member_produces_no_bonus",
         "a_real_activation_is_recorded_by_the_engine",
@@ -23145,10 +23146,9 @@
         "an_unspaced_card_matches_the_spaced_group_name",
         "an_untouched_member_is_not_recorded",
         "both_prints_of_the_ability_wait_the_same_members",
-        "dropping_any_one_of_the_three_named_characters_stops_it",
-        "every_branch_carries_the_all_marker"
+        "dropping_any_one_of_the_three_named_characters_stops_it"
       ],
-      "covering_test_count": 61,
+      "covering_test_count": 62,
       "direct_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
@@ -24097,6 +24097,7 @@
       "covering_tests": [
         "a_choice_is_presented_on_the_trigger",
         "a_look_with_no_printemps_member_still_banks_everything",
+        "a_non_bibi_cause_does_not_fire",
         "an_active_member_with_no_trigger_grants_nothing",
         "an_empty_setup_grants_nothing",
         "becoming_wait_by_a_card_effect_activates_her_and_grants_a_blade",
@@ -24116,7 +24117,7 @@
         "the_prompt_does_not_enumerate_its_options",
         "the_wait_branch_parses_as_a_turn_scoped_transition"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 21,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -38691,6 +38692,7 @@
       ],
       "covering_tests": [
         "a_choice_is_presented_on_the_trigger",
+        "a_non_bibi_cause_does_not_fire",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
         "cheap_opponent_wait_draw_cause_player_decides",
         "cheap_opponent_wait_draw_opponent_caused_wait_no_draw",
@@ -38716,7 +38718,7 @@
         "toubatsu_unrelated_debut_no_trigger",
         "toubatsu_wait_option_waits_opponent_member"
       ],
-      "covering_test_count": 25,
+      "covering_test_count": 26,
       "direct_tests": [
         "cheap_opponent_wait_draw_own_effect_wait_draws",
         "pb2011_own_live_start_reposition_triggers_own_three_choice",
@@ -38762,6 +38764,7 @@
       ],
       "covering_tests": [
         "a_choice_is_presented_on_the_trigger",
+        "a_non_bibi_cause_does_not_fire",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
         "cheap_opponent_wait_draw_cause_player_decides",
         "cheap_opponent_wait_draw_opponent_caused_wait_no_draw",
@@ -38787,7 +38790,7 @@
         "toubatsu_unrelated_debut_no_trigger",
         "toubatsu_wait_option_waits_opponent_member"
       ],
-      "covering_test_count": 25,
+      "covering_test_count": 26,
       "direct_tests": [
         "cheap_opponent_wait_draw_own_effect_wait_draws",
         "pb2011_own_live_start_reposition_triggers_own_three_choice",
@@ -55682,6 +55685,7 @@
       ],
       "covering_tests": [
         "a_choice_is_presented_on_the_trigger",
+        "a_non_bibi_cause_does_not_fire",
         "bouken_gain_ability_draws_on_live_success",
         "bouken_gain_ability_no_draw_on_failed_live",
         "bouken_three_options",
@@ -55700,7 +55704,7 @@
         "skip_no_hearts",
         "two_cards_choice_appears"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 19,
       "direct_tests": [
         "bouken_gain_ability_draws_on_live_success",
         "bouken_gain_ability_no_draw_on_failed_live",

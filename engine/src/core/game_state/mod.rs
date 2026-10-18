@@ -276,12 +276,14 @@ pub struct GameState {
     /// None = no snapshot active.
     pub state_snapshot_before_change: Option<HashMap<i16, Option<CardOrientation>>>,
     /// After a change_state effect executes, records what actually changed:
-    /// (card_id, from_state, to_state, cause_player_id). The cause is the
-    /// owner of the activating card (falling back to the queue entry player),
-    /// "" when unknown. Needed for 閾ｪ蛻・・繧ｫ繝ｼ繝峨・蜉ｹ譫・scoping (e.g. Maki
-    /// pb1-015 ab#1 must ignore opponent-caused waits). Cleared after
-    /// post-resolution TAS scan.
-    pub recently_state_changed: SmallVec<[(i16, String, String, String); 2]>,
+    /// (card_id, from_state, to_state, cause_player_id, cause_card_id). The
+    /// cause player is the owner of the activating card (falling back to the
+    /// queue entry player), "" when unknown; the cause card is the activating
+    /// card itself (-1 when unknown), which scopes the cause by GROUP (e.g.
+    /// PL!-pb2-015 西木野真姫 must fire only for a BiBi card's effect).
+    /// Needed for 自分のカードの効果 scoping (e.g. Maki pb1-015 ab#1 must
+    /// ignore opponent-caused waits). Cleared after post-resolution TAS scan.
+    pub recently_state_changed: SmallVec<[(i16, String, String, String, i16); 2]>,
     /// Turn-scoped state-change log WITH source attribution:
     /// (source activating card, target card, from_state, to_state).
     /// Unlike `recently_state_changed` this survives intermediate ability

@@ -326,11 +326,45 @@ all no-ops, where the engine already defaulted `None` → self).
 discard BiBi member under Eri; with three already under, the ≤2 gate **blocks** the fourth; and a scan
 with no wait transition places nothing — the last two RED before the fix).
 
-**Left alone (out of scope).** The same trigger shape qualified by a group causer — `PL!-pb2-015-P＋`
+**Follow-up (now fixed).** The same trigger shape qualified by a *group* causer — `PL!-pb2-015-P＋`
 西木野真姫 ab#0 「自分の『BiBi』のカードの効果によって、相手のステージにいるメンバーがウェイト状態に
-なったとき」 — is a distinct `…』のカードの効果…` form whose proper scoping the engine cannot express
-(only `self_effect_only` keyed to the seat). Reclassifying it from its `group_condition` also breaks its
-existing fixture, so it is deliberately not touched here.
+なったとき」 — is a distinct `…』のカードの効果…` form. It needed engine-level group scoping and is
+addressed in **D21** below.
+
+---
+
+### D21 — a group-qualified own-effect cause was read as a filter on the clause  —  FIXED 2026-10-19
+`PL!-pb2-015-P＋` 西木野真姫 ab#0 (自動・ターン1回): 「**自分の『BiBi』のカードの効果によって、相手の
+ステージにいるメンバーがウェイト状態になったとき**、以下から1つを選ぶ。・自分のステージにいる『BiBi』の
+メンバー1人をアクティブにする。・エネルギーを2枚アクティブにする。」 The 『BiBi』 in 「自分の『BiBi』の
+カードの効果によって」 names the **causing** card's group. Two defects, one parser and one engine:
+
+1. **Parser.** `_try_state_change` bailed on any `…効果によって…` clause it could not scope with the
+   seat-based `self_effect_only`, so this fell through to a bare `group_condition` reading *every*
+   「ウェイト状態になったとき」 as its own trigger. Worse, `_group_names_from_context` (the
+   `_walk` text-context propagation) re-derived `group_names: ['BiBi']` from the cause phrase and
+   stamped it on the condition, so the engine filtered the **waited** opponent member by BiBi. The bail
+   now proceeds for a group-qualified cause, emitting `cause_group_names: [<group>]`; a new
+   `_strip_own_card_effect_cause` removes 「自分の(『X』の)?カードの効果」 before any group-name
+   extraction, so the causer's group can never leak onto the clause.
+2. **Engine.** `self_effect_only` only keyed scoping to the seat, not to a card *group*. The
+   state-change window (`recently_state_changed`) recorded only the causing *player*, so a group check
+   was impossible. The window is now a 5-tuple carrying the causing **card** id (`i16`, -1 when
+   unknown, sourced from `self.activating_card`), and `TriggerEvent` gained
+   `cause_group_names: Option<Vec<String>>` (read by `vm.rs::read_trigger_event_value`).
+   `evaluate_state_change_condition` rejects a window entry unless its cause card
+   `card_matches_group_str` one of `cause_group_names`.
+
+**Fix.** `parser.py` (`_try_state_change` cause-group capture + `_strip_own_card_effect_cause` in
+`_group_names_from_context`), `condition.rs` (`TriggerEvent.cause_group_names`), `vm.rs`
+(`read_trigger_event_value`), `game_state/mod.rs` + `state_changes.rs` (5-tuple window),
+`condition/state.rs` (cause-group filter). Net corpus change: 3 abilities — pb2-015 ab#0, plus the
+same cause-phrase strip removing a leaked effect-level `group_names` from `PL!-pb2-040-L` and
+`PL!N-pb1-037-L` (both already carried the group on the condition).
+
+**Tests.** `test_d21_group_cause_is_trigger_scoped_not_a_target_filter` (parser) and
+`pb2_activate_bibi_or_two_energy_pl_pb2_015_p_plus_test.rs` (engine: a BiBi-caused wait fires the
+branch choice; a non-BiBi own card's wait does **not**; both branch outcomes pinned).
 
 ---
 

@@ -18,7 +18,7 @@ fn shioriko_wait_setup(game: &mut TestGame, waited: i16) {
     game.state.current_phase = Phase::FirstAttackerPerformance;
     game.state
         .recently_state_changed
-        .push((waited, "active".to_string(), "wait".to_string(), "".to_string()));
+        .push((waited, "active".to_string(), "wait".to_string(), "".to_string(), -1));
     game.state.mods.orientation_modifiers.insert(waited, CardOrientation::Wait);
     let pid = game.state.player1.id.clone();
     game.state.trigger_auto_abilities_for_player(&pid);
@@ -39,7 +39,7 @@ fn live_phase_group_member_wait_optional_discard_removes_wait_state() {
     game.state.current_phase = Phase::FirstAttackerPerformance;
     game.state
         .recently_state_changed
-        .push((waited, "active".to_string(), "wait".to_string(), "".to_string()));
+        .push((waited, "active".to_string(), "wait".to_string(), "".to_string(), -1));
     game.state.mods.orientation_modifiers.insert(waited, CardOrientation::Wait);
 
     let pid = game.state.player1.id.clone();
@@ -91,7 +91,7 @@ fn non_live_phase_wait_does_not_fire() {
     game.state.current_phase = Phase::Main;
     game.state
         .recently_state_changed
-        .push((waited, "active".to_string(), "wait".to_string(), "".to_string()));
+        .push((waited, "active".to_string(), "wait".to_string(), "".to_string(), -1));
     game.state.mods.orientation_modifiers.insert(waited, CardOrientation::Wait);
     let pid = game.state.player1.id.clone();
     game.state.trigger_auto_abilities_for_player(&pid);
@@ -169,7 +169,7 @@ fn second_wait_same_live_phase_does_not_refire() {
     game.state.player1.stage.set_area(MemberArea::RightSide, waited_b);
     game.state
         .recently_state_changed
-        .push((waited_b, "active".to_string(), "wait".to_string(), "".to_string()));
+        .push((waited_b, "active".to_string(), "wait".to_string(), "".to_string(), -1));
     game.state.mods.orientation_modifiers.insert(waited_b, CardOrientation::Wait);
     let pid = game.state.player1.id.clone();
     game.state.trigger_auto_abilities_for_player(&pid);
@@ -198,7 +198,7 @@ fn self_wait_fires_for_shioriko() {
     game.state.current_phase = Phase::FirstAttackerPerformance;
     game.state
         .recently_state_changed
-        .push((shioriko, "active".to_string(), "wait".to_string(), "".to_string()));
+        .push((shioriko, "active".to_string(), "wait".to_string(), "".to_string(), -1));
     game.state.mods.orientation_modifiers.insert(shioriko, CardOrientation::Wait);
     let pid = game.state.player1.id.clone();
     game.state.trigger_auto_abilities_for_player(&pid);

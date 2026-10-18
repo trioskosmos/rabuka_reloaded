@@ -612,6 +612,50 @@ def test_d20_own_effect_wait_of_opponent_member_is_state_change():
     raise AssertionError("PL!-pb2-011 ab#1 compound condition not found")
 
 
+# ─── D21: a group-qualified own-effect cause scopes the CAUSER, not the clause ───
+
+
+def test_d21_group_cause_is_trigger_scoped_not_a_target_filter():
+    """PL!-pb2-015-P＋ 西木野真姫 ab#0.
+
+    「自分の『BiBi』のカードの効果によって、相手のステージにいるメンバーが
+    ウェイト状態になったとき、…」. The 『BiBi』 names the CAUSING card's group, so
+    it must ride the trigger as `cause_group_names` — the WAITED member is any
+    opponent member, not a BiBi card. Before the cause strip it leaked into both
+    `condition.group_names` and the effect-level `group_names`, filtering the
+    waited card by BiBi.
+    """
+    data = load()
+    seen = False
+    for u in abilities_for(data, "PL!-pb2-015"):
+        eff = u.get("effect") or {}
+        cond = eff.get("condition")
+        if not isinstance(cond, dict) or cond.get("type") != "state_change_condition":
+            continue
+        seen = True
+        te = cond.get("trigger_event") or {}
+        assert te.get("type") == "state_change", (
+            f"expected a state_change trigger: {json.dumps(cond, ensure_ascii=False)}"
+        )
+        assert te.get("self_effect_only") is True, (
+            "the wait must be scoped to the watcher's own card effects: "
+            f"{json.dumps(cond, ensure_ascii=False)}"
+        )
+        assert te.get("cause_group_names") == ["BiBi"], (
+            "the 『BiBi』 in 「自分の『BiBi』のカードの効果によって」 names the CAUSER "
+            f"and must ride the trigger: {json.dumps(cond, ensure_ascii=False)}"
+        )
+        assert cond.get("target") == "opponent", (
+            "the waited card is any OPPONENT member: "
+            f"{json.dumps(cond, ensure_ascii=False)}"
+        )
+        assert "group_names" not in cond, (
+            "the cause group must NOT become a filter on the waited card: "
+            f"{json.dumps(cond, ensure_ascii=False)}"
+        )
+    assert seen, "PL!-pb2-015 state_change_condition not found"
+
+
 if __name__ == "__main__":
     from _runner import run_module
 

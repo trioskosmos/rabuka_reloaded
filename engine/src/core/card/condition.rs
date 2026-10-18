@@ -937,6 +937,12 @@ pub struct TriggerEvent {
     pub exclude_characters: Option<Box<Vec<String>>>,
     pub ability_filter: Option<AbilityFilter>,
     pub self_effect_only: Option<bool>,
+    /// 「自分の『X』のカードの効果によって…」 — the GROUP the CAUSING card
+    /// must belong to, distinct from `source_group` (which qualifies the
+    /// event's subject). Only meaningful alongside `self_effect_only`; e.g.
+    /// PL!-pb2-015 西木野真姫 ab#0 fires only when a BiBi card's effect waits
+    /// an opponent member. See `evaluate_state_change_condition`.
+    pub cause_group_names: Option<Box<Vec<String>>>,
     pub energy_placed: Option<bool>,
     /// Parser-set in `_try_movement`: the text also watches an area move
     /// (〜エリアを移動 / 移動した…). Pure energy-placement texts set False;
@@ -1179,6 +1185,17 @@ impl Condition {
             _ => None,
         };
         direct.or_else(|| self.get_trigger_event()?.self_effect_only)
+    }
+
+    /// Group(s) the CAUSING card must belong to for a
+    /// 「自分の『X』のカードの効果によって…」 state-change trigger. Read from
+    /// the trigger_event (debug_conditions, on by default); `None` when the
+    /// cause is unscoped.
+    pub fn get_cause_group_names(&self) -> Option<&[String]> {
+        self.get_trigger_event()?
+            .cause_group_names
+            .as_deref()
+            .map(|v| v.as_slice())
     }
 
     /// Whether this movement trigger also watches an area move of the

@@ -104,6 +104,7 @@ impl GameState {
             from.to_string(),
             to.to_string(),
             cause_pid,
+            self.activating_card.unwrap_or(-1),
         ));
         self.turn_state_changes.push((
             self.activating_card.unwrap_or(-1),
