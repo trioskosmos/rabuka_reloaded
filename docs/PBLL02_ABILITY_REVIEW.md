@@ -1195,7 +1195,7 @@ These cannot be settled by a test and are recorded rather than guessed.
    is a **group-qualified state-change watcher** (「自分の『BiBi』のカードの効果によって…」),
    so the fixture now stages a genuine recorded transition (`recently_state_changed`
    with the causing card id) and the parse was rebuilt to carry `cause_group_names:
-   [BiBi]` on the trigger — see D21 in `docs/PARSER_DEFECTS.md`. A negative test pins
+   [BiBi]` on the trigger — see D21 in `docs/FINDINGS.md`. A negative test pins
    that a non-BiBi own card's wait does not fire the 自動.
 
    The mechanism itself is shared with 19 other cards (all `action: choice` with N

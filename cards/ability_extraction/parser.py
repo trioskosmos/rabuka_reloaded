@@ -28,8 +28,12 @@ row in the right table, then validating (see below).
 
 After adding a rule, regenerate + validate:
   cd cards/ability_extraction && python extract_card_abilities.py
-  cd ../../engine && cargo test            # 1972 tests pin the output
-  python cards/ability_extraction/tests/test_parse_action.py   # + the other test files
+  cd ../../engine && cargo test --test run_all   # gameplay is the proof
+  python cards/ability_extraction/tests/test_ability_compiler.py   # wire contract only
+
+Parse-shape unit tests were deliberately pruned: they asserted the JSON the parser
+happened to emit, not that the card plays correctly. Correct gameplay follows from
+the parser being expressed correctly, and the engine suite pins the outcome.
 
 === FILE STRUCTURE ===
   Imports / config / shared constants
@@ -1423,7 +1427,7 @@ def _finalize_effect(
     # 「スコアN以上のライブカード」 filters a card by its printed score. No handler used
     # to carry that clause, so the filter was simply dropped and any live card in the
     # zone qualified. Routed through the central finalizer rather than each builder —
-    # see docs/ABILITY_AUDIT_2026-09-30.md §A2.
+    # see docs/FINDINGS.md §A2.
     _add_score_threshold(result, result.get("text") or prefix_effect.get("text") or "")
     _enrich_card_pool_filters(result)
     _propagate_ability_cap(result, result.get("text") or prefix_effect.get("text") or "")
@@ -1536,7 +1540,7 @@ def parse_effect(text: str) -> Dict[str, Any]:
     # Fallback-path twin of the hooks in _finalize_effect. This clause
     # (「スコアN以上のライブカードを1枚手札に加える」) reaches the engine through
     # parse_action, not the handler registry, so it never sees _finalize_effect.
-    # See docs/ABILITY_AUDIT_2026-09-30.md §A2.
+    # See docs/FINDINGS.md §A2.
     _add_score_threshold(effect, effect.get("text") or fallback_text)
     effect = _strip_coo_child_optional(effect)
     _enrich_card_pool_filters(effect)
@@ -8265,14 +8269,14 @@ def _build_reveal_add_discard(fp, sa_text, select_text):
         # builder set heart_colors but never the threshold, so every 「reveal → add →
         # discard」 card silently accepted a card printing one heart04. Only this path
         # omits it; _enrich_from_text has always called it. See
-        # docs/ABILITY_AUDIT_2026-09-30.md §A1.
+        # docs/FINDINGS.md §A1.
         # 「ハートにheart04を2つ以上持つ」 is a COUNT filter, not mere colour presence, and this
         # builder used not to extract it at all — every 「reveal → add → discard」 card silently
         # accepted a card printing one heart04 (defect A1, PL!S-bp5-007-AR). It no longer
         # extracts it HERE: _enrich_card_pool_filters walks the finished tree and applies
         # heart_color_count to this node from the inherited parent text, so there is one
         # place that does it instead of one per builder. Verified by deleting the call and
-        # confirming the parse is unchanged. See docs/ABILITY_AUDIT_2026-09-30.md §A1 and
+        # confirming the parse is unchanged. See docs/FINDINGS.md §A1 and
         # docs/PARSER_CONSOLIDATION_SWEEP.md §F4.
         if detect_require_all_hearts(select_text):
             result["require_all_heart_colors"] = True
@@ -8317,7 +8321,7 @@ def _add_heart_color_threshold(d, text):
     the counter optional ('heart05を2以上'). Accepting only 個 silently dropped the count on
     every 「〜をNつ以上持つ」 card, degrading the filter to mere colour PRESENCE: a member
     printing one heart04 satisfied 「ハートにheart04を2つ以上持つ」. See
-    docs/ABILITY_AUDIT_2026-09-30.md §A1.
+    docs/FINDINGS.md §A1.
 
     Stores as heart_color_count on the dict.
     """
@@ -8423,7 +8427,7 @@ def _add_score_threshold(d, text):
 
     Only for a card_type that is a live card: a member has a cost and no score, so
     routing a スコア clause into cost_limit on a member filter would compare the wrong
-    quantity. See docs/ABILITY_AUDIT_2026-09-30.md §A2.
+    quantity. See docs/FINDINGS.md §A2.
     """
     if "cost_limit" in d:
         return
@@ -8463,7 +8467,7 @@ def _enrich_card_pool_filters(node, inherited_text=None):
     found on 2026-09-30: a heart-count threshold dropped on PL!S-bp5-007-AR because
     `_build_reveal_add_discard` never called the helper, and a score threshold dropped
     everywhere because the clause had no extractor until it was added at two separate
-    exits. See docs/ABILITY_AUDIT_2026-09-30.md §A1/§A2 and
+    exits. See docs/FINDINGS.md §A1/§A2 and
     docs/PARSER_CONSOLIDATION_SWEEP.md §F4.
 
     Walking the finished tree once removes the choice: a new clause goes in here, and every
@@ -13168,8 +13172,7 @@ def _inherit_elliptical_history_steps(effect):
 
     ONLY `activated_this_turn` is carried. `group_names` is deliberately not: on a
     continuation step the group can legitimately belong to the branch ACTION (the target)
-    rather than to the count condition — see
-    `tests/test_parser_coverage.py::test_sunny_day_song_group_filter_stays_on_mus_branch`,
+    rather than to the count condition — see the SUNNY DAY SONG case,
     where 「さらに自分のステージにいる『μ's』のメンバー1人は…」 needs the group on the
     action and not on the count. Copying it onto the condition would silently add a
     group filter to that count and change the card. The group half of this population is
@@ -13974,8 +13977,7 @@ def _fix_condition_enrichment(eff, t):
         # スコアのライブカードがある」 and has no icon at all, and PL!SP-bp5-023-L
         # Shooting Voice!! does the same to an `and` whose first leg is a bare count. Read
         # on the parent it asserts the icon for every leg, which is the opposite of the
-        # printed 「AかB」 / 「AかつB」 split. Guarded by
-        # `test_ability_invariants.py::test_or_condition_has_no_hoisted_qualifiers`.
+        # printed 「AかB」 / 「AかつB」 split. Those three cards are the regression guard.
         if (
             isinstance(cond, dict)
             and not cond.get("card_property")

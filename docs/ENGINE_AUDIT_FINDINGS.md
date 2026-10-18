@@ -1,5 +1,9 @@
 # Engine audit — findings
 
+> **Status authority is `docs/FINDINGS.md`.** Open items from this audit are
+> mirrored there (T3, PEK, PED, PEP); the "acted on" set (F4/F5/F6, T1/T2) is in
+> the header note below and the FINDINGS closed index.
+
 > **Read-only audit. No code changes in this document.**
 >
 > Produced 2026-10-01 by manual inspection plus a purpose-built per-operation

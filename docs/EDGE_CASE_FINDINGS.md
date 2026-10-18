@@ -1,6 +1,9 @@
 ﻿# Edge-case hunt — findings
 
-Companion to `docs/ABILITY_AUDIT_2026-09-30.md` (ability defects found and fixed) and
+> **Status authority is `docs/FINDINGS.md`.** This file is historical detail for the
+> edge-case hunt; open items from it are mirrored in the FINDINGS ledger (H1–H8).
+
+Companion to `docs/FINDINGS.md` (the canonical defects ledger) and
 `docs/PARSER_CONSOLIDATION_SWEEP.md` (parser fragmentation + F1/F4 work). This file is the
 standing list of **abilities whose tests cannot detect a defect they claim to cover**.
 
@@ -98,7 +101,7 @@ real cards, not an override.
 
 ### `PL!-bp5-111-R` 綺羅ツバサ, `PL!S-bp2-001-R` 高海千歌, `PL!N-bp7-024-N` 鐘嵐珠, `PL!S-bp6-010-N`, `PL!SP-sd2-008-SD2`, `PL!-bp5-008-R`, `PL!S-bp7-014-N`, `PL!S-bp1-005-PR`, `PL!-bp5-011-N`, `PL!SP-bp7-020-N`, `PL!SP-pb2-030-N`, `PL!S-bp7-024-L`, `PL!S-bp6-002-SEC` — closed earlier in this pass
 Detail in the "Test sensitivity added" table of `PARSER_CONSOLIDATION_SWEEP.md` and in
-`ABILITY_AUDIT_2026-09-30.md` §C3.
+the FINDINGS ledger §C3 (write-up in git history).
 
 ---
 

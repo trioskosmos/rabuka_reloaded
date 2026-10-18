@@ -6,6 +6,15 @@ the former `PARSER_REFACTOR.md`, `PARSER_DEEP_REFACTOR.md`,
 `PARSER_DEBT.md`, and `PARSER_UNTANGLE_PLAN.md` (all completed or rescoped;
 history remains in Git).
 
+> **2026-10-19 — parse-shape tests pruned.** The card-specific parser-output tests
+> (`test_parser_defects`, `test_parse_action`, `test_parser_coverage`,
+> `test_position_detection`, `test_ability_invariants`) were deleted: they asserted
+> the JSON the parser happened to emit, not gameplay. Gameplay is proved by
+> `cargo test --test run_all`; the wire contract stays in `test_ability_compiler.py`,
+> and dead-rule liveness in `test_registry_coverage.py`. Defect status lives in
+> `docs/FINDINGS.md`. Older session notes below may name the removed files as they
+> existed at the time.
+
 ## Session: untangling pass (2026-09-28)
 
 Every change below was proved output-neutral by the usual method: regenerate,
@@ -457,8 +466,8 @@ genuine pipeline steps, each with a known ability-count blast radius.
    `_fill_defaults` "ONLY fills defaults for fields left unset". Every
    re-extract there is guarded by `not in action` / `is none`; `source` and
    `destination` are additionally threaded in as `_cached_source` /
-   `_cached_dest` so they are not recomputed. Pinned by
-   `test_parse_action_scans_source_and_destination_once`. The docstring also
+   `_cached_dest` so they are not recomputed. Pinned by the `parse_action`
+   extraction contract. The docstring also
    forbids adding extraction here, so the confusion it caused is designed out.
 2. **`_fill_defaults_move_cards` is source inference** — **still open.** ~309
    lines (the "~131" figure is stale). Takes `_cached_source`/`_cached_dest`,

@@ -1,5 +1,8 @@
 # Parser ↔ Engine Representation Comparison (IN PROGRESS)
 
+> **Status authority is `docs/FINDINGS.md`.** The PE01–PE20 findings remain OPEN
+> and are mirrored there under one row; this file holds their detail.
+
 **Status:** investigation started — this file is updated continuously as review proceeds.
 **Created:** 2026-09-18. HEAD at creation: `d1993354` ("Fix gained-ability tracking and test choices; improve profiling, diagnostics, and CI").
 **Consolidation:** the old remediation-queue framing lived in the now-removed

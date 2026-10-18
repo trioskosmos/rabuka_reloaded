@@ -1,5 +1,8 @@
 # Parser consolidation sweep — fragmentation audit
 
+> **Status authority is `docs/FINDINGS.md`.** F1/F4 are FIXED; F2/F3/F5/F6 and the
+> `group_names` fold are OPEN and mirrored in the FINDINGS ledger.
+
 Date: 2026-09-30. No code changed. This is a work list.
 
 **The rule being applied**, as specified:
@@ -13,7 +16,7 @@ Date: 2026-09-30. No code changed. This is a work list.
 
 Every finding below is ranked by how badly the fragmentation has already misbehaved. Three of
 the five are not hypothetical: they are the direct cause of defects I fixed earlier today
-(A1, A2, D2), documented in `docs/ABILITY_AUDIT_2026-09-30.md`.
+(A1, A2, D2), documented in the canonical `docs/FINDINGS.md` ledger.
 
 Method was manual — read the dispatch tables and the builders, then probe individual
 extractor functions on individual strings to check whether code reading and actual behaviour

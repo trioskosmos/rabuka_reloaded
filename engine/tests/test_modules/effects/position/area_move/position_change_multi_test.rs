@@ -805,7 +805,7 @@ fn formation_change_destination_excludes_already_claimed_area() {
 }
 
 /// The same printed restriction, driven through 澁谷かのん — the card the audit actually
-/// flagged (docs/ABILITY_AUDIT_2026-09-30.md §D1), rather than through Chance Day.
+/// flagged (docs/FINDINGS.md §AD1), rather than through Chance Day.
 ///
 /// Also pins the other half of that card, which the parse used to get wrong: her target
 /// set is 「自分のステージにいるメンバー」, which includes HER, so the parse must not

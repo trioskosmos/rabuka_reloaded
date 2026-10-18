@@ -142,7 +142,7 @@ fn fixtures_are_what_the_clauses_assume() {
 /// while it was open the test asserted `!fired` — pinning the broken behaviour with a
 /// failure message that said the opposite ("the effect should fire and does not").
 ///
-/// The cause was parser defect D4 (`docs/PARSER_DEFECTS.md`): the effect node
+/// The cause was parser defect D4 (`docs/FINDINGS.md`): the effect node
 /// inherited `position: "center"` and the three quoted character names from the gating
 /// condition, so the action was re-gated on its own condition's terms and the
 /// conjunction could never be satisfied from the printed text. With the condition

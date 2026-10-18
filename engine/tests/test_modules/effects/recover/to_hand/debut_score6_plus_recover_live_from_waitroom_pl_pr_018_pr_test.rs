@@ -5,7 +5,7 @@
 //! ## Why this clause is easy to lose
 //!
 //! 「スコア6以上の」 is a filter on the printed SCORE of the retrieved card, and until the
-//! fix recorded in docs/ABILITY_AUDIT_2026-09-30.md §A2 the parse carried **no filter at
+//! fix recorded in docs/FINDINGS.md §A2 the parse carried **no filter at
 //! all** — the effect was a bare `move_cards` from the discard, so *any* live card in the
 //! waitroom qualified. Nothing in the tree exercised this card, so the loss was invisible.
 //!

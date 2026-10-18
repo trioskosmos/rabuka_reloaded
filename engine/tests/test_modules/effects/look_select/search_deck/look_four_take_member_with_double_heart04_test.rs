@@ -8,7 +8,7 @@ const DIA_H04X2: &str = "PL!S-PR-016-PR";
 /// This is the only fixture class that can tell 「heart04を2つ以上持つ」 apart from
 /// 「heart04を持つ」: every other fixture in this file is either 2+ heart04 (DIA) or 0
 /// (KOTORI, FILLER), and on those two classes a presence test and a count test are
-/// extensionally identical. See docs/ABILITY_AUDIT_2026-09-30.md §B1.
+/// extensionally identical. See docs/FINDINGS.md §B1.
 const HANA_H04X1: &str = "PL!HS-bp5-009-N";
 
 /// The PRINTED heart04 count of `id`, read straight from `cards.json`.
