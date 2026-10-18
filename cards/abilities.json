@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-19T04:45:54.287708",
+  "generated_at": "2026-10-19T05:16:15.264991",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "62fbae11",
+  "engine_commit": "f45c14e2",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -4569,13 +4569,13 @@
           "discard_remaining": true,
           "reveal": true,
           "count": 3,
+          "max": true,
           "card_type": "member_card",
           "heart_colors": [
             "heart02",
             "heart04",
             "heart05"
           ],
-          "max": true,
           "optional": true,
           "text": "自分のデッキの上からカードを7枚見る。その中から{{heart_02.png|heart02}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}を持つメンバーカードを3枚まで公開して手札に加えてもよい。残りを控え室に置く"
         },
@@ -9010,8 +9010,8 @@
           "discard_remaining": true,
           "reveal": true,
           "count": 1,
-          "card_type": "live_card",
           "max": true,
+          "card_type": "live_card",
           "optional": true,
           "group_names": [
             "虹ヶ咲"
@@ -9334,8 +9334,8 @@
           "heart_colors": [
             "heart04"
           ],
-          "optional": true,
           "heart_color_count": 2,
+          "optional": true,
           "text": "自分のデッキの上からカードを4枚見る。その中からハートに{{heart_04.png|heart04}}を2つ以上持つメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
         },
         "optional": true,
@@ -37659,11 +37659,11 @@
             "heart04"
           ],
           "heart_color_count": 2,
+          "optional": true,
           "or_card_types": [
             "live_card",
             "member_card"
-          ],
-          "optional": true
+          ]
         },
         "optional": true,
         "heart_colors": [
@@ -37711,11 +37711,11 @@
             "heart02"
           ],
           "heart_color_count": 2,
+          "optional": true,
           "or_card_types": [
             "live_card",
             "member_card"
-          ],
-          "optional": true
+          ]
         },
         "optional": true,
         "heart_colors": [
@@ -37763,11 +37763,11 @@
             "heart05"
           ],
           "heart_color_count": 2,
+          "optional": true,
           "or_card_types": [
             "live_card",
             "member_card"
-          ],
-          "optional": true
+          ]
         },
         "optional": true,
         "heart_colors": [

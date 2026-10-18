@@ -161,17 +161,61 @@ a one-line fix **per shape**, and nobody can tell by reading one card whether th
 are also missing it. I only found the other three by grepping for builders, not from the card
 text.
 
-**To do**
+**Landed 2026-10-19 (tests-first; corpus diff 0)**
 
-1. One builder for the mechanic. `reveal_then_take(source, count, take_filter, rest_to)`;
-   "until a live card" and "until the chosen card" become parameters (`until=`), not separate
-   rules.
-2. Pick ONE encoding for "rest to discard" — a node, not a flag — and migrate the other three
-   to it. Keep the flag reading in the engine for as long as both exist, so the migration is
-   not a big-bang change.
-3. Make every filter clause (`heart_colors`, `heart_color_count`, `cost_limit`, `score`,
-   `or_card_types`, `require_all_heart_colors`) get extracted **once**, centrally, for the
-   whole mechanic rather than per builder. See F4.
+The tests-first gate passed on the existing suite — every one of the four shapes is
+already pinned behaviourally, so the migration could not silently change gameplay:
+
+| shape | pinning tests |
+|---|---|
+| reveal leg (`select_cards` + `reveal` + `discard_remaining`) | `look_select/reveal/*`, `look_and_filter/per_group_take_one_from_look_five`, `.../or_card_types_heart05_threshold_look` |
+| 4-node `select`+`reveal`+take+rest | `look_select/search_deck/reveal_from_deck_until_chosen_type_found_test.rs` (9 tests) |
+| 3-node `reveal_until_live_card` | `sequential_effects/debut_optional_discard_reveal_until_live_q73_q102_test.rs`, `jidou/combination/reveal_until_live_remaining_discard_arms_waitroom_watcher_test.rs` |
+| `look_and_select` wrapper | `look_and_filter/*`, `pin_top/*`, `recruit_stage/*` |
+
+What the corpus actually shows, counted on `abilities.json` (996 unique abilities):
+
+* `_build_reveal_add_discard` has **one** call site and **never produces a standalone
+  effect** — all 49 of its nodes are the `select_action` leg inside a `look_and_select`.
+  It is a leg builder of shape 4, not a fourth top-level shape.
+* The two `until` sequentials cover **exactly one card each**
+  (`PL!-pb1-001-P＋/R`, `PL!N-bp1-011-P/R`).
+
+So the family-internal duplication — the part that generated defect A1 — is gone:
+
+1. **One leg builder**: `_build_reveal_leg` (was `_build_reveal_add_discard`; its
+   `fp`/`sa_text` parameters were dead).
+2. **One filter extraction**: `_extract_select_card_filters` — the union of the
+   reveal leg's private inline extraction and `_enrich_from_text`. Both rest-to-discard
+   legs (reveal and plain-hand) call it, so the next clause has one home instead of
+   two per builder. Golden diff 0.
+3. **One rest-to-discard node**: `_rest_to_discard_node` shared by the two sequentials.
+4. **Latent bug closed on the way**: the engine ANDs `ability_filter` with
+   `or_ability_filters` (`ability/util.rs::check_ability_filter` — its comment claims
+   the single filter is ignored when the pair is present; the code disagrees).
+   `_apply_or_select_criteria` now pops the single filter when it writes the pair. On
+   `PL!-bp6-002-P/R` 絢瀬絵里 the old parse carried a self-contradictory pair —
+   top-level `no_ability_type`/常時 layered on 「能力を持たないか常時能力を持つ」 — which
+   made the printed 常時-ability half unselectable. Old parse 0 cards with both fields;
+   new parse also 0.
+
+**Deliberately NOT done (scope decision)**
+
+* Folding the two `until` sequentials into one `reveal_then_take(until=…)` builder: they
+  are a different mechanic (unbounded reveal until a match, engine `looked_at` pool) from
+  look-N-take-some, on one card each. A shared builder with an `until` mode flag is a
+  mode explosion for zero gameplay change — the big-bang this sweep warns against.
+* Flipping the flag encoding to explicit nodes corpus-wide (item 2 below): that moves 49
+  abilities' engine dispatch at once. It stays possible *because* the engine keeps reading
+  both encodings; it is its own change with its own golden diff, not a drive-by.
+
+**To do (revised)**
+
+1. Cross-family encoding migration, if ever wanted: pick node-vs-flag and migrate the
+   look_and_select family's 49 legs, with a golden diff and the engine reading both
+   encodings throughout. No current defect depends on it.
+2. Central-filter extraction for the *whole* mechanic is item 2 above for the leg family;
+   the rest is F4's tree walk, already landed.
 
 ---
 

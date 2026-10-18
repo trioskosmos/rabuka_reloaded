@@ -2,6 +2,7 @@
 // Regenerated from the directory listing at compile time.
 pub mod all_or_any_three_heart_member_filter_look_test;
 pub mod card_filter_test;
+pub mod d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test;
 pub mod look_at_deck_top_optional_discard_test;
 pub mod look_count_from_total_live_score_test;
 pub mod look_seven_select_three_heart_member_test;

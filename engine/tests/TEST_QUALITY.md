@@ -54,7 +54,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (55)
+## drain_zero_may_decline (56)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD IS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the two read to check are both exemplars that state the prompt before answering and pair every absence with a positive twin. Read a row as 'spend five minutes here', not as 49 problems_
 
@@ -71,6 +71,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs` | `PL!-pb2-032-N` | 1 |  |
 | `engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs` | `PL!S-bp6-005-R` | 1 |  |
 | `engine/tests/test_modules/effects/look_select/look_and_filter/card_filter_test.rs` | `PL!-bp6-002-R,PL!-bp6-004-R` | 1 |  |
+| `engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs` | `PL!S-pb1-013-N` | 1 |  |
 | `engine/tests/test_modules/effects/look_select/look_and_filter/look_at_deck_top_optional_discard_test.rs` | `PL!-sd1-015-SD` | 1 |  |
 | `engine/tests/test_modules/effects/look_select/look_and_filter/look_count_from_total_live_score_test.rs` | `PL!-sd1-015-SD` | 1 |  |
 | `engine/tests/test_modules/effects/look_select/look_and_filter/look_seven_select_three_heart_member_test.rs` | `PL!S-sd1-003-SD` | 1 |  |

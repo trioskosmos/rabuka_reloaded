@@ -1772,9 +1772,14 @@ impl<'a> CardFilter<'a> {
                 return false;
             }
         }
-        // or_ability_filters: card passes if ANY branch matches. When present,
-        // the single ability_filter above (if any) is ignored — the OR branches
-        // define the complete filter.
+        // or_ability_filters: card passes if ANY branch matches. NOTE this is
+        // ANDed with the single ability_filter above, NOT a replacement for
+        // it — both must pass. The parser therefore never emits both on one
+        // node: `/cards/ability_extraction/parser.py::_apply_or_select_criteria`
+        // pops the single filter when it writes the OR pair, because a naive
+        // single read of an OR text (「能力を持たない」 + 「能力を持つ」 both
+        // printed) would silently kill the branch it failed to parse
+        // (PL!-bp6-002-P/R 絢瀬絵里).
         if let Some(branches) = self.or_ability_filters {
             if !branches.is_empty() {
                 if let Some(card) = db.get_card(id) {

@@ -8258,60 +8258,29 @@ def _apply_card_property_filter(d, text):
         d["card_property"] = "has_score_icon"
 
 
-def _build_reveal_add_discard(fp, sa_text, select_text):
-    """Build select_cards for 'reveal → add → discard' pattern."""
+def _build_reveal_leg(select_text):
+    """Build the select_cards leg for 'reveal → add → discard' patterns.
+
+    F3: this is ONE of the four reveal-and-take output shapes — the flag
+    encoding (`reveal: True` + `discard_remaining: True` on a single
+    select_cards node). It used to extract every take-side filter inline, which
+    is exactly how defect A1 happened: heart_color_count was read everywhere
+    except here, so every 「…を1枚公開して手札に加え…」 card silently accepted a
+    card printing one heart04. The extraction now goes through the single
+    shared _extract_select_card_filters (see F4), so a clause fixed once covers
+    this leg too.
+
+    The old `fp`/`sa_text` parameters were dead — only `select_text` was ever
+    read — and the one caller passed the full post-その中から text, so the
+    signature collapse is behaviour-preserving.
+    """
     result = {
         "action": "select_cards",
         "destination": "hand",
         "discard_remaining": True,
         "reveal": True,
     }
-    cnt = extract_count(select_text)
-    if cnt:
-        result["count"] = cnt
-    ct = extract_card_type(select_text)
-    if ct:
-        result["card_type"] = ct
-    hc = _heart_ref_ids(select_text, unique=True)
-    if hc:
-        result["heart_colors"] = hc
-        # 「ハートにheart04を2つ以上持つ」 is a COUNT filter, not mere colour presence. This
-        # builder set heart_colors but never the threshold, so every 「reveal → add →
-        # discard」 card silently accepted a card printing one heart04. Only this path
-        # omits it; _enrich_from_text has always called it. See
-        # docs/FINDINGS.md §A1.
-        # 「ハートにheart04を2つ以上持つ」 is a COUNT filter, not mere colour presence, and this
-        # builder used not to extract it at all — every 「reveal → add → discard」 card silently
-        # accepted a card printing one heart04 (defect A1, PL!S-bp5-007-AR). It no longer
-        # extracts it HERE: _enrich_card_pool_filters walks the finished tree and applies
-        # heart_color_count to this node from the inherited parent text, so there is one
-        # place that does it instead of one per builder. Verified by deleting the call and
-        # confirming the parse is unchanged. See docs/FINDINGS.md §A1 and
-        # docs/PARSER_CONSOLIDATION_SWEEP.md §F4.
-        if detect_require_all_hearts(select_text):
-            result["require_all_heart_colors"] = True
-    if extract_max(select_text):
-        result["max"] = True
-    if extract_optional(select_text):
-        result["optional"] = True
-    gns = extract_all_groups(select_text)
-    if gns:
-        result["group_names"] = gns
-    _apply_card_property_filter(result, select_text)
-    char_names = _quoted_names(select_text)
-    if char_names:
-        result["characters"] = list(dict.fromkeys(char_names))
-    cl = extract_cost_limit(select_text)
-    if cl:
-        result["cost_limit"] = cl
-    op = extract_operator(select_text)
-    if op:
-        result["cost_limit_operator"] = op
-    pg = re.search(r"各グループ名につき(\d+)枚ずつ", select_text)
-    if pg:
-        result["per_group"] = True
-        result["per_group_count"] = as_int(pg.group(1))
-    _add_or_card_types_if_needed(result, select_text)
+    _extract_select_card_filters(result, select_text)
     return result
 
 
@@ -8420,6 +8389,33 @@ def _enrich_from_text(d, text):
             d["cost_limit_operator"] = "<="
     _add_score_threshold(d, text)
     _apply_ability_filter(d, text)
+
+
+# ONE extraction for the take-side filters of a 「その中から」 select leg.
+#
+# F3: the reveal-and-take mechanic had four output shapes, and inside the
+# look_and_select family the reveal leg ran its own inline extraction while the
+# plain leg called _enrich_from_text — two implementations of one extraction,
+# chosen per builder. That choice is the defect generator: it is how the
+# reveal leg came to drop heart_color_count (A1) while the plain leg carried
+# it, and nobody could tell from one card whether the other shape was also
+# missing the clause. This is the union of the two; every rest-to-discard leg
+# builder calls it, so the next clause has exactly one home.
+#
+# Union contents: _enrich_from_text (count, max, card_type, heart_colors +
+# threshold + require_all, optional, group_names, characters, cost_limit +
+# operator, cost_from_revealed, score threshold, ability filter), the
+# card-property filter the reveal leg read inline, the per-group clause only
+# the reveal leg read, and the or-card-type pair both shapes must normalise.
+def _extract_select_card_filters(d, text):
+    """Fill every take-side filter a select leg's text prints (idempotent)."""
+    _enrich_from_text(d, text)
+    _apply_card_property_filter(d, text)
+    pg = re.search(r"各グループ名につき(\d+)枚ずつ", text)
+    if pg:
+        d["per_group"] = True
+        d["per_group_count"] = as_int(pg.group(1))
+    _add_or_card_types_if_needed(d, text)
 
 
 # 「スコアN以上の…カード」 filters a LIVE CARD by its printed score. The engine has no
@@ -8585,6 +8581,18 @@ def _apply_or_select_criteria(result, select_text):
                 f["ability_filter_triggers"] = p_dict["ability_filter_triggers"]
             or_filters.append(f)
         result["or_ability_filters"] = or_filters
+        # The pair defines the COMPLETE ability filter, so any single
+        # ability_filter read from the same text must go. The engine ANDs the
+        # top-level filter with the branches (ability/util.rs
+        # check_ability_filter — the "ignored when or_ability_filters present"
+        # comment there does not match the code), so a naive top-level read of
+        # an OR text («能力を持たない» + «能力を持つ» both present) silently
+        # kills the branch it failed to parse. PL!-bp6-002-P/R 絢瀬絵里 is
+        # exactly that shape: with a top-level no_ability_type/常時 filter
+        # layered on, its 「か常時能力を持つ『μ's』のカード」 half could never
+        # be selected. Popping here keeps the parse equal to the printed か.
+        for k in ("ability_filter", "ability_filter_triggers"):
+            result.pop(k, None)
     else:
         # Only add options when parts have meaningful discriminating criteria
         # (group_names or card_property). Differences only in card_type are already
@@ -8709,27 +8717,19 @@ def _build_look_select_actions_inner(select_text):
     result = {"action": "select_cards", "discard_remaining": True}
     result["text"] = select_text
 
-    # Pattern: reveal → add → discard
+    # Pattern: reveal → add → discard. ONE builder for the leg (F3): the
+    # filters come from the shared _extract_select_card_filters, not from a
+    # private inline copy — defect A1 was the inline copy missing a clause.
     if "手札に加え" in select_text and "残りを控え室に置く" in select_text:
         parts = re.split(r"[、。]", select_text)
         if len(parts) >= 2:
             first_part = parts[0].strip()
             if "公開し" in first_part:
-                revealed = _build_reveal_add_discard(
-                    first_part, parts[1].strip(), select_text
-                )
-                if revealed:
-                    return revealed
+                return _build_reveal_leg(select_text)
             if "公開し" not in first_part:
                 result["destination"] = "hand"
                 _fill_select_count_and_type(result, select_text)
-                heart_colors = _heart_ref_ids(select_text, unique=True)
-                if heart_colors:
-                    result["heart_colors"] = heart_colors
-                _add_heart_color_threshold(result, select_text)
-                _add_or_card_types_if_needed(result, select_text)
-                _enrich_from_text(result, select_text)
-                _apply_card_property_filter(result, select_text)
+                _extract_select_card_filters(result, select_text)
                 if extract_optional(select_text):
                     result["optional"] = True
                 # 「カードを…エリアに登場させるか、手札に加える」 — an either-or
@@ -9039,6 +9039,24 @@ def _try_look_and_select(text):
     return result
 
 
+# The explicit-node encoding of 「残りを控え室に置く」 — ONE definition, shared
+# by the reveal-until sequentials (F3). The flag encoding
+# (`discard_remaining: True`) belongs to the look_and_select family, where the
+# rest set is exactly the unselected cards of a fixed look count; these two
+# shapes reveal an unbounded number of cards until a match, so the rest is a
+# real move_cards node over the remaining revealed pool.
+def _rest_to_discard_node(text=None):
+    node = {
+        "action": "move_cards",
+        "source": "looked_at_remaining",
+        "destination": "discard",
+        "all": True,
+    }
+    if text:
+        node["text"] = text
+    return node
+
+
 def _set_reveal_until_chosen_card(text, result):
     cost_match = extract_cost_comparison(text)
     first = {
@@ -9066,12 +9084,7 @@ def _set_reveal_until_chosen_card(text, result):
             "count": 1,
             "all": False,
         },
-        {
-            "action": "move_cards",
-            "source": "looked_at_remaining",
-            "destination": "discard",
-            "all": True,
-        },
+        _rest_to_discard_node(),
     ]
 
 
@@ -9166,13 +9179,7 @@ def _set_reveal_until_live(text, result):
             "count": 1,
             "text": "そのライブカードを手札に加え",
         },
-        {
-            "action": "move_cards",
-            "source": "looked_at_remaining",
-            "destination": "discard",
-            "all": True,
-            "text": "これにより公開されたほかのすべてのカードを控え室に置く",
-        },
+        _rest_to_discard_node("これにより公開されたほかのすべてのカードを控え室に置く"),
     ]
 
 

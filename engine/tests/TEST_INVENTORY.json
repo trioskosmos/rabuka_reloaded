@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-18T17:04:41.675905+00:00",
+  "generated_at": "2026-10-18T18:21:58.649498+00:00",
   "stats": {
     "total_cards": 2674,
     "cards_with_abilities": 1664,
     "total_abilities": 2132,
     "unique_abilities": 996
   },
-  "n_files": 1057,
-  "n_tests": 4408,
+  "n_files": 1058,
+  "n_tests": 4412,
   "total_cards": 818,
   "covered_cards": 818,
   "abilities_on_covered": 996,
@@ -321,8 +321,8 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 862,
-    "L2": 106,
+    "L2+choice": 863,
+    "L2": 105,
     "L1+choice": 27,
     "L1": 1
   },
@@ -438,7 +438,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 55,
+      "count": 56,
       "rows": [
         {
           "file": "engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs",
@@ -503,6 +503,12 @@
         {
           "file": "engine/tests/test_modules/effects/look_select/look_and_filter/card_filter_test.rs",
           "test": "PL!-bp6-002-R,PL!-bp6-004-R",
+          "line": 1,
+          "detail": ""
+        },
+        {
+          "file": "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
+          "test": "PL!S-pb1-013-N",
           "line": 1,
           "detail": ""
         },
@@ -999,7 +1005,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4408,
+  "n_test_fns_parsed": 4412,
   "abilities": [
     {
       "idx": 0,
@@ -1434,6 +1440,7 @@
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/sumire_highest_center_cost_gains_heart03_test.rs",
         "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/look_count_from_total_live_score_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_cost_gated_recovered_member_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_under_member_count_score_test.rs",
@@ -1487,7 +1494,7 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "burn_moves_only_energy_member_card_stays_under"
       ],
-      "covering_test_count": 338,
+      "covering_test_count": 342,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -1510,17 +1517,17 @@
         "chika_adds_non_matching_member_gets_no_blades",
         "chika_adds_riko_gets_2_blades",
         "chika_adds_yo_gets_2_blades",
+        "diamond_rejects_member_with_one_owned_heart04",
+        "diamond_takes_member_with_two_owned_heart04",
         "eli_cost_look_three_takes_one_to_hand",
         "eli_declined_cost_skips_look_entirely",
         "emma_all_and_green_blade_hearts_do_not_meet_member_color_condition",
         "emma_members_without_blade_heart_no_heart04",
         "emma_two_distinct_colors_gains_heart04",
         "empty_center_with_two_side_members_grants_no_heart",
-        "hasunosora_pb1_condition_met_gains_heart04",
-        "hasunosora_pb1_condition_not_met_no_effect",
-        "hasunosora_pb1_non_hasu_not_targeted"
+        "hasunosora_pb1_condition_met_gains_heart04"
       ],
-      "direct_test_count": 78,
+      "direct_test_count": 80,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -14555,6 +14562,7 @@
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/sumire_highest_center_cost_gains_heart03_test.rs",
         "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_cost_gated_recovered_member_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/simultaneous_triggers_active_player_resolves_first_test.rs"
       ],
@@ -14578,19 +14586,19 @@
         "center_lowest_with_high_sides_no_heart",
         "center_not_highest_right_is",
         "center_tied_with_right_no_heart",
+        "diamond_rejects_live_with_one_required_heart04",
+        "diamond_rejects_member_with_one_owned_heart04",
+        "diamond_takes_live_with_two_required_heart04",
+        "diamond_takes_member_with_two_owned_heart04",
         "edelnote_appearance_waits_opponent",
         "empty_center_with_lone_member_grants_no_heart",
         "empty_center_with_two_side_members_grants_no_heart",
         "hasunosora_pb1_condition_met_gains_heart04",
         "hasunosora_pb1_condition_not_met_no_effect",
         "hasunosora_pb1_non_hasu_not_targeted",
-        "hasunosora_pb1_only_one_gets_heart04",
-        "hs_bp6_032_live_success_cost_above_four_no_prompt",
-        "hs_bp6_032_live_success_cost_four_recovers_revealed_member",
-        "hs_cl1_009_live_success_cost_ten_no_prompt_or_recovery",
-        "hs_cl1_009_live_success_hasunosora_cost_four_recovers_revealed_member"
+        "hasunosora_pb1_only_one_gets_heart04"
       ],
-      "covering_test_count": 78,
+      "covering_test_count": 82,
       "direct_tests": [
         "baton_touch_activates_energy",
         "center_has_highest_cost_gains_heart03",
@@ -14598,6 +14606,8 @@
         "center_lowest_with_high_right_grants_no_heart",
         "center_lowest_with_high_sides_no_heart",
         "center_not_highest_right_is",
+        "diamond_rejects_member_with_one_owned_heart04",
+        "diamond_takes_member_with_two_owned_heart04",
         "empty_center_with_two_side_members_grants_no_heart",
         "hasunosora_pb1_condition_met_gains_heart04",
         "hasunosora_pb1_condition_not_met_no_effect",
@@ -14618,7 +14628,7 @@
         "tie_for_highest_cost_does_not_grant_heart03",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "direct_test_count": 25,
+      "direct_test_count": 27,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45010,27 +45020,33 @@
       ],
       "base": "PL!HS-PR-028",
       "covered": true,
-      "depth": "L2",
+      "depth": "L2+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs"
+        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs"
       ],
       "covering_tests": [
+        "diamond_rejects_live_with_one_required_heart04",
+        "diamond_rejects_member_with_one_owned_heart04",
+        "diamond_takes_live_with_two_required_heart04",
+        "diamond_takes_member_with_two_owned_heart04",
         "hs_pr_028_pr_live_success_boosted_staged_member_draws_one",
         "hs_pr_028_pr_live_success_boosted_waitroom_non_member_does_not_draw",
         "hs_pr_028_pr_live_success_empty_stage_does_not_draw",
         "hs_pr_028_pr_live_success_unboosted_staged_member_does_not_draw"
       ],
-      "covering_test_count": 4,
+      "covering_test_count": 8,
       "direct_tests": [
+        "diamond_takes_live_with_two_required_heart04",
         "hs_pr_028_pr_live_success_boosted_staged_member_draws_one",
         "hs_pr_028_pr_live_success_boosted_waitroom_non_member_does_not_draw",
         "hs_pr_028_pr_live_success_empty_stage_does_not_draw",
         "hs_pr_028_pr_live_success_unboosted_staged_member_does_not_draw"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45793,6 +45809,7 @@
       "covering_files": [
         "engine/tests/test_modules/effects/deploy/bloom_hs_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/q127_heart_set_plus_global_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/or_card_types_heart05_threshold_look_test.rs"
       ],
       "covering_tests": [
@@ -45801,6 +45818,10 @@
         "bloom_live_start_choice_third_option_heart05",
         "bloom_live_start_heart_choice_changes_requirements",
         "bloom_no_hasunosuka_member_no_choice",
+        "diamond_rejects_live_with_one_required_heart04",
+        "diamond_rejects_member_with_one_owned_heart04",
+        "diamond_takes_live_with_two_required_heart04",
+        "diamond_takes_member_with_two_owned_heart04",
         "q127_build_card_needs_set_plus_additive",
         "q127_no_wien_bloom_set_standalone",
         "q127_two_wien_stack_plus2_heart00",
@@ -45822,13 +45843,14 @@
         "yoshiko_look_select_no_eligible_auto_skip",
         "yoshiko_look_select_skip_cost"
       ],
-      "covering_test_count": 25,
+      "covering_test_count": 29,
       "direct_tests": [
         "bloom_choice_is_exclusive_other_hearts_zero",
         "bloom_live_start_choice_second_option_heart04",
         "bloom_live_start_choice_third_option_heart05",
         "bloom_live_start_heart_choice_changes_requirements",
         "bloom_no_hasunosuka_member_no_choice",
+        "diamond_rejects_live_with_one_required_heart04",
         "q127_build_card_needs_set_plus_additive",
         "q127_no_wien_bloom_set_standalone",
         "q127_two_wien_stack_plus2_heart00",
@@ -45839,7 +45861,7 @@
         "q127_wien_plus_bloom_heart05_pattern",
         "yoshiko_look_select_live_with_need_heart05_one_is_rejected"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -56617,19 +56639,28 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/look_four_take_live_with_heart_requirement_test.rs"
       ],
       "covering_tests": [
+        "diamond_rejects_live_with_one_required_heart04",
+        "diamond_rejects_member_with_one_owned_heart04",
+        "diamond_takes_live_with_two_required_heart04",
+        "diamond_takes_member_with_two_owned_heart04",
         "pl_s_pb1_013_n_debut_look_four_excludes_plain_member",
         "pl_s_pb1_013_n_debut_look_four_takes_live_requiring_two_heart04",
         "pl_s_pb1_014_n_debut_look_four_takes_live_requiring_heart02"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 7,
       "direct_tests": [
+        "diamond_rejects_live_with_one_required_heart04",
+        "diamond_rejects_member_with_one_owned_heart04",
+        "diamond_takes_live_with_two_required_heart04",
+        "diamond_takes_member_with_two_owned_heart04",
         "pl_s_pb1_013_n_debut_look_four_excludes_plain_member",
         "pl_s_pb1_013_n_debut_look_four_takes_live_requiring_two_heart04"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
