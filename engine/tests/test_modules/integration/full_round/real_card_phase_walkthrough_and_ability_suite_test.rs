@@ -396,13 +396,16 @@ fn ai_screeam_answer_both_gain_blade() {
         !game.has_pending_choice(),
         "No more pending choices after blade gain"
     );
-    assert!(
-        game.state.mods.get_blade_modifier(p1_member) > 0,
-        "P1 member should have gained blade modifier"
+    // The printed option carries ONE ブレード icon, so each member gains exactly 1.
+    assert_eq!(
+        game.state.mods.get_blade_modifier(p1_member),
+        1,
+        "P1 member gains exactly one blade"
     );
-    assert!(
-        game.state.mods.get_blade_modifier(p2_member) > 0,
-        "P2 member should have gained blade modifier"
+    assert_eq!(
+        game.state.mods.get_blade_modifier(p2_member),
+        1,
+        "P2 member gains exactly one blade"
     );
 }
 
@@ -2257,11 +2260,12 @@ fn you_live_start_optional_cost_triggers() {
     game.select_indices(&[]); // skip re-prompt, finalize
 
     // Verify blade modifier was applied on the activating card
-    let blade_mod = game.state.mods.get_blade_modifier(keke);
-    assert!(
-        blade_mod > 0,
-        "Blade should be gained on activating card after discarding named char (got {})",
-        blade_mod
+    // 「控え室に置いた枚数1枚につき」 — exactly one named copy was discarded, so
+    // exactly one blade. `> 0` would pass for a per-card count that over-ran.
+    assert_eq!(
+        game.state.mods.get_blade_modifier(keke),
+        1,
+        "one discarded named character -> exactly one blade"
     );
 }
 
@@ -2315,11 +2319,11 @@ fn you_abilityless_card_not_in_choice() {
     );
 
     // Blade modifier should be applied from discarding the named copy
-    let blade_mod = game.state.mods.get_blade_modifier(keke);
-    assert!(
-        blade_mod > 0,
-        "Blade gained from discarding named character (got {})",
-        blade_mod
+    // One discarded named character -> exactly one blade (see the per-card clause).
+    assert_eq!(
+        game.state.mods.get_blade_modifier(keke),
+        1,
+        "one discarded named character -> exactly one blade"
     );
 }
 
@@ -3657,32 +3661,14 @@ fn ai_screeam_soreigai_all_members_on_both_sides_gain_blade() {
     );
 
     // All 3 P1 members should have blade
-    assert!(
-        game.state.mods.get_blade_modifier(p1_a) > 0,
-        "P1 left member should have blade"
-    );
-    assert!(
-        game.state.mods.get_blade_modifier(p1_b) > 0,
-        "P1 center member should have blade"
-    );
-    assert!(
-        game.state.mods.get_blade_modifier(p1_c) > 0,
-        "P1 right member should have blade"
-    );
+    assert_eq!(game.state.mods.get_blade_modifier(p1_a), 1, "P1 left: exactly one blade");
+    assert_eq!(game.state.mods.get_blade_modifier(p1_b), 1, "P1 center: exactly one blade");
+    assert_eq!(game.state.mods.get_blade_modifier(p1_c), 1, "P1 right: exactly one blade");
 
     // All 3 P2 members should have blade
-    assert!(
-        game.state.mods.get_blade_modifier(p2_a) > 0,
-        "P2 left member should have blade"
-    );
-    assert!(
-        game.state.mods.get_blade_modifier(p2_b) > 0,
-        "P2 center member should have blade"
-    );
-    assert!(
-        game.state.mods.get_blade_modifier(p2_c) > 0,
-        "P2 right member should have blade"
-    );
+    assert_eq!(game.state.mods.get_blade_modifier(p2_a), 1, "P2 left: exactly one blade");
+    assert_eq!(game.state.mods.get_blade_modifier(p2_b), 1, "P2 center: exactly one blade");
+    assert_eq!(game.state.mods.get_blade_modifier(p2_c), 1, "P2 right: exactly one blade");
 }
 
 /// Rise Up High! (PL!N-bp4-029-L): Turn 1 live start → score +1 and
@@ -3717,15 +3703,17 @@ fn rise_up_high_turn1_score_and_blade() {
     // Ability should fire: condition checks turn_number == 1
     // Score +1
     let live_id = game.state.player1.live_card_zone.cards[0];
-    assert!(
-        game.state.mods.get_score_modifier(live_id) > 0,
-        "Live card should have score +1 on turn 1"
+    assert_eq!(
+        game.state.mods.get_score_modifier(live_id),
+        1,
+        "「このカードのスコアを＋１し」 — exactly +1"
     );
 
     // Blade gain on the 虹ヶ咲 member
-    assert!(
-        game.state.mods.get_blade_modifier(niji_member) > 0,
-        "虹ヶ咲 member should have gained blade"
+    assert_eq!(
+        game.state.mods.get_blade_modifier(niji_member),
+        1,
+        "one printed ブレード icon -> exactly one blade"
     );
 }
 
@@ -3851,7 +3839,9 @@ fn kosuzu_choose_number_gains_blade() {
         game.state.player1.main_deck.cards[0], top_card,
         "card returned to top of deck"
     );
-    assert!(game.state.mods.get_blade_modifier(kosuzu) > 0);
+    // The printed clause carries TWO ブレード icons, so exactly 2 — `> 0`
+    // would pass for a single icon and hide a dropped duplicate.
+    assert_eq!(game.state.mods.get_blade_modifier(kosuzu), 2);
 }
 
 #[test]
@@ -3865,5 +3855,7 @@ fn kosuzu_equal_choice_both_effects() {
     game.select_generated(3);
     assert!(!game.has_pending_choice());
     assert!(game.state.player1.hand.cards.contains(&top_card));
-    assert!(game.state.mods.get_blade_modifier(kosuzu) > 0);
+    // The printed clause carries TWO ブレード icons, so exactly 2 — `> 0`
+    // would pass for a single icon and hide a dropped duplicate.
+    assert_eq!(game.state.mods.get_blade_modifier(kosuzu), 2);
 }

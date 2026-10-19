@@ -33,9 +33,10 @@ fn constant_blade_recompute_updates_when_condition_source_changes() {
 
     game.state.recalculate_constants();
     const H02: HeartColor = HeartColor::Heart03;
-    assert!(
-        game.state.mods.get_heart_modifier(me, H02) > 0,
-        "gate satisfied -> heart02 granted"
+    assert_eq!(
+        game.state.mods.get_heart_modifier(me, H02),
+        1,
+        "gate satisfied -> exactly one heart03 granted (one printed icon)"
     );
 
     // Source leaves the stage -> recalculation must FULLY revert the grant.

@@ -1569,7 +1569,7 @@ unreachable. One test I wrote had been reaching for a phantom — fixed to use t
 
 ---
 
-## 7. The inequality scan — how to finish it  [PARTIAL]
+## 7. The inequality scan — how to finish it  [FIXED 2026-10-19]
 
 51 raw hits. Distinguish before touching:
 * `>=`/`>` on a **printed positive amount** → genuine gap, fix it. **Done for 6.**
@@ -1577,10 +1577,22 @@ unreachable. One test I wrote had been reaching for a phantom — fixed to use t
 * a **scaling** amount (per-member, per-unit, stacking) → correct. **Do not touch**
   `sibling_abilities_on_one_card_interact_test.rs`, `mymai_tonight_test.rs`.
 
-Unverified remaining: `debut_and_live_start_blade_grant_test.rs:39,43`,
-`modifier_layer_characterization_test.rs:37`, and the 12 mixed sites in
-`real_card_phase_walkthrough_and_ability_suite_test.rs`. **Read each card's printed amount
-first** — two of the six fixes I made were correct, and every false positive came from not
+**Resolved 2026-10-19.** Every unverified site below was read against its card's printed
+amount and converted to an exact assertion:
+
+* `debut_and_live_start_blade_grant_test.rs` — one ブレード icon per Aqours member → `== 1`.
+* `modifier_layer_characterization_test.rs` — one heart03 icon → `== 1`.
+* `stage_member_cost_gated_constant_heart_test.rs` — the same card's dedicated test also
+  said `> 0`; now `== 1` (the exact amount was pinned nowhere).
+* `real_card_phase_walkthrough_and_ability_suite_test.rs` — 愛♡スクリ～ム！ option 2 → one
+  blade per member on both stages; 渡辺曜&鬼塚夏美&大沢瑠璃乃 ab#2 (「控え室に置いた枚数1枚に
+  つき」) → one blade per discarded named card, and each test discards exactly one;
+  Rise Up High! → score exactly +1 and one blade; 徒町小鈴 → TWO printed icons → exactly 2.
+
+The two false-positive classes stay untouched: `>` inside a negation, and a scaling amount
+(per-member / per-unit stacking). Every remaining `> 0` in these files is one of those.
+
+Original note: **Read each card's printed amount first** — two of the six fixes I made were correct, and every false positive came from not
 doing that.
 
 ---

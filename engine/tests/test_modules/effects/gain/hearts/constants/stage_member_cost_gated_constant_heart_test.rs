@@ -15,7 +15,9 @@ fn sp_sd2_008_constant_cost13_or_higher_stage_member_grants_heart03() {
 
     const H03: rabuka_engine::card::HeartColor = rabuka_engine::card::HeartColor::Heart03;
     let h03 = game.state.mods.get_heart_modifier(me, H03);
-    assert!(h03 > 0, "cost-15 member on stage -> self gains heart03 (got {h03})");
+    // The printed clause carries ONE heart03 icon, so the grant is exactly 1 —
+    // `> 0` would pass for a duplicated constant-layer grant.
+    assert_eq!(h03, 1, "cost-15 member on stage -> self gains exactly one heart03");
 }
 
 #[test]

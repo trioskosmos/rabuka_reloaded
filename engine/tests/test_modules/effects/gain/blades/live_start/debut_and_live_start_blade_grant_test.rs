@@ -35,13 +35,17 @@ fn s_sd1_022_live_start_grants_blades_only_to_aqours_stage_members() {
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveStart, "ライブ開始時");
 
-    assert!(
-        game.state.mods.get_blade_modifier(a1) >= 1,
-        "Aqours member 1 gains a blade"
+    // The printed clause carries ONE ブレード icon, so each qualifying member
+    // gains exactly 1. `>= 1` would pass for a leaked extra grant.
+    assert_eq!(
+        game.state.mods.get_blade_modifier(a1),
+        1,
+        "Aqours member 1 gains exactly one blade"
     );
-    assert!(
-        game.state.mods.get_blade_modifier(a2) >= 1,
-        "Aqours member 2 gains a blade"
+    assert_eq!(
+        game.state.mods.get_blade_modifier(a2),
+        1,
+        "Aqours member 2 gains exactly one blade"
     );
     assert_eq!(
         game.state.mods.get_blade_modifier(non_aqours),
