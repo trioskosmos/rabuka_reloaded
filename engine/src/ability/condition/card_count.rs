@@ -1209,8 +1209,25 @@ pub(crate) fn card_matches_count_filters(
             {
                 let card_db = &self.game_state.card_database;
                 let ct = condition.get_card_type().map(|ct| ct.as_str());
-                return self
-                    .revealed_cards_scoped(condition)
+                // When a preceding move_cards consumed the reveal (Kosuzu
+                // pattern: branch 1 moves the card out of revealed_cards, then
+                // branch 4 checks the SAME card's cost), fall back to the moved
+                // cards so the cost is still read. Only relevant for
+                // `location: revealed_cards`; the location-empty path keeps its
+                // own fallback below.
+                let revealed = self.revealed_cards_scoped(condition);
+                let source = if revealed.is_empty()
+                    && condition.get_location() == Some("revealed_cards")
+                {
+                    log::debug!(
+                        "cond cost+revealed_cards: revealed empty, falling back to moved_cards ({})",
+                        self.moved_cards.len()
+                    );
+                    self.moved_cards.to_vec()
+                } else {
+                    revealed
+                };
+                return source
                     .iter()
                     .filter(|&&id| ct.is_none() || util::card_matches_type(card_db, id, ct))
                     .map(|&id| {

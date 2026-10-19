@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-19T07:12:46.259287+00:00",
+  "generated_at": "2026-10-19T07:51:42.487715+00:00",
   "stats": {
     "total_cards": 2674,
     "cards_with_abilities": 1664,
     "total_abilities": 2132,
     "unique_abilities": 996
   },
-  "n_files": 1059,
-  "n_tests": 4421,
+  "n_files": 1060,
+  "n_tests": 4425,
   "total_cards": 818,
   "covered_cards": 818,
   "abilities_on_covered": 996,
@@ -1005,7 +1005,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4421,
+  "n_test_fns_parsed": 4425,
   "abilities": [
     {
       "idx": 0,
@@ -26681,10 +26681,15 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/choice/kosuzu_select_number_reveal_pl_hs_pb1_005_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_distinct_heart_colors_q246_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs"
       ],
       "covering_tests": [
+        "a_member_at_or_above_the_chosen_number_goes_to_hand",
+        "a_member_below_the_chosen_number_stays_and_grants_blades",
+        "a_member_exactly_on_the_chosen_number_gets_both",
+        "a_non_member_card_does_nothing",
         "ai_screeam_answer_both_discard",
         "ai_screeam_answer_both_draw",
         "ai_screeam_answer_both_gain_blade",
@@ -26710,14 +26715,14 @@
         "distortion_same_name_catchu_all_active_score_plus_1",
         "distortion_same_name_catchu_condition_not_met",
         "distortion_two_same_one_diff_catchu_condition_met",
-        "energy_zone_capacity_handled",
-        "hanamaru_score_icon_filter",
-        "hareruya_q64_waitroom_only_five_distinct_liella_condition_met",
-        "hareruya_q74_multiname_distinct_counting",
-        "kanon_activation_choice_condition_discard_flow"
+        "energy_zone_capacity_handled"
       ],
-      "covering_test_count": 67,
+      "covering_test_count": 71,
       "direct_tests": [
+        "a_member_at_or_above_the_chosen_number_goes_to_hand",
+        "a_member_below_the_chosen_number_stays_and_grants_blades",
+        "a_member_exactly_on_the_chosen_number_gets_both",
+        "a_non_member_card_does_nothing",
         "kosuzu_choose_number_adds_to_hand",
         "kosuzu_choose_number_gains_blade",
         "kosuzu_equal_choice_both_effects",
@@ -26725,7 +26730,7 @@
         "live_start_discard_single_member_gains_its_three_heart_colors_q246",
         "live_start_discard_subset_excludes_unselected_heart_colors_q246"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

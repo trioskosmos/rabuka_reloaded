@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-19T17:42:22.273075",
+  "generated_at": "2026-10-19T18:46:21.198155",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "4313a547",
+  "engine_commit": "3d0d8f33",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -16014,9 +16014,11 @@
             "condition": {
               "text": "選んだ数以下の場合",
               "operator": "<=",
-              "count": 1,
+              "comparison_type": "cost",
+              "type": "comparison_condition",
+              "location": "revealed_cards",
               "target": "self",
-              "type": "comparison_condition"
+              "card_type": "member_card"
             },
             "action": "gain_resource",
             "resource": "blade",

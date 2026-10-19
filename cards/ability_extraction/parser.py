@@ -1662,6 +1662,49 @@ def _selected_vs_self_property_condition(text: str):
     return None
 
 
+def _selected_number_condition(text: str):
+    """「（コストが）選んだ数以上/以下の場合」 — a comparison against the number
+    picked by a preceding `select_number` step (PL!HS-pb1-005-P＋/R 徒町小鈴).
+
+    The subject (the top-of-deck revealed member's cost) is carried over from
+    the sibling clause 「公開したカードがメンバーカードで、かつコストが選んだ数
+    以上の場合」, so the bare form names neither a zone nor a card type. The
+    generic extractor therefore emitted a `comparison_condition` with no
+    `location`, and the engine's revealed-card fallback read the top card's
+    cost with no member filter — a revealed ライブ (no cost → 0) satisfied
+    「選んだ数以下」 and granted the blades the card's own parenthetical
+    (「公開したカードがメンバーカード以外の場合、何も起こらない。」) forbids.
+
+    Emit the same shape the sibling clause already resolves to
+    (`comparison_type: cost`, `location: revealed_cards`, `card_type:
+    member_card`). With `card_type` + `location` set, the engine's
+    revealed-cards guard (`condition/comparison.rs`) fails the comparison for a
+    non-member, and `comparison_target_count` still reads the chosen number as
+    the threshold. The clause shape appears on this card only.
+    """
+    if "選んだ数" not in text:
+        return None
+    # The full 「…メンバーカードで、かつコストが選んだ数以上の場合」 is a compound
+    # owned by `_try_compound`; only the elliptical bare follow-up is ours.
+    if "かつ" in text:
+        return None
+    if "以上" in text:
+        operator = ">="
+    elif "以下" in text:
+        operator = "<="
+    else:
+        return None
+    return {
+        "text": text,
+        "operator": operator,
+        "comparison_type": "cost",
+        "type": "comparison_condition",
+        "location": "revealed_cards",
+        "target": "self",
+        "card_type": "member_card",
+    }
+
+
 def parse_condition(text: str) -> Dict[str, Any]:
     """Parse a condition text using priority-ordered handler cascade.
 
@@ -1701,6 +1744,10 @@ def parse_condition(text: str) -> Dict[str, Any]:
     selected_vs_self = _selected_vs_self_property_condition(text)
     if selected_vs_self is not None:
         return _enrich_condition_result(selected_vs_self, text)
+    # 「（コストが）選んだ数以上/以下の場合」 — the select_number follow-up clauses.
+    selected_number = _selected_number_condition(text)
+    if selected_number is not None:
+        return _enrich_condition_result(selected_number, text)
     # Try early-return handlers (most specific first).
     for _priority, name, handler in _condition_registry.sorted_handlers():
         result = handler(text)
