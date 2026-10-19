@@ -1,7 +1,9 @@
 # Parser consolidation sweep — fragmentation audit
 
-> **Status authority is `docs/FINDINGS.md`.** F1/F4 are FIXED; F2/F3/F5/F6 and the
-> `group_names` fold are OPEN and mirrored in the FINDINGS ledger.
+> **Status authority is `docs/FINDINGS.md`.** F1/F4/F5/F6/G1 are FIXED; F2 is PARTIAL (one
+> assembly point + policy landed, one 3-node cleanup deferred); F3 is PARTIAL (look family
+> landed, cross-family encoding migration deliberately deferred); the `group_names` fold is
+> DONE.
 
 Date: 2026-09-30. No code changed. This is a work list.
 
@@ -135,6 +137,48 @@ Insert one narrow rule and some unrelated card changes shape.
 4. Add a registry assertion: two rules whose matchers both accept the same text should fail
    the test suite, not silently resolve by index. That converts the hand-maintained ordering
    invariant into a checked one.
+
+**Landed 2026-10-19 (golden diff 0)**
+
+* **Item 1 + 2 — one assembly point, one written policy.**
+  `make_sequential(result, legs, *, condition, extras)` (next to its sibling
+  `make_conditional_on_optional`) is now the only place a `sequential` node is built; all
+  **24** producers were migrated to it — the 12 declared-rule setters, the hand-built
+  fresh-dict sites, and the corpus-repair passes that convert an existing node. The four
+  named divergences are resolved by the policy, not by patch:
+  * `target` / `multiple_targets` on the wrapper (`_set_both_discard_until`) now arrive
+    through `extras` — the one readable list of what a sequential may carry.
+  * `_set_re_yell`'s promoted condition and `_set_furthermore`'s trigger-gate hoist pass
+    through `condition=`, so ownership is explicit at the call site.
+  * `_set_opponent_action`'s no-rest `result.clear()` — the same rule emitting two shapes —
+    is kept behaviourally but is now a documented opt-out with a comment, not an unremarked
+    clear.
+  * A leg condition identical to the parent's is dropped by the builder (duplicate hoist).
+* **Item 3 — decided and measured, with one deferred cleanup.** The rule: a `condition`
+  gates the WHOLE sequence and belongs to the parent; a leg keeps its own when it gates
+  only that leg. Measured on the corpus (273 sequential nodes): 60 parent-hoisted, 57
+  leg-only, 150 neither, and **6 with both** — of which 1 is a duplicate hoist
+  (`PL!SP-pb2-000-DUO` ab#1: parent and both legs carry 「バトンタッチして登場した場合」)
+  and 5 are legitimately two-level gates (parent gate + a leg-specific condition, e.g.
+  「…バトンタッチして登場した場合」 + 「そのメンバー2人のコストの合計が15の場合」). The
+  builder-time dedupe cannot reach the one duplicate because it arises from per-leg
+  re-parsing (each leg's own text re-states the gate), so dropping it is its own 3-node
+  golden diff — deliberately not folded into a mechanical migration.
+* **Item 4 — the ordering invariant is now checked.**
+  `cards/ability_extraction/tests/test_rule_shadowing.py` instruments `parse_effect`
+  across a whole corpus extraction to record the texts dispatch REALLY sees (1558 — the
+  full-text sample of 994 is the wrong surface), then re-dispatches every text matched by
+  more than one declared matcher rule with the tied rules rotated, failing when the parse
+  changes. Measured result: one real overlap (PL!N-bp3-011-P/R, matched by
+  `_set_blade_same_thing_gain` and `_set_blade_equal_gain`) whose raw parses differ
+  (`duration: live_end` on one) but whose FULL pipeline output is identical — so the
+  overlap is real yet order-invariant today, and the test fails the day the pipeline stops
+  equalizing them. Handler-fallback rules (52 of 64) accept every text by design and are
+  excluded; the declared/handler split is pinned so the check cannot silently shrink.
+* **Corrected while landing it:** the sweep's claim that order is "decided purely by
+  registration index" is exactly right — `_EFFECT_DISPATCH_ORDER` entries are registered
+  with their list index as priority, so the name tiebreak in `sorted_handlers` never
+  fires.
 
 ---
 
@@ -331,6 +375,21 @@ records the two helpers having diverged, discovered the hard way.
    check before anyone touches it.
 4. Add the seven-shape table above as a test on the merged function.
 
+**Landed 2026-10-19 — items 1/2 were completed by the F5 consolidation commit
+(`f45c14e2`); items 3 and 4 close here:**
+
+* **Item 3, verified and removed.** The `(\d+)\s*合計` branch (which survived the
+  consolidation inside `extract_cost_comparison`) appears in **zero** of the 996
+  unique abilities' texts — and could not fire: Japanese prints a total as
+  「合計N」 (word before the number), which the regex cannot match, so it could only
+  ever fire on an unprinted form and then misread a score/heart total as a cost.
+  Deleted; corpus diff 0 by construction.
+* **Item 4, landed.** `cards/ability_extraction/tests/test_cost_comparison.py` pins
+  the merged reader on every shape the four old implementations were tabulated on
+  (including the three latent forms — より大きい / より小さい / 未満 — that appear on 0
+  cards and so could never be separated by a gameplay test), plus the wrapper
+  agreement and the range-as-first-class-return contract.
+
 ---
 
 ## F6 — count extraction: two implementations that disagree
@@ -414,6 +473,28 @@ Verified as a genuine consolidation, not a wrapper: the per-builder
 `_add_heart_color_threshold` call in `_build_reveal_add_discard` (the A1 fix) was **deleted**,
 regenerated, and the discriminating test still passes with an unchanged parse. One place, not
 four.
+
+### G1 — one source for a select leg's group filter (landed 2026-10-19)
+
+`_enrich_card_pool_filters` now also reads `group_names`, from the leg's **own** text only.
+Own-text-only is the load-bearing restriction: a group in an ancestor's prose can be the
+CONDITION's scope (「『蓮ノ空』のメンバーがいる場合、…その中から1枚を手札に加え…」 — the look
+pool is never group-restricted), so inheritance would invent filters. Measured before the
+edit: own-text reading reproduces all **33** builder-set values on select/select_cards legs
+and adds none on the group-less legs.
+
+The per-builder extraction in `_enrich_from_text` is deleted; the other ~20
+`extract_all_groups` call sites feed conditions (`_extract_group_scope`,
+`_extract_generic_fields`, trigger and baton conditions) or non-pool structures, which are
+not pool filters and keep their own calls.
+
+One repair was needed: the hand-built `sel` node in `_try_heart_select_reveal` (PL!-bp6-006-P
+西木野真姫) selects from `revealed_cards` but carried no text, so no central mechanism could
+reach it — it used to get its 『μ's』 from the now-deleted per-builder call. It now carries its
+take-clause text, and the central pass supplies the group again. Corpus diff 2 nodes, both
+toward-better: that node's `text` replaces a sibling's sentence, and PL!-bp6-002-P/R's
+duplicated `["μ's","μ's"]` is deduped by the context pass (the same group named twice in one
+ clause).
 
 ## Test sensitivity added — each proven red without its clause
 
@@ -540,17 +621,11 @@ Not reachable in real play; noted, not changed.
 
 ## Still open
 
-* **F2** — 37 `sequential` producers. Untouched; highest regression risk, needs a golden diff.
-* **F3** — four output shapes for the reveal-and-take mechanic. Partly addressed by F4 (filter
-  extraction is now central); the four shapes themselves remain.
-* **F5** — four cost-comparison implementations, two operator vocabularies. Latent: the forms
-  they disagree on appear on **0** cards, and the one real card using a divergent form parses
-  correctly.
-* **F6** — `_count_from_cards` returns its default `1` for 人-counts. Latent: all five cards in
-  that family print `1枚`, where both extractors agree.
-* `group_names` is set at **25** `extract_all_groups` call sites; dropping one changed nothing,
-  which is how the per-branch group test in 絢瀬絵里's file proved inconclusive. Worth folding
-  into the same one-place treatment as F1.
+* **F2** — the one deferred cleanup: `PL!SP-pb2-000-DUO` ab#1's duplicate parent+leg gate
+  (its own 3-node golden diff). Everything else in §F2 landed 2026-10-19.
+* **F3** — the two `until` sequentials and the flag-vs-node encoding choice. The look-family
+  consolidation landed 2026-10-19 (see §F3); what remains is deliberately deferred there.
+* **HBH** — `Card::has_blade_heart()` is true for every live; needs a rules decision.
 
 ## State
 

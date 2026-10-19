@@ -18,14 +18,13 @@ Conventions:
 
 | ID | Summary | Card / site | Status | Where |
 |----|---------|-------------|--------|-------|
-| **D5** | Two different card-property filters (owned `heart_colors` vs required hearts) OR-ed into one node; the live branch loses its 必要ハート filter | `PL!S-pb1-013-N` 黒澤ダイヤ | **OPEN (S2)** | §Open detail |
 | **D8** | Activation-cost reduction emitted as an effect step instead of (only) on `cost` | `PL!-pb1-007-P＋` 東條希 | **MITIGATED** — engine applies at cost time; leftover step inert. Parse artifact remains | §Open detail |
 | **D10** | Value list 「10,20,30,40,50のいずれか」 narrowed to a scalar + `cost_total` | `PL!SP-bp1-003-*` 嵐千砂都 | **MITIGATED** — engine `values` path returns before `evaluate_cost_total`; tests pin 10/20 pass, 8/12 fail | §Open detail |
-| **F2** | `sequential`: one concept, 37 producers. Highest regression risk; needs a golden diff before unifying | `parser.py` | **OPEN** | `PARSER_CONSOLIDATION_SWEEP.md` §F2, ¶Still open |
+| **F2** | `sequential`: one concept, 37 producers. Highest regression risk; needs a golden diff before unifying | `parser.py` | **PARTIAL (2026-10-19)** — one assembly point: `make_sequential(result, legs, *, condition, extras)` is now the only place a `sequential` node is built (24 producers migrated; the parent-field policy is written there — structural fields + `extras`, and a parent `condition` owns the whole-sequence gate with duplicate leg gates dropped). Golden diff 0. The ordering invariant is checked, not assumed: `tests/test_rule_shadowing.py` instruments the real dispatch surface (1558 texts) and re-dispatches every multi-matched text with the tied rules rotated; on the one real overlap the raw rules disagree but the full pipeline equalizes them. One cleanup deferred with its measurement: the single duplicated parent+leg gate in the corpus (`PL!SP-pb2-000-DUO` ab#1) comes from per-leg re-parsing and is a 3-node diff of its own | `PARSER_CONSOLIDATION_SWEEP.md` §F2 |
 | **F3** | The reveal-and-take mechanic has four different output shapes | `parser.py` | **PARTIAL (2026-10-19)** — look_and_select family unified: one leg builder (`_build_reveal_leg`) + one filter extraction (`_extract_select_card_filters`); the reveal leg's private inline extraction (the A1 defect generator) is deleted; the two reveal-until sequentials share one rest-to-discard node (`_rest_to_discard_node`); an OR ability-filter pair now supersedes the single `ability_filter` (the engine ANDs them — util.rs — so PL!-bp6-002-P/R's 「か常時能力を持つ」 half was unreachable). Corpus diff: 0. Remaining: the two sequential shapes (1 card each) and the flag-vs-node encoding choice | `PARSER_CONSOLIDATION_SWEEP.md` §F3 |
 | **F5** | Cost comparison: one concept, four implementations, two operator vocabularies. Latent (divergent forms appear on 0 cards) | `parser.py` | **FIXED** — one `extract_cost_comparison` (value/operator/is_original/range) now backs `extract_cost_limit`, `extract_cost_limit_with_operator`, `extract_cost_range` and the inline regex; vocab unified (`>= <= > <`, bare `コストN` = `=`). Corpus diff: 2 nodes, both benign (`==`→`=`, both decode to `Eq`; one redundant operator on a score comparison) | `PARSER_CONSOLIDATION_SWEEP.md` §F5 |
 | **F6** | Count extraction: two implementations that disagree (`_count_from_cards` default `1` for 人-counts). Latent | `parser.py` | **FIXED** — `_count_from_cards` delegates to `extract_count` (preserves the historical default when unstated); duplicate `(\d+)枚` regex removed, output-neutral (corpus diff 0) | `PARSER_CONSOLIDATION_SWEEP.md` §F6 |
-| **G1** | `group_names` set at 25 `extract_all_groups` call sites; fold into the F1 one-place treatment | `parser.py` | **PARTIAL** — one extractor now: `_quoted_group_names` delegates to `extract_all_groups` (was a second regex that silently dropped the mixed `『…」` form; output-neutral merge). Call-site fold still open | `PARSER_CONSOLIDATION_SWEEP.md` ¶Still open |
+| **G1** | `group_names` set at 25 `extract_all_groups` call sites; fold into the F1 one-place treatment | `parser.py` | **FIXED (2026-10-19)** — select-pool legs now have ONE source: `_enrich_card_pool_filters` reads the leg's **own** text (own-text-only, because a group in an ancestor's prose can be the CONDITION's scope, not the take's filter — measured first: own-text reading reproduces all 33 builder-set values and adds none on group-less legs). `_enrich_from_text`'s group extraction deleted; the hand-built `sel` in `_try_heart_select_reveal` now carries its take-clause text so the central passes can reach it (this restored 『μ's』 on `PL!-bp6-006-P` 西木野真姫). Corpus diff 2 nodes, both toward-better: `PL!-bp6-002-P/R`'s duplicated `["μ's","μ's"]` deduped (same filter, and the context pass dedupes deliberately), and sel's sibling-stamped `text` replaced by its own clause. Condition-scoped extractors keep their own calls — they are not pool filters | `PARSER_CONSOLIDATION_SWEEP.md` ¶Still open |
 | **HBH** | `Card::has_blade_heart()` returns `true` for every live (a live prints hearts in `special_heart`); makes 「ブレードハートを持たない」 untestable in isolation and possibly wrong on 4 of 49 clauses. Needs a **rules decision** | `core/card.rs:4311-4317`; `PL!S-bp3-019-L`, `PL!HS-bp6-027-L` | **OPEN (rules)** | `PARSER_CONSOLIDATION_SWEEP.md` ¶New open item |
 | **H1** | What satisfies 「『R3BIRTH』のメンバーが3人以上いる場合」 | `PL!N-bp7-024-N` | **OPEN** | `EDGE_CASE_FINDINGS.md` handover #1 |
 | **H2** | Q172 first half — possibly covered | `PL!-pb3-026-L` Oh,Love&Peace! | **OPEN?** | `EDGE_CASE_FINDINGS.md` handover #2 |
@@ -51,6 +50,7 @@ pins it; the write-up (if any) is in the named doc or the fixing commit.
 | D2 | 「すべて」 became a hard `count: 3` | **FIXED** — followup carries `all: true`, no stray `count` | git history |
 | D3 | OR of two payment options as a mandatory sequence | **FIXED 2026-10-02** | `engine/.../pb2_kidou_additional_cost_..._test.rs` |
 | D4 | Effect inherits its condition's area/characters | **FIXED** — no `position`/`characters` on the effect node | git history |
+| D5 | Two card-property filters OR-ed into one node | **NON-DEFECT** — the single node is behaviourally two branches: `card_matches_heart_colors` uses `base_heart` for members / `need_heart` for lives, and `heart_count_for_threshold` uses `max(base, need)`; lives carry no `base_heart`, so the claimed cross-source pass is impossible. Pinned per branch (take + below-threshold) | `d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs` |
 | D6 | `代わりに` alternative loses `card_property` | **FIXED** — carries `card_property: "has_score_icon"` | git history |
 | D7 | OR branches 2/3 lose zone/owner/card type | **FIXED** — all branches carry `location`/`target`/`card_type` | git history |
 | D9 | Duplicated cost reduction | **FIXED** — single `cost_reduction_per_group` on cost | git history |
@@ -87,15 +87,6 @@ pins it; the write-up (if any) is in the named doc or the fixing commit.
 ---
 
 ## Open detail
-
-### D5 — two card-property filters OR-ed into one node
-`PL!S-pb1-013-N` 黒澤ダイヤ. **Printed** 「ハートにheart04を2個以上持つ**メンバーカードか**、
-**必要ハートにheart04を2以上含むライブカード**を1枚…」. **Parsed**: one node with
-`heart_colors: ["heart04"]`, `heart_color_count: 2`, `or_card_types: ["live_card","member_card"]`.
-The two branches test *different properties* (owned hearts vs required hearts), so a live with 2
-owned heart04 but 0 required passes. The `か` collapses to a bare type list, losing the per-branch
-filters. (The `個/つ` threshold half of this card was A1 and is fixed; the *count* is right, the
-*per-branch property* is not.)
 
 ### D8 — cost reduction demoted as a post-effect step
 `PL!-pb1-007-P＋` / `-R` 東條希: 「この能力を起動するためのコストは、自分の成功ライブカード置き場にある

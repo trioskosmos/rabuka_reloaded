@@ -1997,7 +1997,7 @@ def _check_heart_blade_split_from_text(text, action):
         if card_type:
             sub["card_type"] = card_type
         _fill_defaults(sub, text)
-    result = {"text": text, "action": "sequential", "actions": actions}
+    result = make_sequential({"text": text}, actions)
     _fill_defaults(result, text)
     return result
 
@@ -2040,7 +2040,7 @@ def _split_period_before_per_unit(text):
         for sub in actions[1:]:
             if sub.get("per_unit") and sub.get("per_unit_type") in ("member", "枚"):
                 sub["per_unit_type"] = "discard"
-    return {"text": text, "action": "sequential", "actions": actions}
+    return make_sequential({"text": text}, actions)
 
 
 def _condition_clause_prefixes(condition) -> list:
@@ -2407,7 +2407,7 @@ def parse_action(text: str, *, stated_move: bool = True) -> Dict[str, Any]:
     if stated_move:
         move_step = _select_move_step(action, text)
         if move_step:
-            return {"text": text, "action": "sequential", "actions": [action, move_step]}
+            return make_sequential({"text": text}, [action, move_step])
     return action
 
 
@@ -4906,7 +4906,7 @@ def _try_discard_live_and_member_optional(text):
     return make_conditional_on_optional(
         text,
         shuffle,
-        {"action": "sequential", "actions": [shuffle, heart]},
+        make_sequential({}, [shuffle, heart]),
         condition=condition,
     )
 
@@ -4930,6 +4930,49 @@ def make_conditional_on_optional(
         node["conditional_negation"] = True
     node.update(extra)
     return node
+
+
+# Sentinel for "argument not passed" (distinct from None, which several
+# sequential producers legitimately pass through). Defined before the builders
+# that use it as a default.
+_UNSET = object()
+
+
+# The ONE place a `sequential` node is assembled (F2). A `sequential` used to be
+# a bag: 24 producers each decided for themselves which fields ride on the
+# wrapper — target/multiple_targets on one, a hoisted condition on another, a
+# cleared node adopting a child's shape on a third — so the engine had to
+# special-case each producer and nobody could read the shape's contract.
+#
+# The policy, decided once here:
+#
+# * Structural fields are `action` + `actions`. Anything else a producer needs
+#   on the wrapper arrives through `extras` (today: target /
+#   multiple_targets), so "what may a sequential carry" is one readable list.
+# * A `condition` — passed here or already on `result` — gates the WHOLE
+#   sequence and belongs to the PARENT. A leg keeps its own condition when it
+#   gates only that leg. A leg condition IDENTICAL to the parent's is a
+#   duplicate hoist and is dropped: the parent gate already covers every leg,
+#   and carrying both is what made parent and child disagree about ownership
+#   (measured: exactly one card duplicated the gate — PL!SP-pb2-000-DUO ab#1).
+def make_sequential(result, legs, *, condition=_UNSET, extras=None):
+    """Attach the sequential wrapper to `result` in place and return it."""
+    result["action"] = "sequential"
+    result["actions"] = legs
+    if condition is not _UNSET:
+        result["condition"] = condition
+    parent_cond = result.get("condition")
+    if isinstance(parent_cond, dict):
+        # Drop leg conditions that merely re-state the parent gate.
+        result["actions"] = [
+            {k: v for k, v in leg.items() if not (k == "condition" and v == parent_cond)}
+            if isinstance(leg, dict)
+            else leg
+            for leg in legs
+        ]
+    if extras:
+        result.update(extras)
+    return result
 
 
 # --- the shared shape of every 「〜もよい。そうしたとき、〜」 offer ----------
@@ -4968,10 +5011,7 @@ def _committed(action):
 
 def _on_accept(optional_action, consequence):
     """The sequential that runs when the player accepts the optional offer."""
-    return {
-        "action": "sequential",
-        "actions": [_committed(optional_action), consequence],
-    }
+    return make_sequential({}, [_committed(optional_action), consequence])
 
 
 # 「控え室からこのカードを手札に加える」 — the recovery an optional discard buys.
@@ -5081,8 +5121,8 @@ def _try_discard_shuffle_to_bottom_optional(text):
         ]
         return make_conditional_on_optional(
             text,
-            {"action": "sequential", "actions": seq_actions},
-            {"action": "sequential", "actions": seq_actions + [cons]},
+            make_sequential({}, seq_actions),
+            make_sequential({}, seq_actions + [cons]),
         )
 
     return make_conditional_on_optional(
@@ -5209,13 +5249,13 @@ def _try_discard_hand_reactivate_optional(text):
         "target": "self",
         "text": cons_text,
     }
-    return {
-        "text": text,
-        "action": "sequential",
-        "conditional": True,
-        "condition": trigger_cond,
-        "actions": [discard_opt, cons],
-    }
+    node = make_sequential(
+        {"text": text},
+        [discard_opt, cons],
+        condition=trigger_cond,
+    )
+    node["conditional"] = True
+    return node
 
 
 # 「N枚より」 — a plain numeric threshold, not a comparison against a noun.
@@ -6571,8 +6611,7 @@ def _expand_typed_card_move(action, text):
         if action.get("optional") is not None:
             sub["optional"] = action["optional"]
         sub_actions.append(sub)
-    action["action"] = "sequential"
-    action["actions"] = sub_actions
+    make_sequential(action, sub_actions)
     action.pop("card_type", None)
     action.pop("multiple_targets", None)
 
@@ -6810,9 +6849,6 @@ def _fill_need_heart(action, text):
         if action.get("cost_limit") is None:
             action.pop("cost_limit_operator", None)
         action["need_heart_operator"] = ">="
-
-
-_UNSET = object()
 
 
 def _fill_defaults(action, text, _cached_source=_UNSET, _cached_dest=_UNSET):
@@ -7248,11 +7284,11 @@ def _try_per_unit(text):
     if "、" in action_text and "し" in action_text and "その後" not in action_text:
         actions = _per_unit_comma_chain(result, action_text)
         if actions:
-            return {"text": text, "action": "sequential", "actions": actions}
+            return make_sequential({"text": text}, actions)
     if "して" in action_text:
         steps = _per_unit_te_form_chain(result, action_text)
         if steps:
-            return {"text": text, "action": "sequential", "actions": steps}
+            return make_sequential({"text": text}, steps)
 
     action = parse_action(action_text)
     _propagate(result, action)
@@ -7398,7 +7434,7 @@ def _per_unit_sono_ato(result, text, action_text):
         for step in steps:
             _propagate(result, step, skip_existing=True)
         if len(steps) >= 2:
-            head = {"action": "sequential", "actions": steps}
+            head = make_sequential({}, steps)
         elif len(steps) == 1 and steps[0].get("action") == "sequential":
             # One "。"-sentence that itself parsed as a nested sequential
             # (e.g. "A減らし、B増やす" → two mrh actions). Use it directly rather
@@ -7413,7 +7449,7 @@ def _per_unit_sono_ato(result, text, action_text):
     tail = parse_effect(tail_text)
     if tail.get("action") == "custom":
         tail = parse_action(tail_text)
-    return {"text": text, "action": "sequential", "actions": [head, tail]}
+    return make_sequential({"text": text}, [head, tail])
 
 
 _PROPAGATE_FIELDS = (
@@ -7615,11 +7651,7 @@ def _try_energy_ahead_alternative(text):
         },
         "alternative_effect": alternative,
     }
-    result = {
-        "text": text,
-        "action": "sequential",
-        "actions": [move, inner],
-    }
+    result = make_sequential({"text": text}, [move, inner])
     if ct:
         cond = parse_condition(ct)
         if _is_real_condition(cond):
@@ -7664,10 +7696,7 @@ def _try_cost_set_from_reference(text):
     }
     result = {
         "action": "conditional_on_result",
-        "primary_effect": {
-            "action": "sequential",
-            "actions": [select_part, modify],
-        },
+        "primary_effect": make_sequential({}, [select_part, modify]),
     }
     if sep:
         mt = re.match(r"このカードのコストが(\d+)以上になった場合、(.*)", tail.strip().rstrip("。"))
@@ -7885,10 +7914,7 @@ def _try_character_specific(text):
         if len(per_char_actions) == 1:
             result = per_char_actions[0]
         else:
-            result = {
-                "action": "sequential",
-                "actions": per_char_actions,
-            }
+            result = make_sequential({}, per_char_actions)
         return result
     return None
 
@@ -7952,11 +7978,9 @@ def _try_cost_modification(text):
                     "custom",
                     "do_nothing",
                 ):
-                    return {
-                        "text": text,
-                        "action": "sequential",
-                        "actions": [main_effect, cost_mod],
-                    }
+                    return make_sequential(
+                        {"text": text}, [main_effect, cost_mod]
+                    )
                 # Fallback: if main effect didn't parse, return just cost mod
                 return _make_cost_mod_action(second, op)
     value_match = re.search(r"(\d+)(少なくなる|減る|増える|増やす)", text)
@@ -8147,9 +8171,14 @@ def _set_opponent_action(text, result):
     opponent.pop("group_names", None)
     rest = text[len(opponent_text) :].strip()
     if rest:
-        result["action"] = "sequential"
-        result["actions"] = [opponent, parse_effect(rest)]
+        make_sequential(result, [opponent, parse_effect(rest)])
     else:
+        # No rest clause: this ONE rule replaces the node with its child's
+        # shape instead of wrapping it — the same rule then emits two different
+        # shapes depending on the text. Kept behaviourally (the child IS the
+        # whole effect), but it is now an explicit, documented exception rather
+        # than an unremarked `result.clear()` (F2's policy lives in
+        # make_sequential; this is the one site that opts out of it).
         result.clear()
         result.update(opponent)
 
@@ -8198,7 +8227,7 @@ def _set_opponent_after_conditional(text, result):
     rest = opponent_text[len(match.group(0)) :].strip()
     if rest:
         actions.append(parse_action(rest))
-    result["actions"] = actions
+    make_sequential(result, actions)
     result["conditional"] = True
 
 
@@ -8369,9 +8398,11 @@ def _enrich_from_text(d, text):
             d["require_all_heart_colors"] = True
     if extract_optional(text):
         d["optional"] = True
-    gns = extract_all_groups(text)
-    if gns:
-        d["group_names"] = gns
+    # group_names is deliberately NOT extracted here (G1): for select legs the
+    # central walk in _enrich_card_pool_filters is the one place that reads it, from
+    # the leg's own text. A per-builder call here was the redundancy that made
+    # "dropping one changes nothing" true — and a new clause then needed one edit per
+    # builder. Non-pool callers of this helper do not exist.
     # Extract 「」-bracketed character names (e.g. 「朝香果林」のメンバーカード)
     char_names = _quoted_names(text)
     if char_names:
@@ -8461,6 +8492,12 @@ _CARD_POOL_ACTIONS = frozenset({
     "select", "select_cards", "look_and_select", "reveal", "reveal_until_live_card",
 })
 
+# The subset of card-pool actions whose OWN text is a take clause, so a 『X』 group in
+# it is a filter on the take. look_and_select/reveal parents are excluded: their text
+# is the whole effect, where a group can name the CONDITION's scope instead of the
+# pool's (G1 — see _enrich_card_pool_filters).
+_SELECT_POOL_ACTIONS = frozenset({"select", "select_cards"})
+
 
 def _enrich_card_pool_filters(node, inherited_text=None):
     """Fill in card filters the node's text prints but its builder did not extract.
@@ -8494,6 +8531,16 @@ def _enrich_card_pool_filters(node, inherited_text=None):
       * `card_property`            — from コストN / ブレードハート etc.
       * `exclude_self`             — via the single shared detector
       * `cost_limit`               — スコアN以上 on a live card, via _add_score_threshold
+      * `group_names`              — 『X』 on a SELECT leg, from its OWN text only
+
+    `group_names` reads the node's own text, never the inherited one: a group in an
+    ancestor's prose can be the CONDITION's group (「『蓮ノ空』のメンバーがいる場合、
+    …その中から1枚を手札に加え…」), and a look pool is never group-restricted — only the
+    take clause's own group is a filter. Measured on the corpus: own-text reading
+    reproduces all 33 builder-set values on select/select_cards legs and adds none on
+    the legs that carry no group, which is what made the fold safe (see the G1 row in
+    docs/FINDINGS.md). It is also why this is the one field here restricted to the
+    select-like actions rather than every card-pool action.
     """
     if not isinstance(node, dict):
         return
@@ -8511,6 +8558,10 @@ def _enrich_card_pool_filters(node, inherited_text=None):
         if "exclude_self" not in node and detect_exclude_self(effective):
             node["exclude_self"] = True
         _add_score_threshold(node, effective)
+        if node.get("action") in _SELECT_POOL_ACTIONS and "group_names" not in node:
+            gns = extract_all_groups(own_text)
+            if gns:
+                node["group_names"] = gns
     for value in list(node.values()):
         if isinstance(value, dict):
             _enrich_card_pool_filters(value, effective)
@@ -8855,9 +8906,15 @@ def _try_heart_select_reveal(text):
         cond_on_result["result_condition"] = heart_match_condition
     followup_actions = []
     if select_actions.get("action") == "select_cards":
+        # `text` is the take clause, carried so the central passes
+        # (_enrich_card_pool_filters / _walk_propagate_text_context_fields) can
+        # reach this hand-built node: it selects from `revealed_cards`, so a
+        # 『X』 in its clause is a filter on the take, and a node with no text is
+        # invisible to every central mechanism. G1.
         sel = {
             "action": "select_cards",
             "source": "revealed_cards",
+            "text": select_actions.get("text") or after,
             "count": select_actions.get("count", 1),
             "destination": select_actions.get("destination", "hand"),
         }
@@ -8880,10 +8937,7 @@ def _try_heart_select_reveal(text):
         }
         followup_actions.append(gr)
     if followup_actions:
-        cond_on_result["followup_action"] = {
-            "action": "sequential",
-            "actions": followup_actions,
-        }
+        cond_on_result["followup_action"] = make_sequential({}, followup_actions)
     seq.append(cond_on_result)
     # Step 3: discard remaining revealed cards (unconditional cleanup)
     seq.append(
@@ -8896,7 +8950,7 @@ def _try_heart_select_reveal(text):
             "text": "公開した残りのカードを控え室に置く",
         }
     )
-    return {"text": text, "action": "sequential", "actions": seq}
+    return make_sequential({"text": text}, seq)
 
 
 # Zones a look_action reads from. The stage and the hand are never named as a
@@ -9007,9 +9061,7 @@ def _apply_conditional_followup(result, cond_followup):
     # A その後 followup may already be there, so the conditional runs after it.
     existing = result.get("followup_action")
     result["followup_action"] = (
-        {"action": "sequential", "actions": [existing, parsed]}
-        if existing
-        else parsed
+        make_sequential({}, [existing, parsed]) if existing else parsed
     )
 
 
@@ -9068,10 +9120,12 @@ def _set_reveal_until_chosen_card(text, result):
     if cost_match:
         first["cost_limit"] = cost_match["value"]
         first["cost_limit_operator"] = cost_match["operator"]
-    result["actions"] = [
-        first,
-        {
-            "action": "reveal",
+    make_sequential(
+        result,
+        [
+            first,
+            {
+                "action": "reveal",
             "source": "deck_top",
             "count": 1,
             "multiple_targets": True,
@@ -9086,6 +9140,7 @@ def _set_reveal_until_chosen_card(text, result):
         },
         _rest_to_discard_node(),
     ]
+)
 
 
 _try_reveal_until_chosen_card = EffectPattern(
@@ -9154,20 +9209,20 @@ def _try_self_and_other(text):
     if duration:
         self_action["duration"] = duration
         other_action["duration"] = duration
-    result = {
-        "text": text,
-        "action": "sequential",
-        "actions": [self_action, other_action],
-    }
-    if condition:
-        result["condition"] = condition
+    result = make_sequential(
+        {"text": text},
+        [self_action, other_action],
+        condition=condition if condition else _UNSET,
+    )
     return result
 
 
 def _set_reveal_until_live(text, result):
-    result["actions"] = [
-        {
-            "action": "reveal_until_live_card",
+    make_sequential(
+        result,
+        [
+            {
+                "action": "reveal_until_live_card",
             "source": "deck_top",
             "target": "self",
         },
@@ -9181,6 +9236,7 @@ def _set_reveal_until_live(text, result):
         },
         _rest_to_discard_node("これにより公開されたほかのすべてのカードを控え室に置く"),
     ]
+)
 
 
 _try_reveal_until_live = EffectPattern(
@@ -9275,14 +9331,15 @@ def _set_furthermore(text, result):
     parts = _furthermore_parts(text)
     if parts is None:
         return
-    result["actions"] = [parse_effect(part) for part in parts if part.strip()]
+    make_sequential(result, [parse_effect(part) for part in parts if part.strip()])
 
     # A leading trigger gate scopes the WHOLE ability, not just the first clause.
     # 「『μ's』のメンバー2人からバトンタッチして登場した場合、A、さらに、B」 is read
     # as "if you debuted this way, do A and B", so the gate belongs on the sequential.
     # Only a real trigger gate is hoisted: a plain 「〜場合」 in front of the first
     # clause can just as legitimately gate that clause alone, and moving it would
-    # silently widen it.
+    # silently widen it. The gate MOVES (popped from the leg), so parent and leg
+    # never both carry it — the ownership rule make_sequential enforces.
     if result["actions"]:
         first_cond = result["actions"][0].get("condition")
         # Safe to hoist unconditionally here: the marker path above only fires for a
@@ -9320,7 +9377,7 @@ def _set_sequential_duration(text, result):
     second_action = parse_action(action_text.strip())
     second_action["condition"] = parse_condition(condition_text.strip())
     second_action["duration"] = "unless"
-    result["actions"] = [parse_action(first.strip()), second_action]
+    make_sequential(result, [parse_action(first.strip()), second_action])
 
 
 _try_sequential_duration = EffectPattern(
@@ -9368,7 +9425,7 @@ def _try_compound_select(text):
     gain = parse_action(action_text)
     if _is_real_action(gain):
         actions.append(gain)
-    result = {"text": text, "action": "sequential", "actions": actions}
+    result = make_sequential({"text": text}, actions)
     if dur:
         result["duration"] = dur
     return result
@@ -9423,7 +9480,7 @@ def _try_implicit_sequential(text):
         if _parsed_to_something(a) and a.get("action") != "do_nothing":
             actions.append(a)
     if len(actions) >= 2:
-        return {"text": text, "action": "sequential", "actions": actions}
+        return make_sequential({"text": text}, actions)
     return None
 
 
@@ -9583,14 +9640,12 @@ def _try_conditional_sequential(text):
     actions = [fa, middle_pay, sa] if middle_pay else [fa, sa]
     if move_step:
         actions.insert(1, move_step)
-    result = {
-        "text": text,
-        "action": "sequential",
-        "actions": actions,
-        "conditional": True,
-    }
-    if cond:
-        result["condition"] = cond
+    result = make_sequential(
+        {"text": text},
+        actions,
+        condition=cond or _UNSET,
+    )
+    result["conditional"] = True
     return result
 
 
@@ -9625,7 +9680,7 @@ def _try_sequential(text):
         if inner.get("condition") and not inner.get("actions"):
             # Inner is a single conditional action — flatten
             sa = inner
-    return {"text": text, "action": "sequential", "actions": [fa, sa]}
+    return make_sequential({"text": text}, [fa, sa])
 
 
 def _resolve_preceding_moved_condition(cond, src_text):
@@ -9704,7 +9759,7 @@ def _try_choice(text):
                     and a.get("action") not in ("custom", "do_nothing")
                 ]
                 if len(sub_actions) >= 2:
-                    po = {"action": "sequential", "actions": sub_actions, "text": ot}
+                    po = make_sequential({"text": ot}, sub_actions)
         po["text"] = ot
         options.append(po)
     if not options:
@@ -9808,7 +9863,7 @@ def _set_kore_niyori_cascade(text, result):
     follow = {"condition": parse_condition(cond_text + "場合")}
     follow.update(parse_effect(result_text))
     actions.append(follow)
-    result["actions"] = actions
+    make_sequential(result, actions)
 
 
 def _matches_kore_niyori_cascade(text):
@@ -9885,7 +9940,7 @@ def _try_period_conditional(text):
                             c["reference_card"] = "previous_selected"
                     actions.append(ce)
     if len(actions) >= 2:
-        return {"text": text, "action": "sequential", "actions": actions}
+        return make_sequential({"text": text}, actions)
     return None
 
 
@@ -10045,7 +10100,7 @@ def _try_ability_activation(text):
                     if _is_real_action(pa):
                         actions.append(pa)
             if len(actions) >= 2:
-                return {"text": text, "action": "sequential", "actions": actions}
+                return make_sequential({"text": text}, actions)
     # Simple pattern: "...能力を発動させる" or "...能力を発動させて" (te-form)
     m = re.search(r"(.+?)能力.*?を発動させ", text)
     if not m:
@@ -10371,7 +10426,7 @@ def _matches_shi_sequential(text):
 
 
 def _set_shi_sequential(text, result):
-    result["actions"] = _split_shi_sequential(text)
+    make_sequential(result, _split_shi_sequential(text))
 
 
 _try_shi_sequential = EffectPattern(
@@ -10406,7 +10461,7 @@ def _matches_te_sequential(text):
 
 
 def _set_te_sequential(text, result):
-    result["actions"] = _split_te_sequential(text)
+    make_sequential(result, _split_te_sequential(text))
 
 
 _try_te_sequential = EffectPattern(
@@ -10583,9 +10638,15 @@ def _set_both_discard_until(text, result):
     count_match = re.search(r"(\d+)枚になるまで", first["text"])
     if count_match:
         first["target_count"] = as_int(count_match.group(1))
-    result["target"] = "both"
-    result["multiple_targets"] = True
-    result["actions"] = [first, parse_effect(second_text.strip())]
+    # The wrapper's target/multiple_targets are the only non-structural fields a
+    # sequential may carry, and they arrive through the one assembly point so the
+    # policy stays readable (F2). The first leg's own target/multiple_targets are
+    # the leg's, unchanged.
+    make_sequential(
+        result,
+        [first, parse_effect(second_text.strip())],
+        extras={"target": "both", "multiple_targets": True},
+    )
 
 
 def _matches_both_discard_until(text):
@@ -10639,9 +10700,9 @@ def _set_re_yell(text, result):
         ]
     )
     result["text"] = source_text
-    result["actions"] = actions
-    if promoted_condition:
-        result["condition"] = promoted_condition
+    # The promoted condition gates the WHOLE re-yell sequence, so it rides on the
+    # wrapper through the one assembly point (F2's parent-field policy).
+    make_sequential(result, actions, condition=promoted_condition or _UNSET)
 
 
 _try_re_yell = EffectPattern(
@@ -10718,7 +10779,7 @@ def _try_heart_choice(text):
             opt = sub_actions[0]
             opt["text"] = ro
         else:
-            opt = {"text": ro, "action": "sequential", "actions": sub_actions}
+            opt = make_sequential({"text": ro}, sub_actions)
         options.append(opt)
     if not options:
         return None
@@ -10813,20 +10874,23 @@ def _set_place_under_heart_copy(text, result):
     move, heart_text = _parse_place_under_heart_copy(text)
     move.setdefault("destination", "under_member")
     move.setdefault("count", 1)
+    make_sequential(
+        result,
+        [
+            move,
+            {
+                "text": heart_text,
+                "action": "set_heart_type",
+                "heart_type": None,
+                "ref_value": "placed_under",
+                "original_value": True,
+                "self_target": True,
+                "card_type": "member_card",
+                "duration": "live_end",
+            },
+        ],
+    )
     result["conditional"] = True
-    result["actions"] = [
-        move,
-        {
-            "text": heart_text,
-            "action": "set_heart_type",
-            "heart_type": None,
-            "ref_value": "placed_under",
-            "original_value": True,
-            "self_target": True,
-            "card_type": "member_card",
-            "duration": "live_end",
-        },
-    ]
 
 
 _try_place_under_heart_copy = EffectPattern(
@@ -11009,7 +11073,7 @@ def _set_both_hand_keep_shuffle_under(t: str, r: Dict[str, Any]) -> None:
         },
     ]
     r.clear()
-    r.update({"text": t, "action": "sequential", "actions": actions})
+    r.update(make_sequential({"text": t}, actions))
 
 
 _register_effect_rule(
@@ -11026,15 +11090,31 @@ _EFFECT_BLADE_CONVERSION = EffectPattern(
     action="set_blade_type",
     setter=_set_blade_conversion,
 )
-_EFFECT_BLADE_EQUAL_GAIN = EffectPattern(
-    condition=lambda t: "を得る" in t and "コストが同じ" in t,
-    action="gain_resource",
-    setter=_set_blade_equal_gain,
-)
+# This rule and _EFFECT_BLADE_EQUAL_GAIN both accept PL!N-bp3-011-P/R's full text
+# (「…コストが同じ場合…同じことを行う」), with different parses — the overlap that
+# docs/PARSER_CONSOLIDATION_SWEEP.md §F2 warns resolves "purely by registration
+# index". Here the index is doing real work and the order is deliberate:
+#
+# * That card's effect is split into legs BEFORE effect dispatch, and the leg
+#   「元々のブレードの数が同じ場合についても同じことを行う」 contains neither
+#   を得る nor コストが同じ — only THIS rule reads it. It was deleted once on the
+#   theory that the overlap made it shadowed; the golden diff caught it
+#   immediately (the leg fell to `custom`, losing resource/count/duration).
+# * The two rules read DIFFERENT clauses of one multi-clause text, so at
+#   full-text level whichever wins is then re-split anyway — the overlap is
+#   real but never decides a shipped parse for this card. Ordering the narrower
+#   repeat-clause rule first keeps the framework's "narrower before broader"
+#   rule true of the list itself, and tests/test_rule_shadowing.py checks every
+#   REAL dispatch input (not full texts) for overlaps that would change a parse.
 _EFFECT_BLADE_SAME_THING_GAIN = EffectPattern(
     match="同じことを行う",
     action="gain_resource",
     setter=_set_blade_same_thing_gain,
+)
+_EFFECT_BLADE_EQUAL_GAIN = EffectPattern(
+    condition=lambda t: "を得る" in t and "コストが同じ" in t,
+    action="gain_resource",
+    setter=_set_blade_equal_gain,
 )
 _EFFECT_BLADE_COUNT_SET = EffectPattern(
     condition=lambda t: re.search(
@@ -11196,15 +11276,18 @@ def _try_two_step_zone_move(text):
         "operator": ">=",
         "text": "そうしたとき",
     }
-    return {
-        "type": "sequential",
-        "text": text,
-        "action": "sequential",
-        "actions": [
+    return make_sequential(
+        {"text": text},
+        [
             dict(leg_a, text=first),
             dict(leg_b, text=rest),
         ],
-    }
+        # This one node historically carried a stray `type` duplicating its
+        # action; preserved so the migration is output-neutral. It is the only
+        # such node in the corpus — an effect is typed by `action`, so `type`
+        # here is a leftover worth deleting separately if anything ever reads it.
+        extras={"type": "sequential"},
+    )
 
 
 def _try_optional_state_change_consequence(text):
@@ -11262,12 +11345,9 @@ def _try_optional_state_change_consequence(text):
     cons = parse_effect(cons_text)
     if not isinstance(cons, dict) or not _parsed_to_something(cons):
         return None
-    return {
-        "text": text,
-        "action": "sequential",
-        "conditional": True,
-        "actions": [offer, cons],
-    }
+    node = make_sequential({"text": text}, [offer, cons])
+    node["conditional"] = True
+    return node
 
 
 _EFFECT_DISPATCH_ORDER = [
@@ -11283,8 +11363,8 @@ _EFFECT_DISPATCH_ORDER = [
     *_EFFECT_RULES,
     *_STRUCTURAL_EFFECT_RULES,
     _EFFECT_BLADE_CONVERSION,
-    _EFFECT_BLADE_EQUAL_GAIN,
     _EFFECT_BLADE_SAME_THING_GAIN,
+    _EFFECT_BLADE_EQUAL_GAIN,
     _EFFECT_BLADE_COUNT_SET,
     _EFFECT_RESTRICTION,
     _EFFECT_GLOBAL_MODIFIER,
@@ -12228,13 +12308,11 @@ def _split_mixed_state_change(node):
             if sc == "active"
             else f"自分のすべてのエネルギーを{sc}にする",
         }
-        seq = {
-            "action": "sequential",
-            "text": txt,
-            "actions": [member_step, energy_step],
-        }
-        if node.get("condition"):
-            seq["condition"] = node["condition"]
+        seq = make_sequential(
+            {"text": txt},
+            [member_step, energy_step],
+            condition=node.get("condition", _UNSET),
+        )
         return seq
 
     # ── OR: 「AかB」 ──
@@ -12398,10 +12476,9 @@ def _split_look_three_way(node):
             "text": txt,
         }
 
-    return {
-        "action": "sequential",
-        "text": node.get("text"),
-        "actions": [
+    return make_sequential(
+        {"text": node.get("text")},
+        [
             look,
             sel("hand", "1枚を手札に加え"),
             # Last leg: its native remainder sweep places the final card into
@@ -12416,7 +12493,7 @@ def _split_look_three_way(node):
                 "text": "1枚をデッキの上に置き、1枚を控え室に置く",
             },
         ],
-    }
+    )
 
 
 def _walk_split_look(node):
@@ -14129,8 +14206,7 @@ def _fix_compound_gain_split(eff, cond, t):
                 "text": et,
             },
         ]
-        eff["action"] = "sequential"
-        eff["actions"] = actions
+        make_sequential(eff, actions)
         eff.pop("resource", None)
         eff.pop("count", None)
         # Propagate group_names from condition or any sub-condition
@@ -14280,11 +14356,10 @@ def _fix_conditional_on_result(eff, t):
             if "text" not in primary:
                 primary["text"] = primary_acts[0].get("text", t)
         else:
-            primary = {
-                "text": primary_acts[0].get("text", t),
-                "action": "sequential",
-                "actions": [dict(a) for a in primary_acts],
-            }
+            primary = make_sequential(
+                {"text": primary_acts[0].get("text", t)},
+                [dict(a) for a in primary_acts],
+            )
     else:
         primary = {"action": "do_nothing"}
     result_act = acts[result_idx]
@@ -14341,11 +14416,7 @@ def _fix_conditional_on_result(eff, t):
                 combined_text = (
                     (combined_text.rstrip("。").rstrip("、")) + "。" + ft
                 )
-        followup = {
-            "text": combined_text,
-            "action": "sequential",
-            "actions": followup_acts,
-        }
+        followup = make_sequential({"text": combined_text}, followup_acts)
         if _cp:
             for _fa in followup_acts:
                 _fc = _fa.get("condition", {})
@@ -14369,8 +14440,7 @@ def _fix_conditional_on_result(eff, t):
         _cor_txt = eff.get("text", "")
         if _cor_txt:
             _cor["text"] = _cor_txt
-        eff["action"] = "sequential"
-        eff["actions"] = [_cor, _repeat_procedure]
+        make_sequential(eff, [_cor, _repeat_procedure])
         for k in ("primary_effect", "result_condition", "followup_action"):
             eff.pop(k, None)
     else:
@@ -14478,8 +14548,7 @@ def _fix_surplus_heart_revert(ability, eff, t):
                 fa["condition"] = rc
             actions.append(fa)
         if actions:
-            eff["action"] = "sequential"
-            eff["actions"] = actions
+            make_sequential(eff, actions)
             eff.pop("primary_effect", None)
             eff.pop("result_condition", None)
             eff.pop("followup_action", None)

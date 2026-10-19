@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-19T05:16:15.264991",
+  "generated_at": "2026-10-19T15:26:10.712215",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "f45c14e2",
+  "engine_commit": "6b06d8f2",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -961,14 +961,14 @@
             "action": "move_cards"
           }
         ],
-        "conditional": true,
         "condition": {
           "text": "自分の成功ライブカード置き場にカードがある場合",
           "target": "self",
           "location": "success_live_card_zone",
           "card_type": "live_card",
           "type": "location_condition"
-        }
+        },
+        "conditional": true
       }
     },
     {
@@ -1774,12 +1774,12 @@
                 {
                   "action": "select_cards",
                   "source": "revealed_cards",
+                  "text": "『μ's』のカードを1枚手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。公開した残りのカードを控え室に置く",
                   "count": 1,
                   "destination": "hand",
                   "group_names": [
                     "μ's"
-                  ],
-                  "text": "自分のデッキの上からカードを5枚公開する"
+                  ]
                 },
                 {
                   "action": "gain_resource",
@@ -4118,7 +4118,6 @@
       "effect": {
         "text": "自分の控え室にあるコスト17以下の『虹ヶ咲』のメンバーカード1枚をこのメンバーの下に置く。そうしたとき、ライブ終了時まで、このメンバーが元々持つハートは、これにより下に置いたメンバーカードが持つハートと同じになる",
         "action": "sequential",
-        "conditional": true,
         "actions": [
           {
             "text": "自分の控え室にあるコスト17以下の『虹ヶ咲』のメンバーカード1枚をこのメンバーの下に置く。",
@@ -4148,6 +4147,7 @@
             ]
           }
         ],
+        "conditional": true,
         "original_value": true,
         "group_names": [
           "虹ヶ咲"
@@ -5406,7 +5406,6 @@
             "require_all_heart_colors": true
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "card_count_condition",
           "count": 2,
@@ -5415,6 +5414,7 @@
           "location": "live_card_zone",
           "target": "self"
         },
+        "conditional": true,
         "heart_colors": [
           "heart02",
           "heart04"
@@ -6090,10 +6090,10 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "Liella!"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -6738,8 +6738,8 @@
       "is_null": false,
       "cost": null,
       "effect": {
-        "action": "sequential",
         "text": "自分のステージにいるすべての『Liella!』のメンバーと、自分のすべてのエネルギーをアクティブにする",
+        "action": "sequential",
         "actions": [
           {
             "action": "change_state",
@@ -7379,6 +7379,7 @@
         "action": "choice",
         "options": [
           {
+            "text": "カードを1枚引き、手札を1枚控え室に置く。",
             "action": "sequential",
             "actions": [
               {
@@ -7396,8 +7397,7 @@
                 "action": "move_cards",
                 "card_type": "card"
               }
-            ],
-            "text": "カードを1枚引き、手札を1枚控え室に置く。"
+            ]
           },
           {
             "text": "相手のステージにいるすべてのコスト2以下のメンバーをウェイトにする",
@@ -7687,12 +7687,12 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
-          "group_names": [
-            "μ's"
-          ],
           "cost_limit": 9,
           "cost_limit_operator": ">=",
-          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "μ's"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -8431,12 +8431,12 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
-          "group_names": [
-            "蓮ノ空"
-          ],
           "cost_limit": 9,
           "cost_limit_operator": ">=",
-          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『蓮ノ空』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『蓮ノ空』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "蓮ノ空"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -8853,12 +8853,12 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
-          "group_names": [
-            "虹ヶ咲"
-          ],
           "cost_limit": 9,
           "cost_limit_operator": ">=",
-          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『虹ヶ咲』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『虹ヶ咲』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "虹ヶ咲"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -9013,10 +9013,10 @@
           "max": true,
           "card_type": "live_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『虹ヶ咲』のライブカードを1枚まで公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "虹ヶ咲"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『虹ヶ咲』のライブカードを1枚まで公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -9288,12 +9288,12 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
-          "group_names": [
-            "Aqours"
-          ],
           "cost_limit": 9,
           "cost_limit_operator": ">=",
-          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "Aqours"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -9954,12 +9954,12 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
-          "group_names": [
-            "Liella!"
-          ],
           "cost_limit": 9,
           "cost_limit_operator": ">=",
-          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "Liella!"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -10749,8 +10749,8 @@
         "type": "move_cards"
       },
       "effect": {
-        "action": "sequential",
         "text": "自分のデッキの上からカードを3枚見る。その中から1枚を手札に加え、1枚をデッキの上に置き、1枚を控え室に置く",
+        "action": "sequential",
         "actions": [
           {
             "text": "自分のデッキの上からカードを3枚見る。",
@@ -11129,10 +11129,10 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
+          "text": "自分の成功ライブカード置き場にあるカードのスコアの合計が3以上の場合、自分のデッキの上からカードを5枚見る。その中から『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "μ's"
-          ],
-          "text": "自分の成功ライブカード置き場にあるカードのスコアの合計が3以上の場合、自分のデッキの上からカードを5枚見る。その中から『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "group_names": [
           "μ's"
@@ -12004,10 +12004,6 @@
           "reveal": true,
           "count": 1,
           "optional": true,
-          "group_names": [
-            "μ's",
-            "μ's"
-          ],
           "or_ability_filters": [
             {
               "ability_filter": "no_ability"
@@ -12019,7 +12015,10 @@
               ]
             }
           ],
-          "text": "自分のデッキの上からカードを2枚見る。その中から能力を持たない『μ's』のカードか{{jyouji.png|常時}}能力を持つ『μ's』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを2枚見る。その中から能力を持たない『μ's』のカードか{{jyouji.png|常時}}能力を持つ『μ's』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "μ's"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -12065,10 +12064,10 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "μ's"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -13054,10 +13053,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを4枚見る。その中から『lilywhite』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "lilywhite"
-          ],
-          "text": "自分のデッキの上からカードを4枚見る。その中から『lilywhite』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -13761,10 +13760,10 @@
           "count": 1,
           "card_type": "live_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを4枚見る。その中から必要ハートの合計が8以上の『μ's』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "μ's"
           ],
-          "text": "自分のデッキの上からカードを4枚見る。その中から必要ハートの合計が8以上の『μ's』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "need_heart_total": 8,
           "need_heart_operator": ">="
         },
@@ -14113,7 +14112,6 @@
         "type": "reveal"
       },
       "effect": {
-        "type": "sequential",
         "text": "自分の成功ライブカード置き場にあるカードを1枚手札に加える。そうしたとき、これにより公開したカードを自分の成功ライブカード置き場に置く",
         "action": "sequential",
         "actions": [
@@ -14142,7 +14140,8 @@
               "text": "そうしたとき"
             }
           }
-        ]
+        ],
+        "type": "sequential"
       }
     },
     {
@@ -14245,6 +14244,7 @@
             "action": "change_state"
           },
           {
+            "text": "カードを1枚引き、手札を1枚控え室に置く",
             "action": "sequential",
             "actions": [
               {
@@ -14262,8 +14262,7 @@
                 "action": "move_cards",
                 "card_type": "card"
               }
-            ],
-            "text": "カードを1枚引き、手札を1枚控え室に置く"
+            ]
           }
         ],
         "count": 1,
@@ -14370,7 +14369,6 @@
       "effect": {
         "text": "相手のステージにいるウェイト状態のメンバーを3人までアクティブにしてもよい。そうしたとき、これによりアクティブにしたメンバー1人につき、カードを1枚引く",
         "action": "sequential",
-        "conditional": true,
         "actions": [
           {
             "text": "相手のステージにいるウェイト状態のメンバーを3人までアクティブにしてもよい。",
@@ -14393,7 +14391,8 @@
             "per_unit_count": 1,
             "per_unit_type": "人"
           }
-        ]
+        ],
+        "conditional": true
       }
     },
     {
@@ -14852,10 +14851,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『みらくらぱーく！』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "みらくらぱーく！"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『みらくらぱーく！』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -17335,10 +17334,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを4枚見る。その中から『虹ヶ咲』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "虹ヶ咲"
-          ],
-          "text": "自分のデッキの上からカードを4枚見る。その中から『虹ヶ咲』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -19654,10 +19653,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを3枚見る。その中から『虹ヶ咲』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "虹ヶ咲"
-          ],
-          "text": "自分のデッキの上からカードを3枚見る。その中から『虹ヶ咲』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -19914,7 +19913,6 @@
             "action": "move_cards"
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "card_count_condition",
           "count": 1,
@@ -19930,7 +19928,8 @@
           "self_target": true,
           "source": "stage",
           "destination": "discard"
-        }
+        },
+        "conditional": true
       }
     },
     {
@@ -20392,10 +20391,10 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを6枚見る。その中から『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "Aqours"
-          ],
-          "text": "自分のデッキの上からカードを6枚見る。その中から『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -21741,10 +21740,10 @@
           "count": 1,
           "max": true,
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『Liella!』のカードを1枚まで公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "Liella!"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『Liella!』のカードを1枚まで公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -21883,10 +21882,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『Liella!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "Liella!"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『Liella!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -22111,10 +22110,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを7枚見る。その中から『Liella!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "Liella!"
-          ],
-          "text": "自分のデッキの上からカードを7枚見る。その中から『Liella!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -22390,10 +22389,10 @@
           "count": 1,
           "card_type": "live_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを4枚見る。その中から必要ハートの合計が8以上の『Liella!』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "Liella!"
           ],
-          "text": "自分のデッキの上からカードを4枚見る。その中から必要ハートの合計が8以上の『Liella!』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "need_heart_total": 8,
           "need_heart_operator": ">="
         },
@@ -24028,11 +24027,11 @@
           "count": 1,
           "card_type": "member_card",
           "max": true,
+          "cost_limit": 4,
+          "cost_limit_operator": "<=",
           "group_names": [
             "Liella!"
-          ],
-          "cost_limit": 4,
-          "cost_limit_operator": "<="
+          ]
         },
         "followup_action": {
           "action": "choice",
@@ -24873,7 +24872,6 @@
             ]
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "location_condition",
           "location": "revealed_cards",
@@ -24881,6 +24879,7 @@
           "text": "自分がエールしたとき",
           "yell_trigger": true
         },
+        "conditional": true,
         "group_names": [
           "Liella!"
         ]
@@ -26407,6 +26406,7 @@
         "action": "choice",
         "options": [
           {
+            "text": "ウェイト状態のメンバー1人をアクティブにし、ライブ終了時まで、そのメンバーは{{icon_blade.png|ブレード}}を得る。",
             "action": "sequential",
             "actions": [
               {
@@ -26424,7 +26424,6 @@
                 "count": 1
               }
             ],
-            "text": "ウェイト状態のメンバー1人をアクティブにし、ライブ終了時まで、そのメンバーは{{icon_blade.png|ブレード}}を得る。",
             "duration": "live_end"
           },
           {
@@ -27527,10 +27526,10 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを3枚見る。その中から『Printemps』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "Printemps"
-          ],
-          "text": "自分のデッキの上からカードを3枚見る。その中から『Printemps』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "parenthetical": [
           "ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。"
@@ -27704,12 +27703,12 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
-          "group_names": [
-            "μ's"
-          ],
           "card_property": "has_blade_heart",
           "negation": true,
-          "text": "自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "μ's"
+          ]
         },
         "optional": true,
         "card_property": "has_blade_heart",
@@ -28341,10 +28340,10 @@
           "count": 1,
           "card_type": "live_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『μ's』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "μ's"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『μ's』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -30296,7 +30295,6 @@
             "multiple_targets": true
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "card_count_condition",
           "count": 1,
@@ -30312,7 +30310,8 @@
           "self_target": true,
           "source": "stage",
           "destination": "discard"
-        }
+        },
+        "conditional": true
       }
     },
     {
@@ -30372,7 +30371,6 @@
             "count": 1
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "card_count_condition",
           "count": 1,
@@ -30389,6 +30387,7 @@
           "source": "stage",
           "destination": "discard"
         },
+        "conditional": true,
         "heart_colors": [
           "heart05"
         ]
@@ -30560,7 +30559,6 @@
             ]
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "location_condition",
           "location": "revealed_cards",
@@ -30568,6 +30566,7 @@
           "text": "自分がエールしたとき",
           "yell_trigger": true
         },
+        "conditional": true,
         "group_names": [
           "蓮ノ空"
         ]
@@ -31180,10 +31179,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『DOLLCHESTRA』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "DOLLCHESTRA"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『DOLLCHESTRA』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -31254,7 +31253,6 @@
             ]
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "card_count_condition",
           "count": 3,
@@ -31263,7 +31261,8 @@
           "card_type": "live_card",
           "location": "discard",
           "target": "self"
-        }
+        },
+        "conditional": true
       }
     },
     {
@@ -31769,10 +31768,10 @@
             "heart05"
           ],
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。これにより『蓮ノ空』のカードを手札に加えた場合、ライブ終了時まで、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る",
           "group_names": [
             "蓮ノ空"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。これにより『蓮ノ空』のカードを手札に加えた場合、ライブ終了時まで、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る"
+          ]
         },
         "optional": true,
         "heart_colors": [
@@ -33259,7 +33258,6 @@
             "action": "reduce_live_card_set_limit"
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "compound",
           "operator": "and",
@@ -33291,7 +33289,8 @@
               "destination": "hand"
             }
           ]
-        }
+        },
+        "conditional": true
       }
     },
     {
@@ -34189,12 +34188,12 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
-          "group_names": [
-            "虹ヶ咲"
-          ],
           "card_property": "has_blade_heart",
           "negation": true,
-          "text": "自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『虹ヶ咲』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『虹ヶ咲』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "虹ヶ咲"
+          ]
         },
         "optional": true,
         "card_property": "has_blade_heart",
@@ -34307,7 +34306,29 @@
       "effect": {
         "text": "自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき、手札を1枚控え室に置いてもよい。そうしたとき、そのメンバーをアクティブにする",
         "action": "sequential",
-        "conditional": true,
+        "actions": [
+          {
+            "action": "move_cards",
+            "source": "hand",
+            "destination": "discard",
+            "count": 1,
+            "card_type": "card",
+            "target": "self",
+            "optional": true,
+            "text": "手札を1枚控え室に置いてもよい。"
+          },
+          {
+            "action": "change_state",
+            "state_change": "active",
+            "count": 1,
+            "card_type": "member_card",
+            "group_names": [
+              "虹ヶ咲"
+            ],
+            "target": "self",
+            "text": "そのメンバーをアクティブにする"
+          }
+        ],
         "condition": {
           "type": "compound",
           "operator": "and",
@@ -34344,29 +34365,7 @@
             }
           ]
         },
-        "actions": [
-          {
-            "action": "move_cards",
-            "source": "hand",
-            "destination": "discard",
-            "count": 1,
-            "card_type": "card",
-            "target": "self",
-            "optional": true,
-            "text": "手札を1枚控え室に置いてもよい。"
-          },
-          {
-            "action": "change_state",
-            "state_change": "active",
-            "count": 1,
-            "card_type": "member_card",
-            "group_names": [
-              "虹ヶ咲"
-            ],
-            "target": "self",
-            "text": "そのメンバーをアクティブにする"
-          }
-        ]
+        "conditional": true
       }
     },
     {
@@ -35335,10 +35334,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを3枚見る。その中から『虹ヶ咲』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "虹ヶ咲"
-          ],
-          "text": "自分のデッキの上からカードを3枚見る。その中から『虹ヶ咲』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -36846,7 +36845,6 @@
             ]
           }
         ],
-        "conditional": true,
         "condition": {
           "type": "location_condition",
           "location": "revealed_cards",
@@ -36854,6 +36852,7 @@
           "text": "自分がエールしたとき",
           "yell_trigger": true
         },
+        "conditional": true,
         "group_names": [
           "Aqours"
         ]
@@ -37584,6 +37583,7 @@
         "action": "choice",
         "options": [
           {
+            "text": "相手のステージにいるコスト4以下のメンバーを2人までウェイトにする。そのメンバーは次のターンのアクティブフェイズにアクティブしない。",
             "action": "sequential",
             "actions": [
               {
@@ -37606,8 +37606,7 @@
                 "delayed": true,
                 "count": 1
               }
-            ],
-            "text": "相手のステージにいるコスト4以下のメンバーを2人までウェイトにする。そのメンバーは次のターンのアクティブフェイズにアクティブしない。"
+            ]
           },
           {
             "text": "カードを1枚引く",
@@ -38039,10 +38038,10 @@
           "count": 1,
           "card_type": "live_card",
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『Aqours』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "Aqours"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『Aqours』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -39095,10 +39094,6 @@
           "count": 1,
           "card_type": "member_card",
           "optional": true,
-          "group_names": [
-            "SunnyPassion",
-            "Liella!"
-          ],
           "card_property": "has_blade_heart",
           "options": [
             {
@@ -39115,7 +39110,11 @@
               "card_property": "has_blade_heart"
             }
           ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『SunnyPassion』のメンバーカードかブレードハートを持つ『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          "text": "自分のデッキの上からカードを5枚見る。その中から『SunnyPassion』のメンバーカードかブレードハートを持つ『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "SunnyPassion",
+            "Liella!"
+          ]
         },
         "optional": true,
         "card_property": "has_blade_heart",
@@ -40263,10 +40262,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『CatChu!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "CatChu!"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『CatChu!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -40310,10 +40309,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『KALEIDOSCORE』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "KALEIDOSCORE"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『KALEIDOSCORE』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [
@@ -40357,10 +40356,10 @@
           "reveal": true,
           "count": 1,
           "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『5yncri5e!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
           "group_names": [
             "5yncri5e!"
-          ],
-          "text": "自分のデッキの上からカードを5枚見る。その中から『5yncri5e!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+          ]
         },
         "optional": true,
         "group_names": [

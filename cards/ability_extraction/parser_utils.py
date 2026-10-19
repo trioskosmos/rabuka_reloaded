@@ -792,14 +792,14 @@ def extract_cost_comparison(text: str) -> Optional[dict]:
             "is_original": False,
             "range": None,
         }
-    m = re.search(r"(\d+)\s*合計", text)
-    if m:
-        return {
-            "value": int(m.group(1)),
-            "operator": "=",
-            "is_original": False,
-            "range": None,
-        }
+    # No `(\d+)\s*合計` ("N total") fallback here, deliberately. It was a latent
+    # cost reader pointed at a TOTAL: the sweep flagged it for verification
+    # (docs/PARSER_CONSOLIDATION_SWEEP.md §F5 item 3) and the corpus answered —
+    # the form appears in zero of the 996 unique abilities' texts. Japanese
+    # prints a total as 「合計N」 (the word before the number), which this regex
+    # cannot match, so the branch could only ever fire on an unprinted form and
+    # then misread a score/heart total as a cost. Removed 2026-10-19; corpus
+    # diff 0 by construction.
     m = re.search(r"コスト(\d+)の", text)
     if m:
         return {
@@ -1303,6 +1303,12 @@ class EffectPattern(_TextRule):
     # which contributes nothing (an empty clause is vacuously satisfied).
     match: str = ""
     match_all: List[str] = field(default_factory=list)
+    # Redeclared from _TextRule's class-level default so a subclass can pass it
+    # positionally-by-keyword at construction. Appended last to keep every
+    # existing positional argument's meaning. Used by the blade-same-thing rule
+    # to decline the narrower blade-equal rule's text (F2: the "narrower before
+    # broader" ordering, made explicit instead of name-sorted).
+    exclude: str = ""
     defaults: Dict[str, Any] = field(default_factory=dict)
     extract: Dict[str, str] = field(default_factory=dict)
     condition: Optional[Callable] = None
