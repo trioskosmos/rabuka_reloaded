@@ -48,6 +48,53 @@ fn total_blade(game: &TestGame) -> i16 {
     sum
 }
 
+/// Declining 「フォーメーションチェンジして**もよい**」 must be a complete no-op — and
+/// the conditional blade clause proves it: 「この効果によって『SaintSnow』のメンバーが
+/// 移動した場合」 only grants blade when the formation change MOVED someone. If the
+/// decline path leaves a stale plan or half-applies moves, either the board changes or
+/// the blade appears. Both are asserted.
+///
+/// The other tests in this file all accept the formation change, so the してもよい half
+/// was never exercised for this card.
+#[test]
+fn group_gated_debut_formation_change_can_be_declined() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let _kanan = play_kanan_on_saintsnow_stage(&mut game);
+    let after_debut = game.state.player1.stage.stage;
+    assert!(
+        game.has_pending_choice(),
+        "precondition: the stage is all Aqours/SaintSnow, so the OPTIONAL formation \
+         change must be offered"
+    );
+
+    let declined = game.decline_all_remaining();
+    assert!(
+        declined.iter().any(|k| *k == "SelectTarget"),
+        "precondition: what was declined must be the destination prompt (declined {declined:?})"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "declining must end the ability, not park a prompt"
+    );
+    assert_eq!(
+        game.state.player1.stage.stage, after_debut,
+        "declining the formation change leaves every member exactly where the debut put it"
+    );
+    assert_eq!(
+        total_blade(&game),
+        0,
+        "「この効果によって『SaintSnow』のメンバーが移動した場合」 — nothing moved, so no \
+         blade may be granted"
+    );
+    assert!(
+        game.state.cards_moved_this_turn.is_empty(),
+        "and nothing may be recorded as having moved, got {:?}",
+        game.state.cards_moved_this_turn
+    );
+}
+
 /// 1. Debut with a SaintSnow member on stage → a formation-change choice appears;
 ///    moving a SaintSnow member grants blade×2 (live-end duration).
 #[test]

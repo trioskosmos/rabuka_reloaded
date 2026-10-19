@@ -136,9 +136,10 @@ fn position_change_one_member() {
 ///
 /// 嵐 千砂都 `PL!SP-pb2-014-P＋` is one of the three genuinely OPTIONAL whole-stage formation
 /// changes (`PL!SP-bb4-027-L`, this one, `PL!SP-pb2-050-L`) and is driven by a plain 登場,
-/// so it needs none of the live-start machinery. A fourth card, `PL!SP-sd2-001-SD2`, is
-/// sometimes listed with them but is NOT optional — it is a `sequential` whose formation
-/// change is unconditional, so it cannot exercise a decline at all.
+/// so it needs none of the live-start machinery. `PL!SP-sd2-001-SD2` 澁谷かのん is a
+/// `sequential` whose formation change is ALSO optional (its parse carries
+/// `optional: true` on the nested leg, and 「…フォーメーションチェンジしてもよい」
+/// says so); its decline is pinned by `kanono_formation_change_can_be_declined`.
 ///
 /// This started as a `println!` probe against a typo'd id (`PL!SP-sd1-001-SD2`, which does not
 /// exist — the helper asserts the card HAS the ability and would have failed immediately). It
@@ -720,6 +721,74 @@ fn formation_change_with_group_names_and_empty_slots() {
     );
 }
 
+/// Chance Day, Chance Way! (PL!SP-bp4-027-L) — 「…フォーメーションチェンジして
+/// **もよい**」. Every other test for this card accepts the change, so the してもよい
+/// half was never exercised: a defect making it mandatory, or moving members anyway,
+/// would have passed them all. The board is compared explicitly and
+/// `cards_moved_this_turn` must be empty — a decline asserted only by absence would
+/// pass for the wrong reason.
+#[test]
+fn chance_day_formation_change_can_be_declined() {
+    use rabuka_engine::card::{HeartColor, HeartMap};
+    use rabuka_engine::turn::TurnEngine;
+
+    let db = load_real_database();
+    let mut game = TestGame::new(db.clone());
+
+    let chance_day = game.id("PL!SP-bp4-027-L");
+    let liella = game.id("PL!SP-bp1-014-N");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.state.player1.stage.stage = [-1, liella, -1];
+    game.state.player1.live_card_zone.cards.push(chance_day);
+
+    let mut heart_map = HeartMap::new();
+    heart_map.insert(HeartColor::Heart02, 1);
+    heart_map.insert(HeartColor::Heart00, 2);
+    game.state.player1.stage_hearts =
+        Some(rabuka_engine::card::BaseHeart { hearts: heart_map });
+
+    let player_id = game.state.player1.id.clone();
+    game.state.current_phase = rabuka_engine::game_state::Phase::LiveVictoryDetermination;
+    game.state.live_success_triggered_this_turn = false;
+    assert!(
+        game.state.should_trigger_live_success(&game.state.player1),
+        "precondition: the ライブ成功時 window must be OPEN, or the outcome is not \
+         attributable to the ability"
+    );
+    TurnEngine::trigger_live_success_abilities(&mut game.state, &player_id);
+    game.state.process_pending_auto_abilities(&player_id);
+
+    let before = game.state.player1.stage.stage;
+    assert!(
+        game.has_pending_choice(),
+        "precondition: the stage is all Liella!, so the OPTIONAL formation change is offered"
+    );
+
+    let declined = game.decline_all_remaining();
+    assert!(
+        declined.iter().any(|k| *k == "SelectTarget"),
+        "precondition: what was declined must be the destination prompt (declined {declined:?})"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "declining must end the ability, not park a prompt"
+    );
+    assert_eq!(
+        game.state.player1.stage.stage, before,
+        "フォーメーションチェンジしてもよい — declining leaves every member where it was"
+    );
+    assert!(
+        game.state.cards_moved_this_turn.is_empty(),
+        "and nothing may be recorded as having moved, got {:?}",
+        game.state.cards_moved_this_turn
+    );
+}
+
 /// Rule pin for Chance Day's parenthetical: 「この効果で1つのエリアに2人以上の
 /// メンバーを移動させることはできない。」 During a multi-member formation
 /// change, each member's destination choice must EXCLUDE areas already claimed
@@ -896,6 +965,60 @@ fn kanono_formation_change_keeps_one_member_per_area_and_may_move_itself() {
         st.iter().filter(|&&c| c != -1).collect::<std::collections::HashSet<_>>().len(),
         2,
         "no card occupies two areas at once (stage={st:?})"
+    );
+}
+
+/// 澁谷かのん (PL!SP-sd2-001-SD2) — 「…フォーメーションチェンジして**もよい**」 must be
+/// declinable. The parse carries `optional: true` on the nested leg; if the prompt is
+/// built without that flag the printed してもよい becomes mandatory.
+///
+/// This is the H4 Fault A reproduction. `decline_all_remaining` asserts `allow_skip()`
+/// before declining, so a mandatory prompt fails here loudly rather than silently
+/// accepting — and the board is compared afterwards, so a decline that corrupts the
+/// stage fails too.
+#[test]
+fn kanono_formation_change_can_be_declined() {
+    use rabuka_engine::core::types::AbilityTrigger;
+
+    let db = load_real_database();
+    let mut game = TestGame::new(db.clone());
+
+    let kanono = game.id("PL!SP-sd2-001-SD2");
+    let filler = game.id("PL!-sd1-010-SD");
+    game.state.player1.main_deck.cards.push(filler);
+
+    let other = game.id("PL!SP-bp1-014-N");
+    let before = [other, kanono, -1];
+    game.state.player1.stage.stage = before;
+
+    fire_trigger(&mut game, kanono, AbilityTrigger::LiveStart, "ライブ開始時");
+
+    assert!(
+        game.has_pending_choice(),
+        "precondition: the draw resolved on its own and the formation change is asking \
+         for a destination"
+    );
+    let declined = game.decline_all_remaining();
+    assert!(
+        declined.iter().any(|k| *k == "SelectTarget"),
+        "precondition: what was declined must be the destination prompt (declined {declined:?})"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "declining must end the ability, not park a prompt"
+    );
+    assert_eq!(
+        game.state.player1.stage.stage, before,
+        "フォーメーションチェンジしてもよい — declining leaves every member exactly where \
+         it was. Diagnostics: hand={:?} waitroom={:?} deck_len={} cards_moved_this_turn={:?}",
+        game.state.player1.hand.cards,
+        game.state.player1.waitroom.cards,
+        game.state.player1.main_deck.cards.len(),
+        game.state.cards_moved_this_turn,
+    );
+    assert!(
+        game.state.cards_moved_this_turn.is_empty(),
+        "and nothing may be recorded as having moved"
     );
 }
 

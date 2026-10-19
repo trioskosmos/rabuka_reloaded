@@ -449,7 +449,12 @@ Fix: a deck of exactly 10 `PL!HS-PR-020-PR`, and of 9.
 So `> 1` mis-parsed as `>= 1` passes, and so does the reverse. Fix: a live needing exactly one
 less than the stage provides.
 
-**S12. `PL!SP-pb2-050-L` Jellyfish — the decline path DESTROYS members. REAL DEFECT.**
+**S12. `PL!SP-pb2-050-L` Jellyfish — the decline path DESTROYS members. REAL DEFECT — FIXED.**
+
+> **Resolution (2026-10-19):** both faults below were repaired in the engine; the entry stayed
+> OPEN only because this handover was stale. See handover #4 for the resolution note and the
+> decline coverage now in place for all five cards.
+
 
 (The number in the earlier report, `PL!SP-bp2-050-L`, does not exist; the real card is
 `PL!SP-pb2-050-L`, found from its printed clause. The hunters' `related_cards` are unreliable —
@@ -531,15 +536,23 @@ When the prompt *is* skippable and is declined, both members leave the stage, ex
 and are nonetheless recorded in `cards_moved_this_turn`. Localisation target: the resume path
 for a skipped `SelectTarget` in `execute_position_change_with_destination` (`position.rs:927`).
 
-**Not fixed, deliberately.** Fault A's fix is in the sequential dispatch, which reaches every
-multi-clause ability in the corpus; Fault B's is in position-change resume, which reaches every
-single-target move as well as this family. Either could regress a large surface, and I have not
-got a localisation tight enough to land either with confidence. Both reproductions are kept as
-`#[ignore]`d tests so the numbers stay checkable, and this section is the hand-off.
+**RESOLVED (2026-10-19).** Both faults were repaired in the engine and the entry was closed in
+`docs/FINDINGS.md` (H4). Fault B's cause was not in the resume path alone: an empty answer on a
+skippable `position|destination` prompt fell through to the string `"0"`, which the position
+handler reads as `left` — so declining selected an area, armed the plan, and
+`finalize_formation_change` then dropped every still-unassigned member. The fixes: an empty
+answer on a skippable prompt is routed as `TargetSelected { target: "skip" }` to the position
+handler's own decline branch, `handle_general_skip` clears `carried.formation_plan`, and
+`finalize_formation_change` no longer drops unassigned members. Fault A (a leg losing
+`optional`) does not reproduce: the parse carries `optional: true` on the nested leg and the
+formation prompt is skippable.
 
-Remaining untested in the family: `PL!SP-bp4-027-L` Chance Day, `PL!SP-pb2-014-P＋`,
-`PL!S-bp7-012-N`. All three accept-only in their tests, so **no decline path is covered for any
-of the five.**
+**Decline coverage is now on all five cards** — Jellyfish and 嵐千砂都 had it already; this pass
+added 澁谷かのん, Chance Day, and 松浦果南. Each asserts the board is byte-identical after the
+decline and `cards_moved_this_turn` is empty; 果南's additionally pins that no blade is granted
+when nothing moved (her blade clause is conditional on a SaintSnow member having MOVED).
+
+~~Remaining untested in the family~~ — **all five now have a decline test** (2026-10-19).
 
 **A stale doc comment fixed in the same file.** It read: *"`exclude_self: true` keeps the
 performing live card out of the move — it is on the stage, so a formation change that could
@@ -1508,7 +1521,7 @@ is the exemplar to point people at.
 
 ---
 
-## 4. `PL!SP-pb2-050-L` Jellyfish — declining the formation change  [DEFECT, localised, unfixed]
+## 4. `PL!SP-pb2-050-L` Jellyfish — declining the formation change  [FIXED 2026-10-19]
 
 **Known.** Declining the optional フォーメーションチェンジ leaves the stage
 `[live, -1, -1]`: both members are gone from every zone yet recorded in `cards_moved_this_turn`.

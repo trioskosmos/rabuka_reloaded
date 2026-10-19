@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-19T05:59:52.999780+00:00",
+  "generated_at": "2026-10-19T06:14:00.129098+00:00",
   "stats": {
     "total_cards": 2674,
     "cards_with_abilities": 1664,
@@ -8,7 +8,7 @@
     "unique_abilities": 996
   },
   "n_files": 1059,
-  "n_tests": 4416,
+  "n_tests": 4419,
   "total_cards": 818,
   "covered_cards": 818,
   "abilities_on_covered": 996,
@@ -1005,7 +1005,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4416,
+  "n_test_fns_parsed": 4419,
   "abilities": [
     {
       "idx": 0,
@@ -1608,6 +1608,7 @@
         "butterfly_suppresses_only_the_owners_live_start_members",
         "butterfly_suppresses_own_live_start_but_still_scores_on_live_success",
         "card_count_condition_baton_touch_filter",
+        "chance_day_formation_change_can_be_declined",
         "choice_metadata_preserves_offered_and_chosen",
         "choice_resolved_metadata_is_trimmed_and_captures_chosen",
         "condition_fails_with_no_match",
@@ -1619,10 +1620,9 @@
         "condition_passes_with_two_bp_osawa",
         "declining_the_formation_change_on_a_second_card_is_a_complete_no_op",
         "edelnote_name_based_exclusion",
-        "edelnote_no_members",
-        "edelnote_single_member"
+        "edelnote_no_members"
       ],
-      "covering_test_count": 158,
+      "covering_test_count": 160,
       "direct_tests": [
         "ability_filter_live_with_livestart_no_gain",
         "ability_filter_mixed_one_null_one_livestart_gains",
@@ -10113,6 +10113,7 @@
         "dia_position_change_saintsnow_source_any_destination",
         "dia_position_change_two_saintsnow_both_selectable",
         "fewer_than_4_available",
+        "group_gated_debut_formation_change_can_be_declined",
         "group_gated_debut_non_group_member_no_formation",
         "group_gated_debut_saintsnow_stage_formation_change_grants_blade",
         "group_gated_formation_no_move_no_blade",
@@ -10125,10 +10126,9 @@
         "n_bp3_005_two_debuts_auto_silent_but_constant_grants",
         "no_aqours_does_not_fire",
         "no_matching_live_in_discard_skips",
-        "no_saint_snow_does_not_fire",
-        "only_selects_matching_live_cards"
+        "no_saint_snow_does_not_fire"
       ],
-      "covering_test_count": 47,
+      "covering_test_count": 48,
       "direct_tests": [
         "bp5_111_activation_chain_waits_low_blade_opponent",
         "bp5_111_chain_neg_empty_opponent_stage",
@@ -25132,6 +25132,7 @@
       ],
       "covering_tests": [
         "all_three_move_counts",
+        "chance_day_formation_change_can_be_declined",
         "chisato_liella_move_grants_score",
         "chisato_move_and_live_success_gives_score",
         "chisato_natural_move_no_bonus",
@@ -25146,6 +25147,7 @@
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_still_offers_all_positions",
         "formation_change_with_group_names_and_empty_slots",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
         "non_optional_pc_excludes_self_from_center",
         "non_optional_pc_excludes_self_from_left",
@@ -25158,11 +25160,9 @@
         "own_move_or_energy_draw_heart02_debut_energy_placement_triggers",
         "own_move_or_energy_draw_heart02_declined_debut_position_change_no_trigger",
         "own_move_or_energy_draw_heart02_empty_destination_swap_no_trigger",
-        "own_move_or_energy_draw_heart02_energy_effect_triggers",
-        "own_move_or_energy_draw_heart02_energy_phase_no_trigger",
-        "own_move_or_energy_draw_heart02_formation_change_triggers"
+        "own_move_or_energy_draw_heart02_energy_effect_triggers"
       ],
-      "covering_test_count": 54,
+      "covering_test_count": 56,
       "direct_tests": [
         "all_three_move_counts",
         "chisato_non_liella_move_no_bonus",
@@ -25222,6 +25222,7 @@
       ],
       "covering_tests": [
         "all_three_move_counts",
+        "chance_day_formation_change_can_be_declined",
         "chisato_liella_move_grants_score",
         "chisato_move_and_live_success_gives_score",
         "chisato_natural_move_no_bonus",
@@ -25236,6 +25237,7 @@
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_still_offers_all_positions",
         "formation_change_with_group_names_and_empty_slots",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
         "non_optional_pc_excludes_self_from_center",
         "non_optional_pc_excludes_self_from_left",
@@ -25248,11 +25250,9 @@
         "own_move_or_energy_draw_heart02_debut_energy_placement_triggers",
         "own_move_or_energy_draw_heart02_declined_debut_position_change_no_trigger",
         "own_move_or_energy_draw_heart02_empty_destination_swap_no_trigger",
-        "own_move_or_energy_draw_heart02_energy_effect_triggers",
-        "own_move_or_energy_draw_heart02_energy_phase_no_trigger",
-        "own_move_or_energy_draw_heart02_formation_change_triggers"
+        "own_move_or_energy_draw_heart02_energy_effect_triggers"
       ],
-      "covering_test_count": 54,
+      "covering_test_count": 56,
       "direct_tests": [
         "all_three_move_counts",
         "chisato_non_liella_move_no_bonus",
@@ -26738,12 +26738,14 @@
         "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs"
       ],
       "covering_tests": [
+        "chance_day_formation_change_can_be_declined",
         "declining_the_formation_change_on_a_second_card_is_a_complete_no_op",
         "exclude_position_and_exclude_self_combine_correctly",
         "exclude_position_center_not_offered",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_still_offers_all_positions",
         "formation_change_with_group_names_and_empty_slots",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
         "live_start_unit_swap_no_valid_destinations_skips",
         "live_start_unit_swap_one_mirakura_one_position_change",
@@ -26766,7 +26768,7 @@
         "position_change_two_members",
         "position_change_with_swap"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 29,
       "direct_tests": [
         "live_start_unit_swap_no_valid_destinations_skips",
         "live_start_unit_swap_one_mirakura_one_position_change",
@@ -32780,6 +32782,7 @@
         "cost_at_least_20_fires",
         "cost_below_20_does_not_fire",
         "fewer_than_4_available",
+        "group_gated_debut_formation_change_can_be_declined",
         "group_gated_debut_non_group_member_no_formation",
         "group_gated_debut_saintsnow_stage_formation_change_grants_blade",
         "group_gated_formation_no_move_no_blade",
@@ -32802,10 +32805,9 @@
         "s1_bp7_005_opponent_caused_placement_does_not_fire",
         "s2_bp4_016_energy_placed_by_opponent_fires",
         "s2_pb1_006_opponent_drag_arms_per_move",
-        "s2_pb1_006_own_debut_fires",
-        "seira_area_move_wait_blocked_by_immunity"
+        "s2_pb1_006_own_debut_fires"
       ],
-      "covering_test_count": 31,
+      "covering_test_count": 32,
       "direct_tests": [
         "bp5_111_activation_chain_waits_low_blade_opponent",
         "bp5_111_chain_neg_empty_opponent_stage",
@@ -36238,9 +36240,11 @@
         "engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs"
       ],
       "covering_tests": [
+        "chance_day_formation_change_can_be_declined",
         "declining_the_formation_change_on_a_second_card_is_a_complete_no_op",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_with_group_names_and_empty_slots",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
         "live_start_one_subunit_member_does_not_offer_formation",
         "live_start_two_subunit_members_can_decline_the_formation_change",
@@ -36257,12 +36261,13 @@
         "position_change_two_members",
         "position_change_with_swap"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 20,
       "direct_tests": [
+        "chance_day_formation_change_can_be_declined",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_with_group_names_and_empty_slots"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -38907,9 +38912,11 @@
         "engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs"
       ],
       "covering_tests": [
+        "chance_day_formation_change_can_be_declined",
         "declining_the_formation_change_on_a_second_card_is_a_complete_no_op",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_with_group_names_and_empty_slots",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
         "live_start_one_subunit_member_does_not_offer_formation",
         "live_start_two_subunit_members_can_decline_the_formation_change",
@@ -38934,11 +38941,9 @@
         "play_time_named_discard_stage_member_not_counted_as_hand_fodder",
         "play_time_named_discard_waitroom_fodder_cannot_enable_ten_energy_play",
         "play_time_named_discard_with_extra_unrelated_cards_still_offers_choice",
-        "position_change_filters_by_group_names",
-        "position_change_group_names_excludes_self",
-        "position_change_no_other_members"
+        "position_change_filters_by_group_names"
       ],
-      "covering_test_count": 37,
+      "covering_test_count": 39,
       "direct_tests": [
         "declining_the_formation_change_on_a_second_card_is_a_complete_no_op",
         "play_time_named_discard_combinatorial_variant_fuzz"
@@ -49317,6 +49322,7 @@
         "both_effects_execute",
         "buffers_are_bounded",
         "card_count_condition_baton_touch_filter",
+        "chance_day_formation_change_can_be_declined",
         "choice_metadata_preserves_offered_and_chosen",
         "choice_resolved_metadata_is_trimmed_and_captures_chosen",
         "condition_fails_with_no_match",
@@ -49336,10 +49342,9 @@
         "hanaho_baton_touch_triggers_activates_energy",
         "hanaho_baton_touch_triggers_exactly_once",
         "hanaho_baton_touch_wrong_group_no_trigger",
-        "hanaho_play_no_baton_touch_queue_stays_empty",
-        "hanaho_played_to_stage_no_baton_touch_does_not_trigger"
+        "hanaho_play_no_baton_touch_queue_stays_empty"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 87,
       "direct_tests": [
         "baton_touch_arriving_card_ids_tracked",
         "baton_touch_cleared_between_actions",
@@ -49554,9 +49559,11 @@
         "engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs"
       ],
       "covering_tests": [
+        "chance_day_formation_change_can_be_declined",
         "declining_the_formation_change_on_a_second_card_is_a_complete_no_op",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_with_group_names_and_empty_slots",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
         "live_start_unit_swap_no_valid_destinations_skips",
         "live_start_unit_swap_one_mirakura_one_position_change",
@@ -49573,7 +49580,7 @@
         "position_change_two_members",
         "position_change_with_swap"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 20,
       "direct_tests": [
         "live_start_unit_swap_one_mirakura_one_position_change",
         "live_start_unit_swap_skip_no_resources",
@@ -56128,6 +56135,7 @@
         "engine/tests/test_modules/effects/position/area_move/live_start_subunit_threshold_formation_test.rs"
       ],
       "covering_tests": [
+        "group_gated_debut_formation_change_can_be_declined",
         "group_gated_debut_non_group_member_no_formation",
         "group_gated_debut_saintsnow_stage_formation_change_grants_blade",
         "group_gated_formation_no_move_no_blade",
@@ -56136,7 +56144,7 @@
         "live_start_two_subunit_members_can_keep_formation",
         "live_start_two_subunit_members_can_reform_all_members"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 8,
       "direct_tests": [
         "group_gated_debut_non_group_member_no_formation"
       ],
@@ -61396,9 +61404,11 @@
         "engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs"
       ],
       "covering_tests": [
+        "chance_day_formation_change_can_be_declined",
         "declining_the_formation_change_on_a_second_card_is_a_complete_no_op",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_with_group_names_and_empty_slots",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
         "live_start_one_subunit_member_does_not_offer_formation",
         "live_start_two_subunit_members_can_decline_the_formation_change",
@@ -61415,7 +61425,7 @@
         "position_change_two_members",
         "position_change_with_swap"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 20,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -61507,7 +61517,7 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "blades_count_the_cards_this_step_placed_not_the_hand"
       ],
-      "covering_test_count": 331,
+      "covering_test_count": 333,
       "direct_tests": [
         "ab0_only_energy_under_counts",
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
@@ -61957,6 +61967,7 @@
         "engine/tests/test_modules/integration/multi_card/round5_seat_relative_live_success_and_live_start_cross_player_test.rs"
       ],
       "covering_tests": [
+        "chance_day_formation_change_can_be_declined",
         "declining_the_formation_change_on_a_second_card_is_a_complete_no_op",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_with_group_names_and_empty_slots",
@@ -61964,6 +61975,7 @@
         "ginko_decline_moves_and_rests_nothing",
         "hot_passion_empty_energy_deck_no_prompt_no_draw",
         "hot_passion_waited_energy_flips_opponent_score_comparison",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
         "live_start_one_subunit_member_does_not_offer_formation",
         "live_start_two_subunit_members_can_decline_the_formation_change",
@@ -61984,16 +61996,15 @@
         "position_change_skip_optional",
         "position_change_skip_when_no_valid_destinations",
         "position_change_three_members_all_move",
-        "position_change_tracks_card_movement",
-        "position_change_two_members",
-        "position_change_with_swap"
+        "position_change_tracks_card_movement"
       ],
-      "covering_test_count": 31,
+      "covering_test_count": 33,
       "direct_tests": [
         "ginko_accept_places_then_rests_blade_gate_member",
+        "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
