@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-19T15:26:10.712215",
+  "generated_at": "2026-10-19T16:59:58.030940",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "6b06d8f2",
+  "engine_commit": "65be00e4",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -5867,9 +5867,7 @@
             50
           ],
           "type": "comparison_condition",
-          "operator": "=",
-          "count": 10,
-          "cost_total": 10
+          "operator": "="
         },
         "action": "gain_ability",
         "ability_gain_trigger": "常時",
@@ -17251,47 +17249,66 @@
             "card_type": "member_card",
             "target": "opponent",
             "exclude_self": true,
-            "characters": [
-              "ミア・テイラー"
-            ],
             "quoted_text": {
               "text": "ミア・テイラー",
               "quoted_type": "character"
             },
-            "action": "select"
+            "action": "select",
+            "exclude_characters": [
+              "ミア・テイラー"
+            ]
           },
           {
             "text": "そのメンバーが持つハートと、このメンバーが持つハートの中に同じ色のハートがある場合、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る",
             "condition": {
               "text": "そのメンバーが持つハートと、このメンバーが持つハートの中に同じ色のハートがある場合",
-              "card_type": "member_card",
-              "operator": "=",
-              "comparison_type": "equality",
-              "type": "card_count_condition",
-              "self_target": true,
-              "count": 1
+              "type": "comparison_condition",
+              "comparison_type": "hearts",
+              "comparison_target": "self",
+              "reference_card": "previous_selected",
+              "operator": "="
             },
             "action": "gain_resource",
             "resource": "blade",
             "count": 1,
-            "duration": "live_end"
+            "duration": "live_end",
+            "target": "self",
+            "self_target": true
           },
           {
             "text": "それぞれのメンバーのコストが同じ場合、元々の{{icon_blade.png|ブレード}}の数が同じ場合についても同じことを行う",
             "condition": {
-              "text": "それぞれのメンバーのコストが同じ場合",
-              "card_type": "member_card",
-              "comparison_type": "equality",
-              "operator": "=",
-              "type": "card_count_condition",
-              "count": 1
+              "type": "or_condition",
+              "operator": "or",
+              "text": "それぞれのメンバーのコストが同じ場合、元々の{{icon_blade.png|ブレード}}の数が同じ場合についても同じことを行う",
+              "conditions": [
+                {
+                  "text": "それぞれのメンバーのコストが同じ場合",
+                  "type": "comparison_condition",
+                  "comparison_type": "cost",
+                  "comparison_target": "self",
+                  "reference_card": "previous_selected",
+                  "operator": "="
+                },
+                {
+                  "text": "元々の{{icon_blade.png|ブレード}}の数が同じ場合",
+                  "type": "comparison_condition",
+                  "comparison_type": "blade",
+                  "comparison_target": "self",
+                  "reference_card": "previous_selected",
+                  "operator": "=",
+                  "original_value": true
+                }
+              ]
             },
             "action": "gain_resource",
             "resource": "blade",
             "count": 1,
             "multiple_targets": true,
             "original_value": true,
-            "duration": "live_end"
+            "duration": "live_end",
+            "target": "self",
+            "self_target": true
           }
         ],
         "original_value": true

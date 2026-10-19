@@ -92,7 +92,17 @@ pub(crate) fn route_sequential_step(
             return StepRoute::Execute;
         }
         let moved_cards = resolver.selection.moved_cards.clone();
-        let passed = ConditionContext::with_moved_cards(gs, &moved_cards).evaluate_condition(cond);
+        // The leg's condition may compare against the card an EARLIER LEG
+        // selected (D22: PL!N-bp3-011-P/R 「そのメンバーが持つハートと…」).
+        // Dropping the selection here left `selected_card_ids` empty, so every
+        // `reference_card: "previous_selected"` comparison failed closed —
+        // correct for the no-selection case, but wrong for every real one.
+        let passed = ConditionContext::with_moved_and_selected(
+            gs,
+            &moved_cards,
+            &resolver.selection.cards,
+        )
+        .evaluate_condition(cond);
         if !action.optional.unwrap_or(false) {
             *condition_failed = Some(!passed);
         }

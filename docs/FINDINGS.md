@@ -18,7 +18,6 @@ Conventions:
 
 | ID | Summary | Card / site | Status | Where |
 |----|---------|-------------|--------|-------|
-| **D8** | Activation-cost reduction emitted as an effect step instead of (only) on `cost` | `PL!-pb1-007-P＋` 東條希 | **MITIGATED** — engine applies at cost time; leftover step inert. Parse artifact remains | §Open detail |
 | **D10** | Value list 「10,20,30,40,50のいずれか」 narrowed to a scalar + `cost_total` | `PL!SP-bp1-003-*` 嵐千砂都 | **MITIGATED** — engine `values` path returns before `evaluate_cost_total`; tests pin 10/20 pass, 8/12 fail | §Open detail |
 | **F2** | `sequential`: one concept, 37 producers. Highest regression risk; needs a golden diff before unifying | `parser.py` | **PARTIAL (2026-10-19)** — one assembly point: `make_sequential(result, legs, *, condition, extras)` is now the only place a `sequential` node is built (24 producers migrated; the parent-field policy is written there — structural fields + `extras`, and a parent `condition` owns the whole-sequence gate with duplicate leg gates dropped). Golden diff 0. The ordering invariant is checked, not assumed: `tests/test_rule_shadowing.py` instruments the real dispatch surface (1558 texts) and re-dispatches every multi-matched text with the tied rules rotated; on the one real overlap the raw rules disagree but the full pipeline equalizes them. One cleanup deferred with its measurement: the single duplicated parent+leg gate in the corpus (`PL!SP-pb2-000-DUO` ab#1) comes from per-leg re-parsing and is a 3-node diff of its own | `PARSER_CONSOLIDATION_SWEEP.md` §F2 |
 | **F3** | The reveal-and-take mechanic has four different output shapes | `parser.py` | **PARTIAL (2026-10-19)** — look_and_select family unified: one leg builder (`_build_reveal_leg`) + one filter extraction (`_extract_select_card_filters`); the reveal leg's private inline extraction (the A1 defect generator) is deleted; the two reveal-until sequentials share one rest-to-discard node (`_rest_to_discard_node`); an OR ability-filter pair now supersedes the single `ability_filter` (the engine ANDs them — util.rs — so PL!-bp6-002-P/R's 「か常時能力を持つ」 half was unreachable). Corpus diff: 0. Remaining: the two sequential shapes (1 card each) and the flag-vs-node encoding choice | `PARSER_CONSOLIDATION_SWEEP.md` §F3 |
@@ -52,6 +51,7 @@ pins it; the write-up (if any) is in the named doc or the fixing commit.
 | D4 | Effect inherits its condition's area/characters | **FIXED** — no `position`/`characters` on the effect node | git history |
 | D5 | Two card-property filters OR-ed into one node | **NON-DEFECT** — the single node is behaviourally two branches: `card_matches_heart_colors` uses `base_heart` for members / `need_heart` for lives, and `heart_count_for_threshold` uses `max(base, need)`; lives carry no `base_heart`, so the claimed cross-source pass is impossible. Pinned per branch (take + below-threshold) | `d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs` |
 | D6 | `代わりに` alternative loses `card_property` | **FIXED** — carries `card_property: "has_score_icon"` | git history |
+| D8 | Activation-cost reduction emitted as an effect step | **NON-DEFECT (representation)** — the engine deliberately reads the per-unit `modify_cost` node from the effect at cost time (`resolver.rs:1528`), and the leftover node is inert (`execute_modify_cost` reads `value`, absent → 0, `effects/cost.rs:103`). Reduction pinned by `strict_pb1007_*` | `strict_engine_bug_expected_fail_test.rs` |
 | D7 | OR branches 2/3 lose zone/owner/card type | **FIXED** — all branches carry `location`/`target`/`card_type` | git history |
 | D9 | Duplicated cost reduction | **FIXED** — single `cost_reduction_per_group` on cost | git history |
 | D11 | left/right side string position | **NON-DEFECT (2026-10-17)** — every consumer splits on `,` | git history |
@@ -65,6 +65,7 @@ pins it; the write-up (if any) is in the named doc or the fixing commit.
 | D19 | 「AとBを加える」 split stamped `max` falsely | **FIXED 2026-10-17** | `test_d19_typed_card_split_inherits_parent_max_flag` |
 | D20 | opponent-member wait by own effect not a state-change trigger | **FIXED 2026-10-19** | `opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs` |
 | D21 | group-qualified own-effect cause read as a filter on the clause | **FIXED 2026-10-19** | `pb2_activate_bibi_or_two_energy_pl_pb2_015_p_plus_test.rs` |
+| D22 | `PL!N-bp3-011-P/R` ミア・テイラー's three-gate blade gain was unconditional (both legs fired for every member, even with none on stage) | **FIXED 2026-10-19** — the gates parse as `comparison_condition` + `reference_card: previous_selected` + `comparison_target: self` (`hearts`/`cost`/`blade`); the engine evaluates them against the chosen card (`ComparisonType::Hearts/Blade` added — an unknown comparison_type silently decoded as `Score`, which is how this hid); sequential legs now receive the selection; the third leg's two alternatives are one `or_condition`; the gain is self-targeted; 「「X」以外」 now emits `exclude_characters` (the select had NO candidate). Four fixture-pinned tests assert the printed 1/1/0/0 | `mia_debut_three_gates_shared_heart_cost_blade_test.rs`, `parser_issues_e2e_part3_test.rs` |
 | A1 | 「heart04を2つ以上持つ」 count dropped | **FIXED (parser)** | git history |
 | A2 | 「スコア6以上のライブカード」 filter dropped | **FIXED (parser)** | git history |
 | B1 | A1's only test passed for the wrong reason | **FIXED** | git history |
@@ -87,14 +88,6 @@ pins it; the write-up (if any) is in the named doc or the fixing commit.
 ---
 
 ## Open detail
-
-### D8 — cost reduction demoted as a post-effect step
-`PL!-pb1-007-P＋` / `-R` 東條希: 「この能力を起動するためのコストは、自分の成功ライブカード置き場にある
-カード1枚につき、控え室に置く手札の数が1枚減る」 is emitted as step 2 of the **effect**, so it nominally
-fires after resolution rather than while the cost is paid; it also inherits `group_names` and
-`exclude_self` from the effect's gate. **Mitigated**: the engine applies the reduction at cost time
-via `find_modify_cost`/`apply_per_unit_cost_reduction`; the leftover step is inert (reads `value`,
-absent → 0-delta). Parse artifact remains.
 
 ### D10 — a value list narrowed by a scalar
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 parses to

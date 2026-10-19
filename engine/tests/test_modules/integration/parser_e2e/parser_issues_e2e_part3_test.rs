@@ -788,46 +788,44 @@ fn printed_notes(game: &TestGame, card_id: i16) -> Vec<(rabuka_engine::core::car
         .collect()
 }
 
-/// Blade ミア's 登場 grants for one chosen member: one per heart of MIA's own
-/// that has a SAME-COLOURED heart on the chosen member — i.e. for each colour
-/// ミア prints, her whole count of that colour counts once the target holds the
-/// colour at all. Verified against the engine: 三船栞子 (heart01, heart03×1,
-/// heart04×2) against ミア (heart03×2, heart06×1) shares only heart03, and the
-/// engine grants 2 — MIA's two heart03 icons, not the target's one.
+/// Blade ミア's 登場: one ブレード when the chosen opponent member shares a
+/// heart colour with her (gate 1). Gates 2 (equal cost) and 3 (equal printed
+/// blade) are alternative triggers for the same gain and are pinned separately
+/// in `effects/gain/blades/per_card/mia_debut_three_gates_..._test.rs`.
 ///
-/// The card's second sentence extends the same treatment to members with an
-/// equal COST and to an equal printed blade count; those clauses are about
-/// OTHER members on the opponent's stage, and this fixture stages exactly one,
-/// so the heart comparison is the whole story here.
+/// The fixture below is chosen to satisfy gate 1 ONLY — PL!N-sd1-010-SD prints
+/// heart03 (shared with ミア's heart03), cost 11 (≠ ミア's 7) and 3 blade
+/// (≠ ミア's 1) — so the expected total is exactly one ブレード.
 ///
-/// Derived from card data, so a data change shows up as a failing number
-/// instead of passing a `>= 0` (true of every blade modifier in the game).
-fn expected_shared_color_blade(game: &TestGame, mia: i16, target: i16) -> usize {
-    let mine = printed_notes(game, mia);
-    let theirs = printed_notes(game, target);
-    mine.iter()
-        .filter(|(color, _)| theirs.iter().any(|(c, _)| c == color))
-        .map(|(_, count)| *count as usize)
-        .sum()
-}
-
+/// HISTORY: this test used to expect 2, derived by counting ミア's hearts of a
+/// shared colour. That number was fitted to defect D22: both gain legs fired
+/// unconditionally, and the shared-colour sum happened to equal their 1 + 1.
+/// With the gates fixed the printed count is the clause's one ブレード icon.
 #[test]
-fn issue13_mia_three_conditional_blade_checks() {
+fn issue13_mia_shared_colour_grants_one_blade() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let mia = game.id("PL!N-bp3-011-R");
-    // The target must actually share a heart colour with ミア, otherwise the
-    // printed condition is false and the test proves nothing. Picked from the
-    // card data rather than assumed.
-    let target_no = ["PL!N-bp4-001-R", "PL!N-sd1-010-SD", "PL!-sd1-010-SD", "PL!S-sd1-001-SD"]
-        .into_iter()
-        .find(|no| {
-            let id = card_id(&game.db, no);
-            expected_shared_color_blade(&game, mia, id) > 0
-        })
-        .expect("a member sharing a heart colour with ミア・テイラー");
-    let target = game.id(target_no);
+    let target = game.id("PL!N-sd1-010-SD");
     let filler = game.id("PL!-sd1-010-SD");
+
+    // Preconditions, from the card data: gate 1 true, gates 2 and 3 false.
+    assert!(
+        printed_notes(&game, mia)
+            .iter()
+            .any(|(c, _)| printed_notes(&game, target).iter().any(|(tc, _)| tc == c)),
+        "precondition: the fixture shares a heart colour with ミア"
+    );
+    assert_ne!(
+        game.db.get_card(target).unwrap().cost,
+        game.db.get_card(mia).unwrap().cost,
+        "precondition: cost gate (2) is false"
+    );
+    assert_ne!(
+        game.db.get_card(target).unwrap().blade,
+        game.db.get_card(mia).unwrap().blade,
+        "precondition: printed-blade gate (3) is false"
+    );
 
     game.state.player2.stage.stage[0] = target;
     game.state.player1.hand.cards.push(mia);
@@ -835,7 +833,6 @@ fn issue13_mia_three_conditional_blade_checks() {
     game.give_energy(7);
     fill_decks(&mut game);
 
-    let expected_blade = expected_shared_color_blade(&game, mia, target);
     game.play_to_stage(mia, MemberArea::Center);
 
     while game.has_pending_choice() {
@@ -846,13 +843,13 @@ fn issue13_mia_three_conditional_blade_checks() {
         }
     }
 
-    // 「同じ色のハートがある場合、ブレードを得る」 — the exact number of shared
-    // colours, not ">= 0" (which is true for every blade modifier in the game).
+    // 「同じ色のハートがある場合、ブレードを得る」 — one ブレード icon on the
+    // printed clause, so exactly 1. A `>= 0` assertion would pass for every
+    // blade modifier in the game; this is the exact printed value.
     assert_eq!(
         game.state.mods.get_blade_modifier(mia),
-        expected_blade as i16,
-        "13: ミア gains one blade per heart colour shared with the chosen \
-         opponent member ({target_no})"
+        1,
+        "13: shared heart colour grants one ブレード (live_end)"
     );
 }
 

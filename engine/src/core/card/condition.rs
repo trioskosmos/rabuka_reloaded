@@ -326,6 +326,16 @@ pub enum ComparisonType {
     /// counts relatively: (opponent_active - self_active) vs `count`.
     #[cfg_attr(feature = "serde_support", serde(rename = "energy_relative"))]
     EnergyRelative,
+    /// 「同じ色のハートがある場合」 — compares the PRINTED heart colours of two
+    /// cards (an intersection, not a count). Used with
+    /// `reference_card: "previous_selected"` + `comparison_target: self` (D22,
+    /// PL!N-bp3-011-P/R ミア・テイラー).
+    #[cfg_attr(feature = "serde_support", serde(rename = "hearts"))]
+    Hearts,
+    /// 「元々のブレードの数が同じ場合」 — compares the printed blade count of
+    /// two cards. Same reference/target pairing as `Hearts` (D22).
+    #[cfg_attr(feature = "serde_support", serde(rename = "blade"))]
+    Blade,
 }
 
 impl ComparisonType {
@@ -336,6 +346,8 @@ impl ComparisonType {
             ComparisonType::Count => "count",
             ComparisonType::Equality => "equality",
             ComparisonType::EnergyRelative => "energy_relative",
+            ComparisonType::Hearts => "hearts",
+            ComparisonType::Blade => "blade",
         }
     }
 
@@ -348,6 +360,13 @@ impl ComparisonType {
             "count" => ComparisonType::Count,
             "equality" => ComparisonType::Equality,
             "energy_relative" => ComparisonType::EnergyRelative,
+            "hearts" => ComparisonType::Hearts,
+            "blade" => ComparisonType::Blade,
+            // NOTE: an unrecognised comparison_type still decodes as Score —
+            // which is how D22 hid: the parser's "blade" fell back to Score and
+            // the condition then compared scores, silently. Keep this in mind
+            // before emitting a new comparison_type from the parser: add it to
+            // both tables above, or it will decode as something else.
             _ => ComparisonType::Score,
         }
     }

@@ -1624,6 +1624,44 @@ def _enrich_condition_result(result: Dict[str, Any], text: str) -> Dict[str, Any
     return result
 
 
+# D22: the property-comparison clause shapes of PL!N-bp3-011-P/R's 登場, in the
+# order they are tested. See parse_condition for why these cannot go through
+# the generic extractors.
+_SELECTED_VS_SELF_PROPERTY_PATTERNS = (
+    (
+        "そのメンバーが持つハートと、このメンバーが持つハートの中に同じ色のハートがある場合",
+        "hearts",
+        False,
+    ),
+    ("それぞれのメンバーのコストが同じ場合", "cost", False),
+    ("元々の{{icon_blade.png|ブレード}}の数が同じ場合", "blade", True),
+)
+
+
+def _selected_vs_self_property_condition(text: str):
+    """The D22 property-comparison condition, or None when `text` is not one.
+
+    The comparison is between the card chosen by the ability's own select
+    (`reference_card: "previous_selected"`) and the member the ability belongs
+    to (`comparison_target: "self"`). 「元々の」 (printed/original) is carried on
+    the blade form so the engine reads the printed count, not a modified one.
+    """
+    for phrase, prop, is_original in _SELECTED_VS_SELF_PROPERTY_PATTERNS:
+        if phrase in text:
+            condition = {
+                "text": text,
+                "type": "comparison_condition",
+                "comparison_type": prop,
+                "comparison_target": "self",
+                "reference_card": "previous_selected",
+                "operator": "=",
+            }
+            if is_original:
+                condition["original_value"] = True
+            return condition
+    return None
+
+
 def parse_condition(text: str) -> Dict[str, Any]:
     """Parse a condition text using priority-ordered handler cascade.
 
@@ -1645,6 +1683,24 @@ def parse_condition(text: str) -> Dict[str, Any]:
         heart_possession, live_mid
     """
     text = strip_parenthetical(text)
+    # D22: three clause shapes compare a PROPERTY of the previously chosen
+    # member against THIS member (PL!N-bp3-011-P/R ミア・テイラー's 登場):
+    #   「そのメンバーが持つハートと、このメンバーが持つハートの中に同じ色の
+    #    ハートがある場合」              → hearts (any printed colour in common)
+    #   「それぞれのメンバーのコストが同じ場合」 → cost equality
+    #   「元々の{{icon_blade.png|ブレード}}の数が同じ場合」 → printed blade equality
+    # The generic extractors read the 「同じ」 as `comparison_type: "equality"`
+    # with no property, a comparison the engine cannot evaluate — the gate fell
+    # through to a trivially-true count and the blade was granted
+    # unconditionally. Emit the shape the engine DOES evaluate:
+    # comparison_condition + reference_card=previous_selected +
+    # comparison_target=self + the property. Measured on the corpus: these
+    # shapes appear on this card only — the 「コストが同じ場合」 on
+    # PL!S-bp5-002 桜内梨子 is position-based (右/左サイドエリア) and is claimed
+    # by the position handler before this.
+    selected_vs_self = _selected_vs_self_property_condition(text)
+    if selected_vs_self is not None:
+        return _enrich_condition_result(selected_vs_self, text)
     # Try early-return handlers (most specific first).
     for _priority, name, handler in _condition_registry.sorted_handlers():
         result = handler(text)
@@ -5748,8 +5804,16 @@ def _infer_comparison_target_type(condition, text):
 
 def _infer_comparison_kind_type(condition, text):
     condition["type"] = "comparison_condition"
+    # A value list 「10、20、30…のいずれか」 is an exact-set comparison; a scalar
+    # count/cost_total derived from its first member would narrow it. The engine
+    # keys on `values`, so leave the scalar out (D10).
+    has_values = bool(condition.get("values"))
     # Only set cost_total for sum-total cost comparisons (合計), not per-card checks
-    if condition.get("comparison_type") == "cost" and condition.get("count"):
+    if (
+        not has_values
+        and condition.get("comparison_type") == "cost"
+        and condition.get("count")
+    ):
         if "合計" in text:
             condition["cost_total"] = condition["count"]
     # Issue 2: Extract count and operator from "合計が、N" patterns when
@@ -5760,10 +5824,11 @@ def _infer_comparison_kind_type(condition, text):
         and condition.get("aggregate") == "total"
     ):
         condition.setdefault("operator", "=")
-        cm = re.search(r"合計が、?(\d+)", text)
-        if cm:
-            condition["count"] = as_int(cm.group(1))
-            condition["cost_total"] = as_int(cm.group(1))
+        if not has_values:
+            cm = re.search(r"合計が、?(\d+)", text)
+            if cm:
+                condition["count"] = as_int(cm.group(1))
+                condition["cost_total"] = as_int(cm.group(1))
 
 
 def _infer_resource_type(condition, text):
@@ -5809,6 +5874,10 @@ def _infer_aggregate_total_type(condition, text):
         condition["type"] = "comparison_condition"
         condition["comparison_type"] = "cost"
         condition["operator"] = "="
+        # A value list is an exact-set comparison; the scalar derived from its
+        # first member would narrow it. The engine keys on `values` (D10).
+        if condition.get("values"):
+            return
         # Extract the number from "合計がN" or "合計が、N", remembering any
         # quantifier that follows it.
         cm = re.search(r"合計が、?(\d+)\s*(以上|以下|未満|超|未満)?", text)
@@ -14627,6 +14696,99 @@ def _fix_live_card_set_phase_misparse(ability, eff, t):
 #
 # A new correction goes HERE as a named `_fix_*` above, never inline in the
 # caller — that is the only way the order stays readable in one place.
+def _fix_selected_vs_self_or_gate(ability, eff, t):
+    """D22 — PL!N-bp3-011-P/R ミア・テイラー's two gain legs.
+
+    1. The third leg prints TWO alternative gates in one clause:
+       「それぞれのメンバーのコストが同じ場合、元々の{{icon_blade.png|ブレード}}
+       の数が同じ場合についても同じことを行う」. The conditional splitter reads
+       the FIRST 場合 as the leg's gate, so the leg carried only the cost
+       comparison and the blade alternative was dropped — a member with an equal
+       printed blade but a different cost would gain nothing. The printed
+       「A場合、B場合についても」 is an OR, so wrap the two property comparisons
+       in one or_condition (the shape the corpus uses for two-alternative gates).
+
+    2. Both legs grant 「ブレードを得る」 to THIS member (「このメンバーが持つ
+       ハート」, 「このメンバー」), but the legs carried no target, so the engine
+       credited the blade to the SELECTED opponent member. The comparison being
+       about the chosen card does not make it the gain's recipient: mark the
+       legs self-targeted, which is what the printed subject says.
+    """
+    # Scope: THIS card's shape only. The printed subject of its gains is
+    # 「このメンバー」 — but other cards use reference_card conditions whose gain
+    # belongs to the SELECTED card (PL!N-bp4-010-R＋ 三船栞子: 「そのカードと
+    # 同じカード名…heart04を得る」 grants to the chosen live card), and
+    # self-targeting those breaks them. The gate-1 clause is unique to this card
+    # in the corpus, so it identifies the shape unambiguously.
+    if "そのメンバーが持つハートと、このメンバーが持つハート" not in (
+        ability.get("triggerless_text") or ""
+    ):
+        return
+    for node in iter_dict_nodes(eff):
+        cond = node.get("condition")
+        if not isinstance(cond, dict):
+            continue
+        references_selected = cond.get("reference_card") == "previous_selected" or any(
+            isinstance(sub, dict) and sub.get("reference_card") == "previous_selected"
+            for sub in (cond.get("conditions") or [])
+        )
+        if not references_selected:
+            continue
+        # (2) the gain's recipient is this member, not the chosen one.
+        node.setdefault("target", "self")
+        node.setdefault("self_target", True)
+        if (
+            cond.get("type") == "comparison_condition"
+            and cond.get("comparison_type") == "cost"
+            and "ブレード}}の数が同じ場合" in (node.get("text") or "")
+        ):
+            # (1) fold the dropped blade alternative into the gate.
+            blade_cond = {
+                "text": "元々の{{icon_blade.png|ブレード}}の数が同じ場合",
+                "type": "comparison_condition",
+                "comparison_type": "blade",
+                "comparison_target": "self",
+                "reference_card": "previous_selected",
+                "operator": "=",
+                "original_value": True,
+            }
+            node["condition"] = {
+                "type": "or_condition",
+                "operator": "or",
+                "text": node.get("text"),
+                "conditions": [cond, blade_cond],
+            }
+
+
+def _fix_named_character_exclusion(ability, eff, t):
+    """「「X」以外のメンバー」 is an EXCLUSION, not an inclusion.
+
+    The generic quoted-name extraction put the named character into
+    `characters`, which the engine reads as "candidates must be X" — so
+    PL!N-bp3-011-P/R's 「相手のステージにいる「ミア・テイラー」以外のメンバーを
+    1人選ぶ」 had NO candidate at all (the only ミア on stage is the activator,
+    which `exclude_self` already removes). With no selection, every
+    `reference_card: "previous_selected"` gate downstream failed closed.
+    Move it to `exclude_characters`, which is what the printed 以外 means.
+    Measured: this is the only node in the corpus where a `characters` entry is
+    named with 「…」以外 in its own text.
+    """
+    for node in iter_dict_nodes(eff):
+        chars = node.get("characters")
+        text = node.get("text") or ""
+        if not isinstance(chars, list) or not chars:
+            continue
+        excluded = [c for c in chars if f"「{c}」以外" in text]
+        if not excluded:
+            continue
+        node["exclude_characters"] = excluded
+        remaining = [c for c in chars if c not in excluded]
+        if remaining:
+            node["characters"] = remaining
+        else:
+            node.pop("characters", None)
+
+
 _CORPUS_FIXES = (
     _fix_leaked_condition_heart_colors,
     _fix_cost_card_property,
@@ -14639,6 +14801,8 @@ _CORPUS_FIXES = (
     _fix_self_revival_allow_occupied_stage,
     _fix_occupied_stage_by_text,
     _fix_live_card_set_phase_misparse,
+    _fix_selected_vs_self_or_gate,
+    _fix_named_character_exclusion,
 )
 
 

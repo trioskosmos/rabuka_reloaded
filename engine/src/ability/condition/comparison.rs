@@ -34,6 +34,88 @@ enum HeartTotal {
 }
 
 impl<'a> ConditionContext<'a> {
+    /// D22 — the property comparison between the previously selected card and
+    /// the activating member.
+    ///
+    /// Three properties, each the printed meaning of one clause:
+    ///   * `hearts` — 「同じ色のハートがある場合」: ANY printed colour in common
+    ///     (an intersection, not an equality of counts).
+    ///   * `cost` — 「コストが同じ場合」: printed cost equality.
+    ///   * `blade` — 「元々のブレードの数が同じ場合」: printed blade equality.
+    ///
+    /// Fails closed when either side is missing: a condition about "the chosen
+    /// member" cannot be true if nothing was chosen, which is exactly the case
+    /// the old fall-through granted a blade for.
+    fn evaluate_selected_vs_self_property(&self, condition: &Condition) -> bool {
+        let (Some(&selected_id), Some(self_id)) =
+            (self.selected_card_ids.last(), self.activating_card_id)
+        else {
+            log::debug!(
+                target: "rabuka_engine::ability::condition::comparison",
+                "[SEL_VS_SELF] fail: selected={:?} self={:?} (missing side)",
+                self.selected_card_ids.last(),
+                self.activating_card_id
+            );
+            return false;
+        };
+        let db = &self.game_state.card_database;
+        let (Some(selected), Some(me)) = (db.get_card(selected_id), db.get_card(self_id))
+        else {
+            log::debug!(
+                target: "rabuka_engine::ability::condition::comparison",
+                "[SEL_VS_SELF] fail: card lookup selected={selected_id} self={self_id}"
+            );
+            return false;
+        };
+        let result = match condition.get_comparison_type() {
+            Some("hearts") => {
+                let theirs: SmallVec<[HeartColor; 6]> = selected
+                    .base_heart
+                    .as_ref()
+                    .map(|h| {
+                        h.hearts
+                            .iter()
+                            .filter(|(_, n)| n > &0)
+                            .map(|(c, _)| *c)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if theirs.is_empty() {
+                    false
+                } else {
+                    me.base_heart.as_ref().is_some_and(|h| {
+                        h.hearts
+                            .iter()
+                            .any(|(c, n)| n > &0 && theirs.contains(c))
+                    })
+                }
+            }
+            Some("cost") => compare_counts(
+                condition.get_operator(),
+                selected.cost.unwrap_or(0),
+                me.cost.unwrap_or(0),
+            ),
+            Some("blade") => compare_counts(
+                condition.get_operator(),
+                selected.blade,
+                me.blade,
+            ),
+            _ => false,
+        };
+        log::debug!(
+            target: "rabuka_engine::ability::condition::comparison",
+            "[SEL_VS_SELF] prop={:?} op={:?} selected={}({}) self={}({}) -> {}",
+            condition.get_comparison_type(),
+            condition.get_operator(),
+            selected.card_no,
+            selected_id,
+            me.card_no,
+            self_id,
+            result
+        );
+        result
+    }
+
     pub(crate) fn evaluate_both_condition(&self, condition: &Condition) -> bool {
         let values = match condition.get_values() {
             Some(v) if !v.is_empty() => v,
@@ -66,6 +148,24 @@ impl<'a> ConditionContext<'a> {
     pub(crate) fn evaluate_comparison_condition(&self, condition: &Condition) -> bool {
         if let Some(v) = self.evaluate_check_self_condition(condition) {
             return v;
+        }
+        // D22 — a PROPERTY of the previously selected card compared against the
+        // activating member. PL!N-bp3-011-P/R ミア・テイラー's 登場 has three such
+        // gates (shared heart colour / equal cost / equal printed blade), all
+        // emitted by the parser as comparison_condition +
+        // reference_card=previous_selected + comparison_target=self. Without this
+        // branch they carried `comparison_type: "equality"` and fell through to
+        // the generic numeric path, where a missing operand read as 0 and the
+        // gate was trivially satisfied — the blade was granted for every member,
+        // and even with no member on stage.
+        if condition.get_reference_card() == Some("previous_selected")
+            && condition.get_comparison_target() == Some(ComparisonTarget::Self_)
+            && matches!(
+                condition.get_comparison_type(),
+                Some("hearts") | Some("cost") | Some("blade")
+            )
+        {
+            return self.evaluate_selected_vs_self_property(condition);
         }
         // Per-turn cost-payment history: 「このメンバーが、自分のカードの能力のコストを
         // 支払うため」. PL!-pb2-021-N 南ことり.
