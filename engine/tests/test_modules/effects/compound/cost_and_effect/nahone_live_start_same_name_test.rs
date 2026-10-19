@@ -112,7 +112,11 @@ fn skip_cost_no_effect() {
     finish_live_setup(&mut game);
 
     assert!(game.has_pending_choice());
-    let _ = game.try_select_indices(&[]);
+    // Declining the OPTIONAL cost must be ACCEPTED. Discarding this Result
+    // let a regression that made the cost mandatory pass: the assertions
+    // below (card stays in hand, nothing granted) hold either way.
+    game.try_select_indices(&[])
+        .expect("declining the optional cost must be accepted");
 
     assert!(
         game.state.player1.hand.cards.contains(&nahone_hand),

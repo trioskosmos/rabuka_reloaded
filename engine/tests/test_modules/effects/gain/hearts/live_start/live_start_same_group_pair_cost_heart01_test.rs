@@ -414,7 +414,10 @@ fn himeno_bp5_skip_cost_via_choice() {
     finish_live_setup(&mut game);
 
     assert!(game.has_pending_choice());
-    let _ = game.try_select_indices(&[]);
+    // Declining the optional cost must be accepted, not silently refused —
+    // the assertions below hold whether or not the decline was honoured.
+    game.try_select_indices(&[])
+        .expect("declining the optional cost must be accepted");
     assert_eq!(get_heart01(&game, himeno), 0);
     assert!(game.state.player1.hand.cards.contains(&s1));
     assert!(game.state.player1.hand.cards.contains(&s2));

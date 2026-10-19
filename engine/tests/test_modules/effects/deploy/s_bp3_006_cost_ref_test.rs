@@ -59,7 +59,8 @@ fn yoshi_cost4_with_no_cost6_in_discard_no_place() {
     game.give_energy(20);
     game.state.player1.stage.stage[1]=yoshi;
     game.state.player1.stage.stage[0]=target;
-    let _ = game.try_activate_ability(yoshi);
+    game.try_activate_ability(yoshi)
+        .expect("activation must succeed — the cost is payable");
     // First choice: discard 1 from hand (cost)
     if let Some(choice) = game.state.get_pending_choice() {
         match choice {
@@ -92,20 +93,50 @@ fn yoshi_no_other_aqours_no_target() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let yoshi = yoshi_id(&game);
-    game.state.player1.stage.stage = [yoshi, -1, -1];
-    game.state.player1.hand.cards.push(game.id("PL!-sd1-010-SD"));
+    let filler = game.id("PL!-sd1-010-SD");
+
+    // 吉川's 起動 is CENTER-only (activation_position). The previous version of this
+    // test staged her at LEFT and discarded the activation Result — the engine
+    // refused for POSITION, no prompt ever appeared, and the only assertion
+    // ("yoshi is on stage or in the waitroom") was true regardless. This version
+    // stages her where she can activate and asserts the cost is actually paid.
+    game.state.player1.stage.stage = [-1, yoshi, -1];
+    game.state.player1.hand.cards.push(filler);
     game.give_energy(20);
-    game.try_activate_ability(yoshi).ok();
-    // First choice: discard 1 from hand (cost)
-    if let Some(choice) = game.state.get_pending_choice() {
-        match choice {
-            rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[0]),
-            _ => panic!("Unexpected choice type: {:?}", choice),
-        }
-    }
-    // With no other Aqours, the second step should have no selectable target, so ability ends after cost
+
+    game.try_activate_ability(yoshi)
+        .expect("center is where this ability activates");
+
+    // Cost: wait self + discard 1 from hand.
+    assert!(game.has_pending_choice(), "expected the discard cost prompt");
+    game.select_indices(&[0]);
     game.drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[]);
-    assert!(game.state.player1.stage.stage.contains(&yoshi) || game.state.player1.waitroom.cards.contains(&yoshi), "yoshi should be wait or stage");
+
+    // The cost WAS paid (that is what makes this a real activation)...
+    assert!(
+        !game.state.player1.hand.cards.contains(&filler),
+        "the discarded hand card is the paid cost"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&filler),
+        "the cost card must be in the waitroom"
+    );
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(yoshi),
+        Some("wait"),
+        "waiting herself is part of the cost"
+    );
+    // ...and with no OTHER Aqours member on stage there is no target, so the
+    // removal never happens: 吉川 stays where she is.
+    assert_eq!(
+        game.state.player1.stage.stage,
+        [-1, yoshi, -1],
+        "no other Aqours member -> no target -> nothing is removed"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "no target means the ability ends rather than parking a prompt"
+    );
 }
 
 #[test]
@@ -151,7 +182,8 @@ fn yoshi_turn1_blocks_second() {
     game.state.player1.hand.cards.push(game.id("PL!-sd1-010-SD"));
     game.give_energy(20);
     game.state.player1.stage.stage[1]=yoshi;
-    let _ = game.try_activate_ability(yoshi);
+    game.try_activate_ability(yoshi)
+        .expect("activation must succeed — the cost is payable");
     if let Some(choice) = game.state.get_pending_choice() {
         match choice {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[0]),

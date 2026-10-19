@@ -350,7 +350,7 @@ For contrast, the next test in the same file
 `assert_energy_untouched_after_refusal`, plus a hand check. The file demonstrates
 the right and wrong pattern within 30 lines.
 
-### 4.4 T3 — discarded `Result` from `try_*` APIs (23 sites): mostly benign, one systematic risk
+### 4.4 T3 — discarded `Result` from `try_*` APIs: AUDITED AND CLOSED (2026-10-19)
 
 The helpers are named `try_activate_ability` / `try_select_indices` /
 `try_play_to_stage` precisely because they return `Result` to distinguish
@@ -375,6 +375,38 @@ so it is fine. It would not be for any test asserting a *positive* outcome after
 a `try_*` call — a silent early `Err` and a correct decline leave identical
 state, and only the `Result` separates them. Worth a project-wide convention:
 when a test asserts a positive outcome after a `try_*` call, assert the `Ok`.
+
+### 4.4a T3 — resolution (2026-10-19)
+
+Every `let _ = game.try_*` site was classified against the rule this section
+states: *a test that asserts a positive outcome after a `try_*` call must assert
+the `Ok`*. Twelve sites exist (the original count of 23 included the
+`drain_*` helpers and comment lines).
+
+Converted to `.expect(..)`:
+
+* `nahone_live_start_same_name_test.rs` and
+  `live_start_same_group_pair_cost_heart01_test.rs` — both DECLINE an optional
+  cost with `try_select_indices(&[])`. Their follow-up assertions (the card stays
+  in hand, nothing is granted) hold whether the decline was accepted or silently
+  refused, so a regression making the cost mandatory would have passed. The
+  `.expect` pins the decline.
+* `s_bp3_006_cost_ref_test.rs` — two POSITIVE activations (`try_activate_ability`
+  with a payable cost).
+
+The `.expect` immediately exposed a **vacuous test**:
+`yoshi_no_other_aqours_no_target` staged 吉川 at LEFT, but her 起動 is
+CENTER-only, so the engine refused for position, no prompt appeared, and the
+only assertion (`yoshi is on stage or in the waitroom`) was true regardless. It
+now activates at center, asserts the cost was actually paid (hand card
+discarded, self waited) and that the no-target case ends without removing
+anyone.
+
+Left as documented deliberate choices: `corpus_smoke_test.rs` (the Err is the
+tolerated outcome), the two cost-refusal tests whose comment explicitly says the
+engine reports via logs and whose assertions pin the untouched board, and
+`debut_top3_reorder_and_discard_activation_test.rs`'s expected-refusal play
+(the neighbouring assertion pins that the locked area was not replaced).
 
 ### 4.5 Verdict
 
