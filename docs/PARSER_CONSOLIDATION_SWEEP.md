@@ -635,7 +635,13 @@ Not reachable in real play; noted, not changed.
   post-propagation dedupe pass (`_dedupe_sequential_leg_conditions_tree`), 2026-10-19.
 * **F3** — the two `until` sequentials and the flag-vs-node encoding choice. The look-family
   consolidation landed 2026-10-19 (see §F3); what remains is deliberately deferred there.
-* **HBH** — `Card::has_blade_heart()` is true for every live; needs a rules decision.
+* **HBH** — resolved as a **data** gap, not an engine one. `has_blade_heart()` reads
+  `blade_heart.is_some()`, so an empty `blade_heart: {}` counts as a blade heart; four
+  parallel live printings (`PL!HS-bp2-022-L＋`, `PL!HS-bp2-024-L＋`, `PL!SP-bp2-025-SRL`,
+  `PL!SP-bp2-026-SRL`) carried `{}` where their `-L` twins carry `{"b_all": 1}`. The images
+  confirm the printed ALLブレード, so the engine was accidentally correct and a non-empty
+  `is_some()` fix would have inverted them. The four `cards.json` entries are corrected and
+  a behavioural test pins it (2026-10-19).
 
 ## State
 
@@ -643,15 +649,26 @@ Not reachable in real play; noted, not changed.
 `cards/test_inventory.py` regenerated. The 13 `--check` ratchet failures remain in files this
 work never touched (concurrent bot/C-port work).
 
-## New open item from this pass
+## New open item from this pass (2026-10-19: RESOLVED as data)
 
-**`Card::has_blade_heart()` returns `true` for every live card** (`core/card.rs:4311-4317`),
-because a live's printed heart icons live in `special_heart`. It makes 「ブレードハートを
-持たない」 untestable in isolation (a live is rejected before メンバーカード is consulted) and
-potentially wrong on the 4 of 49 such clauses that do not name a member — notably
-`PL!S-bp3-019-L` MIRACLE WAVE, whose only test drives the *other* OR branch, and
-`PL!HS-bp6-027-L` 月夜見海月. Both readings of the printed text are defensible, so this needs a
-**rules decision**, then a test on each card. Left unchanged deliberately.
+**`Card::has_blade_heart()` reads `blade_heart.is_some()`** (`core/card/data.rs:1418`), so a
+`blade_heart` JSON object that is **present but empty** (`{}`) is counted as a blade heart.
+Four parallel live printings carried exactly that shape while their base printings carried the
+heart: `PL!HS-bp2-022-L＋` / `PL!HS-bp2-024-L＋` (base `-L` has `{"b_all": 1}`) and
+`PL!SP-bp2-025-SRL` / `PL!SP-bp2-026-SRL`. The card images confirm each prints the ALLブレード
+heart, so the engine predicate was **accidentally correct** for them, and the naive fix
+(`is_some()` → non-empty) would have made all four behave as 「ブレードハートを持たない」.
+
+The gap is therefore in the data, and it is fixed there: the four `cards.json` entries now
+carry `{"b_all": 1}` (matching their `-L` twins), `cards/build/cards.bin.z` is regenerated, and
+`yell_all_blade_parallel_live_blocks_the_no_blade_heart_watcher` pins the printed behaviour
+(one of these lives revealed by a yell is *not* 「ブレードハートを持たない」). The accessors keep
+`is_some()` deliberately — on the corrected corpus `{}` never occurs, and a non-empty test
+would invert these four.
+
+Two side notes that the original entry got wrong: `special_heart.hearts` is empty for lives
+(the heart lives in `blade_heart`), and it is non-empty only for the score/draw lives that Q112
+says count as ブレードハート; so the predicate was never "true for every live".
 
 ---
 

@@ -145,6 +145,49 @@ fn a_draw_icon_live_carries_a_real_blade_heart_so_it_cannot_expose_the_q112_diff
     );
 }
 
+// PL!HS-bp2-022-L＋ アオクハルカ prints an **ALLブレード** heart (the pink ALL heart at the
+// bottom-left of the card; image-confirmed) — identical to its base printing
+// `PL!HS-bp2-022-L`, which carries `{"b_all": 1}`. Its `cards.json` entry used to hold an
+// empty `blade_heart` object (`{}`), a scrape gap shared by three sibling parallel printings
+// (`PL!HS-bp2-024-L＋`, `PL!SP-bp2-025-SRL`, `PL!SP-bp2-026-SRL`). `has_blade_heart()` read
+// `Option::is_some()`, so the empty object was mis-classified as "has a blade heart" only by
+// accident, and `has_all_blade()` could not see the missing icon at all. The data is now
+// corrected to `{"b_all": 1}` on all four.
+//
+// Behaviourally: a yell revealing only this card DOES have a ブレードハート, so すみれ's
+// 「ブレードハートを持つカードがないとき」 is false and she gains nothing. If the ALL blade is
+// ever dropped from the data again, `has_all_blade()` fails here before the behaviour does.
+#[test]
+fn yell_all_blade_parallel_live_blocks_the_no_blade_heart_watcher() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let sumire = game.id("PL!SP-bp2-015-N");
+    let filler = game.id("PL!-sd1-010-SD");
+    // The L+ parallel printing of アオクハルカ (base PL!HS-bp2-022-L carries the same ALL blade).
+    let live = game.id("PL!HS-bp2-022-L＋");
+
+    let card = game.db.get_card(live).unwrap();
+    assert!(
+        card.has_all_blade(),
+        "precondition: PL!HS-bp2-022-L＋ prints the ALLブレード heart (base twin does, and the \
+         image confirms it)"
+    );
+    assert!(
+        card.has_blade_heart(),
+        "precondition: an ALLブレード is a ブレードハート"
+    );
+
+    game.state.player1.stage.stage = [filler, sumire, -1];
+    trigger_yell(&mut game, sumire, filler, &[live]);
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(sumire, HeartColor::Heart06),
+        0,
+        "the only revealed card carries an ALLブレード ブレードハート, so ブレードハートを持つ \
+         カードがないとき is false and すみれ gains nothing"
+    );
+}
+
 // Turn1 limit resets next turn: same yell should trigger again after turn_number increment
 #[test]
 fn yell_turn_limit_resets_next_turn() {

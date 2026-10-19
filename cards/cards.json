@@ -24589,7 +24589,9 @@
    "heart04": 4,
    "heart0": 1
   },
-  "blade_heart": {},
+  "blade_heart": {
+   "b_all": 1
+  },
   "rare": "L+",
   "ability": "{{live_start.png|ライブ開始時}}自分の控え室に『スリーズブーケ』のライブカードが3枚以上ある場合、このカードのスコアを＋１する。",
   "faq": [],
@@ -24691,7 +24693,9 @@
    "heart05": 6,
    "heart0": 5
   },
-  "blade_heart": {},
+  "blade_heart": {
+   "b_all": 1
+  },
   "rare": "L+",
   "ability": "{{live_start.png|ライブ開始時}}自分のステージに「徒町小鈴」が登場しており、かつ「徒町小鈴」よりコストの大きい「村野さやか」が登場している場合、このカードを成功させるための必要ハートを{{heart_00.png|heart0}}{{heart_00.png|heart0}}{{heart_00.png|heart0}}減らす。",
   "faq": [],
@@ -84594,7 +84598,9 @@
    "heart06": 2,
    "heart0": 4
   },
-  "blade_heart": {},
+  "blade_heart": {
+   "b_all": 1
+  },
   "rare": "SRL",
   "ability": "{{live_success.png|ライブ成功時}}自分のステージに「澁谷かのん」、「ウィーン・マルガレーテ」、「鬼塚冬毬」のうち、名前の異なるメンバーが2人以上いる場合、エールにより公開された自分のカードの中から、カードを1枚手札に加える。",
   "faq": [],
@@ -84653,7 +84659,9 @@
    "heart03": 6,
    "heart0": 3
   },
-  "blade_heart": {},
+  "blade_heart": {
+   "b_all": 1
+  },
   "rare": "SRL",
   "faq": [],
   "rare_list": [
