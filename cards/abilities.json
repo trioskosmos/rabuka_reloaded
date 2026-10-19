@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-19T16:59:58.030940",
+  "generated_at": "2026-10-19T17:42:22.273075",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "65be00e4",
+  "engine_commit": "4313a547",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -23938,19 +23938,7 @@
             "card_type": "member_card",
             "group_names": [
               "Liella!"
-            ],
-            "condition": {
-              "type": "movement_condition",
-              "movement": "baton_touch",
-              "target": "self",
-              "baton_touch_trigger": true,
-              "text": "バトンタッチして登場した場合",
-              "trigger_event": {
-                "type": "baton_touch",
-                "tense": "past",
-                "location": "stage"
-              }
-            }
+            ]
           },
           {
             "text": "ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -23970,19 +23958,7 @@
             },
             "group_names": [
               "Liella!"
-            ],
-            "condition": {
-              "type": "movement_condition",
-              "movement": "baton_touch",
-              "target": "self",
-              "baton_touch_trigger": true,
-              "text": "バトンタッチして登場した場合",
-              "trigger_event": {
-                "type": "baton_touch",
-                "tense": "past",
-                "location": "stage"
-              }
-            }
+            ]
           }
         ],
         "per_unit": true,

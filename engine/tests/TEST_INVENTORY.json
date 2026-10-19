@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-19T06:32:58.235274+00:00",
+  "generated_at": "2026-10-19T06:51:22.998055+00:00",
   "stats": {
     "total_cards": 2674,
     "cards_with_abilities": 1664,
@@ -8,7 +8,7 @@
     "unique_abilities": 996
   },
   "n_files": 1059,
-  "n_tests": 4419,
+  "n_tests": 4420,
   "total_cards": 818,
   "covered_cards": 818,
   "abilities_on_covered": 996,
@@ -1005,7 +1005,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4419,
+  "n_test_fns_parsed": 4420,
   "abilities": [
     {
       "idx": 0,
@@ -2021,6 +2021,7 @@
         "a_different_group_still_does_not_match",
         "a_double_baton_debut_draws_one_per_member_it_displaced",
         "a_longer_group_is_not_collapsed_onto_a_shorter_one",
+        "a_plain_debut_without_a_baton_touch_draws_nothing",
         "a_spaced_card_matches_the_unspaced_group_name",
         "an_expensive_non_mus_baton_touch_activates_nothing",
         "an_unspaced_card_matches_the_spaced_group_name",
@@ -2044,14 +2045,14 @@
         "himena_bp6006_baton_only_with_murasakipark",
         "himena_bp6006_murasakipark_partner_baton_succeeds",
         "ll_bp2001_cannot_be_baton_touched_out",
-        "mijuku_dreamer_refresh_condition_scores",
-        "niko_pb1009_suppresses_effect_activations_for_the_turn"
+        "mijuku_dreamer_refresh_condition_scores"
       ],
-      "covering_test_count": 67,
+      "covering_test_count": 68,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_double_baton_debut_draws_one_per_member_it_displaced",
         "a_longer_group_is_not_collapsed_onto_a_shorter_one",
+        "a_plain_debut_without_a_baton_touch_draws_nothing",
         "an_expensive_non_mus_baton_touch_activates_nothing",
         "bp5026_total_above_threshold_scores_plus_one",
         "chisato_natsumi_baton_replacing_non_liella_counts_only_liella",
@@ -2074,7 +2075,7 @@
         "the_debut_is_gated_on_a_two_member_mus_baton_touch",
         "the_single_card_debut_also_recovers"
       ],
-      "direct_test_count": 24,
+      "direct_test_count": 25,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -11807,6 +11808,7 @@
         "a_different_group_still_does_not_match",
         "a_double_baton_debut_draws_one_per_member_it_displaced",
         "a_longer_group_is_not_collapsed_onto_a_shorter_one",
+        "a_plain_debut_without_a_baton_touch_draws_nothing",
         "a_spaced_card_matches_the_unspaced_group_name",
         "an_expensive_non_mus_baton_touch_activates_nothing",
         "an_unspaced_card_matches_the_spaced_group_name",
@@ -11830,10 +11832,9 @@
         "nonfiction_cost_p1_non_liella_center_no_score",
         "nonfiction_cost_p2_equal_costs_no_score",
         "nonfiction_cost_p2_high_vs_p1_empty_scores",
-        "nonfiction_cost_p2_high_vs_p1_low_scores",
-        "nonfiction_cost_p2_low_vs_p1_high_no_score"
+        "nonfiction_cost_p2_high_vs_p1_low_scores"
       ],
-      "covering_test_count": 51,
+      "covering_test_count": 52,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_longer_group_is_not_collapsed_onto_a_shorter_one",
@@ -17156,6 +17157,7 @@
       ],
       "covering_tests": [
         "a_double_baton_debut_draws_one_per_member_it_displaced",
+        "a_plain_debut_without_a_baton_touch_draws_nothing",
         "abilityless_member_play_cost_four_pays_three_energy",
         "abilityless_member_play_cost_reduction_applies_to_no_ability_member",
         "abilityless_member_play_cost_reduction_stacks",
@@ -17183,10 +17185,9 @@
         "kanon_no_matching_cards_discard_all",
         "kanon_non_liella_cost4_rejected",
         "kanon_select_liella_cost4_keep_in_hand",
-        "kanon_select_liella_debut_to_stage",
-        "kanon_skip_cost_effect_not_executed"
+        "kanon_select_liella_debut_to_stage"
       ],
-      "covering_test_count": 73,
+      "covering_test_count": 74,
       "direct_tests": [
         "a_double_baton_debut_draws_one_per_member_it_displaced",
         "abilityless_member_play_no_reduction_for_member_with_ability",
@@ -37903,6 +37904,7 @@
       ],
       "covering_tests": [
         "a_double_baton_debut_draws_one_per_member_it_displaced",
+        "a_plain_debut_without_a_baton_touch_draws_nothing",
         "chisato_natsumi_baton_replacing_non_liella_counts_only_liella",
         "chisato_natsumi_blade_bonus_expires_at_live_end",
         "chisato_natsumi_debut_double_baton_both_blade_heart",
@@ -37917,9 +37919,10 @@
         "the_constant_is_an_optional_two_member_touch_on_both_cards",
         "the_debut_is_a_two_step_per_unit_sequence"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 15,
       "direct_tests": [
         "a_double_baton_debut_draws_one_per_member_it_displaced",
+        "a_plain_debut_without_a_baton_touch_draws_nothing",
         "chisato_natsumi_baton_replacing_non_liella_counts_only_liella",
         "chisato_natsumi_blade_bonus_expires_at_live_end",
         "chisato_natsumi_debut_double_baton_both_blade_heart",
@@ -37934,7 +37937,7 @@
         "the_constant_is_an_optional_two_member_touch_on_both_cards",
         "the_debut_is_a_two_step_per_unit_sequence"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

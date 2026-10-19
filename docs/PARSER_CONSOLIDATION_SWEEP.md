@@ -1,7 +1,8 @@
 # Parser consolidation sweep — fragmentation audit
 
-> **Status authority is `docs/FINDINGS.md`.** F1/F4/F5/F6/G1 are FIXED; F2 is PARTIAL (one
-> assembly point + policy landed, one 3-node cleanup deferred); F3 is PARTIAL (look family
+> **Status authority is `docs/FINDINGS.md`.** F1/F4/F5/F6/G1 are FIXED; F2 is FIXED (the last
+> deferred cleanup — `PL!SP-pb2-000-DUO`'s duplicate parent+leg gate — landed 2026-10-19 via a
+> post-propagation dedupe pass); F3 is PARTIAL (look family
 > landed, cross-family encoding migration deliberately deferred); the `group_names` fold is
 > DONE.
 
@@ -154,16 +155,24 @@ Insert one narrow rule and some unrelated card changes shape.
     is kept behaviourally but is now a documented opt-out with a comment, not an unremarked
     clear.
   * A leg condition identical to the parent's is dropped by the builder (duplicate hoist).
-* **Item 3 — decided and measured, with one deferred cleanup.** The rule: a `condition`
-  gates the WHOLE sequence and belongs to the parent; a leg keeps its own when it gates
+* **Item 3 — decided and measured, and the one deferred cleanup is now closed.** The rule: a
+  `condition` gates the WHOLE sequence and belongs to the parent; a leg keeps its own when it gates
   only that leg. Measured on the corpus (273 sequential nodes): 60 parent-hoisted, 57
   leg-only, 150 neither, and **6 with both** — of which 1 is a duplicate hoist
   (`PL!SP-pb2-000-DUO` ab#1: parent and both legs carry 「バトンタッチして登場した場合」)
   and 5 are legitimately two-level gates (parent gate + a leg-specific condition, e.g.
   「…バトンタッチして登場した場合」 + 「そのメンバー2人のコストの合計が15の場合」). The
-  builder-time dedupe cannot reach the one duplicate because it arises from per-leg
-  re-parsing (each leg's own text re-states the gate), so dropping it is its own 3-node
-  golden diff — deliberately not folded into a mechanical migration.
+  builder-time dedupe could not reach the one duplicate because it arises from per-leg
+  re-parsing: `_try_per_unit` copies the wrapper condition into each leg (generic field
+  propagation, after `make_sequential` has already run) so the per-unit steps stay self-describing.
+  The policy is now factored into `_dedupe_sequential_leg_conditions`, called both by
+  `make_sequential` and by `_dedupe_sequential_leg_conditions_tree` over the finished tree in
+  `_normalize_parsed_effect`, so the window between build and propagation is closed. Golden diff:
+  exactly the two redundant leg gates on `PL!SP-pb2-000-DUO/R` ab#1 (metadata aside). The engine
+  evaluates the parent gate once in `compound/setup.rs::setup_sequential` and skips the whole
+  sequence, so the parent-only encoding is complete; the test change removed the structural
+  assertion that pinned the duplicate and added a **behavioural** negative (a plain debut with no
+  baton touch draws nothing), which is what makes the parent-only encoding safe to assert.
 * **Item 4 — the ordering invariant is now checked.**
   `cards/ability_extraction/tests/test_rule_shadowing.py` instruments `parse_effect`
   across a whole corpus extraction to record the texts dispatch REALLY sees (1558 — the
@@ -622,8 +631,8 @@ Not reachable in real play; noted, not changed.
 
 ## Still open
 
-* **F2** — the one deferred cleanup: `PL!SP-pb2-000-DUO` ab#1's duplicate parent+leg gate
-  (its own 3-node golden diff). Everything else in §F2 landed 2026-10-19.
+* **F2** — closed. The `PL!SP-pb2-000-DUO` ab#1 duplicate parent+leg gate is dropped by the
+  post-propagation dedupe pass (`_dedupe_sequential_leg_conditions_tree`), 2026-10-19.
 * **F3** — the two `until` sequentials and the flag-vs-node encoding choice. The look-family
   consolidation landed 2026-10-19 (see §F3); what remains is deliberately deferred there.
 * **HBH** — `Card::has_blade_heart()` is true for every live; needs a rules decision.

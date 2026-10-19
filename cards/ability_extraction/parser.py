@@ -5011,21 +5011,54 @@ _UNSET = object()
 #   duplicate hoist and is dropped: the parent gate already covers every leg,
 #   and carrying both is what made parent and child disagree about ownership
 #   (measured: exactly one card duplicated the gate — PL!SP-pb2-000-DUO ab#1).
+def _dedupe_sequential_leg_conditions(result):
+    """Drop any leg condition that merely re-states the wrapper's own gate.
+
+    This is the F2 parent-condition ownership policy, split out so it can run
+    as a post-pass as well as at build time. A parent condition gates the WHOLE
+    sequence, so a leg carrying the identical gate is a duplicate hoist. It has
+    to run after every per-field propagation: `_try_per_unit` copies the wrapper
+    condition into each leg (to satisfy the per-unit contract) AFTER
+    `make_sequential` has already deduped, which is how `PL!SP-pb2-000-DUO` ab#1
+    ended up with the gate on the parent and both legs.
+    """
+    parent_cond = result.get("condition")
+    actions = result.get("actions")
+    if not isinstance(parent_cond, dict) or not isinstance(actions, list):
+        return result
+    result["actions"] = [
+        {k: v for k, v in leg.items() if not (k == "condition" and v == parent_cond)}
+        if isinstance(leg, dict)
+        else leg
+        for leg in actions
+    ]
+    return result
+
+
+def _dedupe_sequential_leg_conditions_tree(effect):
+    """Apply the parent-condition dedupe to every sequential in a finished tree.
+
+    Field propagation inside handlers (notably `_try_per_unit`) stamps a
+    wrapper's gate onto its legs after the builder ran, so the build-time check
+    alone cannot see it. One walk over the assembled effect closes that window;
+    it is a no-op on every sequential whose legs carry their own distinct gate
+    (the corpus' two-level gates).
+    """
+    if not isinstance(effect, dict):
+        return effect
+    for node in iter_dict_nodes(effect):
+        if node.get("action") == "sequential":
+            _dedupe_sequential_leg_conditions(node)
+    return effect
+
+
 def make_sequential(result, legs, *, condition=_UNSET, extras=None):
     """Attach the sequential wrapper to `result` in place and return it."""
     result["action"] = "sequential"
     result["actions"] = legs
     if condition is not _UNSET:
         result["condition"] = condition
-    parent_cond = result.get("condition")
-    if isinstance(parent_cond, dict):
-        # Drop leg conditions that merely re-state the parent gate.
-        result["actions"] = [
-            {k: v for k, v in leg.items() if not (k == "condition" and v == parent_cond)}
-            if isinstance(leg, dict)
-            else leg
-            for leg in legs
-        ]
+    _dedupe_sequential_leg_conditions(result)
     if extras:
         result.update(extras)
     return result
@@ -12729,6 +12762,7 @@ def _normalize_parsed_effect(effect, original_text=None):
         _attach_baton_touch_from_group_condition(effect, src)
     _infer_baton_placement_source(effect)
     _insert_implicit_single_member_cost_pick(effect)
+    _dedupe_sequential_leg_conditions_tree(effect)
     return effect
 
 

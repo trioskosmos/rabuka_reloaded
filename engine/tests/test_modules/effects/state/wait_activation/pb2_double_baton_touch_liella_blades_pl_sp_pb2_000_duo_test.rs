@@ -122,8 +122,16 @@ fn the_debut_is_a_two_step_per_unit_sequence() {
             Some(vec!["Liella!".to_string()]),
             "『Liella!』のメンバーカード"
         );
-        // Gated on having debuted by a baton touch.
-        let cond = draw.condition.as_deref().expect("バトンタッチして登場した場合");
+        // Gated on having debuted by a baton touch. The gate belongs to the
+        // WHOLE sequence (F2 parent-condition ownership): the engine evaluates
+        // `effect.condition` once in `setup_sequential` and skips the entire
+        // sequence when it fails (`ability/compound/setup.rs`), so the legs must
+        // NOT each re-carry it. The old parse duplicated the gate onto both legs
+        // as well as the parent, which is the F2 defect this card exemplified.
+        let cond = eff
+            .condition
+            .as_deref()
+            .expect("the 登場 sequence is gated on バトンタッチして登場した場合");
         assert_eq!(cond.get_movement(), Some("baton_touch"));
         let ev = cond.get_trigger_event().expect("the gate carries a trigger_event");
         let ev = serde_json::to_value(&ev).unwrap();
@@ -133,6 +141,13 @@ fn the_debut_is_a_two_step_per_unit_sequence() {
             Some("past"),
             "バトンタッチして登場した — the touch already happened"
         );
+        for (i, step) in steps.iter().enumerate() {
+            assert!(
+                step.condition.is_none(),
+                "step {i} must not re-carry the sequence gate — the parent gate already \
+                 covers every leg, and a duplicated leg condition is the F2 defect"
+            );
+        }
 
         // Step 2: 2 blades until live end per BLADE-LESS Liella! member in the 控え室.
         let blades = &steps[1];
@@ -314,4 +329,47 @@ fn the_blade_half_also_reads_the_displaced_members() {
          「ブレードハートを持たない」 to pay out"
     );
 }
+
+/// The debut gate is real: a play that is NOT a baton touch draws nothing.
+///
+/// The gate lives on the sequence PARENT (`effect.condition`), and the engine
+/// evaluates it once in `setup_sequential`. This test is what makes the
+/// parent-only encoding safe to assert — if that parent gate were dropped or
+/// ignored, the per-unit draw would fire on a plain play and this goes red.
+#[test]
+fn a_plain_debut_without_a_baton_touch_draws_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let duo = game.id(DUO);
+    let filler = game.id(FILLER);
+    game.give_energy(40);
+    // An EMPTY stage: the 常時 could not baton touch even if it wanted to, so
+    // this play is a plain 登場.
+    game.state.player1.hand.cards.push(duo);
+    for _ in 0..6 {
+        game.state.player1.hand.cards.push(filler);
+    }
+    fill_decks(&mut game, filler);
+
+    let deck_before = game.state.player1.main_deck.cards.len();
+    game.play_to_stage(duo, MemberArea::Center);
+
+    assert!(
+        !game.has_pending_choice(),
+        "a plain debut with no baton touch has nothing to resolve, so it prompts nothing"
+    );
+    assert_eq!(
+        game.state.baton_touch_arriving_card_ids.len(),
+        0,
+        "precondition: a plain play records no baton touch"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before,
+        "バトンタッチして登場した場合 — without a baton touch the 登場 sequence is gated \
+         off, so it draws nothing"
+    );
+}
+
 
