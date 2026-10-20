@@ -336,6 +336,13 @@ fn generate_possible_actions_call_site_attribution() {
          ({} display-only allocations)\n",
         display_on.saturating_sub(production)
     );
+    assert!(
+        production <= 30,
+        "production (display off) generate_possible_actions allocated \
+         {production}; measured 15 (13 debug-verdict strings + the pre-sized \
+         actions Vec + one condition buffer). A deep clone, a lost display \
+         gate or a re-collected name Vec shows up here."
+    );
 
     // Execution is a SEPARATE path and this module has never measured it.
     // `sim_bench.rs:449` says "a single action makes ~300 allocations on this
@@ -378,6 +385,43 @@ fn generate_possible_actions_call_site_attribution() {
 /// Asserting the *current* behaviour on purpose: it is a tripwire. If it ever
 /// fails, the quadratic got worse and the fix was undone. When §4.2 is
 /// implemented, replace this with the opposite assertion.
+/// The name-parts iterator must not allocate; the collecting form must.
+///
+/// This is the gate for the `card_name_parts` change. Three condition-path
+/// call sites used to pay one `Vec` per card (`get_card_names`), and the
+/// per-operation fixture does not exercise those sites, so nothing else here
+/// would notice a regression that routes them back through the collecting
+/// form. Pinning the mechanism directly costs two allocations to measure and
+/// fails with a count, not a review comment.
+#[test]
+fn name_part_iteration_is_allocation_free() {
+    let _perf = perf_lock();
+    let db = load_real_database();
+    let g = TestGame::new(db.clone());
+    // LL-bp1-001-R+ prints three names: 上原歩夢&澁谷かのん&日野下花帆.
+    let multi = g.id("LL-bp1-001-R+");
+
+    let (iter_allocs, parts) = allocs_of(|| db.card_name_parts(multi).count());
+    assert!(
+        parts >= 3,
+        "fixture must be a multi-name card, saw {parts} part(s)"
+    );
+    assert_eq!(
+        iter_allocs, 0,
+        "card_name_parts allocated {iter_allocs} time(s). It is the split \
+         iterator itself and must be allocation-free — that is the whole \
+         reason the condition path uses it instead of get_card_names."
+    );
+
+    let (vec_allocs, names) = allocs_of(|| db.get_card_names(multi));
+    assert_eq!(names.len(), parts, "both forms must yield the same parts");
+    assert!(
+        vec_allocs >= 1,
+        "get_card_names is the collecting form and must allocate the Vec; \
+         seeing 0 means the two forms were conflated"
+    );
+}
+
 #[test]
 fn cost_per_card_is_independent_of_hand_size() {
     let _perf = perf_lock();
