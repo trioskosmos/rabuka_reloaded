@@ -194,6 +194,19 @@ Consequences:
    DS 4MB heap); the realloc-vs-capacity trade-off was already made in the
    function's own comment and should not be "fixed" blind.
 
+**The instrument is now deterministic (2026-10-21).** The counters used to be
+process-global, so a delta around one call was really "this call plus whatever
+the sibling test threads allocated": the same fixed call read 52, 63, 73 and
+168 across four runs. `alloc_counter::thread_alloc_count()` counts per thread
+(one TLS increment, const-init so it cannot allocate), and the tracer's arm flag
+is per-thread too, so a call-site table is no longer a blend of several tests.
+The perf module also serialises itself (the `action_display` flag is still
+process-global). Consecutive parallel runs now read 52, 52, 52, which is what
+makes the tightened budgets honest: 20 / 120 / 20 for measured 0 / 52 / 0. The
+gate is feature-gated, so it also got a CI step (`engine-tests.yml` "Run
+allocation regression gate") — otherwise it would have rotted like the
+json_path_test oracle.
+
 - [ ] §4.3 `distinct_stage_groups` 4 call sites → 1 (local threading first, cache
       second)
 - [ ] §4.4 lazy `Vec<Ability>`, drop the wasted `area_name` parse

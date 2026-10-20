@@ -67,6 +67,17 @@ jobs:
         working-directory: engine
         run: cargo test --test run_all --features json_path_test --locked
 
+      # The per-operation allocation gate (test_modules/perf/alloc_profile.rs).
+      # It is `#![cfg(engine_alloc_tracker)]`, so the default-feature gate never
+      # compiles it — the same class of rot the json_path_test oracle hit.
+      # Deterministic by construction: the counter is per-thread and the module
+      # serialises itself, so consecutive parallel runs read 52, 52, 52.
+      # Budgets are measured values with headroom (120 for a 52-allocation call),
+      # so this fails on a real regression, not on scheduling noise.
+      - name: Run allocation regression gate
+        working-directory: engine
+        run: cargo test --features alloc_tracker --test run_all --locked -- test_modules::perf
+
       # The performance-review cross-check (PERF_REVIEW_LOGGING.md): a
       # Drop-time audit on the TestGame harness asserts that every
       # considered-but-not-applied ability the review surfaces has a matching

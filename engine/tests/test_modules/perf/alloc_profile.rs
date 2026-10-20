@@ -25,11 +25,13 @@
 //!
 //! # Gate
 //!
-//! `allocation_budgets` asserts generous per-operation ceilings. They are set
-//! with deliberate headroom so they catch a genuine regression (a reintroduced
-//! deep clone, a lost gate, an accidentally widened scan) and do not fail on
-//! ordinary variation. Tighten them once a baseline is recorded — the exact
-//! figures are printed by `allocation_profile_report`.
+//! `allocation_budgets` asserts per-operation ceilings measured on this exact
+//! fixture: 20 for `recalculate_constants` (measured 0), 120 for
+//! `generate_possible_actions` (measured 52 with display on, 15 with it off),
+//! 20 for one `compute_play_cost` (measured 0). The counts are per-thread, so
+//! they are deterministic under the parallel harness and the ceilings do not
+//! need to absorb scheduling noise — only a real regression (a reintroduced
+//! deep clone, a lost gate, a widened scan) trips them.
 //!
 //! # Running it
 //!
@@ -43,7 +45,7 @@
 
 #![cfg(engine_alloc_tracker)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use rabuka_engine::alloc_counter;
 use rabuka_engine::card::CardDatabase;
@@ -51,16 +53,30 @@ use rabuka_engine::game::game_setup;
 
 use crate::helpers::{load_real_database, TestGame};
 
-/// Allocations made by `f`, via the process-global counter.
+/// Serialises the perf tests. The per-thread counter makes a delta exact, but
+/// `action_display` is still process-global: the attribution test flips it off
+/// and back, and a sibling measuring the same call during that window reads the
+/// wrong mode (observed once: 53 instead of 52). Holding this lock in every
+/// test here makes the whole module deterministic; it costs nothing because
+/// these four tests are not on any hot path.
+static PERF_LOCK: Mutex<()> = Mutex::new(());
+
+fn perf_lock() -> std::sync::MutexGuard<'static, ()> {
+    PERF_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Allocations made by `f`, counted **on the calling thread**.
 ///
-/// `alloc_count` is a plain relaxed atomic, so this is correct across the test
-/// harness's worker threads; it is only an *attribution* that needs care, which
-/// is why every measurement here is a single-threaded delta around one call and
-/// the budgets are per-operation rather than per-test.
+/// This used to read the process-global counter, which is only sound when
+/// nothing else is running. The harness runs tests in parallel, so the same
+/// fixed call measured 52, 63, 73 and 168 on four runs — the delta was
+/// contaminated by whichever sibling tests happened to be allocating. The
+/// per-thread counter (`alloc_counter::thread_alloc_count`) makes the delta
+/// exact, so these figures can be asserted tightly instead of "generously".
 fn allocs_of<R>(f: impl FnOnce() -> R) -> (u64, R) {
-    let before = alloc_counter::alloc_count();
+    let before = alloc_counter::thread_alloc_count();
     let out = f();
-    (alloc_counter::alloc_count() - before, out)
+    (alloc_counter::thread_alloc_count() - before, out)
 }
 
 /// A mid-game board: both sides holding, stage populated, energy paid, some
@@ -111,6 +127,7 @@ fn representative_game(db: Arc<CardDatabase>) -> TestGame {
 /// numbers visible so the budgets below can be set from evidence.
 #[test]
 fn allocation_profile_report() {
+    let _perf = perf_lock();
     let db = load_real_database();
 
     // Warm the card database decode caches first: `AbilityRef::decode` runs once
@@ -194,20 +211,22 @@ fn allocation_profile_report() {
     );
 }
 
-/// Regression gate. Deliberately generous: these are ceilings to catch a
-/// reintroduced deep clone or a lost gate, not tight targets.
+/// Regression gate. The budgets are measured values with real headroom, not
+/// round numbers: the per-thread counter makes them deterministic, so a
+/// reintroduced deep clone or lost gate cannot hide under noise.
 #[test]
 fn allocation_budgets() {
+    let _perf = perf_lock();
     let db = load_real_database();
     let mut g = representative_game(db.clone());
 
-    // Budgets are per call. Current values are recorded in the report test
-    // above; these ceilings sit well above them so ordinary variation (card
-    // ordering, thread scheduling, allocator behaviour) cannot trip them, while
-    // a 2-10x regression will.
-    const RC_BUDGET: u64 = 2_000;
-    const GEN_BUDGET: u64 = 20_000;
-    const COST_BUDGET: u64 = 2_000;
+    // Measured on the fixture (display ON, which is the harness default):
+    // recalculate_constants 0, generate_possible_actions 52, compute_play_cost 0.
+    // A deep `AbilityEffect` clone is ~50-100 allocations and a per-card Vec
+    // rebuild is ~5-10, so these ceilings catch both.
+    const RC_BUDGET: u64 = 20;
+    const GEN_BUDGET: u64 = 120;
+    const COST_BUDGET: u64 = 20;
 
     // Steady state: `recalculate_constants` is called twice per action and its
     // whole job is re-deriving a handful of small maps. Thousands of
@@ -274,6 +293,7 @@ fn allocation_budgets() {
 /// A report, not a gate: its output is the input to the next catalogue batch.
 #[test]
 fn generate_possible_actions_call_site_attribution() {
+    let _perf = perf_lock();
     use rabuka_engine::core::runtime_flags;
 
     let db = load_real_database();
@@ -360,6 +380,7 @@ fn generate_possible_actions_call_site_attribution() {
 /// implemented, replace this with the opposite assertion.
 #[test]
 fn cost_per_card_is_independent_of_hand_size() {
+    let _perf = perf_lock();
     let db = load_real_database();
     let mut g = representative_game(db.clone());
     let probe = g.state.player1.hand.cards.first().copied();

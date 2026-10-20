@@ -15,6 +15,24 @@ static BYTES_ALLOCATED: AtomicIsize = AtomicIsize::new(0);
 static PEAK_BYTES: AtomicIsize = AtomicIsize::new(0);
 static TOTAL_BYTES_ALLOCATED: AtomicUsize = AtomicUsize::new(0);
 
+thread_local! {
+    /// Allocations made by THIS thread.
+    ///
+    /// The process-global counters above are what the bench reports, but a
+    /// caller that measures a delta around one call cannot use them: the test
+    /// harness runs tests in parallel, so a sibling test's allocations land
+    /// inside the delta. Measured on one fixed call (`generate_possible_actions`
+    /// on the perf fixture) across four runs: 52, 63, 73, 168. That is not a
+    /// measurement, it is a measurement plus whatever else was running.
+    ///
+    /// This counter is per-thread, so `thread_alloc_count()` before/after a
+    /// call is exact regardless of what the other test threads are doing. It is
+    /// one TLS read plus an increment per allocation — the same pattern
+    /// `IN_TRACE` below already uses inside this allocator, and it cannot
+    /// allocate (const-initialised).
+    static TL_ALLOCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 // Size-class histogram: count of allocs per power-of-2 bucket
 // 0=1-7B, 1=8-15B, 2=16-31B, ..., 12=4KB+, 13=8KB+
 static SIZE_BUCKETS: [AtomicUsize; 14] = [    AtomicUsize::new(0),
@@ -75,9 +93,15 @@ const SELF_TIME_SAMPLE_MASK: usize = 63;
 // function — hence the re-entrancy flag, which is what stops a traced
 // allocation from tracing itself forever.
 // ---------------------------------------------------------------------------
-static TRACE_ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static TRACE_SITES: std::sync::Mutex<Option<std::collections::HashMap<String, TraceSite>>> =
     std::sync::Mutex::new(None);
+
+thread_local! {
+    /// Whether THIS thread is tracing. The old arm flag was process-global, so
+    /// an armed test also recorded every allocation made by the sibling tests
+    /// running in parallel — the call-site table was a blend of several tests.
+    static TRACE_ARMED_TL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 #[derive(Default, Clone, Copy)]
 struct TraceSite {
@@ -194,7 +218,7 @@ pub fn maybe_arm(label: &'static str) -> Option<TraceGuard> {
 /// Start recording allocation call sites. Nesting is not supported: a second
 /// arm while armed is ignored.
 pub fn arm_alloc_trace() {
-    TRACE_ARMED.store(true, Ordering::Relaxed);
+    TRACE_ARMED_TL.with(|f| f.set(true));
     if let Ok(mut guard) = TRACE_SITES.lock() {
         *guard = Some(std::collections::HashMap::new());
     }
@@ -202,7 +226,7 @@ pub fn arm_alloc_trace() {
 
 /// Stop recording and return the sites seen, most-frequent first.
 pub fn disarm_alloc_trace() -> Vec<(String, u64, u64)> {
-    TRACE_ARMED.store(false, Ordering::Relaxed);
+    TRACE_ARMED_TL.with(|f| f.set(false));
     let taken = TRACE_SITES.lock().ok().and_then(|mut g| g.take());
     let mut rows: Vec<(String, u64, u64)> = taken
         .unwrap_or_default()
@@ -219,9 +243,12 @@ pub struct CountingAllocator;
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
+        // Per-thread count: `try_with` so an allocation during thread teardown
+        // (after TLS destruction) is counted globally only, never a panic.
+        let _ = TL_ALLOCS.try_with(|c| c.set(c.get() + 1));
         let bucket = size_bucket(layout.size());
         SIZE_BUCKETS[bucket].fetch_add(1, Ordering::Relaxed);
-        if TRACE_ARMED.load(Ordering::Relaxed) {
+        if TRACE_ARMED_TL.try_with(|f| f.get()).unwrap_or(false) {
             record_trace(layout.size());
         }
         let size = layout.size().cast_signed();
@@ -350,6 +377,16 @@ fn snapshot() -> Snapshot {
 #[cfg(feature = "alloc_tracker")]
 pub fn alloc_count() -> u64 {
     ALLOC_COUNT.load(Ordering::Relaxed) as u64
+}
+
+/// Allocation calls made by the **current thread** since it started.
+///
+/// This is the only sound basis for a delta around one call in a test binary:
+/// the harness runs tests in parallel and [`alloc_count`] is process-global.
+/// See `TL_ALLOCS`.
+#[cfg(feature = "alloc_tracker")]
+pub fn thread_alloc_count() -> u64 {
+    TL_ALLOCS.try_with(|c| c.get()).unwrap_or(0)
 }
 
 /// Allocation counts per power-of-2 size bucket since process start.
