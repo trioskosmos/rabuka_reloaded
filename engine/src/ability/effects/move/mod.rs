@@ -209,7 +209,7 @@ impl AbilityResolver {
             .revealed_cost_cards
             .iter()
             .chain(gs.revealed_cards.iter())
-            .flat_map(|&id| gs.card_database.get_card_names(id))
+            .flat_map(|&id| gs.card_database.card_name_parts(id))
             .map(String::from)
             .collect();
         if fragments.is_empty() {

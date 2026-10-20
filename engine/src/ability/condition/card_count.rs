@@ -649,7 +649,10 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
                 }
                 // Multi-name cards (e.g. "A&B&C") contribute each constituent
                 // name — two cards share a name if any constituent overlaps.
-                for name in card_db.get_card_names(cid) {
+                // `card_name_parts` is the iterator form: this loop runs per
+                // stage card on every name-distinct condition, and collecting
+                // the parts into a Vec first was pure waste.
+                for name in card_db.card_name_parts(cid) {
                     *name_counts.entry(name).or_insert(0) += 1;
                 }
             }

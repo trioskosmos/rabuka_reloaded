@@ -146,18 +146,12 @@ impl PerUnitFilter<'_> {
         let Some(card) = card_db.get_card(card_id) else {
             return false;
         };
-        let names = card_db.get_card_names(card_id);
-        let key = if names.is_empty() {
-            // Unreachable for a card that exists — `get_card_names` always
-            // yields at least one part of `name_key` — kept as a fallback that
-            // reads the same canonical string the branch below joins.
-            card.name_key.to_string()
-        } else {
-            // `names` is borrowed `&str` parts, so the join builds the
-            // key directly — the old `to_vec()` copied every part into
-            // an owned Vec first for nothing.
-            names.join("|")
-        };
+        // `name_key.replace('&', "|")` is exactly `card_name_parts().join("|")`
+        // — split on '&', re-join with '|' — in ONE allocation instead of a
+        // temporary Vec plus the String. This runs per member when counting
+        // distinct names for score. `name_key` always yields at least one part
+        // for a card that exists, so the old empty-parts fallback was dead.
+        let key = card.name_key.replace('&', "|");
         seen_names.insert(key)
     }
 

@@ -1191,6 +1191,22 @@ impl CardDatabase {
         name.chars().filter(|c| !c.is_whitespace()).collect()
     }
 
+    /// Borrowed parts of a card's name, **without** the per-call `Vec`.
+    ///
+    /// `get_card_names` collects these into a `Vec<&str>`; that allocation is
+    /// wasted for callers that only iterate, and condition evaluation reaches
+    /// this per candidate card. `split('&')` is a zero-cost iterator over
+    /// `name_key` (already whitespace-free with `＆` folded, see
+    /// `get_card_names`), so this is the hot-path form. A missing card yields
+    /// no parts, matching the empty `Vec` the collecting form returns.
+    #[inline]
+    pub fn card_name_parts(&self, card_id: i16) -> impl Iterator<Item = &str> {
+        self.get_card(card_id)
+            .map(|card| card.name_key.split('&'))
+            .into_iter()
+            .flatten()
+    }
+
     /// Get all names from a multi-name card (e.g., "A&B&C" -> ["A", "B", "C"])
     /// Used for multi-name card handling (Q65, Q69, Q81)
     ///
@@ -1203,17 +1219,13 @@ impl CardDatabase {
     /// `CardFilter` boundary, whose field type is shared with the
     /// effect's printed `card_names`) map `String::from` at their site.
     pub fn get_card_names(&self, card_id: i16) -> Vec<&str> {
-        if let Some(card) = self.get_card(card_id) {
-            // `name_key` is already whitespace-free and has '＆' folded to '&'
-            // (cards/scrape_expansion.py), so this is a plain split. It used to be
-            // `normalize_name(name).replace('＆', "&").split('&')` — four heap
-            // allocations, the last two unconditional no-ops for 2610 of the
-            // 2639 cards, measured at 2.99us/call on multi-name cards in a debug
-            // build and reached during ability-condition evaluation.
-            card.name_key.split('&').collect()
-        } else {
-            Vec::new()
-        }
+        // `name_key` is already whitespace-free and has '＆' folded to '&'
+        // (cards/scrape_expansion.py), so this is a plain split. It used to be
+        // `normalize_name(name).replace('＆', "&").split('&')` — four heap
+        // allocations, the last two unconditional no-ops for 2610 of the
+        // 2639 cards, measured at 2.99us/call on multi-name cards in a debug
+        // build and reached during ability-condition evaluation.
+        self.card_name_parts(card_id).collect()
     }
 }
 
