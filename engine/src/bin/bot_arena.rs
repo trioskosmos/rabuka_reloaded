@@ -304,15 +304,6 @@ impl Options {
         })
     }
 
-    fn should_start_game(&self, completed: u32, elapsed: std::time::Duration) -> bool {
-        match self.games {
-            Some(count) => completed < count,
-            // `--time SECS` is the explicit wall-clock mode; the bare
-            // `budget_secs` positional is the original spelling of the same
-            // thing and stays supported.
-            None => elapsed.as_secs() < self.time.unwrap_or(self.budget),
-        }
-    }
 }
 
 /// The deal for game `N` under base seed `S`.
@@ -1600,21 +1591,6 @@ fn emit(audit: &mut Option<std::fs::File>, value: &Value) -> ArenaResult<()> {
     Ok(())
 }
 
-/// Merge a game's buffered decision rows into the audit stream, in order.
-///
-/// `DecisionAudit::execute` buffers instead of writing because a lane finishes
-/// its games out of order: the buffer is what makes "merged in game order"
-/// possible. This is the merge point — the buffered decision/action_result
-/// rows land between this game's `game_start` and `game_end`, which is the byte
-/// sequence the historical live-file run wrote (a flush per row is what the
-/// live file did too, so the format is unchanged).
-fn flush(audit: &mut Option<std::fs::File>, events: &mut Vec<Value>) -> ArenaResult<()> {
-    for event in events.drain(..) {
-        emit(audit, &event)?;
-    }
-    Ok(())
-}
-
 impl DecisionAudit {
     fn record(
         &mut self,
@@ -1829,7 +1805,6 @@ struct Matchup<'a> {
 /// byte-identical to the sequential one.
 struct GameRecord {
     game: u32,
-    engine_seed: u32,
     z1: usize,
     z2: usize,
     turns: u8,
@@ -1837,8 +1812,6 @@ struct GameRecord {
     live_p2: u64,
     end_reason: &'static str,
     game_result: GameResult,
-    decisions: u32,
-    errors: u32,
     /// The old `total_actions`: Main-phase + pending-choice decisions only.
     actions: u64,
     end_cost_p1: i32,
@@ -1847,8 +1820,6 @@ struct GameRecord {
     curve: Vec<(usize, i32, i32)>,
     live_decisions: u32,
     live_folds: u32,
-    main_decisions: u64,
-    main_confirms: u64,
     main_phase_count: u64,
     empty_main_count: u64,
     outcome: GameOutcome,
@@ -1884,8 +1855,6 @@ struct RunStats {
     final_hist: std::collections::BTreeMap<(u8, u8), u32>,
     total_actions: u64,
     total_turns: u64,
-    main_decisions: u64,
-    main_confirms: u64,
     live_decisions: u64,
     live_folds: u64,
     live_phases_p1: u64,
@@ -1950,8 +1919,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
     let mut action_ticks = 0u64;
     let mut live_decisions = 0u32;
     let mut live_folds = 0u32;
-    let mut main_decisions = 0u64;
-    let mut main_confirms = 0u64;
     let mut main_phase_count = 0u64;
     let mut empty_main_count = 0u64;
     let mut curve: Vec<(usize, i32, i32)> = Vec::new();
@@ -2309,7 +2276,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
             m.neural,
             &mut rng,
         );
-        main_decisions += 1;
         if gs.current_phase == Phase::Main {
             if !cur_is_main {
                 cur_is_main = true;
@@ -2333,9 +2299,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
             }
         } else {
             cur_is_main = false;
-        }
-        if action.action_type == rabuka_engine::game_setup::ActionType::Pass {
-            main_confirms += 1;
         }
         if m.trace {
             let card_no = action
@@ -2420,7 +2383,6 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
 
     Ok(GameRecord {
         game,
-        engine_seed,
         z1,
         z2,
         turns: gs.turn_number,
@@ -2428,16 +2390,12 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
         live_p2: game_live_p2,
         end_reason,
         game_result: gs.game_result.clone(),
-        decisions: decisions.decision,
-        errors: decisions.errors,
         actions: action_ticks,
         end_cost_p1: stage_cost(&gs.player1, db),
         end_cost_p2: stage_cost(&gs.player2, db),
         curve,
         live_decisions,
         live_folds,
-        main_decisions,
-        main_confirms,
         main_phase_count,
         empty_main_count,
         outcome,
@@ -2554,8 +2512,6 @@ fn run_and_merge(
         final_hist: std::collections::BTreeMap::new(),
         total_actions: 0,
         total_turns: 0,
-        main_decisions: 0,
-        main_confirms: 0,
         live_decisions: 0,
         live_folds: 0,
         live_phases_p1: 0,
@@ -2581,8 +2537,6 @@ fn run_and_merge(
         stats.games += 1;
         stats.total_actions += record.actions;
         stats.total_turns += u64::from(record.turns);
-        stats.main_decisions += record.main_decisions;
-        stats.main_confirms += record.main_confirms;
         stats.live_decisions += u64::from(record.live_decisions);
         stats.live_folds += u64::from(record.live_folds);
         stats.main_phase_count += record.main_phase_count;
@@ -2840,8 +2794,6 @@ fn main() -> ArenaResult<()> {
     }
     let (t1, t2) = build_templates(&mut db, &nums, &nums2);
 
-    let v2_policy = strategy_v2::V2Policy::default();
-
     // Fixed-n runs are reproducible and pairable; wall-clock runs are not.
     // Say so loudly rather than letting a number escape without its caveat.
     if options.games.is_none() {
@@ -2881,8 +2833,6 @@ fn main() -> ArenaResult<()> {
         final_hist,
         total_actions,
         total_turns,
-        main_decisions,
-        main_confirms,
         live_decisions,
         live_folds,
         live_phases_p1,

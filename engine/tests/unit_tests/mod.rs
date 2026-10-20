@@ -12,6 +12,7 @@ pub mod bot_v7_ismcts_tests;
 pub mod bot_v7_live_tests;
 pub mod bot_v8_live_tests;
 pub mod bot_v8_model_tests;
+pub mod condition_wire_tag_tests;
 pub mod core_card_binary_tests;
 pub mod core_card_loader_tests;
 pub mod core_constants_tests;

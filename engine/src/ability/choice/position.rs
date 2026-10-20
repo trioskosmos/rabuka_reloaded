@@ -39,7 +39,7 @@ impl super::resolver::AbilityResolver {
             if let Some(ChoiceRoute::Raw(ref raw)) = choice_card_no {
                 if let Some(tgt) = raw.strip_prefix("position_change:") {
                     if tgt == "opponent:front" {
-                        if let Some(f) = modified.kind.as_mut().map(crate::Arc::make_mut).and_then(|k| k.filter_mut()) {
+                        if let Some(f) = modified.kind.as_mut().map(crate::Arc::make_mut) {
                             f.source_position = Some(selected.into());
                         }
                         let pc_ok =

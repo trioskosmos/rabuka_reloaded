@@ -20,7 +20,7 @@ pub const ACTION_ENC_DIM: usize = ACTION_TYPE_EMBED_DIM
 pub const NUM_ZONES: usize = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ZoneId {
+pub enum EncodedZone {
     MyHand = 0,
     MyStagePos0 = 1,
     MyStagePos1 = 2,
@@ -38,7 +38,7 @@ pub enum ZoneId {
     OppSuccess = 14,
 }
 
-impl ZoneId {
+impl EncodedZone {
     pub fn all() -> [Self; NUM_ZONES] {
         [
             Self::MyHand,
@@ -288,7 +288,7 @@ impl ActionEncoding {
 
 #[derive(Debug, Clone)]
 pub struct ActionTargetZone {
-    pub zone: ZoneId,
+    pub zone: EncodedZone,
     pub position: u8,
 }
 
@@ -302,30 +302,30 @@ pub fn action_target_zone(action: &Action, obs: &PublicObservation) -> ActionTar
             {
                 return ActionTargetZone {
                     zone: match position {
-                        1 => ZoneId::MyStagePos1,
-                        2 => ZoneId::MyStagePos2,
-                        _ => ZoneId::MyStagePos0,
+                        1 => EncodedZone::MyStagePos1,
+                        2 => EncodedZone::MyStagePos2,
+                        _ => EncodedZone::MyStagePos0,
                     },
                     position: position.u8_count(),
                 };
             }
         }
         if obs.me.hand.contains(&card_id) {
-            return ActionTargetZone { zone: ZoneId::MyHand, position: 0 };
+            return ActionTargetZone { zone: EncodedZone::MyHand, position: 0 };
         }
         if obs.me.energy_zone.contains(&card_id) {
-            return ActionTargetZone { zone: ZoneId::MyEnergy, position: 0 };
+            return ActionTargetZone { zone: EncodedZone::MyEnergy, position: 0 };
         }
         if obs.me.waitroom.contains(&card_id) {
-            return ActionTargetZone { zone: ZoneId::MyWaitroom, position: 0 };
+            return ActionTargetZone { zone: EncodedZone::MyWaitroom, position: 0 };
         }
         if obs.me.live_zone.contains(&card_id) {
-            return ActionTargetZone { zone: ZoneId::MyLive, position: 0 };
+            return ActionTargetZone { zone: EncodedZone::MyLive, position: 0 };
         }
         if obs.me.success_zone.contains(&card_id) {
-            return ActionTargetZone { zone: ZoneId::MySuccess, position: 0 };
+            return ActionTargetZone { zone: EncodedZone::MySuccess, position: 0 };
         }
-        ActionTargetZone { zone: ZoneId::MyHand, position: 0 }
+        ActionTargetZone { zone: EncodedZone::MyHand, position: 0 }
     };
     let position = |action: &Action| -> u8 {
         action
@@ -347,9 +347,9 @@ pub fn action_target_zone(action: &Action, obs: &PublicObservation) -> ActionTar
         ActionType::PlayMemberToStage => {
             let pos = position(action);
             let zone = match pos {
-                1 => ZoneId::MyStagePos1,
-                2 => ZoneId::MyStagePos2,
-                _ => ZoneId::MyStagePos0,
+                1 => EncodedZone::MyStagePos1,
+                2 => EncodedZone::MyStagePos2,
+                _ => EncodedZone::MyStagePos0,
             };
             ActionTargetZone { zone, position: pos }
         }
@@ -361,29 +361,29 @@ pub fn action_target_zone(action: &Action, obs: &PublicObservation) -> ActionTar
             .as_ref()
             .and_then(|p| p.card_id)
             .map(card_zone)
-            .unwrap_or(ActionTargetZone { zone: ZoneId::MyHand, position: 0 }),
+            .unwrap_or(ActionTargetZone { zone: EncodedZone::MyHand, position: 0 }),
         ActionType::SetLiveCard | ActionType::SelectLiveCard | ActionType::SelectMulligan => {
-            ActionTargetZone { zone: ZoneId::MyHand, position: 0 }
+            ActionTargetZone { zone: EncodedZone::MyHand, position: 0 }
         }
         ActionType::ConfirmLiveCardSet
         | ActionType::FinishLiveCardSet
         | ActionType::SkipLiveCardSet => {
-            ActionTargetZone { zone: ZoneId::MyLive, position: 0 }
+            ActionTargetZone { zone: EncodedZone::MyLive, position: 0 }
         }
         ActionType::ChoicePosition => {
             let pos = position(action);
             let zone = match pos {
-                1 => ZoneId::MyStagePos1,
-                2 => ZoneId::MyStagePos2,
-                _ => ZoneId::MyStagePos0,
+                1 => EncodedZone::MyStagePos1,
+                2 => EncodedZone::MyStagePos2,
+                _ => EncodedZone::MyStagePos0,
             };
             ActionTargetZone { zone, position: pos }
         }
-        ActionType::EnergyCharge => ActionTargetZone { zone: ZoneId::MyEnergy, position: 0 },
+        ActionType::EnergyCharge => ActionTargetZone { zone: EncodedZone::MyEnergy, position: 0 },
         ActionType::Pass | ActionType::PassRemaining => {
-            ActionTargetZone { zone: ZoneId::MyHand, position: 0 }
+            ActionTargetZone { zone: EncodedZone::MyHand, position: 0 }
         }
-        _ => ActionTargetZone { zone: ZoneId::MyHand, position: 0 },
+        _ => ActionTargetZone { zone: EncodedZone::MyHand, position: 0 },
     }
 }
 

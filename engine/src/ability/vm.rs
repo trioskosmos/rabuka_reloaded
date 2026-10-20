@@ -10,11 +10,10 @@ use super::enums::EffectState;
 use crate::ability::enums::{ActionType, Zone};
 #[cfg_attr(not(feature = "debug_conditions"), allow(unused_imports))]
 use crate::card::{
-    ek_box_new, Ability, AbilityCost, AbilityEffect, AbilityFilter, AbilityFilterBranch,
-    CardProperty, CardState, CardType, ComparisonTarget, ComparisonType, Condition,
-    ConditionCardType, DistinctType, DynamicCount, EffectFilter, EffectKind,
-    LocationSubChecks, Operator, Operation, PlacementOrder, PositionCharacter, PositionInfo,
-    QuotedText,
+    Ability, AbilityCost, AbilityEffect, AbilityFilter, AbilityFilterBranch, CardProperty,
+    CardState, CardType, ComparisonTarget, ComparisonType, Condition, ConditionCardType,
+    DistinctType, DynamicCount, EffectFilter, LocationSubChecks, Operator, Operation,
+    PlacementOrder, PositionCharacter, PositionInfo, QuotedText,
 };
 use crate::core::types::ArcStr;
 // The generated decoders below name `Arc<Condition>` unqualified: effects and
@@ -1322,7 +1321,7 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     let mut cost_reduction_per_group: Option<u8> = None;
     let mut watches_ability_resolution: Option<bool> = None;
     let mut fires_on_opponent_effects: Option<bool> = None;
-    // Boxed, not a local. EffectKindLocals has ~166 Option/Vec fields, so
+    // Boxed, not a local. EffectFilterLocals has ~166 Option/Vec fields, so
     // ::default() materialises roughly 2 KB of zeroes. The GBA gives a program
     // the ~2 KB of IWRAM below `__sp` -- the whole usable stack is comparable
     // to one of these -- so building one on the stack ran `sp` off the bottom
@@ -1331,7 +1330,7 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     // 8.4M-out-of-range Store32 storm and the "exploding pixels": the fault is
     // an overflow, not a graphics problem. The heap is EWRAM, where 2 KB is
     // unremarkable.
-    let mut ek = Box::new(EffectKindLocals::default());
+    let mut ek = Box::new(EffectFilterLocals::default());
 
     for _ in 0..count {
         let key = bc.key()?;
@@ -1368,10 +1367,11 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
         )?;
     }
 
-    // The old JSON path feeds the same JSON value into both AbilityEffect AND EffectKind.
-    // Fields like source, target, destination, count exist on AbilityEffect (AE) and also on
-    // many EffectKind variants. The AE dispatch consumes them first so ek never sees them.
-    // Copy the overlapping AE fields into ek so build_* functions have them.
+    // The old JSON path feeds the same JSON value into both AbilityEffect AND
+    // the effect filter. Fields like source, target, destination, count exist
+    // on AbilityEffect (AE) and also on EffectFilter. The AE dispatch consumes
+    // them first so ek never sees them.
+    // Copy the overlapping AE fields into ek so build_filter has them.
     // source and destination are Option<Zone> (Copy), target is Option<ArcStr> (Clone)
     ek.source = source;
     ek.target = target.clone();
@@ -1381,10 +1381,12 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     ek.non_stackable = non_stackable;
     ek.alternative_condition = alternative_condition.clone();
 
-    // Build the EffectKind variant from the action via the shared single
-    // derivation (single source of truth shared with the JSON deep-compare path).
-    let filter = build_filter(&ek);
-    let kind = EffectKind::from_action(action.to_str(), filter).map(ek_box_new);
+    // Build the shared effect filter. Every action carries the same filter
+    // payload — there is no per-action variant selection — so the decoded
+    // filter is stored directly on `kind`. Actions consumed elsewhere
+    // (`replacement_appear_wait`, `count_as_multiple`) keep their filters too:
+    // omitting either drops the filter and the rule silently matches nothing.
+    let kind = build_filter(&ek).map(|f| Arc::new(*f));
     let effect = AbilityEffect {
         text,
         action,
@@ -1426,9 +1428,7 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
 impl AbilityEffect {
     /// Populate `kind` from this effect's JSON value. Recurses into sub-effects.
     pub fn populate_from_json(&mut self, json_val: &serde_json::Value) {
-        if let Some(kind) = Self::kind_from_action(self.action.to_str(), json_val) {
-            self.kind = Some(ek_box_new(kind));
-        }
+        self.kind = Self::kind_from_action(json_val);
         let Some(c) = self.compound.as_mut() else {
             return;
         };
@@ -1489,7 +1489,6 @@ impl AbilityEffect {
             .kind
             .as_mut()
             .map(crate::Arc::make_mut)
-            .and_then(|k| k.filter_mut())
             .and_then(|f| f.options.as_mut())
         {
             if let Some(json_opts) = json_val.get("options").and_then(|a| a.as_array()) {
@@ -1502,7 +1501,7 @@ impl AbilityEffect {
         }
         // Nested sub-effects now live on the shared filter, so populate them
         // whenever the JSON provides them (no per-variant match needed).
-        if let Some(f) = self.kind.as_mut().map(crate::Arc::make_mut).and_then(|k| k.filter_mut()) {
+        if let Some(f) = self.kind.as_mut().map(crate::Arc::make_mut) {
             if let Some(ref mut ros) = f.resource_on_select {
                 if let Some(ros_json) = json_val.get("resource_on_select") {
                     ros.populate_from_json(ros_json);

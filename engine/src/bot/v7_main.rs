@@ -925,30 +925,6 @@ thread_local! {
     static MAIN_BLADE_ARITH: std::cell::Cell<f64> = const { std::cell::Cell::new(-1.0) };
 }
 
-/// Installs a per-bot Main-phase lookahead weight for the duration of a call.
-pub struct LookaheadGuard {
-    prev_pressure: f64,
-    prev_blade: f64,
-}
-
-impl LookaheadGuard {
-    pub fn new(pressure: f64, blade_arith: f64) -> Self {
-        let prev_pressure = MAIN_LOOKAHEAD.with(|c| c.replace(pressure));
-        let prev_blade = MAIN_BLADE_ARITH.with(|c| c.replace(blade_arith));
-        Self {
-            prev_pressure,
-            prev_blade,
-        }
-    }
-}
-
-impl Drop for LookaheadGuard {
-    fn drop(&mut self) {
-        MAIN_LOOKAHEAD.with(|c| c.set(self.prev_pressure));
-        MAIN_BLADE_ARITH.with(|c| c.set(self.prev_blade));
-    }
-}
-
 /// `V7_CHECK_PRESSURE` default: **0.0**, and that default is the finding.
 ///
 /// The Main phase scores a candidate action by feature deltas toward a PROXY

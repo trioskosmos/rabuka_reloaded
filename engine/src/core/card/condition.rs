@@ -472,53 +472,6 @@ impl ConditionCardType {
 
 impl_deref_str!(ConditionCardType);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
-pub enum Location {
-    #[cfg_attr(feature = "serde_support", serde(rename = "stage", alias = "ステージ"))]
-    Stage,
-    #[cfg_attr(feature = "serde_support", serde(rename = "hand"))]
-    Hand,
-    #[cfg_attr(feature = "serde_support", serde(rename = "deck"))]
-    Deck,
-    #[cfg_attr(feature = "serde_support", serde(rename = "deck_top"))]
-    DeckTop,
-    #[cfg_attr(feature = "serde_support", serde(rename = "discard"))]
-    Discard,
-    #[cfg_attr(feature = "serde_support", serde(rename = "energy_zone"))]
-    EnergyZone,
-    #[cfg_attr(feature = "serde_support", serde(rename = "live_card_zone"))]
-    LiveCardZone,
-    #[cfg_attr(
-        feature = "serde_support",
-        serde(rename = "success_live_card_zone", alias = "success_live_zone")
-    )]
-    SuccessLiveZone,
-    #[cfg_attr(feature = "serde_support", serde(rename = "under_member"))]
-    UnderMember,
-    #[cfg_attr(feature = "serde_support", serde(rename = "revealed_cards"))]
-    RevealedCards,
-}
-
-impl Location {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Location::Stage => "stage",
-            Location::Hand => "hand",
-            Location::Deck => "deck",
-            Location::DeckTop => "deck_top",
-            Location::Discard => "discard",
-            Location::EnergyZone => "energy_zone",
-            Location::LiveCardZone => "live_card_zone",
-            Location::SuccessLiveZone => "success_live_card_zone",
-            Location::UnderMember => "under_member",
-            Location::RevealedCards => "revealed_cards",
-        }
-    }
-}
-
-impl_deref_str!(Location);
-
 /// Shared fields with consistent types across 2+ Condition variants,
 /// inlined via #[serde(flatten)] so the JSON condition shape stays flat.
 /// Fields with conflicting types across variants (state, ability_filter)
@@ -1052,6 +1005,43 @@ impl Condition {
             Condition::AnyOf { common, .. } => Some(common.as_mut()),
             Condition::AllRevealedMatchHeartColor { common, .. } => Some(common.as_mut()),
             Condition::Unsupported { common, .. } => Some(common.as_mut()),
+        }
+    }
+
+    /// The serde tag this variant serializes as — the primary `rename` in the
+    /// enum's `#[serde(tag = "type")]` attributes (aliases are decode-only
+    /// acceptors and are deliberately not here).
+    ///
+    /// Single source of truth for the variant → condition-type-string
+    /// mapping: the structured log buffer used to carry its own
+    /// hand-maintained copy of this table in `ability/log.rs`, which the
+    /// compiler could not check against a changed rename.
+    /// `unit_tests::condition_wire_tag_tests` pins every arm against the
+    /// actual serde output, so a new variant or a retagged rename fails the
+    /// suite instead of drifting.
+    pub fn wire_tag(&self) -> &'static str {
+        match self {
+            Condition::Compound { .. } => "compound",
+            Condition::Location { .. } => "card_count_condition",
+            Condition::Comparison { .. } => "comparison_condition",
+            Condition::Movement { .. } => "movement_condition",
+            Condition::Group { .. } => "group_condition",
+            Condition::Appearance { .. } => "appearance_condition",
+            Condition::Temporal { .. } => "temporal_condition",
+            Condition::State { .. } => "state_condition",
+            Condition::Resource { .. } => "resource_condition",
+            Condition::AbilityFilter { .. } => "ability_filter_condition",
+            Condition::ScoreThreshold { .. } => "score_threshold_condition",
+            Condition::Choice { .. } => "choice_condition",
+            Condition::Complex { .. } => "complex_condition",
+            Condition::PositionCond { .. } => "position_condition",
+            Condition::OpponentChoice { .. } => "opponent_choice_condition",
+            Condition::OpponentLiveSuccess { .. } => "opponent_live_success",
+            Condition::NoExcessHeart { .. } => "no_excess_heart",
+            Condition::AlwaysTrue { .. } => "otherwise_condition",
+            Condition::AnyOf { .. } => "any_of_condition",
+            Condition::AllRevealedMatchHeartColor { .. } => "all_revealed_match_heart_color",
+            Condition::Unsupported { .. } => "custom",
         }
     }
 

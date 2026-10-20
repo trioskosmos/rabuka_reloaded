@@ -15,7 +15,7 @@ use serde::ser::Serializer;
 use serde::{Deserialize, Serialize};
 
 /// Like `Box<str>` but `Arc`-backed for cheap clone (refcount bump, no str copy).
-/// Used in `EffectKind` fields where the same string value may be accessed
+/// Used in `EffectFilter` fields where the same string value may be accessed
 /// across multiple effect evaluations.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct ArcStr(pub Arc<str>);
@@ -718,16 +718,15 @@ pub struct ScoreLine {
     pub value: u8,
 }
 
-/// Compact zone identifier — replaces String fields in MovementEvent to avoid
-/// heap allocations. Covers all zone names used in the game engine.
+/// The single zone vocabulary shared by abilities, movement events and
+/// conditions. This used to be split between `core::types::ZoneId` and
+/// `ability::enums::Zone`; `ability::enums::Zone` is now a re-export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(
-    feature = "serde_support",
-    derive(serde::Serialize, serde::Deserialize)
-)]
-#[cfg_attr(feature = "serde_support", serde(rename_all = "snake_case"))]
 pub enum ZoneId {
     Stage,
+    StageCenter,
+    StageLeft,
+    StageRight,
     Hand,
     Deck,
     DeckTop,
@@ -759,101 +758,54 @@ pub enum ZoneId {
 }
 
 impl ZoneId {
-    // Not `core::str::FromStr`: this is a wire decode table with a deliberate
-    // default arm, so it is total and returns `Self`, not a fallible `Result`.
+    /// Convert a wire string to the typed value.
+    /// Returns None for unrecognized names (prevents silent typos from becoming silent no-ops).
+    // Not `core::str::FromStr`: a wire decode table returning `Option`, not a
+    // fallible parser.
     #[allow(clippy::should_implement_trait)]
-    pub fn from_str(s: &str) -> Self {
+    pub fn from_str(s: &str) -> Option<Self> {
         match s {
-            "stage" | "ステージ" => ZoneId::Stage,
-            "hand" => ZoneId::Hand,
-            "deck" => ZoneId::Deck,
-            "deck_top" => ZoneId::DeckTop,
-            "deck_bottom" => ZoneId::DeckBottom,
-            "deck_top_or_bottom" => ZoneId::DeckTopOrBottom,
-            "discard" => ZoneId::Discard,
-            "waitroom" => ZoneId::Waitroom,
-            "energy" | "energy_zone" => ZoneId::Energy,
-            "energy_deck" => ZoneId::EnergyDeck,
-            "success_zone" => ZoneId::SuccessZone,
-            "live_card_zone" => ZoneId::LiveCardZone,
-            "success_live_zone" | "success_live_card_zone" => ZoneId::SuccessLiveZone,
-            "empty_area" => ZoneId::EmptyArea,
-            "same_area" => ZoneId::SameArea,
-            "under_member" | "under" => ZoneId::UnderMember,
-            "looked_at" => ZoneId::LookedAt,
-            "looked_at_remaining" => ZoneId::LookedAtRemaining,
-            "revealed_cards" => ZoneId::RevealedCards,
-            "selected_cards" => ZoneId::SelectedCards,
-            "those_cards" => ZoneId::ThoseCards,
-            "preceding_moved" => ZoneId::PrecedingMoved,
-            "recently_moved" => ZoneId::RecentlyMoved,
-            "front" => ZoneId::Front,
-            "live_total" => ZoneId::LiveTotal,
-            "resolution" | "resolution_zone" => ZoneId::Resolution,
-            "exclusion_zone" => ZoneId::ExclusionZone,
-            _ => ZoneId::Unknown,
-        }
-    }
-
-    /// B3: single conversion layer for the four zone vocabularies (ability/enums::Zone, core/types::ZoneId, bot/encoding::ZoneId, core/card::Location).
-    /// Ability Zone and core ZoneId are the two runtime vocabularies; bot and card Location are thin wrappers.
-    /// Use these instead of scattering `Zone::from_str` / `ZoneId::from_str` ad-hoc.
-    pub fn from_ability_zone(z: crate::ability::enums::Zone) -> Self {
-        match z {
-            crate::ability::enums::Zone::Stage => ZoneId::Stage,
-            crate::ability::enums::Zone::Hand => ZoneId::Hand,
-            crate::ability::enums::Zone::Deck => ZoneId::Deck,
-            crate::ability::enums::Zone::Discard => ZoneId::Discard,
-            crate::ability::enums::Zone::Energy => ZoneId::Energy,
-            crate::ability::enums::Zone::LiveCardZone => ZoneId::LiveCardZone,
-            crate::ability::enums::Zone::SuccessLiveZone => ZoneId::SuccessLiveZone,
-            crate::ability::enums::Zone::RevealedCards => ZoneId::RevealedCards,
-            crate::ability::enums::Zone::DeckTop => ZoneId::DeckTop,
-            crate::ability::enums::Zone::DeckBottom => ZoneId::DeckBottom,
-            crate::ability::enums::Zone::DeckTopOrBottom => ZoneId::DeckTopOrBottom,
-            crate::ability::enums::Zone::Front => ZoneId::Front,
-            crate::ability::enums::Zone::LiveTotal => ZoneId::LiveTotal,
-            crate::ability::enums::Zone::ThoseCards => ZoneId::ThoseCards,
-            crate::ability::enums::Zone::PrecedingMoved => ZoneId::PrecedingMoved,
-            crate::ability::enums::Zone::RecentlyMoved => ZoneId::RecentlyMoved,
-            crate::ability::enums::Zone::LookedAtRemaining => ZoneId::LookedAtRemaining,
-            crate::ability::enums::Zone::EmptyArea => ZoneId::EmptyArea,
-            crate::ability::enums::Zone::SameArea => ZoneId::SameArea,
-            crate::ability::enums::Zone::UnderMember => ZoneId::UnderMember,
-            crate::ability::enums::Zone::LookedAt => ZoneId::LookedAt,
-            _ => ZoneId::Unknown,
-        }
-    }
-    pub fn to_ability_zone(self) -> Option<crate::ability::enums::Zone> {
-        match self {
-            ZoneId::Stage => Some(crate::ability::enums::Zone::Stage),
-            ZoneId::Hand => Some(crate::ability::enums::Zone::Hand),
-            ZoneId::Deck => Some(crate::ability::enums::Zone::Deck),
-            ZoneId::Discard | ZoneId::Waitroom => Some(crate::ability::enums::Zone::Discard),
-            ZoneId::Energy | ZoneId::EnergyZone => Some(crate::ability::enums::Zone::Energy),
-            ZoneId::LiveCardZone => Some(crate::ability::enums::Zone::LiveCardZone),
-            ZoneId::SuccessLiveZone | ZoneId::SuccessZone => Some(crate::ability::enums::Zone::SuccessLiveZone),
-            ZoneId::RevealedCards => Some(crate::ability::enums::Zone::RevealedCards),
-            ZoneId::DeckTop => Some(crate::ability::enums::Zone::DeckTop),
-            ZoneId::DeckBottom => Some(crate::ability::enums::Zone::DeckBottom),
-            ZoneId::DeckTopOrBottom => Some(crate::ability::enums::Zone::DeckTopOrBottom),
-            ZoneId::Front => Some(crate::ability::enums::Zone::Front),
-            ZoneId::LiveTotal => Some(crate::ability::enums::Zone::LiveTotal),
-            ZoneId::ThoseCards => Some(crate::ability::enums::Zone::ThoseCards),
-            ZoneId::PrecedingMoved => Some(crate::ability::enums::Zone::PrecedingMoved),
-            ZoneId::RecentlyMoved => Some(crate::ability::enums::Zone::RecentlyMoved),
-            ZoneId::LookedAtRemaining => Some(crate::ability::enums::Zone::LookedAtRemaining),
-            ZoneId::EmptyArea => Some(crate::ability::enums::Zone::EmptyArea),
-            ZoneId::SameArea => Some(crate::ability::enums::Zone::SameArea),
-            ZoneId::UnderMember => Some(crate::ability::enums::Zone::UnderMember),
-            ZoneId::LookedAt => Some(crate::ability::enums::Zone::LookedAt),
+            "stage" | "ステージ" => Some(ZoneId::Stage),
+            "center" => Some(ZoneId::StageCenter),
+            "left" | "left_side" => Some(ZoneId::StageLeft),
+            "right" | "right_side" => Some(ZoneId::StageRight),
+            "hand" => Some(ZoneId::Hand),
+            "deck" => Some(ZoneId::Deck),
+            "deck_top" => Some(ZoneId::DeckTop),
+            "deck_bottom" => Some(ZoneId::DeckBottom),
+            "deck_top_or_bottom" => Some(ZoneId::DeckTopOrBottom),
+            "discard" => Some(ZoneId::Discard),
+            "waitroom" => Some(ZoneId::Waitroom),
+            "energy" | "energy_zone" => Some(ZoneId::Energy),
+            "energy_deck" => Some(ZoneId::EnergyDeck),
+            "success_zone" => Some(ZoneId::SuccessZone),
+            "live_card_zone" => Some(ZoneId::LiveCardZone),
+            "success_live_zone" | "success_live_card_zone" => Some(ZoneId::SuccessLiveZone),
+            "empty_area" => Some(ZoneId::EmptyArea),
+            "same_area" => Some(ZoneId::SameArea),
+            "under_member" | "under" => Some(ZoneId::UnderMember),
+            "looked_at" => Some(ZoneId::LookedAt),
+            "looked_at_remaining" => Some(ZoneId::LookedAtRemaining),
+            "revealed_cards" => Some(ZoneId::RevealedCards),
+            "selected_cards" => Some(ZoneId::SelectedCards),
+            "those_cards" => Some(ZoneId::ThoseCards),
+            "preceding_moved" => Some(ZoneId::PrecedingMoved),
+            "recently_moved" => Some(ZoneId::RecentlyMoved),
+            "front" => Some(ZoneId::Front),
+            "live_total" => Some(ZoneId::LiveTotal),
+            "resolution" | "resolution_zone" => Some(ZoneId::Resolution),
+            "exclusion_zone" => Some(ZoneId::ExclusionZone),
             _ => None,
         }
     }
 
-    pub fn as_str(&self) -> &'static str {
+    /// Convert the typed zone back to a string representation (for JSON/display).
+    pub fn to_str(&self) -> &'static str {
         match self {
             ZoneId::Stage => "stage",
+            ZoneId::StageCenter => "center",
+            ZoneId::StageLeft => "left",
+            ZoneId::StageRight => "right",
             ZoneId::Hand => "hand",
             ZoneId::Deck => "deck",
             ZoneId::DeckTop => "deck_top",
@@ -885,6 +837,21 @@ impl ZoneId {
         }
     }
 
+    /// Always-succeed conversion for the effect `source`/`destination` fields.
+    /// Unlike `from_str` (which returns `None` for unrecognized strings so the
+    /// ~100 condition/location call sites keep their `None` handling), this
+    /// maps any known zone/marker to its typed variant and everything else to
+    /// `ZoneId::Unknown`.
+    pub fn from_source_str(s: &str) -> Self {
+        ZoneId::from_str(s).unwrap_or(ZoneId::Unknown)
+    }
+
+    /// String form, matching `to_str`. Exists so `Option<ZoneId>` fields can be
+    /// read via `.map(ZoneId::as_str)`.
+    pub fn as_str(&self) -> &'static str {
+        self.to_str()
+    }
+
     /// Check zone equivalence: "discard" and "waitroom" are treated as the same zone
     /// in many game rules (card movement between them is considered same-area).
     pub fn equivalent(&self, other: &ZoneId) -> bool {
@@ -907,7 +874,7 @@ impl ZoneId {
     /// this one now, so there is a single answer to "is this the zone the
     /// condition asked for".
     pub fn matches_dest(&self, dest: &str) -> bool {
-        self.equivalent(&ZoneId::from_str(dest))
+        self.equivalent(&ZoneId::from_source_str(dest))
     }
 
     /// Whether this zone should satisfy a zone-change condition whose requested
@@ -922,7 +889,7 @@ impl ZoneId {
     ///   bottom-of-deck move.
     /// - `discard`/`waitroom` are the same zone.
     pub fn matches_source(&self, source: &str) -> bool {
-        match ZoneId::from_str(source) {
+        match ZoneId::from_source_str(source) {
             ZoneId::Deck => matches!(*self, ZoneId::Deck | ZoneId::DeckTop | ZoneId::DeckBottom),
             ZoneId::DeckTop => *self == ZoneId::DeckTop,
             ZoneId::DeckBottom => *self == ZoneId::DeckBottom,
@@ -933,27 +900,66 @@ impl ZoneId {
     }
 }
 
+impl core::fmt::Display for ZoneId {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", self.to_str())
+    }
+}
+
+impl From<&str> for ZoneId {
+    fn from(s: &str) -> Self {
+        ZoneId::from_source_str(s)
+    }
+}
+
+impl From<String> for ZoneId {
+    fn from(s: String) -> Self {
+        ZoneId::from_source_str(&s)
+    }
+}
+
+impl From<ArcStr> for ZoneId {
+    fn from(s: ArcStr) -> Self {
+        ZoneId::from_source_str(s.as_ref())
+    }
+}
+
+#[cfg(feature = "serde_support")]
+impl serde::Serialize for ZoneId {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.to_str())
+    }
+}
+
+#[cfg(feature = "serde_support")]
+impl<'de> serde::Deserialize<'de> for ZoneId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = <ArcStr as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(ZoneId::from_source_str(&s))
+    }
+}
+
 impl PartialEq<&str> for ZoneId {
     fn eq(&self, other: &&str) -> bool {
-        *self == ZoneId::from_str(other)
+        *self == ZoneId::from_source_str(other)
     }
 }
 
 impl PartialEq<ZoneId> for &str {
     fn eq(&self, other: &ZoneId) -> bool {
-        ZoneId::from_str(self) == *other
+        ZoneId::from_source_str(self) == *other
     }
 }
 
 impl PartialEq<String> for ZoneId {
     fn eq(&self, other: &String) -> bool {
-        *self == ZoneId::from_str(other)
+        *self == ZoneId::from_source_str(other)
     }
 }
 
 impl PartialEq<ZoneId> for String {
     fn eq(&self, other: &ZoneId) -> bool {
-        ZoneId::from_str(self) == *other
+        ZoneId::from_source_str(self) == *other
     }
 }
 

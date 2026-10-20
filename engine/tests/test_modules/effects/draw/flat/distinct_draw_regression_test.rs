@@ -1,15 +1,13 @@
 use crate::helpers::*;
 use rabuka_engine::ability::resolver::AbilityResolver;
-use rabuka_engine::card::{AbilityEffect, DistinctType, EffectFilter, EffectKind};
+use rabuka_engine::card::{AbilityEffect, DistinctType, EffectFilter};
 use std::sync::Arc;
 
 fn draw_effect(distinct: Option<DistinctType>) -> AbilityEffect {
     AbilityEffect {
-        kind: Some(Arc::new(EffectKind::DrawCards {
-            filter: Some(Box::new(EffectFilter {
-                distinct: distinct.map(Box::new),
-                ..Default::default()
-            })),
+        kind: Some(Arc::new(EffectFilter {
+            distinct: distinct.map(Box::new),
+            ..Default::default()
         })),
         ..Default::default()
     }

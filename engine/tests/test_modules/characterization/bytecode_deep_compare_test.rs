@@ -60,7 +60,7 @@ mod bytecode_deep_compare {
             }
         }
         if let Some(ref mut effect) = ab.effect {
-            if let Some(ref actions) = effect.compound.actions.clone() {
+            if let Some(ref actions) = effect.compound.as_ref().and_then(|c| c.actions.clone()) {
                 let fixed: Vec<Box<AbilityEffect>> = actions
                     .iter()
                     .map(|a| {
@@ -74,7 +74,9 @@ mod bytecode_deep_compare {
                         f
                     })
                     .collect();
-                effect.compound.actions = Some(fixed);
+                if let Some(ref mut cb) = effect.compound.as_mut() {
+                    cb.actions = Some(fixed);
+                }
             }
         }
         Some(ab)

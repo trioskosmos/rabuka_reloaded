@@ -39,8 +39,8 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
     optional_action: &mut Option<Box<AbilityEffect>>,
     conditional_action: &mut Option<Box<AbilityEffect>>,
     conditional_negation: &mut Option<bool>,
-    // EffectKind shared fields (all variants)
-    ek: &mut EffectKindLocals,
+    // EffectFilter shared fields
+    ek: &mut EffectFilterLocals,
 ) -> Option<bool> {
     match key {
             "text" => { *text = bc.read_string_value().map(ArcStr::from).unwrap_or_default(); Some(true) }
@@ -78,159 +78,159 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "optional_action" => { *optional_action = bc.read_effect_value(); Some(true) }
             "conditional_action" => { *conditional_action = bc.read_effect_value(); Some(true) }
             "conditional_negation" => { *conditional_negation = bc.read_bool_value(); Some(true) }
+            "ability_filter" => { ek.ability_filter = bc.read_ability_filter_value(); Some(true) }
+            "ability_filter_triggers" => { ek.ability_filter_triggers = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "ability_gain" => { ek.ability_gain = bc.read_arc_str_value(); Some(true) }
+            "ability_gain_trigger" => { ek.ability_gain_trigger = bc.read_arc_str_value(); Some(true) }
+            "ability_text" => { ek.ability_text = bc.read_arc_str_value(); Some(true) }
+            "action_by" => { ek.action_by = bc.read_arc_str_value(); Some(true) }
+            "activated_this_turn" => { ek.activated_this_turn = bc.read_bool_value(); Some(true) }
+            "activation_condition_parsed" => { ek.activation_condition_parsed = bc.read_condition_value(); Some(true) }
+            "activation_position" => { ek.activation_position = bc.read_arc_str_value(); Some(true) }
+            "all" => { ek.all = bc.read_bool_value(); Some(true) }
+            "all_regions" => { ek.all_regions = bc.read_bool_value(); Some(true) }
+            "allow_occupied_stage" => { ek.allow_occupied_stage = bc.read_bool_value(); Some(true) }
+            "alternative_count_type" => { ek.alternative_count_type = bc.read_arc_str_value(); Some(true) }
+            "alternative_effect" => { ek.alternative_effect = bc.read_effect_value(); Some(true) }
+            "anaphora" => { ek.anaphora = bc.read_arc_str_value(); Some(true) }
+            "answers" => { ek.answers = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "any_number" => { ek.any_number = bc.read_bool_value(); Some(true) }
+            "baton_touch_trigger" => { ek.baton_touch_trigger = bc.read_bool_value(); Some(true) }
+            "blade_limit" => { ek.blade_limit = bc.read_u8_value(); Some(true) }
+            "blade_limit_from_cost_member" => { ek.blade_limit_from_cost_member = bc.read_bool_value(); Some(true) }
+            "blade_limit_from_energy_under" => { ek.blade_limit_from_energy_under = bc.read_bool_value(); Some(true) }
+            "blade_limit_offset" => { ek.blade_limit_offset = bc.read_u8_value(); Some(true) }
+            "blade_limit_operator" => { ek.blade_limit_operator = bc.read_operator_value(); Some(true) }
+            "blade_type" => { ek.blade_type = bc.read_arc_str_value(); Some(true) }
+            "blind" => { ek.blind = bc.read_bool_value(); Some(true) }
+            "card_names" => { ek.card_names = *bc.read_str_vec_value(); Some(true) }
+            "card_property" => { ek.card_property = bc.read_arc_str_value(); Some(true) }
             "card_type" => { ek.card_type = bc.read_card_type_value(); Some(true) }
-            "exclude_self" => { ek.exclude_self = bc.read_bool_value(); Some(true) }
-            "same_name" => { ek.same_name = bc.read_bool_value(); Some(true) }
-            "same_unit_name" => { ek.same_unit_name = bc.read_bool_value(); Some(true) }
-            "group_names" => { ek.group_names = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "counted_by" => { ek.counted_by = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "count_as" => { ek.count_as = bc.read_u8_value(); Some(true) }
-            "self_target" => { ek.self_target = bc.read_bool_value(); Some(true) }
-            "under_self" => { ek.under_self = bc.read_bool_value(); Some(true) }
-            "location" => { ek.location = bc.read_arc_str_value(); Some(true) }
-            "heart_colors" => { ek.heart_colors = *bc.read_str_vec_value(); Some(true) }
             "characters" => { ek.characters = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "choice" => { ek.choice = bc.read_bool_value(); Some(true) }
+            "choice_based" => { ek.choice_based = bc.read_bool_value(); Some(true) }
+            "choice_condition" => { ek.choice_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
+            "choice_maker" => { ek.choice_maker = bc.read_arc_str_value(); Some(true) }
+            "choice_options" => { ek.choice_options = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "choice_type" => { ek.choice_type = bc.read_arc_str_value(); Some(true) }
+            "cost_from_revealed" => { ek.cost_from_revealed = bc.read_bool_value(); Some(true) }
+            "cost_limit" => { ek.cost_limit = bc.read_u8_value(); Some(true) }
+            "cost_limit_max" => { ek.cost_limit_max = bc.read_u8_value(); Some(true) }
+            "cost_limit_min" => { ek.cost_limit_min = bc.read_u8_value(); Some(true) }
+            "cost_limit_operator" => { ek.cost_limit_operator = bc.read_operator_value(); Some(true) }
+            "cost_offset" => { ek.cost_offset = bc.read_i8_value(); Some(true) }
+            "cost_reference" => { ek.cost_reference = bc.read_arc_str_value(); Some(true) }
+            "cost_total" => { ek.cost_total = bc.read_u8_value(); Some(true) }
+            "cost_total_operator" => { ek.cost_total_operator = bc.read_operator_value(); Some(true) }
+            "cost_values" => { ek.cost_values = bc.read_opt_u8_vec_value().map(|b| *b); Some(true) }
+            "count_as" => { ek.count_as = bc.read_u8_value(); Some(true) }
+            "counted_by" => { ek.counted_by = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "delayed" => { ek.delayed = bc.read_bool_value(); Some(true) }
+            "discard_remaining" => { ek.discard_remaining = bc.read_bool_value(); Some(true) }
+            "distinct" => { ek.distinct = bc.read_distinct_value(); Some(true) }
+            "duration" => { ek.duration = bc.read_arc_str_value(); Some(true) }
+            "dynamic_count" => { ek.dynamic_count = bc.read_dynamic_count_value(); Some(true) }
+            "effect_constraint" => { ek.effect_constraint = bc.read_arc_str_value(); Some(true) }
+            "effect_type" => { ek.effect_type = bc.read_arc_str_value(); Some(true) }
+            "energy_count" => { ek.energy_count = bc.read_u8_value(); Some(true) }
+            "exclude_by_name_source" => { ek.exclude_by_name_source = bc.read_arc_str_value(); Some(true) }
             "exclude_characters" => { ek.exclude_characters = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "exclude_group_names" => { ek.exclude_group_names = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "activation_position" => { ek.activation_position = bc.read_arc_str_value(); Some(true) }
-            "original_value" => { ek.original_value = bc.read_bool_value(); Some(true) }
+            "exclude_heart_colors" => { ek.exclude_heart_colors = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "exclude_position" => { ek.exclude_position = bc.read_arc_str_value(); Some(true) }
+            "exclude_selected" => { ek.exclude_selected = bc.read_bool_value(); Some(true) }
+            "exclude_self" => { ek.exclude_self = bc.read_bool_value(); Some(true) }
+            "filter_targets_by_heart_colors" => { ek.filter_targets_by_heart_colors = bc.read_bool_value(); Some(true) }
+            "gained_effect" => { ek.gained_effect = bc.read_effect_value(); Some(true) }
+            "group_names" => { ek.group_names = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "group_reference" => { ek.group_reference = bc.read_arc_str_value(); Some(true) }
+            "heart_color" => { ek.heart_color = bc.read_arc_str_value(); Some(true) }
+            "heart_color_count" => { ek.heart_color_count = bc.read_u8_value(); Some(true) }
+            "heart_colors" => { ek.heart_colors = *bc.read_str_vec_value(); Some(true) }
+            "heart_colors_from_selected_card" => { ek.heart_colors_from_selected_card = bc.read_bool_value(); Some(true) }
+            "heart_selection" => { ek.heart_selection = bc.read_bool_value(); Some(true) }
             "heart_total_limit" => { ek.heart_total_limit = bc.read_u8_value(); Some(true) }
             "heart_total_operator" => { ek.heart_total_operator = bc.read_arc_str_value(); Some(true) }
-            "target_count" => { ek.target_count = bc.read_u8_value(); Some(true) }
-            "per_unit" => { ek.per_unit = bc.read_bool_value(); Some(true) }
-            "per_unit_count" => { ek.per_unit_count = bc.read_u8_value(); Some(true) }
-            "per_unit_type" => { ek.per_unit_type = bc.read_arc_str_value(); Some(true) }
-            "per_unit_aggregate" => { ek.per_unit_aggregate = bc.read_arc_str_value(); Some(true) }
-            "per_unit_source" => { ek.per_unit_source = bc.read_arc_str_value(); Some(true) }
-            "group_reference" => { ek.group_reference = bc.read_arc_str_value(); Some(true) }
-            "state" => { ek.state = bc.read_effect_state_value(); Some(true) }
-            "distinct" => { ek.distinct = bc.read_distinct_value(); Some(true) }
-            "position" => { ek.position = bc.read_position_value(); Some(true) }
-            "negation" => { ek.negation = bc.read_bool_value(); Some(true) }
-            "per_unit_heart_colors" => { ek.per_unit_heart_colors = *bc.read_str_vec_value(); Some(true) }
-            "cost_limit" => { ek.cost_limit = bc.read_u8_value(); Some(true) }
-            "cost_limit_operator" => { ek.cost_limit_operator = bc.read_operator_value(); Some(true) }
-            "cost_values" => { ek.cost_values = bc.read_opt_u8_vec_value().map(|b| *b); Some(true) }
-            "blade_limit" => { ek.blade_limit = bc.read_u8_value(); Some(true) }
-            "blade_limit_operator" => { ek.blade_limit_operator = bc.read_operator_value(); Some(true) }
-            "blade_limit_from_energy_under" => { ek.blade_limit_from_energy_under = bc.read_bool_value(); Some(true) }
-            "blade_limit_from_cost_member" => { ek.blade_limit_from_cost_member = bc.read_bool_value(); Some(true) }
-            "blade_limit_offset" => { ek.blade_limit_offset = bc.read_u8_value(); Some(true) }
+            "heart_type" => { ek.heart_type = bc.read_arc_str_value(); Some(true) }
+            "id" => { ek.id = bc.read_arc_str_value(); Some(true) }
+            "identities" => { ek.identities = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "keep_shuffle_under" => { ek.keep_shuffle_under = bc.read_bool_value(); Some(true) }
+            "location" => { ek.location = bc.read_arc_str_value(); Some(true) }
+            "lose_blade_hearts" => { ek.lose_blade_hearts = bc.read_bool_value(); Some(true) }
+            "multiple_targets" => { ek.multiple_targets = bc.read_bool_value(); Some(true) }
+            "name_constraint" => { ek.name_constraint = bc.read_arc_str_value(); Some(true) }
+            "name_constraint_source" => { ek.name_constraint_source = bc.read_arc_str_value(); Some(true) }
             "need_heart_color" => { ek.need_heart_color = bc.read_arc_str_value(); Some(true) }
             "need_heart_operator" => { ek.need_heart_operator = bc.read_operator_value(); Some(true) }
             "need_heart_total" => { ek.need_heart_total = bc.read_u8_value(); Some(true) }
-            "cost_reference" => { ek.cost_reference = bc.read_arc_str_value(); Some(true) }
-            "cost_offset" => { ek.cost_offset = bc.read_i8_value(); Some(true) }
-            "target_member" => { ek.target_member = bc.read_arc_str_value(); Some(true) }
-            "target_from_selection" => { ek.target_from_selection = bc.read_bool_value(); Some(true) }
-            "source_position" => { ek.source_position = bc.read_arc_str_value(); Some(true) }
-            "position_compare" => { ek.position_compare = bc.read_arc_str_value(); Some(true) }
-            "source_location" => { ek.source_location = bc.read_arc_str_value(); Some(true) }
-            "exclude_selected" => { ek.exclude_selected = bc.read_bool_value(); Some(true) }
-            "discard_remaining" => { ek.discard_remaining = bc.read_bool_value(); Some(true) }
-            "self_cost" => { ek.self_cost = bc.read_bool_value(); Some(true) }
-            "shuffle" => { ek.shuffle = bc.read_bool_value(); Some(true) }
-            "effect_constraint" => { ek.effect_constraint = bc.read_arc_str_value(); Some(true) }
-            "score_floor" => { ek.score_floor = bc.read_u8_value(); Some(true) }
-            "sign" => { ek.sign = bc.read_arc_str_value(); Some(true) }
-            "heart_type" => { ek.heart_type = bc.read_arc_str_value(); Some(true) }
-            "alternative_count_type" => { ek.alternative_count_type = bc.read_arc_str_value(); Some(true) }
-            "blind" => { ek.blind = bc.read_bool_value(); Some(true) }
-            "picker" => { ek.picker = bc.read_arc_str_value(); Some(true) }
-            "reveal" => { ek.reveal = bc.read_bool_value(); Some(true) }
-            "choice_type" => { ek.choice_type = bc.read_arc_str_value(); Some(true) }
-            "choice_options" => { ek.choice_options = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "replaces_event" => { ek.replaces_event = bc.read_arc_str_value(); Some(true) }
-            "choice_based" => { ek.choice_based = bc.read_bool_value(); Some(true) }
-            "use_limit" => { ek.use_limit = bc.read_u8_value(); Some(true) }
-            "triggers" => { ek.triggers = bc.read_arc_str_value(); Some(true) }
+            "negation" => { ek.negation = bc.read_bool_value(); Some(true) }
+            "operation" => { ek.operation = bc.read_operation_value(); Some(true) }
+            "opponent_action" => { ek.opponent_action = bc.read_effect_value(); Some(true) }
+            "options" => { ek.options = bc.read_effect_vec_value(); Some(true) }
+            "or_ability_filters" => { ek.or_ability_filters = bc.read_or_ability_filters_value().map(|b| *b); Some(true) }
+            "or_card_types" => { ek.or_card_types = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "original_count" => { ek.original_count = bc.read_u8_value(); Some(true) }
             "original_operator" => { ek.original_operator = bc.read_operator_value(); Some(true) }
-            "quoted_text" => { ek.quoted_text = bc.read_quoted_text_value(); Some(true) }
-            "allow_occupied_stage" => { ek.allow_occupied_stage = bc.read_bool_value(); Some(true) }
-            "state_change" => { ek.state_change = bc.read_effect_state_value(); Some(true) }
-            "exclude_position" => { ek.exclude_position = bc.read_arc_str_value(); Some(true) }
-            "duration" => { ek.duration = bc.read_arc_str_value(); Some(true) }
-            "dynamic_count" => { ek.dynamic_count = bc.read_dynamic_count_value(); Some(true) }
-            "filter_targets_by_heart_colors" => { ek.filter_targets_by_heart_colors = bc.read_bool_value(); Some(true) }
-            "card_property" => { ek.card_property = bc.read_arc_str_value(); Some(true) }
-            "per_unit_location" => { ek.per_unit_location = bc.read_arc_str_value(); Some(true) }
-            "card_names" => { ek.card_names = *bc.read_str_vec_value(); Some(true) }
-            "all" => { ek.all = bc.read_bool_value(); Some(true) }
-            "requires_under_card" => { ek.requires_under_card = bc.read_bool_value(); Some(true) }
-            "cost_total" => { ek.cost_total = bc.read_u8_value(); Some(true) }
-            "cost_total_operator" => { ek.cost_total_operator = bc.read_operator_value(); Some(true) }
-            "activation_condition_parsed" => { ek.activation_condition_parsed = bc.read_condition_value(); Some(true) }
-            "action_by" => { ek.action_by = bc.read_arc_str_value(); Some(true) }
-            "trigger_type" => { ek.trigger_type = bc.read_arc_str_value(); Some(true) }
-            "repeat_limit" => { ek.repeat_limit = bc.read_u8_value(); Some(true) }
-            "ability_filter" => { ek.ability_filter = bc.read_ability_filter_value(); Some(true) }
-            "multiple_targets" => { ek.multiple_targets = bc.read_bool_value(); Some(true) }
-            "operation" => { ek.operation = bc.read_operation_value(); Some(true) }
-            "options" => { ek.options = bc.read_effect_vec_value(); Some(true) }
-            "name_constraint" => { ek.name_constraint = bc.read_arc_str_value(); Some(true) }
-            "name_constraint_source" => { ek.name_constraint_source = bc.read_arc_str_value(); Some(true) }
-            "ability_filter_triggers" => { ek.ability_filter_triggers = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "or_ability_filters" => { ek.or_ability_filters = bc.read_or_ability_filters_value().map(|b| *b); Some(true) }
-            "energy_count" => { ek.energy_count = bc.read_u8_value(); Some(true) }
-            "any_number" => { ek.any_number = bc.read_bool_value(); Some(true) }
-            "yell_source" => { ek.yell_source = bc.read_arc_str_value(); Some(true) }
-            "require_all_heart_colors" => { ek.require_all_heart_colors = bc.read_bool_value(); Some(true) }
-            "heart_color_count" => { ek.heart_color_count = bc.read_u8_value(); Some(true) }
-            "value" => { ek.value = bc.read_u8_value(); Some(true) }
+            "original_value" => { ek.original_value = bc.read_bool_value(); Some(true) }
+            "paid_cost_this_turn" => { ek.paid_cost_this_turn = bc.read_bool_value(); Some(true) }
+            "parenthetical" => { ek.parenthetical = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "per_character" => { ek.per_character = bc.read_bool_value(); Some(true) }
             "per_group" => { ek.per_group = bc.read_bool_value(); Some(true) }
             "per_group_count" => { ek.per_group_count = bc.read_u8_value(); Some(true) }
-            "per_character" => { ek.per_character = bc.read_bool_value(); Some(true) }
+            "per_unit" => { ek.per_unit = bc.read_bool_value(); Some(true) }
+            "per_unit_aggregate" => { ek.per_unit_aggregate = bc.read_arc_str_value(); Some(true) }
+            "per_unit_count" => { ek.per_unit_count = bc.read_u8_value(); Some(true) }
+            "per_unit_heart_colors" => { ek.per_unit_heart_colors = *bc.read_str_vec_value(); Some(true) }
+            "per_unit_location" => { ek.per_unit_location = bc.read_arc_str_value(); Some(true) }
+            "per_unit_source" => { ek.per_unit_source = bc.read_arc_str_value(); Some(true) }
+            "per_unit_type" => { ek.per_unit_type = bc.read_arc_str_value(); Some(true) }
+            "phase" => { ek.phase = bc.read_arc_str_value(); Some(true) }
+            "picker" => { ek.picker = bc.read_arc_str_value(); Some(true) }
             "placement_order" => { ek.placement_order = bc.read_placement_order_value(); Some(true) }
+            "position" => { ek.position = bc.read_position_value(); Some(true) }
+            "position_compare" => { ek.position_compare = bc.read_arc_str_value(); Some(true) }
+            "question" => { ek.question = bc.read_arc_str_value(); Some(true) }
+            "quoted_text" => { ek.quoted_text = bc.read_quoted_text_value(); Some(true) }
+            "ref_value" => { ek.ref_value = bc.read_arc_str_value(); Some(true) }
             "remainder_destination" => { ek.remainder_destination = bc.read_arc_str_value(); Some(true) }
             "remainder_placement_order" => { ek.remainder_placement_order = bc.read_placement_order_value(); Some(true) }
-            "or_card_types" => { ek.or_card_types = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "exclude_heart_colors" => { ek.exclude_heart_colors = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "cost_from_revealed" => { ek.cost_from_revealed = bc.read_bool_value(); Some(true) }
-            "timing_condition" => { ek.timing_condition = bc.read_arc_str_value(); Some(true) }
-            "identities" => { ek.identities = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "all_regions" => { ek.all_regions = bc.read_bool_value(); Some(true) }
-            "trigger_filter" => { ek.trigger_filter = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "effect_type" => { ek.effect_type = bc.read_arc_str_value(); Some(true) }
-            "timing" => { ek.timing = bc.read_arc_str_value(); Some(true) }
-            "treat_as" => { ek.treat_as = bc.read_arc_str_value(); Some(true) }
-            "question" => { ek.question = bc.read_arc_str_value(); Some(true) }
-            "answers" => { ek.answers = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
-            "choice_maker" => { ek.choice_maker = bc.read_arc_str_value(); Some(true) }
-            "cost_limit_min" => { ek.cost_limit_min = bc.read_u8_value(); Some(true) }
-            "cost_limit_max" => { ek.cost_limit_max = bc.read_u8_value(); Some(true) }
-            "exclude_by_name_source" => { ek.exclude_by_name_source = bc.read_arc_str_value(); Some(true) }
-            "baton_touch_trigger" => { ek.baton_touch_trigger = bc.read_bool_value(); Some(true) }
-            "resource_on_select" => { ek.resource_on_select = bc.read_effect_value(); Some(true) }
+            "repeat_limit" => { ek.repeat_limit = bc.read_u8_value(); Some(true) }
+            "replaces_event" => { ek.replaces_event = bc.read_arc_str_value(); Some(true) }
+            "require_all_heart_colors" => { ek.require_all_heart_colors = bc.read_bool_value(); Some(true) }
+            "requires_under_card" => { ek.requires_under_card = bc.read_bool_value(); Some(true) }
             "resource" => { ek.resource = bc.read_arc_str_value(); Some(true) }
-            "heart_colors_from_selected_card" => { ek.heart_colors_from_selected_card = bc.read_bool_value(); Some(true) }
-            "heart_color" => { ek.heart_color = bc.read_arc_str_value(); Some(true) }
-            "ability_gain" => { ek.ability_gain = bc.read_arc_str_value(); Some(true) }
-            "ability_gain_trigger" => { ek.ability_gain_trigger = bc.read_arc_str_value(); Some(true) }
-            "anaphora" => { ek.anaphora = bc.read_arc_str_value(); Some(true) }
-            "gained_effect" => { ek.gained_effect = bc.read_effect_value(); Some(true) }
-            "ability_text" => { ek.ability_text = bc.read_arc_str_value(); Some(true) }
-            "target_trigger" => { ek.target_trigger = bc.read_arc_str_value(); Some(true) }
-            "source_card" => { ek.source_card = bc.read_arc_str_value(); Some(true) }
-            "suppressed_trigger" => { ek.suppressed_trigger = bc.read_arc_str_value(); Some(true) }
-            "alternative_effect" => { ek.alternative_effect = bc.read_effect_value(); Some(true) }
-            "choice_condition" => { ek.choice_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
-            "restriction_type" => { ek.restriction_type = bc.read_arc_str_value(); Some(true) }
-            "restricted_destination" => { ek.restricted_destination = bc.read_arc_str_value(); Some(true) }
-            "delayed" => { ek.delayed = bc.read_bool_value(); Some(true) }
-            "phase" => { ek.phase = bc.read_arc_str_value(); Some(true) }
-            "heart_selection" => { ek.heart_selection = bc.read_bool_value(); Some(true) }
-            "blade_type" => { ek.blade_type = bc.read_arc_str_value(); Some(true) }
-            "choice" => { ek.choice = bc.read_bool_value(); Some(true) }
-            "lose_blade_hearts" => { ek.lose_blade_hearts = bc.read_bool_value(); Some(true) }
-            "parenthetical" => { ek.parenthetical = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "resource_icon_count" => { ek.resource_icon_count = bc.read_u8_value(); Some(true) }
-            "ref_value" => { ek.ref_value = bc.read_arc_str_value(); Some(true) }
-            "id" => { ek.id = bc.read_arc_str_value(); Some(true) }
-            "opponent_action" => { ek.opponent_action = bc.read_effect_value(); Some(true) }
-            "activated_this_turn" => { ek.activated_this_turn = bc.read_bool_value(); Some(true) }
-            "paid_cost_this_turn" => { ek.paid_cost_this_turn = bc.read_bool_value(); Some(true) }
+            "resource_on_select" => { ek.resource_on_select = bc.read_effect_value(); Some(true) }
+            "restricted_destination" => { ek.restricted_destination = bc.read_arc_str_value(); Some(true) }
+            "restriction_type" => { ek.restriction_type = bc.read_arc_str_value(); Some(true) }
+            "reveal" => { ek.reveal = bc.read_bool_value(); Some(true) }
+            "same_name" => { ek.same_name = bc.read_bool_value(); Some(true) }
+            "same_unit_name" => { ek.same_unit_name = bc.read_bool_value(); Some(true) }
+            "score_floor" => { ek.score_floor = bc.read_u8_value(); Some(true) }
+            "self_cost" => { ek.self_cost = bc.read_bool_value(); Some(true) }
+            "self_target" => { ek.self_target = bc.read_bool_value(); Some(true) }
+            "shuffle" => { ek.shuffle = bc.read_bool_value(); Some(true) }
+            "sign" => { ek.sign = bc.read_arc_str_value(); Some(true) }
+            "source_card" => { ek.source_card = bc.read_arc_str_value(); Some(true) }
+            "source_location" => { ek.source_location = bc.read_arc_str_value(); Some(true) }
+            "source_position" => { ek.source_position = bc.read_arc_str_value(); Some(true) }
+            "state" => { ek.state = bc.read_effect_state_value(); Some(true) }
+            "state_change" => { ek.state_change = bc.read_effect_state_value(); Some(true) }
+            "suppressed_trigger" => { ek.suppressed_trigger = bc.read_arc_str_value(); Some(true) }
+            "target_count" => { ek.target_count = bc.read_u8_value(); Some(true) }
+            "target_from_selection" => { ek.target_from_selection = bc.read_bool_value(); Some(true) }
+            "target_member" => { ek.target_member = bc.read_arc_str_value(); Some(true) }
+            "target_trigger" => { ek.target_trigger = bc.read_arc_str_value(); Some(true) }
+            "timing" => { ek.timing = bc.read_arc_str_value(); Some(true) }
+            "timing_condition" => { ek.timing_condition = bc.read_arc_str_value(); Some(true) }
+            "treat_as" => { ek.treat_as = bc.read_arc_str_value(); Some(true) }
+            "trigger_filter" => { ek.trigger_filter = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
+            "trigger_type" => { ek.trigger_type = bc.read_arc_str_value(); Some(true) }
+            "triggers" => { ek.triggers = bc.read_arc_str_value(); Some(true) }
+            "under_self" => { ek.under_self = bc.read_bool_value(); Some(true) }
+            "use_limit" => { ek.use_limit = bc.read_u8_value(); Some(true) }
+            "value" => { ek.value = bc.read_u8_value(); Some(true) }
+            "yell_source" => { ek.yell_source = bc.read_arc_str_value(); Some(true) }
             "energy" => { ek.energy_count = bc.read_u8_value(); Some(true) }
             "max_repeats" => { ek.repeat_limit = bc.read_u8_value(); Some(true) }
             "zone" => { ek.location = bc.read_arc_str_value(); Some(true) }
@@ -245,9 +245,9 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
     clippy::vec_box,
     clippy::too_many_arguments
 )]
-/// Accumulator for EffectKind fields during direct decode.
+/// Accumulator for EffectFilter fields during direct decode.
 #[derive(Default)]
-pub(crate) struct EffectKindLocals {
+pub(crate) struct EffectFilterLocals {
     pub ability_filter: Option<AbilityFilter>,
     pub ability_filter_triggers: Option<Vec<String>>,
     pub ability_gain: Option<ArcStr>,
@@ -417,10 +417,10 @@ pub(crate) struct EffectKindLocals {
     clippy::vec_box,
     clippy::too_many_arguments
 )]
-/// Build an EffectFilter from the flat EffectKindLocals.
+/// Build an EffectFilter from the flat EffectFilterLocals.
 /// Lazily allocates: returns None when every filter field is empty,
 /// so effects that carry no targeting/filter data pay no heap box.
-fn build_filter(ek: &EffectKindLocals) -> Option<Box<EffectFilter>> {
+fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
     let f = EffectFilter {
         card_type: ek.card_type.clone(),
         exclude_self: ek.exclude_self,

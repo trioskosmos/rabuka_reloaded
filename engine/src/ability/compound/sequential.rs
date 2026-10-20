@@ -118,7 +118,7 @@ pub(crate) fn route_sequential_step(
 ///
 /// The point of this type is to avoid the unconditional `action.clone()` that
 /// used to happen for EVERY step of EVERY repeat. `AbilityEffect::clone` is a
-/// deep clone: an `Option<Arc<EffectKind>>` wrapping a ~1.2 KB `EffectFilter`
+/// deep clone: an `Option<Arc<EffectFilter>>` wrapping a ~1.2 KB `EffectFilter`
 /// with 26 `Box`es, i.e. ~4 allocations plus ~1.7 KB of memcpy, and it was paid
 /// even though `prepare_sequential_action`'s entire job is to strip one field
 /// and inherit at most five others — and on the overwhelming majority of steps
@@ -248,12 +248,7 @@ pub(crate) fn prepare_sequential_action<'a>(
             && action_to_execute.distinct_any().is_none()
         {
             if let Some(d) = effect.distinct_any() {
-                if let Some(f) = action_to_execute
-                    .kind
-                    .as_mut()
-                    .map(crate::Arc::make_mut)
-                    .and_then(|k| k.filter_mut())
-                {
+                if let Some(f) = action_to_execute.kind.as_mut().map(crate::Arc::make_mut) {
                     f.distinct = Some(Box::new(d));
                 }
             }

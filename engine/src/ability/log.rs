@@ -176,31 +176,9 @@ pub fn push_cond_verdict(
     if !debug_enabled() {
         return;
     }
-    let condition_type = match condition {
-        crate::card::Condition::Appearance { .. } => "appearance_condition",
-        crate::card::Condition::Comparison { .. } => "comparison_condition",
-        crate::card::Condition::Location { .. } => "card_count_condition",
-        crate::card::Condition::Movement { .. } => "movement_condition",
-        crate::card::Condition::Group { .. } => "group_condition",
-        crate::card::Condition::PositionCond { .. } => "position_condition",
-        crate::card::Condition::Resource { .. } => "resource_condition",
-        crate::card::Condition::ScoreThreshold { .. } => "score_threshold_condition",
-        crate::card::Condition::State { .. } => "state_condition",
-        crate::card::Condition::Temporal { .. } => "temporal_condition",
-        crate::card::Condition::AbilityFilter { .. } => "ability_filter_condition",
-        crate::card::Condition::Choice { .. } => "choice_condition",
-        crate::card::Condition::Complex { .. } => "complex_condition",
-        crate::card::Condition::OpponentChoice { .. } => "opponent_choice_condition",
-        crate::card::Condition::OpponentLiveSuccess { .. } => "opponent_live_success",
-        crate::card::Condition::NoExcessHeart { .. } => "no_excess_heart",
-        crate::card::Condition::Compound { .. } => "compound",
-        crate::card::Condition::AnyOf { .. } => "any_of_condition",
-        crate::card::Condition::AlwaysTrue { .. } => "otherwise_condition",
-        crate::card::Condition::AllRevealedMatchHeartColor { .. } => {
-            "all_revealed_match_heart_color"
-        }
-        crate::card::Condition::Unsupported { .. } => "custom",
-    };
+    // The variant → tag table lives on `Condition::wire_tag` next to the serde
+    // renames it mirrors (this used to be a hand-maintained copy here).
+    let condition_type = condition.wire_tag();
 
     // Rendered ONCE. It used to be rendered three times per verdict (once for
     // `expectation`, once for `actual` when no override was supplied, and once

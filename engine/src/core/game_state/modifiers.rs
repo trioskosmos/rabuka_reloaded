@@ -2146,8 +2146,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
     ) {
         // B2: alias drift detection — Unknown means the caller used a raw string
         // that ZoneId::from_str doesn't recognise; log loudly so watchers don't silently die.
-        let src_id = crate::types::ZoneId::from_str(source_zone);
-        let dst_id = crate::types::ZoneId::from_str(dest_zone);
+        let src_id = crate::types::ZoneId::from_source_str(source_zone);
+        let dst_id = crate::types::ZoneId::from_source_str(dest_zone);
         if src_id == crate::types::ZoneId::Unknown || dst_id == crate::types::ZoneId::Unknown {
             log::debug!(
                 "[MOVEMENT_ALIAS_DRIFT] unknown zone raw src='{}' dst='{}' -> src={:?} dst={:?}",

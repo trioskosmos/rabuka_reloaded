@@ -1,22 +1,26 @@
 use super::*;
 
-// `AbilityEffect.kind` holds the decoded effect payload. It used to be a
+// `AbilityEffect.kind` holds the decoded effect payload: the shared
+// `EffectFilter`, behind an `Arc` so that cloning an ability is a refcount
+// bump rather than a deep copy of a ~1.2 KB filter. It used to be a
 // hand-rolled pool box (`core::pool::EkBox`) on desktop and a plain `Box` on
 // `no_std`. The pool was worse on both counts: `Clone` took two `Mutex`
-// lock/unlock pairs and then deep-copied the `EffectKind` (whose
-// `EffectFilter` is ~1.2 KB) into a *fresh* pool slot, and `Deref`/`DerefMut`
-// were `unsafe` dereferences of pool memory rather than a pointer chase.
+// lock/unlock pairs and then deep-copied the payload into a *fresh* pool slot,
+// and `Deref`/`DerefMut` were `unsafe` dereferences of pool memory rather
+// than a pointer chase.
 //
-// `Arc` is what the `no_std` side was already missing: `Clone` becomes a
-// refcount bump, reads are an ordinary deref, and the mutation sites use
-// `Arc::make_mut`, which is a no-op clone-free write whenever the effect is
-// uniquely owned (which is the case for every build-time site) and a copy
-// only when it is genuinely shared.
-pub(crate) type EkBox = Arc<EffectKind>;
-
-pub(crate) fn ek_box_new(val: EffectKind) -> EkBox {
-    Arc::new(val)
-}
+// `Arc` is what the `no_std` side was already missing: reads are an ordinary
+// deref, and the mutation sites use `Arc::make_mut`, which is a no-op
+// clone-free write whenever the effect is uniquely owned (which is the case
+// for every build-time site) and a copy only when it is genuinely shared.
+//
+// The payload itself is exactly the filter. An intermediate
+// `Option<Arc<EffectKind>>` wrapper — `EffectKind` being a struct holding
+// `Option<Box<EffectFilter>>` — used to sit between the `Option` and the
+// `Arc`, carrying no information beyond the filter (every accessor funnels
+// through `kind → filter → field`), so it was deleted and the filter is stored
+// directly. `None` means "no filter conditions": every accessor maps it to
+// `None` per field, exactly what the wrapper's empty-filter case produced.
 
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
@@ -334,7 +338,7 @@ pub struct AbilityFilterBranch {
     pub ability_filter_triggers: Option<Vec<String>>,
 }
 
-/// Shared filter/targeting fields extracted from EffectKind variants.
+/// Shared filter/targeting fields extracted from the former EffectKind variants.
 /// Boxed into each variant to reduce enum size from ~544 to ~140 bytes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde_support", derive(Serialize))]
@@ -558,206 +562,7 @@ pub struct EffectFilter {
     pub paid_cost_this_turn: Option<bool>,
 }
 
-/// Tagged union of effect action types. Every field lives on the shared
-/// `EffectFilter`; each variant is just a marker carrying the filter box so the
-/// action-type dispatch in `filter()`/`filter_mut()` keeps working.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "serde_support", derive(Serialize))]
-pub enum EffectKind {
-    #[default]
-    None,
-    MoveCards {
-        filter: Option<Box<EffectFilter>>,
-    },
-    DrawCards {
-        filter: Option<Box<EffectFilter>>,
-    },
-    SelectTarget {
-        filter: Option<Box<EffectFilter>>,
-    },
-    LookReveal {
-        filter: Option<Box<EffectFilter>>,
-    },
-    ModifyScore {
-        filter: Option<Box<EffectFilter>>,
-    },
-    ModifyHearts {
-        filter: Option<Box<EffectFilter>>,
-    },
-    GainResource {
-        filter: Option<Box<EffectFilter>>,
-    },
-    ChangeState {
-        filter: Option<Box<EffectFilter>>,
-    },
-    AbilityOp {
-        filter: Option<Box<EffectFilter>>,
-    },
-    CompoundEffect {
-        filter: Option<Box<EffectFilter>>,
-    },
-    RestrictionOp {
-        filter: Option<Box<EffectFilter>>,
-    },
-    PositionOp {
-        filter: Option<Box<EffectFilter>>,
-    },
-    MiscOp {
-        filter: Option<Box<EffectFilter>>,
-    },
-    CustomOp {
-        filter: Option<Box<EffectFilter>>,
-    },
-}
-
-impl EffectKind {
-    pub(crate) fn filter(&self) -> Option<&EffectFilter> {
-        match self {
-            EffectKind::None => None,
-            EffectKind::MoveCards { filter, .. }
-            | EffectKind::DrawCards { filter, .. }
-            | EffectKind::SelectTarget { filter, .. }
-            | EffectKind::LookReveal { filter, .. }
-            | EffectKind::ModifyScore { filter, .. }
-            | EffectKind::ModifyHearts { filter, .. }
-            | EffectKind::GainResource { filter, .. }
-            | EffectKind::ChangeState { filter, .. }
-            | EffectKind::AbilityOp { filter, .. }
-            | EffectKind::CompoundEffect { filter, .. }
-            | EffectKind::RestrictionOp { filter, .. }
-            | EffectKind::PositionOp { filter, .. }
-            | EffectKind::MiscOp { filter, .. }
-            | EffectKind::CustomOp { filter, .. } => filter.as_deref(),
-        }
-    }
-
-    pub(crate) fn filter_mut(&mut self) -> Option<&mut EffectFilter> {
-        match self {
-            EffectKind::None => None,
-            EffectKind::MoveCards { filter, .. }
-            | EffectKind::DrawCards { filter, .. }
-            | EffectKind::SelectTarget { filter, .. }
-            | EffectKind::LookReveal { filter, .. }
-            | EffectKind::ModifyScore { filter, .. }
-            | EffectKind::ModifyHearts { filter, .. }
-            | EffectKind::GainResource { filter, .. }
-            | EffectKind::ChangeState { filter, .. }
-            | EffectKind::AbilityOp { filter, .. }
-            | EffectKind::CompoundEffect { filter, .. }
-            | EffectKind::RestrictionOp { filter, .. }
-            | EffectKind::PositionOp { filter, .. }
-            | EffectKind::MiscOp { filter, .. }
-            | EffectKind::CustomOp { filter, .. } => filter.as_deref_mut(),
-        }
-    }
-
-    /// Single source of truth for the action → `EffectKind` mapping. Both the
-    /// bytecode decoder and the JSON deep-compare path build an `EffectKind`
-    /// from an action string + a pre-built filter via this function, so the
-    /// variant-selection logic lives in exactly one place.
-    ///
-    /// Returns `None` for action strings that don't map to a known variant
-    /// (the JSON path treats these as a decode failure).
-    pub(crate) fn from_action(
-        action: &str,
-        filter: Option<Box<EffectFilter>>,
-    ) -> Option<EffectKind> {
-        // Every real caller passes `ActionType::to_str()`, whose wire
-        // strings are canonical lowercase snake_case, so the match below
-        // hits without allocating. The lowercase copy is built only when
-        // the input actually contains a character whose lowercase mapping
-        // differs from itself — the exact condition under which the old
-        // unconditional `to_lowercase()` changed the string — so which
-        // inputs match is unchanged, but the decode path no longer pays
-        // a `String` allocation per effect.
-        let lowered;
-        let a: &str = if action.chars().all(|c| c.to_lowercase().eq([c])) {
-            action
-        } else {
-            lowered = action.to_lowercase();
-            lowered.as_str()
-        };
-        Some(match a {
-            "move_cards"
-            | "discard_card"
-            | "discard_until_count"
-            | "place_energy_under_member"
-            | "re_yell"
-            | "shuffle"
-            | "play_baton_touch"
-            | "double_baton_touch" => EffectKind::MoveCards { filter },
-            "draw" | "draw_card" | "draw_until_count" => EffectKind::DrawCards { filter },
-            "select" | "select_cards" | "select_number" | "choose_target_player" => {
-                EffectKind::SelectTarget { filter }
-            }
-            "look"
-            | "look_at"
-            | "reveal"
-            | "reveal_effect"
-            | "reveal_per_group"
-            | "reveal_until_live_card"
-            | "reveal_until_chosen_card"
-            | "look_and_select" => EffectKind::LookReveal { filter },
-            "modify_score" => EffectKind::ModifyScore { filter },
-            "modify_required_hearts"
-            | "modify_required_hearts_global"
-            | "modify_required_hearts_success" => EffectKind::ModifyHearts { filter },
-            "gain_resource" | "pay_energy" => EffectKind::GainResource { filter },
-            "change_state"
-            | "set_card_identity"
-            | "set_card_identity_all_regions"
-            // A replacement appearance rule is a state change TO WAIT carrying the
-            // same filters (card_type, position, heart/blade bound), so it reuses the
-            // ChangeState variant. Without an entry here the filter is dropped during
-            // `populate_from_json`, and the rule silently matches nothing — the
-            // ability still decodes and still reports its action, so nothing errors.
-            | "replacement_appear_wait"
-            // A counting weight carries the same filter shape (its own zone condition
-            // and the `counted_by` group list), so it rides the same variant. Neither
-            // action is dispatched — both are consumed elsewhere.
-            | "count_as_multiple" => {
-                EffectKind::ChangeState { filter }
-            }
-            "gain_ability"
-            | "gain_ability_from_source"
-            | "invalidate_ability"
-            | "suppress_ability_trigger"
-            | "activate_ability" => EffectKind::AbilityOp { filter },
-            "sequential"
-            | "sequential_cost"
-            | "choice"
-            | "choice_condition"
-            | "repeat_procedure"
-            | "conditional_alternative"
-            | "conditional_on_optional"
-            | "conditional_on_result" => EffectKind::CompoundEffect { filter },
-            "restriction"
-            | "activation_restriction"
-            | "modify_limit"
-            | "all_blade_timing"
-            | "reduce_live_card_set_limit" => EffectKind::RestrictionOp { filter },
-            "position_change" | "rotation" => EffectKind::PositionOp { filter },
-            "set_cost"
-            | "set_cost_to_use"
-            | "modify_cost"
-            | "activation_cost"
-            | "set_blade_type"
-            | "set_blade_count"
-            | "set_heart_type"
-            | "specify_heart_color"
-            | "choose_required_hearts"
-            | "perform_yell"
-            | "modify_yell_count" => EffectKind::MiscOp { filter },
-            "custom" | "do_nothing" | "action_by" | "opponent_action" | "modify_yell_source" => {
-                EffectKind::CustomOp { filter }
-            }
-            "" => EffectKind::SelectTarget { filter },
-            _ => return None,
-        })
-    }
-}
-
-/// Recursively re-populate EffectKind for a serialization-deserialized
+/// Recursively re-populate the effect filter for a serialization-deserialized
 /// AbilityEffect that lost its `kind` (because kind is #[serde(skip)]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
@@ -779,7 +584,7 @@ pub struct AbilityEffect {
     #[cfg_attr(feature = "serde_support", serde(default, flatten))]
     pub compound: Option<Box<CompoundBranch>>,
     #[cfg_attr(feature = "serde_support", serde(skip))]
-    pub kind: Option<EkBox>,
+    pub kind: Option<Arc<EffectFilter>>,
     pub non_stackable: Option<bool>,
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub conditional: Option<bool>,
@@ -946,13 +751,10 @@ impl AbilityEffect {
         self.compound.as_deref().and_then(|c| c.conditional_negation)
     }
 
-    /// Build EffectKind from an action string and the matching effect JSON.
-    /// Constructs EffectKind directly without serde Deserialize.
+    /// Build the effect filter from the matching effect JSON. Constructs the
+    /// filter directly without serde Deserialize.
     #[cfg(feature = "json_path_test")]
-    pub(crate) fn kind_from_action(
-        action: &str,
-        effect_json: &serde_json::Value,
-    ) -> Option<EffectKind> {
+    pub(crate) fn kind_from_action(effect_json: &serde_json::Value) -> Option<Arc<EffectFilter>> {
         let obj = effect_json.as_object()?;
         macro_rules! str_field {
             ($key:expr) => {
@@ -1235,18 +1037,18 @@ impl AbilityEffect {
             }
         };
 
-        EffectKind::from_action(action, filter())
+        filter().map(|f| Arc::new(*f))
     }
 }
 
-// Macro-generated getters for EffectKind fields — all fields now live on the
-// shared EffectFilter, so only the filter_* getter macros are used.
+// Macro-generated getters for the effect-filter fields — every getter reads
+// `self.kind` (the decoded `EffectFilter`) directly, so the filter_* getter
+// macros below are the only ones needed.
 macro_rules! filter_str_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<&str> {
             self.kind
                 .as_deref()?
-                .filter()?
                 .$field
                 .as_ref()
                 .map(|s| -> &str { s })
@@ -1257,7 +1059,7 @@ macro_rules! filter_str_getter {
 macro_rules! filter_u8_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<u8> {
-            self.kind.as_deref()?.filter()?.$field
+            self.kind.as_deref()?.$field
         }
     };
 }
@@ -1265,7 +1067,7 @@ macro_rules! filter_u8_getter {
 macro_rules! filter_bool_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<bool> {
-            self.kind.as_deref()?.filter()?.$field
+            self.kind.as_deref()?.$field
         }
     };
 }
@@ -1273,7 +1075,7 @@ macro_rules! filter_bool_getter {
 macro_rules! filter_copy_getter {
     ($name:ident, $ty:ident, $field:ident) => {
         pub fn $name(&self) -> Option<$ty> {
-            self.kind.as_deref()?.filter()?.$field
+            self.kind.as_deref()?.$field
         }
     };
 }
@@ -1281,7 +1083,7 @@ macro_rules! filter_copy_getter {
 macro_rules! filter_box_vec_ref_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<&Vec<String>> {
-            self.kind.as_deref()?.filter()?.$field.as_deref()
+            self.kind.as_deref()?.$field.as_deref()
         }
     };
 }
@@ -1289,7 +1091,7 @@ macro_rules! filter_box_vec_ref_getter {
 macro_rules! filter_opt_vec_ref_getter {
     ($name:ident, $field:ident) => {
         pub fn $name(&self) -> Option<&Vec<String>> {
-            self.kind.as_deref()?.filter()?.$field.as_deref()
+            self.kind.as_deref()?.$field.as_deref()
         }
     };
 }
@@ -1297,7 +1099,7 @@ macro_rules! filter_opt_vec_ref_getter {
 macro_rules! filter_setter {
     ($fn:ident, $field:ident: $ty:ty) => {
         pub fn $fn(&mut self, val: Option<$ty>) {
-            if let Some(f) = self.kind.as_mut().map(Arc::make_mut).and_then(|k| k.filter_mut()) {
+            if let Some(f) = self.kind.as_mut().map(Arc::make_mut) {
                 f.$field = val;
             }
         }
@@ -1306,7 +1108,7 @@ macro_rules! filter_setter {
 
 impl AbilityEffect {
     pub fn ability_filter_any(&self) -> Option<AbilityFilter> {
-        self.kind.as_deref()?.filter()?.ability_filter
+        self.kind.as_deref()?.ability_filter
     }
 
     filter_opt_vec_ref_getter!(ability_filter_triggers_any, ability_filter_triggers);
@@ -1322,7 +1124,6 @@ impl AbilityEffect {
     pub fn activation_condition_parsed_any(&self) -> Option<&Condition> {
         self.kind
             .as_deref()?
-            .filter()?
             .activation_condition_parsed
             .as_deref()
     }
@@ -1341,7 +1142,6 @@ impl AbilityEffect {
     pub fn alternative_effect_any(&self) -> Option<&AbilityEffect> {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .and_then(|f| f.alternative_effect.as_deref())
     }
 
@@ -1370,20 +1170,20 @@ impl AbilityEffect {
     filter_bool_getter!(blind_any, blind);
 
     pub fn card_names_any(&self) -> Option<&Vec<String>> {
-        Some(&*self.kind.as_deref()?.filter()?.card_names)
+        Some(&*self.kind.as_deref()?.card_names)
     }
 
     filter_str_getter!(card_property_any, card_property);
 
     pub fn card_type_any(&self) -> Option<&CardType> {
-        self.kind.as_deref()?.filter()?.card_type.as_ref()
+        self.kind.as_deref()?.card_type.as_ref()
     }
 
     filter_opt_vec_ref_getter!(characters_any, characters);
 
     /// Discrete set of allowed cost values (OR) — e.g. "コストが10か20" → [10, 20].
     pub fn cost_values_any(&self) -> Option<&Vec<u8>> {
-        self.kind.as_deref()?.filter()?.cost_values.as_ref()
+        self.kind.as_deref()?.cost_values.as_ref()
     }
 
     filter_bool_getter!(choice_any, choice);
@@ -1407,7 +1207,6 @@ impl AbilityEffect {
     pub fn cost_offset_any(&self) -> Option<i8> {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .and_then(|f| f.cost_offset)
     }
 
@@ -1422,13 +1221,13 @@ impl AbilityEffect {
     filter_bool_getter!(discard_remaining_any, discard_remaining);
 
     pub fn distinct_any(&self) -> Option<DistinctType> {
-        self.kind.as_deref()?.filter()?.distinct.as_deref().copied()
+        self.kind.as_deref()?.distinct.as_deref().copied()
     }
 
     filter_str_getter!(duration_any, duration);
 
     pub fn dynamic_count_any(&self) -> Option<&DynamicCount> {
-        self.kind.as_deref()?.filter()?.dynamic_count.as_deref()
+        self.kind.as_deref()?.dynamic_count.as_deref()
     }
 
     filter_str_getter!(effect_constraint_any, effect_constraint);
@@ -1446,7 +1245,6 @@ impl AbilityEffect {
     pub fn exclude_heart_colors_any(&self) -> &[String] {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .and_then(|f| f.exclude_heart_colors.as_ref())
             .map(|b| b.as_slice())
             .unwrap_or(&[])
@@ -1455,7 +1253,6 @@ impl AbilityEffect {
     pub fn exclude_position_any(&self) -> Option<&str> {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .and_then(|f| f.exclude_position.as_deref())
     }
 
@@ -1471,7 +1268,6 @@ impl AbilityEffect {
     pub fn gained_effect_any(&self) -> Option<&AbilityEffect> {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .and_then(|f| f.gained_effect.as_deref())
     }
 
@@ -1484,7 +1280,6 @@ impl AbilityEffect {
     pub fn heart_colors_any(&self) -> &[String] {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .map(|f| f.heart_colors.as_slice())
             .unwrap_or(&[])
     }
@@ -1527,7 +1322,6 @@ impl AbilityEffect {
     pub fn operation_any(&self) -> Option<&'static str> {
         self.kind
             .as_deref()?
-            .filter()?
             .operation
             .map(|op| op.as_str())
     }
@@ -1536,19 +1330,17 @@ impl AbilityEffect {
         self.optional.or_else(|| {
             self.kind
                 .as_deref()
-                .and_then(|k| k.filter())
                 .and_then(|f| f.optional)
         })
     }
 
     pub fn options_any(&self) -> Option<&Vec<Box<AbilityEffect>>> {
-        self.kind.as_deref()?.filter()?.options.as_deref()
+        self.kind.as_deref()?.options.as_deref()
     }
 
     pub fn or_ability_filters_any(&self) -> Option<&Vec<AbilityFilterBranch>> {
         self.kind
             .as_deref()?
-            .filter()?
             .or_ability_filters
             .as_deref()
     }
@@ -1577,7 +1369,6 @@ impl AbilityEffect {
     pub fn per_unit_heart_colors_any(&self) -> &[String] {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .map(|f| f.per_unit_heart_colors.as_slice())
             .unwrap_or(&[])
     }
@@ -1599,11 +1390,11 @@ impl AbilityEffect {
     );
 
     pub fn position_any(&self) -> Option<&PositionInfo> {
-        self.kind.as_deref()?.filter()?.position.as_deref()
+        self.kind.as_deref()?.position.as_deref()
     }
 
     pub fn repeat_limit_any(&self) -> Option<u8> {
-        self.kind.as_deref()?.filter()?.repeat_limit
+        self.kind.as_deref()?.repeat_limit
     }
 
     filter_str_getter!(replaces_event_any, replaces_event);
@@ -1617,7 +1408,6 @@ impl AbilityEffect {
     pub fn resource_on_select_any(&self) -> Option<&AbilityEffect> {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .and_then(|f| f.resource_on_select.as_deref())
     }
 
@@ -1654,7 +1444,7 @@ impl AbilityEffect {
     pub fn source_any(&self) -> Option<&str> {
         self.source
             .map(|z| z.as_str())
-            .or_else(|| self.kind.as_deref()?.filter()?.source.map(|z| z.as_str()))
+            .or_else(|| self.kind.as_deref()?.source.map(|z| z.as_str()))
     }
 
     /// String form of the filter-level destination zone.
@@ -1662,7 +1452,6 @@ impl AbilityEffect {
         self.destination.map(|z| z.as_str()).or_else(|| {
             self.kind
                 .as_deref()?
-                .filter()?
                 .destination
                 .map(|z| z.as_str())
         })
@@ -1672,7 +1461,6 @@ impl AbilityEffect {
         self.count.or_else(|| {
             self.kind
                 .as_deref()
-                .and_then(|k| k.filter())
                 .and_then(|f| f.count)
         })
     }
@@ -1680,7 +1468,7 @@ impl AbilityEffect {
     pub fn target_any(&self) -> Option<&str> {
         self.target
             .as_deref()
-            .or_else(|| self.kind.as_deref()?.filter()?.target.as_deref())
+            .or_else(|| self.kind.as_deref()?.target.as_deref())
     }
 
     /// Typed player-target subset of `target`. Returns `None` when the merged
@@ -1694,7 +1482,7 @@ impl AbilityEffect {
     /// booleans. `self_target` takes precedence (source-filtering semantics);
     /// `under_self` indicates auto-placing under the activating member.
     pub fn placement_target(&self) -> Option<PlacementTarget> {
-        let filter = self.kind.as_deref()?.filter()?;
+        let filter = self.kind.as_deref()?;
         if filter.under_self == Some(true) {
             Some(PlacementTarget::UnderThisMember)
         } else if filter.self_target == Some(true) {
@@ -1727,7 +1515,6 @@ impl AbilityEffect {
     pub fn state_any(&self) -> Option<&str> {
         self.kind
             .as_deref()?
-            .filter()?
             .state
             .as_ref()
             .map(|s| s.as_str())
@@ -1736,7 +1523,6 @@ impl AbilityEffect {
     pub fn state_change_any(&self) -> Option<&str> {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .and_then(|f| f.state_change.as_ref())
             .map(|s| s.as_str())
     }
@@ -1766,7 +1552,6 @@ impl AbilityEffect {
     pub fn action_by_any(&self) -> Option<&str> {
         self.kind
             .as_deref()?
-            .filter()?
             .action_by
             .as_ref()
             .map(|s| -> &str { s })
@@ -1775,7 +1560,6 @@ impl AbilityEffect {
     pub fn picker_any(&self) -> Option<&str> {
         self.kind
             .as_deref()?
-            .filter()?
             .picker
             .as_ref()
             .map(|s| -> &str { s })
@@ -1786,23 +1570,23 @@ impl AbilityEffect {
     filter_u8_getter!(cost_limit_max_any, cost_limit_max);
 
     pub fn set_card_names(&mut self, val: Vec<String>) {
-        if let Some(f) = self.kind.as_mut().map(Arc::make_mut).and_then(|k| k.filter_mut()) {
+        if let Some(f) = self.kind.as_mut().map(Arc::make_mut) {
             *f.card_names = val;
         }
     }
     pub fn set_group_names(&mut self, val: Option<Box<Vec<String>>>) {
-        if let Some(f) = self.kind.as_mut().map(Arc::make_mut).and_then(|k| k.filter_mut()) {
+        if let Some(f) = self.kind.as_mut().map(Arc::make_mut) {
             f.group_names = val;
         }
     }
     pub fn set_action_by(&mut self, val: Option<ArcStr>) {
-        if let Some(f) = self.kind.as_mut().map(Arc::make_mut).and_then(|k| k.filter_mut()) {
+        if let Some(f) = self.kind.as_mut().map(Arc::make_mut) {
             f.action_by = val;
         }
     }
     pub fn set_optional(&mut self, val: Option<bool>) {
         self.optional = val;
-        if let Some(f) = self.kind.as_mut().map(Arc::make_mut).and_then(|k| k.filter_mut()) {
+        if let Some(f) = self.kind.as_mut().map(Arc::make_mut) {
             f.optional = val;
         }
     }
@@ -1932,7 +1716,7 @@ impl AbilityEffect {
     ///
     /// `normalized_steps()` returns an owned `Vec<Box<AbilityEffect>>`, and each
     /// `Box<AbilityEffect>` clone is a DEEP clone — `AbilityEffect` carries an
-    /// `Option<Arc<EffectKind>>` wrapping a ~1.2 KB `EffectFilter` with 26
+    /// `Option<Arc<EffectFilter>>` wrapping a ~1.2 KB `EffectFilter` with 26
     /// `Box`es, so one element costs ~4 allocations plus ~1.7 KB of memcpy. For
     /// a 3-step sequential ability that is ~128 allocations, spent before a
     /// single step runs.
@@ -2039,7 +1823,6 @@ impl AbilityEffect {
     pub fn action_by(&self) -> Option<&str> {
         self.kind
             .as_deref()?
-            .filter()?
             .action_by
             .as_ref()
             .map(|s| -> &str { s })
@@ -2048,14 +1831,12 @@ impl AbilityEffect {
     pub fn opponent_action(&self) -> Option<&AbilityEffect> {
         self.kind
             .as_deref()
-            .and_then(|k| k.filter())
             .and_then(|f| f.opponent_action.as_deref())
     }
 
     pub fn effect_type(&self) -> Option<&str> {
         self.kind
             .as_deref()?
-            .filter()?
             .effect_type
             .as_ref()
             .map(|s| -> &str { s })
