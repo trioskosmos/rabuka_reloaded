@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import sysconfig
 import tomllib
 
 
@@ -236,9 +235,6 @@ def git_provenance(root):
 def build(build_dir, engine_root, profiling=False, repo_root=REPO_ROOT):
     repo_root = repo_root.resolve()
     engine_root = engine_root.resolve()
-    if (sys.platform.startswith(("msys", "cygwin")) or
-            any(name in sysconfig.get_platform().lower() for name in ("mingw", "msys", "cygwin"))):
-        raise ValueError("Use native Windows Python (py -3), not MSYS/Cygwin Python, with native Cargo")
     external_directory(build_dir, repo_root, engine_root)
     harness = repo_root / "tools/flamegraph_replay.rs"
     if not harness.is_file():

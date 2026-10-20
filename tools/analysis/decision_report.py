@@ -28,39 +28,11 @@ from typing import Any
 
 
 def _sibling(name: str) -> str:
-    """Locate a sibling module next to this file.
-
-    The repo's default interpreter is the MSYS2 build, whose path handling for
-    a script launched with Windows-style separators resolves `__file__`'s
-    directory to the REPO root rather than to `tools/analysis`. Rather than
-    depend on one of those behaviours, every plausible location is tried and
-    the first existing file wins.
-    """
-    bases = []
-    for raw in (__file__, sys.argv[0]):
-        if not raw:
-            continue
-        absolute = os.path.abspath(raw)
-        bases.append(os.path.dirname(absolute))
-        bases.append(os.path.dirname(os.path.realpath(absolute)))
-    # Also walk up from the current directory, which is correct however the
-    # script was invoked.
-    cwd = os.getcwd()
-    for _ in range(6):
-        bases.append(cwd)
-        cwd = os.path.dirname(cwd)
-    seen: set[str] = set()
-    for base in bases:
-        if not base or base in seen:
-            continue
-        seen.add(base)
-        direct = os.path.join(base, f"{name}.py")
-        if os.path.isfile(direct):
-            return direct
-        nested = os.path.join(base, "tools", "analysis", f"{name}.py")
-        if os.path.isfile(nested):
-            return nested
-    raise ImportError(f"could not locate {name}.py next to {__file__}")
+    """Path to a sibling module next to this file."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{name}.py")
+    if not os.path.isfile(path):
+        raise ImportError(f"could not locate {name}.py next to {__file__}")
+    return path
 
 
 def _load(name: str) -> ModuleType:

@@ -50,19 +50,6 @@ _ARENA_LOCATIONS = (
 )
 
 
-def _posix_form(path: str) -> str:
-    """`C:\\a\\b` -> `/c/a/b` for MSYS/posix Pythons.
-
-    The repo's default interpreter on this machine is the MSYS2 build, which
-    resolves `C:\\...` for its own file checks but hands the literal string to
-    `execve` and fails. Probing both forms is cheaper than requiring everyone
-    to set an env var.
-    """
-    if len(path) > 2 and path[1] == ":" and path[0].isalpha():
-        return "/" + path[0].lower() + path[2:].replace("\\", "/")
-    return path
-
-
 def _launchable(candidate: str) -> bool:
     try:
         proc = subprocess.run(
@@ -83,10 +70,9 @@ def resolve_arena() -> str | None:
     if explicit:
         return explicit if _launchable(explicit) else None
     for raw in _ARENA_LOCATIONS:
-        native = str((REPO / raw).resolve()) if "/" in raw else raw
-        for form in (native, _posix_form(native)):
-            if _launchable(form):
-                return form
+        candidate = str((REPO / raw).resolve()) if "/" in raw else raw
+        if _launchable(candidate):
+            return candidate
     return None
 
 

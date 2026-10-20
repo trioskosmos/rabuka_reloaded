@@ -138,7 +138,11 @@ class ReplayTests(unittest.TestCase):
         original = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
         mapped = tomllib.loads(replay.derive_manifest(root, replay.REPO_ROOT / "tools/flamegraph_replay.rs"))
         for key in ("dependencies", "dev-dependencies", "features", "profile"):
-            self.assertEqual(mapped[key], original[key])
+            # `.get(..., {})` on both sides: the engine manifest no longer
+            # carries every section (there is no [dev-dependencies]), and the
+            # test's job is to compare what exists, not to require a section
+            # to exist.
+            self.assertEqual(mapped.get(key, {}), original.get(key, {}))
         self.assertFalse(mapped["package"]["build"])
         self.assertEqual(len(mapped["bin"]), 1)
 
@@ -282,12 +286,6 @@ class ReplayTests(unittest.TestCase):
         self.assertIn("web_ui/decks/fixture.txt", data["input_assets"])
         self.assertEqual(run.call_args.kwargs["cwd"], self.engine)
 
-    def test_msys_python_rejected_before_writing(self):
-        with patch.object(replay.sys, "platform", "msys"):
-            with self.assertRaisesRegex(ValueError, "native Windows Python"):
-                replay.build(self.build_dir, self.engine, repo_root=self.repo)
-        self.assertFalse(self.build_dir.exists())
-
     def test_profiling_is_explicit(self):
         (_, provenance), _ = self.run_build(profiling=True)
         data = json.loads(provenance.read_text())
@@ -348,16 +346,6 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(data["build_identity"], identity)
         self.assertEqual(run.call_args.kwargs["env"][replay.IDENTITY_ENV], replay.canonical_json(identity))
         self.assertNotIn("projection", identity)
-
-    def test_mingw_python_rejected_but_native_python_in_msys_shell_allowed(self):
-        with patch.object(replay.sys, "platform", "win32"):
-            with patch.object(replay.sysconfig, "get_platform", return_value="mingw_x86_64"):
-                with self.assertRaisesRegex(ValueError, "native Windows Python"):
-                    self.run_build()
-            self.assertFalse(self.build_dir.exists())
-            with patch.object(replay.sysconfig, "get_platform", return_value="win-amd64"):
-                with patch.dict(os.environ, {"MSYSTEM": "MINGW64"}):
-                    self.run_build()
 
     def test_redirected_identity_and_nested_target_output_are_rejected(self):
         self.prepare()
