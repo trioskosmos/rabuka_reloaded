@@ -1010,6 +1010,22 @@ resolution path, which I have not localised. Open.
 
 **Also fixed:** the positive case asserted `> 0` for a heart the parse carries as `count: 1`.
 Now `== 1`, with the sibling two-member case already at `== 0`, so the pair brackets the value.
+
+---
+
+**RESOLVED (2026-10-20, H1 → NON-DEFECT): Findings 2 and 3 above were both artefacts of looking
+in the wrong field.** The discriminator is **`card.unit`**, not `series`: `PL!N-bp7-024-N`,
+`PL!N-bp1-023-N`, `PL!N-bp1-024-PR` and `PL!N-PR-012-PR` all carry `unit: "R3BIRTH"` in
+`cards.json`, and `card_matches_group_str`'s first arm is `card.unit == gn`. So the group
+resolves, the count is real, and the feared "vacuous satisfaction" does not occur — the matcher
+requires a positive per-card match on unit/group/name/series/`set_card_identity`, so an
+unknown sub-group would count ZERO cards (condition unsatisfiable), never all of them. Verified
+in-engine: `[COUNT_GROUP] group=Some("R3BIRTH") total=3` on the positive board, and
+`[CONDITION] … passed=false` on the 2-member board. The fixtures' `unit` fields and the
+matcher's verdict on a matching vs a non-matching (Printemps) card are now pinned in
+`subunit_stage_count_gated_debut_heart_test.rs`. **Lesson:** the group→card resolution surface
+is unit/group/name/series/identities — an audit that greps `series` alone will conclude a group
+does not exist when it is tagged two fields over.
 ---
 
 ## 13 phantom card entries: every contaminated card_no is a byte-exact duplicate

@@ -42,6 +42,20 @@ impl AbilityRef {
     /// On decode failure, logs the error and returns a default (empty) ability
     /// so the game continues running. The error includes the ability index and
     /// byte range for debugging.
+    ///
+    /// # ⚠ Never write `&*ar.resolve()`
+    ///
+    /// The returned `Arc` is an owned value. Binding it to a variable
+    /// (`let a = ar.resolve();`) extends its lifetime to the scope, but
+    /// `&*ar.resolve()` used *directly as an expression* borrows a temporary
+    /// that dies at the end of the statement — a dangling reference (UB,
+    /// not a compile error). Read-only callers should use
+    /// [`Self::with_ability`] or [`Self::peek`], which cannot dangle:
+    /// `with_ability` holds the `Arc` inside its own frame for the whole
+    /// closure, and `peek` borrows the process-global cache slot. Two such
+    /// dangling references were introduced and fixed by inspection once
+    /// already (ENGINE_AUDIT_FINDINGS.md §2.7); this warning is the lint
+    /// note for the next reader.
     pub fn resolve(&self) -> Arc<Ability> {
         #[cfg(not(feature = "no_std"))]
         {
@@ -84,6 +98,26 @@ impl AbilityRef {
         }
     }
 
+    /// Run `f` against the ability, preferring the decoded cache (`peek`, no
+    /// atomic RMW) and falling back to an owned `Arc` only when the slot is
+    /// not yet decoded. This is the zero-friction form of
+    /// [`crate::resolve_ability`]: no caller-declared storage, and the
+    /// `&Ability` handed to `f` cannot outlive the `Arc` that backs it —
+    /// the fallback `Arc` lives until the end of *this* call, so the
+    /// `&*ar.resolve()` dangling idiom is not expressible through it.
+    ///
+    /// If `f` needs to keep the ability (or an `Arc` to it) beyond the call,
+    /// use `resolve()` and bind it to a variable.
+    pub fn with_ability<R>(&self, f: impl FnOnce(&Ability) -> R) -> R {
+        match self.peek() {
+            Some(a) => f(a),
+            None => {
+                let owned = self.resolve();
+                f(&owned)
+            }
+        }
+    }
+
     fn decode(&self) -> Ability {
         match crate::ability::vm::get_ability(self.0 as usize) {
             Ok(ability) => ability,
@@ -110,6 +144,10 @@ impl AbilityRef {
 ///
 /// `owned` is only written on the fallback path; `peek()` is a plain field
 /// read, so a loop that only READS an ability pays no `Arc::clone`.
+///
+/// For a one-shot read prefer `AbilityRef::with_ability(|a| …)`, which needs
+/// no caller-declared storage and cannot dangle; this macro remains for the
+/// call sites that bind the reference for a longer scope.
 #[macro_export]
 macro_rules! resolve_ability {
     ($ability_ref:expr, $owned:ident) => {

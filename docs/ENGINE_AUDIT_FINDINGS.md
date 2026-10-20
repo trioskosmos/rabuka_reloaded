@@ -473,7 +473,10 @@ projected by display?
    rationale, §3.8 entirely, §4.2's framing). Leaving them marked open sends
    the next person after costs that are already zero.
 5. **Add the two cheap precondition checks to the perf gate** — no commits since
-   baseline, and the diff does not touch rules code (F8).
+   baseline, and the diff does not touch rules code (F8). **DONE (2026-10-20,
+   PEP FIXED):** `engine/perf_gate_check.py --baseline <ref>` checks both and
+   exits non-zero with the remedy; wired into the procedure in
+   `PERF_ENGINE_COMBINED.md` §1 next to the `total_actions` gate.
 6. **Make the `peek()` dangling-reference pattern unrepresentable** (§2.7), or
    add a lint note. It is the one defect class here that the compiler and the
    test suite both failed to catch.

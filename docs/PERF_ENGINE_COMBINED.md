@@ -51,6 +51,16 @@ runs of the same binary gave *exactly* 10,228,233 allocations and
 measured is no longer the same work, and the allocation delta means
 nothing. Re-baseline after any commit that can change game outcomes.
 
+**Check the two preconditions first — `py -3 engine/perf_gate_check.py
+--baseline <ref>`.** An allocation before/after is attributable only if no
+commit landed since the baseline and the diff touches no rules code; both
+are one command now (F8 in `ENGINE_AUDIT_FINDINGS.md`: four mid-session
+commits once moved `total_actions` 29,182 → 29,521 and the checks were not
+being made). Exit 0 = compare away; exit 1 prints the remedy (re-baseline
+`total_actions` for a rules-touching diff). The rules-path list in the
+script is deliberately conservative — display-only, bot and allocator work
+does not trip it.
+
 **The bench IS deterministic across processes.** Two runs of the same
 binary with the same arguments produce byte-identical `total_actions`,
 and the only iterations of `card_database.cards` are in the bot and

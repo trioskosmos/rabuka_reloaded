@@ -1,6 +1,10 @@
 # Parser ↔ Engine Representation Comparison (IN PROGRESS)
 
-> **Status authority is `docs/FINDINGS.md`.** The PE01–PE20 findings remain OPEN
+> **Status authority is `docs/FINDINGS.md`.** The PE01–PE20 findings were triaged into the
+> ledger on 2026-10-20 (one row, five disposition families); this document remains the
+> evidence base and its per-item findings stay as recorded above. Items marked RECORDED are
+> standing audit observations, not defects: none demonstrates a current-card gameplay
+> failure, and each requires a corpus-anchored failing test before any semantic change.
 > and are mirrored there under one row; this file holds their detail.
 
 **Status:** investigation started — this file is updated continuously as review proceeds.

@@ -24,26 +24,18 @@ const R3BIRTH_C: &str = "PL!N-PR-012-PR";
 /// The group the parser carries for the printed 「『R3BIRTH』」.
 const PRINTED_GROUP: &str = "R3BIRTH";
 
-/// **Premise audit.** This test's comment claims "3 R3BIRTH members on stage". That claim is
-/// **not supported by `cards/cards.json`**, and it is checked here rather than assumed:
+/// **Premise audit — RESOLVED (this used to read "not established"; it was wrong).**
+/// The earlier audit looked for 『R3BIRTH』 in the `series` field, found nothing, and left the
+/// premise open. The discriminator is the **`unit` field**, not `series`: every fixture below
+/// carries `unit: "R3BIRTH"`, and `card_matches_group_str`'s FIRST arm is `card.unit == gn`
+/// (`ability/util.rs`, `card_matches_group_str_card`). So the group resolves, the count is a
+/// real count, and the suite's "vacuous satisfaction" worry — every sub-group-gated condition
+/// firing unconditionally — does not occur: the matcher requires a positive per-card match on
+/// unit/group/name/series/`set_card_identity`. The mu's filler (PL!-sd1-010-SD, unit
+/// "Printemps") is the non-matching control the negative test relies on.
 ///
-/// * The only `series` values in the corpus are スーパースター!!, 虹ヶ咲学園スクールアイドル同好会,
-///   μ's, サンシャイン!! and 蓮ノ空女学院スクールアイドルクラブ. **None contains `R3BIRTH`** —
-///   it is a sub-group the `series` field does not model.
-/// * All four fixtures used here are ラブライブ！虹ヶ咲学園スクールアイドル同好会.
-/// * The only `R3BIRTH` string anywhere in `engine/src` is inside the generated
-///   `core/cards_gen.rs` card-number table; there is no group→series alias for it.
-///
-/// So what these tests actually prove is **not** established: either an alias maps
-/// 『R3BIRTH』 onto 咲学園 (in which case the comment is wrong but the behaviour may be right),
-/// or the group is unsatisfiable and the count is met vacuously — which would be a severe
-/// defect, since **every** condition gated on a sub-group name would then fire
-/// unconditionally.
-///
-/// What the print below adds: the two behavioural boards differ by exactly one card, and the
-/// fixtures carry **heart01 blade hearts** (鐘嵐珠 ×2), while the replacing card has none.
-/// Whether that is the real discriminator, or a coincidence of this fixture, is left open —
-/// see the note at the bottom of this test.
+/// What this test pins so the resolution cannot silently rot: the fixtures' `unit` fields, and
+/// the matcher's verdict on both a matching and a non-matching card.
 #[test]
 fn n_bp7_024_n_fixture_group_membership_is_documented() {
     let db = load_real_database();
@@ -62,30 +54,47 @@ fn n_bp7_024_n_fixture_group_membership_is_documented() {
         assert!(
             !format!("{:?}", c.series).contains(PRINTED_GROUP),
             "If this now reports series containing {PRINTED_GROUP}, the corpus gained a real \
-             R3BIRTH series and the 3人 premise of the tests below can finally be checked \
-             properly instead of being assumed. Update those tests when it happens."
+             R3BIRTH series in addition to the unit tags — worth knowing about, but the premise \
+             of the tests below was never series-based."
+        );
+        assert_eq!(
+            c.unit.as_deref(),
+            Some(PRINTED_GROUP),
+            "『R3BIRTH』 is modelled by the `unit` field, and it is what the group matcher reads \
+             first. If this fixture loses its R3BIRTH unit, the 3人 premise of the tests below \
+             is broken and they must be re-derived."
+        );
+        assert!(
+            rabuka_engine::ability::util::card_matches_group_str(
+                &game.db,
+                id,
+                Some(PRINTED_GROUP)
+            ),
+            "the matcher must agree: card {card_no} carries unit R3BIRTH, so it matches the \
+             printed 『R3BIRTH』 group filter"
         );
     }
 
-// The corpus's 13 contaminated keys are NOT used here — they are byte-exact duplicates
+    // The negative control: a card whose unit is NOT R3BIRTH must not match.
+    let filler_id = game.id(FILLER);
+    assert!(
+        !rabuka_engine::ability::util::card_matches_group_str(
+            &game.db,
+            filler_id,
+            Some(PRINTED_GROUP)
+        ),
+        "the filler ({FILLER}) is not an R3BIRTH member; if it matched, every sub-group-gated \
+         count would be vacuous — the severe case the premise audit feared"
+    );
+
+    // The corpus's 13 contaminated keys are NOT used here — they are byte-exact duplicates
     // of clean entries (see the fixture note at the top), so reaching for one would pin a
     // phantom. Recorded rather than asserted: if `PL!N-bp1-023-PRproteinbar` ever stops being
     // an exact duplicate, that is a corpus change worth knowing about.
-    //
-    // What is deliberately NOT asserted: what actually satisfies the 『R3BIRTH』 condition.
-    // The two behavioural tests below differ by exactly one card — the positive stages
-    // `PL!N-bp1-024-PR` 鐘嵐珠 where the negative stages `PL!-sd1-010-SD` 高坂穂乃果 — and both
-    // boards hold three 虹ヶ咲 members. The printed series above shows no card is tagged
-    // R3BIRTH, and the discriminating pair is the one that carries a **heart01 blade heart**
-    // (鐘嵐珠 ×2 prints) against one that carries none. Whether the group maps onto that, onto
-    // a character match, or onto something else is **not established**, and guessing would be
-    // worse than leaving it open. Resolving it needs the group→series alias table, which does
-    // not appear to exist for this name.
     assert!(
         format!("{:?}", game.db.get_card(game.id(ME)).unwrap().series)
             .contains("虹ヶ咲"),
-        "If 鐘嵐珠's series is no longer 虹ヶ咲, the premise of these tests has changed and the \
-         『R3BIRTH』 question needs reopening."
+        "鐘嵐珠's series stays 虹ヶ咲; the R3BIRTH premise rides on `unit`, not series."
     );
 }
 
@@ -114,8 +123,8 @@ fn n_bp7_024_n_debut_gains_one_heart01_with_three_r3birth_members() {
         1,
         "ライブ終了時まで、heart01を得る — the parse carries count: 1, so the grant is EXACTLY one \
          heart01, not a positive amount. A value of 2+ means the amount is not read from the \
-         printed text. NB the 『R3BIRTH』 premise of this fixture is unverified — see \
-         n_bp7_024_n_fixture_group_membership_is_documented."
+         printed text. All three staged cards carry unit R3BIRTH, so the count: 3 gate is met \
+         for the right reason (see n_bp7_024_n_fixture_group_membership_is_documented)."
     );
 }
 

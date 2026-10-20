@@ -1,5 +1,6 @@
 pub mod ability_describe_tests;
 pub mod ability_queue_tests;
+pub mod ability_store_ref_tests;
 pub mod ability_util_duration_tests;
 pub mod bot_encoding_tests;
 pub mod bot_encoding_locm_encoding_tests;
