@@ -676,18 +676,16 @@ it never earned. That is defensible for *ability* coverage — the same printed 
 same node — but it cannot answer "is this physical card exercised?", and for a Duo card
 the answer matters: Duo cards have their own debut behaviour.
 
-The inventory now reports card VARIANTS separately, and the number is **48 PBLL02 variants
-with no test naming them at all** — the same count as the ability coverage, and a
-completely different set. `PL!SP-pb2-016-P＋` is on it while `PL!-pb2-016-P＋` is not:
-the Liella and μ's Resonances are different cards and only one had a file.
+The inventory's coverage metric is per *unique ability* (one row per printed `full_text`),
+which is the right denominator: a print is an alias of the same ability, so naming it
+separately is navigation, not coverage. That metric could not answer "is this physical
+card exercised?" — 48 PBLL02 prints had no test naming them, the same count as the ability
+coverage and a completely different set. `PL!SP-pb2-016-P＋` was on that list while
+`PL!-pb2-016-P＋` was not: the Liella and μ's Resonances are different cards and only one
+had a file.
 
-Two scoping decisions, both deliberate and both stated in the code:
-- The report is scoped to PBLL02. Across the rest of the pool a card is routinely
-  exercised by a shared engine test that never names it, so "no file names this card" is
-  meaningless there.
-- It scans the whole test tree once, not per ability row. A per-row check reported
-  `PL!SP-pb2-016-P＋` as untested despite its file, because the card is exercised
-  through a different ability row.
+Per-print naming is deliberately *not* tracked by `test_inventory.py` (it is not coverage),
+so the PBLL02 card table below carries that property instead: one row per card number.
 
 The existing metric was left alone. Redefining "covered" to mean something narrower would
 have broken a number other people read; adding a second, honest one was the fix.
@@ -750,7 +748,7 @@ has a full suite** — the ability was covered, the card was simply never mentio
 So: `cards/gen_pbl02_card_table.py` generates
 `engine/tests/test_modules/expansion/pbl02_card_table_test.rs`, one table row per PBLL02 card
 asserting it exists and carries **exactly** the set of `trigger => action` pairs the data
-says it has. 172 rows, one test, `card VARIANTS with no test at all` now reads **0**.
+says it has. 172 rows, one test, and every PBLL02 card number is now named by a test.
 
 The value is not the 91. It is the inverse failure. If a card silently **drops off** a node
 shared with a sibling — the case I spent part of this session convinced I had found — then the

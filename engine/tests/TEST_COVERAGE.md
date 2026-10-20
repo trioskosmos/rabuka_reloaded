@@ -136,67 +136,6 @@ These abilities' cards are **not referenced by any test** (L0 gap). Highest-valu
 
 _None — every ability's card is referenced by at least one test._
 
-## Untested card prints (variants)
-
-Card identities are counted by BASE, so the 809/809 above counts a base as covered when **any** print of it is referenced. This list is the other half: individual prints that no test file names at all — same base, different card.
-
-Scoped to PBLL02 on purpose. Elsewhere in the pool a card is routinely exercised by a shared engine test that never names it, which makes "no file names this card" meaningless; the PBLL02 convention is one test file per card, which makes the signal exact. Read it as a floor for the rest of the pool, not as a count of untested cards.
-
-**"No test names this print" is not by itself a gap**, and the split below is the point: 35 cards share 「このメンバーをステージから控え室に置く：自分の控え室からライブカードを1枚手札に加える」, so an untested `P＋` print of it is exercised through any of the other 34. Treating the raw count as a gap count would overclaim the same way the Jidou section above corrects.
-
-**All 42 are exercised through a sibling print of the same ability** — no print's ability is untested. No test names these prints individually, so they are a navigation gap (searching by card number finds nothing) and not a coverage gap.
-
-_None — every untested print shares its printed ability with a tested one._
-
-### Prints no test names individually
-
-Listed so the count above is auditable, not because they need work. The ability is covered through a sibling print of the same printed text; what is missing is only a test that names this card number, which matters when someone looks a card up by number and finds nothing.
-
-| Print | Base |
-|---|---|
-| `PL!-pb2-035-N` | `PL!-pb2-035` |
-| `PL!SP-pb2-012-P＋` | `PL!SP-pb2-012` |
-| `PL!SP-pb2-016-P＋` | `PL!SP-pb2-016` |
-| `PL!SP-pb2-016-R` | `PL!SP-pb2-016` |
-| `PL!-pb2-022-N` | `PL!-pb2-022` |
-| `PL!-pb2-027-N` | `PL!-pb2-027` |
-| `PL!SP-pb2-031-N` | `PL!SP-pb2-031` |
-| `PL!SP-pb2-033-N` | `PL!SP-pb2-033` |
-| `PL!SP-pb2-040-N` | `PL!SP-pb2-040` |
-| `PL!SP-pb2-017-P＋` | `PL!SP-pb2-017` |
-| `PL!SP-pb2-017-R` | `PL!SP-pb2-017` |
-| `PL!-pb2-003-R` | `PL!-pb2-003` |
-| `PL!-pb2-004-R` | `PL!-pb2-004` |
-| `PL!-pb2-005-R` | `PL!-pb2-005` |
-| `PL!-pb2-006-R` | `PL!-pb2-006` |
-| `PL!-pb2-007-R` | `PL!-pb2-007` |
-| `PL!-pb2-008-R` | `PL!-pb2-008` |
-| `PL!-pb2-009-R` | `PL!-pb2-009` |
-| `PL!-pb2-010-R` | `PL!-pb2-010` |
-| `PL!-pb2-012-R` | `PL!-pb2-012` |
-| `PL!-pb2-013-R` | `PL!-pb2-013` |
-| `PL!-pb2-014-R` | `PL!-pb2-014` |
-| `PL!-pb2-015-R` | `PL!-pb2-015` |
-| `PL!-pb2-016-R` | `PL!-pb2-016` |
-| `PL!-pb2-017-R` | `PL!-pb2-017` |
-| `PL!-pb2-018-R` | `PL!-pb2-018` |
-| `PL!SP-pb2-024-N` | `PL!SP-pb2-024` |
-| `PL!SP-pb2-001-PP` | `PL!SP-pb2-001` |
-| `PL!SP-pb2-002-PP` | `PL!SP-pb2-002` |
-| `PL!SP-pb2-003-PP` | `PL!SP-pb2-003` |
-| `PL!SP-pb2-004-PP` | `PL!SP-pb2-004` |
-| `PL!SP-pb2-005-PP` | `PL!SP-pb2-005` |
-| `PL!SP-pb2-006-PP` | `PL!SP-pb2-006` |
-| `PL!SP-pb2-007-PP` | `PL!SP-pb2-007` |
-| `PL!SP-pb2-008-PP` | `PL!SP-pb2-008` |
-| `PL!SP-pb2-009-R` | `PL!SP-pb2-009` |
-| `PL!SP-pb2-010-PP` | `PL!SP-pb2-010` |
-| `PL!SP-pb2-015-P＋` | `PL!SP-pb2-015` |
-| `PL!SP-pb2-019-P＋` | `PL!SP-pb2-019` |
-| `PL!SP-pb2-020-P＋` | `PL!SP-pb2-020` |
-| `PL!SP-pb2-021-P＋` | `PL!SP-pb2-021` |
-| `PL!SP-pb2-022-P＋` | `PL!SP-pb2-022` |
-
 ## Jidou (自動) interaction coverage
 
 自動 abilities rarely act alone — they chain off other abilities, off effect *causes*, or share a card with other abilities. These lists group every 自動 by interaction shape; `Depth`/`Tests` say how well the **interaction** is exercised.

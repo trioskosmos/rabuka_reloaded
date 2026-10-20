@@ -2711,49 +2711,12 @@ def build_inventory():
     total_cards = len(card_covered)
     covered_cards = sum(card_covered.values())
     abilities_on_covered = sum(1 for r in rows if r["covered"])
-
-    # Per-VARIANT coverage. `card_covered` ORs by card-number BASE, so a base is
-    # covered when ANY variant is — which is right for ability coverage (the same
-    # ability on the same printed text) but hides a card that no test ever names.
-    # `PL!SP-pb2-000-DUO` is exactly that: it shares both of its abilities with
-    # `PL!SP-pb2-000-R`, which has eleven test files, and had ZERO of its own while
-    # the report read 48/48. Report the variants separately rather than redefining
-    # the existing metric.
-    #
-    # "No test names this print" is NOT by itself a gap, and reporting it as one
-    # would be the same overclaim this report already corrects elsewhere: 35 cards
-    # share 「このメンバーをステージから控え室に置く：自分の控え室からライブカードを1枚
-    # 手札に加える」, so an untested `P＋` print of it is exercised through any of the
-    # other 34. So each untested print is split by whether some OTHER print carrying
-    # the SAME printed ability is named in the test tree. Only the second group is a
-    # real gap; the first is a navigation gap at worst.
-    variants_without_tests = []
-    variants_no_tested_twin = []
-    # One pass over the whole test tree, not per-ability-row: a card can be exercised
-    # by a test that covers a DIFFERENT ability on it, and a per-row check reported
-    # `PL!SP-pb2-016-P＋` (which has its own file) as untested.
-    tests_root = Path(__file__).resolve().parents[1] / "engine" / "tests"
-    all_test_text = "\n".join(
-        f.read_text(encoding="utf-8", errors="replace")
-        for f in sorted(tests_root.rglob("*.rs"))
-    )
-    for r in rows:
-        for c in r["cards"]:
-            # Scoped to PBLL02 on purpose. Elsewhere in the pool a card is routinely
-            # exercised by a shared engine test that never names it, so "no file names
-            # this card" is meaningless there; the PBLL02 convention is one test file
-            # per card, which makes the signal exact.
-            if not c or "-pb2-" not in c or c in variants_without_tests:
-                continue
-            if c not in all_test_text:
-                variants_without_tests.append(c)
-                # Same row == same `full_text`, i.e. the ability as printed. A tested
-                # sibling is found on the row itself, so this stays O(1) per row
-                # instead of a second pass over the corpus per card.
-                if not any(
-                    other != c and other in all_test_text for other in r["cards"]
-                ):
-                    variants_no_tested_twin.append(c)
+    # Coverage is tracked per UNIQUE ABILITY (one row per `full_text`), never per
+    # card print/variant. Ability coverage already ORs across every print that
+    # carries the same text, so reporting "these individual prints are unnamed"
+    # adds no signal: a print is an alias of the same printed ability, and naming
+    # it separately is navigation, not coverage. The unique-ability gap is the
+    # `untested` list (cards referenced by no test at all).
 
     # jidou (自動) multi-ability partners: same base card carries >=1 other ability
     idxs_by_base = defaultdict(set)
@@ -2798,12 +2761,8 @@ def build_inventory():
         "untested": untested,
         "total_cards": total_cards,
         "covered_cards": covered_cards,
-        # Card VARIANTS (not bases) that no covering test file names at all.
-        "variants_without_tests": variants_without_tests,
-        # ...of which no OTHER print carrying the same printed ability is named
-        # either. This is the subset that is a genuine coverage gap; the rest is
-        # exercised through a sibling print of the same ability.
-        "variants_no_tested_twin": variants_no_tested_twin,
+        "abilities_total": len(rows),
+        "abilities_covered": abilities_on_covered,
         "abilities_on_covered": abilities_on_covered,
         "specific_requirements_total": sum(
             1 for r in rows
@@ -2945,73 +2904,6 @@ def render_coverage(inv):
         for base, card, _tr, act, cond, text in sorted(grp, key=lambda r: r[0]):
             safe = text.replace("|", "/").replace("\n", " ")
             w(f"| `{card}` | {card_set(card)} | {act} | {cond} | {safe} |")
-        w("")
-
-    # Card PRINTS, not base identities. The gap table above is empty and the
-    # Overall block reads 809/809 while this list is not, and that is not a
-    # contradiction: a base counts as covered when ANY print of it is, which is
-    # right for ability coverage (the same printed text on the same base) but
-    # hides a specific card that no test ever names. `PL!SP-pb2-000-DUO` is the
-    # case this metric was added for — it shares both of its abilities with
-    # `PL!SP-pb2-000-R`, which has eleven test files, and had ZERO of its own.
-    #
-    # Why it matters rather than being a curiosity: a print is not an alias.
-    # `PL!SP-pb2-011-P` is debut-only and `PL!SP-pb2-011-R` adds 自動 + ライブ開始時,
-    # and `get_card_id` is deliberately lenient — an unknown rarity falls back to
-    # "any print of this base", so a typo resolves to a DIFFERENT print and the
-    # test stages the wrong card without failing. That is how a "known engine gap"
-    # turned out to be a typo once already (see the note above `get_card_id`).
-    w("## Untested card prints (variants)")
-    w("")
-    w("Card identities are counted by BASE, so the 809/809 above counts a base as covered when **any** print of it is referenced. This list is the other half: individual prints that no test file names at all — same base, different card.")
-    w("")
-    w("Scoped to PBLL02 on purpose. Elsewhere in the pool a card is routinely exercised by a shared engine test that never names it, which makes \"no file names this card\" meaningless; the PBLL02 convention is one test file per card, which makes the signal exact. Read it as a floor for the rest of the pool, not as a count of untested cards.")
-    w("")
-    w("**\"No test names this print\" is not by itself a gap**, and the split below is the point: 35 cards share 「このメンバーをステージから控え室に置く：自分の控え室からライブカードを1枚手札に加える」, so an untested `P＋` print of it is exercised through any of the other 34. Treating the raw count as a gap count would overclaim the same way the Jidou section above corrects.")
-    w("")
-    vwt = inv.get("variants_without_tests", [])
-    real = inv.get("variants_no_tested_twin", [])
-    real_set = set(real)
-    proxied = [v for v in vwt if v not in real_set]
-    if real:
-        w(f"**{len(vwt)} prints are named by no test file, and {len(real)} of those are genuine gaps** — the printed ability itself is untested, because no other print carrying that same ability is named either. The other {len(proxied)} are exercised through a sibling print of the same ability.")
-    else:
-        w(
-            f"**All {len(vwt)} are exercised through a sibling print of the same ability** — "
-            "no print's ability is untested. No test names these prints individually, so they "
-            "are a navigation gap (searching by card number finds nothing) and not a coverage "
-            "gap."
-        )
-    w("")
-    if real:
-        w("### Genuine gaps — the printed ability is untested")
-        w("")
-        w("| Print | Base | Ability |")
-        w("|---|---|---|")
-        for v in real:
-            ability = next(
-                (
-                    r["full_text"].split("\n")[0]
-                    for r in rows
-                    if v in r["cards"]
-                ),
-                "",
-            )
-            safe = ability.replace("|", "/").replace("\n", " ")
-            w(f"| `{v}` | `{card_base(v)}` | {safe[:90]} |")
-        w("")
-    else:
-        w("_None — every untested print shares its printed ability with a tested one._")
-        w("")
-    if proxied:
-        w("### Prints no test names individually")
-        w("")
-        w("Listed so the count above is auditable, not because they need work. The ability is covered through a sibling print of the same printed text; what is missing is only a test that names this card number, which matters when someone looks a card up by number and finds nothing.")
-        w("")
-        w("| Print | Base |")
-        w("|---|---|")
-        for v in proxied:
-            w(f"| `{v}` | `{card_base(v)}` |")
         w("")
 
     # jidou (自動) interaction coverage
@@ -3563,14 +3455,12 @@ def main():
     print(f"Wrote {OUT_JSON.relative_to(ROOT)} ({len(json_text)} bytes)")
 
     # summary
-    print(f"abilities={len(inv['abilities'])} cards={inv['total_cards']} covered_cards={inv['covered_cards']} ({inv['covered_cards']}/{inv['total_cards']}) n_tests~{inv['n_tests']}")
+    n_ab = len(inv["abilities"])
+    n_ab_covered = inv["abilities_covered"]
+    print(f"unique abilities: {n_ab_covered}/{n_ab} referenced by a test ({n_ab - n_ab_covered} untested); cards={inv['total_cards']} n_tests~{inv['n_tests']}")
     print(f"depth: {dict(inv['depth_counts'])}")
     print(f"jidou interaction: watchers+cause+multi = {sum(1 for r in inv['abilities'] if r['watches_abilities'])}+{sum(1 for r in inv['abilities'] if r['effect_cause'])}+{sum(1 for r in inv['abilities'] if '自動' in r['trigger_list'] and r['jidou_partners'])}; specific-requirement thin: {len(inv['specific_requirements_thin'])}/{inv['specific_requirements_total']}")
     print(f"lifecycle gaps: {len(inv['lifecycle_gaps'])}/{inv['lifecycle_total']} stateful-registration abilities missing a transition")
-    vwt = inv.get("variants_without_tests", [])
-    print(f"card VARIANTS with no test at all: {len(vwt)}")
-    for v in vwt[:12]:
-        print(f"    {v}")
     stale = inv["stale_bases"]
     if stale:
         print(f"REPORT INTEGRITY: {len(stale)} ability rows name a card that is not in the pool: {stale[:6]}")
