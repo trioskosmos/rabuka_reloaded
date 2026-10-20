@@ -531,45 +531,6 @@ impl GameState {
             .map(|e| e.trigger_appeared_cards.clone())
     }
 
-    /// Check whether energy was placed by an effect, using the entry's snapshot
-    /// of batch_movements at enqueue time. This survives per-ability clearing
-    /// of the global batch_movements list in clear_effect_tracking().
-    pub fn entry_snapshot_last_energy_placed_by_effect(&self) -> bool {
-        self.ability_queue
-            .current_entry()
-            .map(|e| {
-                e.snapshot_movements.iter().any(|m| {
-                    (m.dest_zone == crate::types::ZoneId::Energy
-                        || m.dest_zone == crate::types::ZoneId::EnergyZone
-                        || m.dest_zone == crate::types::ZoneId::UnderMember)
-                        && m.effect_only
-                })
-            })
-            .unwrap_or(false)
-    }
-
-    /// `ArcStr` rather than `String`: this is the movement event's field handed straight
-    /// back, so returning it as an owned `String` re-allocated what the event already
-    /// holds refcounted.
-    pub fn entry_snapshot_last_energy_placed_by_player(
-        &self,
-    ) -> Option<crate::core::types::ArcStr> {
-        self.ability_queue
-            .current_entry()
-            .and_then(|e| {
-                e.snapshot_movements
-                    .iter()
-                    .rev()
-                    .find(|m| {
-                        (m.dest_zone == "energy"
-                            || m.dest_zone == "energy_zone"
-                            || m.dest_zone == "under_member")
-                            && m.effect_only
-                    })
-            })
-            .map(|m| m.cause_player_id.clone())
-    }
-
     /// Find the latest area move (stage→stage) in the entry's snapshot_movements.
     pub fn entry_snapshot_last_area_move_card_id(&self) -> Option<i16> {
         self.ability_queue

@@ -447,6 +447,14 @@ which returns an owned `Option<String>` per call. Each needs a reader audit
 before removal, in the §1.2 order: serialised? iterated order-dependently?
 projected by display?
 
+> **Resolution (2026-10-20, PED FIXED — see FINDINGS.md):** audit run.
+> `entry_snapshot_last_energy_placed_by_player()`/`_by_effect()` had zero
+> callers → deleted. `recently_moved_from_zone` is projected by display
+> (`GameStateModal.js`) → kept; its allocation was already fixed by the
+> compare-before-assign writes. `trigger_type`/`player_id` are no longer
+> `String` (typed, with readers) — this paragraph's "as `String`" and the
+> owned-`Option<String>` notes were stale.
+
 ---
 
 ## 5. Recommended next actions
