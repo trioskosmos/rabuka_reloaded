@@ -50,7 +50,7 @@ pub(crate) fn per_unit_source_cards(player: &crate::player::Player, location: Op
 }
 
 /// How many units a per-unit `modify_score` requirement counts, resolving the
-/// effective zone and the `"つ"` (energy-paid) special case. Shared by the
+/// effective zone and the `"paid_energy"` special case. Shared by the
 /// live-total and per-card paths, which otherwise duplicate the whole block.
 pub(crate) fn per_unit_matching_count(
     player: &crate::player::Player,
@@ -65,15 +65,15 @@ pub(crate) fn per_unit_matching_count(
 ) -> u8 {
     // Special pseudo-zones like "heart_colors" come from per_unit_type and take
     // priority; otherwise `location` overrides the zone (e.g. EMOTION has
-    // per_unit_type="枚" but location="success_live_zone").
+    // per_unit_type="card" but location="success_live_zone").
     let effective_per_unit_zone = match per_unit_type_str {
         Some("heart_colors") => per_unit_type_str,
         _ => location.or(per_unit_type_str),
     };
-    if effective_per_unit_zone == Some("つ") {
-        // "つ" = counter for units; for energy costs this is the number of
-        // energy paid in the current cost step.
-        log::debug!("[PER_UNIT_つ] last_cost_energy_count={}", last_energy);
+    if effective_per_unit_zone == Some("paid_energy") {
+        // `paid_energy` = the generic 「Nつにつき」 counter applied to an energy
+        // cost: the number of energy paid in the current cost step.
+        log::debug!("[PER_UNIT_paid_energy] last_cost_energy_count={}", last_energy);
         last_energy
     } else {
         util::resolve_per_unit_count(

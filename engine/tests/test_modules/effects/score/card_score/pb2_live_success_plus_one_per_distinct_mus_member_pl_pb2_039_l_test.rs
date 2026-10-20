@@ -15,7 +15,7 @@
 //!
 //! # What is pinned and what is not
 //!
-//! The effect parses correctly: `modify_score` +1, `per_unit`, `per_unit_type: "人"`,
+//! The effect parses correctly: `modify_score` +1, `per_unit`, `per_unit_type: "member"`,
 //! `card_type: member_card`, `group_names: ["μ's"]`, `distinct: card_name`.
 //!
 //! **The positive is still missing, and the reason is now narrower than it was.** Two

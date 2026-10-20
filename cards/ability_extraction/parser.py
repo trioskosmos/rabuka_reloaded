@@ -14930,6 +14930,14 @@ class _FinalizationPipeline:
         # compare them against `Card::name_key` with no runtime normalisation.
         # No-op on the current corpus; see `squash_name_needles`.
         squash_name_needles(data["unique_abilities"])
+        # Last, like the other wire-shape passes: emit costs in the effect
+        # dialect so the compiler's cost-alias rewrite has nothing to do.
+        for ability in data["unique_abilities"]:
+            _normalize_cost_shape(ability.get("cost"))
+            _normalize_wire_enums(ability.get("cost"))
+            _normalize_wire_enums(ability.get("effect"))
+            _dedupe_trigger_event(ability.get("cost"))
+            _dedupe_trigger_event(ability.get("effect"))
 
     def run(self, data):
         for ability in data["unique_abilities"]:
@@ -14959,6 +14967,137 @@ class _FinalizationPipeline:
 
 def process_abilities(data: Dict[str, Any]) -> Dict[str, Any]:
     return _FinalizationPipeline().run(data)
+
+
+#: Closed-vocabulary wire fields whose parser output sometimes still contains the
+#: printed Japanese counter instead of the engine's name. Keys are the field, the
+#: values the only spellings that need rewriting. Free text (`text`,
+#: `full_text`, `triggerless_text`, `question`), card names (`character`,
+#: `source_character`, `cost_reference_character`) and trigger labels
+#: (`trigger`, `target_trigger`, `ability_gain_trigger`) stay Japanese: the
+#: engine compares trigger labels against the card's printed `triggers`.
+_WIRE_ENUM_ALIASES = {
+    "per_unit_type": {"人": "member", "つ": "paid_energy"},
+    "unit": {"人": "member", "枚": "card"},
+    "blade_type": {"紫ブレード": "purple", "青ブレード": "blue"},
+    "location": {"ステージ": "stage"},
+}
+
+
+#: `TriggerEvent` keys the bytecode decoder does not read. They are leftovers
+#: from the parser's richer event description and were skipped silently on
+#: decode, so they are removed from the wire. Mirrors the fields of
+#: `core/card/condition.rs::TriggerEvent`; a key added there must be dropped from
+#: this set (the pipeline's wire-key check catches a mismatch).
+_TRIGGER_EVENT_DEAD_KEYS = frozenset(
+    {
+        "event_type",
+        "position",
+        "appearance_source",
+        "count",
+        "baton_touch",
+        "temporal",
+        "turn_number",
+    }
+)
+
+
+def _normalize_wire_enums(node):
+    """Rewrite printed Japanese counters to the engine's enum names, in place."""
+    for current in iter_dict_nodes(node):
+        # An effect is identified by `action`; a residual `type` is the old
+        # cost/condition spelling leaking through and is not decoded.
+        if "action" in current:
+            current.pop("type", None)
+        # 「N枚につき」 counts under-member cards when the filter names a member,
+        # and hand/live cards otherwise — the same split the engine used to make
+        # from the raw counter. Resolve it here so the wire carries the zone.
+        if current.get("per_unit_type") == "枚":
+            current["per_unit_type"] = (
+                "under_member"
+                if current.get("card_type") == "member_card"
+                else "card"
+            )
+        for field, aliases in _WIRE_ENUM_ALIASES.items():
+            value = current.get(field)
+            if isinstance(value, str) and value in aliases:
+                current[field] = aliases[value]
+
+
+def _prune_dead_event_keys(event):
+    for key in _TRIGGER_EVENT_DEAD_KEYS:
+        event.pop(key, None)
+    for child in event.get("events") or []:
+        if isinstance(child, dict):
+            _prune_dead_event_keys(child)
+
+
+def _dedupe_trigger_event(node):
+    """Drop `trigger_event` fields that repeat the owning condition's own field.
+
+    The engine's getters read the flat field first and only fall back to
+    `trigger_event`, so an identical copy is dead weight. `type` is exempt: on
+    the condition it names the condition variant, on the event the event kind.
+    Keys the decoder does not read are pruned as well, including on nested
+    `events` entries.
+    """
+    for current in iter_dict_nodes(node):
+        trigger_event = current.get("trigger_event")
+        if not isinstance(trigger_event, dict):
+            continue
+        for key in list(trigger_event):
+            if key != "type" and current.get(key) == trigger_event[key]:
+                del trigger_event[key]
+        _prune_dead_event_keys(trigger_event)
+
+
+_COST_ACTION_NAMES = frozenset(
+    {
+        "move_cards",
+        "pay_energy",
+        "change_state",
+        "reveal",
+        "place_energy_under_member",
+        "sequential_cost",
+        "choice_condition",
+    }
+)
+
+
+def _normalize_cost_shape(cost):
+    """Rewrite a cost subtree into the SAME shape the engine uses for effects.
+
+    Costs used to be a second dialect (`type` instead of `action`, `zone`
+    instead of `source`, `costs`/`options` instead of `actions`, `energy`
+    instead of `energy_count`) that `compile_abilities.py` translated at build
+    time. Keeping that translation in one place (here, once, over the final
+    tree) means the JSON a reader sees is exactly the wire format the decoder
+    dispatches on, and the compiler no longer has to special-case costs.
+    """
+    if not isinstance(cost, dict):
+        return
+    t = cost.get("type")
+    if "action" not in cost and t in _COST_ACTION_NAMES:
+        cost["action"] = t
+        del cost["type"]
+    if cost.get("action") not in _COST_ACTION_NAMES:
+        return
+    if "source" not in cost and "zone" in cost:
+        cost["source"] = cost["zone"]
+    cost.pop("zone", None)
+    if "energy_count" not in cost and "energy" in cost:
+        cost["energy_count"] = cost["energy"]
+    cost.pop("energy", None)
+    for list_key in ("costs", "options"):
+        if list_key in cost:
+            if "actions" not in cost:
+                cost["actions"] = cost.pop(list_key)
+            else:
+                cost.pop(list_key)
+    actions = cost.get("actions")
+    if isinstance(actions, list):
+        for item in actions:
+            _normalize_cost_shape(item)
 
 
 def _clean(obj):

@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-20T16:18:25.749869",
+  "generated_at": "2026-10-20T19:22:29.970696",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "3a8dff9b",
+  "engine_commit": "5c592ee6",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -60,11 +60,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室からライブカードを1枚手札に加える",
@@ -118,11 +117,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室からメンバーカードを1枚手札に加える",
@@ -168,11 +166,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを3枚見る。その中から1枚を手札に加え、残りを控え室に置く",
@@ -222,10 +219,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -327,7 +324,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のデッキの上からカードを2枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く",
@@ -394,10 +391,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "カードを1枚引く",
@@ -463,11 +460,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『虹ヶ咲』のライブカードを1枚手札に加える",
@@ -503,7 +499,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "相手のステージにいるコスト4以下のメンバー1人をウェイトにする",
@@ -638,11 +634,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く",
@@ -672,11 +667,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "相手のステージにいるコスト4以下のメンバーを2人までウェイトにする",
@@ -730,7 +724,7 @@
             "resource": "heart",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self",
             "duration": "live_end"
@@ -797,10 +791,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "好きなハートの色を1つ指定する。ライブ終了時まで、そのハートを1つ得る",
@@ -839,10 +833,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 3,
-        "zone": "energy_zone",
-        "count": 3
+        "count": 3,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 3
       },
       "effect": {
         "text": "自分の控え室からライブカードを1枚手札に加える",
@@ -906,7 +900,7 @@
             "destination": "hand",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "人",
+            "per_unit_type": "member",
             "location": "stage",
             "target": "self"
           },
@@ -989,7 +983,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分の控え室から『μ's』のライブカードを1枚手札に加える",
@@ -1026,7 +1020,7 @@
           "μ's"
         ],
         "optional": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "{{heart_03.png|heart03}}{{heart_03.png|heart03}}を得る",
@@ -1092,7 +1086,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "{{heart_01.png|heart01}}か{{heart_03.png|heart03}}か{{heart_06.png|heart06}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る",
@@ -1139,11 +1133,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -1311,11 +1304,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上から、自分のライブの合計スコアに2を足した数に等しい枚数見る。その中からカードを1枚手札に加える。残りを控え室に置く",
@@ -1368,7 +1360,7 @@
           "location": "stage",
           "count": 3,
           "operator": ">=",
-          "unit": "人"
+          "unit": "member"
         },
         "duration": "as_long_as",
         "conditional": true,
@@ -1396,22 +1388,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -1474,11 +1465,11 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 4,
-        "zone": "energy_zone",
         "count": 4,
-        "cost_reduction_per_group": 1
+        "cost_reduction_per_group": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 4
       },
       "effect": {
         "text": "相手のステージにいるコスト10以下のメンバー1人をウェイトにする。この能力を起動するためのコストは自分のステージにいるメンバーの中のグループ名1種類につき、{{icon_energy.png|E}}減る",
@@ -1736,10 +1727,9 @@
       "cost": {
         "text": "手札を1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "好きなハートの色を1つ指定する。その後、自分のデッキの上からカードを5枚公開する。公開されたカードの中に指定した色のハートを持つメンバーカードと必要ハートに指定した色を含むライブカードが合計5枚含まれる場合、その中から『μ's』のカードを1枚手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。公開した残りのカードを控え室に置く",
@@ -1878,8 +1868,7 @@
               "appearance": true,
               "text": "自分のステージのエリアすべてに『蓮ノ空』のメンバーが登場しており、",
               "trigger_event": {
-                "type": "appearance",
-                "location": "stage"
+                "type": "appearance"
               },
               "location": "stage",
               "all_areas": true,
@@ -1938,10 +1927,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分の控え室から4コスト以下の『蓮ノ空』のメンバーカードを1枚手札に加える",
@@ -1973,10 +1962,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 3,
-        "zone": "energy_zone",
-        "count": 3
+        "count": 3,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 3
       },
       "effect": {
         "text": "自分の控え室から『蓮ノ空』のライブカードを1枚手札に加える",
@@ -2007,10 +1996,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のライブ中のカード1枚につき、{{icon_blade.png|ブレード}}を得る",
@@ -2040,11 +2029,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにほかのメンバーがいる場合、好きなハートの色を1つ指定する。ライブ終了時まで、そのハートを1つ得る",
@@ -2150,11 +2138,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにほかのメンバーがいる場合、自分の控え室から『みらくらぱーく！』のカードを1枚手札に加える",
@@ -2193,10 +2180,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のステージのエリアすべてにメンバーが登場している場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -2205,8 +2192,7 @@
           "appearance": true,
           "text": "自分のステージのエリアすべてにメンバーが登場している場合",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage"
+            "type": "appearance"
           },
           "location": "stage",
           "all_areas": true,
@@ -2282,11 +2268,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これにより控え室に置いたカードがメンバーカードの場合、控え室に置いたカードと同じ名前を持つメンバー1人は、ライブ終了時まで、{{heart_04.png|heart04}}{{icon_blade.png|ブレード}}を得る",
@@ -2389,22 +2374,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札のライブカードを1枚公開する",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札のライブカードを1枚公開する",
             "source": "hand",
-            "zone": "hand",
             "count": 1,
             "card_type": "live_card",
-            "type": "reveal"
+            "action": "reveal"
           }
         ]
       },
@@ -2441,7 +2425,7 @@
           "count": 3,
           "operator": ">=",
           "text": "自分のステージにコストがそれぞれ異なるメンバーが3人以上いるかぎり",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "distinct": "cost",
           "location": "stage",
@@ -2492,10 +2476,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分の控え室からコスト2以下のメンバーカードを1枚、メンバーのいないエリアに登場させる",
@@ -2531,9 +2515,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -2564,11 +2546,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これにより控え室に置いたカードと同じグループ名を持つメンバー1人は、{{heart_01.png|heart01}}を得る",
@@ -2670,11 +2651,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "このメンバーのコストを+6する。その後、自分のステージにいる『蓮ノ空』のメンバーのコストの合計が、相手のステージにいるメンバーのコストの合計より高い場合、さらにライブ終了時まで、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る",
@@ -2800,7 +2780,7 @@
         },
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "per_unit_location": "stage",
         "group_names": [
           "みらくらぱーく！"
@@ -2884,22 +2864,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -2940,10 +2919,9 @@
       "cost": {
         "text": "手札を1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "このターン、自分のステージに『虹ヶ咲』のメンバーが登場している場合、エネルギーを2枚アクティブにする",
@@ -3116,8 +3094,7 @@
           "temporal": "this_turn",
           "text": "このターン、自分のステージにメンバーが3回登場したとき",
           "trigger_event": {
-            "type": "temporal_count",
-            "count": 3
+            "type": "temporal_count"
           },
           "count": 3,
           "location": "stage",
@@ -3152,8 +3129,7 @@
           "temporal": "this_turn",
           "text": "このターン、自分のステージにメンバーが2回以上登場している場合",
           "trigger_event": {
-            "type": "temporal_count",
-            "count": 2
+            "type": "temporal_count"
           },
           "count": 2,
           "location": "stage",
@@ -3196,7 +3172,7 @@
           "虹ヶ咲"
         ],
         "exclude_self": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "カードを1枚引く",
@@ -3222,11 +3198,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいるこのメンバー以外のウェイト状態のメンバー1人をアクティブにする。そうした場合、ライブ終了時まで、これによりアクティブにしたメンバーと、このメンバーは、それぞれ{{heart_04.png|heart04}}を得る",
@@ -3278,13 +3253,12 @@
       "cost": {
         "text": "控え室にあるメンバーカード2枚を好きな順番でデッキの一番下に置いてもよい",
         "source": "discard",
-        "zone": "discard",
         "destination": "deck_bottom",
         "count": 2,
         "card_type": "member_card",
         "optional": true,
-        "type": "move_cards",
-        "placement_order": "any_order"
+        "placement_order": "any_order",
+        "action": "move_cards"
       },
       "effect": {
         "text": "それらのカードのコストの合計が、6の場合、カードを1枚引く。合計が8の場合、ライブ終了時まで、{{icon_all.png|ハート}}を得る。合計が25の場合、ライブ終了時まで、「{{jyouji.png|常時}}ライブの合計スコアを+1する。」を得る",
@@ -3644,12 +3618,11 @@
       "cost": {
         "text": "手札のライブカードを1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "card_type": "live_card",
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "好きなハートの色を1つ指定する。ライブ終了時まで、そのハートを1つ得る",
@@ -3985,11 +3958,10 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー1枚をこのメンバーの下に置く",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
-        "type": "place_energy_under_member"
+        "action": "place_energy_under_member"
       },
       "effect": {
         "text": "カードを1枚引き、ライブ終了時まで、{{heart_01.png|heart01}}を得る",
@@ -4110,10 +4082,9 @@
       "cost": {
         "text": "デッキの上からカードを5枚控え室に置く",
         "source": "deck_top",
-        "zone": "deck_top",
         "destination": "discard",
         "count": 5,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室にあるコスト17以下の『虹ヶ咲』のメンバーカード1枚をこのメンバーの下に置く。そうしたとき、ライブ終了時まで、このメンバーが元々持つハートは、これにより下に置いたメンバーカードが持つハートと同じになる",
@@ -4175,7 +4146,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "under_member",
         "card_type": "member_card",
         "distinct": "card_name",
         "location": "under_member",
@@ -4197,10 +4168,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その後、それらを好きな順番でデッキの上に置く",
@@ -4241,10 +4212,9 @@
       "cost": {
         "text": "デッキの上からカードを3枚控え室に置く",
         "source": "deck_top",
-        "zone": "deck_top",
         "destination": "discard",
         "count": 3,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これにより控え室に置いたカードの中に『虹ヶ咲』のライブカードかブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合、以下から1つを選ぶ。\n・エネルギーを2枚アクティブにする。\n・ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -4327,7 +4297,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "card_type": "energy_card",
         "location": "under_member"
       }
@@ -4454,9 +4424,7 @@
           "operator": ">=",
           "text": "このカードがデッキから控え室に置かれたとき、",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "deck",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "self_target": true,
@@ -4547,11 +4515,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを7枚見る。その中から{{heart_02.png|heart02}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}を持つメンバーカードを3枚まで公開して手札に加えてもよい。残りを控え室に置く",
@@ -4650,25 +4617,24 @@
       "is_null": false,
       "cost": {
         "text": "手札のライブカードを1枚公開し、デッキの一番下に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "手札のライブカードを1枚公開し",
             "source": "hand",
-            "zone": "hand",
             "count": 1,
             "card_type": "live_card",
-            "type": "reveal",
-            "optional": true
+            "optional": true,
+            "action": "reveal"
           },
           {
             "text": "デッキの一番下に置いてもよい",
             "destination": "deck_bottom",
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のデッキの上からカードを2枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く",
@@ -4740,8 +4706,7 @@
               "appearance": true,
               "text": "自分のステージのエリアすべてに『Aqours』のメンバーが登場しており、",
               "trigger_event": {
-                "type": "appearance",
-                "location": "stage"
+                "type": "appearance"
               },
               "location": "stage",
               "all_areas": true,
@@ -4840,7 +4805,7 @@
         "state_change": "wait",
         "count": 1,
         "card_type": "member_card",
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "これによってウェイト状態になったメンバーは、",
@@ -4858,9 +4823,7 @@
           "appearance": true,
           "text": "この能力はセンターエリアに登場している場合のみ起動できる。",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "position": "center"
+            "type": "appearance"
           },
           "location": "stage",
           "position": "center"
@@ -4892,12 +4855,11 @@
       "cost": {
         "text": "手札のライブカードを1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "card_type": "live_card",
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "カードを3枚引く",
@@ -4923,13 +4885,12 @@
       "cost": {
         "text": "手札を2枚まで控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
         "max": true,
         "any_number": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これによって控え室に置いたカード1枚につき、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -4957,22 +4918,21 @@
       "is_null": false,
       "cost": {
         "text": "{{center.png|センター}}このメンバーをウェイトにし、手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{center.png|センター}}このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -5020,9 +4980,7 @@
           "appearance": true,
           "text": "この能力はセンターエリアに登場している場合のみ起動できる。",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "position": "center"
+            "type": "appearance"
           },
           "location": "stage",
           "position": "center"
@@ -5156,11 +5114,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{heart_03.png|heart03}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}のうち、1つを選ぶ。ライブ終了時まで、自分のステージにいるこのターンに登場したメンバーのうち、『Aqours』以外のすべてのメンバーは選んだハートを1つ得る",
@@ -5217,10 +5174,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "このメンバーを『Aqours』か『SaintSnow』のメンバーがいるエリアにポジションチェンジする",
@@ -5255,9 +5212,7 @@
           "operator": ">=",
           "text": "『Aqours』のライブカードが自分のライブカード置き場から控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "live_card_zone",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "group_names": [
             "Aqours"
@@ -5650,10 +5605,9 @@
       "cost": {
         "text": "{{center.png|センター}}手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "このメンバーと自分のステージにいるほかの『Aqours』のメンバー1人を選ぶ。それらが持つ{{toujyou.png|登場}}能力それぞれ1つを発動させる",
@@ -5783,7 +5737,7 @@
             "count": 1,
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "per_unit_source": "previous_moved_cards",
             "duration": "live_end"
           }
@@ -5806,10 +5760,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "ステージの左サイドエリアに登場しているなら、カードを2枚引く",
@@ -5818,9 +5772,7 @@
           "appearance": true,
           "text": "ステージの左サイドエリアに登場しているなら",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "position": "left_side"
+            "type": "appearance"
           },
           "location": "stage",
           "position": "left_side"
@@ -5848,9 +5800,8 @@
       "cost": {
         "text": "手札にあるメンバーカードを好きな枚数公開する",
         "source": "hand",
-        "zone": "hand",
         "card_type": "member_card",
-        "type": "reveal"
+        "action": "reveal"
       },
       "effect": {
         "text": "公開したカードのコストの合計が、10、20、30、40、50のいずれかの場合、ライブ終了時まで、",
@@ -6025,7 +5976,6 @@
       "cost": {
         "text": "手札のコスト4以下の『Liella!』のメンバーカードを1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "card_type": "member_card",
@@ -6034,7 +5984,7 @@
         ],
         "cost_limit": 4,
         "cost_limit_operator": "<=",
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これにより控え室に置いたメンバーカードの{{toujyou.png|登場}}能力1つを発動させる",
@@ -6064,11 +6014,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -6120,7 +6069,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 2,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "target": "self",
         "duration": "live_end"
       }
@@ -6172,7 +6121,7 @@
           "count": 1,
           "operator": ">=",
           "text": "自分のステージにこのメンバー以外のメンバーが1人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "exclude_self": true,
           "location": "stage",
@@ -6206,10 +6155,7 @@
           "appearance": true,
           "text": "『Liella!』のメンバー2人からバトンタッチして登場している場合",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "baton_touch": true,
-            "position": "center"
+            "type": "appearance"
           },
           "location": "stage",
           "group_names": [
@@ -6519,10 +6465,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "以下から1つを選ぶ。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。\n・カードを1枚引く",
@@ -6565,22 +6511,21 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにするか、手札を1枚控え室に置く",
-        "type": "choice_condition",
-        "options": [
+        "action": "choice_condition",
+        "actions": [
           {
             "text": "このメンバーをウェイトにする",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -6610,7 +6555,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "カードを3枚引き、手札を2枚控え室に置く。これにより控え室に置いたカードの中にブレードハートを持たないメンバーカードが1枚以上ある場合、このメンバーをアクティブにする。2枚ある場合、さらにライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -6836,10 +6781,9 @@
       "cost": {
         "text": "デッキの上からカードを3枚控え室に置く",
         "source": "deck_top",
-        "zone": "deck_top",
         "destination": "discard",
         "count": 3,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これにより控え室に置いた『Liella!』のメンバーカード1枚につき、{{icon_blade.png|ブレード}}を得る",
@@ -6899,9 +6843,7 @@
               "phase": "main",
               "text": "自分のメインフェイズの間",
               "trigger_event": {
-                "type": "temporal",
-                "phase": "main",
-                "phase_target": "self"
+                "type": "temporal"
               },
               "phase_target": "self",
               "location": "discard"
@@ -6972,7 +6914,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "under_member",
         "card_type": "member_card",
         "location": "under_member"
       }
@@ -7026,14 +6968,13 @@
       "cost": {
         "text": "手札のコストが10か20のメンバーカードを1枚公開する",
         "source": "hand",
-        "zone": "hand",
         "count": 1,
         "card_type": "member_card",
         "cost_values": [
           10,
           20
         ],
-        "type": "reveal"
+        "action": "reveal"
       },
       "effect": {
         "text": "これにより公開したカードをこのメンバーの下に置く。その後、カードを2枚引く",
@@ -7083,8 +7024,7 @@
               "appearance": true,
               "text": "このメンバーが登場",
               "trigger_event": {
-                "type": "appearance",
-                "location": "stage"
+                "type": "appearance"
               },
               "location": "stage",
               "target": "self"
@@ -7095,9 +7035,7 @@
               "operator": ">=",
               "text": "自分のエネルギーがエネルギー置き場からエネルギーデッキに置かれたとき",
               "trigger_event": {
-                "type": "zone_change",
-                "source": "energy_zone",
-                "destination": "energy_deck"
+                "type": "zone_change"
               },
               "target": "self",
               "any_location": true,
@@ -7197,11 +7135,10 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いてもよい",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "energy_deck",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室にある『Liella!』のメンバーカードを1枚手札に加える",
@@ -7238,9 +7175,7 @@
           "operator": ">=",
           "text": "このターン、自分のエネルギーがエネルギー置き場からエネルギーデッキに置かれていた場合",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "energy_zone",
-            "destination": "energy_deck"
+            "type": "zone_change"
           },
           "target": "self",
           "any_location": true,
@@ -7276,11 +7211,10 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー2枚をエネルギーデッキに置いてもよい",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "energy_deck",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -7427,22 +7361,21 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -7517,7 +7450,7 @@
                 "source": "hand",
                 "per_unit": true,
                 "per_unit_count": 1,
-                "per_unit_type": "人",
+                "per_unit_type": "member",
                 "location": "stage",
                 "target": "both"
               },
@@ -7529,14 +7462,14 @@
                 "self_target": true,
                 "per_unit": true,
                 "per_unit_count": 1,
-                "per_unit_type": "枚",
+                "per_unit_type": "card",
                 "location": "stage",
                 "target": "both"
               }
             ],
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "人",
+            "per_unit_type": "member",
             "location": "stage",
             "target": "both",
             "text": "自分のデッキの上から、自分と相手のステージにいるメンバー1人につき、1枚公開する。それらの中にあるライブカード1枚につき、このカードのスコアを+1する。その後、これにより公開したカードを控え室に置く"
@@ -7567,10 +7500,9 @@
       "cost": {
         "text": "手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『μ's』のライブカードを1枚手札に加える",
@@ -7645,27 +7577,26 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state",
-            "optional": true
+            "optional": true,
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -7870,10 +7801,9 @@
       "cost": {
         "text": "手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から必要ハートに{{heart_06.png|heart06}}を3以上含むライブカードを1枚手札に加える",
@@ -7906,11 +7836,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "エールにより公開された自分のカードの中から、『μ's』のメンバーカードを1枚手札に加える",
@@ -7944,11 +7873,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -8021,10 +7949,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}を得る",
@@ -8049,11 +7977,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "エールにより公開された自分のカードの中から、コスト2以下のメンバーカードか、スコア2以下のライブカードを1枚手札に加える",
@@ -8089,13 +8016,12 @@
       "cost": {
         "text": "手札を3枚まで控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 3,
         "optional": true,
         "max": true,
         "any_number": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これにより置いた枚数分カードを引く",
@@ -8174,7 +8100,7 @@
         "count": 2,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "exclude_group_names": [
           "スリーズブーケ"
         ],
@@ -8202,14 +8128,13 @@
       "cost": {
         "text": "手札の『DOLLCHESTRA』のカードを1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "group_names": [
           "DOLLCHESTRA"
         ],
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "action": "conditional_on_result",
@@ -8289,12 +8214,11 @@
       "cost": {
         "text": "手札の同じグループ名を持つカード2枚を控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "group_reference": "same_group_name",
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{heart_01.png|heart01}}{{heart_01.png|heart01}}を得る",
@@ -8323,11 +8247,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『EdelNote』のライブカードを1枚手札に加える",
@@ -8389,27 +8312,26 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state",
-            "optional": true
+            "optional": true,
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『蓮ノ空』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -8457,8 +8379,7 @@
       "cost": {
         "text": "手札をすべて公開する",
         "source": "hand",
-        "zone": "hand",
-        "type": "reveal"
+        "action": "reveal"
       },
       "effect": {
         "text": "自分のステージにほかのメンバーがおり、かつこれにより公開した手札の中にライブカードがない場合、自分のデッキの上からカードを5枚見る。その中からライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -8524,23 +8445,22 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}このメンバーをステージから控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "このメンバーをステージから控え室に置く",
             "source": "stage",
-            "zone": "stage",
             "destination": "discard",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -8630,10 +8550,9 @@
       "cost": {
         "text": "手札を1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室にあるライブカードを1枚選び、そのカードのスコアに等しい数の{{icon_energy.png|E}}を支払ってもよい。そうした場合、そのライブカードを手札に加える",
@@ -8688,7 +8607,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数がちょうど4つのメンバー1人をウェイトにする",
@@ -8729,9 +8648,7 @@
           "phase": "active_phase",
           "text": "自分のアクティブフェイズに",
           "trigger_event": {
-            "type": "temporal",
-            "phase": "active_phase",
-            "phase_target": "self"
+            "type": "temporal"
           },
           "phase_target": "self"
         }
@@ -8783,11 +8700,10 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー1枚をこのメンバーの下に置く",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
-        "type": "place_energy_under_member"
+        "action": "place_energy_under_member"
       },
       "effect": {
         "text": "エネルギーを2枚アクティブにする",
@@ -8811,27 +8727,26 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state",
-            "optional": true
+            "optional": true,
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『虹ヶ咲』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -9037,10 +8952,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のステージにいるほかの『虹ヶ咲』のメンバーは{{icon_blade.png|ブレード}}を得る",
@@ -9071,11 +8986,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -9149,16 +9063,15 @@
       "cost": {
         "text": "手札のブレードハートを持たないメンバーカードを2枚まで控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "card_type": "member_card",
         "optional": true,
         "max": true,
         "any_number": true,
-        "type": "move_cards",
         "card_property": "has_blade_heart",
-        "negation": true
+        "negation": true,
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から、これにより控え室に置いたカードと同じ枚数の『Aqours』のライブカードを手札に加える",
@@ -9246,27 +9159,26 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state",
-            "optional": true
+            "optional": true,
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -9389,10 +9301,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分の控え室から『SaintSnow』のカードを1枚手札に加える。そうした場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -9551,11 +9463,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}を得る。これによりライブカードを控え室に置いた場合、さらにカードを1枚引く",
@@ -9626,10 +9537,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のデッキの上からカードを3枚見る。その中から1枚を手札に加え、残りを控え室に置く",
@@ -9677,7 +9588,7 @@
           ],
           "count": 5,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "group_names": [
             "Liella!"
           ]
@@ -9837,10 +9748,9 @@
       "cost": {
         "text": "デッキの上からカードを3枚控え室に置く",
         "source": "deck_top",
-        "zone": "deck_top",
         "destination": "discard",
         "count": 3,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "このメンバーはポジションチェンジする",
@@ -9867,11 +9777,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から各グループ名につき1枚ずつ公開し、3枚まで手札に加えてもよい。残りを控え室に置く",
@@ -9912,27 +9821,26 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state",
-            "optional": true
+            "optional": true,
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からコスト9以上の『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -10190,10 +10098,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 6,
-        "zone": "energy_zone",
-        "count": 6
+        "count": 6,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 6
       },
       "effect": {
         "text": "ライブの合計スコアを+1する",
@@ -10226,7 +10134,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "group_names": [
           "5yncri5e!"
         ],
@@ -10251,11 +10159,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -10279,10 +10186,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く",
@@ -10355,9 +10262,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -10561,7 +10466,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "カードを1枚引き、手札を1枚控え室に置く",
@@ -10630,7 +10535,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "state": "wait",
         "location": "stage",
         "target": "opponent"
@@ -10653,7 +10558,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分の控え室から『μ's』のメンバーカードを1枚手札に加える",
@@ -10707,11 +10612,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の成功ライブカード置き場にあるカード1枚につき、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -10720,7 +10624,7 @@
         "count": 2,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "location": "success_live_zone",
         "target": "self",
         "duration": "live_end"
@@ -10740,11 +10644,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを3枚見る。その中から1枚を手札に加え、1枚をデッキの上に置き、1枚を控え室に置く",
@@ -10954,8 +10857,7 @@
           },
           "text": "このターン、自分が余剰ハートを持たない場合",
           "trigger_event": {
-            "type": "temporal",
-            "event_type": "no_excess_heart"
+            "type": "temporal"
           }
         },
         "action": "modify_score",
@@ -10978,11 +10880,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -11557,7 +11458,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 2,
-        "per_unit_type": "つ",
+        "per_unit_type": "paid_energy",
         "per_unit_heart_colors": [
           "heart03"
         ],
@@ -11600,7 +11501,7 @@
               "count": 1,
               "operator": ">=",
               "text": "自分のステージにメンバーが1人以上いる場合",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "self"
@@ -11632,7 +11533,7 @@
               "count": 2,
               "operator": ">=",
               "text": "2人以上いる場合",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage"
             },
@@ -11661,7 +11562,7 @@
                   "count": 3,
                   "operator": ">=",
                   "text": "3人以上おり、",
-                  "unit": "人",
+                  "unit": "member",
                   "card_type": "member_card",
                   "location": "stage",
                   "target": "self"
@@ -11715,7 +11616,7 @@
             "self_target": true,
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self"
           },
@@ -11732,7 +11633,7 @@
             "count": 1,
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self",
             "value": 1
@@ -11768,7 +11669,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "exclude_heart_colors": [
           "heart01",
           "heart06"
@@ -11800,7 +11701,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "group_names": [
           "A-RISE"
         ],
@@ -11823,10 +11724,9 @@
       "cost": {
         "text": "手札を1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "ウェイト状態のメンバー1人をアクティブにする。これにより相手のステージにいるメンバーをアクティブにした場合、自分の控え室からライブカードを1枚手札に加える",
@@ -11870,27 +11770,26 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state",
-            "optional": true
+            "optional": true,
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のデッキの上からカードを3枚見る。その中から1枚を手札に加える。残りを控え室に置く",
@@ -11928,7 +11827,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "相手のステージにいるコスト9以下のメンバー1人をウェイトにする",
@@ -12038,11 +11937,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -12087,11 +11985,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室にある{{heart_03.png|heart03}}を持つメンバーカード1枚までと、必要ハートに{{heart_03.png|heart03}}を含むライブカード1枚までを手札に加える",
@@ -12150,7 +12047,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のステージにいるほかのメンバー1人をアクティブにする",
@@ -12247,22 +12144,21 @@
       "is_null": false,
       "cost": {
         "text": "{{center.png|センター}}このメンバーをウェイトにし、手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{center.png|センター}}このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -12335,7 +12231,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のステージにいるメンバーが『BiBi』のみの場合、相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が3つ以下のメンバー1人をウェイトにする",
@@ -12383,7 +12279,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "state": "wait",
         "location": "stage",
         "target": "opponent"
@@ -12406,7 +12302,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のステージにいる『Printemps』のメンバー1人につき、エネルギーを1枚アクティブにする",
@@ -12416,7 +12312,7 @@
         "card_type": "energy_card",
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "group_names": [
           "Printemps"
         ],
@@ -12507,9 +12403,7 @@
           "appearance": true,
           "text": "この能力はセンターエリアに登場した場合のみ発動する。",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "position": "center"
+            "type": "appearance"
           },
           "location": "stage",
           "position": "center"
@@ -12607,10 +12501,9 @@
       "cost": {
         "text": "手札を3枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 3,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにほかの『lilywhite』のメンバーがいる場合、自分の控え室から『μ's』のライブカードを1枚手札に加える。この能力を起動するためのコストは、自分の成功ライブカード置き場にあるカード1枚につき、控え室に置く手札の数が1枚減る",
@@ -12687,7 +12580,7 @@
         "optional": true,
         "max": true,
         "any_number": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "これによりウェイト状態にしたメンバー1人につき、カードを1枚引く",
@@ -12697,7 +12590,7 @@
         "destination": "hand",
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "per_unit_source": "this_cost_waited",
         "state": "wait"
       }
@@ -12762,11 +12655,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいるほかのメンバーは{{icon_blade.png|ブレード}}を得る",
@@ -12802,7 +12694,7 @@
           "location": "stage",
           "count": 2,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "group_names": [
             "BiBi"
           ]
@@ -12857,10 +12749,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分の手札を、相手は見ないで1枚選び公開する。これにより公開されたカードがライブカードの場合、ライブ終了時まで、このメンバーは「{{jyouji.png|常時}}ライブの合計スコアを+1する。」を得る",
@@ -12953,7 +12845,7 @@
           "BiBi"
         ],
         "optional": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "相手は、自身のステージにいるアクティブ状態のメンバー1人をウェイトにする",
@@ -13028,11 +12920,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中から『lilywhite』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -13079,7 +12970,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "カードを1枚引く。その後、このメンバーが『Printemps』のメンバーからバトンタッチして登場していないかぎり、手札を1枚控え室に置く",
@@ -13104,9 +12995,7 @@
               "appearance": true,
               "text": "このメンバーが『Printemps』のメンバーからバトンタッチして登場していない",
               "trigger_event": {
-                "type": "appearance",
-                "location": "stage",
-                "baton_touch": true
+                "type": "appearance"
               },
               "location": "stage",
               "group_names": [
@@ -13189,7 +13078,7 @@
           },
           "count": 3,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card"
         },
         "followup_action": {
@@ -13260,7 +13149,7 @@
           "location": "stage",
           "count": 2,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "group_names": [
             "BiBi"
           ]
@@ -13478,7 +13367,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "group_names": [
           "μ's"
         ],
@@ -13505,7 +13394,7 @@
         "action": "perform_yell",
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "group_names": [
           "μ's"
         ],
@@ -13584,22 +13473,21 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -13629,27 +13517,26 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state",
-            "optional": true
+            "optional": true,
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "相手のステージにいる元々持つハートの数が1つ以下のメンバー1人をウェイトにする",
@@ -13678,11 +13565,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『μ's』のライブカードを1枚手札に加える。その後、自分の成功ライブカード置き場にある『μ's』のカード1枚につき、エネルギーを1枚アクティブにする",
@@ -13708,7 +13594,7 @@
             "card_type": "energy_card",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "group_names": [
               "μ's"
             ],
@@ -13738,7 +13624,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中から必要ハートの合計が8以上の『μ's』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -13832,7 +13718,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "group_names": [
           "Printemps"
         ],
@@ -13861,7 +13747,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "under_member",
         "card_type": "member_card",
         "group_names": [
           "BiBi"
@@ -13973,26 +13859,25 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにする：追加コストとして、手札を2枚控え室に置くか、『Printemps』のメンバーを2人ウェイトにする",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにする",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を2枚控え室に置くか、『Printemps』のメンバーを2人ウェイトにする",
-            "type": "choice_condition",
-            "options": [
+            "action": "choice_condition",
+            "actions": [
               {
                 "text": "手札を2枚控え室に置く",
                 "source": "hand",
-                "zone": "hand",
                 "destination": "discard",
                 "count": 2,
-                "type": "move_cards"
+                "action": "move_cards"
               },
               {
                 "text": "『Printemps』のメンバーを2人ウェイトにする",
@@ -14002,7 +13887,7 @@
                 "group_names": [
                   "Printemps"
                 ],
-                "type": "change_state"
+                "action": "change_state"
               }
             ]
           }
@@ -14100,14 +13985,13 @@
       "cost": {
         "text": "手札の『lily white』のライブカードを1枚公開してもよい",
         "source": "hand",
-        "zone": "hand",
         "count": 1,
         "card_type": "live_card",
         "group_names": [
           "lily white"
         ],
         "optional": true,
-        "type": "reveal"
+        "action": "reveal"
       },
       "effect": {
         "text": "自分の成功ライブカード置き場にあるカードを1枚手札に加える。そうしたとき、これにより公開したカードを自分の成功ライブカード置き場に置く",
@@ -14138,8 +14022,7 @@
               "text": "そうしたとき"
             }
           }
-        ],
-        "type": "sequential"
+        ]
       }
     },
     {
@@ -14265,7 +14148,7 @@
         ],
         "count": 1,
         "per_unit": true,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "per_unit_count": 1,
         "group_names": [
           "lily white"
@@ -14387,7 +14270,7 @@
             "destination": "hand",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "人"
+            "per_unit_type": "member"
           }
         ],
         "conditional": true
@@ -14407,7 +14290,6 @@
       "cost": {
         "text": "手札の名前の異なる『BiBi』のメンバーカードを3枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 3,
         "card_type": "member_card",
@@ -14415,8 +14297,8 @@
           "BiBi"
         ],
         "optional": true,
-        "type": "move_cards",
-        "distinct": "card_name"
+        "distinct": "card_name",
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいるメンバーが『BiBi』のみの場合、相手のステージにいるメンバー1人をウェイトにする",
@@ -14461,7 +14343,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "location": "success_live_zone",
         "target": "self",
         "value": 2
@@ -14534,10 +14416,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分の控え室にあるメンバーカード2枚を好きな順番でデッキの一番上に置く",
@@ -14617,11 +14499,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の手札が5枚になるまでカードを引く",
@@ -14734,23 +14615,22 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}、このメンバーをステージから控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "、このメンバーをステージから控え室に置く",
             "source": "stage",
-            "zone": "stage",
             "destination": "discard",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -14826,11 +14706,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『みらくらぱーく！』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -14873,10 +14752,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分の控え室からスコア3以下の『蓮ノ空』のライブカードを1枚手札に加える",
@@ -14907,11 +14786,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを3枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く",
@@ -14974,7 +14852,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "group_names": [
           "みらくらぱーく！"
         ],
@@ -15037,10 +14915,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "このメンバーよりコストが低い『みらくらぱーく！』のメンバーからバトンタッチして登場した場合、ライブ終了時まで、{{heart_01.png|heart01}}{{heart_01.png|heart01}}を得る",
@@ -15183,8 +15061,7 @@
               "appearance": true,
               "text": "自分のステージに「徒町小鈴」が登場しており、",
               "trigger_event": {
-                "type": "appearance",
-                "location": "stage"
+                "type": "appearance"
               },
               "location": "stage",
               "characters": [
@@ -15197,8 +15074,7 @@
               "appearance": true,
               "text": "「徒町小鈴」よりコストの大きい「村野さやか」が登場している場合",
               "trigger_event": {
-                "type": "appearance",
-                "location": "stage"
+                "type": "appearance"
               },
               "location": "stage",
               "cost_reference_character": "徒町小鈴",
@@ -15241,8 +15117,7 @@
           "appearance": true,
           "text": "自分のステージの右サイドエリアに「大沢瑠璃乃」が、左サイドエリアに「安養寺姫芽」が、センターエリアに「藤島慈」がそれぞれ登場している場合",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage"
+            "type": "appearance"
           },
           "location": "stage",
           "positions_characters": [
@@ -15384,11 +15259,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいる『みらくらぱーく！』のメンバー1人は、{{heart_01.png|heart01}}を得る",
@@ -15445,11 +15319,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}を得る。これにより「百生吟子」のメンバーカードを控え室に置いた場合、さらに{{icon_blade.png|ブレード}}を得る",
@@ -15500,8 +15373,7 @@
           "appearance": true,
           "text": "自分のステージに『EdelNote』のメンバーが登場したとき",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage"
+            "type": "appearance"
           },
           "location": "stage",
           "group_names": [
@@ -15632,8 +15504,7 @@
           "appearance": true,
           "text": "自分のステージにほかの『スリーズブーケ』のメンバーが登場する",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage"
+            "type": "appearance"
           },
           "location": "stage",
           "exclude_self": true,
@@ -15663,10 +15534,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "{{heart_04.png|heart04}}{{icon_blade.png|ブレード}}を得る",
@@ -15713,13 +15584,12 @@
       "cost": {
         "text": "手札の「村野さやか」のメンバーカードを1枚公開する",
         "source": "hand",
-        "zone": "hand",
         "count": 1,
         "card_type": "member_card",
         "characters": [
           "村野さやか"
         ],
-        "type": "reveal"
+        "action": "reveal"
       },
       "effect": {
         "text": "これにより公開したカードをこのメンバーの下に置く",
@@ -15756,7 +15626,7 @@
             "self_target": true,
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "under_member",
             "card_type": "member_card",
             "location": "under_member",
             "max_repeats": 3,
@@ -15772,7 +15642,7 @@
             "max_repeats": 3,
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "under_member",
             "location": "under_member",
             "duration": "live_end",
             "heart_colors": [
@@ -15895,27 +15765,26 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 1,
-            "zone": "energy_zone",
             "count": 1,
-            "optional": true
+            "optional": true,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 1
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のデッキの上からカードを3枚控え室に置く。その後、自分の控え室から『スリーズブーケ』のライブカードを1枚手札に加える",
@@ -16114,27 +15983,26 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
             "count": 2,
-            "optional": true
+            "optional": true,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分の控え室から『蓮ノ空』のカードを1枚手札に加える",
@@ -16181,7 +16049,7 @@
               "count": 3,
               "operator": ">=",
               "text": "相手のステージにメンバーが3人以上いるかぎり",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "opponent"
@@ -16251,8 +16119,7 @@
           "phase": "active_phase",
           "text": "アクティブフェイズに",
           "trigger_event": {
-            "type": "temporal",
-            "phase": "active_phase"
+            "type": "temporal"
           }
         }
       }
@@ -16281,9 +16148,7 @@
           "appearance": true,
           "text": "自分のステージに『蓮ノ空』のメンバーが登場する",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "position": "center"
+            "type": "appearance"
           },
           "location": "stage",
           "group_names": [
@@ -16650,7 +16515,7 @@
               "count": 3,
               "operator": ">=",
               "text": "自分のステージに『蓮ノ空』のメンバーが3人以上いて、",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "self",
@@ -16822,10 +16687,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}を得る",
@@ -16880,11 +16745,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}を得る",
@@ -16908,11 +16772,10 @@
       "cost": {
         "text": "手札のメンバーカードを1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "card_type": "member_card",
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から、これにより控え室に置いたメンバーカードより、コストの低いメンバーカードを1枚手札に加える",
@@ -16940,11 +16803,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを2枚控え室に置く。その後、自分の控え室からメンバーカードを1枚手札に加える",
@@ -16985,11 +16847,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "ライブカードが公開されるまで、自分のデッキの一番上のカードを公開し続ける。そのライブカードを手札に加え、これにより公開されたほかのすべてのカードを控え室に置く",
@@ -17040,11 +16901,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "好きなハートの色を1つ指定する。ライブ終了時まで、自分のステージにいるこのメンバー以外の『虹ヶ咲』のメンバー1人は、そのハートを1つ得る",
@@ -17137,22 +16997,21 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -17330,11 +17189,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中から『虹ヶ咲』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -17391,7 +17249,7 @@
                 "action": "look_at",
                 "per_unit": true,
                 "per_unit_count": 1,
-                "per_unit_type": "人",
+                "per_unit_type": "member",
                 "group_names": [
                   "虹ヶ咲"
                 ],
@@ -17410,7 +17268,7 @@
                 },
                 "per_unit": true,
                 "per_unit_count": 1,
-                "per_unit_type": "人",
+                "per_unit_type": "member",
                 "group_names": [
                   "虹ヶ咲"
                 ],
@@ -17420,7 +17278,7 @@
             ],
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "人",
+            "per_unit_type": "member",
             "group_names": [
               "虹ヶ咲"
             ],
@@ -17580,10 +17438,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分の手札からコスト4以下の『虹ヶ咲』のメンバーカードを1枚ステージに登場させる。これにより登場したメンバーがブレードハートを持つ場合、このメンバーをウェイトにする",
@@ -17607,8 +17465,7 @@
           "appearance": true,
           "text": "これにより登場したメンバーがブレードハートを持つ場合",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage"
+            "type": "appearance"
           },
           "location": "stage",
           "card_type": "member_card",
@@ -17643,10 +17500,9 @@
       "cost": {
         "text": "手札を1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "action": "choice",
@@ -17767,22 +17623,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -17819,8 +17674,7 @@
           "trigger_event": {
             "type": "energy_placed",
             "tense": "past",
-            "energy_placed": true,
-            "destination": "under_member"
+            "energy_placed": true
           },
           "movement": "moves",
           "target": "self",
@@ -17857,7 +17711,7 @@
           "count": 3,
           "operator": ">=",
           "text": "自分のステージに『QU4RTZ』のメンバーが3人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -17887,11 +17741,10 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー1枚をこのメンバーの下に置く",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
-        "type": "place_energy_under_member"
+        "action": "place_energy_under_member"
       },
       "effect": {
         "text": "相手のステージにいる、元々持つ{{icon_blade.png|ブレード}}の数がこのメンバーの下にあるエネルギーカードの枚数に1を足した数以下のメンバー1人をウェイトにする",
@@ -17929,7 +17782,7 @@
           "location": "stage",
           "count": 2,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "group_names": [
             "DiverDiva"
           ]
@@ -18003,7 +17856,7 @@
             "card_type": "energy_card",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "per_unit_source": "previous_moved_cards"
           }
         ]
@@ -18046,11 +17899,10 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー1枚をこのメンバーの下に置く",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
-        "type": "place_energy_under_member"
+        "action": "place_energy_under_member"
       },
       "effect": {
         "text": "自分の控え室からコスト2以下の『虹ヶ咲』のメンバーカードを1枚、メンバーのいないエリアにウェイト状態で登場させる",
@@ -18091,7 +17943,7 @@
           "虹ヶ咲"
         ],
         "optional": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "好きなハートの色を1つ指定する。ライブ終了時まで、そのハートを1つ得る",
@@ -18199,13 +18051,12 @@
       "cost": {
         "text": "手札を2枚まで控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
         "max": true,
         "any_number": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいる『虹ヶ咲』のメンバーを、これにより控え室に置いたカードの枚数に等しい数まで選ぶ。ライブ終了時まで、それらは{{icon_blade.png|ブレード}}を得る",
@@ -18281,11 +18132,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにこのメンバー以外のコスト11のメンバーがいる場合、自分の控え室から『虹ヶ咲』のライブカードを1枚手札に加える",
@@ -18414,22 +18264,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}このカードを手札から控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "このカードを手札から控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "self_cost": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -18493,8 +18342,7 @@
           },
           "text": "このターンにこのメンバーが移動していないかぎり",
           "trigger_event": {
-            "type": "temporal",
-            "event_type": "not_moved"
+            "type": "temporal"
           },
           "card_type": "member_card"
         },
@@ -18605,8 +18453,7 @@
           "appearance": true,
           "text": "自分のステージにコスト10のメンバーが登場したとき",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage"
+            "type": "appearance"
           },
           "location": "stage",
           "target": "self",
@@ -18635,7 +18482,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "エネルギーを1枚アクティブにする",
@@ -18779,9 +18626,7 @@
           "operator": ">=",
           "text": "このターン、ブレードハートを持たないメンバーカードが自分のライブカード置き場から控え室に置かれている場合",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "live_card_zone",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "target": "self",
           "any_location": true,
@@ -18885,7 +18730,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "card_type": "energy_card",
         "location": "under_member"
       }
@@ -18904,12 +18749,11 @@
       "cost": {
         "text": "自分のエネルギー置き場にあるエネルギー1枚をこのメンバーの下に置く",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "under_member",
         "count": 1,
         "card_type": "energy_card",
         "target": "self",
-        "type": "place_energy_under_member"
+        "action": "place_energy_under_member"
       },
       "effect": {
         "text": "自分の控え室から『虹ヶ咲』のライブカードを1枚手札に加える",
@@ -18946,8 +18790,7 @@
           "appearance": true,
           "text": "自分のステージにこのメンバー以外のコスト11のメンバーが登場したとき",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage"
+            "type": "appearance"
           },
           "location": "stage",
           "exclude_self": true,
@@ -19008,10 +18851,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "手札からコスト4以下の「上原歩夢」のメンバーカードを1枚ステージに登場させる",
@@ -19095,10 +18938,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "手札からコスト4以下の「桜坂しずく」のメンバーカードを1枚ステージに登場させる",
@@ -19170,10 +19013,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "手札からコスト4以下の「宮下愛」のメンバーカードを1枚ステージに登場させる",
@@ -19433,10 +19276,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "手札からコスト4以下の「ミア・テイラー」のメンバーカードを1枚ステージに登場させる",
@@ -19508,11 +19351,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを2枚見る。その中から1枚を手札に加え、残りを控え室に置く",
@@ -19547,10 +19389,9 @@
       "cost": {
         "text": "手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『虹ヶ咲』のメンバーカードを1枚手札に加える",
@@ -19599,8 +19440,7 @@
                   "temporal": "this_turn",
                   "text": "このターン",
                   "trigger_event": {
-                    "type": "temporal",
-                    "temporal": "this_turn"
+                    "type": "temporal"
                   }
                 },
                 {
@@ -19649,11 +19489,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを3枚見る。その中から『虹ヶ咲』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -19761,7 +19600,7 @@
         "optional": true,
         "max": true,
         "any_number": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "これによりウェイトにしたメンバー1人につき、このカードのスコアを+1する",
@@ -19771,7 +19610,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "per_unit_source": "this_cost_waited"
       }
     },
@@ -19789,10 +19628,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -19938,9 +19777,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -20073,10 +19910,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 4,
-        "zone": "energy_zone",
-        "count": 4
+        "count": 4,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 4
       },
       "effect": {
         "text": "自分の控え室から、コストの合計が4以下になるようにメンバーカードを2枚までステージに登場させる",
@@ -20205,11 +20042,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -20275,10 +20111,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分か相手を選ぶ。自分は、そのプレイヤーの控え室にあるライブカードを1枚、そのプレイヤーのデッキの一番下に置く。そうした場合、自分はカードを1枚引く",
@@ -20328,11 +20164,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室からライブカードを1枚手札に加える。それがスコア6以上の『Aqours』のライブカードの場合、エネルギーを4枚アクティブにする",
@@ -20386,11 +20221,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを6枚見る。その中から『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -20532,9 +20366,7 @@
           "appearance": true,
           "text": "控え室から登場している場合",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "appearance_source": "discard"
+            "type": "appearance"
           },
           "location": "stage",
           "appearance_source": "discard"
@@ -20563,22 +20395,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -20700,9 +20531,7 @@
               "appearance": true,
               "text": "控え室から登場している場合",
               "trigger_event": {
-                "type": "appearance",
-                "location": "stage",
-                "appearance_source": "discard"
+                "type": "appearance"
               },
               "location": "stage",
               "appearance_source": "discard"
@@ -20728,23 +20557,22 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払うか手札を2枚控え室に置いてもよい",
-        "type": "choice_condition",
-        "options": [
+        "action": "choice_condition",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払う",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を2枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 2,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -20811,23 +20639,22 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}このメンバーをステージから控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "このメンバーをステージから控え室に置く",
             "source": "stage",
-            "zone": "stage",
             "destination": "discard",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -20884,11 +20711,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室からコスト10以上のメンバーカードを1枚手札に加える。これにより「桜内梨子」か「渡辺 曜」を手札に加えた場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -21455,10 +21281,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "このメンバーが元々持つハートはすべて{{heart_04.png|heart04}}になる",
@@ -21514,10 +21340,9 @@
       "cost": {
         "text": "手札のライブカードを1枚公開する",
         "source": "hand",
-        "zone": "hand",
         "count": 1,
         "card_type": "live_card",
-        "type": "reveal"
+        "action": "reveal"
       },
       "effect": {
         "text": "相手は手札を1枚控え室に置いてもよい。そうしなかった場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -21735,11 +21560,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『Liella!』のカードを1枚まで公開して手札に加えてもよい。残りを控え室に置く",
@@ -21825,10 +21649,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "カードを1枚引き、手札を1枚控え室に置く",
@@ -21865,22 +21689,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -22107,10 +21930,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分のデッキの上からカードを7枚見る。その中から『Liella!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -22153,10 +21976,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "このメンバーがいるエリアとは別の自分のエリア1つを選ぶ。このメンバーをそのエリアに移動する。選んだエリアにメンバーがいる場合、そのメンバーは、このメンバーがいたエリアに移動させる",
@@ -22296,7 +22119,7 @@
           "location": "stage",
           "count": 2,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "characters": [
             "澁谷かのん",
             "ウィーン・マルガレーテ",
@@ -22388,7 +22211,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中から必要ハートの合計が8以上の『Liella!』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -22467,9 +22290,7 @@
           "appearance": true,
           "text": "この能力は左サイドエリアか右サイドエリアに登場した場合のみ発動する。",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "position": "left_side"
+            "type": "appearance"
           },
           "location": "stage",
           "activation_position": "left_side,right_side"
@@ -22521,7 +22342,7 @@
           "location": "revealed_cards",
           "count": 3,
           "operator": ">=",
-          "unit": "枚",
+          "unit": "card",
           "group_names": [
             "Liella!"
           ]
@@ -22625,21 +22446,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}このメンバーをウェイトにする",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 1,
-            "zone": "energy_zone",
-            "count": 1
+            "count": 1,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 1
           },
           {
             "text": "このメンバーをウェイトにする",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           }
         ]
       },
@@ -22755,7 +22576,7 @@
       "effect": {
         "text": "エールによって公開される自分のカードが持つ[桃ブレード]、[赤ブレード]、[黄ブレード]、[緑ブレード]、[青ブレード]、{{icon_b_all.png|ALLブレード}}は、すべて[紫ブレード]になる",
         "action": "set_blade_type",
-        "blade_type": "紫ブレード",
+        "blade_type": "purple",
         "duration": "live_end"
       }
     },
@@ -22810,8 +22631,7 @@
           },
           "text": "自分のステージのセンターエリアにいる『Liella!』のメンバーが、このターン中に移動している場合",
           "trigger_event": {
-            "type": "temporal",
-            "event_type": "has_moved"
+            "type": "temporal"
           },
           "card_type": "member_card",
           "group_names": [
@@ -22849,7 +22669,7 @@
           "location": "revealed_cards",
           "count": 5,
           "operator": ">=",
-          "unit": "枚",
+          "unit": "card",
           "group_names": [
             "Liella!"
           ]
@@ -22979,7 +22799,7 @@
         "destination": "energy_deck",
         "source": "energy_zone",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室にあるライブカードを1枚手札に加える",
@@ -23005,10 +22825,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く",
@@ -23205,7 +23025,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "カードを1枚引く",
@@ -23315,11 +23135,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のエネルギー置き場にあるエネルギー1枚をエネルギーデッキに置く。その後、自分の控え室からカードを1枚手札に加える",
@@ -23360,11 +23179,10 @@
       "cost": {
         "text": "手札をすべて控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "all": true,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "カードを6枚引く",
@@ -23508,10 +23326,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く",
@@ -23538,10 +23356,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 3,
-        "zone": "energy_zone",
-        "count": 3
+        "count": 3,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 3
       },
       "effect": {
         "text": "カードを1枚引く",
@@ -23792,7 +23610,6 @@
       "cost": {
         "text": "「鬼塚冬毬」以外の『Liella!』のメンバー1人をステージから控え室に置いてもよい",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "count": 1,
         "card_type": "member_card",
@@ -23803,7 +23620,7 @@
         "exclude_characters": [
           "鬼塚冬毬"
         ],
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から、これにより控え室に置いたメンバーカードを1枚、そのメンバーがいたエリアに登場させる",
@@ -23842,7 +23659,7 @@
               "location": "stage",
               "count": 2,
               "operator": ">=",
-              "unit": "人",
+              "unit": "member",
               "group_names": [
                 "CatChu!"
               ]
@@ -23900,7 +23717,7 @@
           "location": "stage",
           "count": 2,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "group_names": [
             "KALEIDOSCORE"
           ]
@@ -23998,11 +23815,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からコスト4以下の『Liella!』のメンバーカードを1枚まで公開する。そのカードを自分のステージのメンバーのいないエリアに登場させるか、手札に加える。残りを控え室に置く",
@@ -24065,13 +23881,12 @@
       "cost": {
         "text": "手札の『Liella!』のカードを1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "group_names": [
           "Liella!"
         ],
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "以下から1つを選ぶ。これにより控え室に置いたカードがブレードハートを持たないメンバーカードの場合、代わりに1つ以上を選ぶ。\n・自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。\n・ライブ終了時まで、自分のステージにいるこのメンバー以外の『Liella!』のメンバー1人は、{{heart_06.png|heart06}}{{heart_06.png|heart06}}を得る",
@@ -24317,7 +24132,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "under_member",
         "group_names": [
           "Liella!"
         ],
@@ -24404,10 +24219,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 3,
-        "zone": "energy_zone",
-        "count": 3
+        "count": 3,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 3
       },
       "effect": {
         "text": "自分の控え室から『Liella!』のライブカードを1枚手札に加える",
@@ -24442,7 +24257,7 @@
         "max_repeats": 2,
         "per_unit": true,
         "per_unit_count": 2,
-        "per_unit_type": "枚",
+        "per_unit_type": "under_member",
         "card_type": "member_card",
         "group_names": [
           "Liella!"
@@ -24472,7 +24287,7 @@
           "Liella!"
         ],
         "optional": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数がこれによりウェイトにしたメンバーが元々持つ{{icon_blade.png|ブレード}}の数より2つ以上少ないメンバー1人をウェイトにする",
@@ -24582,7 +24397,6 @@
           "trigger_event": {
             "type": "area_move",
             "tense": "past",
-            "position": "center",
             "watches_area_move": true
           },
           "movement": "position_change",
@@ -24660,14 +24474,13 @@
       "cost": {
         "text": "手札の『KALEIDOSCORE』のカードを1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "group_names": [
           "KALEIDOSCORE"
         ],
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。これにより控え室に置いたカードがブレードハートを持たない場合、カードを1枚引く",
@@ -24749,11 +24562,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『CatChu!』のカードを1枚手札に加える",
@@ -24788,7 +24600,7 @@
         "card_type": "energy_card",
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "group_names": [
           "CatChu!"
         ],
@@ -24811,11 +24623,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『5yncri5e!』のカードを1枚手札に加える",
@@ -24894,11 +24705,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『KALEIDOSCORE』のカードを1枚手札に加える",
@@ -24933,7 +24743,6 @@
           "trigger_event": {
             "type": "area_move",
             "tense": "past",
-            "position": "center",
             "watches_area_move": true
           },
           "movement": "position_change",
@@ -24964,10 +24773,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "このメンバーをポジションチェンジする",
@@ -25148,7 +24957,6 @@
       "cost": {
         "text": "手札の「上原歩夢」と「澁谷かのん」と「日野下花帆」を、好きな組み合わせで合計3枚、控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 3,
         "optional": true,
@@ -25158,7 +24966,7 @@
           "日野下花帆"
         ],
         "any_number": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "「",
@@ -25206,7 +25014,7 @@
         "exclude_self": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚"
+        "per_unit_type": "card"
       }
     },
     {
@@ -25241,7 +25049,6 @@
       "cost": {
         "text": "手札の「渡辺曜」と「鬼塚夏美」と「大沢瑠璃乃」を、好きな枚数控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "optional": true,
         "characters": [
@@ -25250,7 +25057,7 @@
           "大沢瑠璃乃"
         ],
         "any_number": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これによって控え室に置いた枚数1枚につき、{{icon_blade.png|ブレード}}を得る",
@@ -25279,7 +25086,6 @@
       "cost": {
         "text": "自分の控え室にある「園田海未」と「津島善子」と「天王寺璃奈」を、合計6枚をシャッフルしてデッキの一番下に置く",
         "source": "discard",
-        "zone": "discard",
         "destination": "deck_bottom",
         "count": 6,
         "target": "self",
@@ -25289,7 +25095,7 @@
           "津島善子",
           "天王寺璃奈"
         ],
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "エネルギーを6枚までアクティブにする",
@@ -25313,10 +25119,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 6,
-        "zone": "energy_zone",
-        "count": 6
+        "count": 6,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 6
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -25436,8 +25242,7 @@
               },
               "text": "このターンに自分のステージにいるメンバーがエリアを移動している場合",
               "trigger_event": {
-                "type": "temporal",
-                "event_type": "has_moved"
+                "type": "temporal"
               },
               "card_type": "member_card"
             }
@@ -25447,8 +25252,7 @@
             "type": "or",
             "events": [
               {
-                "type": "temporal",
-                "event_type": "has_moved"
+                "type": "temporal"
               }
             ]
           },
@@ -25490,7 +25294,7 @@
           "location": "stage",
           "count": 3,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "group_reference": "different_group_names"
         },
         "card_type": "member_card",
@@ -25569,7 +25373,6 @@
       "cost": {
         "text": "手札の「南ことり」と「黒澤ダイヤ」と「徒町小鈴」を、好きな枚数控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "optional": true,
         "characters": [
@@ -25578,7 +25381,7 @@
           "徒町小鈴"
         ],
         "any_number": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "これにより控え室に置いたそれらのカードが持つハートの色1つにつき、その色のハートを1つずつ得る",
@@ -25605,9 +25408,7 @@
       "is_null": false,
       "cost": {
         "text": "自分の手札から「国木田花丸」と「優木せつ菜」と「嵐 千砂都」のメンバーカードをそれぞれ1枚ずつ控え室に置いてもよい",
-        "type": "move_cards",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "card_type": "member_card",
         "characters": [
@@ -25617,7 +25418,8 @@
         ],
         "count": 1,
         "per_character": true,
-        "optional": true
+        "optional": true,
+        "action": "move_cards"
       },
       "effect": {
         "text": "このカードのプレイに際し、自分の手札から「国木田花丸」と「優木せつ菜」と「嵐 千砂都」のメンバーカードをそれぞれ1枚ずつ控え室に置いてもよい。そうしたとき、このカードのコストは10になる",
@@ -25691,10 +25493,9 @@
       "cost": {
         "text": "手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から必要ハートに{{heart_03.png|heart03}}を3以上含むライブカードを1枚手札に加える",
@@ -25725,10 +25526,9 @@
       "cost": {
         "text": "手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から必要ハートに{{heart_01.png|heart01}}を3以上含むライブカードを1枚手札に加える",
@@ -25798,11 +25598,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『μ's』のライブカードを1枚手札に加える。自分の成功ライブカード置き場にあるカードのスコアの合計が9以上の場合、エネルギーを2枚アクティブにする",
@@ -25856,7 +25655,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のステージに「星空 凛」か「小泉花陽」がいる場合、カードを2枚引き、手札を1枚控え室に置く。2人ともいる場合、さらにこのメンバーをアクティブにする",
@@ -25979,22 +25778,21 @@
       "is_null": false,
       "cost": {
         "text": "メンバー1人をウェイトにし、手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "メンバー1人をウェイトにし",
             "state_change": "wait",
             "count": 1,
             "card_type": "member_card",
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -26019,10 +25817,9 @@
       "cost": {
         "text": "手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『μ's』のライブカードを1枚手札に加える",
@@ -26064,7 +25861,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のセンターエリアにいる『μ's』のメンバーは、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -26093,11 +25890,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいるこのメンバー以外のメンバー1人は、{{heart_01.png|heart01}}を得る",
@@ -26163,7 +25959,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のセンターエリアにいる『μ's』のメンバーは、{{icon_blade.png|ブレード}}を得る",
@@ -26223,11 +26019,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを3枚控え室に置く。その後、自分の控え室から『A-RISE』のメンバーカードを1枚手札に加える",
@@ -26289,7 +26084,7 @@
             "resource": "heart",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self",
             "duration": "live_end"
@@ -26338,11 +26133,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中からハートに{{heart_05.png|heart05}}か{{heart_06.png|heart06}}を持つメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -26451,11 +26245,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "相手のステージにいるコスト4以下のメンバー1人をウェイトにする",
@@ -26744,8 +26537,7 @@
               },
               "text": "そのメンバーがこのターン中に移動している場合",
               "trigger_event": {
-                "type": "temporal",
-                "event_type": "has_moved"
+                "type": "temporal"
               },
               "card_type": "member_card",
               "location": "stage",
@@ -26794,7 +26586,6 @@
       "cost": {
         "text": "『μ's』のメンバー1人をステージから控え室に置いてもよい",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "count": 1,
         "card_type": "member_card",
@@ -26802,7 +26593,7 @@
           "μ's"
         ],
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "このカードのスコアを+1し、自分の控え室から『μ's』のライブカード1枚を手札に加える",
@@ -27247,27 +27038,26 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置いてもよい",
-        "type": "sequential_cost",
-        "costs": [
+        "optional": true,
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state",
-            "optional": true
+            "optional": true,
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置いてもよい",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
             "optional": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
-        ],
-        "optional": true
+        ]
       },
       "effect": {
         "text": "自分のセンターエリアにいる『μ's』のメンバーは、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -27464,7 +27254,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "group_names": [
           "lily white"
         ],
@@ -27484,22 +27274,21 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -27551,7 +27340,7 @@
         "card_type": "member_card",
         "optional": true,
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "{{heart_03.png|heart03}}を得る",
@@ -27642,14 +27431,13 @@
       "cost": {
         "text": "手札の『μ's』のカードを1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "group_names": [
           "μ's"
         ],
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{heart_06.png|heart06}}を得る",
@@ -27675,10 +27463,9 @@
       "cost": {
         "text": "手札を1枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -27917,7 +27704,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "card_type": "member_card",
         "group_names": [
           "μ's"
@@ -27948,7 +27735,7 @@
               "count": 1,
               "operator": ">=",
               "text": "自分のステージに、このターン中に自分の『Printemps』のカードの効果によってウェイト状態からアクティブにしていたメンバーが1人以上いる場合",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "self",
@@ -27973,7 +27760,7 @@
               "count": 2,
               "operator": ">=",
               "text": "2人以上いる場合",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "activated_this_turn": true,
               "location": "stage"
@@ -27992,7 +27779,7 @@
               "count": 3,
               "operator": ">=",
               "text": "3人以上いる場合",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "activated_this_turn": true,
               "location": "stage"
@@ -28227,7 +28014,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "location": "success_live_zone",
         "target": "self"
       }
@@ -28271,11 +28058,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{heart_01.png|heart01}}か{{heart_03.png|heart03}}か{{heart_06.png|heart06}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る",
@@ -28359,11 +28145,10 @@
       "cost": {
         "text": "手札のライブカードを1枚公開してもよい",
         "source": "hand",
-        "zone": "hand",
         "count": 1,
         "card_type": "live_card",
         "optional": true,
-        "type": "reveal"
+        "action": "reveal"
       },
       "effect": {
         "text": "自分の成功ライブカード置き場にあるカードを1枚手札に加える。そうした場合、これにより公開したカードを自分の成功ライブカード置き場に置く",
@@ -28444,10 +28229,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分のデッキの上からカードを10枚控え室に置く",
@@ -28510,12 +28295,11 @@
       "cost": {
         "text": "手札の同じユニット名を持つカード2枚を控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
         "same_unit_name": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{heart_04.png|heart04}}{{heart_04.png|heart04}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -28562,12 +28346,11 @@
       "cost": {
         "text": "手札の同じユニット名を持つカード2枚を控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
         "same_unit_name": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{heart_05.png|heart05}}{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -28644,10 +28427,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "{{heart_01.png|heart01}}を得る",
@@ -28730,9 +28513,7 @@
           "appearance": true,
           "text": "手札以外から登場したとき",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "appearance_source": "non_hand"
+            "type": "appearance"
           },
           "location": "stage",
           "appearance_source": "non_hand"
@@ -28794,23 +28575,22 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}このメンバーをステージから控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "このメンバーをステージから控え室に置く",
             "source": "stage",
-            "zone": "stage",
             "destination": "discard",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -28973,9 +28753,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -29022,9 +28800,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -29103,9 +28879,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -29173,10 +28947,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分の控え室からライブカードを1枚、表向きでライブカード置き場に置く。次のライブカードセットフェイズで自分がライブカード置き場に置けるカード枚数の上限が1枚減る",
@@ -29203,9 +28977,7 @@
           "phase": "main",
           "text": "自分のメインフェイズの場合",
           "trigger_event": {
-            "type": "temporal",
-            "phase": "main",
-            "phase_target": "self"
+            "type": "temporal"
           },
           "phase_target": "self"
         }
@@ -29350,7 +29122,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "group_names": [
           "蓮ノ空"
         ],
@@ -29377,7 +29149,7 @@
           "count": 2,
           "operator": ">=",
           "text": "自分のステージに、このターン中にバトンタッチして登場した『蓮ノ空』のメンバーが2人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -29416,7 +29188,7 @@
           "count": 2,
           "operator": ">=",
           "text": "自分のステージに、このターン中にバトンタッチして登場した『蓮ノ空』のメンバーが2人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -29455,7 +29227,7 @@
           "count": 2,
           "operator": ">=",
           "text": "自分のステージに、このターン中にバトンタッチして登場した『蓮ノ空』のメンバーが2人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -29567,7 +29339,7 @@
           "count": 2,
           "operator": ">=",
           "text": "相手のステージにウェイト状態のメンバーが2人以上いるかぎり",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "opponent",
@@ -29597,10 +29369,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のステージに『蓮ノ空』のメンバー1人を含むメンバーが2人以上おり、かつそれらのメンバーのユニット名がそれぞれ異なる場合、このカードのスコアを+1する",
@@ -29613,7 +29385,7 @@
               "count": 2,
               "operator": ">=",
               "text": "自分のステージに『蓮ノ空』のメンバー1人を含むメンバーが2人以上おり、",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "self"
@@ -29666,7 +29438,7 @@
               "type": "card_count_condition",
               "count": 3,
               "operator": ">=",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "self",
@@ -29677,7 +29449,7 @@
               "type": "card_count_condition",
               "count": 3,
               "operator": ">=",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "self",
@@ -29717,7 +29489,7 @@
         "count": 2,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "group_names": [
           "蓮ノ空"
         ],
@@ -29745,7 +29517,7 @@
           "count": 2,
           "operator": ">=",
           "text": "自分のステージにコスト10以上の『蓮ノ空』のメンバーが2人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -29808,7 +29580,7 @@
           "count": 3,
           "operator": ">=",
           "text": "自分のステージに『みらくらぱーく！』のメンバーが3人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -29835,10 +29607,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分のステージにコスト9以上の『EdelNote』のメンバーがいる場合、以下から1つを選ぶ。\n・自分の控え室からコスト4以下の『EdelNote』のメンバーカードを1枚、メンバーのいないエリアに登場させる。\n・このカードの必要ハートを{{heart_06.png|heart06}}減らす",
@@ -29954,14 +29726,13 @@
       "cost": {
         "text": "手札の『DOLLCHESTRA』のカードを1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "group_names": [
           "DOLLCHESTRA"
         ],
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "カードを1枚引き、ライブ終了時まで、自分のステージにいる『DOLLCHESTRA』のメンバー1人のコストを+5する",
@@ -30017,7 +29788,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "カードを1枚引き、手札を1枚控え室に置く",
@@ -30111,10 +29882,9 @@
       "cost": {
         "text": "このカードを手札から控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "カードを1枚引き、ライブ終了時まで、自分のステージにいる「藤島慈」か「大沢瑠璃乃」のうち1人は{{icon_blade.png|ブレード}}を得る",
@@ -30171,9 +29941,7 @@
           "appearance": true,
           "text": "このメンバーが手札以外からステージに登場している場合",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "appearance_source": "non_hand"
+            "type": "appearance"
           },
           "location": "stage",
           "appearance_source": "non_hand",
@@ -30211,10 +29979,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 4,
-        "zone": "energy_zone",
-        "count": 4
+        "count": 4,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 4
       },
       "effect": {
         "text": "自分の控え室からコスト4以下の『蓮ノ空』のメンバーカードを1枚、メンバーのいないエリアに登場させる",
@@ -30296,9 +30064,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -30372,9 +30138,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -30407,9 +30171,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -30450,11 +30212,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいる『蓮ノ空』のメンバー1人は、{{heart_05.png|heart05}}を得る",
@@ -30491,7 +30252,7 @@
           "count": 2,
           "operator": ">=",
           "text": "自分のステージにメンバーが2人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self"
@@ -30845,10 +30606,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分の控え室から『DOLLCHESTRA』のカードを1枚手札に加える",
@@ -30878,7 +30639,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のステージにいる『みらくらぱーく！』のメンバー1人は、{{icon_blade.png|ブレード}}を得る",
@@ -30965,11 +30726,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『蓮ノ空』のカードを1枚手札に加える",
@@ -31054,10 +30814,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "以下から1つを選ぶ。\n・自分の控え室からメンバーカードを1枚手札に加える。\n・自分のライブカード置き場にカードが2枚以上ある場合、自分の控え室から『蓮ノ空』のライブカードを1枚手札に加える",
@@ -31151,11 +30911,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『DOLLCHESTRA』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -31462,7 +31221,7 @@
           ],
           "count": 6,
           "operator": ">=",
-          "unit": "人",
+          "unit": "member",
           "group_names": [
             "蓮ノ空"
           ]
@@ -31580,7 +31339,7 @@
               "count": 1,
               "operator": ">",
               "text": "自分のステージに、元々持つハートの数より多い数のハートを持つ『みらくらぱーく！』のメンバーが1人以上いる場合",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "self",
@@ -31606,7 +31365,7 @@
               "count": 2,
               "operator": ">=",
               "text": "2人以上いる場合",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage"
             },
@@ -31736,11 +31495,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。これにより『蓮ノ空』のカードを手札に加えた場合、ライブ終了時まで、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る",
@@ -31790,10 +31548,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のステージにいるこのメンバー以外の『蓮ノ空』のメンバー1人は、{{heart_01.png|heart01}}{{icon_blade.png|ブレード}}を得る",
@@ -31845,14 +31603,13 @@
       "cost": {
         "text": "手札の『蓮ノ空』のカードを1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "group_names": [
           "蓮ノ空"
         ],
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室からメンバーカードを1枚手札に加える",
@@ -31921,10 +31678,7 @@
           "trigger_event": {
             "type": "baton_touch",
             "tense": "past",
-            "location": "stage",
-            "exclude_characters": [
-              "徒町小鈴"
-            ]
+            "location": "stage"
           },
           "exclude_characters": [
             "徒町小鈴"
@@ -32034,14 +31788,13 @@
       "cost": {
         "text": "手札の『蓮ノ空』のカードを2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "group_names": [
           "蓮ノ空"
         ],
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "{{heart_01.png|heart01}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}か{{heart_06.png|heart06}}のうち、1つを選ぶ。ライブ終了時まで、自分のステージにいるこのメンバー以外の『蓮ノ空』のメンバー1人は、選んだハートを2つ得る",
@@ -32154,11 +31907,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『蓮ノ空』のカードを1枚手札に加える",
@@ -32229,7 +31981,6 @@
       "cost": {
         "text": "手札の『蓮ノ空』のメンバーカードを3枚まで控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 3,
         "card_type": "member_card",
@@ -32239,7 +31990,7 @@
         "optional": true,
         "max": true,
         "any_number": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージのメンバー1人は、これにより控え室に置いたカード1枚につき、{{icon_blade.png|ブレード}}を得る",
@@ -32471,9 +32222,7 @@
           "appearance": true,
           "text": "自分の控え室からメンバーが登場したとき",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "appearance_source": "discard"
+            "type": "appearance"
           },
           "location": "stage",
           "appearance_source": "discard",
@@ -32620,10 +32369,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分のステージに『虹ヶ咲』のメンバーがいる場合、このカードのスコアを+1する",
@@ -33016,7 +32765,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "state": "wait",
         "location": "stage",
         "target": "self"
@@ -33044,9 +32793,7 @@
               "phase": "main",
               "text": "自分のメインフェイズの間",
               "trigger_event": {
-                "type": "temporal",
-                "phase": "main",
-                "phase_target": "self"
+                "type": "temporal"
               },
               "phase_target": "self"
             },
@@ -33124,7 +32871,7 @@
           "虹ヶ咲"
         ],
         "optional": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "カードを1枚引き、手札を1枚控え室に置く",
@@ -33162,7 +32909,7 @@
       "effect": {
         "text": "エールによって公開される自分のカードが持つ[桃ブレード]、[赤ブレード]、[黄ブレード]、[緑ブレード]、[紫ブレード]、{{icon_b_all.png|ALLブレード}}は、すべて[青ブレード]になる",
         "action": "set_blade_type",
-        "blade_type": "青ブレード",
+        "blade_type": "blue",
         "duration": "live_end"
       }
     },
@@ -33262,9 +33009,7 @@
               "phase": "main",
               "text": "自分のメインフェイズに",
               "trigger_event": {
-                "type": "temporal",
-                "phase": "main",
-                "phase_target": "self"
+                "type": "temporal"
               },
               "phase_target": "self"
             },
@@ -33274,9 +33019,7 @@
               "operator": ">=",
               "text": "このカードが控え室から手札に加えられたとき",
               "trigger_event": {
-                "type": "zone_change",
-                "source": "discard",
-                "destination": "hand"
+                "type": "zone_change"
               },
               "any_location": true,
               "self_target": true,
@@ -33345,7 +33088,7 @@
             "self_target": true,
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self"
           },
@@ -33358,7 +33101,7 @@
             "operation": "increase",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "枚",
+            "per_unit_type": "card",
             "location": "success_live_zone",
             "target": "self",
             "value": 3
@@ -33468,9 +33211,7 @@
           "phase": "live_phase",
           "text": "このゲームの1ターン目のライブフェイズの場合",
           "trigger_event": {
-            "type": "temporal",
-            "phase": "live_phase",
-            "turn_number": 1
+            "type": "temporal"
           },
           "turn_number": 1
         }
@@ -33828,7 +33569,7 @@
               "location": "stage",
               "count": 3,
               "operator": ">=",
-              "unit": "人"
+              "unit": "member"
             }
           ],
           "text": "自分か相手の成功ライブカード置き場にカードが2枚以上あり、かつ自分のステージに名前の異なるメンバーが3人以上いる場合",
@@ -34099,9 +33840,7 @@
           "operator": ">=",
           "text": "このメンバーがステージから控え室に置かれたとき",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "stage",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "any_location": true,
           "card_type": "member_card",
@@ -34159,11 +33898,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『虹ヶ咲』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -34333,8 +34071,7 @@
               "phase": "live_phase",
               "text": "ライブフェイズの間",
               "trigger_event": {
-                "type": "temporal",
-                "phase": "live_phase"
+                "type": "temporal"
               },
               "location": "stage"
             },
@@ -34342,14 +34079,12 @@
               "type": "state_change_condition",
               "text": "自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき",
               "trigger_event": {
-                "type": "state_change",
-                "from_state": "active",
-                "to_state": "wait"
+                "type": "state_change"
               },
               "target": "self",
               "count": 1,
               "operator": "=",
-              "unit": "人",
+              "unit": "member",
               "group_names": [
                 "虹ヶ咲"
               ],
@@ -34378,7 +34113,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "カードを2枚引き、手札を2枚控え室に置く",
@@ -34772,9 +34507,7 @@
           "operator": ">=",
           "text": "自分の{{live_success.png|ライブ成功時}}能力によって、カードが自分のデッキから自分の控え室に置かれる",
           "trigger_event": {
-            "type": "zone_change",
-            "source": "deck",
-            "destination": "discard"
+            "type": "zone_change"
           },
           "target": "self",
           "any_location": true,
@@ -35057,7 +34790,7 @@
           "count": 2,
           "operator": ">=",
           "text": "自分のステージに同じ名前の『虹ヶ咲』のメンバーが2人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "same_name": true,
           "location": "stage",
@@ -35088,10 +34821,9 @@
       "cost": {
         "text": "手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『虹ヶ咲』のライブカードを1枚手札に加える",
@@ -35119,10 +34851,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "{{heart_04.png|heart04}}を得る",
@@ -35179,10 +34911,10 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分の控え室から『虹ヶ咲』のライブカードを1枚手札に加える",
@@ -35245,11 +34977,10 @@
       "cost": {
         "text": "手札を2枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "好きなハートの色を1つ指定する。ライブ終了時まで、そのハートを2つ得る",
@@ -35291,7 +35022,7 @@
           "虹ヶ咲"
         ],
         "optional": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -35383,7 +35114,7 @@
           "target": "self",
           "count": 1,
           "operator": "=",
-          "unit": "人",
+          "unit": "member",
           "group_names": [
             "虹ヶ咲"
           ],
@@ -35461,22 +35192,21 @@
       "is_null": false,
       "cost": {
         "text": "このメンバーをウェイトにし、手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "このメンバーをウェイトにし",
             "state_change": "wait",
             "card_type": "member_card",
             "self_cost": true,
-            "type": "change_state"
+            "action": "change_state"
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -35504,10 +35234,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のステージにいるメンバー1人をアクティブにする",
@@ -35900,7 +35630,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "under_member",
         "location": "success_live_zone",
         "target": "self"
       }
@@ -36287,7 +36017,7 @@
           "comparison_target": "self",
           "comparison_type": "cost",
           "operator": ">",
-          "location": "ステージ",
+          "location": "stage",
           "card_type": "member_card",
           "text": "相手のステージにいるすべてのメンバーのそれぞれのコストよりコストが高いメンバーが自分のステージにいる場合",
           "all": true
@@ -36577,9 +36307,7 @@
           "appearance": true,
           "text": "控え室から登場している場合",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "appearance_source": "discard"
+            "type": "appearance"
           },
           "location": "stage",
           "appearance_source": "discard"
@@ -36642,9 +36370,7 @@
           "appearance": true,
           "text": "控え室から登場している場合",
           "trigger_event": {
-            "type": "appearance",
-            "location": "stage",
-            "appearance_source": "discard"
+            "type": "appearance"
           },
           "location": "stage",
           "appearance_source": "discard"
@@ -37006,7 +36732,7 @@
         "state_change": "wait",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "change_state"
+        "action": "change_state"
       },
       "effect": {
         "text": "自分のデッキの下からカードを2枚控え室に置く。それらがすべて『Aqours』のメンバーカードの場合、このメンバーをアクティブにし、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
@@ -37270,7 +36996,7 @@
           "count": 3,
           "operator": ">=",
           "text": "自分のステージにメンバーが3人以上いるかぎり",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self"
@@ -37411,7 +37137,7 @@
               "count": 3,
               "operator": ">=",
               "text": "自分のステージにメンバーが3人以上いる場合",
-              "unit": "人",
+              "unit": "member",
               "card_type": "member_card",
               "location": "stage",
               "target": "self"
@@ -37522,7 +37248,7 @@
           "count": 2,
           "operator": ">=",
           "text": "自分のステージに『Aqours』のメンバーが2人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -37627,11 +37353,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中からハートに{{heart_04.png|heart04}}を2個以上持つメンバーカードか、必要ハートに{{heart_04.png|heart04}}を2以上含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -37679,11 +37404,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中からハートに{{heart_02.png|heart02}}を2個以上持つメンバーカードか、必要ハートに{{heart_02.png|heart02}}を2以上含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -37731,11 +37455,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを4枚見る。その中からハートに{{heart_05.png|heart05}}を2個以上持つメンバーカードか、必要ハートに{{heart_05.png|heart05}}を2以上含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -37912,8 +37635,7 @@
               },
               "text": "このターン、相手が余剰のハートを持たずにライブを成功させていた場合",
               "trigger_event": {
-                "type": "temporal",
-                "event_type": "opponent_live_success"
+                "type": "temporal"
               },
               "location": "stage",
               "card_type": "member_card"
@@ -37957,7 +37679,7 @@
         "max_repeats": 3,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "duration": "live_end",
         "condition": {
           "type": "location_condition",
@@ -37985,11 +37707,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『Aqours』のカードを1枚手札に加える",
@@ -38092,22 +37813,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },
@@ -38137,11 +37857,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室からコスト2以下の『Aqours』のメンバーカードを1枚、メンバーのいないエリアに登場させる",
@@ -38174,10 +37893,9 @@
       "cost": {
         "text": "手札を2枚控え室に置く",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 2,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から{{icon_score.png|スコア}}を持つ『Aqours』のライブカードを1枚手札に加える",
@@ -38206,13 +37924,12 @@
       "cost": {
         "text": "手札の『Aqours』のカードを1枚公開してもよい",
         "source": "hand",
-        "zone": "hand",
         "count": 1,
         "group_names": [
           "Aqours"
         ],
         "optional": true,
-        "type": "reveal"
+        "action": "reveal"
       },
       "effect": {
         "text": "これにより公開したカードをデッキの一番上か一番下に置き、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る",
@@ -38287,7 +38004,7 @@
             "destination": "hand",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "人",
+            "per_unit_type": "member",
             "location": "stage",
             "target": "self"
           },
@@ -38800,10 +38517,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "{{heart_02.png|heart02}}を得る",
@@ -38882,8 +38599,7 @@
           },
           "text": "このターン、このメンバーがエリアを移動している場合",
           "trigger_event": {
-            "type": "temporal",
-            "event_type": "has_moved"
+            "type": "temporal"
           },
           "card_type": "member_card",
           "position": "left_side",
@@ -38919,11 +38635,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分の控え室から『Liella!』のカードを1枚手札に加える",
@@ -38962,8 +38677,7 @@
           },
           "text": "このターン、このメンバーがエリアを移動している場合",
           "trigger_event": {
-            "type": "temporal",
-            "event_type": "has_moved"
+            "type": "temporal"
           },
           "card_type": "member_card",
           "position": "right_side",
@@ -39000,10 +38714,10 @@
         "text": "{{icon_energy.png|E}}を2つまで支払ってもよい",
         "count": 1,
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "max": true
+        "max": true,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "支払った{{icon_energy.png|E}}につき、{{icon_blade.png|ブレード}}を得る",
@@ -39065,11 +38779,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『SunnyPassion』のメンバーカードかブレードハートを持つ『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -39142,8 +38855,7 @@
           },
           "text": "このターン、自分のステージにいるほかのメンバーがエリアを移動している場合",
           "trigger_event": {
-            "type": "temporal",
-            "event_type": "has_moved"
+            "type": "temporal"
           },
           "card_type": "member_card",
           "exclude_self": true
@@ -39235,8 +38947,7 @@
           },
           "text": "自分のステージにいる『Liella!』のメンバーがこのターンにエリアを移動しているかぎり",
           "trigger_event": {
-            "type": "temporal",
-            "event_type": "has_moved"
+            "type": "temporal"
           },
           "card_type": "member_card",
           "group_names": [
@@ -39268,10 +38979,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "カードを1枚引く",
@@ -39294,11 +39005,10 @@
       "cost": {
         "text": "このメンバーをステージから控え室に置く",
         "source": "stage",
-        "zone": "stage",
         "destination": "discard",
         "card_type": "member_card",
         "self_cost": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のエネルギーが6枚以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く",
@@ -39425,11 +39135,11 @@
       "cost": {
         "text": "{{icon_energy.png|E}}を好きな数支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
         "count": 1,
-        "any_number": true
+        "any_number": true,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "これにより支払った{{icon_energy.png|E}}4つにつき、このカードのスコアを+1する",
@@ -39439,7 +39149,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 4,
-        "per_unit_type": "つ"
+        "per_unit_type": "paid_energy"
       }
     },
     {
@@ -39751,10 +39461,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のステージに『CatChu!』のメンバーが3人いる場合、カードを1枚引く",
@@ -39857,12 +39567,11 @@
       "cost": {
         "text": "手札のライブカードを1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "card_type": "live_card",
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から1枚を手札に加え、残りを控え室に置く",
@@ -39901,7 +39610,7 @@
           "count": 3,
           "operator": ">=",
           "text": "自分のステージに『5yncri5e!』のメンバーが3人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -39958,10 +39667,9 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置く",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "energy_deck",
         "count": 1,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "このメンバーはポジションチェンジする",
@@ -40014,11 +39722,10 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いてもよい",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "energy_deck",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージに「葉月 恋」がいる場合、カードを2枚引き、手札を1枚控え室に置く",
@@ -40064,11 +39771,10 @@
       "cost": {
         "text": "エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いてもよい",
         "source": "energy_zone",
-        "zone": "energy_zone",
         "destination": "energy_deck",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のエネルギーが相手より多い場合、このカードのスコアを+1する",
@@ -40234,11 +39940,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『CatChu!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -40281,11 +39986,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『KALEIDOSCORE』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -40328,11 +40032,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のデッキの上からカードを5枚見る。その中から『5yncri5e!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
@@ -40565,9 +40268,7 @@
               "phase": "main",
               "text": "自分のメインフェイズの間",
               "trigger_event": {
-                "type": "temporal",
-                "phase": "main",
-                "phase_target": "self"
+                "type": "temporal"
               },
               "phase_target": "self"
             },
@@ -40852,7 +40553,7 @@
         "self_target": true,
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "人",
+        "per_unit_type": "member",
         "group_names": [
           "Liella!"
         ],
@@ -40925,11 +40626,10 @@
       "cost": {
         "text": "手札を1枚控え室に置いてもよい",
         "source": "hand",
-        "zone": "hand",
         "destination": "discard",
         "count": 1,
         "optional": true,
-        "type": "move_cards"
+        "action": "move_cards"
       },
       "effect": {
         "text": "自分のステージにいるメンバーが『Liella!』のみの場合、相手のステージにいるコスト2以下のメンバー1人をウェイトにする",
@@ -41004,7 +40704,7 @@
             ],
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "人",
+            "per_unit_type": "member",
             "group_names": [
               "CatChu!"
             ],
@@ -41116,7 +40816,7 @@
           "count": 2,
           "operator": ">=",
           "text": "自分のステージに『5yncri5e!』のメンバーが2人以上いる場合",
-          "unit": "人",
+          "unit": "member",
           "card_type": "member_card",
           "location": "stage",
           "target": "self",
@@ -41154,7 +40854,7 @@
         "destination": "hand",
         "per_unit": true,
         "per_unit_count": 6,
-        "per_unit_type": "枚",
+        "per_unit_type": "card",
         "target": "self"
       }
     },
@@ -41228,10 +40928,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 2,
-        "zone": "energy_zone",
-        "count": 2
+        "count": 2,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 2
       },
       "effect": {
         "text": "自分の控え室から『Liella!』のメンバーカードを1枚手札に加える",
@@ -41259,10 +40959,10 @@
       "cost": {
         "text": "{{icon_energy.png|E}}支払ってもよい",
         "optional": true,
-        "type": "pay_energy",
-        "energy": 1,
-        "zone": "energy_zone",
-        "count": 1
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
       },
       "effect": {
         "text": "自分のエネルギーが9枚以上ある場合、自分のデッキの上からカードを5枚見る。その中から1枚を手札に加え、残りを控え室に置く",
@@ -41418,8 +41118,7 @@
               },
               "text": "このターン、このメンバーがエリアを移動している場合",
               "trigger_event": {
-                "type": "temporal",
-                "event_type": "has_moved"
+                "type": "temporal"
               },
               "card_type": "member_card"
             },
@@ -41463,22 +41162,21 @@
       "is_null": false,
       "cost": {
         "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く",
-        "type": "sequential_cost",
-        "costs": [
+        "action": "sequential_cost",
+        "actions": [
           {
             "text": "{{icon_energy.png|E}}{{icon_energy.png|E}}",
-            "type": "pay_energy",
-            "energy": 2,
-            "zone": "energy_zone",
-            "count": 2
+            "count": 2,
+            "action": "pay_energy",
+            "source": "energy_zone",
+            "energy_count": 2
           },
           {
             "text": "手札を1枚控え室に置く",
             "source": "hand",
-            "zone": "hand",
             "destination": "discard",
             "count": 1,
-            "type": "move_cards"
+            "action": "move_cards"
           }
         ]
       },

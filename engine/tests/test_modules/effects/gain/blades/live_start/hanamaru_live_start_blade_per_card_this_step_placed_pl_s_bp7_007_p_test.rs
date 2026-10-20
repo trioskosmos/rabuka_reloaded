@@ -15,9 +15,10 @@
 //! `per_unit_source: "previous_moved_cards"` — but `execute_gain_resource` never
 //! read that field. It keyed the tracked-moved pool off `per_unit_type`, and only
 //! recognised `"discard"`, `"waitroom_card"` and `"energy_deck"`. This step's
-//! `per_unit_type` is `"枚"`, a bare counting noun with no zone of its own, so the
-//! count fell through to `resolve_per_unit_count("枚", …)` and `per_unit_zone`
-//! mapped `"枚"` to `Zone::Hand` whenever the effect has no `card_type` filter.
+//! `per_unit_type` was the bare counting noun `枚` (now normalised to `"card"` on
+//! the wire), so the count fell through to `resolve_per_unit_count("枚", …)` and
+//! `per_unit_zone` mapped `"枚"` to `Zone::Hand` whenever the effect has no
+//! `card_type` filter.
 //!
 //! So the blades were counted from the HAND — a zone the printed clause never
 //! mentions — while the cards actually placed earned nothing. With four members

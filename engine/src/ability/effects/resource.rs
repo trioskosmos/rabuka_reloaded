@@ -499,7 +499,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 .iter()
                 .copied()
                 .filter(|cid| match effective_per_unit_type {
-                    Some("member") | Some("members") | Some("人") | None => {
+                    Some("member") | Some("members") | None => {
                         card_db.get_card(*cid).is_some_and(|c| c.is_member())
                     }
                     _ => true,
@@ -529,7 +529,7 @@ pub(crate) fn execute_gain_surplus_heart(
                 orientation_modifiers,
                 None,
             )
-        } else if effective_per_unit_type == Some("つ") {
+        } else if effective_per_unit_type == Some("paid_energy") {
             last_energy
         } else {
             util::resolve_per_unit_count(
@@ -552,21 +552,21 @@ pub(crate) fn execute_gain_surplus_heart(
         // siblings name the BATCH the preceding step just produced, and the parser
         // records that as `per_unit_source: "previous_moved_cards"`. Key off it
         // FIRST, because `per_unit_type` cannot carry it: it is a counting noun
-        // (「枚」/「人」/「つ」), not a zone, and the branches below only recognise
-        // `"discard"`, `"waitroom_card"` and `"energy_deck"`.
+        // (`"card"`/`"member"`/`"paid_energy"`), not a zone, and the branches
+        // below only recognise `"discard"`, `"waitroom_card"` and `"energy_deck"`.
         //
         // PL!S-bp7-007-P 国木田花丸 is the case that shows the cost of the omission.
         // Its blade clause is 「これによりデッキに置かれたカード1枚につき、ブレードを
-        // 得る」 with `per_unit_type: "枚"`, no `location` and no `card_type` filter,
-        // so the count fell through to `resolve_per_unit_count("枚", …)` and
-        // `per_unit_zone` mapped 「枚」 to `Zone::Hand`. The blades were counted from
-        // the hand — a zone the clause never mentions — while the cards actually
-        // placed earned nothing. With two members in hand and two placed it read as
-        // correct by coincidence, which is why no test had caught it.
+        // 得る」 with `per_unit_type: "card"`, no `location` and no `card_type`
+        // filter, so the count fell through to `resolve_per_unit_count("card", …)`
+        // and `per_unit_zone` mapped it to `Zone::Hand`. The blades were counted
+        // from the hand — a zone the clause never mentions — while the cards
+        // actually placed earned nothing. With two members in hand and two placed
+        // it read as correct by coincidence, which is why no test had caught it.
         //
         // Keyed on the field rather than on a new `per_unit_type` spelling because
         // the field is what the parser already emits for all three affected cards:
-        // PL!S-bp7-007-P (枚), PL!N-bp7-008-P (枚) and PL!S-bp6-021-L (none).
+        // PL!S-bp7-007-P (card), PL!N-bp7-008-P (card) and PL!S-bp6-021-L (none).
         // 「これにより…}: the cards THIS ability moved, and the clause is
         // authoritative about them. An empty batch is ZERO, never a fall-through to
         // a zone-derived count: 「3枚まで」 is an upper bound, so when nothing is

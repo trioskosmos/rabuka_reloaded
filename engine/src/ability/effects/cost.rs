@@ -104,7 +104,15 @@ impl AbilityResolver {
         if effect.per_unit_any().unwrap_or(false) {
             let put_binding = effect.per_unit_type_any();
             let loc_binding2 = effect.location_any();
-            let per_unit_type_str = put_binding.or(loc_binding2).unwrap_or("枚");
+            // No zone named: the clause counts under-member cards when it names
+            // members and hand cards otherwise (the parser's old 「枚」 split).
+            let per_unit_type_str = put_binding.or(loc_binding2).unwrap_or_else(|| {
+                if effect.card_type_any() == Some(&crate::card::CardType::Member) {
+                    "under_member"
+                } else {
+                    "card"
+                }
+            });
             let player = gs.resolve_target_player(target);
             // Use resolve_per_unit_count which handles under_member,
             // discard, waitroom_card and other special zones that

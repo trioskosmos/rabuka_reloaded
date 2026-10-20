@@ -287,10 +287,11 @@ CONDITION_KEYS = (
     "conditions",
 )
 
-#: Entry keys never written to the blob: the `cards` list is not part of the
-#: ability, it is the index from card_no to ability index
-#: (`CARD_ABILITY_PAIRS`).
-SKIP_KEYS = frozenset({"cards"})
+#: Entry keys never written to the blob. `cards` is the index from card_no to
+#: ability index (`CARD_ABILITY_PAIRS`); `card_count` is just `len(cards)`.
+#: Neither is part of the `Ability` the engine decodes, so encoding them only
+#: bloats the blob (the decoder's catch-all skipped them anyway).
+SKIP_KEYS = frozenset({"cards", "card_count"})
 
 
 class UnclassifiedWireNames(NamedTuple):

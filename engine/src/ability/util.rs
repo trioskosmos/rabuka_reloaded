@@ -2815,8 +2815,8 @@ pub fn calculate_per_unit_multiplier(
             .count().u8_count()
     };
     match per_unit_type {
-        Some("member") | Some("人") | Some("members") => stage_count(state_filter),
-        Some("hand") | Some("card") | Some("枚") => player.hand.cards.len().u8_count(),
+        Some("member") | Some("members") => stage_count(state_filter),
+        Some("hand") | Some("card") => player.hand.cards.len().u8_count(),
         Some("energy") => player.energy_zone.cards.len().u8_count(),
         Some("live_card_zone") => player.live_card_zone.cards.len().u8_count(),
         Some("discard") => player.waitroom.cards.len().u8_count(),
@@ -2875,7 +2875,7 @@ pub fn resolve_per_unit_count(
         return colors_found.len().u8_count();
     }
 
-    let zone = match per_unit_zone(per_unit_type, filter) {
+    let zone = match per_unit_zone(per_unit_type) {
         Some(z) => z,
         None => return 1,
     };
@@ -2902,18 +2902,11 @@ pub fn resolve_per_unit_count(
 
 /// Which zone a per-unit clause counts over. `None` means the clause names no zone
 /// this engine can count, and the caller treats the count as 1.
-fn per_unit_zone(per_unit_type: Option<&str>, filter: &CardFilter) -> Option<&'static str> {
+fn per_unit_zone(per_unit_type: Option<&str>) -> Option<&'static str> {
     Some(match per_unit_type {
-        Some("stage") | Some("member") | Some("人") | Some("members") => Zone::Stage.to_str(),
+        Some("stage") | Some("member") | Some("members") => Zone::Stage.to_str(),
         Some("hand") | Some("card") => Zone::Hand.to_str(),
         Some("under_member") => Zone::UnderMember.to_str(),
-        Some("枚") => {
-            if filter.card_type == Some("member_card") {
-                Zone::UnderMember.to_str()
-            } else {
-                Zone::Hand.to_str()
-            }
-        }
         Some("discard") => Zone::Waitroom.to_str(),
         Some("live_card_zone") => Zone::LiveCardZone.to_str(),
         Some("success_live_zone") | Some("success_live_card_zone") => Zone::SuccessLiveZone.to_str(),
@@ -2936,7 +2929,7 @@ pub fn resolve_per_unit_score_sum(
     orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     host_card_id: Option<i16>,
 ) -> u8 {
-    let Some(zone) = per_unit_zone(per_unit_type, filter) else {
+    let Some(zone) = per_unit_zone(per_unit_type) else {
         return 0;
     };
     let cards: Vec<i16> = if Zone::from_str(zone) == Some(Zone::UnderMember) {

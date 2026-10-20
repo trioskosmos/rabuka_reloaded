@@ -566,7 +566,7 @@ Triggers: 常時 — 51/51 L0-covered.
 |---|---|---|---|
 | `PL!N-bp4-007` | L2+choice | 41 | {{jyouji.png/常時}}自分と相手のエネルギーの合計が15枚以上あるかぎり、{{heart_02.png/heart02}}{{heart_02.png/heart02}}を得る。 |
 
-### variant: {'type': 'card_count_condition', 'count': 2, 'operator': '>=', 'text': '相手のステージにウェイト状態のメンバーが2人以上いるかぎり', 'unit': '人', 'card_type': 'member_card', 'location': 'stage', 'target': 'opponent', 'state': 'wait'} — 1 abilities
+### variant: {'type': 'card_count_condition', 'count': 2, 'operator': '>=', 'text': '相手のステージにウェイト状態のメンバーが2人以上いるかぎり', 'unit': 'member', 'card_type': 'member_card', 'location': 'stage', 'target': 'opponent', 'state': 'wait'} — 1 abilities
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
@@ -584,7 +584,7 @@ Triggers: 常時 — 51/51 L0-covered.
 |---|---|---|---|
 | `PL!S-pb1-009` | L2+choice | 16 | {{jyouji.png/常時}}自分と相手の成功ライブカード置き場にカードが合計3枚以上ある場合、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 
-### variant: {'type': 'card_count_condition', 'count': 3, 'operator': '>=', 'text': '自分のステージにメンバーが3人以上いるかぎり', 'unit': '人', 'card_type': 'member_card', 'location': 'stage', 'target': 'self'} — 1 abilities
+### variant: {'type': 'card_count_condition', 'count': 3, 'operator': '>=', 'text': '自分のステージにメンバーが3人以上いるかぎり', 'unit': 'member', 'card_type': 'member_card', 'location': 'stage', 'target': 'self'} — 1 abilities
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
@@ -602,7 +602,7 @@ Triggers: 常時 — 51/51 L0-covered.
 |---|---|---|---|
 | `PL!-PR-021` | L2 | 8 | {{jyouji.png/常時}}自分のエネルギーがちょうど7枚あるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 
-### variant: {'type': 'compound', 'operator': 'and', 'conditions': [{'text': '自分のステージにメンバーがちょうど2人おり、', 'target': 'self', 'location': 'stage', 'card_type': 'member_card', 'count': 2, 'operator': '=', 'type': 'location_condition'}, {'type': 'card_count_condition', 'count': 3, 'operator': '>=', 'text': '相手のステージにメンバーが3人以上いるかぎり', 'unit': '人', 'card_type': 'member_card', 'location': 'stage', 'target': 'opponent'}], 'text': '自分のステージにメンバーがちょうど2人おり、かつ相手のステージにメンバーが3人以上いるかぎり', 'target': 'both', 'location': 'stage', 'card_type': 'member_card'} — 1 abilities
+### variant: {'type': 'compound', 'operator': 'and', 'conditions': [{'text': '自分のステージにメンバーがちょうど2人おり、', 'target': 'self', 'location': 'stage', 'card_type': 'member_card', 'count': 2, 'operator': '=', 'type': 'location_condition'}, {'type': 'card_count_condition', 'count': 3, 'operator': '>=', 'text': '相手のステージにメンバーが3人以上いるかぎり', 'unit': 'member', 'card_type': 'member_card', 'location': 'stage', 'target': 'opponent'}], 'text': '自分のステージにメンバーがちょうど2人おり、かつ相手のステージにメンバーが3人以上いるかぎり', 'target': 'both', 'location': 'stage', 'card_type': 'member_card'} — 1 abilities
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
@@ -626,13 +626,13 @@ Triggers: 常時 — 51/51 L0-covered.
 |---|---|---|---|
 | `PL!S-PR-029` | L2 | 6 | {{jyouji.png/常時}}自分か相手のステージにコスト13以上のメンバーがいる場合、 {{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}} を得る。 |
 
-### variant: {'type': 'location_condition', 'target': 'self', 'distinct': 'card_name', 'text': '自分のステージに名前が異なるメンバーが3人以上いるかぎり', 'card_type': 'member_card', 'location': 'stage', 'count': 3, 'operator': '>=', 'unit': '人'} — 1 abilities
+### variant: {'type': 'location_condition', 'target': 'self', 'distinct': 'card_name', 'text': '自分のステージに名前が異なるメンバーが3人以上いるかぎり', 'card_type': 'member_card', 'location': 'stage', 'count': 3, 'operator': '>=', 'unit': 'member'} — 1 abilities
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
 | `PL!-bp5-003` | L2+choice | 25 | {{jyouji.png/常時}}自分のステージに名前が異なるメンバーが3人以上いるかぎり、{{heart_03.png/heart03}}を得る。 |
 
-### variant: {'type': 'temporal_condition', 'temporal': 'this_turn', 'condition': {'type': 'not_moved', 'text': 'このターンにこのメンバーが移動していないかぎり'}, 'text': 'このターンにこのメンバーが移動していないかぎり', 'trigger_event': {'type': 'temporal', 'event_type': 'not_moved'}, 'card_type': 'member_card'} — 1 abilities
+### variant: {'type': 'temporal_condition', 'temporal': 'this_turn', 'condition': {'type': 'not_moved', 'text': 'このターンにこのメンバーが移動していないかぎり'}, 'text': 'このターンにこのメンバーが移動していないかぎり', 'trigger_event': {'type': 'temporal'}, 'card_type': 'member_card'} — 1 abilities
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|

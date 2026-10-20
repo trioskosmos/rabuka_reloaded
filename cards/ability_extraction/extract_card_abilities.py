@@ -7,6 +7,7 @@ This script generates: data/abilities_extracted_from_cards.json
 Source: data/cards.json
 """
 
+import collections
 import json
 import logging
 import re
@@ -631,7 +632,116 @@ def main():
             if dr.returncode != 0:
                 print(f"WARNING: {dec.name} failed ({dr.returncode}); decoders may be stale.")
 
+    # Decoders are current now, so they are the ground truth for which keys the
+    # engine will actually read. Anything else is skipped silently at runtime.
+    _validate_wire_keys(
+        compile_script.parent / "abilities.json", compile_script.parent
+    )
 
+
+
+
+def _validate_wire_keys(abilities_path: Path, cards_dir: Path) -> None:
+    """Fail when abilities.json carries a key the Rust decoder does not recognise.
+
+    The recognised sets are read back from the generated decoders and the
+    hand-written ability/trigger-event decoders, so they cannot drift from the
+    structs: a field the engine gains is accepted as soon as its decoder arm
+    exists, and a key the parser invents is rejected here instead of being
+    skipped silently at runtime (the decoders' catch-all drops unknown keys).
+    """
+    import compile_abilities
+
+    engine_src = cards_dir.parent / "engine" / "src" / "ability"
+    effect_src = (engine_src / "effect_decoder_gen.rs").read_text(encoding="utf-8")
+    cond_src = (engine_src / "condition_decoder_gen.rs").read_text(encoding="utf-8")
+    vm_src = (engine_src / "vm.rs").read_text(encoding="utf-8")
+
+    # Effect fields dispatch either to a core local (`*source = …`) or to an
+    # EffectFilter accumulator (`ek.some_field = …`); `action` is read by the
+    # caller and `text` is a core local, so both are covered explicitly.
+    effect_keys = set(
+        re.findall(r'"([a-z0-9_]+)" => \{ (?:\*[a-z_]|ek\.)', effect_src)
+    )
+    effect_keys |= {"action"}
+    cond_keys = set(re.findall(r'"([a-z0-9_]+)" => \{ l\.', cond_src))
+    cond_keys |= {"text", "trigger_event", "type"}
+
+    def vm_block(start: str, end: str) -> str:
+        i = vm_src.index(start)
+        return vm_src[i : vm_src.index(end, i)]
+
+    ability_keys = set(
+        re.findall(
+            r'"([a-z0-9_]+)" =>',
+            vm_block("fn decode_ability(", "\nfn decode_ability_cost("),
+        )
+    )
+    trigger_event_keys = set(
+        re.findall(
+            r'"([a-z0-9_]+)" =>',
+            vm_block("fn read_trigger_event_value(", "\n    }\n"),
+        )
+    )
+
+    data = json.loads(abilities_path.read_text(encoding="utf-8"))
+    condition_types = set(compile_abilities.COND_TO_VARIANT_TAG)
+    unknown = collections.Counter()
+    example = {}
+
+    def check(node, allowed, kind, where):
+        for key in node:
+            if key not in allowed:
+                unknown[(kind, key)] += 1
+                example.setdefault((kind, key), where)
+
+    def check_trigger_event(event, where):
+        check(event, trigger_event_keys, "trigger_event", where)
+        for i, child in enumerate(event.get("events") or []):
+            if isinstance(child, dict):
+                check_trigger_event(child, f"{where}.events[{i}]")
+
+    def walk(value, where):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "trigger_event":
+                    if isinstance(child, dict):
+                        check_trigger_event(child, f"{where}.trigger_event")
+                    continue
+                walk(child, f"{where}.{key}")
+            if "action" in value:
+                check(value, effect_keys, "effect", where)
+            elif value.get("type") in condition_types:
+                check(value, cond_keys, "condition", where)
+        elif isinstance(value, list):
+            for i, child in enumerate(value):
+                walk(child, f"{where}[{i}]")
+
+    for i, ability in enumerate(data["unique_abilities"]):
+        where = f"unique_abilities[{i}]"
+        check(
+            ability,
+            ability_keys | {"cards", "card_count"},
+            "ability",
+            where,
+        )
+        walk(
+            {k: v for k, v in ability.items() if k not in ("cards", "card_count")},
+            where,
+        )
+
+    if unknown:
+        print(
+            "\n  UNKNOWN WIRE KEYS (the decoder would skip these silently):"
+        )
+        for (kind, key), count in sorted(unknown.items()):
+            print(
+                _encode_safe(
+                    f"  {kind}.{key}: {count} (e.g. {example[(kind, key)]})"
+                )
+            )
+        sys.exit(1)
+    print("    Every ability/effect/condition key is recognised by the Rust decoder.")
 
 
 BRACKET_RE = re.compile(r"[『「]([^』」]+)[』」]")

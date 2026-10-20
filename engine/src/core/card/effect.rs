@@ -480,7 +480,6 @@ pub struct EffectFilter {
     pub or_ability_filters: Option<Box<Vec<AbilityFilterBranch>>>,
     pub energy_count: Option<u8>,
     pub any_number: Option<bool>,
-    pub custom_type: Option<ArcStr>,
     pub yell_source: Option<ArcStr>,
     pub require_all_heart_colors: Option<bool>,
     pub heart_color_count: Option<u8>,
@@ -513,9 +512,7 @@ pub struct EffectFilter {
     pub count: Option<u8>,
     pub exclude_by_name_source: Option<ArcStr>,
     pub baton_touch_trigger: Option<bool>,
-    pub is_reveal: Option<bool>,
     pub resource_on_select: Option<Box<AbilityEffect>>,
-    pub replace_all: Option<bool>,
     pub resource: Option<ArcStr>,
     pub heart_colors_from_selected_card: Option<bool>,
     pub heart_color: Option<ArcStr>,
@@ -529,7 +526,6 @@ pub struct EffectFilter {
     pub target_trigger: Option<ArcStr>,
     pub source_card: Option<ArcStr>,
     pub suppressed_trigger: Option<ArcStr>,
-    pub option: Option<ArcStr>,
     pub alternative_effect: Option<Box<AbilityEffect>>,
     pub choice_condition: Option<Arc<Condition>>,
     pub alternative_condition: Option<Arc<Condition>>,
@@ -542,11 +538,9 @@ pub struct EffectFilter {
     pub blade_type: Option<ArcStr>,
     pub choice: Option<bool>,
     pub lose_blade_hearts: Option<bool>,
-    pub original_cost: Option<u8>,
     pub parenthetical: Option<Box<Vec<String>>>,
     pub resource_icon_count: Option<u8>,
     pub ref_value: Option<ArcStr>,
-    pub ref_offset: Option<i8>,
     pub id: Option<ArcStr>,
     pub opponent_action: Option<Box<AbilityEffect>>,
 
@@ -1169,7 +1163,6 @@ impl AbilityEffect {
                 or_ability_filters: None,
                 energy_count: u8_field!("energy_count").or_else(|| u8_field!("energy")),
                 any_number: bool_field!("any_number"),
-                custom_type: str_field!("custom_type"),
                 yell_source: str_field!("yell_source"),
                 require_all_heart_colors: bool_field!("require_all_heart_colors"),
                 heart_color_count: u8_field!("heart_color_count"),
@@ -1201,9 +1194,7 @@ impl AbilityEffect {
                 count: u8_field!("count"),
                 exclude_by_name_source: str_field!("exclude_by_name_source"),
                 baton_touch_trigger: bool_field!("baton_touch_trigger"),
-                is_reveal: bool_field!("is_reveal"),
                 resource_on_select: effect_field!("resource_on_select"),
-                replace_all: bool_field!("replace_all"),
                 resource: str_field!("resource"),
                 heart_colors_from_selected_card: bool_field!("heart_colors_from_selected_card"),
                 heart_color: str_field!("heart_color"),
@@ -1215,7 +1206,6 @@ impl AbilityEffect {
                 target_trigger: str_field!("target_trigger"),
                 source_card: str_field!("source_card"),
                 suppressed_trigger: str_field!("suppressed_trigger"),
-                option: str_field!("option"),
                 alternative_effect: effect_field!("alternative_effect"),
                 choice_condition: obj
                     .get("choice_condition")
@@ -1232,11 +1222,9 @@ impl AbilityEffect {
                 blade_type: str_field!("blade_type"),
                 choice: bool_field!("choice"),
                 lose_blade_hearts: bool_field!("lose_blade_hearts"),
-                original_cost: u8_field!("original_cost"),
                 parenthetical: opt_str_vec_field!("parenthetical"),
                 resource_icon_count: u8_field!("resource_icon_count"),
                 ref_value: str_field!("ref_value"),
-                ref_offset: i8_field!("ref_offset"),
                 id: str_field!("id"),
                 opponent_action: effect_field!("opponent_action"),
             };
@@ -1361,7 +1349,6 @@ impl AbilityEffect {
 
     filter_bool_getter!(any_number_any, any_number);
 
-    filter_str_getter!(custom_type_any, custom_type);
     filter_str_getter!(yell_source_any, yell_source);
 
     filter_u8_getter!(blade_limit_any, blade_limit);

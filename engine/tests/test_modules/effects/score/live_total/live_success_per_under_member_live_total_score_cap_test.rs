@@ -51,7 +51,7 @@ fn trigger_and_drain(game: &mut TestGame) {
 /// cards among yell-revealed. Capped at +2 total.
 ///
 /// The card counts Liella! members WITHOUT blade_heart ("ブレードハートを持たない").
-/// Per_unit counting uses UnderMember zone (per_unit_type="枚" + member_card) and
+/// Per_unit counting uses UnderMember zone (per_unit_type="under_member") and
 /// honors card_property+negation on the per-unit count, but the negation is NOT
 /// a target filter — Kanon (has blade_heart) still benefits.
 ///

@@ -175,7 +175,6 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "or_ability_filters" => { ek.or_ability_filters = bc.read_or_ability_filters_value().map(|b| *b); Some(true) }
             "energy_count" => { ek.energy_count = bc.read_u8_value(); Some(true) }
             "any_number" => { ek.any_number = bc.read_bool_value(); Some(true) }
-            "custom_type" => { ek.custom_type = bc.read_arc_str_value(); Some(true) }
             "yell_source" => { ek.yell_source = bc.read_arc_str_value(); Some(true) }
             "require_all_heart_colors" => { ek.require_all_heart_colors = bc.read_bool_value(); Some(true) }
             "heart_color_count" => { ek.heart_color_count = bc.read_u8_value(); Some(true) }
@@ -203,9 +202,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "cost_limit_max" => { ek.cost_limit_max = bc.read_u8_value(); Some(true) }
             "exclude_by_name_source" => { ek.exclude_by_name_source = bc.read_arc_str_value(); Some(true) }
             "baton_touch_trigger" => { ek.baton_touch_trigger = bc.read_bool_value(); Some(true) }
-            "is_reveal" => { ek.is_reveal = bc.read_bool_value(); Some(true) }
             "resource_on_select" => { ek.resource_on_select = bc.read_effect_value(); Some(true) }
-            "replace_all" => { ek.replace_all = bc.read_bool_value(); Some(true) }
             "resource" => { ek.resource = bc.read_arc_str_value(); Some(true) }
             "heart_colors_from_selected_card" => { ek.heart_colors_from_selected_card = bc.read_bool_value(); Some(true) }
             "heart_color" => { ek.heart_color = bc.read_arc_str_value(); Some(true) }
@@ -217,7 +214,6 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "target_trigger" => { ek.target_trigger = bc.read_arc_str_value(); Some(true) }
             "source_card" => { ek.source_card = bc.read_arc_str_value(); Some(true) }
             "suppressed_trigger" => { ek.suppressed_trigger = bc.read_arc_str_value(); Some(true) }
-            "option" => { ek.option = bc.read_arc_str_value(); Some(true) }
             "alternative_effect" => { ek.alternative_effect = bc.read_effect_value(); Some(true) }
             "choice_condition" => { ek.choice_condition = bc.read_condition_value().map(|c| crate::Arc::new(*c)); Some(true) }
             "restriction_type" => { ek.restriction_type = bc.read_arc_str_value(); Some(true) }
@@ -228,11 +224,9 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "blade_type" => { ek.blade_type = bc.read_arc_str_value(); Some(true) }
             "choice" => { ek.choice = bc.read_bool_value(); Some(true) }
             "lose_blade_hearts" => { ek.lose_blade_hearts = bc.read_bool_value(); Some(true) }
-            "original_cost" => { ek.original_cost = bc.read_u8_value(); Some(true) }
             "parenthetical" => { ek.parenthetical = bc.read_opt_str_vec_value().map(|b| *b); Some(true) }
             "resource_icon_count" => { ek.resource_icon_count = bc.read_u8_value(); Some(true) }
             "ref_value" => { ek.ref_value = bc.read_arc_str_value(); Some(true) }
-            "ref_offset" => { ek.ref_offset = bc.read_i8_value(); Some(true) }
             "id" => { ek.id = bc.read_arc_str_value(); Some(true) }
             "opponent_action" => { ek.opponent_action = bc.read_effect_value(); Some(true) }
             "activated_this_turn" => { ek.activated_this_turn = bc.read_bool_value(); Some(true) }
@@ -303,7 +297,6 @@ pub(crate) struct EffectKindLocals {
     pub count: Option<u8>,
     pub count_as: Option<u8>,
     pub counted_by: Option<Vec<String>>,
-    pub custom_type: Option<ArcStr>,
     pub delayed: Option<bool>,
     pub destination: Option<Zone>,
     pub discard_remaining: Option<bool>,
@@ -334,7 +327,6 @@ pub(crate) struct EffectKindLocals {
     pub heart_type: Option<ArcStr>,
     pub id: Option<ArcStr>,
     pub identities: Option<Vec<String>>,
-    pub is_reveal: Option<bool>,
     pub keep_shuffle_under: Option<bool>,
     pub location: Option<ArcStr>,
     pub lose_blade_hearts: Option<bool>,
@@ -348,12 +340,10 @@ pub(crate) struct EffectKindLocals {
     pub non_stackable: Option<bool>,
     pub operation: Option<Operation>,
     pub opponent_action: Option<Box<AbilityEffect>>,
-    pub option: Option<ArcStr>,
     pub optional: Option<bool>,
     pub options: Option<Vec<Box<AbilityEffect>>>,
     pub or_ability_filters: Option<Vec<AbilityFilterBranch>>,
     pub or_card_types: Option<Vec<String>>,
-    pub original_cost: Option<u8>,
     pub original_count: Option<u8>,
     pub original_operator: Option<Operator>,
     pub original_value: Option<bool>,
@@ -376,12 +366,10 @@ pub(crate) struct EffectKindLocals {
     pub position_compare: Option<ArcStr>,
     pub question: Option<ArcStr>,
     pub quoted_text: Option<Box<QuotedText>>,
-    pub ref_offset: Option<i8>,
     pub ref_value: Option<ArcStr>,
     pub remainder_destination: Option<ArcStr>,
     pub remainder_placement_order: Option<PlacementOrder>,
     pub repeat_limit: Option<u8>,
-    pub replace_all: Option<bool>,
     pub replaces_event: Option<ArcStr>,
     pub require_all_heart_colors: Option<bool>,
     pub requires_under_card: Option<bool>,
@@ -535,7 +523,6 @@ fn build_filter(ek: &EffectKindLocals) -> Option<Box<EffectFilter>> {
         or_ability_filters: ek.or_ability_filters.clone().map(Box::new),
         energy_count: ek.energy_count,
         any_number: ek.any_number,
-        custom_type: ek.custom_type.clone(),
         yell_source: ek.yell_source.clone(),
         require_all_heart_colors: ek.require_all_heart_colors,
         heart_color_count: ek.heart_color_count,
@@ -564,9 +551,7 @@ fn build_filter(ek: &EffectKindLocals) -> Option<Box<EffectFilter>> {
         count: ek.count,
         exclude_by_name_source: ek.exclude_by_name_source.clone(),
         baton_touch_trigger: ek.baton_touch_trigger,
-        is_reveal: ek.is_reveal,
         resource_on_select: ek.resource_on_select.clone(),
-        replace_all: ek.replace_all,
         resource: ek.resource.clone(),
         heart_colors_from_selected_card: ek.heart_colors_from_selected_card,
         heart_color: ek.heart_color.clone(),
@@ -578,7 +563,6 @@ fn build_filter(ek: &EffectKindLocals) -> Option<Box<EffectFilter>> {
         target_trigger: ek.target_trigger.clone(),
         source_card: ek.source_card.clone(),
         suppressed_trigger: ek.suppressed_trigger.clone(),
-        option: ek.option.clone(),
         alternative_effect: ek.alternative_effect.clone(),
         choice_condition: ek.choice_condition.clone(),
         alternative_condition: ek.alternative_condition.clone(),
@@ -591,11 +575,9 @@ fn build_filter(ek: &EffectKindLocals) -> Option<Box<EffectFilter>> {
         blade_type: ek.blade_type.clone(),
         choice: ek.choice,
         lose_blade_hearts: ek.lose_blade_hearts,
-        original_cost: ek.original_cost,
         parenthetical: ek.parenthetical.clone().map(Box::new),
         resource_icon_count: ek.resource_icon_count,
         ref_value: ek.ref_value.clone(),
-        ref_offset: ek.ref_offset,
         id: ek.id.clone(),
         opponent_action: ek.opponent_action.clone(),
         activated_this_turn: ek.activated_this_turn,

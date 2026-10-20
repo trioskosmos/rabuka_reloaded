@@ -14,7 +14,7 @@
 ///     condition  state_condition { state: "wait", target: "opponent", … }
 ///     count      1
 ///     action     draw_card
-///     per_unit   true, per_unit_count 1, per_unit_type "人"
+///     per_unit   true, per_unit_count 1, per_unit_type "member"
 ///
 /// with **no action that activates anything** — no `change_state`, no
 /// `state_change: "active"` — so resolving ab#0 offered no choice at all. Two things were
@@ -39,7 +39,7 @@
 /// # What is deliberately NOT asserted
 ///
 /// The engine's actual payout for ab#0. With the offer parsed, `per_unit` over
-/// `per_unit_type: "人"` should mean "per member the player activated" — that is the
+/// `per_unit_type: "member"` should mean "per member the player activated" — that is the
 /// printed reading — but no test here resolves the ability end to end, because the sibling
 /// file's tests all resolve the debut-order prompt with `select_indices(&[1])` and this
 /// ability's own prompt is a separate question. Asserting a payout nobody has watched
@@ -193,8 +193,8 @@ fn niko_debut_draw_payout_per_unit_is_parsed() {
     );
     assert_eq!(
         payout.per_unit_type_any(),
-        Some("人"),
-        "the unit counted is a 人, i.e. a member"
+        Some("member"),
+        "the unit counted is a member, not a raw printed counter"
     );
     assert_eq!(payout.source_any().as_deref(), Some("deck"), "自分のデッキ");
     assert_eq!(
