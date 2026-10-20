@@ -215,8 +215,15 @@ not drop them because the counter did not move.**
 - [x] §5.5 lazy cost clone
 - [ ] §5.6 `pay_cost_move_cards` take `&AbilityEffect`
 - [ ] §5.7 `execute_custom` `any_order` double clone
-- [ ] §5.8 remaining: `choice.rs:94` done; still open at `position.rs:287/297/301`,
-      `target.rs:120/130/141/347`, `cost/handlers.rs:1399`, `ability_ops.rs:110/364`
+- [~] §5.8 remaining: `choice.rs:94` done (the file has since been split into
+      `choice/`); still open at `position.rs:287/297/301`,
+      `target.rs:130/141/347`, `cost/handlers.rs:1399`, `ability_ops.rs:110/364`.
+      **2026-10-21: `target.rs:120` done** — `alternative_condition` is
+      `Option<Arc<Condition>>` and the reborrow (`as_ref`) costs nothing; the
+      clone was defensive. The rest are the re-enqueue family
+      (`set_pending_actions(vec![effect.clone()])` after a choice) — deliberate
+      clone-mutate-store, each needing the borrow restructure and the
+      `alloc_tracker` per-op gate before landing.
 - [ ] §5.9 `ability_ops` rebuild-by-field → whole-struct clone
 - [!] §5.4 `EffectOwner` provenance — **needs the dead-write audit first, then a
       purpose-built corpus harness before any behaviour-affecting change**

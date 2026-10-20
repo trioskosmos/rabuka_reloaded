@@ -53,13 +53,40 @@ jobs:
         working-directory: engine
         run: cargo test --test run_all --locked
 
-      # The `#[cfg(test)]` modules inside `engine/src` are a separate target from
-      # the `run_all` integration test, so the step above never compiled or ran them.
-      # They are not redundant with run_all — as of this change 119 of them live in
-      # src (ability/util/duration.rs, ability/queue.rs, ability/describe.rs,
-      # core/observation.rs, the bot's strategy modules), including the
-      # `parse_duration` assertions that pin the duration vocabulary. Without this
-      # step all 119 pass in CI by not existing.
+      # The default-feature gate above NEVER COMPILES the json_path_test code:
+      # the bytecode-vs-JSON deep-compare oracle
+      # (test_modules/characterization/bytecode_deep_compare_test.rs) is
+      # #[cfg(feature = "json_path_test")]. That is not theoretical — the
+      # oracle had silently rotted into a compile error (effect.compound.actions
+      # on Option<Box<CompoundBranch>>) and nothing caught it, because the one
+      # gate that would compile it was not run anywhere. It is the repo's only
+      # cross-layer fidelity check (decoded bytecode vs the JSON path), so it
+      # gets its own step here rather than being folded into the main gate
+      # (AGENTS.md keeps the local gate at plain `cargo test --test run_all`).
+      - name: Run bytecode-vs-JSON deep-compare oracle
+        working-directory: engine
+        run: cargo test --test run_all --features json_path_test --locked
+
+      # The performance-review cross-check (PERF_REVIEW_LOGGING.md): a
+      # Drop-time audit on the TestGame harness asserts that every
+      # considered-but-not-applied ability the review surfaces has a matching
+      # rule-log line. Same binary as the main gate — only the env var changes,
+      # so this step costs ~10s and has caught nothing new since it was built
+      # (green at 4386; re-verified green at the current suite size). Running
+      # it here keeps it from quietly rotting like the oracle above.
+      - name: Run performance-review cross-check
+        working-directory: engine
+        env:
+          RABUKA_PERF_AUDIT: "1"
+        run: cargo test --test run_all --locked
+
+      # The `#[cfg(test)]` modules that used to live inside `engine/src` were
+      # relocated to `engine/tests/unit_tests/` under the `run_all` crate root
+      # and `engine/Cargo.toml` sets `[lib] test = false`, so this step
+      # compiles the lib and runs 0 tests. It is kept as a compile check of
+      # the lib target only — the gate is `run_all` (AGENTS.md). The earlier
+      # comment claiming 119 unit tests live in src is stale: they were
+      # relocated on 2026-10-19 and are covered by the run_all steps above.
       - name: Run library unit tests
         working-directory: engine
         run: cargo test --lib --locked

@@ -115,7 +115,11 @@ impl super::resolver::AbilityResolver {
                                 if eff.any_number_any().unwrap_or(false) {
                                     return true;
                                 }
-                                if let Some(ref alt_cond) = eff.compound_branch().and_then(|c| c.alternative_condition.clone()) {
+                                // `as_ref`, not `clone`: `alternative_condition` is
+                                // Option<Arc<Condition>>, and `eff` is already borrowed
+                                // from the local `remaining` — the Arc clone bought
+                                // nothing here (PERF_ENGINE_OPTIMIZATION_CATALOG.md §5.8).
+                                if let Some(alt_cond) = eff.compound_branch().and_then(|c| c.alternative_condition.as_ref()) {
                                     let ctx =
                                         ConditionContext::with_moved_cards(gs, &self.selection.moved_cards);
                                     ctx.evaluate_condition(alt_cond)
