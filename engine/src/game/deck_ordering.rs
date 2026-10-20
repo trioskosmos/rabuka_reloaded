@@ -64,15 +64,6 @@ pub fn extract_rarity(card_no: &str) -> &str {
 }
 
 /// Extract base card number without rarity (e.g., "PL!-BP1-001-R" -> "PL!-BP1-001").
-pub fn extract_base(card_no: &str) -> String {
-    let parts: Vec<&str> = card_no.split('-').collect();
-    if parts.len() >= 2 {
-        parts[..parts.len() - 1].join("-")
-    } else {
-        card_no.to_string()
-    }
-}
-
 /// Optimal sort key for GBA deck builder navigation.
 /// Minimizes D-pad presses by grouping by (series_priority, rarity_priority, card_no).
 pub fn gba_sort_key(card_no: &str) -> (usize, usize, String) {
@@ -84,16 +75,4 @@ pub fn gba_sort_key(card_no: &str) -> (usize, usize, String) {
 /// Sort a deck's card list for optimal GBA navigation.
 pub fn sort_deck_for_gba(cards: &mut [(String, u8)]) {
     cards.sort_by_key(|a| gba_sort_key(&a.0));
-}
-
-/// Build a flat card list (expanded by quantity) sorted for GBA.
-pub fn flatten_and_sort_for_gba(cards: &[(String, u8)]) -> Vec<String> {
-    let mut flat = Vec::new();
-    for (card_no, qty) in cards {
-        for _ in 0..*qty {
-            flat.push(card_no.clone());
-        }
-    }
-    flat.sort_by_key(|a| gba_sort_key(a));
-    flat
 }

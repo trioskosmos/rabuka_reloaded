@@ -2441,27 +2441,6 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             }
         }
     }
-    pub fn add_gained_ability(&mut self, card_id: i16, ability_type: String) {
-        if let Some(owned) = self.constant_gained_abilities.get_mut(&card_id) {
-            owned.retain(|text| text != &ability_type);
-            if owned.is_empty() {
-                self.constant_gained_abilities.remove(&card_id);
-            }
-        }
-        let list = self.gained_abilities.entry(card_id).or_default();
-        // Idempotent: recalculate_constants runs on every state change and calls
-        // this for the same constant gain_ability repeatedly — don't accumulate
-        // duplicate entries (which previously multiplied bonus_triggers badges).
-        if !list.contains(&ability_type) {
-            log::debug!(
-                "[GAINED_ABILITY] registered card={} text_chars={}",
-                card_id,
-                ability_type.chars().count()
-            );
-            list.push(ability_type);
-        }
-    }
-
     pub fn clear_gained_abilities_for_card(&mut self, card_id: i16) {
         self.constant_gained_abilities.remove(&card_id);
         self.gained_abilities.remove(&card_id);

@@ -455,6 +455,34 @@ projected by display?
 > `String` (typed, with readers) — this paragraph's "as `String`" and the
 > owned-`Option<String>` notes were stale.
 
+**Dead state, second pass (2026-10-21).** A repo-wide caller sweep over every
+`fn` definition (engine src + tests + `pc_relay` + `platforms/*` + `tools/`)
+found 16 more zero-caller items, 14 of which are deleted: `GateResult::
+is_continue`, `gates::effect_condition_gate`, `gates::record_use_limit_if_
+activation`, `EncodedZone::is_sum_zone`, both `estimate_max_score`s (strategy
+and strategy_v3), `choose_live_set_rollout`, `v7_ismcts::override_stats` (and
+the write-only `OVERRIDES` thread-local it fed — one TLS RMW per searched
+decision), `CardDatabase::has_auto_ability`, `GameState::log_ability`,
+`GameState::zone_snapshot`, `GameState::dump_last_trace` +
+`print_trace_node`, `add_gained_ability` (superseded by the direct
+`gained_abilities` pushes in `ability_ops.rs`), `stats_pipeline::
+need_satisfied`, and `deck_ordering::{extract_base, flatten_and_sort_for_gba}`.
+
+Deliberately NOT removed, recorded as candidates:
+- `check_permanent_loop` (`loop_detect.rs`) — zero callers, but it is the only
+  detector for the Rule 12-1 loop protocol whose *history* field is live
+  (`v7_ismcts` clears it, `bot_arena` prints it). Removing it is a protocol
+  question, not a hygiene one.
+- The `session.debug_trace` subsystem (`AbilityTraceNode` building in
+  `resolver.rs`/`compound/setup.rs`, the `last_ability_trace` sink): the flag
+  is initialised `false` and never set true in the tree, but
+  `tests/helpers/diagnostics.rs` reads the sink, so the shape is test-visible.
+  Zero runtime cost while false; delete only with the diagnostics helper.
+- `deck_ordering::sort_deck_for_gba` / `gba_sort_key` and the
+  `series_priority`/`rarity_priority` chain — no callers, but exported through
+  `pub use game::deck_ordering` for the GBA platform, which does not call them
+  yet.
+
 ---
 
 ## 5. Recommended next actions

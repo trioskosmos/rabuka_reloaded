@@ -59,21 +59,6 @@ impl EncodedZone {
         ]
     }
 
-    pub fn is_sum_zone(self) -> bool {
-        matches!(
-            self,
-            Self::MyHand
-                | Self::MyEnergy
-                | Self::MyWaitroom
-                | Self::MyLive
-                | Self::MySuccess
-                | Self::OppEnergy
-                | Self::OppWaitroom
-                | Self::OppLive
-                | Self::OppSuccess
-        )
-    }
-
 }
 
 pub struct EncodedState {

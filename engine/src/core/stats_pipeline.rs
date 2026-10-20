@@ -268,29 +268,3 @@ pub fn effective_need_heart(
     }
     Some(adjusted)
 }
-
-/// Convenience: check whether a live card's need is satisfied by a heart pool,
-/// using the canonical `check_heart_requirement` helper. Centralizes the
-/// Q115/Q127 effective-need building + final check.
-pub fn need_satisfied(
-    base_need: Option<&crate::card::BaseHeart>,
-    provided: &crate::card::BaseHeart,
-    card_id: i16,
-    need_heart_modifiers: &HashMap<i16, HashMap<HeartColor, ModifierEntry>>,
-) -> bool {
-    match effective_need_heart(base_need, card_id, need_heart_modifiers) {
-        None => true,
-        Some(eff) if eff.hearts.is_empty() => true,
-        Some(eff) => {
-            let ok = crate::card::check_heart_requirement(&eff, provided);
-            log::debug!(
-                "[NEED_CHECK] card={} need={:?} provided={:?} -> {}",
-                card_id,
-                eff.hearts,
-                provided.hearts,
-                if ok { "PASS" } else { "FAIL" }
-            );
-            ok
-        }
-    }
-}

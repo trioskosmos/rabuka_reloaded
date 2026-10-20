@@ -1405,7 +1405,6 @@ pub fn search(
             }
         }
     }
-    record_override(overrode);
     log::debug!(
         "v7 ismcts t{} me{} phase={:?} candidates={} visits={} worlds={} horizon={} overrode={}",
         gs.turn_number,
@@ -1576,21 +1575,4 @@ pub(crate) fn ability_is_worth_spending(class: crate::bot::strategy_v7::AbilityC
 
 pub fn choose_rollout_policy(gs: &GameState, actions: &[Action], me: u8) -> Action {
     rollout_action(gs, actions, me, true, RolloutPolicy::V7Weights)
-}
-
-thread_local! {
-    static OVERRIDES: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
-}
-
-/// Running count of (searched, total) decisions the search re-ranked.
-fn record_override(overrode: bool) {
-    OVERRIDES.with(|cell| {
-        let (over, total) = cell.get();
-        cell.set((over + u64::from(overrode), total + 1));
-    });
-}
-
-/// Override rate since the last reset, as (overrides, decisions).
-pub fn override_stats() -> (u64, u64) {
-    OVERRIDES.with(|cell| cell.get())
 }

@@ -202,6 +202,9 @@ applications never create triggered entries). What IS sound
   (`RABUKA_PERF_AUDIT=1 cargo test --test run_all`): **4386 passed,
   0 failed** — every test that produces performance snapshots has its
   review entries cross-checked against its rule log.
+  *(Re-verified 2026-10-21 at the current suite size: 4424 passed, 0 failed.
+  The check is now a CI step — `engine-tests.yml` "Run performance-review
+  cross-check" — so it cannot rot the way the json_path_test oracle did.)*
 - **3DS crate** (`cargo +nightly-2026-08-15 test --features 3ds`,
   platforms/3ds, with `DEVKITPRO`/`DEVKITARM` pointed at `C:\devkitPro`):
   the lib compiles with **0 errors** (8 warnings, all pre-existing in

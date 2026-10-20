@@ -1189,16 +1189,6 @@ fn push_revealed_internal(
         });
     }
 
-    /// Push a log entry using the currently activating card's info.
-    pub fn log_ability(&mut self, text: String, category: &str) {
-        let pp = self.player_prefix();
-        let act_name = self
-            .activating_card
-            .and_then(|id| self.card_database.get_card(id))
-            .map(|c| c.name.to_string());
-        self.log_entry(text, &pp, self.activating_card, act_name, category);
-    }
-
     /// Determine the player label (P1/P2) for the activating card.
     pub fn player_prefix(&self) -> String {
         self.player_prefix_id().to_string()
@@ -1234,23 +1224,6 @@ fn push_revealed_internal(
     }
 
     /// Snapshot current zone sizes for delta tracking.
-    pub fn zone_snapshot(&self) -> HashMap<String, usize> {
-        let mut m = HashMap::default();
-        for (prefix, p) in [("P1", &self.player1), ("P2", &self.player2)] {
-            m.insert(format!("{}.hand", prefix), p.hand.len());
-            m.insert(format!("{}.deck", prefix), p.main_deck.len());
-            m.insert(format!("{}.energy_deck", prefix), p.energy_deck.cards.len());
-            m.insert(format!("{}.energy_zone", prefix), p.energy_zone.cards.len());
-            m.insert(format!("{}.waitroom", prefix), p.waitroom.len());
-            m.insert(format!("{}.live_zone", prefix), p.live_card_zone.len());
-            m.insert(
-                format!("{}.success_live", prefix),
-                p.success_live_card_zone.len(),
-            );
-        }
-        m
-    }
-
     /// Commit an ability resolution to the structured log deterministically.
     ///
     /// Finds the NEWEST matching `trigger_evaluation` entry for this
@@ -1693,66 +1666,6 @@ fn push_revealed_internal(
                 heart_color,
                 amount,
             });
-    }
-
-    /// Print a human-readable execution trace of the last resolved ability.
-    #[cfg(not(feature = "no_std"))]
-    pub fn dump_last_trace(&self) {
-        if let Some(ref trace) = self.last_ability_trace {
-            println!("\n=== LAST RESOLVED ABILITY TRACE ===");
-            if let Some(ref card) = trace.card {
-                println!("Card: {}", card);
-            }
-            println!("Ability: {}", trace.label);
-            Self::print_trace_node(trace, 0);
-            println!("====================================\n");
-        } else {
-            println!("\n[No ability trace recorded]\n");
-        }
-    }
-
-    #[cfg(not(feature = "no_std"))]
-    fn print_trace_node(node: &crate::ability::types::AbilityTraceNode, indent: usize) {
-        let pad = "  ".repeat(indent);
-        let card_str = node
-            .card
-            .as_deref()
-            .map(|c| format!(" [{}]", c))
-            .unwrap_or_default();
-        println!("{}- {}{}", pad, node.label, card_str);
-        if let (Some(ref b), Some(ref a)) = (&node.before, &node.after) {
-            let mut changes = Vec::new();
-            if b.hand_count != a.hand_count {
-                changes.push(format!("Hand: {} -> {}", b.hand_count, a.hand_count));
-            }
-            if b.stage_count != a.stage_count {
-                changes.push(format!("Stage: {} -> {}", b.stage_count, a.stage_count));
-            }
-            if b.waitroom_count != a.waitroom_count {
-                changes.push(format!(
-                    "Discard: {} -> {}",
-                    b.waitroom_count, a.waitroom_count
-                ));
-            }
-            if b.energy_count != a.energy_count {
-                changes.push(format!("Energy: {} -> {}", b.energy_count, a.energy_count));
-            }
-            if b.active_energy_count != a.active_energy_count {
-                changes.push(format!(
-                    "Active Energy: {} -> {}",
-                    b.active_energy_count, a.active_energy_count
-                ));
-            }
-            if b.deck_count != a.deck_count {
-                changes.push(format!("Deck: {} -> {}", b.deck_count, a.deck_count));
-            }
-            if !changes.is_empty() {
-                println!("{}  Deltas: {}", pad, changes.join(", "));
-            }
-        }
-        for child in &node.children {
-            Self::print_trace_node(child, indent + 1);
-        }
     }
 }
 

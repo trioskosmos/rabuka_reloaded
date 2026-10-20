@@ -488,10 +488,6 @@ pub fn score_actions(gs: &GameState, actions: &[Action], me: u8) -> Vec<(f64, St
 /// select it for ONE seat. `v9` needs to be able to field "v7 Main + one live
 /// set" against a pure opponent on a single seat, so the rollout is also
 /// reachable by name.
-pub fn choose_live_set_rollout(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
-    crate::bot::rollout::choose_live_set_v7(gs, actions, db)
-}
-
 pub fn choose_live_set_v7(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
     if std::env::var("V7_LIVE_V6").is_ok() {
         return crate::bot::strategy_v6::choose_live_set_v6(gs, actions, db);

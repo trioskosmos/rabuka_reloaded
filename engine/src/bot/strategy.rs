@@ -238,17 +238,6 @@ pub fn combine(
         + if my.is_first_attacker { w.first_attacker } else { 0.0 }
 }
 
-/// S2: estimate the maximum live score a side can produce this turn from its
-/// public board (hearts + blades). Score bands need roughly 2N+1..2N+2 hearts
-/// (source 3), so max score ≈ (hearts + expected flips − 1) / 2.
-pub fn estimate_max_score(view: &SideView) -> f64 {
-    let total = view.stage_hearts + view.stage_blades;
-    if total <= 0 {
-        return 0.0;
-    }
-    ((total - 1) as f64 / 2.0).floor().max(0.0)
-}
-
 /// Live Card Set phase policy (S3): select up to 3 live cards, highest score
 /// first, then confirm. Never deselects; confirms immediately once no
 /// unselected live cards remain (or the limit is reached).

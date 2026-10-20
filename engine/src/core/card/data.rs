@@ -781,13 +781,6 @@ impl CardDatabase {
             .unwrap_or(&[])
     }
 
-    /// Does this card carry ANY **自動** ability? O(1) form of
-    /// [`Self::auto_ability_indices`], for callers that only need the boolean.
-    #[inline]
-    pub fn has_auto_ability(&self, card_id: i16) -> bool {
-        self.auto_abilities.contains_key(&card_id)
-    }
-
     /// Does this card carry ANY **常時** ability?
     ///
     /// Used by the `recalculate_constants` fast path. 255 cards carry a 常時 and a

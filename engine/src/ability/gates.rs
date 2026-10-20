@@ -28,8 +28,6 @@ impl GateResult {
     }
 
     #[inline]
-    pub fn is_continue(&self) -> bool { matches!(self, Self::Continue) }
-    #[inline]
     pub fn is_stop(&self) -> bool { matches!(self, Self::Stop { .. }) }
     
     #[inline]
@@ -127,39 +125,6 @@ pub fn activation_keywords_gate(
         GateResult::Continue
     } else {
         GateResult::stop("Activation keywords not satisfied", "position_fail")
-    }
-}
-
-/// Check effect condition gate.
-#[inline]
-pub fn effect_condition_gate(
-    resolver: &mut crate::ability::resolver::AbilityResolver,
-    gs: &mut GameState,
-    ability: &Ability,
-) -> GateResult {
-    let Some(ref effect) = ability.effect else { return GateResult::Continue };
-    
-    if !resolver.can_activate_effect(gs, effect) {
-        // For activation abilities, record use limit even on condition failure
-        record_use_limit_if_activation(gs, resolver, ability);
-        GateResult::stop("effect condition not met", "failure")
-    } else {
-        GateResult::Continue
-    }
-}
-
-/// Record use limit for activation abilities when condition fails.
-#[inline]
-pub fn record_use_limit_if_activation(
-    gs: &mut GameState,
-    resolver: &crate::ability::resolver::AbilityResolver,
-    ability: &Ability,
-) {
-    if ability.use_limit.is_some() && ability.has_trigger(crate::triggers::TriggerKind::Activation) {
-        if let Some(card_id) = resolver.session.activating_card_id {
-            let ability_index = resolver.session.current_ability_index.unwrap_or(0);
-            gs.record_ability_use((card_id, ability_index, gs.turn_number));
-        }
     }
 }
 
