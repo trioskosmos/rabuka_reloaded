@@ -639,24 +639,30 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
             } else {
                 stage_cards
             };
-            // `get_card_names` borrows from `card_db`, so the tally
-            // keys are `&str` into the database — no per-name clone
-            // on this per-stage-card scan.
-            let mut name_counts: HashMap<&str, u8> = HashMap::default();
-            for &cid in &stage_cards {
+            // Duplicate-name check without a HashMap: at most 6 stage cards ×
+            // 3 constituent names = 18 probes, so a SmallVec plus a linear
+            // scan beats one HashMap allocation and a SipHash per name on
+            // every evaluation of a name-distinct condition. Keys are `&str`
+            // into the database — no per-name clone on this scan.
+            let mut seen: SmallVec<[&str; 18]> = SmallVec::new();
+            let mut duplicate = false;
+            'cards: for &cid in &stage_cards {
                 if cid == -1 {
                     continue;
                 }
                 // Multi-name cards (e.g. "A&B&C") contribute each constituent
                 // name — two cards share a name if any constituent overlaps.
-                // `card_name_parts` is the iterator form: this loop runs per
-                // stage card on every name-distinct condition, and collecting
-                // the parts into a Vec first was pure waste.
+                // `card_name_parts` is the iterator form: collecting the parts
+                // into a Vec first was pure waste on this per-card loop.
                 for name in card_db.card_name_parts(cid) {
-                    *name_counts.entry(name).or_insert(0) += 1;
+                    if seen.contains(&name) {
+                        duplicate = true;
+                        break 'cards;
+                    }
+                    seen.push(name);
                 }
             }
-            passed = name_counts.values().any(|&c| c >= 2);
+            passed = duplicate;
         }
         let mut dbg = AbDebug::new();
         dbg.condition(condition, actual, count, passed);
@@ -928,9 +934,9 @@ pub(crate) fn card_matches_count_filters(
             "cost" => self.count_distinct_cost(&matching, None).u8_count(),
             "group_name" => util::max_distinct_group_names(card_db, &matching, group_names).u8_count(),
             _ => {
-                let name_sets: Vec<Vec<&str>> = matching
+                let name_sets: SmallVec<[SmallVec<[&str; 4]>; 4]> = matching
                     .iter()
-                    .map(|&cid| card_db.get_card_names(cid))
+                    .map(|&cid| card_db.card_name_parts(cid).collect())
                     .collect();
                 util::max_distinct_names(&name_sets).distinct.u8_count()
             }

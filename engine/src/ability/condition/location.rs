@@ -5,6 +5,7 @@ use crate::ability::util::{self, compare_counts};
 use crate::card::{AbilityFilter, BladeColor, CardProperty, ComparisonTarget, Condition};
 use crate::core::constants::CountCast;
 use crate::HashSet;
+use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
 use alloc::{
     borrow::ToOwned,
@@ -565,10 +566,14 @@ impl<'a> ConditionContext<'a> {
             }
             _ => {
                 // Collect each card's possible names (multi-name cards contribute
-                // all constituent names from get_card_names).
-                let name_sets: Vec<Vec<&str>> = cards
+                // all constituent names from `card_name_parts`). Inline on both
+                // levels: a stage is at most 3 cards with at most 3 names each,
+                // and this runs on every evaluation of a name-distinct
+                // condition — the old `Vec<Vec<&str>>` was two allocations per
+                // card for data that never leaves this function.
+                let name_sets: SmallVec<[SmallVec<[&str; 4]>; 4]> = cards
                     .iter()
-                    .map(|&cid| card_db.get_card_names(cid))
+                    .map(|&cid| card_db.card_name_parts(cid).collect::<SmallVec<[&str; 4]>>())
                     .filter(|ns| !ns.is_empty())
                     .collect();
 
@@ -1099,12 +1104,12 @@ impl<'a> ConditionContext<'a> {
                     compare_counts(operator, count, count_threshold)
                 }
                 _ => {
-                    let mut name_sets: Vec<Vec<&str>> = Vec::new();
+                    let mut name_sets: SmallVec<[SmallVec<[&str; 4]>; 4]> = SmallVec::new();
                     for &cid in &combined {
                         if !eligible(cid) {
                             continue;
                         }
-                        name_sets.push(card_db.get_card_names(cid));
+                        name_sets.push(card_db.card_name_parts(cid).collect());
                     }
                     let best = util::max_distinct_names(&name_sets);
                     compare_counts(operator, best.distinct.u8_count(), count_threshold)

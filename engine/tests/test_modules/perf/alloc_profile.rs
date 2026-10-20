@@ -422,6 +422,41 @@ fn name_part_iteration_is_allocation_free() {
     );
 }
 
+/// A name-distinct condition evaluation must not allocate.
+///
+/// `max_distinct_names` is reached from every name-distinct condition check
+/// (`location.rs` twice, `card_count.rs` once). It used to build a `HashMap`
+/// for the name universe plus four `Vec`s (option masks, frontier, next,
+/// kept); the SmallVec version allocates nothing on a stage-sized input
+/// (3 cards × ≤3 names). This is the measurement for that change — the
+/// per-operation fixture never evaluates a name-distinct condition.
+#[test]
+fn max_distinct_names_is_allocation_free_for_stage_sized_input() {
+    let _perf = perf_lock();
+    let db = load_real_database();
+    let g = TestGame::new(db.clone());
+    let multi = g.id("LL-bp1-001-R+"); // 3 names
+    let single = g.id("PL!N-pb1-001-R"); // 1 name
+    let sets: Vec<Vec<&str>> = vec![
+        db.get_card_names(multi),
+        db.get_card_names(single),
+        db.get_card_names(multi),
+    ];
+
+    let (allocs, r) = allocs_of(|| rabuka_engine::ability::util::max_distinct_names(&sets));
+    assert!(
+        r.distinct >= 1,
+        "expected a non-empty distinct count on the 3-card fixture, got {}",
+        r.distinct
+    );
+    assert_eq!(
+        allocs, 0,
+        "max_distinct_names allocated {allocs} time(s) on a 3-card input. It \
+         is the SmallVec version and must stay allocation-free at stage size — \
+         a HashMap or Vec creeping back in shows up here."
+    );
+}
+
 #[test]
 fn cost_per_card_is_independent_of_hand_size() {
     let _perf = perf_lock();

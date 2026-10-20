@@ -1317,7 +1317,7 @@ pub struct DistinctNamesResult {
 /// HashSet per node) and the >12-card greedy fallback that provably
 /// undercounted. Greedy survives only as a safety net for pathological
 /// universes (> 128 unique names, where the bitmask no longer fits).
-pub fn max_distinct_names<S: AsRef<str>>(name_sets: &[Vec<S>]) -> DistinctNamesResult {
+pub fn max_distinct_names<S: AsRef<str>, C: AsRef<[S]>>(name_sets: &[C]) -> DistinctNamesResult {
     if name_sets.is_empty() {
         return DistinctNamesResult {
             distinct: 0,
@@ -1326,7 +1326,7 @@ pub fn max_distinct_names<S: AsRef<str>>(name_sets: &[Vec<S>]) -> DistinctNamesR
     }
     // A card with no names means no complete assignment exists — mirrors the
     // degenerate behavior of the old DFS (zero leaves reached).
-    if name_sets.iter().any(|ns| ns.is_empty()) {
+    if name_sets.iter().any(|ns| ns.as_ref().is_empty()) {
         return DistinctNamesResult {
             distinct: 0,
             collision: true,
@@ -1334,17 +1334,28 @@ pub fn max_distinct_names<S: AsRef<str>>(name_sets: &[Vec<S>]) -> DistinctNamesR
     }
 
     // Map the name universe to bit positions; build each card's option mask.
-    let mut ids: HashMap<&str, u32> = HashMap::default();
-    let mut option_masks: Vec<u128> = Vec::with_capacity(name_sets.len());
+    //
+    // A `SmallVec` + linear find, not a `HashMap`: the caller is a condition
+    // evaluation, the universe is at most (cards × names) = 9 entries on the
+    // stage and 18 on a full board, so hashing every probe costs more than
+    // scanning nine `&str`s — and this removed the map's allocation, which was
+    // paid on every evaluation of a name-distinct condition.
+    let mut ids: SmallVec<[(&str, u32); 16]> = SmallVec::new();
+    let mut option_masks: SmallVec<[u128; 8]> = SmallVec::new();
     let mut universe_len = 0u32;
     for names in name_sets {
         let mut mask = 0u128;
-        for name in names {
-            let next = universe_len;
-            let id = *ids.entry(name.as_ref()).or_insert_with(|| {
-                universe_len += 1;
-                next
-            });
+        for name in names.as_ref() {
+            let name = name.as_ref();
+            let id = match ids.iter().find(|(n, _)| *n == name) {
+                Some(&(_, id)) => id,
+                None => {
+                    let id = universe_len;
+                    universe_len += 1;
+                    ids.push((name, id));
+                    id
+                }
+            };
             mask |= 1u128 << id;
         }
         option_masks.push(mask);
@@ -1362,10 +1373,12 @@ pub fn max_distinct_names<S: AsRef<str>>(name_sets: &[Vec<S>]) -> DistinctNamesR
     }
 
     let n_cards = option_masks.len();
-    // Frontier = antichain of maximal reachable picked-masks.
-    let mut frontier: Vec<u128> = vec![0u128];
+    // Frontier = antichain of maximal reachable picked-masks. Inline: a stage
+    // name check is 3 cards × 3 names, so the frontier stays in the SmallVec.
+    let mut frontier: SmallVec<[u128; 16]> = SmallVec::new();
+    frontier.push(0u128);
     for mask in &option_masks {
-        let mut next: Vec<u128> = Vec::with_capacity(frontier.len());
+        let mut next: SmallVec<[u128; 16]> = SmallVec::with_capacity(frontier.len());
         for &f in &frontier {
             // Each candidate extends the frontier mask by one of the card's names.
             let mut rest = *mask;
@@ -1396,10 +1409,10 @@ pub fn max_distinct_names<S: AsRef<str>>(name_sets: &[Vec<S>]) -> DistinctNamesR
 /// Removes any mask that is a strict subset of another mask in the list.
 /// Dominated masks can never lead to a better outcome (picking a superset now
 /// dominates every future continuation), so they are safe to drop.
-fn prune_dominated(masks: &mut Vec<u128>) {
+fn prune_dominated(masks: &mut SmallVec<[u128; 16]>) {
     masks.sort_unstable();
     masks.dedup();
-    let mut kept: Vec<u128> = Vec::with_capacity(masks.len());
+    let mut kept: SmallVec<[u128; 16]> = SmallVec::with_capacity(masks.len());
     'outer: for &m in masks.iter() {
         for &k in kept.iter() {
             if k & m == m {
@@ -1407,7 +1420,8 @@ fn prune_dominated(masks: &mut Vec<u128>) {
             }
         }
         // m may dominate entries already kept.
-        kept.retain(|&k| m & k != k);
+        // SmallVec's `retain` hands the closure `&mut u128` (Vec hands `&u128`).
+        kept.retain(|k| m & *k != *k);
         kept.push(m);
     }
     *masks = kept;
@@ -1415,12 +1429,12 @@ fn prune_dominated(masks: &mut Vec<u128>) {
 
 /// First-fit greedy fallback. Correct only when a collision-free assignment
 /// exists trivially; otherwise the distinct count can be an undercount.
-fn max_distinct_names_greedy<S: AsRef<str>>(name_sets: &[Vec<S>]) -> DistinctNamesResult {
+fn max_distinct_names_greedy<S: AsRef<str>, C: AsRef<[S]>>(name_sets: &[C]) -> DistinctNamesResult {
     let mut seen: HashSet<&str> = HashSet::default();
     let mut had_collision = false;
     for names in name_sets {
         let mut picked = false;
-        for name in names {
+        for name in names.as_ref() {
             if seen.insert(name.as_ref()) {
                 picked = true;
                 break;
@@ -1428,7 +1442,7 @@ fn max_distinct_names_greedy<S: AsRef<str>>(name_sets: &[Vec<S>]) -> DistinctNam
         }
         if !picked {
             // All names already in set — take the first (already seen).
-            if let Some(first) = names.first() {
+            if let Some(first) = names.as_ref().first() {
                 seen.insert(first.as_ref());
             }
             had_collision = true;

@@ -71,11 +71,11 @@ fn dp_matches_brute_force() {
 #[test]
 fn degenerate_inputs() {
     // Empty input: no cards, trivially fine.
-    let r = max_distinct_names::<String>(&[]);
+    let r = max_distinct_names::<String, Vec<String>>(&[]);
     assert_eq!((r.distinct, r.collision), (0, false));
     // A card with zero names: no complete assignment exists — matches the
     // degenerate behavior of the old DFS (zero leaves reached).
-    let r = max_distinct_names::<String>(&[vec!["a".to_string()], vec![]]);
+    let r = max_distinct_names::<String, Vec<String>>(&[vec!["a".to_string()], vec![]]);
     assert_eq!((r.distinct, r.collision), (0, true));
 }
 
