@@ -469,10 +469,13 @@ decision), `CardDatabase::has_auto_ability`, `GameState::log_ability`,
 need_satisfied`, and `deck_ordering::{extract_base, flatten_and_sort_for_gba}`.
 
 Deliberately NOT removed, recorded as candidates:
-- `check_permanent_loop` (`loop_detect.rs`) — zero callers, but it is the only
-  detector for the Rule 12-1 loop protocol whose *history* field is live
-  (`v7_ismcts` clears it, `bot_arena` prints it). Removing it is a protocol
-  question, not a hygiene one.
+- `check_permanent_loop` (`loop_detect.rs`) — zero callers, but it is NOT the
+  protocol's detector: the live path is `record_action_boundary` →
+  `pending_loop_protocol` → `loop_detected`, which `is_loop_detected()` feeds
+  to `game/link.rs`, `match_runner.rs` and `web_server.rs`. So this is a dead
+  alternate entry that re-does the history scan, safe to delete once someone
+  confirms nothing external calls it; left for a second opinion because the
+  surrounding file is the Rule 12-1 protocol itself.
 - The `session.debug_trace` subsystem (`AbilityTraceNode` building in
   `resolver.rs`/`compound/setup.rs`, the `last_ability_trace` sink): the flag
   is initialised `false` and never set true in the tree, but
