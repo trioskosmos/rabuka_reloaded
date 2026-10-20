@@ -327,8 +327,15 @@ fn generate_possible_actions_call_site_attribution() {
     };
 
     let display_on = attribute("display ON — harness/web UI default");
+    // A real bot run has BOTH flags off: `action_display` (bot_arena.rs:2689)
+    // and ability debug (`ABILITY_DEBUG` defaults to false; only the test
+    // harness and the web server's trace mode turn it on). Measuring with
+    // debug still on was mislabelling ~13 verdict-string allocations as
+    // "production".
     runtime_flags::set_action_display(false);
-    let production = attribute("display OFF — every bot and sim_bench");
+    rabuka_engine::ability::debug::set_debug(false);
+    let production = attribute("production — display off AND debug off (bots)");
+    rabuka_engine::ability::debug::set_debug(true);
     runtime_flags::set_action_display(true);
 
     println!(
@@ -337,11 +344,10 @@ fn generate_possible_actions_call_site_attribution() {
         display_on.saturating_sub(production)
     );
     assert!(
-        production <= 30,
-        "production (display off) generate_possible_actions allocated \
-         {production}; measured 15 (13 debug-verdict strings + the pre-sized \
-         actions Vec + one condition buffer). A deep clone, a lost display \
-         gate or a re-collected name Vec shows up here."
+        production <= 5,
+        "production (display off, debug off) generate_possible_actions \
+         allocated {production}; measured 2 (the pre-sized actions Vec and one \
+         condition buffer). Anything more is a real allocation on the bot path."
     );
 
     // Execution is a SEPARATE path and this module has never measured it.

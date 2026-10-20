@@ -9,6 +9,43 @@ use alloc::{
 };
 
 impl<'a> ConditionContext<'a> {
+    /// Record a rich appearance verdict, but **only when verdicts are on**.
+    ///
+    /// These were closures threaded through four helpers as
+    /// `&dyn Fn(&str, bool)`, and the call sites wrote
+    /// `push_rich(&format!(..))` — so the `format!` ran unconditionally. A
+    /// production run has `ABILITY_DEBUG == false` (the default), so that
+    /// allocated and formatted a string which `push_cond_verdict` then threw
+    /// away: ~13 dead allocations per action-list build, in the condition
+    /// every candidate play is checked against.
+    ///
+    /// `push_rich_args` takes `format_args!` (nothing is formatted until the
+    /// flag is read) and `push_rich_str` takes literals. Both check the flag
+    /// first, so nothing is built when nobody is recording.
+    #[cfg(not(feature = "no_std"))]
+    #[inline]
+    fn push_rich_str(condition: &Condition, actual: &str, ok: bool) {
+        if crate::ability::log::debug_enabled() {
+            super::push_cond_verdict(condition, actual, ok, vec![]);
+        }
+    }
+
+    #[cfg(not(feature = "no_std"))]
+    #[inline]
+    fn push_rich_args(condition: &Condition, args: core::fmt::Arguments<'_>, ok: bool) {
+        if crate::ability::log::debug_enabled() {
+            super::push_cond_verdict(condition, &format!("{args}"), ok, vec![]);
+        }
+    }
+
+    #[cfg(feature = "no_std")]
+    #[inline]
+    fn push_rich_str(_condition: &Condition, _actual: &str, _ok: bool) {}
+
+    #[cfg(feature = "no_std")]
+    #[inline]
+    fn push_rich_args(_condition: &Condition, _args: core::fmt::Arguments<'_>, _ok: bool) {}
+
     /// Does this condition narrow WHICH cards count, as opposed to merely
     /// asking whether a card appeared at all?
     ///
@@ -141,7 +178,6 @@ impl<'a> ConditionContext<'a> {
         condition: &Condition,
         stage_ids: &[i16],
         baton_touch_trigger: bool,
-        push_rich: &dyn Fn(&str, bool),
     ) -> bool {
         let Some(groups) = condition.get_group_names() else {
             return true;
@@ -161,20 +197,20 @@ impl<'a> ConditionContext<'a> {
             stage_ids.iter().any(|&cid| matches_group(cid))
         };
         if !met {
-            push_rich(&format!("グループ不一致: {:?}", groups), false);
+            Self::push_rich_args(condition, format_args!("グループ不一致: {:?}", groups), false);
             return false;
         }
         if baton_touch_trigger || !self.tracks_appearances() {
             return true;
         }
         if !self.some_appeared_matching(&matches_group, stage_ids, false) {
-            push_rich("該当グループ未登場", false);
+            Self::push_rich_str(condition, "該当グループ未登場", false);
             return false;
         }
         if condition.get_exclude_self().unwrap_or(false)
             && !self.some_appeared_matching(&matches_group, stage_ids, true)
         {
-            push_rich("自カードのみ登場", false);
+            Self::push_rich_str(condition, "自カードのみ登場", false);
             return false;
         }
         true
@@ -186,7 +222,6 @@ impl<'a> ConditionContext<'a> {
         &self,
         condition: &Condition,
         player: &crate::player::Player,
-        push_rich: &dyn Fn(&str, bool),
     ) -> bool {
         let Some(pos_chars) = condition.get_positions_characters() else {
             return true;
@@ -204,15 +239,15 @@ impl<'a> ConditionContext<'a> {
             // spellings mean which slot, so this reads positions exactly the
             // way the `position` gate does.
             let Some(pos_idx) = util::stage_position_index(&pc.position) else {
-                push_rich(&format!("不明な位置: {}", pc.position), false);
+                Self::push_rich_args(condition, format_args!("不明な位置: {}", pc.position), false);
                 return false;
             };
             let Some(&card_id) = player.stage.stage.get(pos_idx) else {
-                push_rich(&format!("不明な位置: {}", pc.position), false);
+                Self::push_rich_args(condition, format_args!("不明な位置: {}", pc.position), false);
                 return false;
             };
             if card_id == -1 {
-                push_rich(&format!("{}にカードなし", pc.position), false);
+                Self::push_rich_args(condition, format_args!("{}にカードなし", pc.position), false);
                 return false;
             }
             let card_name = self
@@ -226,8 +261,9 @@ impl<'a> ConditionContext<'a> {
             match card_name {
                 Some(ref name) if name.contains(wanted) => {}
                 _ => {
-                    push_rich(
-                        &format!(
+                    Self::push_rich_args(
+                        condition,
+                        format_args!(
                             "{}に{}不在(実際={:?})",
                             pc.position, pc.character, card_name
                         ),
@@ -254,12 +290,11 @@ impl<'a> ConditionContext<'a> {
         &self,
         condition: &Condition,
         stage_ids: &[i16],
-        push_rich: &dyn Fn(&str, bool),
     ) -> bool {
         let chars = condition.get_characters().unwrap_or_default();
         if chars.is_empty() {
             let r = !stage_ids.is_empty();
-            push_rich(&format!("ステージ在籍={}", stage_ids.len()), r);
+            Self::push_rich_args(condition, format_args!("ステージ在籍={}", stage_ids.len()), r);
             return r;
         }
         let stage_card_names: Vec<String> = stage_ids
@@ -279,8 +314,9 @@ impl<'a> ConditionContext<'a> {
             .all(|name| stage_card_names.iter().any(|cname| cname.contains(name)));
         log::debug!("[APPEARANCE] result={}", present);
         if !present {
-            push_rich(
-                &format!(
+            Self::push_rich_args(
+                condition,
+                format_args!(
                     "キャラ不在: 期待={:?}, 在籍=[{}]",
                     chars,
                     stage_card_names.join(", ")
@@ -314,8 +350,9 @@ impl<'a> ConditionContext<'a> {
                     op,
                     ok
                 );
-                push_rich(
-                    &format!(
+                Self::push_rich_args(
+                    condition,
+                    format_args!(
                         "{}({}) {} {}({}) → {}",
                         subject,
                         subject_cost.unwrap_or(0),
@@ -329,7 +366,7 @@ impl<'a> ConditionContext<'a> {
                 ok
             }
             None => {
-                push_rich(&format!("全キャラ在籍: {:?}", chars), true);
+                Self::push_rich_args(condition, format_args!("全キャラ在籍: {:?}", chars), true);
                 true
             }
         }
@@ -364,24 +401,23 @@ impl<'a> ConditionContext<'a> {
         condition: &Condition,
         player: &crate::player::Player,
         stage_ids: &[i16],
-        push_rich: &dyn Fn(&str, bool),
     ) -> bool {
         if stage_ids.is_empty() {
-            push_rich("ステージ空", false);
+            Self::push_rich_str(condition, "ステージ空", false);
             return false;
         }
         let has_card_filters = Self::has_card_targeting_filters(condition);
         let baton_touch_trigger = condition.get_baton_touch_trigger().unwrap_or(false);
         if !baton_touch_trigger && !has_card_filters {
             if self.game_state.cards_appeared_this_turn.is_empty() {
-                push_rich("今ターン未登場", false);
+                Self::push_rich_str(condition, "今ターン未登場", false);
                 return false;
             }
             let self_appeared = self
                 .activating_card_id
                 .is_some_and(|cid| self.appeared_in_current_batch(cid) && stage_ids.contains(&cid));
             if !self_appeared {
-                push_rich("自カード未登場", false);
+                Self::push_rich_str(condition, "自カード未登場", false);
                 return false;
             }
         }
@@ -399,29 +435,29 @@ impl<'a> ConditionContext<'a> {
                     && self.game_state.has_card_appeared_this_turn(cid)
             });
             if !has_other_appeared {
-                push_rich("自カードのみ登場", false);
+                Self::push_rich_str(condition, "自カードのみ登場", false);
                 return false;
             }
         }
         let filled_count = player.stage.stage.iter().filter(|&&id| id != -1).count();
         if condition.get_all_areas().unwrap_or(false) && filled_count != 3 {
-            push_rich(&format!("全エリア未充足({}/3)", filled_count), false);
+            Self::push_rich_args(condition, format_args!("全エリア未充足({}/3)", filled_count), false);
             return false;
         }
         // Check cost_limit if specified (e.g. コスト10のメンバー)
         if let Some(cost_limit) = condition.get_cost_limit() {
             if !self.stage_satisfies_cost_limit(condition, stage_ids) {
-                push_rich(&format!("コスト不一致(limit={})", cost_limit), false);
+                Self::push_rich_args(condition, format_args!("コスト不一致(limit={})", cost_limit), false);
                 return false;
             }
         }
         if let Some(ref ct) = condition.get_card_type() {
             if !self.stage_has_card_type(condition, stage_ids) {
-                push_rich(&format!("カード種別不一致(type={})", ct.as_str()), false);
+                Self::push_rich_args(condition, format_args!("カード種別不一致(type={})", ct.as_str()), false);
                 return false;
             }
         }
-        if !self.stage_satisfies_groups(condition, stage_ids, baton_touch_trigger, push_rich) {
+        if !self.stage_satisfies_groups(condition, stage_ids, baton_touch_trigger) {
             return false;
         }
         // activation_position: independent position requirement for the
@@ -439,7 +475,7 @@ impl<'a> ConditionContext<'a> {
                     && player.stage.stage[idx] == card_id.unwrap()
             });
             if !passes {
-                push_rich(&format!("位置不一致: {}", act_pos), false);
+                Self::push_rich_args(condition, format_args!("位置不一致: {}", act_pos), false);
                 return false;
             }
         }
@@ -468,7 +504,7 @@ impl<'a> ConditionContext<'a> {
                     Some(idx) => idx,
                     None => {
                         log::debug!("[APPEARANCE] unknown position: {:?}", pos_str);
-                        push_rich(&format!("不明な位置: {:?}", pos_str), false);
+                        Self::push_rich_args(condition, format_args!("不明な位置: {:?}", pos_str), false);
                         return false;
                     }
                 };
@@ -478,7 +514,7 @@ impl<'a> ConditionContext<'a> {
                     || expected.is_none()
                     || player.stage.stage[pos_idx] != expected.unwrap()
                 {
-                    push_rich(&format!("位置不一致(idx={})", pos_idx), false);
+                    Self::push_rich_args(condition, format_args!("位置不一致(idx={})", pos_idx), false);
                     return false;
                 }
             } // end else (position without position_compare)
@@ -490,7 +526,7 @@ impl<'a> ConditionContext<'a> {
             condition.get_characters().map(|v| v.len()),
             condition.condition_type()
         );
-        if !self.stage_satisfies_positioned_characters(condition, player, push_rich) {
+        if !self.stage_satisfies_positioned_characters(condition, player) {
             return false;
         }
         // Appearance-source validation runs BEFORE both branches: a condition
@@ -524,7 +560,7 @@ impl<'a> ConditionContext<'a> {
                 }
             });
             if !ok {
-                push_rich(&format!("登場元不一致: 期待={}", expected_source), false);
+                Self::push_rich_args(condition, format_args!("登場元不一致: 期待={}", expected_source), false);
                 return false;
             }
         }
@@ -534,7 +570,7 @@ impl<'a> ConditionContext<'a> {
                 condition.get_characters(),
                 stage_ids
             );
-            self.stage_satisfies_characters(condition, stage_ids, push_rich)
+            self.stage_satisfies_characters(condition, stage_ids)
         } else {
             let names = stage_ids
                 .iter()
@@ -546,11 +582,11 @@ impl<'a> ConditionContext<'a> {
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            push_rich(&format!("在籍キャラ: [{}]", names), true);
+            Self::push_rich_args(condition, format_args!("在籍キャラ: [{}]", names), true);
             let stage_occupied = !stage_ids.is_empty();
             if stage_occupied && !self.stage_satisfies_card_property(condition) {
                 let prop = condition.get_card_property().unwrap();
-                push_rich(&format!("card_property={} unmet", prop.as_str()), false);
+                Self::push_rich_args(condition, format_args!("card_property={} unmet", prop.as_str()), false);
                 return false;
             }
             stage_occupied
@@ -571,36 +607,28 @@ impl<'a> ConditionContext<'a> {
         let baton_touch_trigger = condition.get_baton_touch_trigger().unwrap_or(false);
         let player = self.resolve_condition_player(target);
 
-        // Helper to push enriched verdict with character/cost data
-        #[cfg(not(feature = "no_std"))]
-        let push_rich = |actual: &str, ok: bool| {
-            super::push_cond_verdict(condition, actual, ok, vec![]);
-        };
-        #[cfg(feature = "no_std")]
-        let push_rich = |_actual: &str, _ok: bool| {};
-
         if baton_touch_trigger {
             if let Some(ref _activating_card) = self.game_state.activating_card {
                 let player_id = player.id.as_str();
                 let bt_count = self.game_state.get_baton_touch_count(player_id);
                 if bt_count == 0 {
-                    push_rich("バトンタッチ未実行", false);
+                    Self::push_rich_str(condition, "バトンタッチ未実行", false);
                     return false;
                 }
                 if let Some(min_count) = condition.get_min_baton_touch_count() {
                     if bt_count < min_count {
-                        push_rich(&format!("バトンタッチ回数不足({})", bt_count), false);
+                        Self::push_rich_args(condition, format_args!("バトンタッチ回数不足({})", bt_count), false);
                         return false;
                     }
                 }
             } else {
-                push_rich("起動カードなし", false);
+                Self::push_rich_str(condition, "起動カードなし", false);
                 return false;
             }
         }
 
         if !baton_touch_trigger && !appearance {
-            push_rich("不在条件", false);
+            Self::push_rich_str(condition, "不在条件", false);
             return false;
         }
 
@@ -614,20 +642,20 @@ impl<'a> ConditionContext<'a> {
                         .filter(|&&id| id != -1)
                         .copied()
                         .collect();
-                    self.evaluate_appearance_stage(condition, player, &stage_ids, &push_rich)
+                    self.evaluate_appearance_stage(condition, player, &stage_ids)
                 }
                 Some(Zone::Hand) => {
                     let r = !player.hand.cards.is_empty();
-                    push_rich(&format!("手札枚数={}", player.hand.cards.len()), r);
+                    Self::push_rich_args(condition, format_args!("手札枚数={}", player.hand.cards.len()), r);
                     r
                 }
                 Some(Zone::Discard) => {
                     let r = !player.waitroom.cards.is_empty();
-                    push_rich(&format!("控え室枚数={}", player.waitroom.cards.len()), r);
+                    Self::push_rich_args(condition, format_args!("控え室枚数={}", player.waitroom.cards.len()), r);
                     r
                 }
                 _ => {
-                    push_rich("他ゾーン", true);
+                    Self::push_rich_str(condition, "他ゾーン", true);
                     true
                 }
             }
@@ -637,7 +665,8 @@ impl<'a> ConditionContext<'a> {
                     let r = player.stage.stage[0] == -1
                         && player.stage.stage[1] == -1
                         && player.stage.stage[2] == -1;
-                    push_rich(
+                    Self::push_rich_str(
+                        condition,
                         if r {
                             "不在=全エリア空"
                         } else {
@@ -649,16 +678,16 @@ impl<'a> ConditionContext<'a> {
                 }
                 Some(Zone::Hand) => {
                     let r = player.hand.cards.is_empty();
-                    push_rich(&format!("手札={}", player.hand.cards.len()), r);
+                    Self::push_rich_args(condition, format_args!("手札={}", player.hand.cards.len()), r);
                     r
                 }
                 Some(Zone::Discard) => {
                     let r = player.waitroom.cards.is_empty();
-                    push_rich(&format!("控え室={}", player.waitroom.cards.len()), r);
+                    Self::push_rich_args(condition, format_args!("控え室={}", player.waitroom.cards.len()), r);
                     r
                 }
                 _ => {
-                    push_rich("他ゾーン不在", true);
+                    Self::push_rich_str(condition, "他ゾーン不在", true);
                     true
                 }
             }
