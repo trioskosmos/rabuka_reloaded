@@ -1777,26 +1777,6 @@ def _handle_dynamic_count(text, action):
     return action
 
 
-def _apply_no_ability_filter(d, text):
-    """Set ability_filter=no_ability/no_ability_type (+ trigger list) on `d`.
-
-    Shared by the parse-time derivations in `_handle_cost_modification`
-    (modify_cost) and `parse_action` (select/select_cards); mirrors the
-    「能力を持たない」 handling in `_enrich_from_text`.
-    """
-    trig_match = re.search(r"\{\{([^}]+?)\.png\|([^}]+?)\}\}能力", text)
-    if trig_match:
-        d["ability_filter"] = "no_ability_type"
-        d["ability_filter_triggers"] = [trig_match.group(2)]
-    elif "能力も" in text:
-        d["ability_filter"] = "no_ability_type"
-        triggers = re.findall(r"\{\{([^}]+?)\.png\|([^}]+?)\}\}能力も", text)
-        if triggers:
-            d["ability_filter_triggers"] = [t[1] for t in triggers]
-    else:
-        d["ability_filter"] = "no_ability"
-
-
 # 「コストはNになる」 — the cost is SET rather than added to or subtracted from.
 _COST_SET_RE = re.compile(r"コスト[はがを](\d+)になる")
 
@@ -1891,7 +1871,7 @@ def _handle_cost_modification(text, action):
     if "ability_filter" not in action and (
         "能力を持たない" in text or "能力も持たない" in text
     ):
-        _apply_no_ability_filter(action, text)
+        _apply_ability_filter(action, text)
     return action
 
 
@@ -2478,7 +2458,7 @@ def parse_action(text: str, *, stated_move: bool = True) -> Dict[str, Any]:
         and action.get("action") in ("select", "select_cards")
         and ("能力を持たない" in text or "能力も持たない" in text)
     ):
-        _apply_no_ability_filter(action, text)
+        _apply_ability_filter(action, text)
 
     # Rule 11.10.1: a position change MUST move to a different area — exclude
     # the member's current position for single-target moves (not "メンバー1人を"
