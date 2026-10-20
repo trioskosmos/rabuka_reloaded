@@ -176,6 +176,16 @@ fn allocation_profile_report() {
     //
     // Both were wrong because their estimates came from source structure rather
     // than measurement. See docs/PERF_ENGINE_OPTIMIZATION_CATALOG.md §20.
+    //
+    // READ THE MODE SPLIT BEFORE QUOTING THIS NUMBER. The figure above is
+    // measured with `action_display` ON (the harness/web default) and with the
+    // debug verdict buffer live, so it attributes harness work to the engine.
+    // `generate_possible_actions_call_site_attribution` measures the same call
+    // with `set_action_display(false)` (what every bot and `sim_bench` do):
+    // 15 allocations, of which 13 are debug-verdict strings, leaving ~2 real
+    // ones (the pre-sized actions Vec). Production action generation is
+    // effectively allocation-free; the 60-odd display/debug allocations are
+    // not on any production path.
     assert!(
         gen_allocs > 0,
         "generate_possible_actions made zero allocations — the alloc counter \
@@ -240,6 +250,101 @@ fn allocation_budgets() {
              (budget {COST_BUDGET}). This function should not allocate much at \
              all; a high number points at §4.2 or §7.1 regressing."
         );
+    }
+}
+
+/// Attribute `generate_possible_actions`'s allocations to their call sites,
+/// in BOTH display modes.
+///
+/// This is the instrumentation the engine audit asked for and nobody had run:
+/// ENGINE_AUDIT_FINDINGS.md recommendation 3 — "Re-point remaining effort at
+/// `generate_possible_actions`... its ~75 allocations per action should be
+/// attributed by call site before anything is changed — the
+/// `RABUKA_TRACE_ALLOC_AT` backtrace tracer in `alloc_counter.rs` already does
+/// exactly this and has never been used on this path." The tracer shipped
+/// wired into `sim_bench` only; the same two public calls arm it around any
+/// scope, so the per-op profile can now attribute without a release build.
+///
+/// The two modes matter because they are different code paths through the same
+/// function: the test harness (and the web UI) run with `action_display` ON,
+/// while every bot and `sim_bench` call `set_action_display(false)`
+/// (`bot_arena.rs:2689`, `sim_bench.rs:912`). Display-only fields are gated on
+/// that flag, so a single-mode figure attributes harness work to the engine.
+///
+/// A report, not a gate: its output is the input to the next catalogue batch.
+#[test]
+fn generate_possible_actions_call_site_attribution() {
+    use rabuka_engine::core::runtime_flags;
+
+    let db = load_real_database();
+    let mut g = representative_game(db.clone());
+
+    // Warm the decode caches so load-time work is not attributed to the trace.
+    let _ = g.state.player1.hand.cards.len();
+    let _ = game_setup::generate_possible_actions(&g.state);
+
+    let attribute = |label: &str| -> u64 {
+        alloc_counter::arm_alloc_trace();
+        let actions = game_setup::generate_possible_actions(&g.state);
+        let sites = alloc_counter::disarm_alloc_trace();
+        let total: u64 = sites.iter().map(|(_, n, _)| n).sum();
+        println!(
+            "\n=== CALL-SITE ATTRIBUTION: generate_possible_actions [{label}] ===\n\
+             {total} allocations across {} distinct call sites ({} actions)\n",
+            sites.len(),
+            actions.len()
+        );
+        for (site, count, bytes) in sites.iter().take(12) {
+            println!("{count:>6}x {bytes:>9}B  {site}");
+        }
+        assert!(
+            !sites.is_empty(),
+            "the tracer captured nothing in mode {label} — either the feature \
+             is off or the engine no longer allocates in this path, and this \
+             report would be vacuous"
+        );
+        total
+    };
+
+    let display_on = attribute("display ON — harness/web UI default");
+    runtime_flags::set_action_display(false);
+    let production = attribute("display OFF — every bot and sim_bench");
+    runtime_flags::set_action_display(true);
+
+    println!(
+        "\nproduction delta: {production} vs {display_on} with display on \
+         ({} display-only allocations)\n",
+        display_on.saturating_sub(production)
+    );
+
+    // Execution is a SEPARATE path and this module has never measured it.
+    // `sim_bench.rs:449` says "a single action makes ~300 allocations on this
+    // workload" — that is `execute_action`, not generation. Attribute it on a
+    // throwaway state so the next batch has a target list.
+    let mut state = g.state.clone();
+    let actions = game_setup::generate_possible_actions(&state);
+    let pick = actions
+        .iter()
+        .find(|a| a.parameters.as_ref().is_some_and(|p| p.card_id.is_some()))
+        .cloned();
+    if let Some(action) = pick {
+        runtime_flags::set_action_display(false);
+        alloc_counter::arm_alloc_trace();
+        let outcome = game_setup::execute_action(&mut state, &action);
+        let sites = alloc_counter::disarm_alloc_trace();
+        runtime_flags::set_action_display(true);
+
+        let total: u64 = sites.iter().map(|(_, n, _)| n).sum();
+        println!(
+            "\n=== CALL-SITE ATTRIBUTION: execute_action ({} {:?}) ===\n\
+             {total} allocations across {} distinct call sites\n",
+            if outcome.is_ok() { "ok" } else { "err" },
+            action.action_type,
+            sites.len()
+        );
+        for (site, count, bytes) in sites.iter().take(15) {
+            println!("{count:>6}x {bytes:>9}B  {site}");
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-20T12:44:43.236000+00:00",
+  "generated_at": "2026-10-20T14:55:40.816325+00:00",
   "stats": {
     "total_cards": 2674,
     "cards_with_abilities": 1664,
@@ -8,7 +8,7 @@
     "unique_abilities": 996
   },
   "n_files": 1062,
-  "n_tests": 4428,
+  "n_tests": 4429,
   "total_cards": 818,
   "covered_cards": 818,
   "abilities_on_covered": 996,
@@ -1005,7 +1005,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4428,
+  "n_test_fns_parsed": 4429,
   "abilities": [
     {
       "idx": 0,
@@ -2217,6 +2217,7 @@
         "emma_play_pays_minus_two_with_wait_nijigasaki_member",
         "every_pl_card_in_cards_json_resolves_in_the_baked_database",
         "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242",
+        "generate_possible_actions_call_site_attribution",
         "kanon_invalidate_liella_live_start",
         "kasumi_ab0_debut_look_topdeck_arrange",
         "kasumi_ability_only_from_discard",
@@ -2237,15 +2238,15 @@
         "live_start_four_blade_group_heart02_single_eligible_gains_2_heart02",
         "live_start_four_blade_group_heart02_waited_member_still_eligible",
         "live_start_four_blade_group_heart02_wrong_group_not_eligible",
-        "natsumi_sunshine_pay_any_energy_for_score",
-        "nineteen_restored_members_grant_neither_recovery_nor_blades_q242"
+        "natsumi_sunshine_pay_any_energy_for_score"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 49,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
         "cost_per_card_is_independent_of_hand_size",
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
+        "generate_possible_actions_call_site_attribution",
         "kasumi_ab0_debut_look_topdeck_arrange",
         "kasumi_ability_only_from_discard",
         "kasumi_q122_look_top3_no_refresh_with_exactly_3",
@@ -2259,7 +2260,7 @@
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
         "vivid_world_live_phase_blade_and_success"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -6566,6 +6567,7 @@
         "emma_play_pays_minus_two_with_wait_nijigasaki_member",
         "every_pl_card_in_cards_json_resolves_in_the_baked_database",
         "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242",
+        "generate_possible_actions_call_site_attribution",
         "kanon_invalidate_liella_live_start",
         "kasumi_ab0_debut_look_topdeck_arrange",
         "kasumi_ability_only_from_discard",
@@ -6586,15 +6588,15 @@
         "live_start_four_blade_group_heart02_single_eligible_gains_2_heart02",
         "live_start_four_blade_group_heart02_waited_member_still_eligible",
         "live_start_four_blade_group_heart02_wrong_group_not_eligible",
-        "natsumi_sunshine_pay_any_energy_for_score",
-        "nineteen_restored_members_grant_neither_recovery_nor_blades_q242"
+        "natsumi_sunshine_pay_any_energy_for_score"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 49,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
         "cost_per_card_is_independent_of_hand_size",
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
+        "generate_possible_actions_call_site_attribution",
         "kasumi_ab0_debut_look_topdeck_arrange",
         "kasumi_ability_only_from_discard",
         "kasumi_q122_look_top3_no_refresh_with_exactly_3",
@@ -6608,7 +6610,7 @@
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
         "vivid_world_live_phase_blade_and_success"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -25619,6 +25621,7 @@
         "allocation_budgets",
         "allocation_profile_report",
         "cost_per_card_is_independent_of_hand_size",
+        "generate_possible_actions_call_site_attribution",
         "himeno_all_three_on_stage_triggers",
         "himeno_empty_stage_does_not_trigger",
         "himeno_kodomo_on_stage_triggers",
@@ -25633,11 +25636,12 @@
         "miraclerition_wrong_character_at_position_no_score",
         "miraclerition_wrong_positions_no_score"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 17,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
         "cost_per_card_is_independent_of_hand_size",
+        "generate_possible_actions_call_site_attribution",
         "miraclerition_correct_positions_gains_score",
         "miraclerition_empty_stage_no_score",
         "miraclerition_extra_non_matching_character_still_gains_score",
@@ -25645,7 +25649,7 @@
         "miraclerition_wrong_character_at_position_no_score",
         "miraclerition_wrong_positions_no_score"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

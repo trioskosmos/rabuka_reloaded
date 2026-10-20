@@ -157,6 +157,43 @@ being a provable no-op or a strict reduction in operations. There is no
 positive measurement available on this machine (§1: 63–239 gps for one
 identical binary). **Do not fabricate a speedup claim for these items, and do
 not drop them because the counter did not move.**
+
+### 19.12 The per-operation profile's headline number is 80% harness overhead
+
+`generate_possible_actions` has been the catalogue's flagship target since §20
+("~75 allocations per action"). The per-op report in
+`tests/test_modules/perf/alloc_profile.rs` is the instrument that number comes
+from — and it has always been measured with `action_display` ON and the debug
+verdict buffer live, because that is how the test harness runs.
+
+**Measured 2026-10-21** with the call-site tracer the audit asked for
+(`generate_possible_actions_call_site_attribution`, added the same day):
+
+| mode | allocations | distinct call sites | what they are |
+| --- | --- | --- | --- |
+| `action_display` ON (harness / web UI) | 73 | 26 | 10× `ArcStr::to_string` for display-only `card_name`/`card_no`, description strings, `available_areas` Vecs |
+| `action_display` OFF (**every bot, `sim_bench`**) | 15 | 12 | 13 are debug-verdict strings (`push_cond_verdict` / `describe_condition_expectation` / `AbDebug`), 1 is the pre-sized `Vec::with_capacity(48)` actions buffer (11,904B), 1 misc |
+
+So **58 of 73 allocations exist only because the harness has display on**, and
+13 of the remaining 15 only because the harness has debug on. A production
+headless game allocates **~2 times per `generate_possible_actions` call**: the
+actions Vec and one small condition-evaluation buffer.
+
+Consequences:
+
+1. **The per-op report must be read with the mode in mind.** The
+   `allocation_budgets` gate is still valid as a *regression guard* (it would
+   catch a reintroduced deep clone in either mode), but its headline figure is
+   not "the cost of action generation".
+2. **There is no allocation headroom left in this path.** Any further
+   "reduce allocations in `generate_possible_actions`" item is chasing
+   harness-only work. The remaining costs are the hash probes, atomics and
+   latency work of §19.10 — which this box cannot measure (§1 noise floor).
+3. The one production-sized allocation, the 11.9KB actions buffer, is a
+   deliberate trade (pre-sizing to avoid ~5 reallocs per call, bounded for the
+   DS 4MB heap); the realloc-vs-capacity trade-off was already made in the
+   function's own comment and should not be "fixed" blind.
+
 - [ ] §4.3 `distinct_stage_groups` 4 call sites → 1 (local threading first, cache
       second)
 - [ ] §4.4 lazy `Vec<Ability>`, drop the wasted `area_name` parse
@@ -296,6 +333,9 @@ not drop them because the counter did not move.**
 - [~] §8.4 verdict memo is written but 100% dead (0 of 526 clauses set
       `cache: true`). **Enabling it is a gameplay question, not a perf one.**
 - [ ] §8.7 `EffectKind::from_action`'s `to_lowercase()` per call
+      **— DONE 2026-10-20 (obsolete): `EffectKind::from_action` was deleted with
+      the `EffectKind` wrapper; the filter is now stored directly and no
+      `to_lowercase()` remains on the decode path.**
 
 #### Tier 1 — choice/resume (§9)
 
