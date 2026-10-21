@@ -431,7 +431,6 @@ impl TurnEngine {
         let heart_modifiers = &mods.heart_modifiers;
         let blade_type_modifiers = &mods.blade_type_modifiers;
         let orientation_modifiers = &mods.orientation_modifiers;
-        let need_heart_modifiers = &mods.need_heart_modifiers;
         let heart_color_multiplier = &mods.heart_color_multiplier;
         let heart_copy = &mods.heart_copy;
         #[cfg(not(feature = "no_std"))]
@@ -583,12 +582,20 @@ impl TurnEngine {
         // put it into the deck and the yell reveals it.
 
         let live_card_ids: Vec<i16> = player.live_card_zone.cards.iter().copied().collect();
-        let allocations =
-            Self::compute_allocations(&owned_hearts, &live_card_ids, card_db, need_heart_modifiers);
 
         // Return yell-phase data WITHOUT draining resolution_zone or checking hearts.
         // execute_performance_phase will populate revealed_cards, trigger auto abilities
         // (8.3.13 check timing), then call check_live_success (8.3.14-8.3.16).
+        //
+        // `allocations` used to be computed here from the PRE-8.3.13 heart pool and
+        // then unconditionally overwritten by `check_live_success`, which recomputes
+        // from the post-8.3.13 pool (auto-ability-granted hearts included). This is
+        // the only production caller of `player_perform_live`, and its result always
+        // flows through `check_live_success`, so the field was dead AND stale —
+        // `compute_allocations` here cost a per-live-card `ArcStr::from` plus the
+        // greedy Vec's growth for nothing. Leaving it empty: the authoritative list
+        // is built at 8.3.14 with the hearts that actually judge the live.
+        let allocations: Vec<crate::types::Allocation> = Vec::new();
         let revealed_ids: Vec<i16> = resolution_zone.cards.iter().copied().collect();
         let draw_effects_occurred = yell_cards.iter().any(|yc| yc.draw_icons > 0);
         LivePerformanceData {

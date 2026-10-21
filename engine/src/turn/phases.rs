@@ -463,8 +463,13 @@ impl super::TurnEngine {
         let turn = game_state.turn_number;
         let note_icons = yell_data.note_icons;
 
-        // Collect revealed card IDs from resolution zone before success check drains it
-        let revealed_ids: Vec<i16> = resolution_zone.cards.iter().copied().collect();
+        // Collect revealed card IDs from resolution zone before success check drains it.
+        // `player_perform_live` already snapshotted them into `yell_data.revealed_ids`
+        // (from the same undrained zone — nothing has touched it since), and
+        // `check_live_success` re-collects its own copy because 8.3.13 auto abilities
+        // may move zone cards before the heart check. So move the yell-phase list out
+        // here instead of allocating a third identical Vec per performance.
+        let revealed_ids: Vec<i16> = core::mem::take(&mut yell_data.revealed_ids);
         log::debug!(
             "[YELL_DEBUG] pid={} is_first={} revealed_ids={:?}",
             player_id,
