@@ -918,7 +918,11 @@ fn try_all_distribution(
         };
 
         let revealed_ids: Vec<i16> = resolution_zone.cards.iter().copied().collect();
-        player.last_resolution_cards = revealed_ids.clone().into();
+        // `last_resolution_cards` is a SmallVec with 4 inline slots, so collect
+        // it straight from the zone: the old `revealed_ids.clone().into()` paid
+        // a heap Vec clone PLUS a Vec->SmallVec copy per performance, while a
+        // typical yell reveals <= 4 cards and lands entirely inline.
+        player.last_resolution_cards = resolution_zone.cards.iter().copied().collect();
         // Q41: Yell-revealed cards go to waitroom during live victory determination,
         // after successful cards are placed in the success zone (Rule 8.4.7).
         for card_id in resolution_zone.cards.drain(..) {

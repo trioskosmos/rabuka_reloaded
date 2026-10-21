@@ -762,38 +762,46 @@ impl EnergyZone {
     /// Fully positional — duplicate ids are harmless. Indices out of range
     /// are ignored; already-waited indices are no-ops.
     pub fn set_indices_waited(&mut self, indices: &[usize]) {
-        let active = self.active_energy_count as usize;
-        let mut still_active = Vec::with_capacity(self.cards.len());
-        let mut rest = Vec::with_capacity(self.cards.len());
+        // Two passes into one inline `SmallVec`: the previous version built TWO
+        // heap `Vec`s (both `with_capacity(len)`) and then copied their contents
+        // back into the zone, so every batch index change paid 3 allocations and
+        // 2 full-length copies. A realistic energy zone has <= MAX_ENERGY_CARDS
+        // entries, so the rebuild stays on the stack.
+        let active = (self.active_energy_count as usize).min(self.cards.len());
+        let mut reordered: SmallVec<[i16; MAX_ENERGY_CARDS]> = SmallVec::new();
         for (i, &cid) in self.cards.iter().enumerate() {
-            if indices.contains(&i) || i >= active {
-                rest.push(cid);
-            } else {
-                still_active.push(cid);
+            if i < active && !indices.contains(&i) {
+                reordered.push(cid);
             }
         }
-        let new_active = still_active.len();
-        still_active.extend(rest);
-        self.cards = still_active.into_iter().collect();
+        let new_active = reordered.len();
+        for (i, &cid) in self.cards.iter().enumerate() {
+            if !(i < active && !indices.contains(&i)) {
+                reordered.push(cid);
+            }
+        }
+        self.cards = reordered;
         self.active_energy_count = new_active.u8_count();
     }
 
     /// Set exactly the given INDICES to active (mirror of `set_indices_waited`):
     /// rebuilds as [newly + still-active in order] ++ [rest in order].
     pub fn set_indices_active(&mut self, indices: &[usize]) {
-        let active = self.active_energy_count as usize;
-        let mut now_active = Vec::with_capacity(self.cards.len());
-        let mut rest = Vec::with_capacity(self.cards.len());
+        // Same single-inline-buffer rebuild as `set_indices_waited`.
+        let active = (self.active_energy_count as usize).min(self.cards.len());
+        let mut reordered: SmallVec<[i16; MAX_ENERGY_CARDS]> = SmallVec::new();
         for (i, &cid) in self.cards.iter().enumerate() {
-            if indices.contains(&i) || i < active {
-                now_active.push(cid);
-            } else {
-                rest.push(cid);
+            if i < active || indices.contains(&i) {
+                reordered.push(cid);
             }
         }
-        let new_active = now_active.len();
-        now_active.extend(rest);
-        self.cards = now_active.into_iter().collect();
+        let new_active = reordered.len();
+        for (i, &cid) in self.cards.iter().enumerate() {
+            if !(i < active || indices.contains(&i)) {
+                reordered.push(cid);
+            }
+        }
+        self.cards = reordered;
         self.active_energy_count = new_active.u8_count();
     }
 

@@ -252,7 +252,11 @@ json_path_test oracle.
       rejected: it would duplicate the position semantics
       that `check_keywords` already owns — the SmallVec keeps
       one source of truth and still removes the allocation
-- [ ] §4.6b `set_indices_waited/active` buffers + bitmap
+- [x] §4.6b `set_indices_waited/active` buffers — landed 2026-10-21: the two
+      heap `Vec`s and the `.collect()` copy-back are one inline
+      `SmallVec<[i16; MAX_ENERGY_CARDS]>` rebuilt in two passes. The bitmap was
+      not needed: `indices` is a handful of entries and each card is tested
+      twice, which is cheaper than allocating a bitmap
 
 #### Tier 1 — effect-tree clones (§5)
 
@@ -332,7 +336,8 @@ json_path_test oracle.
 - [ ] §7.7 `resolve_source_revealed_cards` O(R²) → single pass (preserve order —
       `filtered_indices` depends on it)
 - [ ] §7.8 `resolve_from_revealed_cards` O(n) removes in a loop
-- [ ] §7.9 `set_indices_waited/active`
+- [x] §7.9 `set_indices_waited/active` — landed 2026-10-21 (single inline
+      `SmallVec`, two passes; see §4.6b)
 - [ ] §7.11 `resolve_moved_cards_source` O(n·m) + per-card `SmallVec`
 - [ ] §7.12 `max_distinct_names` per-card `Vec`
 - [ ] §7.13 the remaining small fixed-size `Vec`s
@@ -3185,7 +3190,17 @@ choice-trace diff.
 
 ### 7.9 `set_indices_waited` / `set_indices_active` — O(n·m) plus three allocations
 
-`core/zones.rs:731-765`:
+**Landed 2026-10-21.** The fix below proposed `SmallVec` scratch buffers plus a
+bitmap; the shipped version skips the bitmap entirely — `indices` is at most a
+few entries, so the two `contains` calls per card cost less than allocating and
+zeroing a bitmap. Both functions now rebuild through ONE
+`SmallVec<[i16; MAX_ENERGY_CARDS]>` in two passes, so a normal energy zone
+(<= 12 cards) never touches the heap. Measured on the canonical 200-game alloc
+run: `-142` alloc calls (1,054,525 → 1,054,383), `total_actions` unchanged
+(30,231). Small because the caller path is a multi-energy payment, not every
+action — but it is now allocation-free.
+
+`core/zones.rs:731-765` (pre-fix):
 
 ```rust
 pub fn set_indices_waited(&mut self, indices: &[usize]) {

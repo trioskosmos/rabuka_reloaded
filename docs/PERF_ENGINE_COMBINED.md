@@ -725,7 +725,7 @@ per-call-site Scale figures were worth ~10× less than estimated.
 | `ResumeSnapshot::capture` — 10 lookups → 1 | 2/choice answer | ✓ landed (one probe; `entry_player_or_p1` borrows, 2026-10-09) |
 | `ResolveSnapshot` / `Zone::from_str` hoists | 0 (branches) | open |
 | `process_player_abilities_depth`'s `HashMap` → `SmallVec` | 1–2/drain | ✓ landed (`SmallVec<[((i16,usize),u8);8]>`) |
-| `set_indices_waited/active` buffers | 3/multi-energy payment | open (callers' Vecs are empty-on-common-path) |
+| `set_indices_waited/active` buffers | 3/multi-energy payment | ✓ landed (one inline `SmallVec`, two passes; −142 allocs/200 games, 2026-10-21) |
 | `performer_owned_ids` → three-zone scan | 1/performer | ✓ landed (`performer_owns` closure over three zones) |
 | `check_invalid_live_cards` → `SmallVec` | 2/`check_timing` | ✗ closed — measured no-alloc: `collect()` on a `filter_map` (lower bound 0) does not pre-allocate, so the all-live/empty common path allocates nothing |
 | `zone_card_ids`/`_occupied` → iterators | 2/zone query | ✓ landed (the one caller borrows via `zone_cards`; `zone_card_ids` remains for API users) |
