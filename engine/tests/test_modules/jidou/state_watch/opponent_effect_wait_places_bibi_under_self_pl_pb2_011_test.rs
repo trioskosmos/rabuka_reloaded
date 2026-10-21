@@ -11,6 +11,7 @@
 //! covers only ab#0 (the 常時 per-Blade gain), so ab#1 is pinned here.
 
 use crate::helpers::*;
+use rabuka_engine::core::game_state::RecordedState;
 
 const ERI: &str = "PL!-pb2-011-R";
 const BIBI_MAKI: &str = "PL!-bp5-006-P"; // 西木野真姫, BiBi
@@ -38,9 +39,9 @@ fn own_effect_wait_places_a_bibi_member_under_this_member() {
     // Own-caused wait of the opponent member.
     game.state.recently_state_changed.push((
         opp,
-        "active".to_string(),
-        "wait".to_string(),
-        "p1".to_string(),
+        RecordedState::Active,
+        RecordedState::Wait,
+        "p1".into(),
         -1,
     ));
     scan_autos_both(&mut game);
@@ -87,9 +88,9 @@ fn three_under_cards_block_the_placement() {
 
     game.state.recently_state_changed.push((
         opp,
-        "active".to_string(),
-        "wait".to_string(),
-        "p1".to_string(),
+        RecordedState::Active,
+        RecordedState::Wait,
+        "p1".into(),
         -1,
     ));
     scan_autos_both(&mut game);

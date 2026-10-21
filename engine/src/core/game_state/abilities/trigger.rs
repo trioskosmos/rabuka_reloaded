@@ -1100,8 +1100,8 @@ impl GameState {
                 .iter()
                 .filter(|(cid, cfrom, cto, _, _)| {
                     *cid >= 0
-                        && from.is_some_and(|f| f == cfrom.as_str())
-                        && to.is_some_and(|t| t == cto.as_str())
+                        && from.is_some_and(|f| *cfrom == crate::core::game_state::RecordedState::parse(f))
+                        && to.is_some_and(|t| *cto == crate::core::game_state::RecordedState::parse(t))
                         && (self.player1.stage.stage.contains(cid)
                             || self.player2.stage.stage.contains(cid))
                 })

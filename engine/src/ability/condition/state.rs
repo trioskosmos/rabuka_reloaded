@@ -590,11 +590,18 @@ impl<'a> ConditionContext<'a> {
             // recorded alongside the cause player in the window.
             let cause_groups = condition.get_cause_group_names();
             let owner_id = self.resolve_condition_player("self").id.clone();
+            // The window stores parsed states (see `game_state::state_changes`),
+            // so the condition's from/to strings are parsed ONCE here instead
+            // of being compared as strings against every entry.
+            let (from_state, to_state) = (
+                crate::core::game_state::RecordedState::parse(from),
+                crate::core::game_state::RecordedState::parse(to),
+            );
             for (cid, cfrom, cto, cause, cause_card) in &self.game_state.recently_state_changed {
                 if !stage_set.contains(cid) {
                     continue;
                 }
-                if cfrom != from || cto != to {
+                if *cfrom != from_state || *cto != to_state {
                     continue;
                 }
                 if require_self_effect && cause != &owner_id {
@@ -680,7 +687,7 @@ impl<'a> ConditionContext<'a> {
                 let groups = condition.get_group_names();
                 let groups_nonempty = groups.is_some_and(|g| !g.is_empty());
                 for (source, cid, cfrom, cto) in &self.game_state.turn_state_changes {
-                    if cfrom != from || cto != to {
+                    if *cfrom != from_state || *cto != to_state {
                         continue;
                     }
                     if !owned.contains(cid) {

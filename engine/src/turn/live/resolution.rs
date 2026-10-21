@@ -1603,6 +1603,11 @@ impl TurnEngine {
         heart_copy: &HashMap<i16, i16>,
         orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     ) -> Vec<MemberContribution> {
+        // NOTE: `Vec::with_capacity(3)` was tried here and measured NET-WORSE
+        // (1,080,237 -> 1,081,416 allocations on the 200-game bench): an empty
+        // stage then pays one allocation where `Vec::new()` paid zero, and the
+        // workload has enough empty-stage performances to swamp the saved
+        // grow_one on full stages. Only pre-size when the push is guaranteed.
         let mut member_contributions = Vec::new();
         for i in 0..3 {
             let cid = player.stage.stage[i];

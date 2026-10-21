@@ -31,6 +31,7 @@
 //! setting an orientation modifier. See docs/PBLL02_ABILITY_REVIEW.md §8.3.
 
 use crate::helpers::*;
+use rabuka_engine::core::game_state::RecordedState;
 use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
@@ -79,9 +80,9 @@ fn fired_with_cause(bibi_cause: bool) -> TestGame {
     game.state.activating_card = Some(cause);
     game.state.recently_state_changed.push((
         opp,
-        "active".to_string(),
-        "wait".to_string(),
-        pid.to_string(),
+        RecordedState::Active,
+        RecordedState::Wait,
+        pid.clone(),
         cause,
     ));
     game.state.mods.add_orientation_modifier(opp, "wait");

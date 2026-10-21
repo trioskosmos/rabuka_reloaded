@@ -212,6 +212,11 @@ impl TurnEngine {
         card_needs: &[CardNeed],
         future_demand: &[[u8; 8]],
     ) -> Vec<Allocation> {
+        // NOTE: `Vec::with_capacity(card_needs.len())` was tried here and
+        // measured net-worse (see the sibling note in `resolution.rs`): cards
+        // whose need is empty push nothing, so the pre-size is pure overhead
+        // on exactly the cheapest performances. `Vec::new()` stays allocation-
+        // free when nothing is pushed.
         let mut allocs = Vec::new();
         for (live_idx, cn) in card_needs.iter().enumerate() {
             let need = cn.need;

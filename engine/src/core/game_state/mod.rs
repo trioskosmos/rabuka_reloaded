@@ -22,6 +22,7 @@ use crate::card::{CardDatabase, CardId};
 use crate::core::constants::CountCast;
 use crate::core::game_modifiers::{CardOrientation, GameModifiers};
 use crate::player::{Player, PlayerId};
+pub use self::state_changes::RecordedState;
 use crate::zones::{MemberArea, ResolutionZone};
 use crate::Arc;
 use crate::HashMap;
@@ -283,7 +284,7 @@ pub struct GameState {
     /// PL!-pb2-015 西木野真姫 must fire only for a BiBi card's effect).
     /// Needed for 自分のカードの効果 scoping (e.g. Maki pb1-015 ab#1 must
     /// ignore opponent-caused waits). Cleared after post-resolution TAS scan.
-    pub recently_state_changed: SmallVec<[(i16, String, String, String, i16); 2]>,
+    pub recently_state_changed: SmallVec<[(i16, RecordedState, RecordedState, PlayerId, i16); 2]>,
     /// Turn-scoped state-change log WITH source attribution:
     /// (source activating card, target card, from_state, to_state).
     /// Unlike `recently_state_changed` this survives intermediate ability
@@ -291,7 +292,7 @@ pub struct GameState {
     /// conditions can look back across the whole turn 窶・e.g.
     /// 縲後％縺ｮ繧ｿ繝ｼ繝ｳ縲∬・蛻・・縲手匯繝ｶ蜥ｲ縲上・繧ｫ繝ｼ繝峨・蜉ｹ譫懊↓繧医▲縺ｦ繧ｦ繧ｧ繧､繝育憾諷九・
     /// 閾ｪ蛻・・繧ｨ繝阪Ν繧ｮ繝ｼ繧偵い繧ｯ繝・ぅ繝悶↓縺励※縺・◆蝣ｴ蜷医・PL!N-pb1-037-L Q203).
-    pub turn_state_changes: Vec<(i16, i16, String, String)>,
+    pub turn_state_changes: Vec<(i16, i16, RecordedState, RecordedState)>,
     pub last_vacated_stage_area: Option<u8>,
     // --- 4-byte aligned (u8, Option<i32>) ---
     pub turn_number: u8,

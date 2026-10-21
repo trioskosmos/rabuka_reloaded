@@ -12,6 +12,7 @@
 ///   相手は、自身のステージにいるアクティブ状態のメンバー1人をウェイトにする。
 ///   (Ab#0's opponent wait action triggers Ab#1)
 use crate::helpers::*;
+use rabuka_engine::core::game_state::RecordedState;
 
 /// Q177: Debut 真姫 → Ab#0 fires → opponent's cost ≤4 member waited → Ab#1 draws 1.
 #[test]
@@ -363,9 +364,9 @@ fn cheap_opponent_wait_draw_cause_player_decides() {
     // Opponent-caused transition → silent.
     game.state.recently_state_changed.push((
         cheap_opp,
-        "active".to_string(),
-        "wait".to_string(),
-        "p2".to_string(),
+        RecordedState::Active,
+        RecordedState::Wait,
+        "p2".into(),
         -1,
     ));
     scan_autos_both(&mut game);
@@ -378,9 +379,9 @@ fn cheap_opponent_wait_draw_cause_player_decides() {
     // Own-caused transition → draw 1 (turn-1 use still intact).
     game.state.recently_state_changed.push((
         cheap_opp,
-        "active".to_string(),
-        "wait".to_string(),
-        "p1".to_string(),
+        RecordedState::Active,
+        RecordedState::Wait,
+        "p1".into(),
         -1,
     ));
     scan_autos_both(&mut game);

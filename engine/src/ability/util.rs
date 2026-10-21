@@ -2291,16 +2291,35 @@ pub fn matching_ids_filtered(
 }
 
 /// Count cards matching the filter.
+///
+/// `UnderMember` is a `Vec<Vec<i16>>` (cards tucked under each stage
+/// member), so it has no flat slice to hand over; that path used to
+/// `collect()` a temporary `Vec<i16>` on every call — one heap allocation
+/// per zone count, on a condition that fires every time an ability
+/// counts cards under members. The body therefore lives in the
+/// iterator-generic [`count_matching_iter`] and the slice overload is a
+/// one-line forward, so both shapes count without collecting.
 pub fn count_matching(
     cards: &[i16],
     db: &CardDatabase,
     filter: &CardFilter,
     skip_empty: bool,
 ) -> u8 {
+    count_matching_iter(cards.iter().copied(), db, filter, skip_empty)
+}
+
+/// Allocation-free counting core of [`count_matching`]: counts ids from an
+/// iterator, so 2-D zones (UnderMember) can flatten inline.
+pub fn count_matching_iter<I: Iterator<Item = i16>>(
+    cards: I,
+    db: &CardDatabase,
+    filter: &CardFilter,
+    skip_empty: bool,
+) -> u8 {
     cards
-        .iter()
-        .filter(|&&id| filter.matches(db, id, skip_empty))
-        .count().u8_count()
+        .filter(|&id| filter.matches(db, id, skip_empty))
+        .count()
+        .u8_count()
 }
 
 /// Count cards matching a filter, deduplicating by card name when
@@ -2459,14 +2478,20 @@ pub fn count_in_zone(
     // twice here; parse it once.
     let zone_enum = Zone::from_str(zone);
     if zone_enum == Some(Zone::UnderMember) {
-        let cards: Vec<i16> = player
-            .stage
-            .under_cards
-            .iter()
-            .flat_map(|sv| sv.iter())
-            .copied()
-            .collect();
-        return count_matching(&cards, card_db, filter, false);
+        // Flatten the 2-D under-cards structure straight into the counter
+        // instead of collecting a temporary Vec first (one heap
+        // allocation per call eliminated — see `count_matching_iter`).
+        return count_matching_iter(
+            player
+                .stage
+                .under_cards
+                .iter()
+                .flat_map(|sv| sv.iter())
+                .copied(),
+            card_db,
+            filter,
+            false,
+        );
     }
     count_matching(
         zone_cards(player, zone),

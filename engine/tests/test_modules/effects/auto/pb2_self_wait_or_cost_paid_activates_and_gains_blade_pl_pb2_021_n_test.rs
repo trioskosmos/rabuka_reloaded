@@ -49,6 +49,7 @@
 //! 「コスト」 or a bound, so it cannot flatten those.
 
 use crate::helpers::*;
+use rabuka_engine::core::game_state::RecordedState;
 use rabuka_engine::core::types::AbilityTrigger;
 
 const ERI: &str = "PL!-pb2-021-N"; // 南ことり, Printemps, cost 4
@@ -109,7 +110,7 @@ fn after_auto_with(by_effect: bool) -> (Option<String>, i16) {
         // The tuple shape `execute_change_state` pushes: (source, target, from_state, to_state).
         game.state
             .turn_state_changes
-            .push((source, eri, "active".to_string(), "wait".to_string()));
+            .push((source, eri, RecordedState::Active, RecordedState::Wait));
     }
     fire_eri_auto(&mut game, eri)
 }
