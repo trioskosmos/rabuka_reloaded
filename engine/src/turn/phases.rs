@@ -1219,7 +1219,9 @@ impl super::TurnEngine {
                                 .then(|| {
                                     (
                                         format!("{}_{}", card.card_no, ability.full_text),
-                                        card.card_no.to_string(),
+                                        // `ArcStr` handle, not a fresh String —
+                                        // `trigger_auto_ability` takes one now.
+                                        card.card_no.clone(),
                                         bt_card_id,
                                     )
                                 })

@@ -592,7 +592,7 @@ impl super::TurnEngine {
                 ability_id,
                 crate::game_state::AbilityTrigger::Activation,
                 player_id.as_str(),
-                Some(card.card_no.to_string()),
+                Some(card.card_no.clone()),
                 Some(card_id),
                 None,
                 None,

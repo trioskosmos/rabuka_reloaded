@@ -1338,7 +1338,11 @@ pub fn trigger_auto_ability(
         // already-shared id instead of allocating a throwaway copy of
         // "p1"/"p2" purely to hand it over.
         player_id: impl Into<crate::core::player::PlayerId>,
-        source_card_id: Option<String>,
+        // Same ergonomics: a `String`, a `&str`, or an already-shared
+        // `ArcStr`. Callers holding the card's `card_no` (which IS an
+        // `ArcStr` in the database) now pass the handle instead of allocating
+        // a copy. The body only borrows the value.
+        source_card_id: Option<impl Into<crate::core::types::ArcStr>>,
         explicit_card_id: Option<i16>,
         trigger_moved_cards: Option<SmallVec<[i16; 4]>>,
         triggering_member_id: Option<i16>,
@@ -1348,7 +1352,7 @@ pub fn trigger_auto_ability(
         // of if-lets so the three steps read in order. Each step searches with
         // `&self` and enqueues with `&mut self`, so the card borrow ends before
         // anything is queued.
-        let Some(card_no) = source_card_id else {
+        let Some(card_no) = source_card_id.map(Into::into) else {
             return;
         };
         let player_id = player_id.into();

@@ -209,18 +209,24 @@ impl AbilityResolver {
 
         if let Some(trig) = trigger {
             for cid in card_ids {
-                // Clone the card data so the immutable borrow is dropped before
-                // the mutable gs.trigger_auto_ability call below.
-                let (card_no, name, abilities) = match gs.card_database.get_card(cid) {
-                    Some(c) => (c.card_no.to_string(), c.name.to_string(), c.abilities.clone()),
-                    None => continue,
+                // Borrow the card, don't clone it: the find_map below is the
+                // only reader, and it completes before the `&mut gs` enqueue,
+                // so NLL ends the database borrow in between. The old
+                // `(card_no.to_string(), name.to_string(), abilities.clone())`
+                // paid two String allocations plus a Vec clone per card —
+                // `card_no`/`name` are already `ArcStr`, so cloning the handles
+                // is a refcount bump.
+                let Some(card) = gs.card_database.get_card(cid) else {
+                    continue;
                 };
+                let card_no = card.card_no.clone();
+                let name = card.name.clone();
                 // `find_map` + `with_ability`: only the first matching
                 // ability's text is used, so the eager map/filter/collect of
                 // owned `Arc`s (one `Arc::clone` per ability — an atomic RMW
                 // on a shared cache line) collapses to one cache peek that
                 // stops at the first match.
-                let matching = abilities.iter().find_map(|a| {
+                let matching = card.abilities.iter().find_map(|a| {
                     a.with_ability(|a| {
                         (a.triggers
                             .as_ref()

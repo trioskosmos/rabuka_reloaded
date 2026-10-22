@@ -440,8 +440,8 @@ impl super::TurnEngine {
         // `{card_no}_gained_{idx}` string key because
         // `enqueue_gained_ability` parses the gained index
         // back out of it.
-        let mut printed_to_trigger: Vec<(usize, String, i16)> = Vec::new();
-        let mut gained_to_trigger: Vec<(String, String, i16)> = Vec::new();
+        let mut printed_to_trigger: Vec<(usize, crate::core::types::ArcStr, i16)> = Vec::new();
+        let mut gained_to_trigger: Vec<(String, crate::core::types::ArcStr, i16)> = Vec::new();
         let mut seen: HashSet<(i16, usize)> = HashSet::default();
 
         // LiveSuccess only triggers when the live card's need_heart is satisfied
@@ -485,7 +485,10 @@ impl super::TurnEngine {
                 // empty slice, so the `to_string` stays unevaluated
                 // for them (it used to allocate per stage/live card
                 // on every scan).
-                let mut card_no: Option<String> = None;
+                // `ArcStr` handle: the card's `card_no` is already one, and
+                // both consumers (`trigger_auto_ability_by_index` via
+                // `as_deref`, `trigger_auto_ability` by value) borrow it.
+                let mut card_no: Option<crate::core::types::ArcStr> = None;
                 let (zone, zone_label) = if position.is_some() {
                     ("stage", "ステージ")
                 } else {
@@ -535,7 +538,7 @@ impl super::TurnEngine {
                         },
                     );
                     let card_no =
-                        card_no.get_or_insert_with(|| card.card_no.to_string());
+                        card_no.get_or_insert_with(|| card.card_no.clone());
                     printed_to_trigger.push((
                         ability_index,
                         card_no.clone(),
@@ -574,7 +577,7 @@ impl super::TurnEngine {
                         },
                     );
                     let card_no =
-                        card_no.get_or_insert_with(|| card.card_no.to_string());
+                        card_no.get_or_insert_with(|| card.card_no.clone());
                     gained_to_trigger.push((
                         format!("{}_gained_{}", card_no, gained_index),
                         card_no.clone(),
@@ -588,7 +591,7 @@ impl super::TurnEngine {
             game_state.trigger_auto_ability_by_index(
                 AbilityTrigger::LiveSuccess,
                 player_id,
-                Some(card_no.as_str()),
+                Some(card_no.as_deref()),
                 Some(source_card_id),
                 ability_index,
                 None,

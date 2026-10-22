@@ -817,7 +817,10 @@ if util::distinct_should_dedupe(distinct) {
         // actually needed, and collecting those ends the borrow in one place.
         // `.cloned()` here copied the whole Card (328 B, up to ten heap
         // allocations for the display strings) on every stage placement.
-        let mut card_no = String::new();
+        // `ArcStr` handle, not a `String`: the value is the card's `card_no`,
+        // which is already an `ArcStr` in the database, and
+        // `trigger_auto_ability` now takes one.
+        let mut card_no = crate::core::types::ArcStr::default();
         let mut known_card = true;
         let debut_ids: Vec<String> = match gs.card_database.get_card(card_id) {
             None => {
@@ -826,7 +829,7 @@ if util::distinct_should_dedupe(distinct) {
                 Vec::new()
             }
             Some(card) => {
-                card_no = card.card_no.to_string();
+                card_no = card.card_no.clone();
                 let mut ids = Vec::new();
                 for ar in &card.abilities {
                     let ability = ar.resolve();
