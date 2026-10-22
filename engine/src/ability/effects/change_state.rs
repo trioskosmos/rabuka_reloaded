@@ -181,10 +181,15 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let state_change = effect.state_change_any().unwrap_or("").to_string();
-        let target = effect.target_name().to_string();
+        // All five borrow from `effect`, which every caller passes as a local
+        // clone or a non-`gs` param — so they live across the `&mut gs` calls
+        // below without conflict. They used to be five `to_string()`
+        // allocations per change_state execution (two of them from `'static`
+        // literals), and none of them is ever stored past this frame.
+        let state_change = effect.state_change_any().unwrap_or("");
+        let target = effect.target_name();
         let card_type = effect.card_type_any().map(|ct| ct.as_card_str());
-        let card_type_filter = card_type.map(|s| s.to_string());
+        let card_type_filter = card_type;
         let cost_limit = if effect.cost_from_revealed_any().unwrap_or(false) {
             gs.revealed_cards
                 .first()
@@ -208,7 +213,7 @@ impl AbilityResolver {
         let self_cost = effect.self_cost_any().unwrap_or(false);
         let source = effect.source_any();
         let destination = effect.destination.map(|z| z.as_str());
-        let cost_limit_operator = effect.cost_limit_operator_any().map(|s| s.to_string());
+        let cost_limit_operator = effect.cost_limit_operator_any();
         let characters = effect.characters_any();
         let (blade_limit, blade_limit_unreachable) = Self::resolve_blade_limit(gs, effect);
         let blade_limit_operator_binding = effect.blade_limit_operator_any();
@@ -221,7 +226,7 @@ impl AbilityResolver {
         let group_filter = if effect.target_name_player() == Some(TargetPlayer::Opponent) {
             None
         } else {
-            group_name.map(|s| s.to_string())
+            group_name
         };
 
         if optional {
@@ -419,7 +424,7 @@ impl AbilityResolver {
                             return Ok(());
                         }
                         let ori = gs.mods.get_orientation_modifier(act_id);
-                        let already_target = match state_change.as_str() {
+                        let already_target = match state_change {
                             "wait" => ori.is_some_and(|o| o == "wait"),
                             "active" => ori.is_none_or(|o| o != "wait"),
                             _ => false,
@@ -499,7 +504,7 @@ impl AbilityResolver {
             // Exception: if the effect targets "this member" (activating card is among candidates)
             // and it's a single-target self-member effect, auto-select instead of prompting.
             let is_self_target = count == 1
-                && target.as_str() != "opponent"
+                && target != "opponent"
                 && card_type_filter.as_deref() == Some("member_card")
                 && gs
                     .activating_card
@@ -521,7 +526,7 @@ impl AbilityResolver {
                 let candidate_positions: Vec<usize> =
                     candidates.iter().map(|(pos, _)| *pos).collect();
                 let state_label =
-                    crate::ability::describe::state_verb_ja(Some(state_change.as_str()));
+                    crate::ability::describe::state_verb_ja(Some(state_change));
                 let desc_ja = format!("{}に変更するメンバーを{}体選択", state_label, pick_count);
                 self.awaiting.choice = Some(
                     Choice::select_cards(
@@ -531,13 +536,16 @@ impl AbilityResolver {
                         allow_skip,
                     )
                     .description_ja(Some(desc_ja))
-                    .card_type(card_type_filter.clone())
-                    .cost_limit(cost_limit, cost_limit_operator.clone())
-                    .group(group_filter.clone())
+                    // The prompt builder takes owned Strings; these two
+                    // conversions now happen only when a prompt is actually
+                    // built, instead of on every change_state execution.
+                    .card_type(card_type_filter.map(|s| s.to_string()))
+                    .cost_limit(cost_limit, cost_limit_operator.map(|s| s.to_string()))
+                    .group(group_filter.map(|s| s.to_string()))
                     .characters(characters.cloned())
                     .filtered_indices(Some(candidate_positions))
                     .is_select_action(true)
-                    .target_player_id(Some(target.clone()))
+                    .target_player_id(Some(target.to_string()))
                     .build(),
                 );
                 self.awaiting.stage_select_intent =
