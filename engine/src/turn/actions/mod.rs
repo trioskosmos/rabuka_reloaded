@@ -1642,12 +1642,27 @@ impl super::TurnEngine {
         );
 
         if resolver.awaiting.choice.is_some() {
-            // Sub-choice created — store resolver back on entry and pause queue
-            let sub_choice = resolver.awaiting.choice.clone().unwrap();
-            // G1/G3: route pending choice to opponent if it targets opponent
-            let targets_opponent = Self::sub_choice_targets_opponent(&resolver, &sub_choice);
-            Self::route_sub_choice_player(game_state, &sub_choice, targets_opponent);
+            // Sub-choice created — store resolver back on entry and pause queue.
+            // Route from the staged choice, let `store_pending_choice` record it
+            // (its last read of `awaiting.choice`), then MOVE it into the queue.
+            // The old `.clone().unwrap()` deep-copied a prompt that owns several
+            // description strings, an options vector and resolved card lists on
+            // every sub-choice pause, and `QueueState` is the presented prompt's
+            // single owner once the queue is paused.
+            let targets_opponent = resolver
+                .awaiting
+                .choice
+                .as_ref()
+                .is_some_and(|sub_choice| Self::sub_choice_targets_opponent(&resolver, sub_choice));
+            if let Some(sub_choice) = resolver.awaiting.choice.as_ref() {
+                Self::route_sub_choice_player(game_state, sub_choice, targets_opponent);
+            }
             resolver.store_pending_choice(game_state);
+            let sub_choice = resolver
+                .awaiting
+                .choice
+                .take()
+                .expect("sub-choice vanished while pausing the queue");
             game_state.ability_queue.set_resolver(resolver);
             game_state.ability_queue.pause_for_choice(sub_choice);
         } else {

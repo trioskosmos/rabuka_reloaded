@@ -96,13 +96,21 @@ impl<'a> ConditionContext<'a> {
                     if result { "PASS" } else { "FAIL" }
                 ),
             );
+            // The `format!` must sit INSIDE the gate: `push_cond_verdict`
+            // discards its arguments when debug is off, but the caller still
+            // paid a heap allocation to build `actual` on every compound
+            // evaluation. Compound conditions run on the trigger scan, which
+            // makes that one of the most frequent dead allocations in the
+            // engine.
             #[cfg(not(feature = "no_std"))]
-            super::push_cond_verdict(
-                condition,
-                &format!("{}/{}", passed_count, conditions.len()),
-                result,
-                children,
-            );
+            if crate::ability::log::debug_enabled() {
+                super::push_cond_verdict(
+                    condition,
+                    &format!("{}/{}", passed_count, conditions.len()),
+                    result,
+                    children,
+                );
+            }
             result
         } else {
             log::debug!("[COMPOUND] no conditions array!");
@@ -121,12 +129,14 @@ impl<'a> ConditionContext<'a> {
             #[cfg(not(feature = "no_std"))]
             let children = crate::ability::log::drain_verdicts_since(before);
             #[cfg(not(feature = "no_std"))]
-            super::push_cond_verdict(
-                condition,
-                &format!("{}/{} any", cnt, conditions.len()),
-                result,
-                children,
-            );
+            if crate::ability::log::debug_enabled() {
+                super::push_cond_verdict(
+                    condition,
+                    &format!("{}/{} any", cnt, conditions.len()),
+                    result,
+                    children,
+                );
+            }
             result
         } else {
             true

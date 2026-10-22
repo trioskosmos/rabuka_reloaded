@@ -368,8 +368,19 @@ impl GameState {
                 );
             }
 
-            let choice = c.clone();
             resolver.store_pending_choice(self);
+            // MOVE the choice into the queue instead of deep-cloning it. A
+            // `SelectCard` prompt owns several description strings, an options
+            // vector and resolved card lists, so the old `c.clone()` cost ~4-8
+            // allocations on every pause for a choice. The stored resolver's
+            // `awaiting.choice` was never read afterwards: re-entry clears it
+            // (see the `has_resolver` branch above), and `QueueState` is the
+            // single owner of the presented prompt.
+            let choice = resolver
+                .awaiting
+                .choice
+                .take()
+                .expect("pending choice vanished while pausing the queue");
             self.ability_queue.set_resolver(resolver);
             self.ability_queue.pause_for_choice(choice);
         } else {

@@ -677,8 +677,13 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
             count,
             passed
         );
+        // Gate the format: `push_cond_verdict` throws the string away when
+        // debug is off, and card-count conditions are evaluated on the trigger
+        // scan, so the unconditional `format!` was a dead allocation per check.
         #[cfg(not(feature = "no_std"))]
-        super::push_cond_verdict(condition, &format!("{}枚", actual), passed, vec![]);
+        if crate::ability::log::debug_enabled() {
+            super::push_cond_verdict(condition, &format!("{}枚", actual), passed, vec![]);
+        }
         passed
     }
 

@@ -291,14 +291,15 @@ impl<'a> ConditionContext<'a> {
             result
         };
         #[cfg(not(feature = "no_std"))]
-        let op_str = condition.get_operator().unwrap_or(">=");
-        #[cfg(not(feature = "no_std"))]
-        super::super::log::push_cond_verdict(
-            condition,
-            &format!("実際={}, 期待={}{}", count, op_str, target_count),
-            final_result,
-            vec![],
-        );
+        if crate::ability::log::debug_enabled() {
+            let op_str = condition.get_operator().unwrap_or(">=");
+            super::super::log::push_cond_verdict(
+                condition,
+                &format!("実際={}, 期待={}{}", count, op_str, target_count),
+                final_result,
+                vec![],
+            );
+        }
         final_result
     }
 

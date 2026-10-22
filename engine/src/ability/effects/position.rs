@@ -684,23 +684,24 @@ impl AbilityResolver {
         //    ::formation_change_destination_excludes_already_claimed_area;
         //  * do NOT add a second, parenthetical-driven exclusion on top of this one —
         //    the two would compound and lock members out of their own area.
-        let planned_zones: Vec<String> = self
-            .carried.formation_plan
-            .iter()
-            .map(|(_, d)| d.clone())
-            .filter(|d| !d.is_empty())
-            .collect();
+        // Compare against the planned destinations by `&str`: the old code
+        // cloned every planned zone into a fresh `Vec<String>` AND built a
+        // `pos_name.to_string()` per candidate slot purely to answer
+        // `contains`, so each call paid up to four allocations to read strings
+        // it already had.
+        let zone_claimed =
+            |name: &str| self.carried.formation_plan.iter().any(|(_, d)| !d.is_empty() && d == name);
 
-        for (i, pos_name) in position_names.iter().enumerate() {
+        for (i, &pos_name) in position_names.iter().enumerate() {
             let card_id = player.stage.stage[i];
 
             // Formation change: skip zones already claimed.
-            if planned_zones.contains(&pos_name.to_string()) {
+            if zone_claimed(pos_name) {
                 continue;
             }
 
             // Exclude explicitly excluded positions (e.g. "センターエリア以外" → exclude center).
-            if let Some(ref exclude_pos) = effect.exclude_position_any() {
+            if let Some(exclude_pos) = effect.exclude_position_any() {
                 if pos_name == exclude_pos {
                     continue;
                 }

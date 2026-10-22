@@ -635,7 +635,11 @@ impl<'a> ConditionContext<'a> {
         if appearance {
             match Zone::from_str(location) {
                 Some(Zone::Stage) => {
-                    let stage_ids: Vec<i16> = player
+                    // A stage has exactly 3 slots, so this never leaves the
+                    // stack. The old `Vec` allocated once per appearance-stage
+                    // condition check, and the trigger scan evaluates those for
+                    // every staged card on every card play.
+                    let stage_ids: smallvec::SmallVec<[i16; 3]> = player
                         .stage
                         .stage
                         .iter()

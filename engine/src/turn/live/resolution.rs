@@ -1657,8 +1657,12 @@ impl TurnEngine {
                 draw_icons,
                 ability_heart_bonuses: Vec::new(),
                 ability_blade_bonuses: Vec::new(),
+                // `Card::card_no` is ALREADY an `ArcStr`, so clone the handle
+                // instead of rebuilding it from the borrowed `&str`: `from(&str)`
+                // allocates a fresh `Arc<str>` (and copies the number) on every
+                // member of every performance. The clone is a refcount bump.
                 card_no: card_opt
-                    .map(|c| crate::types::ArcStr::from(c.card_no.as_ref()))
+                    .map(|c| c.card_no.clone())
                     .unwrap_or_default(),
                 is_wait,
                 transform_delta: [0u8; 8],
