@@ -309,7 +309,11 @@ json_path_test oracle.
       win the catalogue claimed. It is a wire-format change.**
 - [ ] §6.1 A1 the six `HashMap<i16, V>` → arrays (still viable, still verify
       per-field that nothing iterates them in `ability/`/`core/`/`turn/`)
-- [ ] §6.1 A3 `state_snapshot_before_change` → `Vec` (≤3 entries, written once)
+- [x] §6.1 A3 `state_snapshot_before_change` — **landed 2026-10-23, better
+      than proposed**: the field was a dead write (built, stored, and
+      take-and-discarded in the same function; zero readers repo-wide), so it
+      was deleted outright rather than narrowed to a `Vec`. −585 allocs/200
+      games.
 - [ ] §6.2 `zone_card_ids` → iterators
 - [ ] §6.3 `SmallVec` → `Vec` spills (S1 done; S2/S3/S4 open)
 - [~] §6.8 `Card.box` inline — **checked 2026-10-07, already in the
