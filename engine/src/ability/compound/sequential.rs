@@ -358,7 +358,8 @@ pub(crate) fn execute_sequential_effect(
                 if action.action == ActionType::OpponentAction
                     || action.action_by() == Some("opponent")
                 {
-                    resolver.in_flight.spawn_context.target = Some("opponent".to_string());
+                    resolver.in_flight.spawn_context.target =
+                        Some(crate::ability::types::opponent_target());
                 }
 
                 let moved_before = resolver.selection.moved_cards.len();

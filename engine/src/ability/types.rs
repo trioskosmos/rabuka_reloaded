@@ -350,7 +350,10 @@ pub enum ExecutionContext {
     MoveCardsPosition {
         card_id: i16,
         state_change: Option<String>,
-        target: String,
+        /// `ArcStr`: the position-choice context is cloned per resume, and
+        /// the value is one of two target literals — a refcount bump instead
+        /// of a `String` allocation per clone.
+        target: crate::core::types::ArcStr,
         source_zone: String,
     },
 }
@@ -885,10 +888,55 @@ impl Choice {
 #[derive(Clone, Debug, Default)]
 
 pub struct EffectSpawnContext {
-    pub target: Option<String>,
-    pub destination: Option<String>,
-    pub source: Option<String>,
+    /// `ArcStr`, not `String`: the writer is `effect.target.clone()` (a
+    /// refcount bump), and the readers only ever compare or borrow it.
+    pub target: Option<crate::core::types::ArcStr>,
+    /// Both zone names come from `Zone::as_str()` — a closed `'static`
+    /// vocabulary — so the move-effect writer no longer heap-allocates them.
+    pub destination: Option<&'static str>,
+    pub source: Option<&'static str>,
     pub position: Option<u8>,
+}
+
+/// Per-process `Arc<str>` handles for the two target literals the effect
+/// machinery defaults to ("self" when nothing is set, "opponent" for
+/// opponent-scoped selections). Same shape — and same `no_std` fallback — as
+/// `INTERNED_AREA_NAMES` in `game/game_setup.rs`: without them every
+/// no-target move paid a fresh `String`/`Arc<str>` allocation for a literal
+/// that never changes.
+#[cfg(not(feature = "no_std"))]
+static INTERNED_TARGETS: std::sync::LazyLock<[crate::core::types::ArcStr; 2]> =
+    std::sync::LazyLock::new(|| {
+        core::array::from_fn(|slot| {
+            crate::core::types::ArcStr(std::sync::Arc::from(["self", "opponent"][slot]))
+        })
+    });
+
+/// Interned `"self"` target handle. Allocates once per process on std; on
+/// `no_std` it is a fresh handle per call (no `LazyLock` in core).
+#[inline]
+pub fn self_target() -> crate::core::types::ArcStr {
+    #[cfg(not(feature = "no_std"))]
+    {
+        INTERNED_TARGETS[0].clone()
+    }
+    #[cfg(feature = "no_std")]
+    {
+        crate::core::types::ArcStr::from("self")
+    }
+}
+
+/// Interned `"opponent"` target handle. See [`self_target`].
+#[inline]
+pub fn opponent_target() -> crate::core::types::ArcStr {
+    #[cfg(not(feature = "no_std"))]
+    {
+        INTERNED_TARGETS[1].clone()
+    }
+    #[cfg(feature = "no_std")]
+    {
+        crate::core::types::ArcStr::from("opponent")
+    }
 }
 
 // ====================================================================

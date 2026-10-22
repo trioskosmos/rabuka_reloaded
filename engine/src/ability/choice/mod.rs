@@ -125,7 +125,10 @@ impl super::resolver::AbilityResolver {
     pub fn resume_pending_actions(&mut self, gs: &mut GameState) -> Result<(), String> {
         let pending = gs.ability_queue.take_pending_actions();
         for (idx, effect) in pending.iter().enumerate() {
-            self.in_flight.spawn_context.target = effect.target.clone().map(|s| s.to_string());
+            // `effect.target` is already an `ArcStr`; the field is too, so this
+            // is a refcount bump — the old `.map(|s| s.to_string())` allocated
+            // a fresh `String` per resumed pending action.
+            self.in_flight.spawn_context.target = effect.target.clone();
             self.execute_effect(gs, effect)?;
             if self.awaiting.choice.is_some() {
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {

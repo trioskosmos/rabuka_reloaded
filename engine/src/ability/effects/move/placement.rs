@@ -107,7 +107,7 @@ pub(crate) fn place_card_with_stage_choice(
                         return Ok(false);
                     }
                 }
-                let pos_target = player_target.to_string();
+                let pos_target = crate::core::types::ArcStr::from(player_target);
                 let pos_str = available_slots
                     .iter()
                     .map(|&i| match i {
@@ -200,7 +200,7 @@ pub(crate) fn place_card_with_stage_choice(
                 self.in_flight.execution_context = ExecutionContext::MoveCardsPosition {
                     card_id,
                     state_change: state_change.clone(),
-                    target: player_target.to_string(),
+                    target: crate::core::types::ArcStr::from(player_target),
                     source_zone: source_zone.to_string(),
                 };
                 return Ok(true);
@@ -319,7 +319,7 @@ pub(crate) fn place_card_with_stage_choice(
         &mut self,
         card_id: i16,
         state_change: Option<String>,
-        target: String,
+        target: crate::core::types::ArcStr,
         source_zone: String,
         allow_skip: bool,
     ) {

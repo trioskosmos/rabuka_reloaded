@@ -118,7 +118,8 @@ impl AbilityResolver {
             if let Some(opponent_action) = effect.opponent_action() {
                 // G3: tag spawn context so choices created for this
                 // opponent action are routed to the opponent player.
-                self.in_flight.spawn_context.target = Some("opponent".to_string());
+                self.in_flight.spawn_context.target =
+                    Some(crate::ability::types::opponent_target());
                 let mut modified = opponent_action.clone();
                 if modified.target.is_none() || modified.target.as_deref() == Some("self") {
                     modified.target = Some("opponent".into());
@@ -136,7 +137,7 @@ impl AbilityResolver {
         // G3: for non-empty actions with action_by: opponent, tag spawn context
         // so choices created inside are routed to the opponent player.
         if effect.action_by() == Some("opponent") {
-            self.in_flight.spawn_context.target = Some("opponent".to_string());
+            self.in_flight.spawn_context.target = Some(crate::ability::types::opponent_target());
         }
         Ok(false)
     }

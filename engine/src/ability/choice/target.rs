@@ -222,7 +222,10 @@ impl super::resolver::AbilityResolver {
                     _ => return Err("Invalid choice for SelfOrOpponent".to_string()),
                 };
                 log::debug!("[SELFOR] chosen={}", chosen);
-                self.in_flight.spawn_context.target = Some(chosen.to_string());
+                // `chosen` is one of two closed literals; `ArcStr` matches the
+                // field type, so this is a refcount bump of an interned handle
+                // rather than a fresh `String`.
+                self.in_flight.spawn_context.target = Some(crate::types::ArcStr::from(chosen));
                 if let Some(ref current) = self.owner.executing {
                     log::debug!(
                         "[SELFOR] current.action={} steps={:?}",
@@ -385,11 +388,8 @@ impl super::resolver::AbilityResolver {
             .in_flight.spawn_context
             .target
             .clone()
-            .or_else(|| {
-                gs.entry_effect()
-                    .and_then(|e| e.target.clone().map(|s| s.to_string()))
-            })
-            .unwrap_or_else(|| "self".to_string());
+            .or_else(|| gs.entry_effect().and_then(|e| e.target.clone()))
+            .unwrap_or_else(crate::ability::types::self_target);
         let card_nos: Vec<String> = ordered
             .iter()
             .map(|&card_id| {

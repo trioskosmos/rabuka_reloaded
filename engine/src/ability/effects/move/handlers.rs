@@ -273,7 +273,10 @@ impl AbilityResolver {
         if !self.awaiting.stage_cards.is_empty() {
             let remaining = core::mem::take(&mut self.awaiting.stage_cards);
             for (i, (cid, tgt)) in remaining.iter().enumerate() {
-                let source = self.in_flight.spawn_context.source.clone().unwrap_or_default();
+                // `spawn_context.source` is a `&'static str` zone literal — the
+                // old `.clone().unwrap_or_default()` allocated a `String` per
+                // deferred stage card.
+                let source = self.in_flight.spawn_context.source.unwrap_or_default();
                 match self.place_card_with_stage_choice(
                     gs,
                     tgt,
@@ -284,7 +287,7 @@ impl AbilityResolver {
                     1,
                     None,
                     None,
-                    &source,
+                    source,
                     false,
                     false,
                 ) {
@@ -326,28 +329,32 @@ pub fn execute_selected_cards_from_zone(
         characters: Option<&Vec<String>>,
         target_player_id: Option<&str>,
     ) -> Result<(), String> {
-        let destination = gs
+        // All three arms are `Zone::as_str()` literals (`entry_destination`
+        // and `spawn_context` now return `&'static str`), so the whole chain
+        // is allocation-free AND borrow-free — the old `Option<String>` build
+        // paid one allocation per selection-routed move and tied the value to
+        // a borrow of `gs`, which is what forced the owned form in the first
+        // place.
+        let destination: Option<&'static str> = gs
             .entry_destination()
-            .map(|s| s.to_string())
-            .or_else(|| self.in_flight.spawn_context.destination.clone())
+            .or_else(|| self.in_flight.spawn_context.destination)
             // Sub-action select_cards steps carry their own destination
             // (e.g. 希 bp3-007 「1枚をデッキの上に置き」) — without this
             // fallback they all defaulted to discard.
             .or_else(|| {
                 gs.entry_effect()
-                    .and_then(|e| e.destination.map(|z| z.to_str().to_string()))
+                    .and_then(|e| e.destination.map(|z| z.to_str()))
             });
         // Target for zone operations (whose zone to read/write) comes from spawn_context.target
         // (set by the effect execution), NOT from target_player_id (who makes the choice).
+        // `ArcStr` clones are refcount bumps and the "self" default is an
+        // interned per-process handle, so no arm allocates.
         let target = self
             .in_flight.spawn_context
             .target
             .clone()
-            .or_else(|| {
-                gs.entry_effect()
-                    .and_then(|e| e.target.clone().map(|s| s.to_string()))
-            })
-            .unwrap_or_else(|| "self".to_string());
+            .or_else(|| gs.entry_effect().and_then(|e| e.target.clone()))
+            .unwrap_or_else(crate::ability::types::self_target);
         // target_player_id is only used for choice routing, not for zone operations
         let _choice_player = target_player_id;
         let card_db = gs.card_database.clone();
@@ -378,13 +385,11 @@ pub fn execute_selected_cards_from_zone(
             filter.retain_valid(gs.resolve_target_player(&target), zone, indices);
 
         let zone_enum = Zone::from_str(zone);
-        let dest = destination
-            .as_deref()
-            .unwrap_or(if zone_enum == Some(Zone::Discard) {
-                Zone::Hand.to_str()
-            } else {
-                Zone::Discard.to_str()
-            });
+        let dest = destination.unwrap_or(if zone_enum == Some(Zone::Discard) {
+            Zone::Hand.to_str()
+        } else {
+            Zone::Discard.to_str()
+        });
         log::debug!("[SELECTION_ROUTE] source={} destination={} fallback={} target={} choice_player={:?}", zone, dest, destination.is_none(), target, target_player_id);
         if zone_enum == Some(Zone::Hand) {
             if let Some(effect) = self.owning_effect(gs) {
@@ -668,11 +673,8 @@ pub fn execute_selected_cards_from_zone(
             .in_flight.spawn_context
             .target
             .clone()
-            .or_else(|| {
-                gs.entry_effect()
-                    .and_then(|e| e.target.clone().map(|s| s.to_string()))
-            })
-            .unwrap_or_else(|| "self".to_string());
+            .or_else(|| gs.entry_effect().and_then(|e| e.target.clone()))
+            .unwrap_or_else(crate::ability::types::self_target);
         let select_action = self
             .owner.executing
             .as_ref()

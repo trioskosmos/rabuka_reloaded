@@ -1441,14 +1441,19 @@ impl AbilityEffect {
 
     /// String form of the filter-level source zone (mirrors the pre-refactor
     /// `Option<ArcStr>.as_deref()`). The typed form is `source_zone()`.
-    pub fn source_any(&self) -> Option<&str> {
+    ///
+    /// `&'static str` because every arm is `Zone::as_str()` over a closed
+    /// enum — callers that used to heap-allocate this (the move-effect
+    /// `spawn_context` in particular) can now carry the literal directly.
+    pub fn source_any(&self) -> Option<&'static str> {
         self.source
             .map(|z| z.as_str())
             .or_else(|| self.kind.as_deref()?.source.map(|z| z.as_str()))
     }
 
-    /// String form of the filter-level destination zone.
-    pub fn destination_any(&self) -> Option<&str> {
+    /// String form of the filter-level destination zone. `&'static str` for
+    /// the same reason as [`Self::source_any`].
+    pub fn destination_any(&self) -> Option<&'static str> {
         self.destination.map(|z| z.as_str()).or_else(|| {
             self.kind
                 .as_deref()?

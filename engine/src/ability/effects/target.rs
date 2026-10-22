@@ -119,7 +119,7 @@ impl AbilityResolver {
         let mut for_self = effect.clone();
         for_self.target = Some("self".into());
         for_self.set_action_by(Some("self".into())); // self makes the choice
-        self.in_flight.spawn_context.target = Some("self".to_string());
+        self.in_flight.spawn_context.target = Some(crate::ability::types::self_target());
 
         let had_choice_before = self.awaiting.choice.is_some();
         // Propagated, not discarded. This half used to be `let _ = …`, so a failure
@@ -146,7 +146,7 @@ impl AbilityResolver {
         let mut for_opponent = effect.clone();
         for_opponent.target = Some("opponent".into());
         for_opponent.set_action_by(Some("opponent".into())); // opponent makes the choice
-        self.in_flight.spawn_context.target = Some("opponent".to_string());
+        self.in_flight.spawn_context.target = Some(crate::ability::types::opponent_target());
         self.execute_effect(gs, &for_opponent)?;
 
         Ok(true)

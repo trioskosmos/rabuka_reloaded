@@ -497,7 +497,11 @@ impl GameState {
             .and_then(|e| e.ability.cost.as_deref())
     }
 
-    pub fn entry_destination(&self) -> Option<&str> {
+    /// `&'static str` because both arms are `Zone::to_str()` over the closed
+    /// zone enum — the move-effect selection path carries the literal instead
+    /// of allocating a `String` (and, being `'static`, it no longer borrows
+    /// `gs`, which is what forced the owned form at the old call site).
+    pub fn entry_destination(&self) -> Option<&'static str> {
         if let Some(entry) = self.ability_queue.current_entry() {
             if !entry.effect_started {
                 if let Some(ref cost) = entry.ability.cost {

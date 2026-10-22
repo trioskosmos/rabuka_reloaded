@@ -14,17 +14,14 @@ impl super::resolver::AbilityResolver {
         // Neither of these needs to be an owned `String`. `target_player_id`
         // is a borrowed parameter and `ctx.destination` borrows the context,
         // so neither touches the game state; building `tgt` as a String here
-        // was two heap allocations to satisfy a `&str` parameter. Only the
-        // fallback has to read through `gs`, and that one copy is what
-        // releases the borrow for the mutable player lookup below.
+        // was two heap allocations to satisfy a `&str` parameter. The fallback
+        // reads `entry_destination`, which is now `&'static str` (every arm is
+        // `Zone::to_str()`), so it borrows nothing from `gs` either — the
+        // `Cow::Owned` + `to_string()` this used to need is gone.
         let tgt = target_player_id.as_deref().unwrap_or("self");
         let dst_str: Cow<'_, str> = match ctx.destination.as_deref() {
             Some(d) => Cow::Borrowed(d),
-            None => Cow::Owned(
-                gs.entry_destination()
-                    .unwrap_or_else(|| Zone::Discard.to_str())
-                    .to_string(),
-            ),
+            None => Cow::Borrowed(gs.entry_destination().unwrap_or(Zone::Discard.to_str())),
         };
         let player = gs.resolve_target_player_mut(tgt);
         let card_ids: Vec<i16> = ctx.mfi(&ctx.indices)

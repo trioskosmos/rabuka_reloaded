@@ -20,7 +20,7 @@ mod tracking;
 use crate::ability::queue::AbilityQueue;
 use crate::card::{CardDatabase, CardId};
 use crate::core::constants::CountCast;
-use crate::core::game_modifiers::{CardOrientation, GameModifiers};
+use crate::core::game_modifiers::GameModifiers;
 use crate::player::{Player, PlayerId};
 pub use self::state_changes::RecordedState;
 use crate::zones::{MemberArea, ResolutionZone};

@@ -139,23 +139,34 @@ impl AbilityResolver {
     /// Resolve `or_card_types` ("pick which type to search for"). Returns the
     /// chosen card-type filter, or `None` + `Ok(false)` when a choice was
     /// issued and the caller must return early.
-    pub(crate) fn resolve_or_card_type(
+    /// `Cow` so the common path borrows: `card_type_any()` is a `&CardType`
+    /// over a three-variant enum, and `as_card_str()` is a `'static` literal —
+    /// the old `.map(|s| s.to_string())` allocated a `String` on every
+    /// `MoveCards`, including the ~95% with no `or_card_types` at all. Only the
+    /// player-picked branch needs to own its value.
+    pub(crate) fn resolve_or_card_type<'a>(
         &mut self,
         gs: &mut GameState,
-        effect: &AbilityEffect,
-    ) -> Result<(Option<String>, bool), String> {
+        effect: &'a AbilityEffect,
+    ) -> Result<(Option<std::borrow::Cow<'a, str>>, bool), String> {
         let Some(or_types) = effect.or_card_types_any() else {
-            return Ok((effect.card_type_any().map(|s| s.to_string()), true));
+            return Ok((
+                effect.card_type_any().map(|t| std::borrow::Cow::Borrowed(t.as_card_str())),
+                true,
+            ));
         };
         if or_types.is_empty() {
-            return Ok((effect.card_type_any().map(|s| s.to_string()), true));
+            return Ok((
+                effect.card_type_any().map(|t| std::borrow::Cow::Borrowed(t.as_card_str())),
+                true,
+            ));
         }
         let chosen = gs
             .ability_queue
             .current_entry()
             .and_then(|e| e.conditional_choice.clone());
         match chosen {
-            Some(ConditionalChoice::Str(s)) => Ok((Some(s), true)),
+            Some(ConditionalChoice::Str(s)) => Ok((Some(std::borrow::Cow::Owned(s)), true)),
             _ => {
                 let type_labels: Vec<String> = or_types
                     .iter()
@@ -375,7 +386,8 @@ impl AbilityResolver {
                 self.prompt_deck_top_or_bottom(
                     card_id,
                     effect.state_change_any().map(|s| s.to_string()),
-                    target.unwrap_or("self").to_string(),
+                    target
+                        .map_or_else(crate::ability::types::self_target, crate::core::types::ArcStr::from),
                     source.to_string(),
                     effect.optional.unwrap_or(false),
                 );
@@ -569,8 +581,11 @@ impl AbilityResolver {
         // Store destination for execute_selected_cards_from_zone to read later
         // (needed when the resolve creates a card selection choice and the destination
         // is not accessible via entry_destination, e.g. for sequential sub-actions).
-        self.in_flight.spawn_context.destination = effect.destination.map(|z| z.to_str().to_string());
-        self.in_flight.spawn_context.source = effect.source_any().map(|s| s.to_string());
+        // Both zone names are `Zone::as_str()` literals, so the spawn context
+        // carries the `&'static str` — the two `to_string()`s this used to pay
+        // per MoveCards (the most common effect in the pool) are gone.
+        self.in_flight.spawn_context.destination = effect.destination.map(|z| z.to_str());
+        self.in_flight.spawn_context.source = effect.source_any();
         self.in_flight.spawn_context.position = effect.position_any().and_then(|p| match p {
             crate::card::PositionInfo::String(s) => s.parse::<u8>().ok(),
             crate::card::PositionInfo::Struct { position, .. } => {
@@ -794,7 +809,7 @@ if util::distinct_should_dedupe(distinct) {
     pub(crate) fn fire_debut_side_effects(&self, gs: &mut GameState, card_id: i16, target: &str) {
         let player_id = gs.resolve_target_player(target).id.clone();
 
-        let source = self.in_flight.spawn_context.source.as_deref().unwrap_or("");
+        let source = self.in_flight.spawn_context.source.unwrap_or("");
         gs.record_card_appearance(card_id, source);
 
         // Borrowed, not cloned. The loop below needs `&mut gs`, so the borrow of
@@ -876,7 +891,7 @@ if util::distinct_should_dedupe(distinct) {
 
         // Override spawn_context.target before processing opponent — the generic
         // "both" handler in effects.rs may have set it to "self".
-        self.in_flight.spawn_context.target = Some("opponent".to_string());
+        self.in_flight.spawn_context.target = Some(crate::ability::types::opponent_target());
         let mut opp_eff = effect.clone();
         opp_eff.target = Some("opponent".into());
         self.execute_move_cards(gs, &opp_eff)?;
@@ -892,7 +907,7 @@ if util::distinct_should_dedupe(distinct) {
         }
         log::debug!("[MOVE_BOTH] No choice created. Processing self now.");
         // Reset spawn_context.target for self phase
-        self.in_flight.spawn_context.target = Some("self".to_string());
+        self.in_flight.spawn_context.target = Some(crate::ability::types::self_target());
         let mut self_eff = effect.clone();
         self_eff.target = Some("self".into());
         let result = self.execute_move_cards(gs, &self_eff);

@@ -295,7 +295,8 @@ impl super::resolver::AbilityResolver {
                 .target_player_id(Some("opponent".to_string()))
                 .build();
                 self.selection.keep_shuffle_phase = 2;
-                self.in_flight.spawn_context.target = Some("opponent".to_string());
+                self.in_flight.spawn_context.target =
+                    Some(crate::ability::types::opponent_target());
                 self.awaiting.choice = Some(c);
                 self.store_pending_choice(gs);
                 return Ok(());
