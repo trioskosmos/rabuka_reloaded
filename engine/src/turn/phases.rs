@@ -1204,19 +1204,25 @@ impl super::TurnEngine {
             let card_no = if let Some(card_id) = game_state.active_player().stage.get_area(area) {
                 if let Some(card) = game_state.card_database.get_card(card_id) {
                     let bt_card_id = card_id;
+                    // One borrowed pass: the filter and the map used to resolve
+                    // the same ability twice (an `Arc::clone` each — an atomic
+                    // RMW on a shared cache line). `resolve_ability!` peeks the
+                    // decode slot and only falls back to `resolve()` on a cold
+                    // slot (or on `no_std`, which has no cache).
                     card.abilities
                         .iter()
-                        .filter(|ar| {
-                            ar.resolve()
+                        .filter_map(|ar| {
+                            let ability_owned;
+                            let ability = crate::resolve_ability!(ar, ability_owned);
+                            ability
                                 .has_trigger(crate::triggers::TriggerKind::BatonTouch)
-                        })
-                        .map(|ar| {
-                            let ability = ar.resolve();
-                            (
-                                format!("{}_{}", card.card_no, ability.full_text),
-                                card.card_no.to_string(),
-                                bt_card_id,
-                            )
+                                .then(|| {
+                                    (
+                                        format!("{}_{}", card.card_no, ability.full_text),
+                                        card.card_no.to_string(),
+                                        bt_card_id,
+                                    )
+                                })
                         })
                         .collect()
                 } else {

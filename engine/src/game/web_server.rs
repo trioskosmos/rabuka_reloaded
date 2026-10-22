@@ -2131,8 +2131,10 @@ fn conditions_on_card(card: &Card) -> Vec<(usize, &'static str, Arc<crate::card:
     let mut found = Vec::new();
     for (ability_idx, ar) in card.abilities.iter().enumerate() {
         // `effect` is a Box; bind by reference so the resolved ability can
-        // still drop at end of iteration.
-        let resolved = ar.resolve();
+        // still drop at end of iteration. Borrow via the cache peek — this
+        // is a debug endpoint, but the peek costs nothing extra.
+        let ability_owned;
+        let resolved = crate::resolve_ability!(ar, ability_owned);
         let Some(effect) = resolved.effect.as_ref() else {
             continue;
         };
@@ -3436,7 +3438,10 @@ fn build_cached_card_registry(card_database: &CardDatabase) -> serde_json::Value
             "card_type": format!("{:?}", card.card_type),
             "blade": card.blade,
             "abilities": card.abilities.iter().map(|ar| {
-                let ability = ar.resolve();
+                // Borrow via the cache peek — this builds the whole-card
+                // registry once at startup.
+                let ability_owned;
+                let ability = crate::resolve_ability!(ar, ability_owned);
                 serde_json::json!({
                     "text": ability.full_text,
                     "trigger": format!("{:?}", ability.triggers),

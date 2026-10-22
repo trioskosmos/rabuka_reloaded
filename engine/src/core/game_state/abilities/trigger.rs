@@ -135,7 +135,7 @@ impl GameState {
             .is_some_and(|card| {
                 card.abilities
                     .iter()
-                    .any(|ability| Self::ability_matches_trigger(&ability.resolve(), trigger))
+                    .any(|ability| ability.with_ability(|a| Self::ability_matches_trigger(a, trigger)))
             })
             || self
                 .gained_card_abilities
@@ -341,13 +341,31 @@ impl GameState {
         for cid in cids {
             if let Some(card) = self.card_database.get_card(cid) {
                 for (idx, ar) in card.abilities.iter().enumerate() {
-                    let ability = ar.resolve();
-                    if Self::ability_matches_trigger(
-                        &ability,
-                        &crate::game_state::AbilityTrigger::Constant,
-                    )
-                        && ability.effect.is_some()
-                    {
+                    // `peek()` first, same shape as
+                    // `collect_reusable_constant_stage_effect_ids` (modifiers.rs):
+                    // a read-only predicate, so both arms compute the boolean
+                    // rather than binding a reference — the `Arc` from
+                    // `resolve()` is a temporary that dies at the end of the
+                    // `let`, and an `Arc::clone` is an atomic RMW on a cache
+                    // line shared by every worker thread. The `resolve()` arm
+                    // is the not-yet-decoded-slot fallback on std and the only
+                    // path on `no_std` (no slot cache).
+                    let is_constant = match ar.peek() {
+                        Some(a) => {
+                            Self::ability_matches_trigger(
+                                a,
+                                &crate::game_state::AbilityTrigger::Constant,
+                            ) && a.effect.is_some()
+                        }
+                        None => {
+                            let a = ar.resolve();
+                            Self::ability_matches_trigger(
+                                &a,
+                                &crate::game_state::AbilityTrigger::Constant,
+                            ) && a.effect.is_some()
+                        }
+                    };
+                    if is_constant {
                         ids.push((cid, idx));
                     }
                 }
@@ -691,7 +709,14 @@ impl GameState {
                             );
                             continue;
                         };
-                        let ability = ar.resolve();
+                        // Borrow, don't own: the stage scan runs per auto-ability
+                        // per scan pass (18-24 scans/turn), and `resolve()` costs
+                        // an `Arc::clone` — an atomic RMW on a cache line shared
+                        // by every worker thread — for a field read. The macro's
+                        // fallback keeps the no_std path (no slot cache) on
+                        // `resolve()`.
+                        let ability_owned;
+                        let ability = crate::resolve_ability!(ar, ability_owned);
                         if !crate::zones::check_effect_position(
                             ability
                                 .effect
@@ -871,7 +896,12 @@ impl GameState {
                             );
                             continue;
                         };
-                        let ability = ar.resolve();
+                        // Borrow, don't own — same reason as the stage loop
+                        // above: one atomic RMW per live-card auto ability per
+                        // scan pass, removed. `resolve_ability!` keeps the
+                        // no_std / cold-slot path on `resolve()`.
+                        let ability_owned;
+                        let ability = crate::resolve_ability!(ar, ability_owned);
                         {
                             // Resolution-watchers (「…能力が解決したとき」) arm ONLY
                             // via the post-resolution hook; a board-state scan
@@ -954,7 +984,12 @@ impl GameState {
                 }
                 if let Some(card) = self.card_database.get_card(moved_card_id) {
                     for (ability_idx, ar) in card.abilities.iter().enumerate() {
-                        let ability = ar.resolve();
+                        // Borrow, don't own — same reason as the stage/live
+                        // loops: the moved-cards scan resolves every ability of
+                        // every moved card, and each `resolve()` is an atomic
+                        // RMW on a shared cache line for a field read.
+                        let ability_owned;
+                        let ability = crate::resolve_ability!(ar, ability_owned);
                         if ability
                             .triggers
                             .as_ref()
@@ -1216,24 +1251,28 @@ impl GameState {
             // opponent-caused move, before it even knew whether the card had a
             // matching watcher. `Card::name`/`card_no` are already `ArcStr`, so
             // clone the handles, and use `with_ability` (a cache peek, no
-            // `Arc::clone`) to test the trigger/effect fields.
+            // `Arc::clone`) to test the trigger/effect fields. `AbilityRef` is
+            // `Copy`, so `matched` carries the 2-byte handle rather than an
+            // owned `Arc` per match — the loop below only reads the ability.
             let (card_name, card_no, matched): (
                 crate::core::types::ArcStr,
                 crate::core::types::ArcStr,
-                SmallVec<[(usize, crate::Arc<crate::card::Ability>); 2]>,
+                SmallVec<[(usize, crate::ability::ability_store::AbilityRef); 2]>,
             ) = match self.card_database.get_card(watcher_id) {
                 Some(c) => {
                     let mut matched = SmallVec::new();
                     for (ability_idx, ar) in c.abilities.iter().enumerate() {
                         if ar.with_ability(Self::is_opponent_cause_watcher) {
-                            matched.push((ability_idx, ar.resolve()));
+                            matched.push((ability_idx, *ar));
                         }
                     }
                     (c.name.clone(), c.card_no.clone(), matched)
                 }
                 None => continue,
             };
-            for (ability_idx, ability) in &matched {
+            for (ability_idx, ar) in &matched {
+                let ability_owned;
+                let ability = crate::resolve_ability!(ar, ability_owned);
                 let effect = match ability.effect.as_ref() {
                     Some(e) => e,
                     None => continue,
@@ -1693,7 +1732,12 @@ pub fn trigger_auto_ability_by_index(
         for &card_id in &player.live_card_zone.cards {
             if let Some(card) = self.card_database.get_card(card_id) {
                 for (ability_idx, ar) in card.abilities.iter().enumerate() {
-                    let ability = ar.resolve();
+                    // Borrow, don't own: the each_time scan resolves every
+                    // ability of every live card on each resolution-watcher
+                    // event; `resolve()` is an atomic RMW per ability for a
+                    // field read.
+                    let ability_owned;
+                    let ability = crate::resolve_ability!(ar, ability_owned);
                     if ability.triggers.as_deref() != Some(crate::triggers::AUTO) {
                         continue;
                     }

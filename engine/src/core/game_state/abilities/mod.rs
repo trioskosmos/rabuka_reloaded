@@ -859,7 +859,9 @@ impl GameState {
     pub fn can_place_card_in_zone(&self, card_id: i16, zone: &str, _player_id: &str) -> bool {
         if let Some(card) = self.card_database.get_card(card_id) {
             for ar in &card.abilities {
-                let ability = ar.resolve();
+                // Borrow, don't own — read-only trigger/effect field checks.
+                let ability_owned;
+                let ability = crate::resolve_ability!(ar, ability_owned);
                 if Self::ability_matches_trigger(
                     &ability,
                     &crate::game_state::AbilityTrigger::Constant,

@@ -155,7 +155,11 @@ impl super::TurnEngine {
                     let Some(ability_ref) = card.abilities.get(ability_index) else {
                         continue;
                     };
-                    let ability = ability_ref.resolve();
+                    // Borrow, don't own: the debut scan runs per debut-indexed
+                    // ability per debut event, and `resolve()` is an atomic RMW
+                    // on a shared cache line for the field reads below.
+                    let ability_owned;
+                    let ability = crate::resolve_ability!(ability_ref, ability_owned);
                     log::log!(
                         log::Level::Debug,
                         "[TRIGGER_MATCH] player={} source={} ({}, id={}) ability={} trigger=Debut match=true triggers={:?}",
@@ -244,9 +248,12 @@ impl super::TurnEngine {
             .filter_map(|card_id| card_database.get_card(card_id))
             .any(|card| {
                 card.abilities.iter().any(|ability_ref| {
-                    ability_ref.resolve().effect.as_ref().is_some_and(|effect| {
-                        effect.action == crate::ability::enums::ActionType::SuppressAbilityTrigger
-                            && effect.suppressed_trigger_any() == Some(trigger_name)
+                    // `with_ability`: pure boolean over two field reads.
+                    ability_ref.with_ability(|ability| {
+                        ability.effect.as_ref().is_some_and(|effect| {
+                            effect.action == crate::ability::enums::ActionType::SuppressAbilityTrigger
+                                && effect.suppressed_trigger_any() == Some(trigger_name)
+                        })
                     })
                 })
             })
@@ -339,7 +346,9 @@ impl super::TurnEngine {
                     let Some(ability_ref) = card.abilities.get(ability_index) else {
                         continue;
                     };
-                    let ability = ability_ref.resolve();
+                    // Borrow, don't own — same reason as the debut scan.
+                    let ability_owned;
+                    let ability = crate::resolve_ability!(ability_ref, ability_owned);
                     if !activation_position_allows(position, &ability) {
                         continue;
                     }

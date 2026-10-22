@@ -98,10 +98,13 @@ impl<'a> ConditionContext<'a> {
                 card_ids.iter().any(|&id| {
                     card_db.get_card(id).is_some_and(|c| {
                         !c.abilities.iter().any(|ar| {
-                            ar.resolve()
-                                .triggers
-                                .as_ref()
-                                .is_some_and(|t| excluded.iter().any(|et| t.starts_with(&et[..])))
+                            // `with_ability`: pure boolean over one field read.
+                            ar.with_ability(|ability| {
+                                ability
+                                    .triggers
+                                    .as_ref()
+                                    .is_some_and(|t| excluded.iter().any(|et| t.starts_with(&et[..])))
+                            })
                         })
                     })
                 })
@@ -144,13 +147,16 @@ impl<'a> ConditionContext<'a> {
                                     .map(|t| t.iter().map(|s| s.as_str()).collect())
                                     .unwrap_or_default();
                                 !c.abilities.iter().any(|ar| {
-                                    ar.resolve()
-                                        .triggers
-                                        .as_ref()
-                                        .map(|t| {
-                                            excluded_triggers.iter().any(|et| t.starts_with(et))
-                                        })
-                                        .unwrap_or(false)
+                                    // `with_ability`: pure boolean over one field read.
+                                    ar.with_ability(|ability| {
+                                        ability
+                                            .triggers
+                                            .as_ref()
+                                            .map(|t| {
+                                                excluded_triggers.iter().any(|et| t.starts_with(et))
+                                            })
+                                            .unwrap_or(false)
+                                    })
                                 })
                             }
                             _ => true,

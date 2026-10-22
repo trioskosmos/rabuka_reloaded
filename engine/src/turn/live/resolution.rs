@@ -1433,7 +1433,9 @@ impl TurnEngine {
     ) -> Option<Vec<String>> {
         let card = game_state.card_database.get_card(card_id)?;
         for ar in &card.abilities {
-            let ability = ar.resolve();
+            // Borrow, don't own — read-only trigger/effect/condition checks.
+            let ability_owned;
+            let ability = crate::resolve_ability!(ar, ability_owned);
             let is_constant = ability.has_trigger(crate::triggers::TriggerKind::Constant);
             if !is_constant {
                 continue;

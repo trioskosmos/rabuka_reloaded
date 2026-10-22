@@ -1750,8 +1750,10 @@ pub(crate) fn score_candidates(
         let is_live_start = |cid: i16| {
             db.get_card(cid).is_some_and(|card| {
                 card.abilities.iter().any(|a| {
-                    a.resolve()
-                        .has_trigger(crate::triggers::TriggerKind::LiveStart)
+                    // `with_ability`: pure boolean over one field read.
+                    a.with_ability(|ability| {
+                        ability.has_trigger(crate::triggers::TriggerKind::LiveStart)
+                    })
                 })
             })
         };

@@ -215,21 +215,25 @@ impl AbilityResolver {
                     Some(c) => (c.card_no.to_string(), c.name.to_string(), c.abilities.clone()),
                     None => continue,
                 };
-                let matching: Vec<_> = abilities
-                    .iter()
-                    .map(|a| a.resolve())
-                    .filter(|a| {
-                        a.triggers
+                // `find_map` + `with_ability`: only the first matching
+                // ability's text is used, so the eager map/filter/collect of
+                // owned `Arc`s (one `Arc::clone` per ability — an atomic RMW
+                // on a shared cache line) collapses to one cache peek that
+                // stops at the first match.
+                let matching = abilities.iter().find_map(|a| {
+                    a.with_ability(|a| {
+                        (a.triggers
                             .as_ref()
                             .and_then(|t| t.split('/').next())
                             .unwrap_or("")
-                            == trig
+                            == trig)
+                            .then(|| a.full_text.clone())
                     })
-                    .collect();
-                if let Some(ability) = matching.first() {
+                });
+                if let Some(full_text) = matching {
                     // Q273: fire through the normal ability queue so the 登場
                     // ability's own cost is paid before its effect resolves.
-                    let ability_id = format!("{}_{}", card_no, ability.full_text);
+                    let ability_id = format!("{}_{}", card_no, full_text);
                     gs.trigger_auto_ability(
                         ability_id,
                         crate::game_state::AbilityTrigger::Debut,
@@ -708,7 +712,12 @@ pub(crate) fn execute_gain_ability(
         for &src_id in &source_cards {
             if let Some(src_card) = card_db.get_card(src_id) {
                 for ar in &src_card.abilities {
-                    let ability = ar.resolve();
+                    // Borrow, don't own: `card_db` is an owned `Arc` (not a
+                    // borrow of `gs`), so the peek is disjoint from the
+                    // `gs.gained_abilities` mutation below, and `resolve()`
+                    // would cost an `Arc::clone` per source ability.
+                    let ability_owned;
+                    let ability = crate::resolve_ability!(ar, ability_owned);
                     let should_copy = match effect.trigger_filter_any().as_ref() {
                         Some(filters) => filters.iter().any(|f| {
                             ability

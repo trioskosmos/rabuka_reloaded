@@ -229,7 +229,10 @@ impl GameState {
                 None => continue,
             };
             for ar in card.abilities.iter() {
-                let ability = ar.resolve();
+                // Borrow, don't own: read-only predicate, and `resolve()` is an
+                // atomic RMW on a cache line shared by every worker thread.
+                let ability_owned;
+                let ability = crate::resolve_ability!(ar, ability_owned);
                 if !GameState::ability_matches_trigger(
                     &ability,
                     &crate::game_state::AbilityTrigger::Constant,
@@ -311,7 +314,9 @@ impl GameState {
             None => return 1,
         };
         for ar in &card.abilities {
-            let ability = ar.resolve();
+            // Borrow, don't own — read-only trigger/effect field checks.
+            let ability_owned;
+            let ability = crate::resolve_ability!(ar, ability_owned);
             if !ability
                 .triggers
                 .as_ref()
@@ -454,7 +459,9 @@ impl GameState {
                     continue;
                 };
                 for ar in &host.abilities {
-                    let ability = ar.resolve();
+                    // Borrow, don't own — read-only trigger/effect field checks.
+                    let ability_owned;
+                    let ability = crate::resolve_ability!(ar, ability_owned);
                     if !ability
                         .triggers
                         .as_ref()
@@ -1641,13 +1648,17 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 .any(|cid| {
                     let Some(card) = db.get_card(cid) else { return false };
                     card.abilities.iter().any(|ar| {
-                        let ability = ar.resolve();
-                        ability.triggers.as_ref().is_some_and(|trigger| {
-                            trigger.contains(crate::triggers::CONSTANT)
-                        }) && ability.effect.as_ref().is_some_and(|effect| {
-                            effect.action
-                                == crate::ability::enums::ActionType::ModifyYellSource
-                                && effect.yell_source_any() == Some("deck_bottom")
+                        // `with_ability`: a pure boolean over two field reads,
+                        // so the closure form needs no caller-declared storage
+                        // and pays no `Arc::clone`.
+                        ar.with_ability(|ability| {
+                            ability.triggers.as_ref().is_some_and(|trigger| {
+                                trigger.contains(crate::triggers::CONSTANT)
+                            }) && ability.effect.as_ref().is_some_and(|effect| {
+                                effect.action
+                                    == crate::ability::enums::ActionType::ModifyYellSource
+                                    && effect.yell_source_any() == Some("deck_bottom")
+                            })
                         })
                     })
                 });
@@ -2560,16 +2571,19 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         // did. `live_card_zone` holds the card currently performing, so the same
         // effect must be evaluated there too.
         //
-        // The resolved `Arc<Ability>` is stored instead of a cloned
-        // `AbilityEffect`: the effect is then borrowed from the Arc in
-        // the application loop below, which is disjoint from the `&mut
-        // self` that applies the bonus, so the borrow that forced the
-        // collect-up-front still holds — but a refcount bump replaces a
-        // deep `AbilityEffect` clone (whose `compound`/`effect_steps`
-        // Box/Vec fields allocate when present), and a `SmallVec` keeps
-        // the common ≤4-entry board on the stack instead of allocating
-        // a `Vec` buffer every pass.
-        let mut entries: SmallVec<[(i16, usize, crate::Arc<crate::card::Ability>); 4]> =
+        // The `AbilityRef` handle is stored instead of a resolved
+        // `Arc<Ability>`: it is `Copy`, and the application loop below
+        // re-borrows the ability through `resolve_ability!` — the borrow is
+        // then tied to the local `entries` SmallVec, not to `self`, so it is
+        // still disjoint from the `&mut self` that applies the bonus. That
+        // keeps the collect-up-front the borrow rule requires while dropping
+        // an `Arc::clone` (an atomic RMW on a line shared by every worker
+        // thread) per matched constant ability per pass. The handle also
+        // replaces the cloned `AbilityEffect` this loop used to store: the
+        // effect is borrowed from the decode slot, and a `SmallVec` keeps the
+        // common ≤4-entry board on the stack instead of allocating a `Vec`
+        // buffer every pass.
+        let mut entries: SmallVec<[(i16, usize, crate::ability::ability_store::AbilityRef); 4]> =
             SmallVec::new();
         for (player_idx, zone_cards) in [
             (0usize, &self.player1.live_card_zone.cards),
@@ -2583,7 +2597,9 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     None => continue,
                 };
                 for ar in &card.abilities {
-                    let ability = ar.resolve();
+                    // Borrow, don't own — read-only trigger/effect field checks.
+                    let ability_owned;
+                    let ability = crate::resolve_ability!(ar, ability_owned);
                     let is_constant = ability
                         .triggers
                         .as_ref()
@@ -2592,13 +2608,15 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                         continue;
                     }
                     if ability.effect.is_some() {
-                        entries.push((*cid, player_idx, ability));
+                        entries.push((*cid, player_idx, *ar));
                     }
                 }
             }
         }
 
-        for (cid, player_idx, ability) in &entries {
+        for (cid, player_idx, ar) in &entries {
+            let ability_owned;
+            let ability = crate::resolve_ability!(ar, ability_owned);
             let Some(effect) = ability.effect.as_ref() else {
                 continue;
             };

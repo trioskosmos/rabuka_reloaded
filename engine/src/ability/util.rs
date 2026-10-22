@@ -1108,7 +1108,9 @@ pub fn card_group_options(card_db: &CardDatabase, card_id: i16) -> Vec<String> {
         options.push(card.group.to_string());
     }
     for ability_ref in &card.abilities {
-        let ability = ability_ref.resolve();
+        // Borrow, don't own — read-only effect field checks.
+        let ability_owned;
+        let ability = crate::resolve_ability!(ability_ref, ability_owned);
         let Some(ref effect) = ability.effect else {
             continue;
         };
@@ -1752,10 +1754,14 @@ impl<'a> CardFilter<'a> {
         };
         let any_trigger = |wanted: &[String]| {
             card.abilities.iter().any(|ar| {
-                ar.resolve()
-                    .triggers
-                    .as_ref()
-                    .is_some_and(|t| wanted.iter().any(|w| t.starts_with(w.as_str())))
+                // `with_ability`: pure boolean over one field read, so no
+                // caller-declared storage and no `Arc::clone`.
+                ar.with_ability(|ability| {
+                    ability
+                        .triggers
+                        .as_ref()
+                        .is_some_and(|t| wanted.iter().any(|w| t.starts_with(w.as_str())))
+                })
             })
         };
         match ability_filter.unwrap_or("") {

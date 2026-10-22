@@ -1070,10 +1070,12 @@ fn experiment_blades(gs: &GameState, me: u8, db: &CardDatabase) -> i32 {
 /// and draw a replacement; false negatives (binned a livewire) cost the card.
 fn card_has_usable_ability(card: &crate::card::Card) -> bool {
     card.abilities.iter().any(|ability_ref| {
-        let ability = ability_ref.resolve();
-        !ability.is_null
-            && ability.effect.is_some()
-            && ability.use_limit.unwrap_or(u8::MAX) > 0
+        // `with_ability`: pure boolean over field reads, no `Arc::clone`.
+        ability_ref.with_ability(|ability| {
+            !ability.is_null
+                && ability.effect.is_some()
+                && ability.use_limit.unwrap_or(u8::MAX) > 0
+        })
     })
 }
 
@@ -1431,7 +1433,10 @@ pub(crate) fn best_ability_class(db: &CardDatabase, card_id: i16) -> AbilityClas
     };
     let mut best = AbilityClass::Inactive;
     for ability_ref in &card.abilities {
-        let ability = ability_ref.resolve();
+        // Borrow, don't own — read-only field reads (the text/trigger clones
+        // below are of the ability's fields, not the `Arc`).
+        let ability_owned;
+        let ability = crate::resolve_ability!(ability_ref, ability_owned);
         if ability.is_null || ability.use_limit.unwrap_or(u8::MAX) == 0 {
             continue;
         }
@@ -2632,8 +2637,10 @@ pub(crate) fn live_set_plan(gs: &GameState, db: &CardDatabase) -> Vec<usize> {
             let is_live_start = |cid: i16| {
                 db.get_card(cid).is_some_and(|card| {
                     card.abilities.iter().any(|a| {
-                        a.resolve()
-                            .has_trigger(crate::triggers::TriggerKind::LiveStart)
+                        // `with_ability`: pure boolean over one field read.
+                        a.with_ability(|ability| {
+                            ability.has_trigger(crate::triggers::TriggerKind::LiveStart)
+                        })
                     })
                 })
             };
