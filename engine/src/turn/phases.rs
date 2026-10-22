@@ -478,7 +478,13 @@ impl super::TurnEngine {
         );
         let yell_owner: Option<u8> = Some(game_state.seat_index_by_id(&performer_id));
         for cid in &revealed_ids {
-            game_state.push_revealed_card(*cid, None, false, yell_owner, "yell");
+            game_state.push_revealed_card(
+                *cid,
+                None,
+                false,
+                yell_owner,
+                crate::game_state::RevealType::Yell,
+            );
         }
         // Save initial yell cards BEFORE auto abilities fire, since
         // re-yell abilities may discard them (clearing revealed_cards).

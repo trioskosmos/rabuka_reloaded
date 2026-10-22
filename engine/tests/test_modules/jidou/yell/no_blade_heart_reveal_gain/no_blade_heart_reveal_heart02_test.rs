@@ -1,5 +1,6 @@
 use crate::helpers::*;
 use crate::test_modules::support::baton_swap_auto_helpers::*;
+use rabuka_engine::game_state::RevealType;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::zones::MemberArea;
 
@@ -12,7 +13,7 @@ fn reveal_yell_cards_and_scan_auto_abilities(game: &mut TestGame, count: u8) -> 
         "yell should reveal at least one card (test must be meaningful)"
     );
     for &cid in &revealed {
-        game.state.push_revealed_card(cid, None, false, Some(0), "yell");
+        game.state.push_revealed_card(cid, None, false, Some(0), RevealType::Yell);
     }
     game.state.yell_occurred = !revealed.is_empty();
     game.state.trigger_auto_abilities_for_player(&pid);

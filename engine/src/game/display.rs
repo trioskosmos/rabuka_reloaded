@@ -330,17 +330,26 @@ impl RevealedCardDisplay {
     pub fn from_card_and_meta(
         card_id: i16,
         meta: Option<&crate::core::game_state::RevealedCardMeta>,
+        card_database: &CardDatabase,
     ) -> Self {
         RevealedCardDisplay {
             card_id,
             source_card_id: meta.and_then(|m| m.source),
-            source_card_name: meta.and_then(|m| m.source_name.clone()),
+            // The meta no longer stores the source card's name: it is a pure
+            // function of `source` over the immutable card database, so it is
+            // resolved here, once per display, instead of once per reveal.
+            source_card_name: meta
+                .and_then(|m| m.source)
+                .and_then(|sid| card_database.get_card(sid))
+                .map(|c| c.name.to_string()),
             owner: meta
                 .and_then(|m| m.owner)
                 .and_then(|o| i8::try_from(o).ok())
                 .unwrap_or(-1i8),
             is_private: meta.map(|m| m.is_private).unwrap_or(false),
-            reveal_type: meta.map(|m| m.reveal_type.to_string()).unwrap_or_default(),
+            reveal_type: meta
+                .map(|m| m.reveal_type.as_str().to_string())
+                .unwrap_or_default(),
         }
     }
 }
@@ -1937,7 +1946,11 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
             .iter()
             .enumerate()
             .map(|(i, &cid)| {
-                RevealedCardDisplay::from_card_and_meta(cid, game_state.revealed_card_meta.get(i))
+                RevealedCardDisplay::from_card_and_meta(
+                    cid,
+                    game_state.revealed_card_meta.get(i),
+                    &game_state.card_database,
+                )
             })
             .collect(),
         initial_yell_revealed_cards: game_state.initial_yell_revealed_cards.to_vec(),
@@ -1956,6 +1969,7 @@ pub fn game_state_to_display(game_state: &GameState) -> GameStateDisplay {
                 RevealedCardDisplay::from_card_and_meta(
                     cid,
                     game_state.revealed_cost_card_meta.get(i),
+                    &game_state.card_database,
                 )
             })
             .collect(),

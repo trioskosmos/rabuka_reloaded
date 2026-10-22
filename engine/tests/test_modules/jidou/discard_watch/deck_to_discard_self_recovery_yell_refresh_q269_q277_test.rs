@@ -18,6 +18,7 @@
 /// event. A positive control proves the scan is live via a genuine deck→discard
 /// movement.
 use crate::helpers::*;
+use rabuka_engine::game_state::RevealType;
 use rabuka_engine::ability::types::Choice;
 
 const MIA: &str = "PL!N-bp7-011-R\u{ff0b}"; // ミア・テイラー
@@ -44,7 +45,7 @@ fn yell_reveal_and_scan(game: &mut TestGame, count: u8) -> Vec<i16> {
     game.state.perform_cheer_check(&pid, count).unwrap();
     let revealed: Vec<i16> = game.state.resolution_zone.cards.iter().copied().collect();
     for &cid in &revealed {
-        game.state.push_revealed_card(cid, None, false, Some(0), "yell");
+        game.state.push_revealed_card(cid, None, false, Some(0), RevealType::Yell);
     }
     game.state.trigger_auto_abilities_for_player(&pid);
     game.state.process_pending_auto_abilities(&pid);

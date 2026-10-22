@@ -294,7 +294,13 @@ impl super::resolver::AbilityResolver {
         for &idx in indices.iter() {
             if idx < gs.looked_at_cards.len() {
                 let cid = gs.looked_at_cards[idx];
-                gs.push_revealed_card(cid, source, false, looked_owner, "ability");
+                gs.push_revealed_card(
+                    cid,
+                    source,
+                    false,
+                    looked_owner,
+                    crate::game_state::RevealType::Ability,
+                );
                 revealed_ids.push(cid);
             }
         }

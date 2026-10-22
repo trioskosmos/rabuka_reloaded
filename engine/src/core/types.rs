@@ -108,6 +108,42 @@ pub enum AbilityTrigger {
     Auto,
 }
 
+/// Why a card sits in `revealed_cards` / `revealed_cost_cards`. The wire format
+/// is the plain lowercase string, so the `rename`s below keep serialized state
+/// byte-identical to the old `String` field while the value itself is `Copy`
+/// (no allocation per reveal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub enum RevealType {
+    /// Padded / untracked slot — serializes as the empty string.
+    #[default]
+    #[serde(rename = "")]
+    Untracked,
+    #[serde(rename = "ability")]
+    Ability,
+    #[serde(rename = "cost")]
+    Cost,
+    #[serde(rename = "yell")]
+    Yell,
+    #[serde(rename = "re_yell")]
+    ReYell,
+}
+
+impl RevealType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RevealType::Untracked => "",
+            RevealType::Ability => "ability",
+            RevealType::Cost => "cost",
+            RevealType::Yell => "yell",
+            RevealType::ReYell => "re_yell",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde_support",

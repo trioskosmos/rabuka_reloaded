@@ -129,11 +129,14 @@ fn handle_select_target(
             .ability_queue
             .current_entry()
             .and_then(|e| e.conditional_choice.clone());
-        let choice_card_no = gs
+        let is_choice_string = gs
             .ability_queue
             .current_entry()
-            .and_then(|e| e.choice_card_no.clone());
-        if matches!(choice_card_no, Some(ChoiceRoute::ChoiceString)) {
+            .is_some_and(|e| matches!(e.choice_card_no, Some(ChoiceRoute::ChoiceString)));
+        // Borrow the route for the `matches!` — cloning a `ChoiceRoute` here
+        // deep-copied a `Raw(String)` per choice_string target selection just
+        // to compare one variant.
+        if is_choice_string {
             crate::ability::compound::conditional_on::handle_choice_string_selection(
                 resolver,
                 gs,

@@ -449,7 +449,13 @@ pub fn execute_reveal(
         let reveal_src = gs.current_ability_source_card_id();
         let owner = util::target_player_index(target, gs.ability_master_id());
         for card_id in &card_ids {
-            gs.push_revealed_card(*card_id, reveal_src, false, owner, "ability");
+            gs.push_revealed_card(
+                *card_id,
+                reveal_src,
+                false,
+                owner,
+                crate::game_state::RevealType::Ability,
+            );
         }
 
         if !card_ids.is_empty() {
@@ -1288,7 +1294,13 @@ pub fn execute_reveal(
         groups.sort();
         for group_name in groups {
             for &card_id in &by_group[group_name] {
-                gs.push_revealed_card(card_id, pg_source, false, pg_owner, "ability");
+                gs.push_revealed_card(
+                    card_id,
+                    pg_source,
+                    false,
+                    pg_owner,
+                    crate::game_state::RevealType::Ability,
+                );
             }
         }
 
@@ -1325,7 +1337,13 @@ fn reveal_until_check<F>(
         F: Fn(&crate::card::CardDatabase, i16) -> bool,
     {
         all_revealed.push(cid);
-        gs.push_revealed_card(cid, ru_source, false, ru_owner, "ability");
+        gs.push_revealed_card(
+            cid,
+            ru_source,
+            false,
+            ru_owner,
+            crate::game_state::RevealType::Ability,
+        );
         if termination_check(card_db, cid) {
             *matched_idx = Some(all_revealed.len() - 1);
             return true;

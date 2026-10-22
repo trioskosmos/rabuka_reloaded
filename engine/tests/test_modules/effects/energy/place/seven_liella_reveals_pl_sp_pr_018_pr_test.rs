@@ -1,4 +1,5 @@
 use crate::helpers::*;
+use rabuka_engine::game_state::RevealType;
 use rabuka_engine::core::types::AbilityTrigger;
 
 const FILLER: &str = "PL!N-sd1-010-SD";
@@ -77,11 +78,11 @@ fn pl_sp_pr_018_pr_opponents_liella_reveals_add_no_energy() {
     // seat (phases.rs:437-439). The opponent's seven Liella! cards must not
     // count toward 自分の; p1 revealed one card, and it is not a Liella!.
     game.state
-        .push_revealed_card(filler, None, false, Some(0), "yell");
+        .push_revealed_card(filler, None, false, Some(0), RevealType::Yell);
     for _ in 0..7 {
         let opp = game.new_id("PL!SP-bp1-026-L");
         game.state
-            .push_revealed_card(opp, None, false, Some(1), "yell");
+            .push_revealed_card(opp, None, false, Some(1), RevealType::Yell);
     }
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
     game.drain_choices();

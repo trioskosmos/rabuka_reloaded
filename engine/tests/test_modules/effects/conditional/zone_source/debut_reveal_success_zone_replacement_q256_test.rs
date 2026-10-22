@@ -1,4 +1,5 @@
 use crate::helpers::*;
+use rabuka_engine::game_state::RevealType;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::game_setup::ActionType;
 use rabuka_engine::turn::TurnEngine;
@@ -394,7 +395,7 @@ fn maki_q256_uses_only_the_cost_revealed_card() {
         .cards
         .push(existing_success);
     game.state
-        .push_revealed_card(unrelated_reveal, None, false, Some(0), "yell");
+        .push_revealed_card(unrelated_reveal, None, false, Some(0), RevealType::Yell);
 
     game.play_to_stage(maki, MemberArea::Center);
     select_maki_reveal(&mut game, crossroads);

@@ -652,7 +652,13 @@ impl super::resolver::AbilityResolver {
         let source = gs.current_ability_source_card_id();
         let owner = util::target_player_index(&target, gs.ability_master_id());
         for &cid in &revealed_card_ids {
-            gs.push_revealed_card(cid, source, false, owner, "ability");
+            gs.push_revealed_card(
+                cid,
+                source,
+                false,
+                owner,
+                crate::game_state::RevealType::Ability,
+            );
         }
         if revealed_card_ids.is_empty() && ctx.allow_skip && !effect_started {
             self.selection.cards.clear();
@@ -682,7 +688,13 @@ impl super::resolver::AbilityResolver {
             let cost_source = gs.current_ability_source_card_id();
             let cost_owner = util::target_player_index(&target, gs.ability_master_id());
             for &cid in &revealed_card_ids {
-                gs.push_revealed_cost_card(cid, cost_source, false, cost_owner, "cost");
+                gs.push_revealed_cost_card(
+                    cid,
+                    cost_source,
+                    false,
+                    cost_owner,
+                    crate::game_state::RevealType::Cost,
+                );
             }
         }
         if selected_effect_uses_chosen {
@@ -939,8 +951,20 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
             Some(1)
         };
         for card_id in &card_ids {
-            gs.push_revealed_card(*card_id, cost_source, false, cost_owner, "cost");
-            gs.push_revealed_cost_card(*card_id, cost_source, false, cost_owner, "cost");
+            gs.push_revealed_card(
+                *card_id,
+                cost_source,
+                false,
+                cost_owner,
+                crate::game_state::RevealType::Cost,
+            );
+            gs.push_revealed_cost_card(
+                *card_id,
+                cost_source,
+                false,
+                cost_owner,
+                crate::game_state::RevealType::Cost,
+            );
         }
         self.selection.cards = card_ids.into();
         if self

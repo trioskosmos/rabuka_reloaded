@@ -69,17 +69,22 @@ pub const LOG_BOUND_STRUCTURED: usize = 500;
 )]
 pub struct RevealedCardMeta {
     pub source: Option<i16>,
-    pub source_name: Option<String>,
+    // No `source_name`: the card database is immutable and the source card's
+    // name is a pure function of `source`, so the display layer resolves it
+    // from the id. Storing it cost one `String` per reveal-with-source.
     pub is_private: bool,
     pub owner: Option<u8>,
-    pub reveal_type: String,
+    /// `Copy` enum over the closed set of reveal reasons — the old owned
+    /// `String` cost one allocation per reveal. Serializes as the same plain
+    /// lowercase string the wire format always carried.
+    pub reveal_type: crate::core::types::RevealType,
 }
 
 pub use crate::types::{
     AbilityApplication, AbilityBonus, AbilityInvalidation, AbilityTrigger, Adjustment, Allocation,
     BladeSource, Breakdown, Duration, EffectEntry, GameResult, HeartSource, LiveCardResult,
     LogEntry, MemberContribution, MovementEvent, PerformanceSnapshot, Phase, ReplacementEffect,
-    ScoreLine, TemporaryEffect, TriggeredAbility, TurnPhase, YellCardResult,
+    RevealType, ScoreLine, TemporaryEffect, TriggeredAbility, TurnPhase, YellCardResult,
 };
 
 #[derive(Debug, Clone)]
@@ -1083,26 +1088,21 @@ impl GameState {
 
     /// Internal helper: push a card to a revealed list with metadata.
     #[allow(clippy::too_many_arguments)]
-fn push_revealed_internal(
-        card_database: &CardDatabase,
+    fn push_revealed_internal(
         cards: &mut SmallVec<[i16; 8]>,
         meta: &mut SmallVec<[RevealedCardMeta; 8]>,
         card_id: i16,
         source_card_id: Option<i16>,
         is_private: bool,
         owner: Option<u8>,
-        reveal_type: &'static str,
+        reveal_type: crate::core::types::RevealType,
     ) {
-        let source_name = source_card_id
-            .and_then(|sid| card_database.get_card(sid))
-            .map(|c| c.name.to_string());
         cards.push(card_id);
         meta.push(RevealedCardMeta {
             source: source_card_id,
-            source_name,
             is_private,
             owner,
-            reveal_type: reveal_type.to_string(),
+            reveal_type,
         });
     }
 
@@ -1113,10 +1113,9 @@ fn push_revealed_internal(
         source_card_id: Option<i16>,
         is_private: bool,
         owner: Option<u8>,
-        reveal_type: &'static str,
+        reveal_type: crate::core::types::RevealType,
     ) {
         Self::push_revealed_internal(
-            &self.card_database,
             &mut self.revealed_cards,
             &mut self.revealed_card_meta,
             card_id,
@@ -1134,10 +1133,9 @@ fn push_revealed_internal(
         source_card_id: Option<i16>,
         is_private: bool,
         owner: Option<u8>,
-        reveal_type: &'static str,
+        reveal_type: crate::core::types::RevealType,
     ) {
         Self::push_revealed_internal(
-            &self.card_database,
             &mut self.revealed_cost_cards,
             &mut self.revealed_cost_card_meta,
             card_id,

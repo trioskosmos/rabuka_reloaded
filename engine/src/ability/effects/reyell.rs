@@ -133,7 +133,13 @@ impl AbilityResolver {
                 gs.ability_master_id(),
             );
             for cid in &total_blade {
-                gs.push_revealed_card(*cid, reyell_source, false, reyell_owner, "re_yell");
+                gs.push_revealed_card(
+                    *cid,
+                    reyell_source,
+                    false,
+                    reyell_owner,
+                    crate::game_state::RevealType::ReYell,
+                );
             }
             all_drawn.extend(total_blade);
         }

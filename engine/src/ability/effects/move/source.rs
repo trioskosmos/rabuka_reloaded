@@ -1446,10 +1446,9 @@ impl AbilityResolver {
             gs.revealed_card_meta.extend(restored_metas.into_iter().map(|meta| {
                 meta.unwrap_or_else(|| crate::game_state::RevealedCardMeta {
                     source: None,
-                    source_name: None,
                     is_private: false,
                     owner: None,
-                    reveal_type: String::new(),
+                    reveal_type: crate::game_state::RevealType::Untracked,
                 })
             }));
             let filter = util::filter_from_parts_full(

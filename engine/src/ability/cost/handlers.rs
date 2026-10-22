@@ -503,18 +503,25 @@ let source = cost.source_str().unwrap_or("");
         let target_str = cost.target.as_deref().unwrap_or("self");
         let pl = gs.resolve_target_player(target_str);
         let card_db = &gs.card_database;
-        let match_names: Vec<String> = matching_indices
-            .iter()
-            .filter_map(|&i| {
-                if i < pl.hand.cards.len() {
-                    card_db
-                        .get_card(pl.hand.cards[i])
-                        .map(|c| c.name.to_string())
-                } else {
-                    None
-                }
-            })
-            .collect();
+        // Built only for the `log::debug!` below — one String per eligible hand
+        // card plus the join, per hand-discard cost, whenever the log level is
+        // off. Gate the construction with the same flag the macro checks.
+        let match_names: Vec<String> = if log::log_enabled!(log::Level::Debug) {
+            matching_indices
+                .iter()
+                .filter_map(|&i| {
+                    if i < pl.hand.cards.len() {
+                        card_db
+                            .get_card(pl.hand.cards[i])
+                            .map(|c| c.name.to_string())
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let is_optional = (optional || is_any_number) && !is_activation;
         // For "any number" costs, the effective count is 0 (any number)
         // unless `max` is also set, in which case count caps the max.
@@ -1281,8 +1288,20 @@ let source = cost.source_str().unwrap_or("");
                     let cost_owner =
                         util::target_player_index(target, gs.ability_master_id());
                     for &card_id in &card_ids {
-                        gs.push_revealed_card(card_id, cost_source, false, cost_owner, "cost");
-                        gs.push_revealed_cost_card(card_id, cost_source, false, cost_owner, "cost");
+                        gs.push_revealed_card(
+                            card_id,
+                            cost_source,
+                            false,
+                            cost_owner,
+                            crate::game_state::RevealType::Cost,
+                        );
+                        gs.push_revealed_cost_card(
+                            card_id,
+                            cost_source,
+                            false,
+                            cost_owner,
+                            crate::game_state::RevealType::Cost,
+                        );
                     }
                     let effect_uses_selected = gs
                         .entry_effect()

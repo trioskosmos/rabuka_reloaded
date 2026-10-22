@@ -513,10 +513,9 @@ impl TurnEngine {
                 .iter()
                 .map(|_| crate::game_state::RevealedCardMeta {
                     source: None,
-                    source_name: None,
                     is_private: false,
                     owner: Some(seat),
-                    reveal_type: "yell".into(),
+                    reveal_type: crate::game_state::RevealType::Yell,
                 })
                 .collect();
             game_state.activating_card = Some(*card_id);

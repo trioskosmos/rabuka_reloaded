@@ -1,5 +1,5 @@
 use crate::core::constants::CountCast;
-use super::{GameState, RevealedCardMeta};
+use super::{GameState, RevealType, RevealedCardMeta};
 #[cfg(feature = "no_std")]
 use alloc::{
     string::{String, ToString},
@@ -2395,10 +2395,9 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         while self.revealed_card_meta.len() < self.revealed_cards.len() {
             self.revealed_card_meta.push(RevealedCardMeta {
                 source: None,
-                source_name: None,
                 is_private: false,
                 owner: None,
-                reveal_type: String::new(),
+                reveal_type: RevealType::Untracked,
             });
         }
     }

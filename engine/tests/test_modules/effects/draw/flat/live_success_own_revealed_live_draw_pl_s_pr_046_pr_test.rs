@@ -21,6 +21,7 @@
 //! pollutes the deck delta measured here.
 
 use crate::helpers::*;
+use rabuka_engine::game_state::RevealType;
 use rabuka_engine::core::types::AbilityTrigger;
 
 const SUBJECT: &str = "PL!S-PR-046-PR";
@@ -36,7 +37,7 @@ const LIVE: &str = "PL!-sd1-019-SD";
 /// alongside the id — the tag 「自分の」 scopes against.
 fn reveal(game: &mut TestGame, seat: u8, cards: &[i16]) {
     for &cid in cards {
-        game.state.push_revealed_card(cid, None, false, Some(seat), "yell");
+        game.state.push_revealed_card(cid, None, false, Some(seat), RevealType::Yell);
     }
 }
 
