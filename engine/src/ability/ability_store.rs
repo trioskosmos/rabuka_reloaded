@@ -79,10 +79,12 @@ impl AbilityRef {
     ///
     /// `resolve()` returns an owned `Arc`, and an `Arc::clone` is an atomic
     /// read-modify-write on a cache line that is shared by every worker thread
-    /// (the decode slots are process-global). There are ~50 `.resolve()` call
-    /// sites, many inside per-card loops, so the engine was doing on the order
-    /// of a few hundred atomic RMWs per action purely to extend a lifetime for a
-    /// field read like `use_limit: u8`. This costs nothing.
+    /// (the decode slots are process-global). The read-only call sites were
+    /// swept to this form (or `with_ability` / `resolve_ability!`) on
+    /// 2026-10-23; the remaining `resolve()` callers are the ones that need
+    /// to OWN the `Arc` — queue-entry builds, `resolve_constant_ability`,
+    /// `find_printed_ability`, `AbilityActivation`, and the load-time
+    /// `build_ability_indexes`. This costs nothing.
     ///
     /// Returns `None` only before the slot has been decoded; on `no_std` there
     /// is no slot cache at all, so callers there must keep using `resolve()`.

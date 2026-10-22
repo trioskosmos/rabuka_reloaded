@@ -297,7 +297,14 @@ json_path_test oracle.
 
 - [x] §6.6 `ArcStr::from(&str)` single allocation
 - [x] §6.5 `AbilityRef::peek()` added; 2 hot sites converted
-- [ ] §6.5b apply `peek()` to the remaining ~48 sites
+- [x] §6.5b apply `peek()` to the remaining ~48 sites — **landed 2026-10-23**:
+      ~30 read-only sites converted across the three TAS scans, the
+      debut/live-start/each_time scans, the constant-effect scans, the
+      ability-filter/ops predicates, the bot evaluators and two display
+      paths. Ownership-needing sites (queue-entry builds,
+      `resolve_constant_ability`, `find_printed_ability`,
+      `handle_use_ability`'s `AbilityActivation`, the load-time
+      `build_ability_indexes`) deliberately keep `resolve()`.
 - [!] §6.1 A2 `heart_modifiers` inner map → `[T; 8]` — **§19.9: not the safe
       win the catalogue claimed. It is a wire-format change.**
 - [ ] §6.1 A1 the six `HashMap<i16, V>` → arrays (still viable, still verify
