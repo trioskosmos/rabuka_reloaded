@@ -100,10 +100,17 @@ and do not rank remaining work by predicted allocation savings. Rank it by
 *operations provably removed*, which is auditable from the source and is what
 §4.2, §6.11, §6.12 and the `peek()` sweep actually deliver.
 
-- [ ] §3.9 `hand_cost_matching_indices` `match_names`; **the `group_counts`
-      `HashMap<String, _>` is done** — now `HashMap<&str, _>`, removing a heap
-      allocation plus a SipHash per hand card
-- [ ] §3.10 the 6 condition-layer name-list formats
+- [x] §3.9 `hand_cost_matching_indices` `match_names` — **landed 2026-10-22**
+      (gated on `log_enabled!(Debug)`, same pattern as §3.10); the
+      `group_counts` `HashMap<String, _>` half was already done — now
+      `HashMap<&str, _>`, removing a heap allocation plus a SipHash per hand
+      card
+- [x] §3.10 the 6 condition-layer name-list formats — **landed 2026-10-22**:
+      every condition-layer `push_cond_verdict` call site is gated on
+      `debug_enabled()` with the format inside the gate (appearance.rs,
+      card_count.rs, comparison.rs, compound.rs, mod.rs). The surviving
+      `format!`s in `describe_condition*` are the function's return value,
+      not log arguments — a different item.
 - [ ] §3.11 ~~`stats_pipeline` `HashMap` clone~~ — **§19.8: this was my own
       misread, the code is already lazy. Drop it.**
 
@@ -214,7 +221,11 @@ json_path_test oracle.
       fields deleted, the type removed, the batch passed as `&[i16]`
 - [x] §4.6 `waited_stage_cards` → `SmallVec`
 - [x] §4.7 `performer_owned_ids` → three-zone scan
-- [ ] §4.8 hoist `filter_subset()` at `card.rs:3460`, guard the weighted 2nd pass
+- [x] §4.8 hoist `filter_subset()` at `card.rs:3460`, guard the weighted 2nd pass
+      — **verified already done 2026-10-22**: both hoists sit above their loops
+      (`card_count.rs:1271/1572`), and the weighted pass is a single
+      `matching_card_ids` sweep with the weight summed over the same
+      membership (`resolve_zone_card_count`). Nothing left to apply.
 - [x] §4.9 `Active` phase: parse `constant_cannot_activate_members` once —
       landed 2026-10-07: parsed once into `SmallVec<[i16; 8]>` at the top
       of the `Phase::Active` arm; the `HashSet`→`SmallVec` half landed with
@@ -339,7 +350,10 @@ json_path_test oracle.
 - [x] §7.9 `set_indices_waited/active` — landed 2026-10-21 (single inline
       `SmallVec`, two passes; see §4.6b)
 - [ ] §7.11 `resolve_moved_cards_source` O(n·m) + per-card `SmallVec`
-- [ ] §7.12 `max_distinct_names` per-card `Vec`
+- [x] §7.12 `max_distinct_names` per-card `Vec` — **verified already done
+      2026-10-22**: `util::max_distinct_names` maps the name universe to bit
+      positions over inline `SmallVec`s (`ids`, `option_masks`); no per-card
+      `Vec` remains.
 - [ ] §7.13 the remaining small fixed-size `Vec`s
 
 #### Tier 1 — condition evaluator (§8)
@@ -360,7 +374,9 @@ json_path_test oracle.
 - [x] §9.1 `ability_master_id` → `Option<&str>`
 - [ ] §9.2 `provide_choice_result` take `Choice` by value (2 clones/resume)
 - [ ] §9.3 `SelectionContext` lifetimes (9–10 allocs/resume)
-- [ ] §9.4 `resume_queue_with_choice` `Choice` clone
+- [x] §9.4 `resume_queue_with_choice` `Choice` clone — **verified already done
+      2026-10-22**: the fn takes `choice` by value and moves it into
+      `resolver.awaiting.choice` (`turn/actions/mod.rs`).
 - [x] §9.5/§9.6 `ChoiceRoute` stringification ×2
 - [x] §9.7 `ResumeSnapshot::capture` 10 lookups → 1 destructure
 - [ ] §9.8 `activation_ability_id` — pass `(card_no, idx)`
@@ -377,8 +393,12 @@ json_path_test oracle.
 - [ ] §11.1 `check_timing`'s redundant probes
 - [~] §11.2 `nhm_flat` + partition buffers — `performer_owned_ids` done (that was
       §4.7); the rest open
-- [ ] §11.3 `RevealedCardMeta.reveal_type` → `&'static str`/enum; drop the
-      redundant per-card `source_name`. Check serde first.
+- [x] §11.3 `RevealedCardMeta.reveal_type` → enum; drop the redundant per-card
+      `source_name` — **landed 2026-10-22**: `reveal_type` is the `Copy`
+      `RevealType` enum (serde-renamed, wire-identical strings), `source_name`
+      is gone (resolved from `source` at display time). Serde caveat: no
+      `Deserialize` for `&'static str`, hence the enum rather than the
+      borrowed literal.
 
 #### Tier 2 — instrumentation (do this BEFORE more refactors)
 
