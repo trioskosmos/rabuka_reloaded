@@ -11,11 +11,9 @@ use super::super::types::{Choice, ChoiceRoute, ExecutionContext};
 use super::super::util;
 
 use crate::card::{AbilityEffect};
-use crate::core::game_modifiers::CardOrientation;
 use crate::game_state::GameState;
 
 
-use crate::HashMap;
 #[cfg(feature = "no_std")]
 use alloc::{
     string::{String, ToString},
@@ -601,19 +599,6 @@ impl AbilityResolver {
                 state_change
             );
 
-            // Snapshot orientations BEFORE applying any changes (for active→wait
-            // and wait→active transition detection).
-            let snapshots: HashMap<i16, Option<CardOrientation>> = actual_targets
-                .iter()
-                .map(|(_, card_id)| {
-                    (
-                        *card_id,
-                        gs.mods.orientation_modifiers.get(card_id).copied(),
-                    )
-                })
-                .collect();
-            gs.state_snapshot_before_change = Some(snapshots);
-
             // Count how many are in wait state before changing (for wait→active tracking)
             let wait_before_count = actual_targets
                 .iter()
@@ -693,8 +678,10 @@ impl AbilityResolver {
 
             // Transitions are recorded by `set_orientation` as each modifier is
             // applied (recently_state_changed + turn_state_changes + the
-            // [STATE_CHANGE] log), so the snapshot is only consumed here.
-            let _ = gs.state_snapshot_before_change.take();
+            // [STATE_CHANGE] log), which is the only consumer transition
+            // detection ever had — the pre-change orientation snapshot this
+            // function used to build, store on `GameState`, and immediately
+            // discard was read by nothing.
 
             // Re-trigger auto abilities for both players — a member's state
             // change may satisfy state_change_condition on an auto ability

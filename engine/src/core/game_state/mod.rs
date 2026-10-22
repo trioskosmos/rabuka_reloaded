@@ -277,10 +277,6 @@ pub struct GameState {
     pub turn_movements: SmallVec<[MovementEvent; 8]>,
     /// Counter for assigning unique timestamps to MovementEvents within a turn.
     pub movement_event_counter: u16,
-    /// Snapshot of target cards' orientations taken before a change_state
-    /// effect executes. Compared after the effect to detect actual transitions.
-    /// None = no snapshot active.
-    pub state_snapshot_before_change: Option<HashMap<i16, Option<CardOrientation>>>,
     /// After a change_state effect executes, records what actually changed:
     /// (card_id, from_state, to_state, cause_player_id, cause_card_id). The
     /// cause player is the owner of the activating card (falling back to the
@@ -688,7 +684,6 @@ impl GameState {
             turn_area_movements: SmallVec::new(),
             turn_movements: SmallVec::new(),
             movement_event_counter: 0,
-            state_snapshot_before_change: None,
             recently_state_changed: SmallVec::new(),
             turn_state_changes: Vec::new(),
             last_vacated_stage_area: None,
