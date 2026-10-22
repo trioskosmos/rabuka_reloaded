@@ -8,7 +8,7 @@ use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ChoiceRoute};
 use super::super::util;
 
-use crate::card::{AbilityEffect, PositionInfo};
+use crate::card::AbilityEffect;
 
 use crate::game_state::GameState;
 
@@ -116,7 +116,11 @@ impl AbilityResolver {
         &mut self,
         gs: &mut GameState,
         effect: &AbilityEffect,
-        position: Option<PositionInfo>,
+        // Borrowed: the param is only read (`get_position`) and re-passed to
+        // the recursive "both" call, which is now a `Copy` of the reference
+        // instead of a `PositionInfo` clone — and the dispatch site's
+        // `position_any().cloned()` disappears with it.
+        position: Option<&crate::card::PositionInfo>,
         target: &str,
         target_member: &str,
     ) -> Result<(), String> {
@@ -194,7 +198,7 @@ impl AbilityResolver {
         // Check source_position from effect (new parser field), fall back to position param
         let source_pos_binding = effect.source_position_any();
         let source_pos = source_pos_binding
-            .or_else(|| position.as_ref().and_then(|p| p.get_position()));
+            .or_else(|| position.and_then(|p| p.get_position()));
         let position_str = source_pos.unwrap_or("");
 
         // If destination is already specified (from conditional position_change or area_select),
@@ -303,7 +307,7 @@ impl AbilityResolver {
             self.execute_position_change(
                 gs,
                 &opp_effect,
-                position.clone(),
+                position,
                 "opponent",
                 target_member,
             )?;
@@ -317,7 +321,7 @@ impl AbilityResolver {
                 self.execute_position_change(
                     gs,
                     &self_effect,
-                    position.clone(),
+                    position,
                     "self",
                     target_member,
                 )?;

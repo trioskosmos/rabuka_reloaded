@@ -84,7 +84,10 @@ pub fn execute_effect(
         ActionType::PositionChange => resolver.execute_position_change(
             gs,
             effect,
-            effect.position_any().cloned(),
+            // Borrowed, not cloned: `execute_position_change` only reads the
+            // position info, and `PositionInfo::String` made that clone an
+            // allocation per position-change effect.
+            effect.position_any(),
             effect.target_name(),
             effect.target_member_any().unwrap_or("this_member"),
         ),
