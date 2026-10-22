@@ -283,7 +283,7 @@ impl super::TurnEngine {
         // (ability_index, card_no, explicit_card_id) — see the
         // debut scan: the index identifies the ability, so the
         // enqueue skips the `{card_no}_{full_text}` format.
-        let mut abilities_to_trigger: Vec<(usize, String, Option<i16>)> = Vec::new();
+        let mut abilities_to_trigger: Vec<(usize, crate::types::ArcStr, Option<i16>)> = Vec::new();
         // Track (card_id, ability_idx) to prevent the same card's ability from
         // firing twice when the card is both a stage member AND a live card.
         let mut seen: HashSet<(i16, usize)> = HashSet::default();
@@ -375,7 +375,7 @@ impl super::TurnEngine {
                     );
                     abilities_to_trigger.push((
                         ability_index,
-                        card.card_no.to_string(),
+                        card.card_no.clone(),
                         Some(card_id),
                     ));
                 }
@@ -398,10 +398,10 @@ impl super::TurnEngine {
                 ability_index,
                 card_no
             );
-            game_state.trigger_auto_ability_by_index(
+            game_state.trigger_auto_ability_by_index_refs(
                 AbilityTrigger::LiveStart,
-                player_id,
-                Some(card_no.as_str()),
+                player_id.into(),
+                Some(card_no),
                 explicit_card_id,
                 ability_index,
                 None,

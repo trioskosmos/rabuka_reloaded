@@ -62,8 +62,10 @@ impl AbilityId {
 pub enum QueueState {
     /// Queue is idle, ready to process next ability
     Idle,
-    /// Waiting for player to choose which auto ability resolves first (Rule 9.5.3)
-    WaitingForAutoAbilityChoice { choice: Choice },
+    /// Waiting for player to choose which auto ability resolves first (Rule 9.5.3).
+    /// `Option` so the queue can hand the prompt to the resolver instead of
+    /// deep-cloning it on every take/restore round trip.
+    WaitingForAutoAbilityChoice { choice: Option<Choice> },
     /// Currently paying cost for an ability
     PayingCost { entry_index: u8 },
     /// Waiting for user choice (cost payment, target selection, etc.)
@@ -276,7 +278,7 @@ impl AbilityQueue {
     /// Check if queue is waiting for user choice
     pub fn is_waiting_for_choice(&self) -> Option<&Choice> {
         match &self.state {
-            QueueState::WaitingForAutoAbilityChoice { choice } => Some(choice),
+            QueueState::WaitingForAutoAbilityChoice { choice } => choice.as_ref(),
             QueueState::WaitingForChoice { choice, .. } => choice.as_ref(),
             _ => None,
         }
@@ -285,7 +287,7 @@ impl AbilityQueue {
     pub fn take_waiting_choice(&mut self) -> Option<Choice> {
         match &mut self.state {
             QueueState::WaitingForChoice { choice, .. } => choice.take(),
-            QueueState::WaitingForAutoAbilityChoice { choice } => Some(choice.clone()),
+            QueueState::WaitingForAutoAbilityChoice { choice } => choice.take(),
             _ => None,
         }
     }
@@ -293,6 +295,11 @@ impl AbilityQueue {
     pub fn restore_waiting_choice(&mut self, pending: Choice) {
         match &mut self.state {
             QueueState::WaitingForChoice { choice, .. } => {
+                if choice.is_none() {
+                    *choice = Some(pending);
+                }
+            }
+            QueueState::WaitingForAutoAbilityChoice { choice } => {
                 if choice.is_none() {
                     *choice = Some(pending);
                 }
@@ -508,7 +515,7 @@ impl AbilityQueue {
 
     pub fn pause_for_auto_ability_choice(&mut self, choice: Choice) {
         self.snapshot_requested = true;
-        self.state = QueueState::WaitingForAutoAbilityChoice { choice };
+        self.state = QueueState::WaitingForAutoAbilityChoice { choice: Some(choice) };
     }
 
     /// Resume after user provides choice result

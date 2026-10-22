@@ -1603,12 +1603,13 @@ impl TurnEngine {
         heart_copy: &HashMap<i16, i16>,
         orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     ) -> Vec<MemberContribution> {
-        // NOTE: `Vec::with_capacity(3)` was tried here and measured NET-WORSE
-        // (1,080,237 -> 1,081,416 allocations on the 200-game bench): an empty
-        // stage then pays one allocation where `Vec::new()` paid zero, and the
-        // workload has enough empty-stage performances to swamp the saved
-        // grow_one on full stages. Only pre-size when the push is guaranteed.
-        let mut member_contributions = Vec::new();
+        // Pre-size to the occupancy, not to the slot count. A blank slot
+        // (`-1`) pushes nothing, so `with_capacity(3)` would pay an allocation
+        // for an empty stage (measured net-worse before); counting the occupied
+        // slots first keeps `Vec::new()`'s zero-allocation empty case and turns
+        // the 1-2 `grow_one` doubles on a full stage into a single exact alloc.
+        let occupied = player.stage.stage.iter().filter(|&&cid| cid != -1).count();
+        let mut member_contributions = Vec::with_capacity(occupied);
         for i in 0..3 {
             let cid = player.stage.stage[i];
             if cid == -1 {

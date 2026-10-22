@@ -375,7 +375,7 @@ impl TurnEngine {
         owned_hearts: &mut BaseHeart,
         total_hearts_arr: &mut [u8; 8],
     ) -> (Vec<YellCardResult>, u8, u8) {
-        let mut yell_cards = Vec::new();
+        let mut yell_cards = Vec::with_capacity(resolution_zone.cards.len());
         let mut cheer_icon_count = 0u8;
         let mut total_draw_icons = 0u8;
         for card_id in &resolution_zone.cards {
@@ -394,10 +394,11 @@ impl TurnEngine {
                     blade_hearts: outcome.blade_hearts,
                     note_icons: outcome.note_icons,
                     draw_icons: outcome.draw_icons,
-                    card_no: card_db
-                        .get_card(*card_id)
-                        .map(|c| crate::types::ArcStr::from(c.card_no.as_ref()))
-                        .unwrap_or_default(),
+                    // `Card::card_no` is already an `ArcStr` and `card` is
+                    // already resolved here; the old second `get_card` lookup
+                    // plus `ArcStr::from(&str)` allocated a fresh string per
+                    // revealed yell card.
+                    card_no: card.card_no.clone(),
                 });
             }
         }

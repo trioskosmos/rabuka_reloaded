@@ -1031,7 +1031,7 @@ impl GameState {
             self.trigger_auto_ability_by_index_refs(
                 AbilityTrigger::Auto,
                 crate::core::player::PlayerId::from(player_id),
-                Some(&*cached_card_no),
+                Some(cached_card_no.clone()),
                 Some(card_id),
                 ability_idx,
                 moved.as_ref(),
@@ -1165,6 +1165,20 @@ impl GameState {
             ^ (u64::from(seq) << 44).rotate_left(44)
     }
 
+    /// Read-only test for the opponent-caused watcher shape: AUTO ability whose
+    /// effect carries the 「対戦相手のカードの効果でも発動する。」 extension and a
+    /// condition. Mirrors the checks the firing loop used to inline, so the loop
+    /// can pre-scan with `AbilityRef::with_ability` without resolving everything.
+    fn is_opponent_cause_watcher(ability: &crate::card::Ability) -> bool {
+        ability
+            .triggers
+            .as_ref()
+            .is_some_and(|t| &**t == crate::triggers::AUTO)
+            && ability.effect.as_ref().is_some_and(|e| {
+                e.fires_on_opponent_effects() && e.condition.is_some()
+            })
+    }
+
     /// Opponent-caused trigger arm: 「(対戦相手のカードの効果でも発動する。)」
     ///
     /// Called from `push_movement_event` for every stage→stage area move whose
@@ -1186,41 +1200,44 @@ impl GameState {
         if owner_pid == causer_player_id {
             return; // own-side cause: the normal owner-side TAS handles it
         }
-        let stage_cards: Vec<i16> = if owner_pid == self.player1.id {
-            self.player1.stage.stage.to_vec()
+        // `[i16; 3]` is `Copy`: clone the array, not a heap Vec, so the
+        // per-move scan allocates nothing before it knows a watcher exists.
+        let stage_cards: [i16; 3] = if owner_pid == self.player1.id {
+            self.player1.stage.stage
         } else {
-            self.player2.stage.stage.to_vec()
+            self.player2.stage.stage
         };
         for &watcher_id in &stage_cards {
             if watcher_id == -1 {
                 continue;
             }
-            let (card_name, card_no, abilities) = match self.card_database.get_card(watcher_id) {
-                Some(c) => (
-                    c.name.to_string(),
-                    c.card_no.to_string(),
-                    c.abilities.clone(),
-                ),
+            // Read-only pre-scan. The old code deep-cloned the ability list and
+            // built TWO fresh `String`s (`name`, `card_no`) per watcher on every
+            // opponent-caused move, before it even knew whether the card had a
+            // matching watcher. `Card::name`/`card_no` are already `ArcStr`, so
+            // clone the handles, and use `with_ability` (a cache peek, no
+            // `Arc::clone`) to test the trigger/effect fields.
+            let (card_name, card_no, matched): (
+                crate::core::types::ArcStr,
+                crate::core::types::ArcStr,
+                SmallVec<[(usize, crate::Arc<crate::card::Ability>); 2]>,
+            ) = match self.card_database.get_card(watcher_id) {
+                Some(c) => {
+                    let mut matched = SmallVec::new();
+                    for (ability_idx, ar) in c.abilities.iter().enumerate() {
+                        if ar.with_ability(Self::is_opponent_cause_watcher) {
+                            matched.push((ability_idx, ar.resolve()));
+                        }
+                    }
+                    (c.name.clone(), c.card_no.clone(), matched)
+                }
                 None => continue,
             };
-            for (ability_idx, ar) in abilities.iter().enumerate() {
-                let ability = ar.resolve();
-                if !ability
-                    .triggers
-                    .as_ref()
-                    .is_some_and(|t| &**t == crate::triggers::AUTO)
-                {
-                    continue;
-                }
+            for (ability_idx, ability) in &matched {
                 let effect = match ability.effect.as_ref() {
                     Some(e) => e,
                     None => continue,
                 };
-                // Only effects carrying the explicit parenthetical extension.
-                let also_opponent = effect.fires_on_opponent_effects();
-                if !also_opponent {
-                    continue;
-                }
                 let condition = match effect.condition.as_ref() {
                     Some(c) => c,
                     None => continue,
@@ -1263,9 +1280,9 @@ impl GameState {
                 self.trigger_auto_ability_by_index_refs(
                     AbilityTrigger::Auto,
                     owner_pid.clone(),
-                    Some(card_no.as_str()),
+                    Some(card_no.clone()),
                     Some(watcher_id),
-                    ability_idx,
+                    *ability_idx,
                     Some(&smallvec::smallvec![moved_card_id]),
                     None,
                 );
@@ -1491,7 +1508,7 @@ pub fn trigger_auto_ability_by_index(
         self.trigger_auto_ability_by_index_refs(
             trigger_type,
             player_id.into(),
-            source_card_id,
+            source_card_id.map(crate::core::types::ArcStr::from),
             explicit_card_id,
             ability_index,
             trigger_moved_cards,
@@ -1500,11 +1517,11 @@ pub fn trigger_auto_ability_by_index(
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn trigger_auto_ability_by_index_refs(
+    pub(crate) fn trigger_auto_ability_by_index_refs(
         &mut self,
         trigger_type: AbilityTrigger,
         player_id: crate::core::player::PlayerId,
-        source_card_id: Option<&str>,
+        source_card_id: Option<crate::core::types::ArcStr>,
         explicit_card_id: Option<i16>,
         ability_index: usize,
         trigger_moved_cards: Option<&SmallVec<[i16; 4]>>,
@@ -1517,7 +1534,7 @@ pub fn trigger_auto_ability_by_index(
             if let Some(card) = self.card_database.get_card(card_id) {
                 if let Some(ar) = card.abilities.get(ability_index) {
                     let entry = self.build_ability_queue_entry(
-                        source_card_id.map(|s| crate::core::types::ArcStr::from(s)).unwrap_or_default(),
+                        source_card_id.unwrap_or_default(),
                         ability_index,
                         ar.to_arc(),
                         Some(card_id),
@@ -1735,7 +1752,7 @@ pub fn trigger_auto_ability_by_index(
             self.trigger_auto_ability_by_index_refs(
                 crate::game_state::AbilityTrigger::Auto,
                 crate::core::player::PlayerId::from(player_id),
-                Some(&*card_no),
+                Some(card_no.clone()),
                 Some(cid),
                 ability_idx,
                 None,
