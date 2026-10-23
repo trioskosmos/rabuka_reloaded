@@ -73,8 +73,19 @@
     /// what matters here is the deck the bot actually plays.
     #[test]
     fn locm_encoding_separates_the_evaluated_deck() {
-        /// Distinct live-card signatures over the embedded test set. Pinned.
-        const LIVE_SIGNATURES: usize = 40;
+    /// Distinct live-card signatures over the embedded test set. Pinned.
+    ///
+    /// 40 -> 41 (2026-10-23): the PL!S-cl1-* set added four live cards
+    /// (cl1-010 未体験HORIZON, cl1-011 想いよひとつになれ, cl1-012 キセキヒカル,
+    /// cl1-013 WATER BLUE NEW WORLD). Four cards entered the pool and the bucket
+    /// rose by one, so exactly one of them occupies a signature no existing live
+    /// held and the other three collide — LOCM's 17 dims are coarse (cost
+    /// bucket, score, blade, heart totals), so lives with similar stat profiles
+    /// are expected to share a vector. A rise is the safe direction: adding
+    /// cards can only introduce signatures, never collapse two cards onto one
+    /// vector (that is the fall this test exists to catch). Re-pinned by intent
+    /// after reviewing the added cards, not to silence the failure.
+    const LIVE_SIGNATURES: usize = 41;
         /// Distinct member signatures over the embedded test set. Pinned.
         const MEMBER_SIGNATURES: usize = 221;
 

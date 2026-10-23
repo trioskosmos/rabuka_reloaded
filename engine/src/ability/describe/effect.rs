@@ -795,6 +795,22 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
             }
         }
 
+        // The shuffle action renders the shuffle itself. The zone the shuffle applies
+        // to is carried by the surrounding sequential (a select→shuffle→place chain
+        // shuffles the SELECTED cards, which the engine models as a `shuffle: true`
+        // flag on the move leg — see `execute_shuffle`'s zone match), so the
+        // template deliberately does not read `target`: on the one corpus node that
+        // carries a standalone shuffle (ability 900, PL!S-cl1-013-CL) the parser
+        // stamped a zone word into `target`, which the engine reads as the PLAYER
+        // selector. Rendering that field would print the parser's artifact.
+        "shuffle" => {
+            if ja {
+                "それらをシャッフルする".to_string()
+            } else {
+                "Shuffle them".to_string()
+            }
+        }
+
         _ => effect.text.to_string(),
     }
 }
