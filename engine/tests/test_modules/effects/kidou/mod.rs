@@ -2,3 +2,4 @@
 // Regenerated from the directory listing at compile time.
 pub mod hs_bp1_002_rm_same_area_redeploy_test;
 pub mod pb4_gated_activation_score_total_kidou_pl_pb4_002_sec_test;
+pub mod s_cl1_003_kanan_self_cost_aqours_recovery_test;

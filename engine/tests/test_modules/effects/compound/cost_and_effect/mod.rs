@@ -27,6 +27,7 @@ pub mod optional_wait_energy_opponent_draw_pl_sp_bp5_027_l_test;
 pub mod pl_hs_sd1_008_test;
 pub mod reveal_cost_ten_or_twenty_under_member_draw_two_test;
 pub mod reveal_live_opponent_discard_or_four_blades_test;
+pub mod s_cl1_006_optional_hand_bottom_two_blades_test;
 pub mod self_discard_same_name_same_area_deploy_energy_under_q157_q184_test;
 pub mod success_score_six_discard_two_live_recovery_test;
 pub mod wait_self_bottom_mill_aqours_unwait_blades_pl_s_bp7_011_n_test;

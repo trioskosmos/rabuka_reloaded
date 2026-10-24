@@ -201,11 +201,19 @@ pub struct Player {
 
     pub exclusion_zone: ExclusionZone,
 
-    /// G8: while a 諱九↓縺ｪ繧翫◆縺БQUARIUM-style live card (custom
+    /// G8: while a 恋になりたいAQUARIUM-style live card (custom
     /// yell_source_modifier) is in this player's live/success zone, their yell
     /// reveals from the deck BOTTOM instead of the top. Refreshed each
     /// recalculate_constants by GameState::refresh_yell_sources.
     pub yell_from_bottom: bool,
+
+    /// The TIMED half of the same state: a `modify_yell_source` effect executed
+    /// by a non-constant ability (PL!S-cl1-007-CL's ライブ開始時 「ライブ終了時まで、
+    /// 自分のエールは…デッキの下から行う」). `refresh_yell_sources` ORs this into
+    /// `yell_from_bottom` instead of overwriting it, so a constant recalculation
+    /// cannot clobber a live-scoped modifier; the temporary-effect expiry clears
+    /// it (effect type `yell_source`).
+    pub timed_yell_from_bottom: bool,
 
     // Rule 9.6.2.1.2.1: Track card IDs that moved from non-stage to stage this turn.
     // When checking if an area can be specified for playing a new member, resolve the
@@ -259,6 +267,8 @@ impl Player {
             exclusion_zone: ExclusionZone::new(),
 
             yell_from_bottom: false,
+
+            timed_yell_from_bottom: false,
 
             deployed_this_turn: SmallVec::new(),
 

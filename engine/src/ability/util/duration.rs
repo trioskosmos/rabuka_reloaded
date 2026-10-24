@@ -31,6 +31,7 @@ pub(crate) fn is_revertable_effect_type(effect_type: &str) -> bool {
             | "heart_override"
             | "modify_cost"
             | "set_heart_type"
+            | "yell_source"
     ) || effect_type.starts_with("gain_blade")
         || effect_type.starts_with("gain_heart")
         || effect_type.starts_with("gain_ability:")

@@ -7,3 +7,4 @@ pub mod jidou;
 pub mod perf;
 pub mod rules;
 pub mod support;
+pub mod zz_probe_test;

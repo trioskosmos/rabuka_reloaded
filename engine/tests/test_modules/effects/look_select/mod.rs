@@ -14,6 +14,7 @@ pub mod pin_top;
 pub mod recruit_stage;
 pub mod reorder_top;
 pub mod reveal;
+pub mod s_cl1_005_look_top_optional_deck_bottom_test;
 pub mod search_deck;
 pub mod sequential_mill_then_group_recovery_test;
 pub mod split_top_bottom;

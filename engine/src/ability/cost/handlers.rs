@@ -165,6 +165,19 @@ fn cost_filter_desc_ja(cost: &AbilityEffect) -> String {
     if parts.is_empty() { String::new() } else { format!("（{}）", parts.join("、")) }
 }
 
+/// The destination phrase for a hand-cost prompt, from the cost node's own
+/// `destination`. Defaults to the 控え室, which is what every pre-cl1 hand cost
+/// used; PL!S-cl1-006-CL's 「手札を1枚デッキの一番下に置いてもよい」 is the first
+/// cost that bottoms the deck instead, and the prompt must say so.
+fn cost_dest_phrase_ja(cost: &AbilityEffect) -> String {
+    match cost.destination_any() {
+        Some("deck_bottom") => "デッキの一番下に置く".to_string(),
+        Some("deck_top") => "デッキの一番上に置く".to_string(),
+        Some("energy_deck") => "エネルギーデッキに置く".to_string(),
+        _ => "控え室に置く".to_string(),
+    }
+}
+
 impl AbilityResolver {
     pub fn validate_cost(&self, gs: &mut GameState, cost: &AbilityEffect) -> Result<(), String> {
         match cost.action {
@@ -583,6 +596,19 @@ let source = cost.source_str().unwrap_or("");
         let dest_opt = cost.destination_any();
         let is_hand_to_waitroom = source_zone == Some(Zone::Hand) && matches!(dest_opt, Some("discard") | Some("waitroom"));
         let dest_str = if is_hand_to_waitroom { " to waitroom" } else { "" };
+        // A hand cost is not always a discard: PL!S-cl1-006-CL bottoms the deck.
+        // The prompt names the destination the cost node carries so the offer
+        // matches what paying it will actually do.
+        let dest_str = if source_zone == Some(Zone::Hand) {
+            match dest_opt {
+                Some("deck_bottom") => " to the bottom of the deck",
+                Some("deck_top") => " to the top of the deck",
+                Some("energy_deck") => " to the energy deck",
+                _ => dest_str,
+            }
+        } else {
+            dest_str
+        };
         let filter_desc = cost_filter_desc_en(cost);
         let desc = if is_any_number {
             let max_str = if cost.max.unwrap_or(false) {
@@ -619,12 +645,17 @@ let source = cost.source_str().unwrap_or("");
             None
         };
         let desc_ja = if is_any_number {
-            format!("手札から任意枚控え室に置く{}（スキップ可）", cost_filter_desc_ja(cost))
+            format!(
+                "手札から任意枚{}{}（スキップ可）",
+                cost_filter_desc_ja(cost),
+                cost_dest_phrase_ja(cost)
+            )
         } else {
             format!(
-                "手札から{}枚{}控え室に置く{}",
+                "手札から{}枚{}{}{}",
                 effective_count,
                 cost_filter_desc_ja(cost),
+                cost_dest_phrase_ja(cost),
                 if is_optional { "（スキップ可）" } else { "" }
             )
         };

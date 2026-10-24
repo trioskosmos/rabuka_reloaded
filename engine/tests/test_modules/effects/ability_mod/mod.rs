@@ -14,3 +14,4 @@ pub mod live_total_threshold_pl_pr_020_pr_test;
 pub mod nonempty_success_zone_score_at_most_one_grants_total_score_test;
 pub mod reveal_hand_cost_total_grants_score_resolution_test;
 pub mod rina_gain_live_success_from_under_member_test;
+pub mod s_cl1_007_optional_discard_bottom_yell_source_test;

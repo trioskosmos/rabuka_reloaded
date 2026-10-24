@@ -21,8 +21,16 @@ impl super::resolver::AbilityResolver {
             .collect()
     }
 
-    /// Move validated hand-cost cards to discard + feed movement tracking.
-    /// Returns the newly moved card IDs.
+    /// Move validated hand-cost cards to the cost's destination + feed movement
+    /// tracking. Returns the newly moved card IDs.
+    ///
+    /// The destination comes from the cost node (`destination`, defaulting to
+    /// the 控え室). It is NOT always a discard: PL!S-cl1-006-CL's optional cost
+    /// is 「手札を1枚デッキの一番下に置いてもよい」, and hardcoding the 控え室
+    /// here paid that cost into the wrong zone — the card left the hand and
+    /// landed in the 控え室 instead of under the deck. This was the only
+    /// corpus card with a non-discard hand cost, which is why the hardcode
+    /// survived until the PL!S-cl1-* set landed.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::ability::choice) fn discard_hand_cost_selection(
         &mut self,
@@ -33,6 +41,7 @@ impl super::resolver::AbilityResolver {
         card_db: &crate::card::CardDatabase,
         validate_card: &mut impl FnMut(i16) -> bool,
         count: usize,
+        destination: Option<&str>,
     ) -> Vec<i16> {
         let new_card_ids: Vec<i16> = cost_hand_indices
             .iter()
@@ -54,12 +63,13 @@ impl super::resolver::AbilityResolver {
             count,
             new_card_ids
         );
+        let dest_zone = Zone::from_str(destination.unwrap_or("discard")).unwrap_or(Zone::Discard);
         let player = gs.resolve_target_player_mut(target);
         let (_, _, _) = util::move_cards(
             player,
             &new_card_ids,
             Zone::Hand.to_str(),
-            Zone::Discard.to_str(),
+            dest_zone.to_str(),
             None,
             card_db,
         );
@@ -72,7 +82,7 @@ impl super::resolver::AbilityResolver {
             gs.push_movement_event(
                 cid,
                 Zone::Hand.to_str(),
-                Zone::Discard.to_str(),
+                dest_zone.to_str(),
                 cause,
                 target,
                 false,
@@ -163,6 +173,12 @@ impl super::resolver::AbilityResolver {
             p.hand.cards.to_vec()
         };
         let cost_hand_indices = ctx.mfi(indices);
+        // The cost node's own destination (default: the 控え室). Owned because
+        // the entry cost borrows `gs`, which the move below needs mutably.
+        let cost_destination: Option<String> = gs
+            .entry_cost()
+            .and_then(|c| c.destination_any())
+            .map(|s| s.to_string());
         let new_card_ids = self.discard_hand_cost_selection(
             gs,
             &target,
@@ -171,6 +187,7 @@ impl super::resolver::AbilityResolver {
             card_db,
             validate_card,
             count,
+            cost_destination.as_deref(),
         );
         if new_card_ids.is_empty() {
             if !self.selection.moved_cards.is_empty() {

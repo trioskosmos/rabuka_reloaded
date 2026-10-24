@@ -1639,29 +1639,33 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
     fn refresh_yell_sources(&mut self) {
         let db = self.card_database.clone();
         for player in [&mut self.player1, &mut self.player2] {
-            player.yell_from_bottom = player
-                .live_card_zone
-                .cards
-                .iter()
-                .chain(player.success_live_card_zone.cards.iter())
-                .copied()
-                .any(|cid| {
-                    let Some(card) = db.get_card(cid) else { return false };
-                    card.abilities.iter().any(|ar| {
-                        // `with_ability`: a pure boolean over two field reads,
-                        // so the closure form needs no caller-declared storage
-                        // and pays no `Arc::clone`.
-                        ar.with_ability(|ability| {
-                            ability.triggers.as_ref().is_some_and(|trigger| {
-                                trigger.contains(crate::triggers::CONSTANT)
-                            }) && ability.effect.as_ref().is_some_and(|effect| {
-                                effect.action
-                                    == crate::ability::enums::ActionType::ModifyYellSource
-                                    && effect.yell_source_any() == Some("deck_bottom")
+            // OR the timed flag in rather than assigning the constant scan's
+            // result: a live-scoped `modify_yell_source` (PL!S-cl1-007-CL) lives
+            // in `timed_yell_from_bottom` and must survive a recalculation.
+            player.yell_from_bottom = player.timed_yell_from_bottom
+                || player
+                    .live_card_zone
+                    .cards
+                    .iter()
+                    .chain(player.success_live_card_zone.cards.iter())
+                    .copied()
+                    .any(|cid| {
+                        let Some(card) = db.get_card(cid) else { return false };
+                        card.abilities.iter().any(|ar| {
+                            // `with_ability`: a pure boolean over two field reads,
+                            // so the closure form needs no caller-declared storage
+                            // and pays no `Arc::clone`.
+                            ar.with_ability(|ability| {
+                                ability.triggers.as_ref().is_some_and(|trigger| {
+                                    trigger.contains(crate::triggers::CONSTANT)
+                                }) && ability.effect.as_ref().is_some_and(|effect| {
+                                    effect.action
+                                        == crate::ability::enums::ActionType::ModifyYellSource
+                                        && effect.yell_source_any() == Some("deck_bottom")
+                                })
                             })
                         })
-                    })
-                });
+                    });
         }
     }
 

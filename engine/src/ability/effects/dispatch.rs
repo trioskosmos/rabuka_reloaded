@@ -115,9 +115,14 @@ pub fn execute_effect(
             resolver.execute_modify_cost(gs, effect);
             Ok(())
         }
-        // Not an executor: this variant's effect is applied by the constant
-        // modifier scan in core::game_state::modifiers, not by dispatch.
-        ActionType::ModifyYellSource => Ok(()),
+        // 常時 printings are applied by the constant modifier scan in
+        // core::game_state::modifiers; NON-constant printings (PL!S-cl1-007-CL's
+        // ライブ開始時 「ライブ終了時まで…」) arrive here instead, and used to be a
+        // silent no-op — the effect never applied.
+        ActionType::ModifyYellSource => {
+            resolver.execute_modify_yell_source(gs, effect);
+            Ok(())
+        }
         // Also not an executor, and deliberately NOT a constant either: a
         // replacement rule is resolved once, at the moment the card is placed, by
         // `GameState::replacement_appear_wait_applies` (called from

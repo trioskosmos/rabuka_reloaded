@@ -70,6 +70,12 @@ impl GameState {
         // modify_yell_count modifiers belong to the finished live.
         self.cheer_check_base = None;
         self.yell_count_modifiers.clear();
+        // The timed yell-source flag is live-scoped too. The `yell_source`
+        // temporary effect's expiry clears it in the normal path; this is the
+        // belt-and-braces clear for a live that ends without that effect being
+        // processed (e.g. a permanent printing, which registers no effect).
+        self.player1.timed_yell_from_bottom = false;
+        self.player2.timed_yell_from_bottom = false;
     }
 
     /// Undo one expired effect's modifiers.
@@ -82,6 +88,17 @@ impl GameState {
             "activation_cost_increase" | "activation_cost_decrease" => {
                 self.prohibition_effects
                     .retain(|p| !p.contains(&effect.effect_type));
+            }
+            "yell_source" => {
+                // A live-scoped modify_yell_source expired: drop the timed flag
+                // and recompute so the yell returns to the top. The constant
+                // scan is re-run by the caller's recalculate_constants; the
+                // OR in refresh_yell_sources keeps a 常時 modifier alive.
+                let target = effect.target_player_id.clone();
+                let player = self.resolve_target_player_mut(&target);
+                player.timed_yell_from_bottom = false;
+                player.yell_from_bottom = false;
+                log::debug!("[YELL_SOURCE] expired for {} — yell back to the deck top", target);
             }
             "set_blade_count" => {
                 if let Some(ref data) = effect.effect_data {

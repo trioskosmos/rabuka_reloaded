@@ -171,6 +171,55 @@ impl AbilityResolver {
 
     // ===== LEAF EFFECTS (all data directly from AbilityEffect params) =====
 
+    /// `modify_yell_source` executed by a non-constant ability.
+    ///
+    /// The 常時 printing (PL!S-bp7-022-L 恋になりたいAQUARIUM) is applied by
+    /// `refresh_yell_sources`'s constant scan. The ライブ開始時 printing
+    /// (PL!S-cl1-007-CL 「ライブ終了時まで、自分のエールは、デッキの上から行う代わりに
+    /// デッキの下から行う」) reaches dispatch instead, and dispatch used to be a
+    /// no-op — the effect never applied, so the paid cost bought nothing.
+    ///
+    /// The timed flag is kept SEPARATE from `yell_from_bottom` because
+    /// `refresh_yell_sources` recomputes that field from the constants on every
+    /// `recalculate_constants`; a live-scoped modifier written into it directly
+    /// would be wiped by the next recalculation. `refresh_yell_sources` ORs this
+    /// flag in, and the `yell_source` temporary effect clears it at expiry.
+    pub(crate) fn execute_modify_yell_source(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
+        // Only the deck-bottom form exists in the corpus; anything else is a
+        // source the yell path does not know, so it must not set the flag.
+        if effect.yell_source_any() != Some("deck_bottom") {
+            log::debug!(
+                "[YELL_SOURCE] unsupported yell_source {:?} — ignored",
+                effect.yell_source_any()
+            );
+            return;
+        }
+        let target = effect.target_name().to_string();
+        {
+            let player = gs.resolve_target_player_mut(&target);
+            player.timed_yell_from_bottom = true;
+            player.yell_from_bottom = true;
+        }
+        log::debug!(
+            "[YELL_SOURCE] {} yells from the deck bottom (duration {:?})",
+            target,
+            effect.duration_any()
+        );
+        // Register the duration so the flag expires with the live. A permanent
+        // (no duration) printing would skip the temporary effect and stay set
+        // until the next live's state clear.
+        if effect.duration_any().is_some() {
+            crate::ability::util::push_temporary_effect(
+                gs,
+                "yell_source",
+                effect.duration_any(),
+                &target,
+                "Yell from the bottom of the deck",
+                None,
+            );
+        }
+    }
+
     pub(crate) fn execute_activate_ability(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         let ability_text_binding = effect.ability_text_any();
         let ability_text = ability_text_binding.unwrap_or("");
