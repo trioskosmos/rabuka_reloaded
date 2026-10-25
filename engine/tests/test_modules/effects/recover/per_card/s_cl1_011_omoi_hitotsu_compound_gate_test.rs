@@ -18,7 +18,6 @@
 //! passes both others: any 3 Aqours members would satisfy it.
 use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
-use rabuka_engine::zones::MemberArea;
 
 const LIVE: &str = "PL!S-cl1-011-CL";
 /// Three Aqours members that all carry heart02 — the shared colour.
@@ -197,6 +196,3 @@ fn cl1_011_non_aqours_revealed_cards_are_not_candidates() {
     );
 }
 
-// Keep the MemberArea import meaningful if a future variant stages by area.
-#[allow(dead_code)]
-fn _area_marker(_: MemberArea) {}

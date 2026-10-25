@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-25T05:35:20.389737+00:00",
+  "generated_at": "2026-10-25T06:28:28.138881+00:00",
   "stats": {
     "total_cards": 2690,
     "cards_with_abilities": 1677,
@@ -8,7 +8,7 @@
     "unique_abilities": 1006
   },
   "n_files": 1072,
-  "n_tests": 4459,
+  "n_tests": 4464,
   "total_cards": 828,
   "covered_cards": 828,
   "abilities_on_covered": 1006,
@@ -325,9 +325,9 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 872,
+    "L2+choice": 874,
     "L2": 103,
-    "L1+choice": 30,
+    "L1+choice": 28,
     "L1": 1
   },
   "qa_rulings": {
@@ -1016,7 +1016,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4459,
+  "n_test_fns_parsed": 4464,
   "abilities": [
     {
       "idx": 0,
@@ -1442,8 +1442,8 @@
         "engine/tests/test_modules/effects/conditional/zone_source/discard_placed_group_live_or_blade_condition_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/per_unit_member_cost_reduction_q249_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/both_waitrooms_member_restore_threshold_q242_test.rs",
-        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_parse_gap_test.rs",
-        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_parse_gap_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_test.rs",
         "engine/tests/test_modules/effects/deploy/paid_energy_same_name_debut_chain_q200_q201_q202_test.rs",
         "engine/tests/test_modules/effects/draw/until_count/miyata_draw_until_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs",
@@ -1510,7 +1510,7 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "burn_moves_only_energy_member_card_stays_under"
       ],
-      "covering_test_count": 350,
+      "covering_test_count": 352,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -1537,13 +1537,13 @@
         "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
         "cl1_011_two_aqours_members_do_nothing",
+        "cl1_013_multiple_picks_all_land_at_the_bottom",
         "diamond_rejects_member_with_one_owned_heart04",
         "diamond_takes_member_with_two_owned_heart04",
         "eli_cost_look_three_takes_one_to_hand",
-        "eli_declined_cost_skips_look_entirely",
-        "emma_all_and_green_blade_hearts_do_not_meet_member_color_condition"
+        "eli_declined_cost_skips_look_entirely"
       ],
-      "direct_test_count": 84,
+      "direct_test_count": 85,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16525,7 +16525,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_parse_gap_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/bottom_card_accepted_to_fourth_from_top_test.rs",
         "engine/tests/test_modules/effects/look_select/pin_top/paid_look_three_splits_hand_top_and_waitroom_test.rs",
@@ -16543,7 +16543,9 @@
         "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
         "cl1_011_two_aqours_members_do_nothing",
+        "cl1_013_blade_heart_holding_member_is_not_a_candidate",
         "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05",
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
@@ -16562,11 +16564,9 @@
         "kokoro_high_member_sets_cost_and_grants_heart05",
         "kokoro_no_dollchestra_in_hand_no_gate",
         "kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised",
-        "multi_color_heart_condition_met_grants_both_colors",
-        "multi_color_heart_condition_not_met_does_not_queue",
-        "multi_color_heart_wrong_group_does_not_trigger"
+        "multi_color_heart_condition_met_grants_both_colors"
       ],
-      "covering_test_count": 39,
+      "covering_test_count": 41,
       "direct_tests": [
         "azalea_mulligan_redraws_openings_without_engine_pieces",
         "cl1_011_non_aqours_revealed_cards_are_not_candidates",
@@ -16574,6 +16574,7 @@
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
         "cl1_011_two_aqours_members_do_nothing",
         "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05",
         "kanan_no_matching_cost_only_the_mill_happens",
         "multi_color_heart_condition_met_grants_both_colors",
@@ -16582,7 +16583,7 @@
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
         "pl_s_bp7_010_n_the_card_that_moves_is_specifically_the_bottom_one"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -27903,6 +27904,8 @@
         "butterfly_wing_suppression_survives_repeated_constant_scans",
         "card_count_condition_negative_wrong_hearts",
         "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_expiry_does_not_silence_a_co_present_constant_source",
+        "cl1_007_expiry_returns_the_yell_to_the_deck_top",
         "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "comparison_condition_negative_insufficient_score",
         "cooking_accept_gives_heart01_to_all_niji_members",
@@ -27917,11 +27920,9 @@
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
-        "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242",
-        "fingerprint_distinguishes_ordered_card_ids_with_equal_zone_lengths",
-        "genki_zenkai_own_live_success_stays_invalidated_across_repeated_derivation"
+        "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242"
       ],
-      "covering_test_count": 106,
+      "covering_test_count": 108,
       "direct_tests": [
         "audrey_alone_on_stage_scores_plus_1",
         "audrey_high_target_scores_plus_1",
@@ -31847,8 +31848,8 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_parse_gap_test.rs",
-        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_parse_gap_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q273_fired_debut_ability_cost_paid_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs",
@@ -31862,7 +31863,9 @@
         "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
         "cl1_011_two_aqours_members_do_nothing",
+        "cl1_013_blade_heart_holding_member_is_not_a_candidate",
         "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05",
         "live_start_resolution_reposition_non_mus_resolver_does_not_reposition_anything",
         "live_start_resolution_reposition_once_per_turn_blocks_second_resolution",
@@ -31879,12 +31882,13 @@
         "yell_three_members_without_blade_heart_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "covering_test_count": 22,
+      "covering_test_count": 24,
       "direct_tests": [
         "cl1_011_non_aqours_revealed_cards_are_not_candidates",
         "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
         "cl1_011_two_aqours_members_do_nothing",
+        "cl1_013_multiple_picks_all_land_at_the_bottom",
         "live_start_resolution_reposition_non_mus_resolver_does_not_reposition_anything",
         "multi_color_heart_condition_met_grants_both_colors",
         "q273_fired_debut_ability_cost_is_paid",
@@ -31893,7 +31897,7 @@
         "yell_three_members_without_blade_heart_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33942,6 +33946,8 @@
         "bottom_yell_source_yell_from_bottom_short_deck",
         "bottom_yell_source_yell_from_bottom_two_yells",
         "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_expiry_does_not_silence_a_co_present_constant_source",
+        "cl1_007_expiry_returns_the_yell_to_the_deck_top",
         "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "no_yell_source_modifier_reveals_from_top",
         "opponent_yell_source_modifier_does_not_change_own_yell",
@@ -33951,7 +33957,7 @@
         "sampling_matches_without_replacement_probability",
         "wrong_color_total_approximation_and_joint_allocation"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 18,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -33959,11 +33965,12 @@
         "bottom_yell_source_leaves_zone_reverts_to_top",
         "bottom_yell_source_yell_from_bottom_short_deck",
         "bottom_yell_source_yell_from_bottom_two_yells",
+        "cl1_007_expiry_does_not_silence_a_co_present_constant_source",
         "no_yell_source_modifier_reveals_from_top",
         "opponent_yell_source_modifier_does_not_change_own_yell",
         "real_double_grey_icon_uses_engine_conversion"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -34005,6 +34012,8 @@
         "bottom_yell_source_yell_from_bottom_short_deck",
         "bottom_yell_source_yell_from_bottom_two_yells",
         "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_expiry_does_not_silence_a_co_present_constant_source",
+        "cl1_007_expiry_returns_the_yell_to_the_deck_top",
         "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "no_yell_source_modifier_reveals_from_top",
         "opponent_yell_source_modifier_does_not_change_own_yell",
@@ -34014,7 +34023,7 @@
         "sampling_matches_without_replacement_probability",
         "wrong_color_total_approximation_and_joint_allocation"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 18,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -34022,11 +34031,12 @@
         "bottom_yell_source_leaves_zone_reverts_to_top",
         "bottom_yell_source_yell_from_bottom_short_deck",
         "bottom_yell_source_yell_from_bottom_two_yells",
+        "cl1_007_expiry_does_not_silence_a_co_present_constant_source",
         "no_yell_source_modifier_reveals_from_top",
         "opponent_yell_source_modifier_does_not_change_own_yell",
         "real_double_grey_icon_uses_engine_conversion"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -54517,6 +54527,7 @@
         "cl1_012_matching_live_is_retrieved_to_the_deck_top",
         "cl1_012_only_same_name_lives_are_candidates",
         "cl1_012_retrieval_can_be_declined",
+        "cl1_012_units_without_matching_candidates_do_nothing",
         "live_success_per_wait_member_adds_score",
         "live_success_yell_reveal_live_to_deck_bottom",
         "s_bp2_021_live_success_empty_yell_no_move",
@@ -54524,17 +54535,18 @@
         "s_bp2_021_live_success_skip_optional",
         "s_bp2_021_live_success_with_live_in_yell_moves_to_deck_bottom"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 14,
       "direct_tests": [
         "cl1_012_matching_live_is_retrieved_to_the_deck_top",
         "cl1_012_only_same_name_lives_are_candidates",
+        "cl1_012_units_without_matching_candidates_do_nothing",
         "live_success_yell_reveal_live_to_deck_bottom",
         "s_bp2_021_live_success_empty_yell_no_move",
         "s_bp2_021_live_success_no_live_in_yell_no_move",
         "s_bp2_021_live_success_skip_optional",
         "s_bp2_021_live_success_with_live_in_yell_moves_to_deck_bottom"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -56979,18 +56991,20 @@
       ],
       "base": "PL!S-cl1-007",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs"
       ],
       "covering_tests": [
         "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_expiry_does_not_silence_a_co_present_constant_source",
+        "cl1_007_expiry_returns_the_yell_to_the_deck_top",
         "cl1_007_paid_cost_yells_from_the_deck_bottom"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 4,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -57019,7 +57033,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
-        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_parse_gap_test.rs"
+        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs"
       ],
       "covering_tests": [
         "cl1_010_centre_member_gains_a_blade_per_placed_card",
@@ -57105,16 +57119,18 @@
         "cl1_012_empty_success_zone_does_nothing",
         "cl1_012_matching_live_is_retrieved_to_the_deck_top",
         "cl1_012_only_same_name_lives_are_candidates",
-        "cl1_012_retrieval_can_be_declined"
+        "cl1_012_retrieval_can_be_declined",
+        "cl1_012_units_without_matching_candidates_do_nothing"
       ],
-      "covering_test_count": 4,
+      "covering_test_count": 5,
       "direct_tests": [
         "cl1_012_empty_success_zone_does_nothing",
         "cl1_012_matching_live_is_retrieved_to_the_deck_top",
         "cl1_012_only_same_name_lives_are_candidates",
-        "cl1_012_retrieval_can_be_declined"
+        "cl1_012_retrieval_can_be_declined",
+        "cl1_012_units_without_matching_candidates_do_nothing"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57136,23 +57152,27 @@
       ],
       "base": "PL!S-cl1-013",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_parse_gap_test.rs"
+        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_test.rs"
       ],
       "covering_tests": [
+        "cl1_013_blade_heart_holding_member_is_not_a_candidate",
         "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 4,
       "direct_tests": [
+        "cl1_013_blade_heart_holding_member_is_not_a_candidate",
         "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57656,6 +57676,8 @@
         "choice_metadata_preserves_offered_and_chosen",
         "choice_resolved_metadata_is_trimmed_and_captures_chosen",
         "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_expiry_does_not_silence_a_co_present_constant_source",
+        "cl1_007_expiry_returns_the_yell_to_the_deck_top",
         "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "condition_loss_removes_delayed_registration_and_restoring_stage_registers_once",
         "cost12_below_threshold_no_trigger",
@@ -57666,11 +57688,9 @@
         "cost_at_least_20_fires",
         "cost_below_20_does_not_fire",
         "debut_look_three_can_reveal_group_live_not_only_member",
-        "debut_look_three_decline_discards_all_looked_cards",
-        "debut_look_three_no_group_card_discards_all_without_pick",
-        "debut_look_three_reveals_group_member_and_discards_other_cards"
+        "debut_look_three_decline_discards_all_looked_cards"
       ],
-      "covering_test_count": 303,
+      "covering_test_count": 305,
       "direct_tests": [
         "all_three_required_hearts_member_is_added_to_hand",
         "aquarium_live_success_aqours_hearts_score_plus_one",
@@ -58191,7 +58211,7 @@
         "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/s_cl1_006_optional_hand_bottom_two_blades_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/live_start_two_cards_optional_group_live_topdeck_gain_hearts_test.rs",
-        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_parse_gap_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_group_only_required_hearts_twelve_gain_two_all_hearts_test.rs",
         "engine/tests/test_modules/effects/kidou/s_cl1_003_kanan_self_cost_aqours_recovery_test.rs",
@@ -58226,13 +58246,13 @@
         "cl1_006_declining_the_cost_grants_no_blades",
         "cl1_006_paying_the_cost_grants_exactly_two_blades",
         "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_expiry_does_not_silence_a_co_present_constant_source",
+        "cl1_007_expiry_returns_the_yell_to_the_deck_top",
         "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "cl1_010_centre_member_gains_a_blade_per_placed_card",
-        "cl1_010_score_icon_live_goes_to_the_deck_bottom",
-        "cl1_012_empty_success_zone_does_nothing",
-        "cl1_012_matching_live_is_retrieved_to_the_deck_top"
+        "cl1_010_score_icon_live_goes_to_the_deck_bottom"
       ],
-      "covering_test_count": 72,
+      "covering_test_count": 75,
       "direct_tests": [
         "ab1_group_bearing_live_card_can_move",
         "cl1_002_declining_moves_nothing",
@@ -58245,6 +58265,7 @@
         "cl1_012_matching_live_is_retrieved_to_the_deck_top",
         "cl1_012_only_same_name_lives_are_candidates",
         "cl1_012_retrieval_can_be_declined",
+        "cl1_012_units_without_matching_candidates_do_nothing",
         "determination_cascade_p1_failure_relocation_p2_success",
         "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
         "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
@@ -58257,7 +58278,7 @@
         "required_hearts_exact_twelve_gain_two_all_hearts",
         "required_hearts_nine_grants_no_all_hearts"
       ],
-      "direct_test_count": 22,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

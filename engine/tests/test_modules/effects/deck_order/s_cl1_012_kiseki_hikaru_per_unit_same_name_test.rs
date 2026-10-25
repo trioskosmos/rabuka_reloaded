@@ -131,13 +131,7 @@ fn cl1_012_only_same_name_lives_are_candidates() {
     );
 }
 
-/// KNOWN GAP: the per-unit gate is not carried. With NO 『Aqours』 live in the
-/// success zone there is no unit to retrieve for, yet the ability still offers its
-/// selection.
-///
-/// Fix: the per-unit source (`location: success_live_zone`, group 『Aqours』) must
-/// be read at execution time — zero units means zero selections, and the ability
-/// does nothing.
+/// EDGE: zero units gate the whole ability.
 #[test]
 fn cl1_012_empty_success_zone_does_nothing() {
     let db = load_real_database();
@@ -153,10 +147,8 @@ fn cl1_012_empty_success_zone_does_nothing() {
     );
 }
 
-/// KNOWN GAP: 「1枚まで」 is optional, but the prompt carries `allow_skip: false`,
-/// so the player is forced to take a card.
-///
-/// Fix: the `max` flag on the select must reach the prompt as `allow_skip`.
+/// EDGE: 「1枚まで」 is optional — the `max` flag reaches the prompt as
+/// `allow_skip`.
 #[test]
 fn cl1_012_retrieval_can_be_declined() {
     let db = load_real_database();
@@ -174,5 +166,33 @@ fn cl1_012_retrieval_can_be_declined() {
     assert_eq!(
         waitroom_after, waitroom_before,
         "declining 「1枚まで」 must leave the 控え室 untouched"
+    );
+}
+
+/// EDGE: units exist but the 控え室 holds NO same-name live — nothing is offered
+/// and nothing moves. An implementation that filters by name only when candidates
+/// exist (or not at all) would still prompt here.
+#[test]
+fn cl1_012_units_without_matching_candidates_do_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let unit = game.id(UNIT_A);
+    let stranger = game.id(DECOY); // a live whose name matches no unit
+    let live = setup(&mut game, &[unit], &[stranger]);
+
+    fire(&mut game, live);
+
+    assert!(
+        !game.has_pending_choice(),
+        "the success-zone unit has no same-name twin in the 控え室 — no selection \
+         may be offered"
+    );
+    let deck: Vec<i16> = game.state.player1.main_deck.cards.iter().copied().collect();
+    assert_eq!(deck.len(), 10, "nothing may be moved into the deck");
+    let waitroom: Vec<i16> = game.state.player1.waitroom.cards.iter().copied().collect();
+    assert_eq!(
+        waitroom,
+        vec![stranger],
+        "the stranger stays in the 控え室 untouched"
     );
 }

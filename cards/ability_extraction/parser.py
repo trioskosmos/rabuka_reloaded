@@ -12853,6 +12853,10 @@ def _fold_select_shuffle_deck_bottom(effect):
                 move.pop("count", None)
                 if holder is not None:
                     holder[0]["actions"].pop(holder[1])
+                    # Removing the move can leave a child-less sequential behind;
+                    # unwrap it rather than emitting a no-op dispatch node.
+                    if not holder[0]["actions"]:
+                        acts.pop(j)
                 leg["actions"] = [inner[0], move]
                 return
     for node in list(iter_dict_nodes(effect)):

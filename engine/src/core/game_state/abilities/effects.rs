@@ -80,9 +80,9 @@ impl GameState {
 
     /// Undo one expired effect's modifiers.
     ///
-    /// Returns true when the effect was a gained ability: that is the one case
-    /// whose removal invalidates a cached constant and so forces a
-    /// `recalculate_constants` afterwards.
+    /// Returns true when the removal invalidates a cached constant and so forces a
+    /// `recalculate_constants` afterwards — a gained ability, or a flag the
+    /// constant landscape feeds into (`yell_source`).
     fn revert_expired_effect(&mut self, effect: &crate::core::types::TemporaryEffect) -> bool {
         match effect.effect_type.as_str() {
             "activation_cost_increase" | "activation_cost_decrease" => {
@@ -90,15 +90,20 @@ impl GameState {
                     .retain(|p| !p.contains(&effect.effect_type));
             }
             "yell_source" => {
-                // A live-scoped modify_yell_source expired: drop the timed flag
-                // and recompute so the yell returns to the top. The constant
-                // scan is re-run by the caller's recalculate_constants; the
-                // OR in refresh_yell_sources keeps a 常時 modifier alive.
+                // A live-scoped modify_yell_source expired: drop the timed flag so
+                // the yell returns to the top. Return TRUE — removing the flag
+                // invalidates the cached `yell_from_bottom` exactly like a gained
+                // ability does, so the caller must re-run recalculate_constants
+                // (whose refresh_yell_sources re-scans 常時 cards and ORs the timed
+                // flag back in). Without the re-scan, an expiry on a board that
+                // ALSO carries the 常時 printing (PL!S-bp7-022-L) would wrongly
+                // silence the constant until the next unrelated recalculation.
                 let target = effect.target_player_id.clone();
                 let player = self.resolve_target_player_mut(&target);
                 player.timed_yell_from_bottom = false;
                 player.yell_from_bottom = false;
                 log::debug!("[YELL_SOURCE] expired for {} — yell back to the deck top", target);
+                return true;
             }
             "set_blade_count" => {
                 if let Some(ref data) = effect.effect_data {

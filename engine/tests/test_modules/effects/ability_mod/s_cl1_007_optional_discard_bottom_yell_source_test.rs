@@ -67,8 +67,14 @@ fn setup(game: &mut TestGame) -> (i16, i16, Vec<i16>, Vec<i16>) {
 
 fn yell_revealed(game: &mut TestGame, count: u8) -> Vec<i16> {
     let pid = game.state.player1.id.clone();
+    // Snapshot the deck: the yell CONSUMES the revealed cards (deck -> resolution),
+    // so a second observation must see the same deck or it reads a shifted pool.
+    let deck_before = game.state.player1.main_deck.cards.clone();
     game.state.perform_cheer_check(&pid, count).unwrap();
-    game.state.resolution_zone.cards.iter().copied().collect()
+    let revealed = game.state.resolution_zone.cards.iter().copied().collect();
+    game.state.player1.main_deck.cards = deck_before;
+    game.state.resolution_zone.cards.clear();
+    revealed
 }
 
 #[test]
@@ -123,4 +129,88 @@ fn cl1_007_declined_cost_yells_from_the_deck_top() {
         "with the cost declined there is no yell-source modifier: the yell reveals the \
          TOP cards, exactly as with no ability at all"
     );
+}
+
+/// EDGE: the modifier expires at live end. After `check_expired_effects` sees a
+/// non-Live turn phase, the timed flag is dropped and the yell is back on the TOP.
+#[test]
+fn cl1_007_expiry_returns_the_yell_to_the_deck_top() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db.clone());
+    let (maru, _cost_card, top, bottom) = setup(&mut game);
+    // Keep the modifier alive until we choose to expire it.
+    game.state.current_turn_phase = rabuka_engine::core::types::TurnPhase::Live;
+
+    fire_trigger(&mut game, maru, AbilityTrigger::LiveStart, "ライブ開始時");
+    game.select_indices(&[0]); // pay
+    game.drain_auto_ability_choices();
+    let revealed = yell_revealed(&mut game, 3);
+    assert!(
+        same_set(&revealed, &bottom),
+        "precondition: the paid modifier bottoms the yell"
+    );
+
+    // Live ends → the LiveEnd temporary effect expires.
+    game.state.current_turn_phase =
+        rabuka_engine::core::types::TurnPhase::FirstAttackerNormal;
+    game.state.check_expired_effects();
+
+    let revealed = yell_revealed(&mut game, 3);
+    assert!(
+        same_set(&revealed, &top),
+        "after the modifier expires the yell must return to the TOP, got {:?}",
+        revealed
+    );
+}
+
+/// EDGE: the 常時 printing (PL!S-bp7-022-L 恋になりたいAQUARIUM) is ALSO live. The
+/// timed flag expiring must not silence the constant: `revert_expired_effect`
+/// returning true forces the recalculate, whose constant scan re-applies the 常時.
+/// A revert that just clears both flags without the re-scan fails exactly here.
+#[test]
+fn cl1_007_expiry_does_not_silence_a_co_present_constant_source() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db.clone());
+    let (maru, _cost_card, top, bottom) = setup(&mut game);
+    game.state.current_turn_phase = rabuka_engine::core::types::TurnPhase::Live;
+    // The constant live sits in the success zone — refresh_yell_sources scans it.
+    let constant = game.id("PL!S-bp7-022-L");
+    game.state
+        .player1
+        .success_live_card_zone
+        .cards
+        .push(constant);
+
+    fire_trigger(&mut game, maru, AbilityTrigger::LiveStart, "ライブ開始時");
+    game.select_indices(&[0]); // pay
+    game.drain_auto_ability_choices();
+    let revealed = yell_revealed(&mut game, 3);
+    assert!(
+        same_set(&revealed, &bottom),
+        "precondition: bottom while the timed modifier (or the constant) is active"
+    );
+
+    game.state.current_turn_phase =
+        rabuka_engine::core::types::TurnPhase::FirstAttackerNormal;
+    game.state.check_expired_effects();
+    // The flags alone prove the fix: timed gone, constant re-applied by the
+    // recalculate the revert's `true` triggered.
+    assert!(
+        !game.state.player1.timed_yell_from_bottom
+            && game.state.player1.yell_from_bottom,
+        "after expiry: timed must be false, the 常時 card's bottom must survive \
+         (timed={:?}, yfb={:?})",
+        game.state.player1.timed_yell_from_bottom,
+        game.state.player1.yell_from_bottom
+    );
+
+    let revealed = yell_revealed(&mut game, 3);
+    assert!(
+        same_set(&revealed, &bottom),
+        "the 常時 card still bottoms the yell after the timed modifier expires — \
+         a revert that clears the constant too: revealed={:?} bottom={:?}",
+        revealed,
+        bottom
+    );
+    let _ = top; // the top pool is only a counterweight here
 }

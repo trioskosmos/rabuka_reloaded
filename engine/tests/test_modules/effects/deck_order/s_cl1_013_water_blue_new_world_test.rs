@@ -6,37 +6,30 @@
 //! 自分のステージにいる『Aqours』のメンバー1人は、これによりデッキの下に置いたカード2枚につき、
 //! {{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る。
 //!
-//! ## KNOWN GAP — the ability currently does nothing at all
+//! ## FIXED — `_fold_select_shuffle_deck_bottom` routes this to the canonical shape
 //!
-//! Observed: firing the ライブ開始時 produces no prompt and no state change. The
-//! parse carries a malformed chain:
+//! The parse used to carry a malformed chain:
 //!
 //! ```text
 //! sequential
 //!   ├─ sequential
-//!   │    ├─ select {source:discard, count:6, negation has_blade_heart, shuffle:true}
+//!   │    ├─ select {source:discard, count:6, negation has_blade_heart}
 //!   │    └─ shuffle {target:"energy_deck"}          <- wrong field AND wrong zone
 //!   └─ sequential
 //!        ├─ move_cards {source:"hand", dest:"deck_bottom", count:1}   <- wrong source
 //!        └─ gain_resource {heart05 x2, per_unit_count:2, previous_moved_cards}
 //! ```
 //!
-//! Three defects, in order of impact:
-//!   1. the standalone `shuffle` node carries `target: "energy_deck"`. `target` is
-//!      the PLAYER selector in the engine; the zone belongs in `source`, and the
-//!      shuffle here applies to the SELECTED cards, not to a deck at all. The
-//!      established encoding for "select, shuffle, put at deck bottom" is a single
-//!      `move_cards` with `shuffle: true` (the parser's own rule at parser.py:5176
-//!      builds that shape) — this card took a different path;
-//!   2. the move leg's `source` is `"hand"` instead of the selected cards, so even
-//!      if the chain ran it would move a hand card, not the six picked members;
-//!   3. the selection is never reached, which is why nothing happens at all.
+//! Two things were wrong with it: the standalone shuffle node's own fragment has no
+//! zone word, so the shuffle rule defaulted it to the ENERGY deck; and the move
+//! leg's source was the hand instead of the selected cards. The normaliser folds
+//! the pair into ONE move of the selected cards carrying `shuffle: true` — the
+//! encoding the non-optional 「シャッフルし…デッキの下に置く」 builder already emits —
+//! and unwraps the child-less sequential the removal leaves behind.
 //!
-//! Closing it means folding the shuffle into the move leg's `shuffle` flag and
-//! pointing the move at `selected_cards` — i.e. routing this text through the
-//! existing select→shuffle→bottom builder instead of a bespoke chain.
-//!
-//! The tests below are the target behaviour, kept ignored until the parse lands.
+//! The blade-heart-less filter is verified both ways below: a member WITH a blade
+//! heart is not a candidate (that test's first fixture choice was wrong and the
+//! filter was right).
 use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
 
@@ -125,5 +118,56 @@ fn cl1_013_two_placed_cards_grant_two_heart05() {
             .get_heart_modifier(member, rabuka_engine::card::HeartColor::Heart05),
         0,
         "ONE card placed is not two, so no heart05 yet"
+    );
+}
+
+/// EDGE: the filter is the printed 「ブレードハートを持たない」 — a member WITH a
+/// blade heart is not a candidate, so a blade-heart-holding member in the 控え室
+/// stays there and the deck is untouched.
+#[test]
+fn cl1_013_blade_heart_holding_member_is_not_a_candidate() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let holder = game.id("PL!S-PR-015-PR"); // blade_heart: b_heart04
+    let (live, _member) = setup(&mut game, &[holder]);
+
+    fire(&mut game, live);
+
+    assert!(
+        !game.has_pending_choice(),
+        "a member WITH a blade heart fails 「ブレードハートを持たない」 — no pick"
+    );
+    let deck = game.state.player1.main_deck.cards.clone();
+    assert!(!deck.contains(&holder), "nothing moved into the deck");
+    let waitroom: Vec<i16> = game.state.player1.waitroom.cards.iter().copied().collect();
+    assert_eq!(waitroom, vec![holder], "the member stays in the 控え室");
+}
+
+/// EDGE: several legal picks all go under the deck. The fold sets `all: true` on
+/// the move, so both selected cards land in the bottom segment (shuffle makes the
+/// ORDER random — compare the bottom SET, not the order).
+#[test]
+fn cl1_013_multiple_picks_all_land_at_the_bottom() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let pick_a = game.id(PICK);
+    let pick_b = game.id(CENTRE_MEMBER); // also blade-heart-less, also 『Aqours』
+    let (live, _member) = setup(&mut game, &[pick_a, pick_b]);
+
+    fire(&mut game, live);
+    game.drain_choices_strict(&["SelectCard"], &[0, 1]);
+    game.state.process_pending_auto_abilities("player1");
+
+    let deck = game.state.player1.main_deck.cards.clone();
+    let deck_len = deck.len();
+    assert_eq!(deck_len, 12, "two picks moved from the 控え室 into the deck");
+    let bottom_two: Vec<i16> = deck[deck_len - 2..].to_vec();
+    let mut got = bottom_two.clone();
+    let mut want = vec![pick_a, pick_b];
+    got.sort_unstable();
+    want.sort_unstable();
+    assert_eq!(
+        got, want,
+        "both picked members are the two bottom cards (order random: shuffled)"
     );
 }
