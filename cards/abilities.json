@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-25T16:31:28.275708",
+  "generated_at": "2026-10-25T17:46:23.074052",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "83584eb7",
+  "engine_commit": "748f3dfc",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -402,7 +402,8 @@
         "action": "draw_card",
         "count": 1,
         "source": "deck",
-        "destination": "hand"
+        "destination": "hand",
+        "once_per_turn": true
       }
     },
     {
@@ -846,7 +847,8 @@
         "count": 1,
         "card_type": "live_card",
         "target": "self",
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -913,7 +915,8 @@
         "action": "draw_card",
         "count": 1,
         "source": "deck",
-        "destination": "hand"
+        "destination": "hand",
+        "once_per_turn": true
       }
     },
     {
@@ -1037,7 +1040,8 @@
         "group_names": [
           "μ's"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -1152,6 +1156,7 @@
             "resource": "heart"
           }
         ],
+        "once_per_turn": true,
         "heart_colors": [
           "heart01",
           "heart03",
@@ -1489,7 +1494,8 @@
         },
         "group_names": [
           "μ's"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -1564,6 +1570,7 @@
         "heart_type": "all",
         "count": 1,
         "duration": "live_end",
+        "once_per_turn": true,
         "target": "self"
       }
     },
@@ -1835,7 +1842,8 @@
             "all": true,
             "text": "公開した残りのカードを控え室に置く"
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -1986,7 +1994,8 @@
         "group_names": [
           "蓮ノ空"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -2019,7 +2028,8 @@
         "group_names": [
           "蓮ノ空"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -2443,7 +2453,8 @@
         "count": 1,
         "card_type": "live_card",
         "target": "self",
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -2532,7 +2543,8 @@
         "count": 1,
         "card_type": "member_card",
         "target": "self",
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -2985,7 +2997,8 @@
         "state_change": "active",
         "count": 2,
         "action": "change_state",
-        "card_type": "energy_card"
+        "card_type": "energy_card",
+        "once_per_turn": true
       }
     },
     {
@@ -3221,7 +3234,8 @@
         "action": "draw_card",
         "count": 1,
         "source": "deck",
-        "destination": "hand"
+        "destination": "hand",
+        "once_per_turn": true
       }
     },
     {
@@ -3813,6 +3827,7 @@
             }
           }
         ],
+        "once_per_turn": true,
         "heart_colors": [
           "heart01",
           "heart02",
@@ -4027,6 +4042,7 @@
             "count": 1
           }
         ],
+        "once_per_turn": true,
         "heart_colors": [
           "heart01"
         ]
@@ -4164,7 +4180,8 @@
         "original_value": true,
         "group_names": [
           "虹ヶ咲"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -4235,7 +4252,8 @@
             "card_type": "card",
             "all": true
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -4641,7 +4659,8 @@
         "action": "draw_card",
         "count": 1,
         "source": "deck",
-        "destination": "hand"
+        "destination": "hand",
+        "once_per_turn": true
       }
     },
     {
@@ -4878,7 +4897,8 @@
           "operation": "add",
           "target": "live_total",
           "duration": "live_end"
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -5031,7 +5051,8 @@
         "exclude_self": true,
         "group_names": [
           "Aqours"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -5229,7 +5250,8 @@
           "SaintSnow"
         ],
         "action": "position_change",
-        "exclude_self": true
+        "exclude_self": true,
+        "once_per_turn": true
       }
     },
     {
@@ -5273,7 +5295,8 @@
         "count": 1,
         "group_names": [
           "Aqours"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -5709,7 +5732,8 @@
         "exclude_self": true,
         "group_names": [
           "Aqours"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -5897,7 +5921,8 @@
           "operation": "add",
           "target": "live_total",
           "duration": "live_end"
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -6061,7 +6086,8 @@
         "count": 1,
         "parenthetical": [
           "{{toujyou.png|登場}}能力がコストを持つ場合、支払って発動させる。"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -6600,7 +6626,8 @@
         "state_change": "active",
         "count": 1,
         "action": "change_state",
-        "card_type": "energy_card"
+        "card_type": "energy_card",
+        "once_per_turn": true
       }
     },
     {
@@ -6627,6 +6654,7 @@
         "text": "カードを3枚引き、手札を2枚控え室に置く。これにより控え室に置いたカードの中にブレードハートを持たないメンバーカードが1枚以上ある場合、このメンバーをアクティブにする。2枚ある場合、さらにライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
         "action": "conditional_on_result",
         "activation_position": "left_side",
+        "once_per_turn": true,
         "primary_effect": {
           "text": "カードを3枚引き、手札を2枚控え室に置く",
           "action": "sequential",
@@ -6826,6 +6854,7 @@
             "count": 1
           }
         ],
+        "once_per_turn": true,
         "heart_colors": [
           "heart02"
         ]
@@ -6864,7 +6893,8 @@
           "Liella!"
         ],
         "per_unit_source": "previous_moved_cards",
-        "duration": "live_end"
+        "duration": "live_end",
+        "once_per_turn": true
       }
     },
     {
@@ -6924,7 +6954,8 @@
               "source": "preceding_moved"
             }
           ]
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -7062,7 +7093,8 @@
             "source": "deck",
             "destination": "hand"
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -7146,7 +7178,8 @@
             "delayed": true,
             "count": 1
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -7551,7 +7584,8 @@
           "comparison_type": "score",
           "aggregate": "total",
           "type": "comparison_condition"
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -7844,7 +7878,8 @@
         ],
         "need_heart_color": "heart06",
         "need_heart_total": 3,
-        "need_heart_operator": ">="
+        "need_heart_operator": ">=",
+        "once_per_turn": true
       }
     },
     {
@@ -8454,7 +8489,8 @@
           "exclude_self": true,
           "text": "自分のステージにほかのメンバーがおり、かつこれにより公開した手札の中にライブカードがない場合、自分のデッキの上からカードを5枚見る。その中からライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
         },
-        "exclude_self": true
+        "exclude_self": true,
+        "once_per_turn": true
       }
     },
     {
@@ -8612,7 +8648,8 @@
             "count": 1
           }
         ],
-        "conditional": true
+        "conditional": true,
+        "once_per_turn": true
       }
     },
     {
@@ -8736,7 +8773,8 @@
         "state_change": "active",
         "count": 2,
         "action": "change_state",
-        "card_type": "energy_card"
+        "card_type": "energy_card",
+        "once_per_turn": true
       }
     },
     {
@@ -9762,7 +9800,8 @@
         "exclude_self": true,
         "parenthetical": [
           "このメンバーを今いるエリア以外のエリアに移動させる。そのエリアにメンバーがいる場合、そのメンバーはこのメンバーがいたエリアに移動させる。"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -10202,7 +10241,8 @@
         "count": 1,
         "card_type": "energy_card",
         "target": "self",
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -10242,7 +10282,8 @@
         "parenthetical": [
           "対戦相手のカードの効果でも発動する。"
         ],
-        "fires_on_opponent_effects": true
+        "fires_on_opponent_effects": true,
+        "once_per_turn": true
       }
     },
     {
@@ -10493,7 +10534,8 @@
         ],
         "parenthetical": [
           "ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -11757,7 +11799,8 @@
           "card_type": "live_card",
           "target": "self",
           "action": "move_cards"
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -12059,7 +12102,8 @@
         "count": 1,
         "card_type": "member_card",
         "exclude_self": true,
-        "action": "change_state"
+        "action": "change_state",
+        "once_per_turn": true
       }
     },
     {
@@ -12214,7 +12258,8 @@
         ],
         "activation_position": "center",
         "exclude_self": true,
-        "all": true
+        "all": true,
+        "once_per_turn": true
       }
     },
     {
@@ -12561,7 +12606,8 @@
         "group_names": [
           "lilywhite",
           "μ's"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -12791,7 +12837,8 @@
             "target": "live_total",
             "duration": "live_end"
           }
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -12906,7 +12953,8 @@
         "action": "draw_card",
         "count": 1,
         "source": "deck",
-        "destination": "hand"
+        "destination": "hand",
+        "once_per_turn": true
       }
     },
     {
@@ -13410,6 +13458,7 @@
           "card_property": "has_score_icon"
         },
         "target": "self",
+        "once_per_turn": true,
         "card_property": "has_score_icon"
       }
     },
@@ -13504,7 +13553,8 @@
         "action": "change_state",
         "original_value": true,
         "heart_total_limit": 1,
-        "heart_total_operator": "<="
+        "heart_total_operator": "<=",
+        "once_per_turn": true
       }
     },
     {
@@ -13906,7 +13956,8 @@
         "group_names": [
           "Printemps"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -14082,7 +14133,8 @@
         "count": 1,
         "group_names": [
           "BiBi"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -14772,7 +14824,8 @@
         "group_names": [
           "蓮ノ空"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -15392,7 +15445,8 @@
         "card_type": "member_card",
         "action": "change_state",
         "target": "opponent",
-        "action_by": "opponent"
+        "action_by": "opponent",
+        "once_per_turn": true
       }
     },
     {
@@ -15601,7 +15655,8 @@
         "card_type": "member_card",
         "action": "move_cards",
         "under_self": true,
-        "count": 1
+        "count": 1,
+        "once_per_turn": true
       }
     },
     {
@@ -16642,6 +16697,7 @@
         "count": 2,
         "duration": "live_end",
         "group_reference": "same_group_name",
+        "once_per_turn": true,
         "target": "self"
       }
     },
@@ -16788,6 +16844,7 @@
         "card_type": "member_card",
         "target": "self",
         "action": "move_cards",
+        "once_per_turn": true,
         "cost_reference": "previous_moved_card",
         "cost_limit_operator": "<"
       }
@@ -17028,7 +17085,8 @@
         "group_names": [
           "虹ヶ咲"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -17531,7 +17589,8 @@
               "虹ヶ咲"
             ]
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -17654,7 +17713,8 @@
         "group_names": [
           "虹ヶ咲"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -17692,7 +17752,8 @@
         "count": 1,
         "card_type": "energy_card",
         "target": "self",
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -17759,7 +17820,8 @@
         "original_value": true,
         "blade_limit_from_energy_under": true,
         "blade_limit_offset": 1,
-        "blade_limit_operator": "<="
+        "blade_limit_operator": "<=",
+        "once_per_turn": true
       }
     },
     {
@@ -17923,7 +17985,8 @@
         "action": "move_cards",
         "parenthetical": [
           "この効果で登場したメンバーのいるエリアには、このターンにメンバーは登場できない。"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -18466,7 +18529,8 @@
         "action": "draw_card",
         "count": 1,
         "source": "deck",
-        "destination": "hand"
+        "destination": "hand",
+        "once_per_turn": true
       }
     },
     {
@@ -18771,7 +18835,8 @@
         "action": "move_cards",
         "parenthetical": [
           "メンバーがステージから離れたとき、下に置かれているエネルギーカードはエネルギーデッキに戻す。"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -18808,7 +18873,8 @@
         "card_type": "energy_card",
         "target": "self",
         "action": "move_cards",
-        "exclude_self": true
+        "exclude_self": true,
+        "once_per_turn": true
       }
     },
     {
@@ -19406,7 +19472,8 @@
         "group_names": [
           "虹ヶ咲"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -19822,6 +19889,7 @@
         ],
         "count": 1,
         "duration": "live_end",
+        "once_per_turn": true,
         "target": "self"
       }
     },
@@ -19896,7 +19964,8 @@
           "text": "エールにより公開された自分のカードの中にライブカードがないとき、",
           "negation": true,
           "card_type": "live_card"
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -20150,7 +20219,8 @@
             "conditional": true,
             "action_by": "self"
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -20347,7 +20417,8 @@
         "state_change": "active",
         "count": 2,
         "action": "change_state",
-        "card_type": "energy_card"
+        "card_type": "energy_card",
+        "once_per_turn": true
       }
     },
     {
@@ -20453,7 +20524,8 @@
         "exclude_self": true,
         "group_names": [
           "Aqours"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -21377,7 +21449,8 @@
             },
             "conditional_negation": true
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -21676,7 +21749,8 @@
             "action": "move_cards",
             "card_type": "card"
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -21735,7 +21809,8 @@
         "optional": true,
         "group_names": [
           "Liella!"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -21884,7 +21959,8 @@
         "count": 1,
         "card_type": "energy_card",
         "target": "self",
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -22015,7 +22091,8 @@
             "action": "position_change",
             "exclude_self": true
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -22401,7 +22478,8 @@
         "group_names": [
           "Liella!"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -22475,7 +22553,8 @@
         "count": 1,
         "card_type": "energy_card",
         "target": "self",
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -22811,7 +22890,8 @@
         "count": 1,
         "card_type": "live_card",
         "target": "self",
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -23946,6 +24026,7 @@
         "group_names": [
           "Liella!"
         ],
+        "once_per_turn": true,
         "heart_colors": [
           "heart06"
         ]
@@ -24205,7 +24286,8 @@
           "Liella!"
         ],
         "action": "move_cards",
-        "under_self": true
+        "under_self": true,
+        "once_per_turn": true
       }
     },
     {
@@ -24440,7 +24522,8 @@
         ],
         "count": 1,
         "original_value": true,
-        "position": "center"
+        "position": "center",
+        "once_per_turn": true
       }
     },
     {
@@ -24691,7 +24774,8 @@
         "conditional": true,
         "group_names": [
           "Liella!"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -24760,7 +24844,8 @@
         "action": "gain_resource",
         "resource": "blade",
         "count": 4,
-        "duration": "live_end"
+        "duration": "live_end",
+        "once_per_turn": true
       }
     },
     {
@@ -24785,7 +24870,8 @@
         "text": "このメンバーをポジションチェンジする",
         "card_type": "member_card",
         "action": "position_change",
-        "exclude_self": true
+        "exclude_self": true,
+        "once_per_turn": true
       }
     },
     {
@@ -25106,7 +25192,8 @@
         "count": 6,
         "max": true,
         "action": "change_state",
-        "card_type": "energy_card"
+        "card_type": "energy_card",
+        "once_per_turn": true
       }
     },
     {
@@ -25513,7 +25600,8 @@
         ],
         "need_heart_color": "heart03",
         "need_heart_total": 3,
-        "need_heart_operator": ">="
+        "need_heart_operator": ">=",
+        "once_per_turn": true
       }
     },
     {
@@ -25546,7 +25634,8 @@
         ],
         "need_heart_color": "heart01",
         "need_heart_total": 3,
-        "need_heart_operator": ">="
+        "need_heart_operator": ">=",
+        "once_per_turn": true
       }
     },
     {
@@ -25734,7 +25823,8 @@
             "self_target": true,
             "count": 1
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -25804,7 +25894,8 @@
         "action": "draw_card",
         "count": 1,
         "source": "deck",
-        "destination": "hand"
+        "destination": "hand",
+        "once_per_turn": true
       }
     },
     {
@@ -25845,7 +25936,8 @@
           "comparison_type": "score",
           "aggregate": "total",
           "type": "comparison_condition"
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -26511,7 +26603,8 @@
           "card_type": "member_card",
           "position": "center",
           "type": "group_condition"
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -26573,7 +26666,8 @@
         "group_names": [
           "μ's"
         ],
-        "position": "center"
+        "position": "center",
+        "once_per_turn": true
       }
     },
     {
@@ -27174,7 +27268,8 @@
             "resource": "blade",
             "count": 1
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -27324,7 +27419,8 @@
         "optional": true,
         "group_names": [
           "Printemps"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -27967,7 +28063,8 @@
         "action": "change_state",
         "original_value": true,
         "heart_total_limit": 4,
-        "heart_total_operator": "<="
+        "heart_total_operator": "<=",
+        "once_per_turn": true
       }
     },
     {
@@ -28244,7 +28341,8 @@
         "destination": "discard",
         "target": "self",
         "action": "move_cards",
-        "card_type": "card"
+        "card_type": "card",
+        "once_per_turn": true
       }
     },
     {
@@ -29321,7 +29419,8 @@
         "action": "gain_resource",
         "resource": "blade",
         "count": 1,
-        "duration": "live_end"
+        "duration": "live_end",
+        "once_per_turn": true
       }
     },
     {
@@ -29812,7 +29911,8 @@
             "action": "move_cards",
             "card_type": "card"
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -29999,7 +30099,8 @@
         "group_names": [
           "蓮ノ空"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -30328,7 +30429,8 @@
         "conditional": true,
         "group_names": [
           "蓮ノ空"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -30655,7 +30757,8 @@
         ],
         "target_count": 1,
         "action": "gain_resource",
-        "resource": "blade"
+        "resource": "blade",
+        "once_per_turn": true
       }
     },
     {
@@ -32235,7 +32338,8 @@
         "action": "draw_card",
         "count": 1,
         "source": "deck",
-        "destination": "hand"
+        "destination": "hand",
+        "once_per_turn": true
       }
     },
     {
@@ -32830,7 +32934,8 @@
             "action": "move_cards",
             "card_type": "card"
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -34098,7 +34203,8 @@
             }
           ]
         },
-        "conditional": true
+        "conditional": true,
+        "once_per_turn": true
       }
     },
     {
@@ -34137,7 +34243,8 @@
             "action": "move_cards",
             "card_type": "card"
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -34519,7 +34626,8 @@
         },
         "group_names": [
           "虹ヶ咲"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -34838,7 +34946,8 @@
         "group_names": [
           "虹ヶ咲"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -34929,7 +35038,8 @@
         "group_names": [
           "虹ヶ咲"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -35142,7 +35252,8 @@
             "resource": "blade",
             "count": 2
           }
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -35221,7 +35332,8 @@
         "destination": "hand",
         "parenthetical": [
           "ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -35731,7 +35843,8 @@
           "location": "revealed_cards",
           "target": "self",
           "card_property": "has_blade_heart"
-        }
+        },
+        "once_per_turn": true
       }
     },
     {
@@ -36579,7 +36692,8 @@
         "conditional": true,
         "group_names": [
           "Aqours"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -36792,7 +36906,8 @@
         ],
         "group_names": [
           "Aqours"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -37406,22 +37521,22 @@
     },
     {
       "full_text": "{{jidou.png|自動}}[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする。",
-      "triggerless_text": "[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする。",
+      "triggerless_text": "[センター]自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする。",
       "card_count": 1,
       "cards": [
         "PL!S-cl1-004-CL | 黒澤ダイヤ (ab#0)"
       ],
       "triggers": "自動",
-      "use_limit": null,
+      "use_limit": 1,
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする",
+        "text": "[センター]自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする",
         "condition": {
           "type": "card_count_condition",
           "count": 2,
           "operator": ">=",
-          "text": "[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合",
+          "text": "[センター]自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合",
           "location": "revealed_cards",
           "card_type": "live_card",
           "target": "self",
@@ -37437,7 +37552,8 @@
         "action": "change_state",
         "original_value": true,
         "heart_total_limit": 4,
-        "heart_total_operator": "<="
+        "heart_total_operator": "<=",
+        "once_per_turn": true
       }
     },
     {
@@ -38170,7 +38286,8 @@
         "target": "self",
         "heart_colors": [
           "heart02"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -38320,7 +38437,8 @@
         "group_names": [
           "Aqours"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -38387,7 +38505,8 @@
           "Aqours"
         ],
         "action": "move_cards",
-        "card_property": "has_score_icon"
+        "card_property": "has_score_icon",
+        "once_per_turn": true
       }
     },
     {
@@ -38665,6 +38784,7 @@
         ],
         "count": 1,
         "duration": "live_end",
+        "once_per_turn": true,
         "target": "self"
       }
     },
@@ -38916,6 +39036,7 @@
         ],
         "count": 1,
         "duration": "live_end",
+        "once_per_turn": true,
         "target": "self"
       }
     },
@@ -38948,6 +39069,7 @@
         ],
         "count": 1,
         "duration": "live_end",
+        "once_per_turn": true,
         "target": "self"
       }
     },
@@ -38980,6 +39102,7 @@
         ],
         "count": 1,
         "duration": "live_end",
+        "once_per_turn": true,
         "target": "self"
       }
     },
@@ -39924,7 +40047,8 @@
         "action": "gain_resource",
         "resource": "blade",
         "count": 2,
-        "duration": "live_end"
+        "duration": "live_end",
+        "once_per_turn": true
       }
     },
     {
@@ -39994,7 +40118,8 @@
         "action": "gain_resource",
         "resource": "blade",
         "count": 1,
-        "duration": "live_end"
+        "duration": "live_end",
+        "once_per_turn": true
       }
     },
     {
@@ -40157,7 +40282,8 @@
         "exclude_self": true,
         "parenthetical": [
           "このメンバーを今いるエリア以外のエリアに移動させる。そのエリアにメンバーがいる場合、そのメンバーはこのメンバーがいたエリアに移動させる。"
-        ]
+        ],
+        "once_per_turn": true
       }
     },
     {
@@ -40768,7 +40894,8 @@
         "state_change": "active",
         "count": 2,
         "action": "change_state",
-        "card_type": "energy_card"
+        "card_type": "energy_card",
+        "once_per_turn": true
       }
     },
     {
@@ -41669,7 +41796,8 @@
         "group_names": [
           "Liella!"
         ],
-        "action": "move_cards"
+        "action": "move_cards",
+        "once_per_turn": true
       }
     },
     {
@@ -41740,7 +41868,8 @@
         "parenthetical": [
           "対戦相手のカードの効果でも発動する。"
         ],
-        "fires_on_opponent_effects": true
+        "fires_on_opponent_effects": true,
+        "once_per_turn": true
       }
     },
     {
@@ -41778,7 +41907,8 @@
         "parenthetical": [
           "対戦相手のカードの効果でも発動する。"
         ],
-        "fires_on_opponent_effects": true
+        "fires_on_opponent_effects": true,
+        "once_per_turn": true
       }
     },
     {
@@ -41864,7 +41994,8 @@
         "parenthetical": [
           "対戦相手のカードの効果でも発動する。"
         ],
-        "fires_on_opponent_effects": true
+        "fires_on_opponent_effects": true,
+        "once_per_turn": true
       }
     }
   ],

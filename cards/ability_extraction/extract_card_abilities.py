@@ -44,6 +44,7 @@ from parser import (
     _enrich_effect_type,
     _validate_semantic,
 )
+from parser_fields import BRACKET_POSITION_MARKERS
 
 TRIGGER_PATTERN = re.compile(r"\{\{([^|]+)\|([^}]+)\}\}")
 # Also match patterns with / prefix like /{{...}}
@@ -130,12 +131,20 @@ def extract_trigger(text: str) -> tuple[list, int | None, str]:
         # Check if there's any non-trigger text before this match
         before = text[pos:match_start]
         if before.strip() and before.strip() != "：":
+            before_stripped = before.strip()
             # If the only non-trigger text is a slash prefix (from /{{trigger}}), skip it
-            if before.strip() == "/":
+            if before_stripped == "/":
                 pos = match_start + len(markup)
                 continue
-            # Found non-trigger text, stop here
-            break
+            # Bracketed position markers 「[センター]」/「[左サイド]」/「[右サイド]」 are an
+            # ACTIVATION RESTRICTION that legitimately sits between the trigger and
+            # the turn cap — not effect body text. Fall through and process THIS
+            # icon normally: the match under the marker may be the
+            # {{turn1.png|ターン1回}} itself (PL!S-cl1-004-CL — a `continue` here
+            # skipped the use-limit branch and use_limit stayed None).
+            if before_stripped not in BRACKET_POSITION_MARKERS:
+                # Found non-trigger text, stop here
+                break
 
         # Check if this is a cost icon (not a trigger).
         # BUT: if we already found a trigger, don't skip subsequent position icons
