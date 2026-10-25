@@ -173,8 +173,8 @@ def test_condition_variant_index_is_the_enum_position():
     the tag is in range, so the decode audit never sees a fallback.
     """
     variants = card_rs_condition_variants()
-    assert len(variants) == 21, (
-        f"expected 21 Condition variants, found {len(variants)}: "
+    assert len(variants) == 22, (
+        f"expected 22 Condition variants, found {len(variants)}: "
         f"{[v for v, _ in variants]} — if this is an intended change, the "
         "condition wire tags were re-derived with it, which is the point"
     )

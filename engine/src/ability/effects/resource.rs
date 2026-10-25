@@ -575,11 +575,23 @@ pub(crate) fn execute_gain_surplus_heart(
         // clause back to `per_unit_type`, which is a counting noun that resolves to
         // the hand — the exact defect the branch exists to remove.
         if effect.per_unit_source_any() == Some("previous_moved_cards") {
+            // The clause counts the CARDS THIS ABILITY MOVED (「これにより…置いたカード
+            // 1枚につき」). When the node also names a recipient area/position, its
+            // `card_type` describes the RECIPIENT (a member that gains the blades),
+            // not the counted cards — PL!S-cl1-010-CL moves LIVE cards to the deck and
+            // grants to the centre MEMBER, so filtering the count by `member_card`
+            // found 0 moved cards and the grant was 0 blades. Same reasoning as the
+            // energy_deck branch below. The GROUP filter is kept: it does describe
+            // which moved cards the clause counts.
+            let mut count_filter = filter.clone();
+            if effect.position_any().is_some() {
+                count_filter.card_type = None;
+            }
             matching_count = util::resolve_discard_per_unit_count(
                 this_ability_moved.as_ref(),
                 last_discard_count,
                 &card_db,
-                filter,
+                &count_filter,
             );
             log::debug!(
                 "[GAIN_MULT] per_unit_source=previous_moved_cards over {} cards this \
@@ -1748,7 +1760,22 @@ pub(crate) fn execute_gain_surplus_heart(
         // Only use all_selected directly for pure sequential select→gain_resource.
         // When distinct is set, the saved action must filter by exclude to
         // prevent cards selected in previous steps from also getting the resource.
-        let use_raw = !all_selected.is_empty() && !has_selection_filter && effect.distinct_any().is_none();
+        // `use_raw` is the "select X, then give X the resource" shortcut: the
+        // selection IS the target set. It must not apply when the selection is only
+        // the COUNT source — PL!S-cl1-010-CL selects LIVE cards from the 控え室 (to
+        // count 「1枚につき」) and grants to the 『Aqours』 member at CENTRE
+        // (`per_unit_source: previous_moved_cards` + an explicit `position`), so
+        // taking the selection as targets handed the blades to the moved live and
+        // the position filter then emptied the list. A selection-backed grant with
+        // no per-unit count source keeps the shortcut (its own position-scoped
+        // cards are the targets, e.g. the Syncrise constant-blade card).
+        let selection_is_count_source = effect.per_unit_source_any()
+            == Some("previous_moved_cards")
+            && effect.position_any().is_some();
+        let use_raw = !all_selected.is_empty()
+            && !has_selection_filter
+            && effect.distinct_any().is_none()
+            && !selection_is_count_source;
         let mut all_candidates: SmallVec<[i16; 8]> = if use_raw {
             all_selected.iter().copied().collect()
         } else if has_blade_filter || is_all {
@@ -1837,7 +1864,13 @@ pub(crate) fn execute_gain_surplus_heart(
                     all_candidates.truncate(tgt_count as usize);
                     all_candidates
                 }
-            } else if !selected_for_current.is_empty() && effect.distinct_any().is_none() {
+            } else if !selected_for_current.is_empty()
+                && effect.distinct_any().is_none()
+                && !selection_is_count_source
+            {
+                // Same reasoning as `use_raw` above: when the selection only supplies
+                // the COUNT, the recipients are resolved from the effect's own
+                // position/group filters (PL!S-cl1-010-CL).
                 selected_for_current.iter().copied().collect()
             } else {
                 all_candidates

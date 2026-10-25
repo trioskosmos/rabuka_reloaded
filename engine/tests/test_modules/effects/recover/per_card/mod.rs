@@ -15,3 +15,4 @@ pub mod live_success_per_wait_member_score_and_yell_reveal_to_deck_bottom_test;
 pub mod movement_tracking_characterization_test;
 pub mod multi_name_card_name_and_slot_rulings_q62_q65_q105_q207_q208_test;
 pub mod s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test;
+pub mod s_cl1_011_omoi_hitotsu_compound_gate_test;

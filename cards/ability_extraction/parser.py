@@ -174,6 +174,7 @@ from parser_fields import (
     detect_note_positions,
     detect_positions,
     detect_icon_positions,
+    detect_bracket_positions,
     set_cross_position_fields,
     extract_state_change,
     extract_optional,
@@ -1559,7 +1560,18 @@ def _enrich_condition_common(d: Dict[str, Any], text: str) -> None:
     if "scope" not in d and "自分と相手" in text:
         d["scope"] = "both"
     if "position" not in d and "positions_characters" not in d:
-        set_cross_position_fields(d, text)
+        # A bracketed marker 「[センター]」/「[左サイド]」/「[右サイド]」 restricts where
+        # the ACTIVATING member must stand; it is not a "count cards at this area"
+        # filter. The generic scan below matches センター anywhere, so it used to
+        # stamp the restriction into `position` — a single value the counter reads
+        # as an inert filter without `position_compare` — and the gate was silently
+        # dropped (PL!S-cl1-004-CL fired off-centre). Route it to the field the
+        # engine actually enforces (`activation_position`, condition/mod.rs).
+        bracket_pos = detect_bracket_positions(text)
+        if bracket_pos and "activation_position" not in d:
+            d["activation_position"] = ",".join(bracket_pos)
+        else:
+            set_cross_position_fields(d, text)
     elif (
         "position_compare" not in d
         and d.get("comparison_type") == "equality"
@@ -1744,6 +1756,32 @@ def parse_condition(text: str) -> Dict[str, Any]:
     selected_vs_self = _selected_vs_self_property_condition(text)
     if selected_vs_self is not None:
         return _enrich_condition_result(selected_vs_self, text)
+    # 「それらのメンバーが同じ色のハートを持つ場合」 — a property of the SET of members the
+    # sibling clause selected, not a per-card count. The generic extractors read
+    # 「同じ」 as comparison equality and emit `card_count_condition count=1
+    # operator="="`, which the engine evaluates as "the stage holds exactly ONE
+    # member": the gate could never pass and PL!S-cl1-011-CL's ライブ成功時 never fired.
+    # The dedicated shape lets the engine intersect the members' base-heart colours.
+    if "同じ色のハート" in text and ("それらの" in text or "これらの" in text):
+        shared = {
+            "type": "stage_members_share_heart_colour",
+            "text": text,
+            "target": "self",
+            "location": "stage",
+            "card_type": "member_card",
+        }
+        # The clause almost always rides with a count on the same set
+        # (「…が3人以上おり、かつ、それらのメンバーが…」). Fold that count in rather
+        # than letting the early return drop it: the evaluator requires at least
+        # `count` matching members before intersecting their colours.
+        count_m = re.search(r"(\d+)人以上", text)
+        if count_m:
+            shared["count"] = int(count_m.group(1))
+            shared["operator"] = ">="
+        groups = deduped_groups(text)
+        if groups:
+            shared["group_names"] = groups
+        return _enrich_condition_result(shared, text)
     # 「（コストが）選んだ数以上/以下の場合」 — the select_number follow-up clauses.
     selected_number = _selected_number_condition(text)
     if selected_number is not None:
@@ -5837,12 +5875,22 @@ def _extract_generic_fields(condition, text):
         condition["cost_limit"] = cl
 
     # Position
-    pos = extract_deck_position_constraint(text)
-    if pos:
-        if isinstance(pos, dict):
-            condition.update(pos)
-        else:
-            condition["position"] = {"position": pos}
+    # A bracketed marker 「[センター]」 is an ACTIVATION restriction on the
+    # activating member's own area, not a "count cards at this area" constraint:
+    # it goes to `activation_position`, which the engine enforces as a gate
+    # (condition/mod.rs). The generic センター scan would otherwise put it in
+    # `position`, where a bare value means nothing to the counter and the
+    # restriction is silently dropped. Only PL!S-cl1-004-CL uses this notation.
+    bracket_pos = detect_bracket_positions(text)
+    if bracket_pos:
+        condition["activation_position"] = ",".join(bracket_pos)
+    else:
+        pos = extract_deck_position_constraint(text)
+        if pos:
+            if isinstance(pos, dict):
+                condition.update(pos)
+            else:
+                condition["position"] = {"position": pos}
 
     # Blade count limit for condition nodes
     if "blade_limit" not in condition and "ブレード" in text:
@@ -12123,13 +12171,26 @@ def _walk_propagate_position(d, d_ctx, d_text):
         and "positions_characters" not in d
         and d_ctx
     ):
-        pos = _has_position_keywords(d_ctx)
-        if pos and "," not in pos:
-            d["position"] = pos
-        elif pos:
-            # Multi-position: set activation_position instead
+        # A bracketed marker 「[センター]」/「[左サイド]」/「[右サイド]」 is a
+        # RESTRICTION on where the activating member must stand. It belongs in
+        # `activation_position` (the engine's gate, condition/mod.rs), NOT in
+        # `position`, whose single-value form is a "count cards AT this area"
+        # filter and is inert without position_compare. The keyword scan below
+        # matches センター anywhere, so without this branch the restriction was
+        # stamped into `position` and silently dropped — PL!S-cl1-004-CL fired
+        # off-centre.
+        bracket_pos = detect_bracket_positions(d_ctx)
+        if bracket_pos:
             if "activation_position" not in d:
-                d["activation_position"] = pos
+                d["activation_position"] = ",".join(bracket_pos)
+        else:
+            pos = _has_position_keywords(d_ctx)
+            if pos and "," not in pos:
+                d["position"] = pos
+            elif pos:
+                # Multi-position: set activation_position instead
+                if "activation_position" not in d:
+                    d["activation_position"] = pos
 
     # Strip {{center.png|センター}} etc from text when extracted as position
     if d.get("position") and d_text:
@@ -12731,6 +12792,200 @@ def _infer_baton_placement_source(effect):
     return effect
 
 
+def _fold_select_shuffle_deck_bottom(effect):
+    """Fold 「…を選ぶ。それらをシャッフルし、デッキの(一番)下に置く」 into the canonical
+    select → shuffled-move shape.
+
+    The clause splitter cuts that text into `[select, shuffle]` and
+    `[move(hand→deck_bottom), …]`, and two things are wrong with the pair: the
+    standalone shuffle node's own fragment has no zone word, so the shuffle rule
+    defaults it to the ENERGY deck; and the move leg's source is the hand instead
+    of the selected cards. The established encoding for this mechanic is ONE move
+    of the selected cards carrying `shuffle: true` (the builder for
+    「シャッフルし…デッキの下に置いてもよい」 emits exactly that), so fold the pair
+    into it. PL!S-cl1-013-CL is the first non-optional printing of the mechanic.
+    """
+    def fold_node(node):
+        acts = node.get("actions")
+        if node.get("action") != "sequential" or not isinstance(acts, list):
+            return
+        for i, leg in enumerate(acts):
+            if not isinstance(leg, dict):
+                continue
+            inner = leg.get("actions")
+            if (
+                leg.get("action") != "sequential"
+                or not isinstance(inner, list)
+                or len(inner) != 2
+                or not isinstance(inner[0], dict)
+                or inner[0].get("action") != "select"
+                or not isinstance(inner[1], dict)
+                or inner[1].get("action") != "shuffle"
+            ):
+                continue
+            for j in range(i + 1, len(acts)):
+                nxt = acts[j]
+                if not isinstance(nxt, dict):
+                    continue
+                move = None
+                holder = None
+                if nxt.get("action") == "move_cards":
+                    move = nxt
+                elif nxt.get("action") == "sequential" and isinstance(
+                    nxt.get("actions"), list
+                ):
+                    for k, child in enumerate(nxt["actions"]):
+                        if isinstance(child, dict) and child.get("action") == "move_cards":
+                            move, holder = child, (nxt, k)
+                            break
+                if move is None or move.get("destination") not in (
+                    "deck_bottom",
+                    "deck_top",
+                ):
+                    continue
+                # Only fold a move that is about the SELECTED cards: an explicit
+                # hand source with nothing else qualifying it, or no source at all.
+                if move.get("source") not in (None, "hand"):
+                    continue
+                move["source"] = "selected_cards"
+                move["all"] = True
+                move["shuffle"] = True
+                move.pop("count", None)
+                if holder is not None:
+                    holder[0]["actions"].pop(holder[1])
+                leg["actions"] = [inner[0], move]
+                return
+    for node in list(iter_dict_nodes(effect)):
+        fold_node(node)
+    return effect
+
+
+def _split_parallel_picks(effect):
+    """「A1枚までと B1枚までと C1枚までを選び」 — one select PER pick.
+
+    The select builder runs once on the merged clause and keeps only the FIRST
+    property phrase it finds, so PL!S-cl1-010-CL's three distinct picks
+    (score icon / ALL blade / [無2]) arrived as ONE select carrying only
+    `has_score_icon`. The other two filters were dropped, and the merged node also
+    inherited the trailing clause's `position: "center"`, which scoped the 控え室
+    scan to the centre area and made the ability do nothing at all.
+
+    Each 「〜1枚まで」 clause becomes its own select with its own property; the
+    following move (`source: selected_cards`) then moves the union, which is what
+    「それらを…置く」 means.
+    """
+    def property_for(clause):
+        for phrases, prop, negated in _CARD_PROPERTY_PHRASES:
+            if any(p in clause for p in phrases):
+                return prop, negated
+        return None, False
+
+    def split_node(node):
+        if node.get("action") != "select":
+            return
+        text = node.get("text") or ""
+        if text.count("枚まで") < 2 or "と" not in text:
+            return
+        parts = [
+            p.strip()
+            for p in re.split(r"1枚までと、?\s*", text)
+            if p.strip()
+        ]
+        if len(parts) < 2:
+            return
+        # The split consumed 「1枚まで」 from every clause but the last; put it back
+        # so each leg's text still reads 「…1枚まで」.
+        parts = [
+            p if i == len(parts) - 1 else f"{p}1枚まで"
+            for i, p in enumerate(parts)
+        ]
+        groups = node.get("group_names")
+        if groups:
+            # The merge accumulated one copy per clause; the filter is the same
+            # group, so keep a single entry.
+            seen = []
+            for g in groups:
+                if g not in seen:
+                    seen.append(g)
+            groups = seen
+        legs = []
+        for part in parts:
+            prop, negated = property_for(part)
+            leg = {
+                "text": part,
+                "action": "select",
+                "source": node.get("source", "discard"),
+                "count": 1,
+                "card_type": node.get("card_type", "live_card"),
+                "target": node.get("target", "self"),
+                "max": True,
+            }
+            if groups:
+                leg["group_names"] = list(groups)
+            if prop:
+                leg["card_property"] = prop
+                if negated:
+                    leg["negation"] = True
+            legs.append(leg)
+        node.clear()
+        node["text"] = text
+        node["action"] = "sequential"
+        node["actions"] = legs
+
+    for node in list(iter_dict_nodes(effect)):
+        split_node(node)
+    return effect
+
+
+def _type_position_target_member_gains(effect):
+    """A gain targeting 「…エリアにいる…のメンバー」 must say `card_type: member_card`.
+
+    PL!S-cl1-010-CL's trailing clause is 「自分のセンターエリアにいる『Aqours』の
+    メンバーは、…ブレードを得る」. The gain node carried `position: "center"` and the
+    group filter but NO card_type, so the engine's blade-target resolution built an
+    empty candidate list and fell back to granting the activating card — the centre
+    member never received the blades.
+    """
+    for node in list(iter_dict_nodes(effect)):
+        if node.get("action") != "gain_resource":
+            continue
+        if node.get("card_type"):
+            continue
+        if not node.get("position"):
+            continue
+        # The wording must be a GRANT target (「…エリアにいる…メンバーは」), not a
+        # trigger-context phrase that leaked from the condition. PL!SP-pb2-022's
+        # 「…エリアに移動したとき…を得る」 says "when a member MOVED to the area" —
+        # the recipient is the ability card itself, and stamping member_card onto
+        # the grant re-targeted it to the moved members.
+        if "エリアにいる" not in (node.get("text") or ""):
+            continue
+        if "メンバー" not in (node.get("text") or ""):
+            continue
+        node["card_type"] = "member_card"
+    return effect
+
+
+def _mark_same_name_success_zone_selects(effect):
+    """「成功ライブカード置き場にある…の各ライブカードにつき、…そのカードと同じカード名を
+    持つ…を1枚まで選び」 — flag the select so the engine can resolve the DYNAMIC names.
+
+    The name filter cannot be written statically (`name_fragments` would have to know
+    which lives sit in the success zone at resolution time), so the node carries a flag
+    instead and the engine derives the names from the success zone. PL!S-cl1-012-CL is
+    the only printing.
+    """
+    for node in list(iter_dict_nodes(effect)):
+        if node.get("action") != "select":
+            continue
+        if "同じカード名" not in (node.get("text") or ""):
+            continue
+        if node.get("location") != "success_live_zone":
+            continue
+        node["same_name_from_success_zone"] = True
+    return effect
+
+
 def _normalize_parsed_effect(effect, original_text=None):
     if not effect or not isinstance(effect, dict):
         return effect
@@ -12772,6 +13027,10 @@ def _normalize_parsed_effect(effect, original_text=None):
     _canonicalize_dynamic_counts(effect)
     effect = _walk_split_mixed(effect)
     effect = _walk_split_look(effect)
+    effect = _fold_select_shuffle_deck_bottom(effect)
+    effect = _split_parallel_picks(effect)
+    effect = _type_position_target_member_gains(effect)
+    effect = _mark_same_name_success_zone_selects(effect)
     _enrich_characters(effect)
     _mark_activated_this_turn_nodes(effect)
     _clean_gain_resource(effect)
@@ -15360,6 +15619,7 @@ _KNOWN_CONDITIONS = {
     "opponent_choice_condition",
     "any_of_condition",
     "all_revealed_match_heart_color",
+    "stage_members_share_heart_colour",
     "score_threshold_condition",
     "choice_condition",
 }

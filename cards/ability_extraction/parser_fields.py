@@ -17,6 +17,26 @@ ICON_POSITION_TEMPLATES = {
     "{{rightside.png|右サイド}}": "right_side",
 }
 
+# Bracketed position markers: 「[センター]」「[左サイド]」「[右サイド]」.
+#
+# These are an ACTIVATION RESTRICTION — "this ability only works while the
+# member is in that area" — not a constraint on which cards a condition
+# counts. The condition's `position` field means "count cards AT this area"
+# and is only meaningful alongside `position_compare`; routing the bracket
+# form there (which the generic センター keyword scan used to do) leaves the
+# restriction unenforced, because the engine reads the activation gate from
+# `activation_position`. Only PL!S-cl1-004-CL uses this notation so far.
+BRACKET_POSITION_MARKERS = {
+    "[センター]": "center",
+    "[左サイド]": "left_side",
+    "[右サイド]": "right_side",
+}
+
+
+def detect_bracket_positions(text: str) -> List[str]:
+    """Position codes from bracketed activation markers, in text order."""
+    return [code for marker, code in BRACKET_POSITION_MARKERS.items() if marker in text]
+
 
 def detect_positions(text: str) -> List[str]:
     return [position for _, position in detect_position_matches(text)]

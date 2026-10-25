@@ -1,16 +1,16 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-10-20T19:22:29.970696",
+  "generated_at": "2026-10-25T16:31:28.275708",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "5c592ee6",
+  "engine_commit": "83584eb7",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
-    "total_cards": 2674,
-    "cards_with_abilities": 1664,
-    "total_abilities": 2132,
-    "unique_abilities": 996
+    "total_cards": 2690,
+    "cards_with_abilities": 1677,
+    "total_abilities": 2145,
+    "unique_abilities": 1006
   },
   "unique_abilities": [
     {
@@ -78,7 +78,7 @@
     {
       "full_text": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室からメンバーカードを1枚手札に加える。",
       "triggerless_text": "このメンバーをステージから控え室に置く：自分の控え室からメンバーカードを1枚手札に加える。",
-      "card_count": 30,
+      "card_count": 31,
       "cards": [
         "PL!-pb1-019-N | 高坂穂乃果 (ab#0)",
         "PL!-pb1-019-PR | 高坂穂乃果 (ab#0)",
@@ -103,6 +103,7 @@
         "PL!S-PR-027-RM | 松浦果南 (ab#0)",
         "PL!S-bp2-016-N | 国木田花丸 (ab#0)",
         "PL!S-bp6-014-N | 渡辺 曜 (ab#0)",
+        "PL!S-cl1-009-CL | 黒澤ルビィ (ab#0)",
         "PL!S-sd1-008-SD | 小原鞠莉 (ab#0)",
         "PL!SP-bp4-015-N | 平安名すみれ (ab#0)",
         "PL!SP-bp4-019-N | 若菜四季 (ab#0)",
@@ -872,6 +873,47 @@
         "parenthetical": [
           "このメンバーを今いるエリア以外のエリアに移動させる。そのエリアにメンバーがいる場合、そのメンバーはこのメンバーがいたエリアに移動させる。"
         ]
+      }
+    },
+    {
+      "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにし、手札を1枚控え室に置く：カードを1枚引く。",
+      "triggerless_text": "このメンバーをウェイトにし、手札を1枚控え室に置く：カードを1枚引く。",
+      "card_count": 4,
+      "cards": [
+        "PL!-PR-012-PR | 小泉花陽 (ab#0)",
+        "PL!S-PR-038-PR | 黒澤ダイヤ (ab#0)",
+        "PL!S-cl1-008-CL | 小原鞠莉 (ab#0)",
+        "PL!SP-PR-017-PR | ウィーン・マルガレーテ (ab#0)"
+      ],
+      "triggers": "起動",
+      "use_limit": 1,
+      "is_null": false,
+      "cost": {
+        "text": "このメンバーをウェイトにし、手札を1枚控え室に置く",
+        "action": "sequential_cost",
+        "actions": [
+          {
+            "text": "このメンバーをウェイトにし",
+            "state_change": "wait",
+            "card_type": "member_card",
+            "self_cost": true,
+            "action": "change_state"
+          },
+          {
+            "text": "手札を1枚控え室に置く",
+            "source": "hand",
+            "destination": "discard",
+            "count": 1,
+            "action": "move_cards"
+          }
+        ]
+      },
+      "effect": {
+        "text": "カードを1枚引く",
+        "action": "draw_card",
+        "count": 1,
+        "source": "deck",
+        "destination": "hand"
       }
     },
     {
@@ -5450,6 +5492,30 @@
       }
     },
     {
+      "full_text": "{{toujyou.png|登場}}自分のデッキの上からカードを5枚控え室に置く。",
+      "triggerless_text": "自分のデッキの上からカードを5枚控え室に置く。",
+      "card_count": 4,
+      "cards": [
+        "PL!S-bp6-012-N | 松浦果南 (ab#0)",
+        "PL!S-bp6-017-N | 小原鞠莉 (ab#0)",
+        "PL!S-cl1-001-CL | 高海千歌 (ab#0)",
+        "PL!S-sd1-013-SD | 黒澤ダイヤ (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のデッキの上からカードを5枚控え室に置く",
+        "source": "deck_top",
+        "count": 5,
+        "destination": "discard",
+        "target": "self",
+        "action": "move_cards",
+        "card_type": "card"
+      }
+    },
+    {
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}自分のデッキの一番上のカードを見る。それをデッキの一番下に置いてもよい。",
       "triggerless_text": "自分のデッキの一番上のカードを見る。それをデッキの一番下に置いてもよい。",
       "card_count": 4,
@@ -7345,46 +7411,6 @@
         ],
         "count": 1,
         "all": true
-      }
-    },
-    {
-      "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにし、手札を1枚控え室に置く：カードを1枚引く。",
-      "triggerless_text": "このメンバーをウェイトにし、手札を1枚控え室に置く：カードを1枚引く。",
-      "card_count": 3,
-      "cards": [
-        "PL!-PR-012-PR | 小泉花陽 (ab#0)",
-        "PL!S-PR-038-PR | 黒澤ダイヤ (ab#0)",
-        "PL!SP-PR-017-PR | ウィーン・マルガレーテ (ab#0)"
-      ],
-      "triggers": "起動",
-      "use_limit": 1,
-      "is_null": false,
-      "cost": {
-        "text": "このメンバーをウェイトにし、手札を1枚控え室に置く",
-        "action": "sequential_cost",
-        "actions": [
-          {
-            "text": "このメンバーをウェイトにし",
-            "state_change": "wait",
-            "card_type": "member_card",
-            "self_cost": true,
-            "action": "change_state"
-          },
-          {
-            "text": "手札を1枚控え室に置く",
-            "source": "hand",
-            "destination": "discard",
-            "count": 1,
-            "action": "move_cards"
-          }
-        ]
-      },
-      "effect": {
-        "text": "カードを1枚引く",
-        "action": "draw_card",
-        "count": 1,
-        "source": "deck",
-        "destination": "hand"
       }
     },
     {
@@ -9366,29 +9392,6 @@
             "card_type": "card"
           }
         ]
-      }
-    },
-    {
-      "full_text": "{{toujyou.png|登場}}自分のデッキの上からカードを5枚控え室に置く。",
-      "triggerless_text": "自分のデッキの上からカードを5枚控え室に置く。",
-      "card_count": 3,
-      "cards": [
-        "PL!S-bp6-012-N | 松浦果南 (ab#0)",
-        "PL!S-bp6-017-N | 小原鞠莉 (ab#0)",
-        "PL!S-sd1-013-SD | 黒澤ダイヤ (ab#0)"
-      ],
-      "triggers": "登場",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分のデッキの上からカードを5枚控え室に置く",
-        "source": "deck_top",
-        "count": 5,
-        "destination": "discard",
-        "target": "self",
-        "action": "move_cards",
-        "card_type": "card"
       }
     },
     {
@@ -37338,6 +37341,482 @@
           }
         ],
         "count": 1
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、『Aqours』のカードを3枚まで、好きな順番でデッキの下に置く。",
+      "triggerless_text": "エールにより公開された自分のカードの中から、『Aqours』のカードを3枚まで、好きな順番でデッキの下に置く。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-002-CL | 桜内梨子 (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "エールにより公開された自分のカードの中から、『Aqours』のカードを3枚まで、好きな順番でデッキの下に置く",
+        "source": "revealed_cards",
+        "dynamic_count": {
+          "type": "revealed_cards",
+          "reference": "previous_reveal"
+        },
+        "destination": "deck_bottom",
+        "placement_order": "any_order",
+        "count": 3,
+        "target": "self",
+        "group_names": [
+          "Aqours"
+        ],
+        "max": true,
+        "action": "move_cards",
+        "card_type": "card"
+      }
+    },
+    {
+      "full_text": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室から『Aqours』のカードを1枚手札に加える。",
+      "triggerless_text": "このメンバーをステージから控え室に置く：自分の控え室から『Aqours』のカードを1枚手札に加える。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-003-CL | 松浦果南 (ab#0)"
+      ],
+      "triggers": "起動",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "このメンバーをステージから控え室に置く",
+        "source": "stage",
+        "destination": "discard",
+        "card_type": "member_card",
+        "self_cost": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "自分の控え室から『Aqours』のカードを1枚手札に加える",
+        "source": "discard",
+        "destination": "hand",
+        "count": 1,
+        "target": "self",
+        "group_names": [
+          "Aqours"
+        ],
+        "action": "move_cards",
+        "card_type": "card"
+      }
+    },
+    {
+      "full_text": "{{jidou.png|自動}}[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする。",
+      "triggerless_text": "[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-004-CL | 黒澤ダイヤ (ab#0)"
+      ],
+      "triggers": "自動",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 2,
+          "operator": ">=",
+          "text": "[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合",
+          "location": "revealed_cards",
+          "card_type": "live_card",
+          "target": "self",
+          "comparison_target": "self",
+          "activation_position": "center",
+          "yell_trigger": true
+        },
+        "source": "stage",
+        "state_change": "wait",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "opponent",
+        "action": "change_state",
+        "original_value": true,
+        "heart_total_limit": 4,
+        "heart_total_operator": "<="
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のデッキの一番上のカードを見る。それをデッキの一番下に置いてもよい。",
+      "triggerless_text": "自分のデッキの一番上のカードを見る。それをデッキの一番下に置いてもよい。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-005-CL | 渡辺 曜 (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のデッキの一番上のカードを見る。それをデッキの一番下に置いてもよい",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分のデッキの一番上のカードを見る",
+            "source": "deck_top",
+            "count": 1,
+            "target": "self",
+            "action": "look_at"
+          },
+          {
+            "text": "それをデッキの一番下に置いてもよい",
+            "destination": "deck_bottom",
+            "optional": true,
+            "action": "move_cards",
+            "source": "looked_at",
+            "card_type": "card",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}手札を1枚デッキの一番下に置いてもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "手札を1枚デッキの一番下に置いてもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-006-CL | 津島善子 (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚デッキの一番下に置いてもよい",
+        "source": "hand",
+        "destination": "deck_bottom",
+        "count": 1,
+        "optional": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+        "duration": "live_end",
+        "action": "gain_resource",
+        "resource": "blade",
+        "count": 2
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、自分のエールは、デッキの上から行う代わりにデッキの下から行う。",
+      "triggerless_text": "手札を1枚控え室に置いてもよい：ライブ終了時まで、自分のエールは、デッキの上から行う代わりにデッキの下から行う。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-007-CL | 国木田花丸 (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚控え室に置いてもよい",
+        "source": "hand",
+        "destination": "discard",
+        "count": 1,
+        "optional": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "自分のエールは、デッキの上から行う代わりにデッキの下から行う",
+        "action": "modify_yell_source",
+        "yell_source": "deck_bottom",
+        "duration": "live_end"
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分の控え室から、{{icon_score.png|スコア}}を持つ『Aqours』のライブカード1枚までと、{{icon_b_all.png|ALLブレード}}を持つ『Aqours』のライブカード1枚までと、[無2]を持つ『Aqours』のライブカード1枚までを選び、それらを好きな順番でデッキの下に置く。その後、ライブ終了時まで、自分のセンターエリアにいる『Aqours』のメンバーは、これによりデッキの下に置いたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "自分の控え室から、{{icon_score.png|スコア}}を持つ『Aqours』のライブカード1枚までと、{{icon_b_all.png|ALLブレード}}を持つ『Aqours』のライブカード1枚までと、[無2]を持つ『Aqours』のライブカード1枚までを選び、それらを好きな順番でデッキの下に置く。その後、ライブ終了時まで、自分のセンターエリアにいる『Aqours』のメンバーは、これによりデッキの下に置いたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-010-CL | 未体験HORIZON (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分の控え室から、{{icon_score.png|スコア}}を持つ『Aqours』のライブカード1枚までと、{{icon_b_all.png|ALLブレード}}を持つ『Aqours』のライブカード1枚までと、[無2]を持つ『Aqours』のライブカード1枚までを選び、それらを好きな順番でデッキの下に置く。その後、ライブ終了時まで、自分のセンターエリアにいる『Aqours』のメンバーは、これによりデッキの下に置いたカード1枚につき、{{icon_blade.png|ブレード}}を得る",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分の控え室から、{{icon_score.png|スコア}}を持つ『Aqours』のライブカード1枚までと、{{icon_b_all.png|ALLブレード}}を持つ『Aqours』のライブカード1枚までと、[無2]を持つ『Aqours』のライブカード1枚までを選び、それらを好きな順番でデッキの下に置く",
+            "action": "sequential",
+            "actions": [
+              {
+                "text": "{{icon_score.png|スコア}}を持つ『Aqours』のライブカード1枚までと {{icon_b_all.png|ALLブレード}}を持つ『Aqours』のライブカード1枚までと [無2]を持つ『Aqours』のライブカード1枚までを選び",
+                "action": "sequential",
+                "actions": [
+                  {
+                    "text": "{{icon_score.png|スコア}}を持つ『Aqours』のライブカード1枚まで",
+                    "action": "select",
+                    "source": "discard",
+                    "count": 1,
+                    "card_type": "live_card",
+                    "target": "self",
+                    "max": true,
+                    "group_names": [
+                      "Aqours"
+                    ],
+                    "card_property": "has_score_icon"
+                  },
+                  {
+                    "text": "{{icon_b_all.png|ALLブレード}}を持つ『Aqours』のライブカード1枚まで",
+                    "action": "select",
+                    "source": "discard",
+                    "count": 1,
+                    "card_type": "live_card",
+                    "target": "self",
+                    "max": true,
+                    "group_names": [
+                      "Aqours"
+                    ],
+                    "card_property": "has_all_blade"
+                  },
+                  {
+                    "text": "[無2]を持つ『Aqours』のライブカード1枚までを選び",
+                    "action": "select",
+                    "source": "discard",
+                    "count": 1,
+                    "card_type": "live_card",
+                    "target": "self",
+                    "max": true,
+                    "group_names": [
+                      "Aqours"
+                    ]
+                  }
+                ]
+              },
+              {
+                "text": "それらを好きな順番でデッキの下に置く",
+                "destination": "deck_bottom",
+                "placement_order": "any_order",
+                "action": "move_cards",
+                "source": "selected_cards",
+                "card_type": "card",
+                "count": 1,
+                "position": "center"
+              }
+            ],
+            "position": "center",
+            "group_names": [
+              "Aqours"
+            ]
+          },
+          {
+            "text": "自分のセンターエリアにいる『Aqours』のメンバーは、これによりデッキの下に置いたカード1枚につき、{{icon_blade.png|ブレード}}を得る",
+            "action": "gain_resource",
+            "resource": "blade",
+            "count": 1,
+            "per_unit": true,
+            "per_unit_count": 1,
+            "per_unit_type": "under_member",
+            "group_names": [
+              "Aqours"
+            ],
+            "target": "self",
+            "per_unit_source": "previous_moved_cards",
+            "duration": "live_end",
+            "position": "center",
+            "card_type": "member_card"
+          }
+        ],
+        "group_names": [
+          "Aqours"
+        ],
+        "position": "center"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分のステージに『Aqours』のメンバーが3人以上おり、かつ、それらのメンバーが同じ色のハートを持つ場合、エールにより公開された自分のカードの中から、その色のハートを持つ『Aqours』のメンバーカード1枚を手札に加える。",
+      "triggerless_text": "自分のステージに『Aqours』のメンバーが3人以上おり、かつ、それらのメンバーが同じ色のハートを持つ場合、エールにより公開された自分のカードの中から、その色のハートを持つ『Aqours』のメンバーカード1枚を手札に加える。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-011-CL | 想いよひとつになれ (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージに『Aqours』のメンバーが3人以上おり、かつ、それらのメンバーが同じ色のハートを持つ場合、エールにより公開された自分のカードの中から、その色のハートを持つ『Aqours』のメンバーカード1枚を手札に加える",
+        "condition": {
+          "type": "stage_members_share_heart_colour",
+          "text": "自分のステージに『Aqours』のメンバーが3人以上おり、かつ、それらのメンバーが同じ色のハートを持つ場合",
+          "target": "self",
+          "location": "stage",
+          "card_type": "member_card",
+          "count": 3,
+          "operator": ">=",
+          "group_names": [
+            "Aqours"
+          ]
+        },
+        "source": "revealed_cards",
+        "dynamic_count": {
+          "type": "revealed_cards",
+          "reference": "previous_reveal"
+        },
+        "destination": "hand",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "self",
+        "group_names": [
+          "Aqours"
+        ],
+        "action": "move_cards"
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分の成功ライブカード置き場にある『Aqours』の各ライブカードにつき、自分の控え室から、それぞれそのカードと同じカード名を持つライブカードを1枚まで選び、それらを好きな順番でデッキの上に置く。",
+      "triggerless_text": "自分の成功ライブカード置き場にある『Aqours』の各ライブカードにつき、自分の控え室から、それぞれそのカードと同じカード名を持つライブカードを1枚まで選び、それらを好きな順番でデッキの上に置く。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-012-CL | キセキヒカル (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分の成功ライブカード置き場にある『Aqours』の各ライブカードにつき、自分の控え室から、それぞれそのカードと同じカード名を持つライブカードを1枚まで選び、それらを好きな順番でデッキの上に置く",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分の控え室から、それぞれそのカードと同じカード名を持つライブカードを1枚まで選び、それらを好きな順番でデッキの上に置く",
+            "source": "discard",
+            "placement_order": "any_order",
+            "count": 1,
+            "card_type": "live_card",
+            "target": "self",
+            "multiple_targets": true,
+            "max": true,
+            "action": "select",
+            "per_unit": true,
+            "per_unit_type": "card",
+            "group_names": [
+              "Aqours"
+            ],
+            "location": "success_live_zone",
+            "per_unit_count": 1,
+            "same_name_from_success_zone": true
+          },
+          {
+            "action": "move_cards",
+            "source": "selected_cards",
+            "destination": "deck_top",
+            "all": true,
+            "target": "self",
+            "placement_order": "any_order",
+            "per_unit": true,
+            "per_unit_type": "card",
+            "group_names": [
+              "Aqours"
+            ],
+            "location": "success_live_zone",
+            "text": "自分の成功ライブカード置き場にある『Aqours』の各ライブカードにつき、自分の控え室から、それぞれそのカードと同じカード名を持つライブカードを1枚まで選び、それらを好きな順番でデッキの上に置く",
+            "per_unit_count": 1
+          }
+        ],
+        "per_unit": true,
+        "per_unit_type": "card",
+        "group_names": [
+          "Aqours"
+        ],
+        "location": "success_live_zone",
+        "target": "self",
+        "per_unit_count": 1
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分の控え室にある、ブレードハートを持たない『Aqours』のメンバーカードを6枚まで選ぶ。それらをシャッフルし、デッキの一番下に置く。ライブ終了時まで、自分のステージにいる『Aqours』のメンバー1人は、これによりデッキの下に置いたカード2枚につき、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る。",
+      "triggerless_text": "自分の控え室にある、ブレードハートを持たない『Aqours』のメンバーカードを6枚まで選ぶ。それらをシャッフルし、デッキの一番下に置く。ライブ終了時まで、自分のステージにいる『Aqours』のメンバー1人は、これによりデッキの下に置いたカード2枚につき、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-cl1-013-CL | WATER BLUE NEW WORLD (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分の控え室にある、ブレードハートを持たない『Aqours』のメンバーカードを6枚まで選ぶ。それらをシャッフルし、デッキの一番下に置く。ライブ終了時まで、自分のステージにいる『Aqours』のメンバー1人は、これによりデッキの下に置いたカード2枚につき、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分の控え室にある、ブレードハートを持たない『Aqours』のメンバーカードを6枚まで選ぶ。それらをシャッフルし",
+            "action": "sequential",
+            "actions": [
+              {
+                "text": "自分の控え室にある、ブレードハートを持たない『Aqours』のメンバーカードを6枚まで選ぶ",
+                "source": "discard",
+                "count": 6,
+                "card_type": "member_card",
+                "target": "self",
+                "group_names": [
+                  "Aqours"
+                ],
+                "max": true,
+                "action": "select",
+                "card_property": "has_blade_heart",
+                "negation": true,
+                "shuffle": true
+              },
+              {
+                "text": "デッキの一番下に置く",
+                "destination": "deck_bottom",
+                "action": "move_cards",
+                "source": "selected_cards",
+                "card_type": "card",
+                "shuffle": true,
+                "all": true
+              }
+            ],
+            "group_names": [
+              "Aqours"
+            ],
+            "shuffle": true
+          },
+          {
+            "text": "デッキの一番下に置く。ライブ終了時まで、自分のステージにいる『Aqours』のメンバー1人は、これによりデッキの下に置いたカード2枚につき、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る",
+            "action": "sequential",
+            "actions": [
+              {
+                "text": "自分のステージにいる『Aqours』のメンバー1人は、これによりデッキの下に置いたカード2枚につき、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る",
+                "action": "gain_resource",
+                "resource": "heart",
+                "heart_colors": [
+                  "heart05",
+                  "heart05"
+                ],
+                "count": 2,
+                "per_unit": true,
+                "per_unit_count": 2,
+                "per_unit_type": "card",
+                "group_names": [
+                  "Aqours"
+                ],
+                "location": "stage",
+                "target": "self",
+                "per_unit_source": "previous_moved_cards",
+                "duration": "live_end",
+                "shuffle": true
+              }
+            ],
+            "group_names": [
+              "Aqours"
+            ],
+            "shuffle": true
+          }
+        ],
+        "group_names": [
+          "Aqours"
+        ],
+        "shuffle": true,
+        "heart_colors": [
+          "heart05"
+        ]
       }
     },
     {

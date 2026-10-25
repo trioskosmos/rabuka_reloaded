@@ -860,6 +860,24 @@ pub enum Condition {
         common: Box<ConditionCommon>,
     },
 
+    /// 「それらのメンバーが同じ色のハートを持つ場合」 — the stage members selected by
+    /// this condition's own filters (group/target/location) have at least one base
+    /// heart colour in common.
+    ///
+    /// This is a property of the SET, not a per-card filter, so it cannot be
+    /// expressed by `card_count_condition`: the parser used to emit that shape
+    /// (`count: 1, operator: "="`) for PL!S-cl1-011-CL, which the engine read as
+    /// "the stage holds exactly one member" — the gate then never passed and the
+    /// card's ライブ成功時 could never fire.
+    #[cfg_attr(
+        feature = "serde_support",
+        serde(rename = "stage_members_share_heart_colour")
+    )]
+    StageMembersShareHeartColour {
+        #[cfg_attr(feature = "serde_support", serde(flatten))]
+        common: Box<ConditionCommon>,
+    },
+
     #[cfg_attr(feature = "serde_support", serde(rename = "custom"))]
     Unsupported {
         #[cfg_attr(feature = "serde_support", serde(flatten))]
@@ -977,6 +995,7 @@ impl Condition {
             Condition::AlwaysTrue { common, .. } => Some(common.as_ref()),
             Condition::AnyOf { common, .. } => Some(common.as_ref()),
             Condition::AllRevealedMatchHeartColor { common, .. } => Some(common.as_ref()),
+            Condition::StageMembersShareHeartColour { common, .. } => Some(common.as_ref()),
             Condition::Unsupported { common, .. } => Some(common.as_ref()),
         }
     }
@@ -1004,6 +1023,7 @@ impl Condition {
             Condition::AlwaysTrue { common, .. } => Some(common.as_mut()),
             Condition::AnyOf { common, .. } => Some(common.as_mut()),
             Condition::AllRevealedMatchHeartColor { common, .. } => Some(common.as_mut()),
+            Condition::StageMembersShareHeartColour { common, .. } => Some(common.as_mut()),
             Condition::Unsupported { common, .. } => Some(common.as_mut()),
         }
     }
@@ -1041,6 +1061,7 @@ impl Condition {
             Condition::AlwaysTrue { .. } => "otherwise_condition",
             Condition::AnyOf { .. } => "any_of_condition",
             Condition::AllRevealedMatchHeartColor { .. } => "all_revealed_match_heart_color",
+            Condition::StageMembersShareHeartColour { .. } => "stage_members_share_heart_colour",
             Condition::Unsupported { .. } => "custom",
         }
     }
@@ -1360,6 +1381,9 @@ impl Condition {
             Condition::AnyOf { .. } => Some(ConditionType::AnyOfCondition),
             Condition::AllRevealedMatchHeartColor { .. } => {
                 Some(ConditionType::AllRevealedMatchHeartColor)
+            }
+            Condition::StageMembersShareHeartColour { .. } => {
+                Some(ConditionType::StageMembersShareHeartColour)
             }
             Condition::Unsupported { .. } => Some(ConditionType::Custom),
         }

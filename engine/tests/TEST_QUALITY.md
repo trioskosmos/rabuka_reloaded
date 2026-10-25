@@ -24,11 +24,13 @@ _trigger event hand-pushed with no real ability resolution in the same fn (weake
 
 None.
 
-## pendency_only (0)
+## pendency_only (1)
 
 _has_pending_choice asserted without choice identity (pending_choice_type/summary/answer) or outcome asserts_
 
-None.
+| file | test | line | detail |
+| --- | --- | --- | --- |
+| `engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs` | `cl1_005_declining_leaves_the_deck_untouched` | 78 |  |
 
 ## assert_only_negative (0)
 

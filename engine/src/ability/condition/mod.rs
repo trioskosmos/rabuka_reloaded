@@ -396,6 +396,9 @@ impl<'a> ConditionContext<'a> {
             Condition::AllRevealedMatchHeartColor { .. } => {
                 self.evaluate_all_revealed_match_heart_color(condition)
             }
+            Condition::StageMembersShareHeartColour { .. } => {
+                self.evaluate_stage_members_share_heart_colour(condition)
+            }
             Condition::Unsupported { .. } => false,
             Condition::Compound { .. } => {
                 // The decoder CAN produce top-level Compound (variant 0 →
@@ -519,6 +522,82 @@ impl<'a> ConditionContext<'a> {
         // failed: fall back to ">=", which is what this gate defaulted to.
         crate::ability::util::compare_with_operator(operator, matching, count.u8_count())
             .unwrap_or(matching >= count.u8_count())
+    }
+
+    /// 「それらのメンバーが同じ色のハートを持つ場合」 — the stage members matching this
+    /// condition's filters share at least one BASE heart colour.
+    ///
+    /// The set is chosen exactly as a `group_condition`/`card_count_condition`
+    /// would choose it (target player, group filter, member card type), then the
+    /// members' printed base-heart colour sets are intersected. An empty stage,
+    /// or a stage where no single colour appears on every member, fails.
+    ///
+    /// Base hearts, not current hearts: the printed text says 「同じ色のハートを
+    /// 持つ」 about the members themselves, and modifiers belong to effects that
+    /// this gate is checking, not to the property it tests.
+    pub fn evaluate_stage_members_share_heart_colour(&self, condition: &Condition) -> bool {
+        let target = condition.get_target().unwrap_or("self");
+        let player = self.game_state.resolve_target_player(target);
+        let groups = condition.get_group_names().unwrap_or(&[]);
+        let card_db = &self.game_state.card_database;
+        let members: Vec<i16> = player
+            .stage
+            .stage
+            .iter()
+            .copied()
+            .filter(|&cid| cid != -1)
+            .filter(|&cid| {
+                card_db.get_card(cid).is_some_and(|c| {
+                    c.is_member()
+                        && (groups.is_empty()
+                            || groups.iter().any(|g| {
+                                crate::ability::util::card_matches_group_str(card_db, cid, Some(g))
+                            }))
+                })
+            })
+            .collect();
+        log::debug!(
+            "[SHARED_COLOUR] target={} groups={:?} members={:?}",
+            target,
+            groups,
+            members
+        );
+        if members.is_empty() {
+            return false;
+        }
+        // 「…が3人以上おり、かつ、それらのメンバーが…」 — the count clause rides on the
+        // same set, so it is checked here rather than as a sibling compound leg.
+        if let Some(count) = condition.get_count() {
+            if members.len() < count as usize {
+                log::debug!(
+                    "[SHARED_COLOUR] only {} matching members, need {}",
+                    members.len(),
+                    count
+                );
+                return false;
+            }
+        }
+        // Intersect the printed base-heart colour sets.
+        let mut shared: Option<Vec<crate::card::HeartColor>> = None;
+        for cid in &members {
+            let Some(card) = card_db.get_card(*cid) else { return false };
+            let Some(ref bh) = card.base_heart else { return false };
+            let colours: Vec<crate::card::HeartColor> = bh.hearts.keys().copied().collect();
+            shared = Some(match shared {
+                None => colours,
+                Some(prev) => prev
+                    .into_iter()
+                    .filter(|c| colours.contains(c))
+                    .collect(),
+            });
+            if shared.as_ref().is_some_and(|s| s.is_empty()) {
+                log::debug!("[SHARED_COLOUR] no common colour after card {}", cid);
+                return false;
+            }
+        }
+        let has_shared = shared.is_some_and(|s| !s.is_empty());
+        log::debug!("[SHARED_COLOUR] verdict={}", has_shared);
+        has_shared
     }
 
     /// Evaluate condition and return structured actual value for debug display.

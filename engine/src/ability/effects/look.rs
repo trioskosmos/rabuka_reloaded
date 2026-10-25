@@ -671,7 +671,12 @@ pub fn execute_reveal(
                     .and_then(|dc| self.resolve_dynamic_count(gs, dc).into())
             })
             .unwrap_or(1);
-        let optional = effect.optional.unwrap_or(false);
+        // 「N枚まで選ぶ」 is "up to N" — and rule 1.3.5 makes 0 a legal choice for any
+        // stated number, so a `max` select must always offer the skip. Without the
+        // `max` term, PL!S-cl1-012-CL's 「…を1枚まで選び」 forced the player to take a
+        // card; every other max-select path (look.rs's own look-and-select, the
+        // change_state max path) already treats `max` as skippable.
+        let optional = effect.optional.unwrap_or(false) || effect.max.unwrap_or(false);
         let card_db = gs.card_database.clone();
         let target = effect.target_name().to_string();
         let player = gs.resolve_target_player(&target);
@@ -727,6 +732,60 @@ pub fn execute_reveal(
             if let Some(activating_id) = gs.activating_card {
                 gs.looked_at_cards.retain(|id| *id != activating_id);
             }
+        }
+
+        // 「成功ライブカード置き場にある…の各ライブカードにつき、…そのカードと同じカード名を
+        // 持つ…」 — the candidate pool is restricted to cards whose NAME matches a
+        // 『Aqours』 live sitting in the success zone, and that zone is also the
+        // per-unit gate: no unit means no retrieval at all. The names are dynamic, so
+        // the parser only sets the flag (`same_name_from_success_zone`).
+        if effect
+            .same_name_from_success_zone_any()
+            .unwrap_or(false)
+        {
+            let groups_owned: Vec<String> = effect
+                .group_names_any()
+                .map(|g| g.to_vec())
+                .unwrap_or_default();
+            let unit_names: Vec<crate::core::types::ArcStr> = {
+                let p = gs.resolve_target_player(&target);
+                p.success_live_card_zone
+                    .cards
+                    .iter()
+                    .copied()
+                    .filter(|&cid| {
+                        card_db.get_card(cid).is_some_and(|c| {
+                            c.is_live()
+                                && (groups_owned.is_empty()
+                                    || groups_owned.iter().any(|g| {
+                                        crate::ability::util::card_matches_group_str(
+                                            &card_db,
+                                            cid,
+                                            Some(g),
+                                        )
+                                    }))
+                        })
+                    })
+                    .filter_map(|cid| card_db.get_card(cid).map(|c| c.name_key.clone()))
+                    .collect()
+            };
+            log::debug!(
+                "[SAME_NAME] success-zone units={:?} pool_before={:?}",
+                unit_names,
+                gs.looked_at_cards
+            );
+            if unit_names.is_empty() {
+                // Zero units: nothing to retrieve for. Clearing the pool makes
+                // `clamp_select_count` return None, so no prompt is issued.
+                gs.looked_at_cards.clear();
+                return Ok(());
+            }
+            gs.looked_at_cards.retain(|cid| {
+                card_db
+                    .get_card(*cid)
+                    .is_some_and(|c| unit_names.iter().any(|n| *n == c.name_key))
+            });
+            log::debug!("[SAME_NAME] pool_after={:?}", gs.looked_at_cards);
         }
 
         let Some(count) = Self::clamp_select_count(

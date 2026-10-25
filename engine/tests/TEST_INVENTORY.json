@@ -1,29 +1,29 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-10-20T14:55:40.816325+00:00",
+  "generated_at": "2026-10-25T05:35:20.389737+00:00",
   "stats": {
-    "total_cards": 2674,
-    "cards_with_abilities": 1664,
-    "total_abilities": 2132,
-    "unique_abilities": 996
+    "total_cards": 2690,
+    "cards_with_abilities": 1677,
+    "total_abilities": 2145,
+    "unique_abilities": 1006
   },
-  "n_files": 1062,
-  "n_tests": 4429,
-  "total_cards": 818,
-  "covered_cards": 818,
-  "abilities_on_covered": 996,
+  "n_files": 1072,
+  "n_tests": 4459,
+  "total_cards": 828,
+  "covered_cards": 828,
+  "abilities_on_covered": 1006,
   "trigger_counts": {
     "起動": [
-      102,
-      102
+      103,
+      103
     ],
     "登場": [
       283,
       283
     ],
     "ライブ開始時": [
-      286,
-      286
+      292,
+      292
     ],
     "(none)": [
       2,
@@ -34,30 +34,30 @@
       129
     ],
     "ライブ成功時": [
-      126,
-      126
+      128,
+      128
     ],
     "自動": [
-      84,
-      84
+      85,
+      85
     ]
   },
   "action_counts": {
     "move_cards": [
-      150,
-      150
+      153,
+      153
     ],
     "look_and_select": [
       75,
       75
     ],
     "gain_resource": [
-      174,
-      174
+      175,
+      175
     ],
     "sequential": [
-      234,
-      234
+      238,
+      238
     ],
     "unknown": [
       2,
@@ -72,8 +72,8 @@
       47
     ],
     "change_state": [
-      67,
-      67
+      68,
+      68
     ],
     "position_change": [
       19,
@@ -152,8 +152,8 @@
       6
     ],
     "modify_yell_source": [
-      1,
-      1
+      2,
+      2
     ],
     "set_heart_type": [
       3,
@@ -186,8 +186,8 @@
   },
   "cond_counts": {
     "none": [
-      577,
-      577
+      585,
+      585
     ],
     "location_condition": [
       77,
@@ -206,8 +206,8 @@
       46
     ],
     "card_count_condition": [
-      93,
-      93
+      94,
+      94
     ],
     "compound": [
       41,
@@ -264,6 +264,10 @@
     "all_cost_comparison_condition": [
       1,
       1
+    ],
+    "stage_members_share_heart_colour": [
+      1,
+      1
     ]
   },
   "set_counts": {
@@ -316,14 +320,14 @@
       31
     ],
     "cl1": [
-      10,
-      10
+      20,
+      20
     ]
   },
   "depth_counts": {
-    "L2+choice": 864,
-    "L2": 105,
-    "L1+choice": 26,
+    "L2+choice": 872,
+    "L2": 103,
+    "L1+choice": 30,
     "L1": 1
   },
   "qa_rulings": {
@@ -339,9 +343,9 @@
       804
     ],
     "effect_cause": [
-      123,
-      151,
-      159,
+      125,
+      153,
+      161,
       238,
       297,
       304,
@@ -355,23 +359,23 @@
       666,
       822,
       879,
-      923,
-      945,
-      960,
-      992,
-      993,
-      995
+      933,
+      955,
+      970,
+      1002,
+      1003,
+      1005
     ],
     "multi_ability_cards": [
-      37,
-      59,
-      72,
-      100,
-      104,
-      117,
-      153,
-      158,
-      159,
+      38,
+      60,
+      73,
+      101,
+      105,
+      118,
+      155,
+      160,
+      161,
       238,
       304,
       316,
@@ -418,8 +422,15 @@
       "rows": []
     },
     "pendency_only": {
-      "count": 0,
-      "rows": []
+      "count": 1,
+      "rows": [
+        {
+          "file": "engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs",
+          "test": "cl1_005_declining_leaves_the_deck_untouched",
+          "line": 78,
+          "detail": ""
+        }
+      ]
     },
     "assert_only_negative": {
       "count": 0,
@@ -1005,7 +1016,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4429,
+  "n_test_fns_parsed": 4459,
   "abilities": [
     {
       "idx": 0,
@@ -1150,7 +1161,7 @@
         "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r",
         "both_sides_cost13_still_only_two_blades"
       ],
-      "covering_test_count": 452,
+      "covering_test_count": 453,
       "direct_tests": [
         "all_members_excluded_no_reduction",
         "center_mus_zero_heart03_no_reduction",
@@ -1183,7 +1194,7 @@
         "ginako_discard_self_gains_two_blades",
         "ginako_skip_cost_gains_zero_blades"
       ],
-      "direct_test_count": 151,
+      "direct_test_count": 152,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -1224,6 +1235,7 @@
         "PL!S-PR-027-RM",
         "PL!S-bp2-016-N",
         "PL!S-bp6-014-N",
+        "PL!S-cl1-009-CL",
         "PL!S-sd1-008-SD",
         "PL!SP-bp4-015-N",
         "PL!SP-bp4-019-N",
@@ -1263,6 +1275,7 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/q148_waited_member_blade_total_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/three_distinct_stage_names_constant_heart03_test.rs",
+        "engine/tests/test_modules/effects/kidou/s_cl1_003_kanan_self_cost_aqours_recovery_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/cannot_baton_touch_restriction_blocks_baton_touch_action_test.rs",
@@ -1337,7 +1350,7 @@
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers"
       ],
-      "covering_test_count": 423,
+      "covering_test_count": 424,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "a_live_in_the_waitroom_is_not_a_candidate",
@@ -1429,6 +1442,8 @@
         "engine/tests/test_modules/effects/conditional/zone_source/discard_placed_group_live_or_blade_condition_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/per_unit_member_cost_reduction_q249_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/both_waitrooms_member_restore_threshold_q242_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_parse_gap_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_parse_gap_test.rs",
         "engine/tests/test_modules/effects/deploy/paid_energy_same_name_debut_chain_q200_q201_q202_test.rs",
         "engine/tests/test_modules/effects/draw/until_count/miyata_draw_until_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs",
@@ -1449,6 +1464,7 @@
         "engine/tests/test_modules/effects/look_select/reorder_top/skip_all_reorder_sends_all_to_waitroom_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/optional_hand_discard_cost_look_three_take_one_test.rs",
         "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs",
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/debut_mill_top_three_distinct_blade_heart_colors_gain_heart04_pl_n_bp7_020_n_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_score_per_waited_member_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/center_optional_unit_wait_opponent_wait_immunity_test.rs",
@@ -1494,7 +1510,7 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "burn_moves_only_energy_member_card_stays_under"
       ],
-      "covering_test_count": 342,
+      "covering_test_count": 350,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -1517,17 +1533,17 @@
         "chika_adds_non_matching_member_gets_no_blades",
         "chika_adds_riko_gets_2_blades",
         "chika_adds_yo_gets_2_blades",
+        "cl1_011_non_aqours_revealed_cards_are_not_candidates",
+        "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "cl1_011_two_aqours_members_do_nothing",
         "diamond_rejects_member_with_one_owned_heart04",
         "diamond_takes_member_with_two_owned_heart04",
         "eli_cost_look_three_takes_one_to_hand",
         "eli_declined_cost_skips_look_entirely",
-        "emma_all_and_green_blade_hearts_do_not_meet_member_color_condition",
-        "emma_members_without_blade_heart_no_heart04",
-        "emma_two_distinct_colors_gains_heart04",
-        "empty_center_with_two_side_members_grants_no_heart",
-        "hasunosora_pb1_condition_met_gains_heart04"
+        "emma_all_and_green_blade_hearts_do_not_meet_member_color_condition"
       ],
-      "direct_test_count": 80,
+      "direct_test_count": 84,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2238,9 +2254,9 @@
         "live_start_four_blade_group_heart02_single_eligible_gains_2_heart02",
         "live_start_four_blade_group_heart02_waited_member_still_eligible",
         "live_start_four_blade_group_heart02_wrong_group_not_eligible",
-        "natsumi_sunshine_pay_any_energy_for_score"
+        "max_distinct_names_is_allocation_free_for_stage_sized_input"
       ],
-      "covering_test_count": 49,
+      "covering_test_count": 51,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -3360,6 +3376,72 @@
     },
     {
       "idx": 22,
+      "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにし、手札を1枚控え室に置く：カードを1枚引く。",
+      "triggers": "起動",
+      "trigger_list": [
+        "起動"
+      ],
+      "action": "draw_card",
+      "condition": "none",
+      "set": "PR",
+      "cards": [
+        "PL!-PR-012-PR",
+        "PL!S-PR-038-PR",
+        "PL!S-cl1-008-CL",
+        "PL!SP-PR-017-PR"
+      ],
+      "base": "PL!-PR-012",
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/live_start_two_distinct_group_members_live_score_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/revealed_distinct_liella_score_test.rs"
+      ],
+      "covering_tests": [
+        "note_mermaid_duplicate_kaleidoscore_names_no_score",
+        "note_mermaid_two_distinct_kaleidoscore_members_score",
+        "only_blade_heart_free_mus_members_are_selectable",
+        "paying_the_mandatory_cost_opens_the_look_prompt",
+        "poppin_equal_score_fails",
+        "poppin_lower_score_fails",
+        "poppin_mixed_revealed_picks_niji_only",
+        "poppin_multiple_cards_lower_total_fails",
+        "poppin_multiple_niji_revealed_picks_one",
+        "poppin_no_niji_revealed_effect_fails",
+        "poppin_q66_has_cards_beats_no_cards",
+        "the_fixture_invariants_hold",
+        "wish_song_bp4_026_live_success_with_five_distinct_liella_revealed_gains_one_score",
+        "wish_song_bp4_026_live_success_with_four_distinct_liella_revealed_gains_no_score",
+        "wish_song_five_distinct_non_liella_members_are_not_counted",
+        "wish_song_five_revealed_with_a_duplicate_name_is_only_four_distinct"
+      ],
+      "covering_test_count": 16,
+      "direct_tests": [
+        "note_mermaid_two_distinct_kaleidoscore_members_score",
+        "poppin_equal_score_fails",
+        "poppin_lower_score_fails",
+        "poppin_mixed_revealed_picks_niji_only",
+        "poppin_multiple_cards_lower_total_fails",
+        "poppin_multiple_niji_revealed_picks_one",
+        "poppin_no_niji_revealed_effect_fails",
+        "poppin_q66_has_cards_beats_no_cards",
+        "the_fixture_invariants_hold",
+        "wish_song_bp4_026_live_success_with_five_distinct_liella_revealed_gains_one_score"
+      ],
+      "direct_test_count": 10,
+      "is_null": false,
+      "use_limit": 1,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 23,
       "full_text": "{{toujyou.png|登場}}自分のステージにいるメンバー1人につき、カードを1枚引く。その後、手札を1枚控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -3406,7 +3488,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 23,
+      "idx": 24,
       "full_text": "{{live_start.png|ライブ開始時}}自分の成功ライブカード置き場にカードがある場合、手札を1枚控え室に置いてもよい。そうした場合、自分の控え室から『μ's』のライブカードを1枚手札に加える。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -3453,7 +3535,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 24,
+      "idx": 25,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにする：自分の控え室から『μ's』のライブカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -3523,7 +3605,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 25,
+      "idx": 26,
       "full_text": "{{live_start.png|ライブ開始時}}『μ's』のメンバー1人をウェイトにしてもよい：ライブ終了時まで、{{heart_03.png|heart03}}{{heart_03.png|heart03}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -3593,7 +3675,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 26,
+      "idx": 27,
       "full_text": "{{toujyou.png|登場}}自分のステージにコスト13以上のメンバーがいる場合、カードを1枚引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -3663,7 +3745,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 27,
+      "idx": 28,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにする：{{heart_01.png|heart01}}か{{heart_03.png|heart03}}か{{heart_06.png|heart06}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る。",
       "triggers": "起動",
       "trigger_list": [
@@ -3733,7 +3815,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 28,
+      "idx": 29,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -3779,7 +3861,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 29,
+      "idx": 30,
       "full_text": "{{jyouji.png|常時}}自分のライブ中のライブカードに、{{live_start.png|ライブ開始時}}能力も{{live_success.png|ライブ成功時}}能力も持たないカードがあるかぎり、{{heart_06.png|heart06}}{{heart_06.png|heart06}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -3837,7 +3919,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 30,
+      "idx": 31,
       "full_text": "{{toujyou.png|登場}}自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -3885,7 +3967,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 31,
+      "idx": 32,
       "full_text": "{{jyouji.png|常時}}{{center.png|センター}}ライブの合計スコアを＋１する。",
       "triggers": "常時",
       "trigger_list": [
@@ -3933,7 +4015,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 32,
+      "idx": 33,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージに{{icon_blade.png|ブレード}}を5つ以上持つ『μ's』のメンバーがいない場合、このメンバーはセンターエリア以外にポジションチェンジする。(このメンバーを今いるエリア以外のエリアに移動させる。そのエリアにメンバーがいる場合、そのメンバーはこのメンバーがいたエリアに移動させる。)",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -3981,7 +4063,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 33,
+      "idx": 34,
       "full_text": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：自分のデッキの上から、自分のライブの合計スコアに2を足した数に等しい枚数見る。その中からカードを1枚手札に加える。残りを控え室に置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -4076,7 +4158,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 34,
+      "idx": 35,
       "full_text": "{{jyouji.png|常時}}自分のステージに名前が異なるメンバーが3人以上いるかぎり、{{heart_03.png|heart03}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -4156,7 +4238,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 35,
+      "idx": 36,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く：これにより控え室に置いたカードが『μ's』のカードの場合、自分のデッキの上からカードを4枚見る。その中からカードを2枚手札に加える。残りを控え室に置く。『μ's』のカード以外の場合、自分の控え室からライブカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -4236,7 +4318,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 36,
+      "idx": 37,
       "full_text": "{{kidou.png|起動}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}：相手のステージにいるコスト10以下のメンバー1人をウェイトにする。この能力を起動するためのコストは自分のステージにいるメンバーの中のグループ名1種類につき、{{icon_energy.png|E}}減る。",
       "triggers": "起動",
       "trigger_list": [
@@ -4295,7 +4377,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 37,
+      "idx": 38,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にブレードハートを持たないメンバーカードが3枚以上ある場合、ライブ終了時まで、{{icon_all.png|ハート}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -4352,11 +4434,11 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        36
+        37
       ]
     },
     {
-      "idx": 38,
+      "idx": 39,
       "full_text": "{{live_start.png|ライブ開始時}}{{center.png|センター}}自分のライブカード置き場に『µ's』のカードがある場合、ライブ終了時まで、自分のステージにいるすべての『μ's』のメンバーは{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -4459,7 +4541,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 39,
+      "idx": 40,
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中に、ブレードハートを持たない『μ's』のメンバーカードがある場合、カードを1枚引き、手札を1枚控え室に置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -4562,7 +4644,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 40,
+      "idx": 41,
       "full_text": "{{live_start.png|ライブ開始時}}{{center.png|センター}}手札にあるコスト2以下の『μ's』のメンバーカードを1枚公開し、このメンバーの下に置いてもよい。そうした場合、好きなハートの色を1つ指定する。ライブ終了時まで、そのハートを1つ得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -4644,7 +4726,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 41,
+      "idx": 42,
       "full_text": "{{live_success.png|ライブ成功時}}このメンバーの下にあるコスト2以下の『μ's』のメンバーカードを1枚、メンバーのいないエリアに登場させてもよい。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -4726,7 +4808,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 42,
+      "idx": 43,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札を1枚控え室に置く：好きなハートの色を1つ指定する。その後、自分のデッキの上からカードを5枚公開する。公開されたカードの中に指定した色のハートを持つメンバーカードと必要ハートに指定した色を含むライブカードが合計5枚含まれる場合、その中から『μ's』のカードを1枚手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。公開した残りのカードを控え室に置く。",
       "triggers": "起動",
       "trigger_list": [
@@ -4795,7 +4877,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 43,
+      "idx": 44,
       "full_text": "{{live_success.png|ライブ成功時}}自分のデッキの一番上のカードを公開し、手札に加える。それがブレードハートを持たないメンバーカードの場合、ライブの合計スコアを＋１する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -4842,7 +4924,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 44,
+      "idx": 45,
       "full_text": "{{jyouji.png|常時}}自分のステージのエリアすべてに『蓮ノ空』のメンバーが登場しており、かつ名前が異なる場合、「{{jyouji.png|常時}}ライブの合計スコアを＋１する。」を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -4933,7 +5015,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 45,
+      "idx": 46,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}：自分の控え室から4コスト以下の『蓮ノ空』のメンバーカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -5024,7 +5106,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 46,
+      "idx": 47,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}{{icon_energy.png|E}}{{icon_energy.png|E}}：自分の控え室から『蓮ノ空』のライブカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -5081,7 +5163,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 47,
+      "idx": 48,
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：ライブ終了時まで、自分のライブ中のカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -5138,7 +5220,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 48,
+      "idx": 49,
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：自分のステージにほかのメンバーがいる場合、好きなハートの色を1つ指定する。ライブ終了時まで、そのハートを1つ得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -5204,7 +5286,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 49,
+      "idx": 50,
       "full_text": "{{toujyou.png|登場}}自分の控え室からコスト2以下のメンバーカードを2枚まで手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -5248,7 +5330,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 50,
+      "idx": 51,
       "full_text": "{{jyouji.png|常時}}自分のステージに、このメンバーよりコストの大きいメンバーがいる場合、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -5292,7 +5374,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 51,
+      "idx": 52,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のステージにほかのメンバーがいる場合、自分の控え室から『みらくらぱーく！』のカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -5369,7 +5451,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 52,
+      "idx": 53,
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：自分のステージのエリアすべてにメンバーが登場している場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -5446,7 +5528,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 53,
+      "idx": 54,
       "full_text": "{{toujyou.png|登場}}このメンバーよりコストが低い『スリーズブーケ』のメンバーからバトンタッチして登場した場合、自分の控え室から『蓮ノ空』のライブカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -5534,7 +5616,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 54,
+      "idx": 55,
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：これにより控え室に置いたカードがメンバーカードの場合、控え室に置いたカードと同じ名前を持つメンバー1人は、ライブ終了時まで、{{heart_04.png|heart04}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -5622,7 +5704,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 55,
+      "idx": 56,
       "full_text": "{{toujyou.png|登場}}自分のデッキの上からカードを4枚控え室に置く。それらの中にライブカードがある場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "登場",
       "trigger_list": [
@@ -5726,7 +5808,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 56,
+      "idx": 57,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}{{icon_energy.png|E}}手札のライブカードを1枚公開する：自分の控え室から、これにより公開したカードのカード名がすべて含まれるライブカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -5830,7 +5912,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 57,
+      "idx": 58,
       "full_text": "{{jyouji.png|常時}}自分のステージにコストがそれぞれ異なるメンバーが3人以上いるかぎり、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -5878,7 +5960,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 58,
+      "idx": 59,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}{{icon_energy.png|E}}：自分の控え室からコスト2以下のメンバーカードを1枚、メンバーのいないエリアに登場させる。",
       "triggers": "起動",
       "trigger_list": [
@@ -5926,7 +6008,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 59,
+      "idx": 60,
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、メンバー1人をポジションチェンジさせてもよい。",
       "triggers": "自動",
       "trigger_list": [
@@ -6012,11 +6094,11 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        60
+        61
       ]
     },
     {
-      "idx": 60,
+      "idx": 61,
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、これにより控え室に置いたカードと同じグループ名を持つメンバー1人は、{{heart_01.png|heart01}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -6104,7 +6186,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 61,
+      "idx": 62,
       "full_text": "{{toujyou.png|登場}}自分のデッキの上から、自分のステージにいるメンバーの数に2を足した数に等しい枚数見る。その中から1枚をデッキの一番上に置き、残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -6147,7 +6229,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 62,
+      "idx": 63,
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、カードを1枚デッキの一番上に置いてもよい。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -6190,7 +6272,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 63,
+      "idx": 64,
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、このメンバーのコストを＋６する。その後、自分のステージにいる『蓮ノ空』のメンバーのコストの合計が、相手のステージにいるメンバーのコストの合計より高い場合、さらにライブ終了時まで、{{heart_05.png|heart05}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -6266,7 +6348,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 64,
+      "idx": 65,
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、『DOLLCHESTRA』のメンバーカードを1枚手札に加える。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -6342,7 +6424,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 65,
+      "idx": 66,
       "full_text": "{{jyouji.png|常時}}手札にあるこのメンバーカードのコストは、自分のステージにいる『みらくらぱーく！』のメンバー1人につき、2少なくなる。",
       "triggers": "常時",
       "trigger_list": [
@@ -6404,7 +6486,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 66,
+      "idx": 67,
       "full_text": "{{jyouji.png|常時}}このメンバーは『みらくらぱーく！』以外のメンバーカードとのバトンタッチで控え室に置けない。",
       "triggers": "常時",
       "trigger_list": [
@@ -6466,7 +6548,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 67,
+      "idx": 68,
       "full_text": "{{live_success.png|ライブ成功時}}このメンバーをウェイトにし、次のターンのアクティブフェイズにアクティブしない。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -6528,7 +6610,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 68,
+      "idx": 69,
       "full_text": "{{kidou.png|起動}}{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く：このカードを控え室からステージに登場させる。この能力は、このカードが控え室にある場合のみ起動できる。",
       "triggers": "起動",
       "trigger_list": [
@@ -6588,9 +6670,9 @@
         "live_start_four_blade_group_heart02_single_eligible_gains_2_heart02",
         "live_start_four_blade_group_heart02_waited_member_still_eligible",
         "live_start_four_blade_group_heart02_wrong_group_not_eligible",
-        "natsumi_sunshine_pay_any_energy_for_score"
+        "max_distinct_names_is_allocation_free_for_stage_sized_input"
       ],
-      "covering_test_count": 49,
+      "covering_test_count": 51,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -6618,7 +6700,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 69,
+      "idx": 70,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札を1枚控え室に置く：このターン、自分のステージに『虹ヶ咲』のメンバーが登場している場合、エネルギーを2枚アクティブにする。",
       "triggers": "起動",
       "trigger_list": [
@@ -6713,7 +6795,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 70,
+      "idx": 71,
       "full_text": "{{jyouji.png|常時}}自分のライブ中のカードが3枚以上あり、その中に『虹ヶ咲』のライブカードを1枚以上含む場合、{{icon_all.png|ハート}}{{icon_all.png|ハート}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -6797,7 +6879,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 71,
+      "idx": 72,
       "full_text": "{{live_start.png|ライブ開始時}}自分のエネルギー置き場にあるエネルギー1枚をこのメンバーの下に置いてもよい。そうした場合、カードを1枚引き、ライブ終了時まで、自分のステージにいるメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。（メンバーの下に置かれているエネルギーカードではコストを支払えない。メンバーがステージから離れたとき、下に置かれているエネルギーカードはエネルギーデッキに置く。）",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -6844,7 +6926,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 72,
+      "idx": 73,
       "full_text": "{{jidou.png|自動}}このターン、自分のステージにメンバーが3回登場したとき、手札が5枚になるまでカードを引く。",
       "triggers": "自動",
       "trigger_list": [
@@ -6925,11 +7007,11 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        73
+        74
       ]
     },
     {
-      "idx": 73,
+      "idx": 74,
       "full_text": "{{live_start.png|ライブ開始時}}このターン、自分のステージにメンバーが2回以上登場している場合、ライブ終了時まで、「{{jyouji.png|常時}}ライブの合計スコアを＋１する。」を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -7012,7 +7094,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 74,
+      "idx": 75,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバー以外の『虹ヶ咲』のメンバー1人をウェイトにする：カードを1枚引く。",
       "triggers": "起動",
       "trigger_list": [
@@ -7066,7 +7148,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 75,
+      "idx": 76,
       "full_text": "{{live_start.png|ライブ開始時}}手札を2枚控え室に置いてもよい：自分のステージにいるこのメンバー以外のウェイト状態のメンバー1人をアクティブにする。そうした場合、ライブ終了時まで、これによりアクティブにしたメンバーと、このメンバーは、それぞれ{{heart_04.png|heart04}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -7120,7 +7202,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 76,
+      "idx": 77,
       "full_text": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの一番下に置いてもよい：それらのカードのコストの合計が、6の場合、カードを1枚引く。合計が8の場合、ライブ終了時まで、{{icon_all.png|ハート}}を得る。合計が25の場合、ライブ終了時まで、「{{jyouji.png|常時}}ライブの合計スコアを＋１する。」を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -7194,7 +7276,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 77,
+      "idx": 78,
       "full_text": "{{live_start.png|ライブ開始時}}カードを1枚引く。相手のステージにいるコスト9以下のメンバーを1人までウェイトにする。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -7281,7 +7363,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 78,
+      "idx": 79,
       "full_text": "{{live_start.png|ライブ開始時}}相手のステージにいるウェイト状態のメンバーの数まで、自分の控え室にある『虹ヶ咲』のメンバーカードを選ぶ。それらを好きな順番でデッキの上に置く。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -7368,7 +7450,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 79,
+      "idx": 80,
       "full_text": "{{toujyou.png|登場}}自分と相手はそれぞれ、自身の控え室からライブカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -7452,7 +7534,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 80,
+      "idx": 81,
       "full_text": "{{jyouji.png|常時}}自分と相手のエネルギーの合計が15枚以上あるかぎり、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -7536,7 +7618,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 81,
+      "idx": 82,
       "full_text": "{{live_success.png|ライブ成功時}}自分と相手はそれぞれ、自身のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -7620,7 +7702,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 82,
+      "idx": 83,
       "full_text": "{{toujyou.png|登場}}自分の成功ライブカード置き場にある『虹ヶ咲』のライブカードを1枚控え室に置いてもよい。そうした場合、自分の控え室にある『虹ヶ咲』のライブカードを1枚成功ライブカード置き場に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -7702,7 +7784,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 83,
+      "idx": 84,
       "full_text": "{{live_start.png|ライブ開始時}}自分のライブ中の『虹ヶ咲』のライブカードを1枚選ぶ。それと同じカード名のカードが自分の成功ライブカード置き場にある場合、ライブ終了時まで、{{heart_04.png|heart04}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -7784,7 +7866,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 84,
+      "idx": 85,
       "full_text": "{{live_start.png|ライブ開始時}}手札のライブカードを1枚控え室に置いてもよい：好きなハートの色を1つ指定する。ライブ終了時まで、そのハートを1つ得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -7834,7 +7916,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 85,
+      "idx": 86,
       "full_text": "{{live_success.png|ライブ成功時}}自分のデッキの上からカードを5枚控え室に置く。その後、自分の控え室にカード名の異なる『虹ヶ咲』のライブカードが3枚以上ある場合、自分の控え室から『虹ヶ咲』のライブカードを1枚手札に加える。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -7884,7 +7966,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 86,
+      "idx": 87,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードが持つブレードハートの中に{{heart_01.png|heart01}}、{{heart_02.png|heart02}}、{{heart_03.png|heart03}}、{{heart_04.png|heart04}}、{{heart_05.png|heart05}}、{{heart_06.png|heart06}}、{{icon_all.png|ハート}}のうち、3種類以上ある場合、ライブ終了時まで、{{heart_01.png|heart01}}を得る。6種類以上ある場合、さらにライブ終了時まで、「{{jyouji.png|常時}}ライブの合計スコアを＋１する。」を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -7952,7 +8034,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 87,
+      "idx": 88,
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト10以上のブレードハートを持たない『虹ヶ咲』のメンバーとバトンタッチしていた場合、エネルギーを2枚アクティブにする。コスト15以上のブレードハートを持たない『虹ヶ咲』のメンバーの場合、さらにカードを1枚引く。",
       "triggers": "自動",
       "trigger_list": [
@@ -8011,7 +8093,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 88,
+      "idx": 89,
       "full_text": "{{live_start.png|ライブ開始時}}自分と相手の成功ライブカード置き場にあるカードの枚数が同じ場合、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -8087,7 +8169,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 89,
+      "idx": 90,
       "full_text": "{{live_success.png|ライブ成功時}}自分が余剰ハートを1つ以上持っている場合、カードを2枚引き、手札を1枚控え室に置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -8163,7 +8245,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 90,
+      "idx": 91,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}エネルギー置き場にあるエネルギー1枚をこのメンバーの下に置く：カードを1枚引き、ライブ終了時まで、{{heart_01.png|heart01}}を得る。",
       "triggers": "起動",
       "trigger_list": [
@@ -8240,7 +8322,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 91,
+      "idx": 92,
       "full_text": "{{live_success.png|ライブ成功時}}ライブの合計スコアが相手より高い場合、自分のエネルギーデッキから、このメンバーの下にあるエネルギーカードの枚数に1を足した枚数のエネルギーカードをウェイト状態で置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -8317,7 +8399,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 92,
+      "idx": 93,
       "full_text": "{{live_success.png|ライブ成功時}}カードを1枚引き、手札を1枚控え室に置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -8361,7 +8443,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 93,
+      "idx": 94,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}デッキの上からカードを5枚控え室に置く：自分の控え室にあるコスト17以下の『虹ヶ咲』のメンバーカード1枚をこのメンバーの下に置く。そうしたとき、ライブ終了時まで、このメンバーが元々持つハートは、これにより下に置いたメンバーカードが持つハートと同じになる。",
       "triggers": "起動",
       "trigger_list": [
@@ -8446,7 +8528,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 94,
+      "idx": 95,
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、このメンバーの下に置かれている名前の異なるメンバーカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -8531,7 +8613,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 95,
+      "idx": 96,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}：自分のデッキの上からカードを4枚見る。その後、それらを好きな順番でデッキの上に置く。",
       "triggers": "起動",
       "trigger_list": [
@@ -8582,7 +8664,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 96,
+      "idx": 97,
       "full_text": "{{kidou.png|起動}}{{turn2.png|ターン2回}}デッキの上からカードを3枚控え室に置く：これにより控え室に置いたカードの中に『虹ヶ咲』のライブカードかブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合、以下から1つを選ぶ。\n・エネルギーを2枚アクティブにする。\n・ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "起動",
       "trigger_list": [
@@ -8633,7 +8715,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 97,
+      "idx": 98,
       "full_text": "{{jyouji.png|常時}}このメンバーの下にあるエネルギーカード1枚につき、{{heart_02.png|heart02}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -8710,7 +8792,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 98,
+      "idx": 99,
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが6枚より多いかぎり、その差に等しい数の{{heart_02.png|heart02}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -8787,7 +8869,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 99,
+      "idx": 100,
       "full_text": "{{live_success.png|ライブ成功時}}自分のエネルギーデッキから、エネルギーカード1枚をこのメンバーの下に置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -8864,7 +8946,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 100,
+      "idx": 101,
       "full_text": "{{jidou.png|自動}}このカードがデッキから控え室に置かれたとき、手札を1枚控え室に置いてもよい。そうしたとき、控え室からこのカードを手札に加える。",
       "triggers": "自動",
       "trigger_list": [
@@ -8947,12 +9029,12 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        101,
-        102
+        102,
+        103
       ]
     },
     {
-      "idx": 101,
+      "idx": 102,
       "full_text": "{{jyouji.png|常時}}このカードをプレイする際、自分の控え室にあるすべてのメンバーカードをシャッフルし、デッキの下に置いてもよい。そうしたとき、このカードのコストは２減る。",
       "triggers": "常時",
       "trigger_list": [
@@ -9037,7 +9119,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 102,
+      "idx": 103,
       "full_text": "{{live_success.png|ライブ成功時}}自分の控え室にある『虹ヶ咲』のカード1枚をデッキの一番上に置いてもよい。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -9122,7 +9204,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 103,
+      "idx": 104,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを7枚見る。その中から{{heart_02.png|heart02}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}を持つメンバーカードを3枚まで公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -9192,7 +9274,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 104,
+      "idx": 105,
       "full_text": "{{jidou.png|自動}}［ターン1回］エールにより公開された自分のカードの中にライブカードが1枚以上あるとき、自分の手札が7枚以下の場合、カードを1枚引く。",
       "triggers": "自動",
       "trigger_list": [
@@ -9264,11 +9346,11 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        105
+        106
       ]
     },
     {
-      "idx": 105,
+      "idx": 106,
       "full_text": "{{live_start.png|ライブ開始時}}手札のライブカードを1枚公開し、デッキの一番下に置いてもよい：自分のデッキの上からカードを2枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -9342,7 +9424,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 106,
+      "idx": 107,
       "full_text": "{{toujyou.png|登場}}自分の控え室からライブカードを1枚までデッキの一番下に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -9429,7 +9511,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 107,
+      "idx": 108,
       "full_text": "{{jyouji.png|常時}}自分のステージのエリアすべてに『Aqours』のメンバーが登場しており、かつ名前が異なる場合、「{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中にライブカードが1枚以上ある場合、ライブの合計スコアを＋１する。ライブカードが3枚以上ある場合、代わりに合計スコアを＋２する。」を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -9516,7 +9598,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 108,
+      "idx": 109,
       "full_text": "{{kidou.png|起動}}{{center.png|センター}}{{turn1.png|ターン1回}}メンバー1人をウェイトにする：ライブ終了時まで、これによってウェイト状態になったメンバーは、「{{jyouji.png|常時}}ライブの合計スコアを＋１する。」を得る。（この能力はセンターエリアに登場している場合のみ起動できる。）",
       "triggers": "起動",
       "trigger_list": [
@@ -9586,7 +9668,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 109,
+      "idx": 110,
       "full_text": "{{toujyou.png|登場}}手札のライブカードを1枚控え室に置いてもよい：カードを3枚引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -9635,7 +9717,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 110,
+      "idx": 111,
       "full_text": "{{live_start.png|ライブ開始時}}手札を2枚まで控え室に置いてもよい：ライブ終了時まで、これによって控え室に置いたカード1枚につき、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -9684,7 +9766,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 111,
+      "idx": 112,
       "full_text": "{{kidou.png|起動}}{{center.png|センター}}{{turn1.png|ターン1回}}このメンバーをウェイトにし、手札を1枚控え室に置く：このメンバー以外の『Aqours』のメンバー1人を自分のステージから控え室に置く。そうした場合、自分の控え室から、そのメンバーのコストに2を足した数に等しいコストの『Aqours』のメンバーカードを1枚、そのメンバーがいたエリアに登場させる。（この能力はセンターエリアに登場している場合のみ起動できる。）",
       "triggers": "起動",
       "trigger_list": [
@@ -9781,7 +9863,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 112,
+      "idx": 113,
       "full_text": "{{toujyou.png|登場}}能力を持たないメンバーからバトンタッチして登場した場合、カードを1枚引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -9866,7 +9948,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 113,
+      "idx": 114,
       "full_text": "{{jyouji.png|常時}}能力を持たないメンバーカードを自分の手札から登場させるためのコストは1減る。",
       "triggers": "常時",
       "trigger_list": [
@@ -9951,7 +10033,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 114,
+      "idx": 115,
       "full_text": "{{live_start.png|ライブ開始時}}{{center.png|センター}}自分のステージの右サイドエリアと左サイドエリアにいるメンバーのコストが同じ場合、相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が3つ以下のすべてのメンバーをウェイトにする。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -9994,7 +10076,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 115,
+      "idx": 116,
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：{{heart_03.png|heart03}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}のうち、1つを選ぶ。ライブ終了時まで、自分のステージにいるこのターンに登場したメンバーのうち、『Aqours』以外のすべてのメンバーは選んだハートを1つ得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -10068,7 +10150,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 116,
+      "idx": 117,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}：このメンバーを『Aqours』か『SaintSnow』のメンバーがいるエリアにポジションチェンジする。",
       "triggers": "起動",
       "trigger_list": [
@@ -10162,7 +10244,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 117,
+      "idx": 118,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}『Aqours』のライブカードが自分のライブカード置き場から控え室に置かれたとき、そのライブカードをデッキの一番上か一番下に置いてもよい。",
       "triggers": "自動",
       "trigger_list": [
@@ -10261,11 +10343,11 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        118
+        119
       ]
     },
     {
-      "idx": 118,
+      "idx": 119,
       "full_text": "{{live_start.png|ライブ開始時}}自分のライブカード置き場にあるカードが『Aqours』のみで、かつそれらの必要ハートに含まれる{{heart_02.png|heart02}}と{{heart_04.png|heart04}}と{{heart_05.png|heart05}}の合計が12以上の場合、ライブ終了時まで、{{icon_all.png|ハート}}{{icon_all.png|ハート}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -10366,7 +10448,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 119,
+      "idx": 120,
       "full_text": "{{live_start.png|ライブ開始時}}自分のライブカード置き場にカードが2枚以上ある場合、その中から{{live_start.png|ライブ開始時}}能力を持たない『Aqours』のライブカードを1枚選び、デッキの一番上に置いてもよい。そうした場合、ライブ終了時まで、{{heart_02.png|heart02}}と{{heart_04.png|heart04}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -10442,7 +10524,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 120,
+      "idx": 121,
       "full_text": "{{jyouji.png|常時}}相手の成功ライブカード置き場にあるカードの枚数が自分より多いかぎり、その差に等しい数の{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -10493,7 +10575,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 121,
+      "idx": 122,
       "full_text": "{{live_success.png|ライブ成功時}}{{center.png|センター}}エールにより公開された自分のカードの中に、{{icon_score.png|スコア}}を持つ『Aqours』のライブカードがある場合、ライブの合計スコアを＋１する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -10544,7 +10626,74 @@
       "jidou_partners": []
     },
     {
-      "idx": 122,
+      "idx": 123,
+      "full_text": "{{toujyou.png|登場}}自分のデッキの上からカードを5枚控え室に置く。",
+      "triggers": "登場",
+      "trigger_list": [
+        "登場"
+      ],
+      "action": "move_cards",
+      "condition": "none",
+      "set": "bp6",
+      "cards": [
+        "PL!S-bp6-012-N",
+        "PL!S-bp6-017-N",
+        "PL!S-cl1-001-CL",
+        "PL!S-sd1-013-SD"
+      ],
+      "base": "PL!S-bp6-012",
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/recover/per_card/live_start_member_count_branches_draw_discard_heart_and_score_test.rs",
+        "engine/tests/test_modules/jidou/discard_watch/deck_to_discard_self_recovery_yell_refresh_q269_q277_test.rs",
+        "engine/tests/test_modules/jidou/discard_watch/real_mill_optional_discard_recover_self_test.rs"
+      ],
+      "covering_tests": [
+        "q269_control_deck_to_discard_triggers",
+        "q269_yell_reveal_does_not_recover_existing_waitroom_copy",
+        "q269_yell_reveal_does_not_trigger_deck_to_discard_recovery",
+        "q269_yell_reveal_mid_pool_does_not_trigger",
+        "q277_control_no_refresh_recovers_milled_self",
+        "q277_real_mill_refreshes_before_mia_auto_resolves",
+        "q277_refresh_before_auto_resolve_prevents_recover",
+        "real_deck_top_mill_declined_discard_leaves_self_in_waitroom",
+        "real_deck_top_mill_offers_discard_and_recovers_self",
+        "real_hand_discard_does_not_trigger_deck_to_discard_self_recovery",
+        "sunny_branch1_1_member_triggers_draw",
+        "sunny_branch1_discard_is_not_restricted_to_mus_q210",
+        "sunny_branch1_no_members_does_nothing",
+        "sunny_branch1_one_member_draws_for_p1",
+        "sunny_branch2_one_member_skips_b2",
+        "sunny_branch2_targets_only_owners_mus_members",
+        "sunny_branch2_two_mus_grants_heart",
+        "sunny_branch2_two_non_mus_no_heart",
+        "sunny_branch3_3_members_duplicate_name_no_score",
+        "sunny_branch3_3_members_score_plus_1",
+        "sunny_q210_joint_card_counts_as_one_member",
+        "sunny_q211_joint_card_targetable_for_mus_heart"
+      ],
+      "covering_test_count": 22,
+      "direct_tests": [
+        "q277_real_mill_refreshes_before_mia_auto_resolves",
+        "real_deck_top_mill_declined_discard_leaves_self_in_waitroom",
+        "real_deck_top_mill_offers_discard_and_recovers_self",
+        "sunny_branch1_discard_is_not_restricted_to_mus_q210",
+        "sunny_branch2_targets_only_owners_mus_members",
+        "sunny_branch2_two_non_mus_no_heart"
+      ],
+      "direct_test_count": 6,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 124,
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}自分のデッキの一番上のカードを見る。それをデッキの一番下に置いてもよい。",
       "triggers": "ライブ開始時, 登場",
       "trigger_list": [
@@ -10619,7 +10768,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 123,
+      "idx": 125,
       "full_text": "{{toujyou.png|登場}}以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が3つ以下の『Aqours』のメンバーは、相手の効果によってはウェイトしない。\n・このメンバーを『Aqours』か『Saint Snow』のメンバーがいるエリアにポジションチェンジする。",
       "triggers": "登場",
       "trigger_list": [
@@ -10693,7 +10842,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 124,
+      "idx": 126,
       "full_text": "{{toujyou.png|登場}}自分の控え室にあるメンバーカード1枚を、自分のステージにいるメンバー1人の下に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -10760,7 +10909,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 125,
+      "idx": 127,
       "full_text": "{{jyouji.png|常時}}自分のステージにいる、メンバーカードが下に置かれている『Aqours』のメンバーは、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -10827,7 +10976,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 126,
+      "idx": 128,
       "full_text": "{{kidou.png|起動}}{{center.png|センター}}{{turn1.png|ターン1回}}手札を2枚控え室に置く：このメンバーと自分のステージにいるほかの『Aqours』のメンバー1人を選ぶ。それらが持つ{{toujyou.png|登場}}能力それぞれ1つを発動させる。",
       "triggers": "起動",
       "trigger_list": [
@@ -10894,7 +11043,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 127,
+      "idx": 129,
       "full_text": "{{toujyou.png|登場}}自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。これによって「津島善子」か「黒澤ルビィ」を手札に加えた場合、そのカードを自分のステージのメンバーのいないエリアに登場させてもよい。",
       "triggers": "登場",
       "trigger_list": [
@@ -10953,7 +11102,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 128,
+      "idx": 130,
       "full_text": "{{live_start.png|ライブ開始時}}自分の控え室から『Aqours』のメンバーカードを3枚まで好きな順番でデッキの下に置く。ライブ終了時まで、これによりデッキに置かれたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -11012,7 +11161,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 129,
+      "idx": 131,
       "full_text": "{{toujyou.png|登場}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい：ステージの左サイドエリアに登場しているなら、カードを2枚引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -11061,7 +11210,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 130,
+      "idx": 132,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札にあるメンバーカードを好きな枚数公開する：公開したカードのコストの合計が、10、20、30、40、50のいずれかの場合、ライブ終了時まで、「{{jyouji.png|常時}}ライブの合計スコアを＋１する。」を得る。",
       "triggers": "起動",
       "trigger_list": [
@@ -11115,7 +11264,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 131,
+      "idx": 133,
       "full_text": "{{toujyou.png|登場}}自分のエネルギーが11枚以上ある場合、自分の控え室からライブカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -11168,7 +11317,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 132,
+      "idx": 134,
       "full_text": "{{toujyou.png|登場}}自分のステージにいる『Liella!』のメンバー1人のすべての{{live_start.png|ライブ開始時}}能力を、ライブ終了時まで、無効にしてもよい。これにより無効にした場合、自分の控え室から『Liella!』のカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -11252,7 +11401,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 133,
+      "idx": 135,
       "full_text": "{{toujyou.png|登場}}バトンタッチして登場した場合、このバトンタッチで控え室に置かれた『Liella!』のメンバーカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -11354,7 +11503,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 134,
+      "idx": 136,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札のコスト4以下の『Liella!』のメンバーカードを1枚控え室に置く：これにより控え室に置いたメンバーカードの{{toujyou.png|登場}}能力1つを発動させる。\n({{toujyou.png|登場}}能力がコストを持つ場合、支払って発動させる。)",
       "triggers": "起動",
       "trigger_list": [
@@ -11456,7 +11605,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 135,
+      "idx": 137,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -11509,7 +11658,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 136,
+      "idx": 138,
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分の手札2枚につき、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -11589,7 +11738,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 137,
+      "idx": 139,
       "full_text": "{{jyouji.png|常時}}相手のライブカード置き場にあるすべてのライブカードは、成功させるための必要ハートが{{heart_00.png|heart0}}多くなる。",
       "triggers": "常時",
       "trigger_list": [
@@ -11681,7 +11830,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 138,
+      "idx": 140,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにこのメンバー以外のメンバーが1人以上いる場合、ライブ終了時まで、エールによって公開される自分のカードの枚数が8枚減る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -11773,7 +11922,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 139,
+      "idx": 141,
       "full_text": "{{toujyou.png|登場}}{{center.png|センター}}『Liella!』のメンバー2人からバトンタッチして登場している場合、カードを2枚引き、自分の控え室にあるコスト4以下の『Liella!』のメンバーカード1枚を自分のステージのメンバーのいないエリアに登場させる。",
       "triggers": "登場",
       "trigger_list": [
@@ -11868,7 +12017,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 140,
+      "idx": 142,
       "full_text": "{{toujyou.png|登場}}『Liella!』のメンバーからバトンタッチして登場しており、かつ自分のエネルギーが7枚以上ある場合、自分のエネルギーデッキから、エネルギーカードを2枚ウェイト状態で置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -11911,7 +12060,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 141,
+      "idx": 143,
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが10枚以上あるかぎり、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -11954,7 +12103,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 142,
+      "idx": 144,
       "full_text": "{{toujyou.png|登場}}{{leftside.png|左サイド}}カードを2枚引き、手札を1枚控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -12005,7 +12154,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 143,
+      "idx": 145,
       "full_text": "{{toujyou.png|登場}}{{rightside.png|右サイド}}エネルギーを2枚アクティブにする。",
       "triggers": "登場",
       "trigger_list": [
@@ -12056,7 +12205,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 144,
+      "idx": 146,
       "full_text": "{{live_start.png|ライブ開始時}}このメンバーをポジションチェンジしてもよい。(このメンバーを今いるエリア以外のエリアに移動させる。そのエリアにメンバーがいる場合、そのメンバーはこのメンバーがいたエリアに移動させる。)",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -12107,7 +12256,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 145,
+      "idx": 147,
       "full_text": "{{jidou.png|自動}}このメンバーが登場か、エリアを移動したとき、相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が3つ以下のメンバー1人をウェイトにする。",
       "triggers": "自動",
       "trigger_list": [
@@ -12177,7 +12326,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 146,
+      "idx": 148,
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：以下から1つを選ぶ。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。\n・カードを1枚引く。",
       "triggers": "ライブ開始時, 登場",
       "trigger_list": [
@@ -12254,7 +12403,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 147,
+      "idx": 149,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにするか、手札を1枚控え室に置く：エネルギーを1枚アクティブにする。",
       "triggers": "起動",
       "trigger_list": [
@@ -12330,7 +12479,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 148,
+      "idx": 150,
       "full_text": "{{kidou.png|起動}}{{leftside.png|左サイド}}{{turn1.png|ターン1回}}このメンバーをウェイトにする：カードを3枚引き、手札を2枚控え室に置く。これにより控え室に置いたカードの中にブレードハートを持たないメンバーカードが1枚以上ある場合、このメンバーをアクティブにする。2枚ある場合、さらにライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "起動",
       "trigger_list": [
@@ -12382,7 +12531,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 149,
+      "idx": 151,
       "full_text": "{{jyouji.png|常時}}コスト10の『Liella!』のメンバーカードを自分の手札から登場させるためのコストは2減る。",
       "triggers": "常時",
       "trigger_list": [
@@ -12437,7 +12586,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 150,
+      "idx": 152,
       "full_text": "{{live_start.png|ライブ開始時}}{{center.png|センター}}自分のステージにいるすべての『Liella!』のメンバーと、自分のすべてのエネルギーをアクティブにする。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -12492,7 +12641,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 151,
+      "idx": 153,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分のカードの効果によって、このメンバーがエリアを移動するか自分のエネルギー置き場にエネルギーが置かれたとき、カードを1枚引き、ライブ終了時まで、{{heart_02.png|heart02}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -12581,7 +12730,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 152,
+      "idx": 154,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}デッキの上からカードを3枚控え室に置く：ライブ終了時まで、これにより控え室に置いた『Liella!』のメンバーカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "起動",
       "trigger_list": [
@@ -12665,7 +12814,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 153,
+      "idx": 155,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分のメインフェイズの間、自分のカードが1枚以上いずれかの領域から控え室に置かれるたび、{{icon_energy.png|E}}支払ってもよい。そうした場合、それらのカードの中から1枚手札に加える。",
       "triggers": "自動",
       "trigger_list": [
@@ -12747,11 +12896,11 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        152
+        154
       ]
     },
     {
-      "idx": 154,
+      "idx": 156,
       "full_text": "{{jyouji.png|常時}}自分のエネルギーがちょうど8枚あるかぎり、ライブの合計スコアを＋１する。",
       "triggers": "常時",
       "trigger_list": [
@@ -12832,7 +12981,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 155,
+      "idx": 157,
       "full_text": "{{jyouji.png|常時}}このメンバーの下に置かれているメンバーカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -12883,7 +13032,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 156,
+      "idx": 158,
       "full_text": "{{jyouji.png|常時}}このメンバーの下にメンバーカードが3枚以上置かれているかぎり、ライブの合計スコアを＋１する。",
       "triggers": "常時",
       "trigger_list": [
@@ -12934,7 +13083,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 157,
+      "idx": 159,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札のコストが10か20のメンバーカードを1枚公開する：これにより公開したカードをこのメンバーの下に置く。その後、カードを2枚引く。",
       "triggers": "起動",
       "trigger_list": [
@@ -12985,7 +13134,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 158,
+      "idx": 160,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}このメンバーが登場するか、自分のエネルギーがエネルギー置き場からエネルギーデッキに置かれたとき、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。そのエネルギーカードは、次のターンのアクティブフェイズにアクティブしない。",
       "triggers": "自動",
       "trigger_list": [
@@ -13083,11 +13232,11 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        159
+        161
       ]
     },
     {
-      "idx": 159,
+      "idx": 161,
       "full_text": "{{jidou.png|自動}}{{turn2.png|ターン2回}}自分のカードの効果によって、自分のエネルギー置き場にエネルギーが置かれたとき、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -13185,11 +13334,11 @@
       "watches_abilities": false,
       "effect_cause": true,
       "jidou_partners": [
-        158
+        160
       ]
     },
     {
-      "idx": 160,
+      "idx": 162,
       "full_text": "{{toujyou.png|登場}}エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いてもよい：自分の控え室にある『Liella!』のメンバーカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -13238,7 +13387,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 161,
+      "idx": 163,
       "full_text": "{{live_success.png|ライブ成功時}}{{center.png|センター}}このターン、自分のエネルギーがエネルギー置き場からエネルギーデッキに置かれていた場合、ライブの合計スコアを＋１する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -13287,7 +13436,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 162,
+      "idx": 164,
       "full_text": "{{live_start.png|ライブ開始時}}エネルギー置き場にあるエネルギー2枚をエネルギーデッキに置いてもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -13333,7 +13482,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 163,
+      "idx": 165,
       "full_text": "{{live_success.png|ライブ成功時}}自分のエネルギーデッキから、エネルギーカードを2枚ウェイト状態で置く。それらのエネルギーカードは、次のターンのアクティブフェイズにアクティブしない。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -13379,7 +13528,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 164,
+      "idx": 166,
       "full_text": "{{live_success.png|ライブ成功時}}自分のエネルギーが相手より多い場合、エネルギーを6枚アクティブにする。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -13425,7 +13574,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 165,
+      "idx": 167,
       "full_text": "{{toujyou.png|登場}}以下から1つを選ぶ。\n・カードを1枚引き、手札を1枚控え室に置く。\n・相手のステージにいるすべてのコスト2以下のメンバーをウェイトにする。",
       "triggers": "登場",
       "trigger_list": [
@@ -13505,72 +13654,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 166,
-      "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにし、手札を1枚控え室に置く：カードを1枚引く。",
-      "triggers": "起動",
-      "trigger_list": [
-        "起動"
-      ],
-      "action": "draw_card",
-      "condition": "none",
-      "set": "PR",
-      "cards": [
-        "PL!-PR-012-PR",
-        "PL!S-PR-038-PR",
-        "PL!SP-PR-017-PR"
-      ],
-      "base": "PL!-PR-012",
-      "covered": true,
-      "depth": "L2+choice",
-      "has_assert": true,
-      "has_choice": true,
-      "has_negative": true,
-      "covering_files": [
-        "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
-        "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
-        "engine/tests/test_modules/effects/score/card_score/live_start_two_distinct_group_members_live_score_test.rs",
-        "engine/tests/test_modules/effects/score/card_score/revealed_distinct_liella_score_test.rs"
-      ],
-      "covering_tests": [
-        "note_mermaid_duplicate_kaleidoscore_names_no_score",
-        "note_mermaid_two_distinct_kaleidoscore_members_score",
-        "only_blade_heart_free_mus_members_are_selectable",
-        "paying_the_mandatory_cost_opens_the_look_prompt",
-        "poppin_equal_score_fails",
-        "poppin_lower_score_fails",
-        "poppin_mixed_revealed_picks_niji_only",
-        "poppin_multiple_cards_lower_total_fails",
-        "poppin_multiple_niji_revealed_picks_one",
-        "poppin_no_niji_revealed_effect_fails",
-        "poppin_q66_has_cards_beats_no_cards",
-        "the_fixture_invariants_hold",
-        "wish_song_bp4_026_live_success_with_five_distinct_liella_revealed_gains_one_score",
-        "wish_song_bp4_026_live_success_with_four_distinct_liella_revealed_gains_no_score",
-        "wish_song_five_distinct_non_liella_members_are_not_counted",
-        "wish_song_five_revealed_with_a_duplicate_name_is_only_four_distinct"
-      ],
-      "covering_test_count": 16,
-      "direct_tests": [
-        "note_mermaid_two_distinct_kaleidoscore_members_score",
-        "poppin_equal_score_fails",
-        "poppin_lower_score_fails",
-        "poppin_mixed_revealed_picks_niji_only",
-        "poppin_multiple_cards_lower_total_fails",
-        "poppin_multiple_niji_revealed_picks_one",
-        "poppin_no_niji_revealed_effect_fails",
-        "poppin_q66_has_cards_beats_no_cards",
-        "the_fixture_invariants_hold",
-        "wish_song_bp4_026_live_success_with_five_distinct_liella_revealed_gains_one_score"
-      ],
-      "direct_test_count": 10,
-      "is_null": false,
-      "use_limit": 1,
-      "watches_abilities": false,
-      "effect_cause": false,
-      "jidou_partners": []
-    },
-    {
-      "idx": 167,
+      "idx": 168,
       "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト9以上のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -13614,7 +13698,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 168,
+      "idx": 169,
       "full_text": "{{live_start.png|ライブ開始時}}自分のデッキの上から、自分と相手のステージにいるメンバー1人につき、1枚公開する。それらの中にあるライブカード1枚につき、このカードのスコアを＋１する。その後、これにより公開したカードを控え室に置く。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -13690,7 +13774,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 169,
+      "idx": 170,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札を2枚控え室に置く：自分の控え室から『μ's』のライブカードを1枚手札に加える。この能力は、自分の成功ライブカード置き場にあるカードのスコアの合計が６以上の場合のみ起動できる。",
       "triggers": "起動",
       "trigger_list": [
@@ -13747,7 +13831,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 170,
+      "idx": 171,
       "full_text": "{{live_start.png|ライブ開始時}}自分のセンターエリアに{{icon_blade.png|ブレード}}を9つ以上持つ『μ's』のメンバーがいる場合、このカードのスコアを＋２する。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -13790,7 +13874,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 171,
+      "idx": 172,
       "full_text": "{{toujyou.png|登場}}このメンバーをウェイトにし、手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からコスト9以上の『μ's』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -13854,7 +13938,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 172,
+      "idx": 173,
       "full_text": "{{toujyou.png|登場}}自分の成功ライブカード置き場にあるカードのスコアの合計が６以上の場合、自分のエネルギーデッキから、エネルギーカードを1枚アクティブ状態で置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -13933,7 +14017,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 173,
+      "idx": 174,
       "full_text": "{{live_start.png|ライブ開始時}}自分のライブカード置き場にカードが2枚以上ある場合、カードを1枚引く。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -14013,7 +14097,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 174,
+      "idx": 175,
       "full_text": "{{toujyou.png|登場}}このメンバーよりコストが低いメンバーからバトンタッチして登場した場合、自分と相手はそれぞれ自身の手札の枚数が3枚になるまで手札を控え室に置き、その後、自分と相手はそれぞれカードを3枚引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -14061,7 +14145,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 175,
+      "idx": 176,
       "full_text": "{{jyouji.png|常時}}自分の成功ライブカード置き場にあるカードのスコアの合計が６以上であるかぎり、{{heart_03.png|heart03}}{{heart_03.png|heart03}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -14117,7 +14201,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 176,
+      "idx": 177,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札を2枚控え室に置く：自分の控え室から必要ハートに{{heart_06.png|heart06}}を3以上含むライブカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -14163,7 +14247,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 177,
+      "idx": 178,
       "full_text": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、『μ's』のメンバーカードを1枚手札に加える。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -14216,7 +14300,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 178,
+      "idx": 179,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -14298,7 +14382,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 179,
+      "idx": 180,
       "full_text": "{{live_success.png|ライブ成功時}}自分のデッキの上からカードを3枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -14540,7 +14624,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 180,
+      "idx": 181,
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -14645,7 +14729,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 181,
+      "idx": 182,
       "full_text": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、コスト2以下のメンバーカードか、スコア２以下のライブカードを1枚手札に加える。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -14692,7 +14776,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 182,
+      "idx": 183,
       "full_text": "{{toujyou.png|登場}}手札を3枚まで控え室に置いてもよい：これにより置いた枚数分カードを引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -14803,7 +14887,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 183,
+      "idx": 184,
       "full_text": "(エールで出た{{icon_score.png|スコア}}1つにつき、成功したライブのスコアの合計に1を加算する。)",
       "triggers": "",
       "trigger_list": [
@@ -14943,7 +15027,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 184,
+      "idx": 185,
       "full_text": "{{jyouji.png|常時}}すべての領域にあるこのカードは『スリーズブーケ』、『DOLLCHESTRA』、『みらくらぱーく！』として扱う。",
       "triggers": "常時",
       "trigger_list": [
@@ -15046,7 +15130,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 185,
+      "idx": 186,
       "full_text": "{{jyouji.png|常時}}自分のステージにいるコスト4以上の『スリーズブーケ』以外のメンバー1人につき、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -15139,7 +15223,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 186,
+      "idx": 187,
       "full_text": "{{live_start.png|ライブ開始時}}手札の『DOLLCHESTRA』のカードを1枚控え室に置いてもよい：自分のステージにいる『DOLLCHESTRA』のメンバー1人を選ぶ。ライブ終了時まで、このメンバーのコストは、選んだメンバーが元々持つコストより1低い値に等しくなる。これによりこのカードのコストが10以上になった場合、ライブ終了時まで、{{heart_05.png|heart05}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -15216,7 +15300,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 187,
+      "idx": 188,
       "full_text": "{{live_start.png|ライブ開始時}}手札の同じグループ名を持つカード2枚を控え室に置いてもよい：ライブ終了時まで、{{heart_01.png|heart01}}{{heart_01.png|heart01}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -15305,7 +15389,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 188,
+      "idx": 189,
       "full_text": "{{toujyou.png|登場}}手札を2枚控え室に置いてもよい：自分の控え室から『EdelNote』のライブカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -15368,7 +15452,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 189,
+      "idx": 190,
       "full_text": "{{jyouji.png|常時}}自分のステージにこのメンバー以外の『EdelNote』のメンバーがいるかぎり、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -15431,7 +15515,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 190,
+      "idx": 191,
       "full_text": "{{toujyou.png|登場}}このメンバーをウェイトにし、手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からコスト9以上の『蓮ノ空』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -15490,7 +15574,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 191,
+      "idx": 192,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札をすべて公開する：自分のステージにほかのメンバーがおり、かつこれにより公開した手札の中にライブカードがない場合、自分のデッキの上からカードを5枚見る。その中からライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "起動",
       "trigger_list": [
@@ -15597,7 +15681,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 192,
+      "idx": 193,
       "full_text": "{{kidou.png|起動}}{{icon_energy.png|E}}{{icon_energy.png|E}}このメンバーをステージから控え室に置く：自分の手札からコスト13以下の「優木せつ菜」のメンバーカードを1枚、このメンバーがいたエリアに登場させる。その後、自分のエネルギー置き場にあるエネルギー1枚をそのメンバーの下に置く。（メンバーの下に置かれているエネルギーカードではコストを支払えない。メンバーがステージから離れたとき、下に置かれているエネルギーカードはエネルギーデッキに置く。）",
       "triggers": "起動",
       "trigger_list": [
@@ -15645,7 +15729,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 193,
+      "idx": 194,
       "full_text": "{{jyouji.png|常時}}自分と相手のステージの中で、このメンバーがほかのすべてのメンバーより多くのハートを持つかぎり、ライブの合計スコアを＋１する。",
       "triggers": "常時",
       "trigger_list": [
@@ -15701,7 +15785,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 194,
+      "idx": 195,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札を1枚控え室に置く：自分の控え室にあるライブカードを1枚選び、そのカードのスコアに等しい数の{{icon_energy.png|E}}を支払ってもよい。そうした場合、そのライブカードを手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -15746,7 +15830,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 195,
+      "idx": 196,
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}このメンバーをウェイトにしてもよい：相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数がちょうど4つのメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）",
       "triggers": "ライブ開始時, 登場",
       "trigger_list": [
@@ -15791,7 +15875,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 196,
+      "idx": 197,
       "full_text": "{{jyouji.png|常時}}このメンバーは自分のアクティブフェイズにアクティブにしない。",
       "triggers": "常時",
       "trigger_list": [
@@ -15837,7 +15921,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 197,
+      "idx": 198,
       "full_text": "{{live_success.png|ライブ成功時}}自分のステージにこのメンバー以外のメンバーがいる場合、このメンバーをウェイトにする。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -15883,7 +15967,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 198,
+      "idx": 199,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}エネルギー置き場にあるエネルギー1枚をこのメンバーの下に置く：エネルギーを2枚アクティブにする。",
       "triggers": "起動",
       "trigger_list": [
@@ -15927,7 +16011,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 199,
+      "idx": 200,
       "full_text": "{{toujyou.png|登場}}このメンバーをウェイトにし、手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からコスト9以上の『虹ヶ咲』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -15979,7 +16063,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 200,
+      "idx": 201,
       "full_text": "{{live_success.png|ライブ成功時}}自分が余剰ハートを持たない場合、ライブの合計スコアを＋１する。自分が余剰ハートを2つ以上持つ場合、ライブの合計スコアを－１する。この効果ではライブの合計スコアは０未満にはならない。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -16059,7 +16143,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 201,
+      "idx": 202,
       "full_text": "{{toujyou.png|登場}}以下から1つを選ぶ。\n・自分の控え室にカード名が異なるライブカードが3枚以上ある場合、自分の控え室からライブカードを1枚手札に加える。\n・自分の控え室にグループ名が異なるライブカードが3枚以上ある場合、自分の控え室からライブカードを2枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -16137,7 +16221,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 202,
+      "idx": 203,
       "full_text": "{{toujyou.png|登場}}自分のデッキの上からカードを5枚見る。その中から『虹ヶ咲』のライブカードを1枚まで公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -16240,7 +16324,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 203,
+      "idx": 204,
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：ライブ終了時まで、自分のステージにいるほかの『虹ヶ咲』のメンバーは{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -16343,7 +16427,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 204,
+      "idx": 205,
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -16420,7 +16504,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 205,
+      "idx": 206,
       "full_text": "{{toujyou.png|登場}}ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "登場",
       "trigger_list": [
@@ -16441,10 +16525,12 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_parse_gap_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/bottom_card_accepted_to_fourth_from_top_test.rs",
         "engine/tests/test_modules/effects/look_select/pin_top/paid_look_three_splits_hand_top_and_waitroom_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_double_heart04_test.rs",
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
         "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
       ],
@@ -16453,6 +16539,12 @@
         "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "azalea_mulligan_keeps_engine_plus_live_opening",
         "azalea_mulligan_redraws_openings_without_engine_pieces",
+        "cl1_011_non_aqours_revealed_cards_are_not_candidates",
+        "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "cl1_011_two_aqours_members_do_nothing",
+        "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_two_placed_cards_grant_two_heart05",
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
         "ddd_option_b_requires_two_cards_in_live_zone",
@@ -16472,17 +16564,17 @@
         "kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised",
         "multi_color_heart_condition_met_grants_both_colors",
         "multi_color_heart_condition_not_met_does_not_queue",
-        "multi_color_heart_wrong_group_does_not_trigger",
-        "pl_bp3_007_r_picking_a_different_first_card_reroutes_hand_and_deck",
-        "pl_bp3_007_r_the_first_pick_reaches_the_hand",
-        "pl_bp3_007_r_the_second_pick_becomes_the_new_deck_top_and_the_leftover_is_banked",
-        "pl_s_bp5_007_r_live_success_look_four_adds_one_to_hand_and_three_to_waitroom",
-        "pl_s_bp5_007_r_live_success_no_double_heart04_member_sends_all_four_to_waitroom",
-        "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member"
+        "multi_color_heart_wrong_group_does_not_trigger"
       ],
-      "covering_test_count": 33,
+      "covering_test_count": 39,
       "direct_tests": [
         "azalea_mulligan_redraws_openings_without_engine_pieces",
+        "cl1_011_non_aqours_revealed_cards_are_not_candidates",
+        "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "cl1_011_two_aqours_members_do_nothing",
+        "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_two_placed_cards_grant_two_heart05",
         "kanan_no_matching_cost_only_the_mill_happens",
         "multi_color_heart_condition_met_grants_both_colors",
         "multi_color_heart_condition_not_met_does_not_queue",
@@ -16490,7 +16582,7 @@
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
         "pl_s_bp7_010_n_the_card_that_moves_is_specifically_the_bottom_one"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16498,7 +16590,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 206,
+      "idx": 207,
       "full_text": "{{jyouji.png|常時}}自分か相手のステージにコスト13以上のメンバーがいる場合、 {{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}} を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -16546,7 +16638,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 207,
+      "idx": 208,
       "full_text": "{{toujyou.png|登場}}手札のブレードハートを持たないメンバーカードを2枚まで控え室に置いてもよい：自分の控え室から、これにより控え室に置いたカードと同じ枚数の『Aqours』のライブカードを手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -16597,7 +16689,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 208,
+      "idx": 209,
       "full_text": "{{toujyou.png|登場}}以下から1つを選ぶ。\n・自分のステージにいるこのメンバー以外の『Aqours』のメンバー1人は、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。\n・自分のステージにいる『SaintSnow』のメンバー1人をポジションチェンジさせる。(このメンバーを今いるエリア以外のエリアに移動させる。そのエリアにメンバーがいる場合、そのメンバーはこのメンバーがいたエリアに移動させる。)",
       "triggers": "登場",
       "trigger_list": [
@@ -16651,7 +16743,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 209,
+      "idx": 210,
       "full_text": "{{toujyou.png|登場}}このメンバーをウェイトにし、手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からコスト9以上の『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -16712,7 +16804,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 210,
+      "idx": 211,
       "full_text": "{{live_success.png|ライブ成功時}}自分のデッキの上からカードを4枚見る。その中からハートに{{heart_04.png|heart04}}を2つ以上持つメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -16770,7 +16862,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 211,
+      "idx": 212,
       "full_text": "{{jyouji.png|常時}}相手の余剰ハートが2つ以上あるかぎり、自分のライブの合計スコアを＋１する。",
       "triggers": "常時",
       "trigger_list": [
@@ -16814,7 +16906,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 212,
+      "idx": 213,
       "full_text": "{{toujyou.png|登場}}{{icon_energy.png|E}}支払ってもよい：自分の控え室から『SaintSnow』のカードを1枚手札に加える。そうした場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "登場",
       "trigger_list": [
@@ -16907,7 +16999,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 213,
+      "idx": 214,
       "full_text": "{{toujyou.png|登場}}カードを1枚引き、手札を1枚デッキの一番下に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -16968,72 +17060,6 @@
         "you_single_card_hand_auto_resolves_no_prompt"
       ],
       "direct_test_count": 15,
-      "is_null": false,
-      "use_limit": null,
-      "watches_abilities": false,
-      "effect_cause": false,
-      "jidou_partners": []
-    },
-    {
-      "idx": 214,
-      "full_text": "{{toujyou.png|登場}}自分のデッキの上からカードを5枚控え室に置く。",
-      "triggers": "登場",
-      "trigger_list": [
-        "登場"
-      ],
-      "action": "move_cards",
-      "condition": "none",
-      "set": "bp6",
-      "cards": [
-        "PL!S-bp6-012-N",
-        "PL!S-bp6-017-N",
-        "PL!S-sd1-013-SD"
-      ],
-      "base": "PL!S-bp6-012",
-      "covered": true,
-      "depth": "L2+choice",
-      "has_assert": true,
-      "has_choice": true,
-      "has_negative": true,
-      "covering_files": [
-        "engine/tests/test_modules/effects/recover/per_card/live_start_member_count_branches_draw_discard_heart_and_score_test.rs",
-        "engine/tests/test_modules/jidou/discard_watch/deck_to_discard_self_recovery_yell_refresh_q269_q277_test.rs",
-        "engine/tests/test_modules/jidou/discard_watch/real_mill_optional_discard_recover_self_test.rs"
-      ],
-      "covering_tests": [
-        "q269_control_deck_to_discard_triggers",
-        "q269_yell_reveal_does_not_recover_existing_waitroom_copy",
-        "q269_yell_reveal_does_not_trigger_deck_to_discard_recovery",
-        "q269_yell_reveal_mid_pool_does_not_trigger",
-        "q277_control_no_refresh_recovers_milled_self",
-        "q277_real_mill_refreshes_before_mia_auto_resolves",
-        "q277_refresh_before_auto_resolve_prevents_recover",
-        "real_deck_top_mill_declined_discard_leaves_self_in_waitroom",
-        "real_deck_top_mill_offers_discard_and_recovers_self",
-        "real_hand_discard_does_not_trigger_deck_to_discard_self_recovery",
-        "sunny_branch1_1_member_triggers_draw",
-        "sunny_branch1_discard_is_not_restricted_to_mus_q210",
-        "sunny_branch1_no_members_does_nothing",
-        "sunny_branch1_one_member_draws_for_p1",
-        "sunny_branch2_one_member_skips_b2",
-        "sunny_branch2_targets_only_owners_mus_members",
-        "sunny_branch2_two_mus_grants_heart",
-        "sunny_branch2_two_non_mus_no_heart",
-        "sunny_branch3_3_members_duplicate_name_no_score",
-        "sunny_branch3_3_members_score_plus_1",
-        "sunny_q210_joint_card_counts_as_one_member",
-        "sunny_q211_joint_card_targetable_for_mus_heart"
-      ],
-      "covering_test_count": 22,
-      "direct_tests": [
-        "q277_real_mill_refreshes_before_mia_auto_resolves",
-        "real_deck_top_mill_declined_discard_leaves_self_in_waitroom",
-        "real_deck_top_mill_offers_discard_and_recovers_self",
-        "sunny_branch1_discard_is_not_restricted_to_mus_q210",
-        "sunny_branch2_targets_only_owners_mus_members",
-        "sunny_branch2_two_non_mus_no_heart"
-      ],
-      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -18767,18 +18793,28 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/success_zone_high_cost_group_deploy_discount_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/modify_required_hearts_exclude_heart_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_heart05_or_heart06_test.rs",
         "engine/tests/test_modules/effects/position/area_gated/love_wing_bell_all_mus_stage_offers_position_change_test.rs",
         "engine/tests/test_modules/effects/position/area_gated/success_zone_center_area_mus_member_constant_blade_test.rs",
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_debut_recover_and_score_pl_pb2_000_duo_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/stage_to_discard_watcher_requires_actual_stage_leaving_move_test.rs"
       ],
       "covering_tests": [
         "all_members_excluded_no_reduction",
+        "cl1_004_bound_reads_original_hearts_not_modified",
+        "cl1_004_off_centre_does_nothing",
+        "cl1_004_single_live_revealed_does_nothing",
+        "cl1_004_two_lives_revealed_waits_the_small_opponent_member",
+        "cl1_011_non_aqours_revealed_cards_are_not_candidates",
+        "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "cl1_011_two_aqours_members_do_nothing",
         "kohaku_baton_touch_selects_member_from_deck",
         "kohaku_baton_touch_triggers_ability",
         "kohaku_stage_to_discard_triggers_ability",
@@ -18799,19 +18835,12 @@
         "member_with_both_excluded_and_non_excluded_colors_counts",
         "mixed_excluded_and_counted_members",
         "one_non_excluded_member_reduces_1",
-        "pl_bp5_014_n_debut_look_four_takes_member_with_heart06",
-        "poppin_equal_score_fails",
-        "poppin_lower_score_fails",
-        "poppin_mixed_revealed_picks_niji_only",
-        "poppin_multiple_cards_lower_total_fails",
-        "poppin_multiple_niji_revealed_picks_one",
-        "poppin_no_niji_revealed_effect_fails",
-        "poppin_q66_has_cards_beats_no_cards",
-        "q271_ab0_niji_member_gains_blade"
+        "pl_bp5_014_n_debut_look_four_takes_member_with_heart06"
       ],
-      "covering_test_count": 49,
+      "covering_test_count": 57,
       "direct_tests": [
         "all_members_excluded_no_reduction",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
         "love_wing_bell_both_players_get_own_center_blade",
         "love_wing_bell_empty_stage_no_crash",
         "love_wing_bell_grants_blade_to_center_mus_member",
@@ -18837,7 +18866,7 @@
         "the_recovery_moves_a_mus_live_out_of_the_waitroom",
         "the_single_card_debut_also_recovers"
       ],
-      "direct_test_count": 25,
+      "direct_test_count": 26,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -25629,14 +25658,16 @@
         "himeno_momoo_on_stage_triggers",
         "himeno_no_matching_character_does_not_trigger",
         "himeno_osawa_on_stage_triggers",
+        "max_distinct_names_is_allocation_free_for_stage_sized_input",
         "miraclerition_correct_positions_gains_score",
         "miraclerition_empty_stage_no_score",
         "miraclerition_extra_non_matching_character_still_gains_score",
         "miraclerition_two_of_three_no_score",
         "miraclerition_wrong_character_at_position_no_score",
-        "miraclerition_wrong_positions_no_score"
+        "miraclerition_wrong_positions_no_score",
+        "name_part_iteration_is_allocation_free"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 19,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -27840,6 +27871,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/constant_deck_bottom_yell_source_test.rs",
+        "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/unmet_card_count_comparison_and_location_conditions_skip_effects_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_keep_or_discard_live_then_reveal_to_gain_blade_and_score_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/discard_placed_group_live_or_blade_condition_test.rs",
@@ -27870,6 +27902,8 @@
         "bottom_yell_source_yell_from_bottom_two_yells",
         "butterfly_wing_suppression_survives_repeated_constant_scans",
         "card_count_condition_negative_wrong_hearts",
+        "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "comparison_condition_negative_insufficient_score",
         "cooking_accept_gives_heart01_to_all_niji_members",
         "cooking_accept_shuffles_discard_to_deck_bottom",
@@ -27885,11 +27919,9 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242",
         "fingerprint_distinguishes_ordered_card_ids_with_equal_zone_lengths",
-        "genki_zenkai_own_live_success_stays_invalidated_across_repeated_derivation",
-        "hanamaru_grant_stays_single_then_expires_at_live_end",
-        "honoka_grant_is_permanent_and_leaves_only_on_zone_exit"
+        "genki_zenkai_own_live_success_stays_invalidated_across_repeated_derivation"
       ],
-      "covering_test_count": 104,
+      "covering_test_count": 106,
       "direct_tests": [
         "audrey_alone_on_stage_scores_plus_1",
         "audrey_high_target_scores_plus_1",
@@ -29753,6 +29785,7 @@
         "engine/tests/test_modules/effects/recover/per_card/multi_name_card_name_and_slot_rulings_q62_q65_q105_q207_q208_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs",
         "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs",
+        "engine/tests/test_modules/perf/alloc_profile.rs",
         "engine/tests/test_modules/rules/conditions/multiname_metadata_and_stage_slots_q207_q208_test.rs"
       ],
       "covering_tests": [
@@ -29769,6 +29802,8 @@
         "ab1_two_multiname_discards_moves_one",
         "ab1_two_multiname_stage_blocks_more_groups",
         "all_same_group_no_effect",
+        "allocation_budgets",
+        "allocation_profile_report",
         "cara_q203_energy_and_member_gives_plus2",
         "cara_q203_member_only_activation_gives_nothing",
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
@@ -29776,18 +29811,16 @@
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "center_empty_no_effect",
         "chika_q218_no_ability_cost_reduced",
+        "cost_per_card_is_independent_of_hand_size",
         "eternalize_different_names_no_reduction",
         "eternalize_one_niji_one_other_triggers_zero",
         "eternalize_q204_two_niko_hearts_reduced",
         "eternalize_q204_zero_niko_hearts_unchanged",
         "eternalize_same_name_two_niji_identical",
         "eternalize_three_all_different_no_trigger",
-        "eternalize_two_same_one_different_triggers",
-        "multi_name_card_single_slot_one_group_not_three",
-        "multiname_and_single_share_name",
-        "multiname_matches_name_constraint_by_constituent"
+        "eternalize_two_same_one_different_triggers"
       ],
-      "covering_test_count": 46,
+      "covering_test_count": 52,
       "direct_tests": [
         "ab1_multiname_discard_blocked_by_one_matching_group",
         "ab1_two_multiname_stage_blocks_more_groups",
@@ -29797,6 +29830,7 @@
         "eternalize_same_name_two_niji_identical",
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers",
+        "max_distinct_names_is_allocation_free_for_stage_sized_input",
         "multiname_and_single_share_name",
         "q208_multiname_and_single_are_distinct",
         "q208_multiname_and_single_occupy_two_slots_with_distinct_name_substrings",
@@ -29809,7 +29843,7 @@
         "two_live_cards_three_live_cards_still_gains_blade",
         "two_live_cards_two_live_cards_gains_blade"
       ],
-      "direct_test_count": 19,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29841,6 +29875,7 @@
         "engine/tests/test_modules/effects/recover/per_card/multi_name_card_name_and_slot_rulings_q62_q65_q105_q207_q208_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs",
         "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs",
+        "engine/tests/test_modules/perf/alloc_profile.rs",
         "engine/tests/test_modules/rules/conditions/multiname_metadata_and_stage_slots_q207_q208_test.rs"
       ],
       "covering_tests": [
@@ -29857,6 +29892,8 @@
         "ab1_two_multiname_discards_moves_one",
         "ab1_two_multiname_stage_blocks_more_groups",
         "all_same_group_no_effect",
+        "allocation_budgets",
+        "allocation_profile_report",
         "cara_q203_energy_and_member_gives_plus2",
         "cara_q203_member_only_activation_gives_nothing",
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
@@ -29864,18 +29901,16 @@
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "center_empty_no_effect",
         "chika_q218_no_ability_cost_reduced",
+        "cost_per_card_is_independent_of_hand_size",
         "eternalize_different_names_no_reduction",
         "eternalize_one_niji_one_other_triggers_zero",
         "eternalize_q204_two_niko_hearts_reduced",
         "eternalize_q204_zero_niko_hearts_unchanged",
         "eternalize_same_name_two_niji_identical",
         "eternalize_three_all_different_no_trigger",
-        "eternalize_two_same_one_different_triggers",
-        "multi_name_card_single_slot_one_group_not_three",
-        "multiname_and_single_share_name",
-        "multiname_matches_name_constraint_by_constituent"
+        "eternalize_two_same_one_different_triggers"
       ],
-      "covering_test_count": 46,
+      "covering_test_count": 52,
       "direct_tests": [
         "ab1_multiname_discard_blocked_by_one_matching_group",
         "ab1_two_multiname_stage_blocks_more_groups",
@@ -29885,6 +29920,7 @@
         "eternalize_same_name_two_niji_identical",
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers",
+        "max_distinct_names_is_allocation_free_for_stage_sized_input",
         "multiname_and_single_share_name",
         "q208_multiname_and_single_are_distinct",
         "q208_multiname_and_single_occupy_two_slots_with_distinct_name_substrings",
@@ -29897,7 +29933,7 @@
         "two_live_cards_three_live_cards_still_gains_blade",
         "two_live_cards_two_live_cards_gains_blade"
       ],
-      "direct_test_count": 19,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -31811,12 +31847,23 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_parse_gap_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_parse_gap_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q273_fired_debut_ability_cost_paid_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs",
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/live_start_resolved_own_center_group_reposition_q255_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/blade_heartless_reveals_threshold_grants_all_heart_test.rs"
       ],
       "covering_tests": [
+        "cl1_010_centre_member_gains_a_blade_per_placed_card",
+        "cl1_010_score_icon_live_goes_to_the_deck_bottom",
+        "cl1_011_non_aqours_revealed_cards_are_not_candidates",
+        "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "cl1_011_two_aqours_members_do_nothing",
+        "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_two_placed_cards_grant_two_heart05",
         "live_start_resolution_reposition_non_mus_resolver_does_not_reposition_anything",
         "live_start_resolution_reposition_once_per_turn_blocks_second_resolution",
         "live_start_resolution_reposition_opponent_member_resolution_does_not_arm_own_watcher",
@@ -31832,8 +31879,12 @@
         "yell_three_members_without_blade_heart_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 22,
       "direct_tests": [
+        "cl1_011_non_aqours_revealed_cards_are_not_candidates",
+        "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "cl1_011_two_aqours_members_do_nothing",
         "live_start_resolution_reposition_non_mus_resolver_does_not_reposition_anything",
         "multi_color_heart_condition_met_grants_both_colors",
         "q273_fired_debut_ability_cost_is_paid",
@@ -31842,7 +31893,7 @@
         "yell_three_members_without_blade_heart_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -32855,7 +32906,7 @@
       "watches_abilities": false,
       "effect_cause": false,
       "jidou_partners": [
-        116
+        117
       ]
     },
     {
@@ -33541,10 +33592,14 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_bottom_mill_named_recovery_source_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_bottom_one_mill_live_heart_source_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/hanamaru_live_start_blade_per_card_this_step_placed_pl_s_bp7_007_p_test.rs",
-        "engine/tests/test_modules/effects/gain/blades/under_member/bp7_watanabe_under_card_blade_test.rs"
+        "engine/tests/test_modules/effects/gain/blades/under_member/bp7_watanabe_under_card_blade_test.rs",
+        "engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs"
       ],
       "covering_tests": [
         "blades_count_the_cards_this_step_placed_not_the_hand",
+        "cl1_005_accepting_moves_the_top_card_to_the_bottom",
+        "cl1_005_declining_leaves_the_deck_untouched",
+        "cl1_005_look_removes_the_deck_top_card",
         "live_start_bottom_three_all_aqours_gives_heart04",
         "live_start_bottom_three_mills_deck_bottom_three",
         "live_start_mills_bottom_one_preserving_hand",
@@ -33560,7 +33615,7 @@
         "watanabe_self_no_under_gains_nothing",
         "watanabe_two_hosts_with_members_under_both_gain"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 18,
       "direct_tests": [
         "blades_count_the_cards_this_step_placed_not_the_hand",
         "live_start_bottom_three_all_aqours_gives_heart04",
@@ -33868,12 +33923,13 @@
       ],
       "base": "PL!S-bp7-022",
       "covered": true,
-      "depth": "L2",
+      "depth": "L2+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/constant_deck_bottom_yell_source_test.rs",
+        "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs",
         "engine/tests/unit_tests/bot_v7_live_tests.rs"
       ],
@@ -33885,6 +33941,8 @@
         "bottom_yell_source_yell_from_bottom",
         "bottom_yell_source_yell_from_bottom_short_deck",
         "bottom_yell_source_yell_from_bottom_two_yells",
+        "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "no_yell_source_modifier_reveals_from_top",
         "opponent_yell_source_modifier_does_not_change_own_yell",
         "real_candidates_ignore_order_hidden_cards_and_engine_rng",
@@ -33893,7 +33951,7 @@
         "sampling_matches_without_replacement_probability",
         "wrong_color_total_approximation_and_joint_allocation"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 16,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -33928,12 +33986,13 @@
       ],
       "base": "PL!S-bp7-022",
       "covered": true,
-      "depth": "L2",
+      "depth": "L2+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/constant_deck_bottom_yell_source_test.rs",
+        "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs",
         "engine/tests/unit_tests/bot_v7_live_tests.rs"
       ],
@@ -33945,6 +34004,8 @@
         "bottom_yell_source_yell_from_bottom",
         "bottom_yell_source_yell_from_bottom_short_deck",
         "bottom_yell_source_yell_from_bottom_two_yells",
+        "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "no_yell_source_modifier_reveals_from_top",
         "opponent_yell_source_modifier_does_not_change_own_yell",
         "real_candidates_ignore_order_hidden_cards_and_engine_rng",
@@ -33953,7 +34014,7 @@
         "sampling_matches_without_replacement_probability",
         "wrong_color_total_approximation_and_joint_allocation"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 16,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -39576,6 +39637,7 @@
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/lifecycle_tail_idempotence_test.rs",
+        "engine/tests/test_modules/perf/alloc_profile.rs",
         "engine/tests/test_modules/rules/conditions/multiname_metadata_and_stage_slots_q207_q208_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs"
       ],
@@ -39601,17 +39663,17 @@
         "all_areas_hasunosora_with_multiname_gains_score",
         "all_heart_expires_at_live_end",
         "all_same_group_no_effect",
+        "allocation_budgets",
+        "allocation_profile_report",
         "already_has_all_heart_no_double_grant",
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names",
         "baad_cage_cost_limit_no_match",
         "baad_cage_cost_limit_one_below_threshold_no_score",
-        "baad_cage_cost_limit_one_member_no_score",
-        "baad_cage_cost_limit_two_hasunosora_members_grants_score",
-        "baad_cage_counts_two_physical_instances_of_same_hasunosora_member"
+        "baad_cage_cost_limit_one_member_no_score"
       ],
-      "covering_test_count": 173,
+      "covering_test_count": 179,
       "direct_tests": [
         "ab1_multiname_discard_blocked_by_one_matching_group",
         "ab1_two_multiname_stage_blocks_more_groups",
@@ -39637,14 +39699,14 @@
         "live_score_includes_global_bonus",
         "live_score_no_bonus_when_condition_fails",
         "live_victory_p1_wins_with_global_bonus_p2_without",
+        "max_distinct_names_is_allocation_free_for_stage_sized_input",
         "mei_bp5_q235_debut_look_and_select_with_multiname",
         "mei_bp5_q235_multiname_for_all_rarities",
         "missing_hasunosora_member_fails_condition",
         "multiname_and_single_share_name",
-        "multiname_card_matches_hasunosora_group",
-        "multiname_matches_name_constraint_by_constituent"
+        "multiname_card_matches_hasunosora_group"
       ],
-      "direct_test_count": 47,
+      "direct_test_count": 49,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39682,6 +39744,7 @@
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/lifecycle_tail_idempotence_test.rs",
+        "engine/tests/test_modules/perf/alloc_profile.rs",
         "engine/tests/test_modules/rules/conditions/multiname_metadata_and_stage_slots_q207_q208_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs"
       ],
@@ -39707,17 +39770,17 @@
         "all_areas_hasunosora_with_multiname_gains_score",
         "all_heart_expires_at_live_end",
         "all_same_group_no_effect",
+        "allocation_budgets",
+        "allocation_profile_report",
         "already_has_all_heart_no_double_grant",
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names",
         "baad_cage_cost_limit_no_match",
         "baad_cage_cost_limit_one_below_threshold_no_score",
-        "baad_cage_cost_limit_one_member_no_score",
-        "baad_cage_cost_limit_two_hasunosora_members_grants_score",
-        "baad_cage_counts_two_physical_instances_of_same_hasunosora_member"
+        "baad_cage_cost_limit_one_member_no_score"
       ],
-      "covering_test_count": 173,
+      "covering_test_count": 179,
       "direct_tests": [
         "ab1_multiname_discard_blocked_by_one_matching_group",
         "ab1_two_multiname_stage_blocks_more_groups",
@@ -39743,14 +39806,14 @@
         "live_score_includes_global_bonus",
         "live_score_no_bonus_when_condition_fails",
         "live_victory_p1_wins_with_global_bonus_p2_without",
+        "max_distinct_names_is_allocation_free_for_stage_sized_input",
         "mei_bp5_q235_debut_look_and_select_with_multiname",
         "mei_bp5_q235_multiname_for_all_rarities",
         "missing_hasunosora_member_fails_condition",
         "multiname_and_single_share_name",
-        "multiname_card_matches_hasunosora_group",
-        "multiname_matches_name_constraint_by_constituent"
+        "multiname_card_matches_hasunosora_group"
       ],
-      "direct_test_count": 47,
+      "direct_test_count": 49,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39778,6 +39841,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/chisato_test.rs",
+        "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/hand_card_count_play_cost_reduction_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/hand_size_play_cost_reduction_zero_floor_test.rs",
         "engine/tests/test_modules/effects/draw/flat/dream_believers_test.rs",
@@ -39827,7 +39891,7 @@
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q174_no_heart04_surplus_ability_does_not_fire"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 174,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -39888,6 +39952,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/chisato_test.rs",
+        "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/hand_card_count_play_cost_reduction_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/hand_size_play_cost_reduction_zero_floor_test.rs",
         "engine/tests/test_modules/effects/draw/flat/dream_believers_test.rs",
@@ -39937,7 +40002,7 @@
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q174_no_heart04_surplus_ability_does_not_fire"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 174,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -39998,6 +40063,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/chisato_test.rs",
+        "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/hand_card_count_play_cost_reduction_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/hand_size_play_cost_reduction_zero_floor_test.rs",
         "engine/tests/test_modules/effects/draw/flat/dream_believers_test.rs",
@@ -40047,7 +40113,7 @@
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q174_no_heart04_surplus_ability_does_not_fire"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 174,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -47779,16 +47845,20 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/look_select/heart_colour_choice_and_optional_banking_test.rs",
-        "engine/tests/test_modules/effects/look_select/look_and_filter/look_at_deck_top_optional_discard_test.rs"
+        "engine/tests/test_modules/effects/look_select/look_and_filter/look_at_deck_top_optional_discard_test.rs",
+        "engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs"
       ],
       "covering_tests": [
+        "cl1_005_accepting_moves_the_top_card_to_the_bottom",
+        "cl1_005_declining_leaves_the_deck_untouched",
+        "cl1_005_look_removes_the_deck_top_card",
         "hanao_accepting_the_banking_sends_the_card_to_the_waitroom",
         "hanao_declining_the_banking_returns_the_looked_card_to_the_deck",
         "live_success_discard_4_from_deck_unconditionally",
         "looked_at_discard_player_discards",
         "looked_at_discard_player_skips"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 8,
       "direct_tests": [
         "hanao_accepting_the_banking_sends_the_card_to_the_waitroom",
         "hanao_declining_the_banking_returns_the_looked_card_to_the_deck",
@@ -52626,15 +52696,17 @@
       "covering_tests": [
         "n_bp7_024_n_debut_gains_no_heart01_with_two_r3birth_members",
         "n_bp7_024_n_debut_gains_one_heart01_with_three_r3birth_members",
+        "n_bp7_024_n_debut_ignores_opponent_stage_r3birth_members",
         "n_bp7_024_n_fixture_group_membership_is_documented"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 4,
       "direct_tests": [
         "n_bp7_024_n_debut_gains_no_heart01_with_two_r3birth_members",
         "n_bp7_024_n_debut_gains_one_heart01_with_three_r3birth_members",
+        "n_bp7_024_n_debut_ignores_opponent_stage_r3birth_members",
         "n_bp7_024_n_fixture_group_membership_is_documented"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -54433,9 +54505,18 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/deck_order/restore/s_bp2_021_live_success_test.rs",
-        "engine/tests/test_modules/effects/recover/per_card/live_success_per_wait_member_score_and_yell_reveal_to_deck_bottom_test.rs"
+        "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs",
+        "engine/tests/test_modules/effects/recover/per_card/live_success_per_wait_member_score_and_yell_reveal_to_deck_bottom_test.rs",
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test.rs"
       ],
       "covering_tests": [
+        "cl1_002_declining_moves_nothing",
+        "cl1_002_only_aqours_revealed_cards_are_candidates",
+        "cl1_002_selected_aqours_cards_go_to_the_deck_bottom",
+        "cl1_012_empty_success_zone_does_nothing",
+        "cl1_012_matching_live_is_retrieved_to_the_deck_top",
+        "cl1_012_only_same_name_lives_are_candidates",
+        "cl1_012_retrieval_can_be_declined",
         "live_success_per_wait_member_adds_score",
         "live_success_yell_reveal_live_to_deck_bottom",
         "s_bp2_021_live_success_empty_yell_no_move",
@@ -54443,15 +54524,17 @@
         "s_bp2_021_live_success_skip_optional",
         "s_bp2_021_live_success_with_live_in_yell_moves_to_deck_bottom"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 13,
       "direct_tests": [
+        "cl1_012_matching_live_is_retrieved_to_the_deck_top",
+        "cl1_012_only_same_name_lives_are_candidates",
         "live_success_yell_reveal_live_to_deck_bottom",
         "s_bp2_021_live_success_empty_yell_no_move",
         "s_bp2_021_live_success_no_live_in_yell_no_move",
         "s_bp2_021_live_success_skip_optional",
         "s_bp2_021_live_success_with_live_in_yell_moves_to_deck_bottom"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -56690,6 +56773,394 @@
     },
     {
       "idx": 891,
+      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、『Aqours』のカードを3枚まで、好きな順番でデッキの下に置く。",
+      "triggers": "ライブ成功時",
+      "trigger_list": [
+        "ライブ成功時"
+      ],
+      "action": "move_cards",
+      "condition": "none",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-002-CL"
+      ],
+      "base": "PL!S-cl1-002",
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_002_declining_moves_nothing",
+        "cl1_002_only_aqours_revealed_cards_are_candidates",
+        "cl1_002_selected_aqours_cards_go_to_the_deck_bottom"
+      ],
+      "covering_test_count": 3,
+      "direct_tests": [
+        "cl1_002_declining_moves_nothing",
+        "cl1_002_only_aqours_revealed_cards_are_candidates",
+        "cl1_002_selected_aqours_cards_go_to_the_deck_bottom"
+      ],
+      "direct_test_count": 3,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 892,
+      "full_text": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室から『Aqours』のカードを1枚手札に加える。",
+      "triggers": "起動",
+      "trigger_list": [
+        "起動"
+      ],
+      "action": "move_cards",
+      "condition": "none",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-003-CL"
+      ],
+      "base": "PL!S-cl1-003",
+      "covered": true,
+      "depth": "L1+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": false,
+      "covering_files": [
+        "engine/tests/test_modules/effects/kidou/s_cl1_003_kanan_self_cost_aqours_recovery_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_003_kanan_self_cost_retrieves_only_an_aqours_card"
+      ],
+      "covering_test_count": 1,
+      "direct_tests": [
+        "cl1_003_kanan_self_cost_retrieves_only_an_aqours_card"
+      ],
+      "direct_test_count": 1,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 893,
+      "full_text": "{{jidou.png|自動}}[センター]{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードが2枚以上ある場合、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする。",
+      "triggers": "自動",
+      "trigger_list": [
+        "自動"
+      ],
+      "action": "change_state",
+      "condition": "card_count_condition",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-004-CL"
+      ],
+      "base": "PL!S-cl1-004",
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_004_bound_reads_original_hearts_not_modified",
+        "cl1_004_off_centre_does_nothing",
+        "cl1_004_single_live_revealed_does_nothing",
+        "cl1_004_two_lives_revealed_waits_the_small_opponent_member"
+      ],
+      "covering_test_count": 4,
+      "direct_tests": [
+        "cl1_004_bound_reads_original_hearts_not_modified",
+        "cl1_004_off_centre_does_nothing",
+        "cl1_004_single_live_revealed_does_nothing",
+        "cl1_004_two_lives_revealed_waits_the_small_opponent_member"
+      ],
+      "direct_test_count": 4,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 894,
+      "full_text": "{{live_start.png|ライブ開始時}}自分のデッキの一番上のカードを見る。それをデッキの一番下に置いてもよい。",
+      "triggers": "ライブ開始時",
+      "trigger_list": [
+        "ライブ開始時"
+      ],
+      "action": "sequential",
+      "condition": "none",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-005-CL"
+      ],
+      "base": "PL!S-cl1-005",
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_005_accepting_moves_the_top_card_to_the_bottom",
+        "cl1_005_declining_leaves_the_deck_untouched",
+        "cl1_005_look_removes_the_deck_top_card"
+      ],
+      "covering_test_count": 3,
+      "direct_tests": [
+        "cl1_005_accepting_moves_the_top_card_to_the_bottom",
+        "cl1_005_declining_leaves_the_deck_untouched",
+        "cl1_005_look_removes_the_deck_top_card"
+      ],
+      "direct_test_count": 3,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 895,
+      "full_text": "{{live_start.png|ライブ開始時}}手札を1枚デッキの一番下に置いてもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggers": "ライブ開始時",
+      "trigger_list": [
+        "ライブ開始時"
+      ],
+      "action": "gain_resource",
+      "condition": "none",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-006-CL"
+      ],
+      "base": "PL!S-cl1-006",
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/compound/cost_and_effect/s_cl1_006_optional_hand_bottom_two_blades_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_006_declining_the_cost_grants_no_blades",
+        "cl1_006_paying_the_cost_grants_exactly_two_blades"
+      ],
+      "covering_test_count": 2,
+      "direct_tests": [],
+      "direct_test_count": 0,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 896,
+      "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、自分のエールは、デッキの上から行う代わりにデッキの下から行う。",
+      "triggers": "ライブ開始時",
+      "trigger_list": [
+        "ライブ開始時"
+      ],
+      "action": "modify_yell_source",
+      "condition": "none",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-007-CL"
+      ],
+      "base": "PL!S-cl1-007",
+      "covered": true,
+      "depth": "L1+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": false,
+      "covering_files": [
+        "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_paid_cost_yells_from_the_deck_bottom"
+      ],
+      "covering_test_count": 2,
+      "direct_tests": [],
+      "direct_test_count": 0,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 897,
+      "full_text": "{{live_start.png|ライブ開始時}}自分の控え室から、{{icon_score.png|スコア}}を持つ『Aqours』のライブカード1枚までと、{{icon_b_all.png|ALLブレード}}を持つ『Aqours』のライブカード1枚までと、[無2]を持つ『Aqours』のライブカード1枚までを選び、それらを好きな順番でデッキの下に置く。その後、ライブ終了時まで、自分のセンターエリアにいる『Aqours』のメンバーは、これによりデッキの下に置いたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
+      "triggers": "ライブ開始時",
+      "trigger_list": [
+        "ライブ開始時"
+      ],
+      "action": "sequential",
+      "condition": "none",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-010-CL"
+      ],
+      "base": "PL!S-cl1-010",
+      "covered": true,
+      "depth": "L1+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": false,
+      "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_parse_gap_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_010_centre_member_gains_a_blade_per_placed_card",
+        "cl1_010_score_icon_live_goes_to_the_deck_bottom"
+      ],
+      "covering_test_count": 2,
+      "direct_tests": [
+        "cl1_010_centre_member_gains_a_blade_per_placed_card",
+        "cl1_010_score_icon_live_goes_to_the_deck_bottom"
+      ],
+      "direct_test_count": 2,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 898,
+      "full_text": "{{live_success.png|ライブ成功時}}自分のステージに『Aqours』のメンバーが3人以上おり、かつ、それらのメンバーが同じ色のハートを持つ場合、エールにより公開された自分のカードの中から、その色のハートを持つ『Aqours』のメンバーカード1枚を手札に加える。",
+      "triggers": "ライブ成功時",
+      "trigger_list": [
+        "ライブ成功時"
+      ],
+      "action": "move_cards",
+      "condition": "stage_members_share_heart_colour",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-011-CL"
+      ],
+      "base": "PL!S-cl1-011",
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_011_non_aqours_revealed_cards_are_not_candidates",
+        "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "cl1_011_two_aqours_members_do_nothing"
+      ],
+      "covering_test_count": 4,
+      "direct_tests": [
+        "cl1_011_non_aqours_revealed_cards_are_not_candidates",
+        "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
+        "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "cl1_011_two_aqours_members_do_nothing"
+      ],
+      "direct_test_count": 4,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 899,
+      "full_text": "{{live_start.png|ライブ開始時}}自分の成功ライブカード置き場にある『Aqours』の各ライブカードにつき、自分の控え室から、それぞれそのカードと同じカード名を持つライブカードを1枚まで選び、それらを好きな順番でデッキの上に置く。",
+      "triggers": "ライブ開始時",
+      "trigger_list": [
+        "ライブ開始時"
+      ],
+      "action": "sequential",
+      "condition": "none",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-012-CL"
+      ],
+      "base": "PL!S-cl1-012",
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_012_empty_success_zone_does_nothing",
+        "cl1_012_matching_live_is_retrieved_to_the_deck_top",
+        "cl1_012_only_same_name_lives_are_candidates",
+        "cl1_012_retrieval_can_be_declined"
+      ],
+      "covering_test_count": 4,
+      "direct_tests": [
+        "cl1_012_empty_success_zone_does_nothing",
+        "cl1_012_matching_live_is_retrieved_to_the_deck_top",
+        "cl1_012_only_same_name_lives_are_candidates",
+        "cl1_012_retrieval_can_be_declined"
+      ],
+      "direct_test_count": 4,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 900,
+      "full_text": "{{live_start.png|ライブ開始時}}自分の控え室にある、ブレードハートを持たない『Aqours』のメンバーカードを6枚まで選ぶ。それらをシャッフルし、デッキの一番下に置く。ライブ終了時まで、自分のステージにいる『Aqours』のメンバー1人は、これによりデッキの下に置いたカード2枚につき、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る。",
+      "triggers": "ライブ開始時",
+      "trigger_list": [
+        "ライブ開始時"
+      ],
+      "action": "sequential",
+      "condition": "none",
+      "set": "cl1",
+      "cards": [
+        "PL!S-cl1-013-CL"
+      ],
+      "base": "PL!S-cl1-013",
+      "covered": true,
+      "depth": "L1+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": false,
+      "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_parse_gap_test.rs"
+      ],
+      "covering_tests": [
+        "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_two_placed_cards_grant_two_heart05"
+      ],
+      "covering_test_count": 2,
+      "direct_tests": [
+        "cl1_013_blade_heart_less_member_goes_under_the_deck",
+        "cl1_013_two_placed_cards_grant_two_heart05"
+      ],
+      "direct_test_count": 2,
+      "is_null": false,
+      "use_limit": null,
+      "watches_abilities": false,
+      "effect_cause": false,
+      "jidou_partners": []
+    },
+    {
+      "idx": 901,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを4枚見る。その中からハートに{{heart_04.png|heart04}}を2個以上持つメンバーカードか、必要ハートに{{heart_04.png|heart04}}を2以上含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -56737,7 +57208,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 892,
+      "idx": 902,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを4枚見る。その中からハートに{{heart_02.png|heart02}}を2個以上持つメンバーカードか、必要ハートに{{heart_02.png|heart02}}を2以上含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -56775,7 +57246,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 893,
+      "idx": 903,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを4枚見る。その中からハートに{{heart_05.png|heart05}}を2個以上持つメンバーカードか、必要ハートに{{heart_05.png|heart05}}を2以上含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -56829,7 +57300,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 894,
+      "idx": 904,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -56901,7 +57372,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 895,
+      "idx": 905,
       "full_text": "{{live_success.png|ライブ成功時}}相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -56973,7 +57444,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 896,
+      "idx": 906,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合、このカードのスコアを＋２する。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -57026,7 +57497,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 897,
+      "idx": 907,
       "full_text": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合、このカードのスコアを＋２する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -57087,7 +57558,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 898,
+      "idx": 908,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、ライブ終了時まで、エールにより公開された自分のカードの中のライブカード1枚につき、{{heart_02.png|heart02}}を得る。この能力では{{heart_02.png|heart02}}は3つまでしか得られない。",
       "triggers": "自動",
       "trigger_list": [
@@ -57109,6 +57580,7 @@
         "engine/tests/test_modules/characterization/logging_test.rs",
         "engine/tests/test_modules/effects/ability_mod/constant_deck_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/ability_mod/full_distinct_group_stage_grants_yell_live_score_test.rs",
+        "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/choice/target_player/opponent_routed_optional_discard_choice_test.rs",
         "engine/tests/test_modules/effects/choice/target_player/target_player_deck_routing_pl_n_bp3_010_r_pl_n_bp4_002_r_test.rs",
         "engine/tests/test_modules/effects/choice/target_player/target_player_recycle_pl_s_bp7_013_n_test.rs",
@@ -57183,6 +57655,8 @@
         "can_select_2_of_4_available",
         "choice_metadata_preserves_offered_and_chosen",
         "choice_resolved_metadata_is_trimmed_and_captures_chosen",
+        "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "condition_loss_removes_delayed_registration_and_restoring_stage_registers_once",
         "cost12_below_threshold_no_trigger",
         "cost13_exact_boundary_triggers",
@@ -57194,11 +57668,9 @@
         "debut_look_three_can_reveal_group_live_not_only_member",
         "debut_look_three_decline_discards_all_looked_cards",
         "debut_look_three_no_group_card_discards_all_without_pick",
-        "debut_look_three_reveals_group_member_and_discards_other_cards",
-        "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
-        "dia_then_azuna_share_opponent_waitroom_and_preserve_selection_order"
+        "debut_look_three_reveals_group_member_and_discards_other_cards"
       ],
-      "covering_test_count": 301,
+      "covering_test_count": 303,
       "direct_tests": [
         "all_three_required_hearts_member_is_added_to_hand",
         "aquarium_live_success_aqours_hearts_score_plus_one",
@@ -57239,7 +57711,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 899,
+      "idx": 909,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分の控え室から『Aqours』のカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -57306,7 +57778,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 900,
+      "idx": 910,
       "full_text": "{{toujyou.png|登場}}自分のデッキの上からカードを5枚見る。その中から『Aqours』のライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -57421,7 +57893,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 901,
+      "idx": 911,
       "full_text": "{{live_start.png|ライブ開始時}}カードを1枚引いてもよい。そうした場合、手札2枚を好きな順番でデッキの上に置く。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -57489,7 +57961,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 902,
+      "idx": 912,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く：自分の控え室から『Aqours』のライブカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -57553,7 +58025,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 903,
+      "idx": 913,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分の控え室からコスト2以下の『Aqours』のメンバーカードを1枚、メンバーのいないエリアに登場させる。（この効果で登場したメンバーのいるエリアには、このターンにメンバーは登場できない。）",
       "triggers": "登場",
       "trigger_list": [
@@ -57593,7 +58065,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 904,
+      "idx": 914,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札を2枚控え室に置く：自分の控え室から{{icon_score.png|スコア}}を持つ『Aqours』のライブカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -57658,7 +58130,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 905,
+      "idx": 915,
       "full_text": "{{live_start.png|ライブ開始時}}手札の『Aqours』のカードを1枚公開してもよい：これにより公開したカードをデッキの一番上か一番下に置き、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -57696,7 +58168,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 906,
+      "idx": 916,
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、『Aqours』のライブカードを1枚手札に加える。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -57715,8 +58187,15 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
+        "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
+        "engine/tests/test_modules/effects/compound/cost_and_effect/s_cl1_006_optional_hand_bottom_two_blades_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/live_start_two_cards_optional_group_live_topdeck_gain_hearts_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_parse_gap_test.rs",
+        "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_group_only_required_hearts_twelve_gain_two_all_hearts_test.rs",
+        "engine/tests/test_modules/effects/kidou/s_cl1_003_kanan_self_cost_aqours_recovery_test.rs",
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs",
         "engine/tests/test_modules/jidou/discard_watch/own_live_zone_discard_group_live_optional_deck_top_bottom_q252_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs"
@@ -57736,26 +58215,36 @@
         "ab1_two_multiname_stage_blocks_more_groups",
         "all_same_group_no_effect",
         "center_empty_no_effect",
-        "determination_cascade_p1_failure_relocation_p2_success",
-        "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
-        "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
-        "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
-        "group_only_required_hearts_twelve_live_start_non_aq_present_all_members_fails",
-        "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
-        "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
-        "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
-        "live_start_optional_group_live_topdeck_choice_can_be_answered",
-        "live_start_optional_group_live_topdeck_lt2_cards_no_trigger",
-        "live_start_optional_group_live_topdeck_offered_with_mixed_ability_cards",
-        "live_start_optional_group_live_topdeck_offered_with_two_cards",
-        "live_start_optional_group_live_topdeck_zero_cards_no_trigger",
-        "live_start_required_hearts_gain_parses_as_all_heart_resource",
-        "multi_name_card_single_slot_one_group_not_three",
-        "own_live_zone_discard_optional_deck_batch_of_3_first_only_taken_others_untouched"
+        "cl1_002_declining_moves_nothing",
+        "cl1_002_only_aqours_revealed_cards_are_candidates",
+        "cl1_002_selected_aqours_cards_go_to_the_deck_bottom",
+        "cl1_003_kanan_self_cost_retrieves_only_an_aqours_card",
+        "cl1_004_bound_reads_original_hearts_not_modified",
+        "cl1_004_off_centre_does_nothing",
+        "cl1_004_single_live_revealed_does_nothing",
+        "cl1_004_two_lives_revealed_waits_the_small_opponent_member",
+        "cl1_006_declining_the_cost_grants_no_blades",
+        "cl1_006_paying_the_cost_grants_exactly_two_blades",
+        "cl1_007_declined_cost_yells_from_the_deck_top",
+        "cl1_007_paid_cost_yells_from_the_deck_bottom",
+        "cl1_010_centre_member_gains_a_blade_per_placed_card",
+        "cl1_010_score_icon_live_goes_to_the_deck_bottom",
+        "cl1_012_empty_success_zone_does_nothing",
+        "cl1_012_matching_live_is_retrieved_to_the_deck_top"
       ],
-      "covering_test_count": 54,
+      "covering_test_count": 72,
       "direct_tests": [
         "ab1_group_bearing_live_card_can_move",
+        "cl1_002_declining_moves_nothing",
+        "cl1_002_only_aqours_revealed_cards_are_candidates",
+        "cl1_002_selected_aqours_cards_go_to_the_deck_bottom",
+        "cl1_003_kanan_self_cost_retrieves_only_an_aqours_card",
+        "cl1_010_centre_member_gains_a_blade_per_placed_card",
+        "cl1_010_score_icon_live_goes_to_the_deck_bottom",
+        "cl1_012_empty_success_zone_does_nothing",
+        "cl1_012_matching_live_is_retrieved_to_the_deck_top",
+        "cl1_012_only_same_name_lives_are_candidates",
+        "cl1_012_retrieval_can_be_declined",
         "determination_cascade_p1_failure_relocation_p2_success",
         "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
         "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
@@ -57768,7 +58257,7 @@
         "required_hearts_exact_twelve_gain_two_all_hearts",
         "required_hearts_nine_grants_no_all_hearts"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 22,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57776,7 +58265,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 907,
+      "idx": 917,
       "full_text": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバー1人につき、カードを1枚引く。その後、これにより引いた枚数と同じ枚数を手札から控え室に置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -57796,9 +58285,13 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/live_start/mymai_tonight_test.rs",
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test.rs",
         "engine/tests/test_modules/jidou/yell/live_success_from_yell_reveal/live_success_draw_per_aqours_member_then_discard_same_count_test.rs"
       ],
       "covering_tests": [
+        "cl1_002_declining_moves_nothing",
+        "cl1_002_only_aqours_revealed_cards_are_candidates",
+        "cl1_002_selected_aqours_cards_go_to_the_deck_bottom",
         "jimo_ai_draw_0_no_discard",
         "jimo_ai_draw_1_discard_1",
         "jimo_ai_draw_2_discard_2",
@@ -57813,8 +58306,10 @@
         "mymai_two_copies_plus_aqours_live_both_fire",
         "mymai_with_aqours_and_non_aqours_live_gains_blade"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 16,
       "direct_tests": [
+        "cl1_002_only_aqours_revealed_cards_are_candidates",
+        "cl1_002_selected_aqours_cards_go_to_the_deck_bottom",
         "jimo_ai_draw_0_no_discard",
         "jimo_ai_draw_1_discard_1",
         "jimo_ai_draw_2_discard_2",
@@ -57823,7 +58318,7 @@
         "mymai_two_copies_plus_aqours_live_both_fire",
         "mymai_with_aqours_and_non_aqours_live_gains_blade"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57831,7 +58326,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 908,
+      "idx": 918,
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいる『Aqours』のメンバーは{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -57877,7 +58372,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 909,
+      "idx": 919,
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中に『Liella!』のカードが7枚以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -57917,7 +58412,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 910,
+      "idx": 920,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいるメンバーが持つハートが合計5つ以上ある場合、相手のステージにいるコスト2以下のメンバー1人をウェイトにする。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -57954,7 +58449,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 911,
+      "idx": 921,
       "full_text": "{{jyouji.png|常時}}自分と相手のステージにメンバーが合計6人いるかぎり、{{heart_02.png|heart02}}{{heart_03.png|heart03}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -58001,7 +58496,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 912,
+      "idx": 922,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中に、{{icon_score.png|スコア}}を持つ『Liella!』のライブカードが1枚以上ある場合、ライブ終了時まで、{{heart_06.png|heart06}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -58050,7 +58545,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 913,
+      "idx": 923,
       "full_text": "{{live_success.png|ライブ成功時}}ライブの合計スコアが相手より高い場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。\n(エールで出た{{icon_score.png|スコア}}1つにつき、成功したライブのスコアの合計に1を加算する。)",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -58142,7 +58637,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 914,
+      "idx": 924,
       "full_text": "{{live_success.png|ライブ成功時}}ライブの合計スコアが相手より高い場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -58229,7 +58724,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 915,
+      "idx": 925,
       "full_text": "{{live_success.png|ライブ成功時}}自分のステージに「澁谷かのん」と「唐可可」がいる場合、カードを1枚引く。\n(必要ハートを確認する時、エールで出た{{icon_b_all.png|ALLブレード}}は任意の色のハートとして扱う。)",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -58302,7 +58797,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 916,
+      "idx": 926,
       "full_text": "{{live_success.png|ライブ成功時}}自分のステージに「澁谷かのん」と「唐可可」がいる場合、カードを1枚引く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -58375,7 +58870,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 917,
+      "idx": 927,
       "full_text": "{{live_start.png|ライブ開始時}}自分のエネルギーが12枚以上ある場合、このカードのスコアを＋１する。\n(エールをすべて行った後、エールで出た{{icon_draw.png|ドロー}}1つにつき、カードを1枚引く。)",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -58460,7 +58955,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 918,
+      "idx": 928,
       "full_text": "{{live_start.png|ライブ開始時}}自分のエネルギーが12枚以上ある場合、このカードのスコアを＋１する。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -58544,7 +59039,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 919,
+      "idx": 929,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}エールにより公開された自分のカードの中にブレードハートを持つカードがないとき、ライブ終了時まで、{{heart_06.png|heart06}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -58637,7 +59132,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 920,
+      "idx": 930,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}エールにより公開された自分のカードの中にブレードハートを持つカードがないとき、ライブ終了時まで、{{heart_02.png|heart02}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -58675,7 +59170,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 921,
+      "idx": 931,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}エールにより公開された自分のカードの中にブレードハートを持つカードがないとき、ライブ終了時まで、{{heart_03.png|heart03}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -58763,7 +59258,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 922,
+      "idx": 932,
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：ライブ終了時まで、{{heart_02.png|heart02}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -58804,7 +59299,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 923,
+      "idx": 933,
       "full_text": "{{jidou.png|自動}}カードの効果によって自分のエネルギー置き場にエネルギーカードが置かれるたび、ライブ終了時まで、{{heart_06.png|heart06}}を得る。(相手のカードの効果でも発動する。)",
       "triggers": "自動",
       "trigger_list": [
@@ -58863,7 +59358,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 924,
+      "idx": 934,
       "full_text": "{{live_start.png|ライブ開始時}}{{leftside.png|左サイド}}このターン、このメンバーがエリアを移動している場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。（この能力は左サイドエリアにいる場合のみ発動する。）",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -58903,7 +59398,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 925,
+      "idx": 935,
       "full_text": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室から『Liella!』のカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -58941,7 +59436,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 926,
+      "idx": 936,
       "full_text": "{{live_start.png|ライブ開始時}}{{rightside.png|右サイド}}このターン、このメンバーがエリアを移動している場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。（この能力は右サイドエリアにいる場合のみ発動する。）",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -58979,7 +59474,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 927,
+      "idx": 937,
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}を2つまで支払ってもよい：ライブ終了時まで、支払った{{icon_energy.png|E}}につき、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -59027,7 +59522,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 928,
+      "idx": 938,
       "full_text": "{{jyouji.png|常時}}自分のライブカード置き場に必要ハートの合計が8以上の『Liella!』のライブカードがあるかぎり、{{heart_03.png|heart03}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -59080,7 +59575,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 929,
+      "idx": 939,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から『SunnyPassion』のメンバーカードかブレードハートを持つ『Liella!』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -59147,7 +59642,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 930,
+      "idx": 940,
       "full_text": "{{toujyou.png|登場}}このターン、自分のステージにいるほかのメンバーがエリアを移動している場合、カードを1枚引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -59201,7 +59696,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 931,
+      "idx": 941,
       "full_text": "{{toujyou.png|登場}}{{center.png|センター}}ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "登場",
       "trigger_list": [
@@ -59258,7 +59753,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 932,
+      "idx": 942,
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが10枚以上あるかぎり、{{heart_06.png|heart06}}{{heart_06.png|heart06}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -59301,7 +59796,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 933,
+      "idx": 943,
       "full_text": "{{jyouji.png|常時}}自分のステージにいる『Liella!』のメンバーがこのターンにエリアを移動しているかぎり、手札にあるこのメンバーカードのコストは2減る。",
       "triggers": "常時",
       "trigger_list": [
@@ -59370,7 +59865,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 934,
+      "idx": 944,
       "full_text": "{{live_success.png|ライブ成功時}}{{icon_energy.png|E}}支払ってもよい：カードを1枚引く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -59429,7 +59924,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 935,
+      "idx": 945,
       "full_text": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分のエネルギーが6枚以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
       "triggers": "起動",
       "trigger_list": [
@@ -59467,7 +59962,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 936,
+      "idx": 946,
       "full_text": "{{live_success.png|ライブ成功時}}自分か相手の成功ライブカード置き場にカードが2枚以上あり、かつエールにより公開された自分のカードの中に{{icon_score.png|スコア}}を持つライブカードが1枚以上ある場合、このカードのスコアを＋２する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -59505,7 +60000,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 937,
+      "idx": 947,
       "full_text": "{{live_start.png|ライブ開始時}}{{heart_01.png|heart01}}か{{heart_02.png|heart02}}か{{heart_06.png|heart06}}のうち、1つを選ぶ。ライブ終了時まで、自分のステージにいる、このターン中にエリアを移動しているすべてのメンバーは、選んだハートを1つ得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -59543,7 +60038,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 938,
+      "idx": 948,
       "full_text": "{{live_success.png|ライブ成功時}}{{icon_energy.png|E}}を好きな数支払ってもよい：これにより支払った{{icon_energy.png|E}}4つにつき、このカードのスコアを＋１する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -59586,7 +60081,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 939,
+      "idx": 949,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Liella!』のメンバーが持つハートの総数が11以上の場合、このカードのスコアを＋１する。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -59628,7 +60123,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 940,
+      "idx": 950,
       "full_text": "{{live_success.png|ライブ成功時}}自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置いてもよい。そうした場合、相手はカードを1枚引く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -59692,7 +60187,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 941,
+      "idx": 951,
       "full_text": "{{toujyou.png|登場}}自分の控え室から、『CatChu!』と『KALEIDOSCORE』と『5yncri5e!』のカードをそれぞれ1枚ずつ選び、それらを好きな順番でデッキの下に置いてもよい。そうしたとき、カードを1枚引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -59749,7 +60244,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 942,
+      "idx": 952,
       "full_text": "{{jyouji.png|常時}}自分のステージに『KALEIDOSCORE』のメンバーが3人いるかぎり、{{heart_06.png|heart06}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -59787,7 +60282,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 943,
+      "idx": 953,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -59848,7 +60343,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 944,
+      "idx": 954,
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：自分のステージに『CatChu!』のメンバーが3人いる場合、カードを1枚引く。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -59886,7 +60381,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 945,
+      "idx": 955,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分のカードの効果によって、自分のエネルギー置き場にエネルギーが置かれたとき、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "自動",
       "trigger_list": [
@@ -59930,7 +60425,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 946,
+      "idx": 956,
       "full_text": "{{toujyou.png|登場}}自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。そのエネルギーカードは、次のターンのアクティブフェイズにアクティブしない。",
       "triggers": "登場",
       "trigger_list": [
@@ -59968,7 +60463,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 947,
+      "idx": 957,
       "full_text": "{{toujyou.png|登場}}手札のライブカードを1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から1枚を手札に加え、残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -60011,7 +60506,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 948,
+      "idx": 958,
       "full_text": "{{toujyou.png|登場}}自分のステージに『5yncri5e!』のメンバーが3人以上いる場合、自分の控え室からライブカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -60049,7 +60544,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 949,
+      "idx": 959,
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが相手より多いかぎり、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -60087,7 +60582,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 950,
+      "idx": 960,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置く：このメンバーはポジションチェンジする。(このメンバーを今いるエリア以外のエリアに移動させる。そのエリアにメンバーがいる場合、そのメンバーはこのメンバーがいたエリアに移動させる。)",
       "triggers": "起動",
       "trigger_list": [
@@ -60125,7 +60620,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 951,
+      "idx": 961,
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいる「嵐 千砂都」1人は{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -60161,7 +60656,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 952,
+      "idx": 962,
       "full_text": "{{live_start.png|ライブ開始時}}エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いてもよい：自分のステージに「葉月 恋」がいる場合、カードを2枚引き、手札を1枚控え室に置く。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -60201,7 +60696,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 953,
+      "idx": 963,
       "full_text": "{{live_start.png|ライブ開始時}}エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いてもよい：自分のエネルギーが相手より多い場合、このカードのスコアを＋１する。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -60246,7 +60741,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 954,
+      "idx": 964,
       "full_text": "{{live_success.png|ライブ成功時}}自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。そのエネルギーカードは、次のターンのアクティブフェイズにアクティブしない。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -60291,7 +60786,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 955,
+      "idx": 965,
       "full_text": "{{live_start.png|ライブ開始時}}自分の控え室にある『Liella!』のメンバーカードを9枚選び、それらをシャッフルし、デッキの一番下に置いてもよい。そうしたとき、ライブ終了時まで、自分のステージにいるすべてのメンバーは{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -60335,7 +60830,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 956,
+      "idx": 966,
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードがすべて『Liella!』の場合、このカードのスコアを＋１する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -60379,7 +60874,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 957,
+      "idx": 967,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から『CatChu!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -60420,7 +60915,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 958,
+      "idx": 968,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から『KALEIDOSCORE』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -60458,7 +60953,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 959,
+      "idx": 969,
       "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から『5yncri5e!』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -60497,7 +60992,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 960,
+      "idx": 970,
       "full_text": "{{jidou.png|自動}}このメンバーがエリアを移動するたび、カードを1枚引く。\n(対戦相手のカードの効果でも発動する。)",
       "triggers": "自動",
       "trigger_list": [
@@ -60554,7 +61049,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 961,
+      "idx": 971,
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが6枚以上あるかぎり、{{heart_02.png|heart02}}を得る。8枚以上あるかぎり、さらに{{heart_02.png|heart02}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -60608,7 +61103,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 962,
+      "idx": 972,
       "full_text": "{{jyouji.png|常時}}自分のアクティブ状態のエネルギーがあるかぎり、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -60653,7 +61148,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 963,
+      "idx": 973,
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが6枚以上あるかぎり、{{heart_03.png|heart03}}を得る。8枚以上あるかぎり、さらに{{heart_03.png|heart03}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -60695,7 +61190,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 964,
+      "idx": 974,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分のメインフェイズの間、このメンバーがエリアを移動したとき、エネルギーを2枚アクティブにする。",
       "triggers": "自動",
       "trigger_list": [
@@ -60738,7 +61233,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 965,
+      "idx": 975,
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}相手のステージにいるコスト2以下のメンバー1人をウェイトにする。",
       "triggers": "ライブ開始時, 登場",
       "trigger_list": [
@@ -60791,7 +61286,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 966,
+      "idx": 976,
       "full_text": "{{live_start.png|ライブ開始時}}{{heart_02.png|heart02}}か{{heart_03.png|heart03}}か{{heart_06.png|heart06}}のうち1つを選ぶ。ライブ終了時まで、このメンバーが元々持つハートは選んだハートになる。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -60834,7 +61329,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 967,
+      "idx": 977,
       "full_text": "{{jyouji.png|常時}}自分のエネルギーが6枚以上あるかぎり、{{heart_06.png|heart06}}を得る。8枚以上あるかぎり、さらに{{heart_06.png|heart06}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -60884,7 +61379,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 968,
+      "idx": 978,
       "full_text": "{{jyouji.png|常時}}{{leftside.png|左サイド}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -60922,7 +61417,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 969,
+      "idx": 979,
       "full_text": "{{toujyou.png|登場}}{{rightside.png|右サイド}}カードを2枚引き、手札を2枚控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -60971,7 +61466,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 970,
+      "idx": 980,
       "full_text": "{{toujyou.png|登場}}{{leftside.png|左サイド}}カードを2枚引き、手札を2枚控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -61018,7 +61513,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 971,
+      "idx": 981,
       "full_text": "{{jyouji.png|常時}}{{rightside.png|右サイド}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -61056,7 +61551,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 972,
+      "idx": 982,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいるハートを4つ以上持つ『Liella!』のメンバー1人につき、このカードのスコアを＋１する。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -61096,7 +61591,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 973,
+      "idx": 983,
       "full_text": "{{jyouji.png|常時}}自分のステージにいるメンバーが持つ{{live_start.png|ライブ開始時}}能力は発動しない。",
       "triggers": "常時",
       "trigger_list": [
@@ -61171,7 +61666,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 974,
+      "idx": 984,
       "full_text": "{{live_success.png|ライブ成功時}}自分のステージに{{live_start.png|ライブ開始時}}能力を持つメンバーがいる場合、このカードのスコアを＋１する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -61246,7 +61741,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 975,
+      "idx": 985,
       "full_text": "{{live_start.png|ライブ開始時}}手札を1枚控え室に置いてもよい：自分のステージにいるメンバーが『Liella!』のみの場合、相手のステージにいるコスト2以下のメンバー1人をウェイトにする。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -61284,7 +61779,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 976,
+      "idx": 986,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる名前の異なる『CatChu!』のメンバー1人につき、このカードの必要ハートを{{heart_00.png|heart0}}{{heart_00.png|heart0}}減らし、{{heart_02.png|heart02}}増やす。その後、このカードの必要ハートに含まれる{{heart_02.png|heart02}}が9以上の場合、このカードのスコアを＋１する。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -61330,7 +61825,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 977,
+      "idx": 987,
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中に『KALEIDOSCORE』のカードが5枚以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -61376,7 +61871,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 978,
+      "idx": 988,
       "full_text": "{{live_success.png|ライブ成功時}}自分のエネルギーが11枚以上ある場合、このカードのスコアを＋１する。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -61422,7 +61917,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 979,
+      "idx": 989,
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージに『5yncri5e!』のメンバーが2人以上いる場合、自分のステージにいるメンバーをフォーメーションチェンジしてもよい。(メンバーをそれぞれ好きなエリアに移動させてもよい。)",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -61476,7 +61971,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 980,
+      "idx": 990,
       "full_text": "{{toujyou.png|登場}}自分のエネルギー6枚につき、カードを1枚引く。",
       "triggers": "登場",
       "trigger_list": [
@@ -61513,6 +62008,7 @@
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_shuffle_group_members_heart01_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/look_seven_select_three_heart_member_test.rs",
+        "engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs",
         "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs",
         "engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_group_member_four_heart_score_test.rs",
@@ -61558,7 +62054,7 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "blades_count_the_cards_this_step_placed_not_the_hand"
       ],
-      "covering_test_count": 333,
+      "covering_test_count": 336,
       "direct_tests": [
         "ab0_only_energy_under_counts",
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
@@ -61599,7 +62095,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 981,
+      "idx": 991,
       "full_text": "{{toujyou.png|登場}}手札からコスト4以下の『Liella!』のメンバーカードを1枚ステージに登場させてもよい。\n（この効果で既にメンバーがいるエリアにも登場できる。ただし、このターンにステージに登場したメンバーがいるエリアには登場できない。）",
       "triggers": "登場",
       "trigger_list": [
@@ -61706,7 +62202,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 982,
+      "idx": 992,
       "full_text": "{{toujyou.png|登場}}ライブ終了時まで、「{{jyouji.png|常時}}ライブの合計スコアを＋１する。」を得る。",
       "triggers": "登場",
       "trigger_list": [
@@ -61811,7 +62307,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 983,
+      "idx": 993,
       "full_text": "{{toujyou.png|登場}}{{icon_energy.png|E}}{{icon_energy.png|E}}支払ってもよい：自分の控え室から『Liella!』のメンバーカードを1枚手札に加える。",
       "triggers": "登場",
       "trigger_list": [
@@ -61849,7 +62345,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 984,
+      "idx": 994,
       "full_text": "{{toujyou.png|登場}}{{icon_energy.png|E}}支払ってもよい：自分のエネルギーが9枚以上ある場合、自分のデッキの上からカードを5枚見る。その中から1枚を手札に加え、残りを控え室に置く。",
       "triggers": "登場",
       "trigger_list": [
@@ -61908,7 +62404,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 985,
+      "idx": 995,
       "full_text": "{{live_start.png|ライブ開始時}}自分のエネルギーが9枚以上ある場合、このカードのスコアを＋１する。\n(エールをすべて行った後、エールで出た{{icon_draw.png|ドロー}}1つにつき、カードを1枚引く。)",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -61946,7 +62442,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 986,
+      "idx": 996,
       "full_text": "{{live_start.png|ライブ開始時}}自分のエネルギーが9枚以上ある場合、このカードのスコアを＋１する。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -61984,7 +62480,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 987,
+      "idx": 997,
       "full_text": "{{live_start.png|ライブ開始時}}カードを1枚引く。その後、自分のステージにいるメンバーをフォーメーションチェンジしてもよい。(メンバーをそれぞれ好きなエリアに移動させる。この効果で1つのエリアに2人以上のメンバーを移動させることはできない。)",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -62053,7 +62549,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 988,
+      "idx": 998,
       "full_text": "{{live_success.png|ライブ成功時}}カードを1枚引く。このターン、このメンバーがエリアを移動している場合、さらにカードを1枚引く。",
       "triggers": "ライブ成功時",
       "trigger_list": [
@@ -62091,7 +62587,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 989,
+      "idx": 999,
       "full_text": "{{jyouji.png|常時}}{{center.png|センター}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -62129,7 +62625,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 990,
+      "idx": 1000,
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}{{icon_energy.png|E}}手札を1枚控え室に置く：自分の控え室から『Liella!』のライブカードを1枚手札に加える。",
       "triggers": "起動",
       "trigger_list": [
@@ -62169,7 +62665,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 991,
+      "idx": 1001,
       "full_text": "{{jyouji.png|常時}}自分のステージにコスト13以上のメンバーがいるかぎり、{{heart_03.png|heart03}}を得る。",
       "triggers": "常時",
       "trigger_list": [
@@ -62213,7 +62709,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 992,
+      "idx": 1002,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。\n(対戦相手のカードの効果でも発動する。)",
       "triggers": "自動",
       "trigger_list": [
@@ -62274,7 +62770,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 993,
+      "idx": 1003,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{heart_02.png|heart02}}を得る。\n(対戦相手のカードの効果でも発動する。)",
       "triggers": "自動",
       "trigger_list": [
@@ -62331,7 +62827,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 994,
+      "idx": 1004,
       "full_text": "{{live_start.png|ライブ開始時}}自分のエネルギーが7枚以上ある場合、ライブ終了時まで、このメンバーと自分のステージにいるほかの『Liella!』のメンバー1人は、{{icon_blade.png|ブレード}}を得る。",
       "triggers": "ライブ開始時",
       "trigger_list": [
@@ -62396,7 +62892,7 @@
       "jidou_partners": []
     },
     {
-      "idx": 995,
+      "idx": 1005,
       "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{heart_03.png|heart03}}を得る。\n(対戦相手のカードの効果でも発動する。)",
       "triggers": "自動",
       "trigger_list": [

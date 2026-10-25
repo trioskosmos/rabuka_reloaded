@@ -439,6 +439,7 @@ pub enum ConditionType {
     HighestCostOnStageCondition,
     BothCondition,
     AllRevealedMatchHeartColor,
+    StageMembersShareHeartColour,
     Custom,
 }
 
@@ -477,6 +478,7 @@ impl ConditionType {
         AllCostComparisonCondition => "all_cost_comparison_condition",
         HighestCostOnStageCondition => "highest_cost_on_stage_condition",
         AllRevealedMatchHeartColor => "all_revealed_match_heart_color",
+        StageMembersShareHeartColour => "stage_members_share_heart_colour",
         Custom => "custom",
     }
 }

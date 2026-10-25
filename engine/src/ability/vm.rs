@@ -1321,6 +1321,7 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
     let mut cost_reduction_per_group: Option<u8> = None;
     let mut watches_ability_resolution: Option<bool> = None;
     let mut fires_on_opponent_effects: Option<bool> = None;
+    let mut same_name_from_success_zone: Option<bool> = None;
     // Boxed, not a local. EffectFilterLocals has ~166 Option/Vec fields, so
     // ::default() materialises roughly 2 KB of zeroes. The GBA gives a program
     // the ~2 KB of IWRAM below `__sp` -- the whole usable stack is comparable
@@ -1353,6 +1354,7 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
             &mut cost_reduction_per_group,
             &mut watches_ability_resolution,
             &mut fires_on_opponent_effects,
+            &mut same_name_from_success_zone,
             &mut look_action,
             &mut select_action,
             &mut actions,
@@ -1404,6 +1406,7 @@ fn decode_ability_effect_direct(bc: &mut BcReader, _variant: u8) -> Option<Abili
         cost_reduction_per_group,
         watches_ability_resolution,
         fires_on_opponent_effects,
+        same_name_from_success_zone,
         compound: Some(Box::new(crate::card::CompoundBranch {
             look_action,
             select_action,

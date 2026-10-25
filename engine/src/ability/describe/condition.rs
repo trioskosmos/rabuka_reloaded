@@ -122,6 +122,7 @@ pub fn describe_condition_expectation(condition: &Condition) -> String {
         | Condition::AnyOf { .. }
         | Condition::AlwaysTrue { .. }
         | Condition::AllRevealedMatchHeartColor { .. }
+        | Condition::StageMembersShareHeartColour { .. }
         | Condition::Unsupported { .. } => String::new(),
     }
 }

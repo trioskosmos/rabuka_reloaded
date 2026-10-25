@@ -610,6 +610,15 @@ pub struct AbilityEffect {
     /// bool instead of re-matching JP text.
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub fires_on_opponent_effects: Option<bool>,
+    /// 「成功ライブカード置き場にある…の各ライブカードにつき、…そのカードと同じカード名を
+    /// 持つ…」 — the retrieval is restricted to cards whose name matches a unit in the
+    /// success zone, and each unit is one selection. PL!S-cl1-012-CL is the only
+    /// printing; the unit names are DYNAMIC, so they cannot live in `name_fragments`.
+    /// APPENDED LAST on purpose: the wire decoder reads fields in declaration order,
+    /// so a mid-struct insert would shift every later field's tag and corrupt the
+    /// whole corpus.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub same_name_from_success_zone: Option<bool>,
 }
 
 impl AbilityEffect {
@@ -849,6 +858,7 @@ impl AbilityEffect {
                 per_unit_type: str_field!("per_unit_type"),
                 per_unit_aggregate: str_field!("per_unit_aggregate"),
                 per_unit_source: str_field!("per_unit_source"),
+                same_name_from_success_zone: bool_field!("same_name_from_success_zone"),
                 group_reference: str_field!("group_reference"),
                 state: obj
                     .get("state")
@@ -1380,6 +1390,9 @@ impl AbilityEffect {
     filter_str_getter!(per_unit_aggregate_any, per_unit_aggregate);
 
     filter_str_getter!(per_unit_source_any, per_unit_source);
+    pub fn same_name_from_success_zone_any(&self) -> Option<bool> {
+        self.same_name_from_success_zone
+    }
 
     filter_copy_getter!(placement_order_any, PlacementOrder, placement_order);
     filter_str_getter!(remainder_destination_any, remainder_destination);
