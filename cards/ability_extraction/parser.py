@@ -6600,6 +6600,25 @@ _CARD_PROPERTY_PHRASES = (
     ((HAS_DRAW_ICON,), "has_draw_icon", False),
 )
 
+# 「[無2]を持つ」 — the COLOURLESS blade heart. Printed with a count (`[無1]`,
+# `[無2]`, …) but `scrape_expansion.parse_blade_heart` stores EVERY colourless
+# blade heart as a single `b_heart07: 1` icon, so the printed count is not
+# recoverable from cards.json. The property therefore means "carries a colourless
+# blade heart", not "carries exactly N of them"; it is the closest reading the
+# data supports, and the alternative (no filter at all) accepted any 『Aqours』
+# live. PL!S-cl1-010-CL is the only printing.
+_COLOURLESS_BLADE_HEART_RE = re.compile(r"\[無\d+\]を持つ")
+
+
+def _match_card_property(text):
+    """`(property, negated)` for the first card-property phrase in `text`."""
+    for phrases, prop, negated in _CARD_PROPERTY_PHRASES:
+        if any(phrase in text for phrase in phrases):
+            return prop, negated
+    if _COLOURLESS_BLADE_HEART_RE.search(text):
+        return "has_colourless_blade_heart", False
+    return None, False
+
 # 「メンバーのいないエリアに登場」 — a stage slot with no member in it.
 _EMPTY_AREA_MARKER = "メンバーのいないエリア"
 
@@ -6655,12 +6674,12 @@ def _apply_card_property(action, text):
     """Fill a card-property filter the parse did not state."""
     if "card_property" in action:
         return
-    for phrases, prop, negated in _CARD_PROPERTY_PHRASES:
-        if any(phrase in text for phrase in phrases):
-            action["card_property"] = prop
-            if negated:
-                action["negation"] = True
-            return
+    prop, negated = _match_card_property(text)
+    if prop is None:
+        return
+    action["card_property"] = prop
+    if negated:
+        action["negation"] = True
 
 
 def _apply_previous_move_cost_reference(action, text):
@@ -12879,10 +12898,7 @@ def _split_parallel_picks(effect):
     「それらを…置く」 means.
     """
     def property_for(clause):
-        for phrases, prop, negated in _CARD_PROPERTY_PHRASES:
-            if any(p in clause for p in phrases):
-                return prop, negated
-        return None, False
+        return _match_card_property(clause)
 
     def split_node(node):
         if node.get("action") != "select":
@@ -12970,6 +12986,44 @@ def _type_position_target_member_gains(effect):
     return effect
 
 
+_MEMBER_COUNT_GRANT_RE = re.compile(r"ステージ[^、。]*メンバー(\d+)人は")
+
+
+def _type_member_count_gain_target(effect):
+    """「自分のステージのメンバーN人は、…を得る」 — N stage members receive it.
+
+    `_fill_gain_resource` derives `target_count` from 「N人」, but for a per-unit
+    gain the text it is handed is only the tail AFTER 「につき」 (「ブレードを
+    得る」), so the count never arrived and the node kept no target at all.
+
+    The engine resolves resource recipients from `card_type` / `group_names` /
+    `target_count` / `position`. With all four absent (PL!HS-sd1-020-SD) the
+    candidate list is empty and the empty-list fallback hands the resource to
+    `activating_card_id` — for a ライブ ability, the LIVE CARD. With only the
+    group present (PL!S-cl1-013-CL) the missing `target_count` lets `use_raw`
+    take the preceding 控え室 selection as the recipient set, so the hearts land
+    on cards in the wrong zone and nobody gains anything.
+
+    Deliberately excluded: 「このメンバーと…ほかの…メンバー1人は…」
+    (PL!SP-sd2-020-SD2). There the 「1人」 counts only the OTHERS while the
+    activating card is a recipient too, so `target_count: 1` would drop it.
+    """
+    for node in list(iter_dict_nodes(effect)):
+        if node.get("action") != "gain_resource":
+            continue
+        if node.get("target_count") is not None:
+            continue
+        text = node.get("text") or ""
+        if "このメンバー" in text:
+            continue
+        m = _MEMBER_COUNT_GRANT_RE.search(text)
+        if not m:
+            continue
+        node["target_count"] = as_int(m.group(1))
+        node.setdefault("card_type", "member_card")
+    return effect
+
+
 def _mark_same_name_success_zone_selects(effect):
     """「成功ライブカード置き場にある…の各ライブカードにつき、…そのカードと同じカード名を
     持つ…を1枚まで選び」 — flag the select so the engine can resolve the DYNAMIC names.
@@ -13034,6 +13088,7 @@ def _normalize_parsed_effect(effect, original_text=None):
     effect = _fold_select_shuffle_deck_bottom(effect)
     effect = _split_parallel_picks(effect)
     effect = _type_position_target_member_gains(effect)
+    effect = _type_member_count_gain_target(effect)
     effect = _mark_same_name_success_zone_selects(effect)
     _enrich_characters(effect)
     _mark_activated_this_turn_nodes(effect)

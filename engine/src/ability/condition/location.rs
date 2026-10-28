@@ -25,6 +25,7 @@ impl<'a> ConditionContext<'a> {
             Some(CardProperty::HasScoreIcon) => "has_score_icon",
             Some(CardProperty::HasAllBlade) => "has_all_blade",
             Some(CardProperty::HasDrawIcon) => "has_draw_icon",
+            Some(CardProperty::HasColourlessBladeHeart) => "has_colourless_blade_heart",
             // `_ => return true` is a trap for a new variant. A property that reaches
             // here unmapped is treated as "no restriction", so the clause fires on
             // every card in the zone. That is exactly what happened to
@@ -106,6 +107,9 @@ impl<'a> ConditionContext<'a> {
                 }
                 "has_score_icon" => c.is_some_and(|c| c.has_score_icon()),
                 "has_draw_icon" => c.is_some_and(|c| c.has_draw_icon()),
+                "has_colourless_blade_heart" => {
+                    c.is_some_and(|c| c.has_colourless_blade_heart())
+                }
                 "has_all_blade" => {
                     let effective_override = self
                         .game_state

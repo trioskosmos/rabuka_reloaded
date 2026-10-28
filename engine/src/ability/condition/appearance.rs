@@ -390,6 +390,7 @@ impl<'a> ConditionContext<'a> {
                     CardProperty::HasScoreIcon => c.has_score_icon(),
                     CardProperty::HasAllBlade => c.has_all_blade(),
                     CardProperty::HasDrawIcon => c.has_draw_icon(),
+                    CardProperty::HasColourlessBladeHeart => c.has_colourless_blade_heart(),
                 })
         });
         let negated = condition.get_negation().unwrap_or(false);

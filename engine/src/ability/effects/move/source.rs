@@ -342,6 +342,19 @@ impl AbilityResolver {
                         "has_score_icon" => {
                             card_db.get_card(id).is_some_and(|c| c.has_score_icon())
                         }
+                        // The two icon predicates that used to be missing here fell
+                        // through to `_ => false`, so a `has_all_blade` /
+                        // `has_draw_icon` filter on a revealed-cards move rejected
+                        // every card.
+                        "has_all_blade" => {
+                            card_db.get_card(id).is_some_and(|c| c.has_all_blade())
+                        }
+                        "has_draw_icon" => {
+                            card_db.get_card(id).is_some_and(|c| c.has_draw_icon())
+                        }
+                        "has_colourless_blade_heart" => card_db
+                            .get_card(id)
+                            .is_some_and(|c| c.has_colourless_blade_heart()),
                         _ => false,
                     };
                     if neg {

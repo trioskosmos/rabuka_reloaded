@@ -121,6 +121,62 @@ fn cl1_013_two_placed_cards_grant_two_heart05() {
     );
 }
 
+/// THE POSITIVE HALF, and the reason the test above is not enough on its own: with
+/// TWO cards placed the clause must actually pay out.
+///
+/// 「自分のステージにいる『Aqours』のメンバー1人は、これによりデッキの下に置いた
+/// カード2枚につき、heart05 heart05を得る」 — 2 placed cards = 1 unit = 2× heart05
+/// on EXACTLY ONE 『Aqours』 member (「メンバー1人は」), not on every member and not on
+/// the cards that were just moved.
+///
+/// Two stage members are staged so an "every matching member" reading cannot pass,
+/// and the phase is the live-performance phase so a `live_end` modifier is still
+/// observable when the assertion runs.
+#[test]
+fn cl1_013_two_placed_cards_grant_two_heart05_to_one_member() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let live = game.id(LIVE);
+    let left = game.id("PL!S-sd1-001-SD");
+    let centre = game.id("PL!S-sd1-002-SD");
+    let pick_a = game.id(PICK);
+    let pick_b = game.id(CENTRE_MEMBER);
+    let filler = game.new_id(FILLER);
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    game.state.player1.stage.stage = [left, centre, -1];
+    game.state.player1.waitroom.cards.clear();
+    game.state.player1.waitroom.cards.push(pick_a);
+    game.state.player1.waitroom.cards.push(pick_b);
+    game.state.current_phase = rabuka_engine::game_state::Phase::FirstAttackerPerformance;
+
+    fire(&mut game, live);
+    game.drain_choices_strict(&["SelectCard"], &[0, 1]);
+    game.state.process_pending_auto_abilities("player1");
+
+    let h_left = game
+        .state
+        .mods
+        .get_heart_modifier(left, rabuka_engine::card::HeartColor::Heart05);
+    let h_centre = game
+        .state
+        .mods
+        .get_heart_modifier(centre, rabuka_engine::card::HeartColor::Heart05);
+
+    assert_eq!(
+        (h_left, h_centre),
+        (2, 0),
+        "2 placed cards is ONE unit of 「heart05 heart05」 and it lands on a single \
+         『Aqours』 member — got left={h_left} centre={h_centre}"
+    );
+    assert_eq!(
+        h_left + h_centre,
+        2,
+        "and on exactly one member: 2 total, never 4"
+    );
+}
+
 /// EDGE: the filter is the printed 「ブレードハートを持たない」 — a member WITH a
 /// blade heart is not a candidate, so a blade-heart-holding member in the 控え室
 /// stays there and the deck is untouched.

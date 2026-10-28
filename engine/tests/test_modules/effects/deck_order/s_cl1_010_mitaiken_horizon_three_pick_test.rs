@@ -38,6 +38,14 @@ use rabuka_engine::core::types::AbilityTrigger;
 const LIVE: &str = "PL!S-cl1-010-CL";
 /// Aqours live carrying a score icon — satisfies pick 1.
 const SCORE_LIVE: &str = "PL!S-sd1-019-SD";
+/// Aqours live carrying an ALL-blade icon — satisfies pick 2.
+const ALL_BLADE_LIVE: &str = "PL!S-bp2-020-L";
+/// Aqours live printing the 「[無2]」 colourless blade heart (`b_heart07`) —
+/// satisfies pick 3 and nothing else.
+const COLOURLESS_LIVE: &str = "PL!S-bp7-022-L";
+/// Aqours live with a ドロー icon and a colour blade heart: no score icon, no
+/// ALL-blade icon, no 「[無2]」. Satisfies NONE of the three picks.
+const PLAIN_LIVE: &str = "PL!S-bp2-019-L";
 /// Aqours member at centre — receives the blades.
 const CENTRE_MEMBER: &str = "PL!S-PR-013-PR";
 const FILLER: &str = "PL!-sd1-010-SD";
@@ -132,4 +140,135 @@ fn cl1_010_centre_member_gains_a_blade_per_placed_card() {
         1,
         "one card placed -> the centre member gains EXACTLY one blade"
     );
+}
+
+/// Pick 3 is 「[無2]を持つ『Aqours』のライブカード」 — the COLOURLESS blade heart
+/// (`b_heart07`), not "any 『Aqours』 live".
+///
+/// `PL!S-bp2-019-L` (WATER BLUE NEW WORLD) is 『Aqours』 and is a live, but it prints
+/// a ドロー icon and a colour blade heart: no score icon, no ALL-blade icon, no
+/// 「[無2]」. It satisfies none of the three picks, so the ability must offer
+/// NOTHING and leave it in the 控え室. Before the `has_colourless_blade_heart`
+/// property existed the third leg carried no filter at all and took this card.
+#[test]
+fn cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let plain = game.id(PLAIN_LIVE);
+    let (live, _member) = setup(&mut game, &[plain]);
+
+    fire(&mut game, live);
+
+    assert!(
+        !game.has_pending_choice(),
+        "a 『Aqours』 live with no score icon, no ALL-blade icon and no [無2] is not a \
+         legal pick for any of the three legs — no prompt may appear"
+    );
+    let deck = game.state.player1.main_deck.cards.clone();
+    assert!(
+        !deck.contains(&plain),
+        "nothing was picked, so nothing may reach the deck"
+    );
+    let waitroom: Vec<i16> = game.state.player1.waitroom.cards.iter().copied().collect();
+    assert_eq!(waitroom, vec![plain], "the live stays in the 控え室");
+}
+
+/// The positive half of pick 3: a live that DOES print 「[無2]」 is offered and lands
+/// at the deck bottom.
+#[test]
+fn cl1_010_colourless_blade_heart_live_is_the_third_pick() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let colourless = game.id(COLOURLESS_LIVE);
+    let (live, _member) = setup(&mut game, &[colourless]);
+
+    fire(&mut game, live);
+
+    assert!(
+        game.has_pending_choice(),
+        "「[無2]を持つ『Aqours』のライブカード」 — this live is exactly that, so it must \
+         be offered"
+    );
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+    game.state.process_pending_auto_abilities("player1");
+
+    let deck = game.state.player1.main_deck.cards.clone();
+    assert_eq!(
+        deck.last().copied(),
+        Some(colourless),
+        "the picked live goes to the BOTTOM of the deck"
+    );
+}
+
+/// Answer the ability's prompt sequence: exactly three `SelectCard` legs (pick the
+/// first candidate of each), then the 「好きな順番で」 ordering prompts the
+/// `placement_order: any_order` move raises — one per placed card, each asking for
+/// the next slot.
+///
+/// Written as a fixed sequence rather than a drain loop: the COUNT and ORDER of the
+/// prompts is part of what is being pinned here, so an extra prompt, a missing leg or
+/// a reordered phase has to fail loudly instead of being answered with index 0.
+fn answer_all(game: &mut TestGame) {
+    for leg in 0..3 {
+        assert_eq!(
+            game.pending_choice_type().as_deref(),
+            Some("SelectCard"),
+            "leg {leg} of the three picks must be a SelectCard prompt, got {:?}",
+            game.pending_choice_summary()
+        );
+        game.select_indices(&[0]);
+    }
+    // Three cards were placed; the ordering is asked once per slot except the last
+    // (choosing the first two fixes the third), i.e. N-1 = 2 prompts.
+    for slot in 0..2 {
+        assert_eq!(
+            game.pending_choice_type().as_deref(),
+            Some("SelectTarget"),
+            "「それらを好きな順番でデッキの下に置く」 must ask for slot {slot} of the \
+             order, got {:?}",
+            game.pending_choice_summary()
+        );
+        game.select_option(0);
+    }
+    assert!(
+        !game.has_pending_choice(),
+        "the ability is finished, got a further {:?}",
+        game.pending_choice_summary()
+    );
+}
+
+/// The three legs are DISJOINT: one live per printed pick, and each leg takes only
+/// its own. Answering all three prompts must move exactly those three cards.
+#[test]
+fn cl1_010_each_leg_takes_only_its_own_icon() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let score_live = game.id(SCORE_LIVE);
+    let all_blade_live = game.id(ALL_BLADE_LIVE);
+    let colourless_live = game.id(COLOURLESS_LIVE);
+    let plain = game.id(PLAIN_LIVE);
+    let (live, _member) = setup(
+        &mut game,
+        &[plain, score_live, all_blade_live, colourless_live],
+    );
+
+    fire(&mut game, live);
+    // Three legs -> three prompts. `plain` must never be among the candidates, so
+    // each prompt's index 0 is a different icon live.
+    answer_all(&mut game);
+    game.state.process_pending_auto_abilities("player1");
+
+    let deck = game.state.player1.main_deck.cards.clone();
+    for picked in [score_live, all_blade_live, colourless_live] {
+        assert!(
+            deck.contains(&picked),
+            "each icon live is picked by its own leg and lands in the deck"
+        );
+    }
+    assert!(
+        !deck.contains(&plain),
+        "the live that satisfies no leg is still not a candidate"
+    );
+    let waitroom: Vec<i16> = game.state.player1.waitroom.cards.iter().copied().collect();
+    assert_eq!(waitroom, vec![plain], "only the non-matching live remains");
 }

@@ -152,6 +152,15 @@ pub enum CardProperty {
     /// 成功ライブカード置き場, not only one printed with the icon.
     #[cfg_attr(feature = "serde_support", serde(rename = "has_draw_icon"))]
     HasDrawIcon,
+    /// The COLOURLESS blade heart — 「[無2]を持つ」 on `PL!S-cl1-010-CL`.
+    ///
+    /// The printed count is NOT recoverable: `scrape_expansion.parse_blade_heart`
+    /// stores every colourless blade heart as a single `b_heart07: 1` icon, so this
+    /// property answers "carries a colourless blade heart", not "carries exactly N".
+    /// Without it the clause had no filter at all and the pick accepted any
+    /// 『Aqours』 live.
+    #[cfg_attr(feature = "serde_support", serde(rename = "has_colourless_blade_heart"))]
+    HasColourlessBladeHeart,
 }
 
 impl CardProperty {
@@ -161,6 +170,7 @@ impl CardProperty {
             CardProperty::HasScoreIcon => "has_score_icon",
             CardProperty::HasAllBlade => "has_all_blade",
             CardProperty::HasDrawIcon => "has_draw_icon",
+            CardProperty::HasColourlessBladeHeart => "has_colourless_blade_heart",
         }
     }
 
@@ -172,6 +182,10 @@ impl CardProperty {
             "has_score_icon" => CardProperty::HasScoreIcon,
             "has_all_blade" => CardProperty::HasAllBlade,
             "has_draw_icon" => CardProperty::HasDrawIcon,
+            // Must be spelled out: the `_` arm silently maps an unknown wire value
+            // to `HasBladeHeart`, so a missing arm turns a new property into the
+            // WRONG predicate rather than into a loud failure.
+            "has_colourless_blade_heart" => CardProperty::HasColourlessBladeHeart,
             _ => CardProperty::HasBladeHeart,
         }
     }

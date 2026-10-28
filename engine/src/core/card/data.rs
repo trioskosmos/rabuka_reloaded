@@ -1452,6 +1452,19 @@ impl Card {
             .is_some_and(|sh| sh.hearts.contains_key(&HeartColor::Draw))
     }
 
+    /// 「[無2]を持つ」 — a COLOURLESS blade heart (`b_heart07`, which encodes as
+    /// `HeartColor::Heart00`, the colour index 0 bucket).
+    ///
+    /// The printed count is not available: `scrape_expansion.parse_blade_heart`
+    /// collapses 「無N」 to a single icon (`{"b_heart07": 1}`) for every N, so this
+    /// answers "has one", never "has exactly two". PL!S-cl1-010-CL's third pick is
+    /// the only clause that reads it.
+    pub fn has_colourless_blade_heart(&self) -> bool {
+        self.blade_heart
+            .as_ref()
+            .is_some_and(|bh| bh.hearts.contains_key(&HeartColor::Heart00))
+    }
+
     pub fn get_score(&self) -> u8 {
         self.score.unwrap_or(0)
     }

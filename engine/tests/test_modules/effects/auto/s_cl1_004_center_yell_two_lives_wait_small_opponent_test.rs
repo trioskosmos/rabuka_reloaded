@@ -104,16 +104,15 @@ fn cl1_004_two_lives_revealed_waits_the_small_opponent_member() {
 
     trigger_auto(&mut game, dia);
 
-    // The prompt's candidate set is filtered to the ≤4-heart member.
-    if game.has_pending_choice() {
-        assert_eq!(
-            game.pending_choice_option_count(),
-            Some(1),
-            "only the 2-heart member qualifies; the 6-heart member must not be offered"
-        );
-        game.select_indices(&[0]);
-        game.state.process_pending_auto_abilities("player1");
-    }
+    // Exactly ONE opponent member satisfies the ≤4-heart bound, so the engine
+    // resolves the pick itself and raises no prompt. The candidate filter is
+    // therefore pinned by the OUTCOME below: the small member is waited and the
+    // 6-heart one is not.
+    assert!(
+        !game.has_pending_choice(),
+        "a single legal candidate needs no choice prompt, got {:?}",
+        game.pending_choice_summary()
+    );
     assert!(
         is_wait(&game, small),
         "the ≤4-heart opponent member (base 2) must be waited, waitroom/stage={:?}",
@@ -188,16 +187,15 @@ fn cl1_004_bound_reads_original_hearts_not_modified() {
 
     trigger_auto(&mut game, dia);
 
-    if game.has_pending_choice() {
-        assert_eq!(
-            game.pending_choice_option_count(),
-            Some(1),
-            "「元々持つハートの数」 reads the printed base, so modifiers cannot move a \
-             member across the bound"
-        );
-        game.select_indices(&[0]);
-        game.state.process_pending_auto_abilities("player1");
-    }
+    // The bound reads the printed base, so the modifiers do not change the
+    // candidate set: still exactly one legal target, still no prompt. The
+    // 元々持つ reading is pinned by the OUTCOME below.
+    assert!(
+        !game.has_pending_choice(),
+        "「元々持つハートの数」 reads the printed base, so the candidate set is still the \
+         single 2-heart member and no prompt is needed, got {:?}",
+        game.pending_choice_summary()
+    );
     assert!(
         is_wait(&game, small),
         "the small member's base is 2 — a +10 modifier does not change the bound test"

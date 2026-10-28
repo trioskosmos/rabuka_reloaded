@@ -1763,15 +1763,21 @@ pub(crate) fn execute_gain_surplus_heart(
         // `use_raw` is the "select X, then give X the resource" shortcut: the
         // selection IS the target set. It must not apply when the selection is only
         // the COUNT source — PL!S-cl1-010-CL selects LIVE cards from the 控え室 (to
-        // count 「1枚につき」) and grants to the 『Aqours』 member at CENTRE
-        // (`per_unit_source: previous_moved_cards` + an explicit `position`), so
-        // taking the selection as targets handed the blades to the moved live and
-        // the position filter then emptied the list. A selection-backed grant with
-        // no per-unit count source keeps the shortcut (its own position-scoped
-        // cards are the targets, e.g. the Syncrise constant-blade card).
-        let selection_is_count_source = effect.per_unit_source_any()
-            == Some("previous_moved_cards")
-            && effect.position_any().is_some();
+        // count 「1枚につき」) and grants to the 『Aqours』 member at CENTRE, so
+        // taking the selection as targets handed the blades to the moved live.
+        //
+        // 「これにより…置いたカードN枚につき」 ALWAYS makes the selection the count
+        // source and never the recipient: the cards are in a different zone by the
+        // time the grant resolves. The `position` qualifier this used to carry was
+        // too narrow — PL!S-cl1-013-CL (「自分のステージにいる『Aqours』のメンバー
+        // 1人は…」) names no area, so the predicate was false, `use_raw`/the heart
+        // selection branch took the 6 moved 控え室 members as recipients and the
+        // hearts landed on cards in the wrong zone. Same defect on
+        // PL!S-bp7-007-P and LL-bp6-001-R＋. A selection-backed grant with no
+        // per-unit count source keeps the shortcut (its own position-scoped cards
+        // are the targets, e.g. the Syncrise constant-blade card).
+        let selection_is_count_source =
+            effect.per_unit_source_any() == Some("previous_moved_cards");
         let use_raw = !all_selected.is_empty()
             && !has_selection_filter
             && effect.distinct_any().is_none()
@@ -1905,7 +1911,10 @@ pub(crate) fn execute_gain_surplus_heart(
         } else if use_raw {
             all_selected.to_vec()
         } else if kind == ResourceKind::Heart {
-            let mut h = if !selected_for_current.is_empty() && effect.distinct_any().is_none() {
+            let mut h = if !selection_is_count_source
+                && !selected_for_current.is_empty()
+                && effect.distinct_any().is_none()
+            {
                 selected_for_current.to_vec()
             } else if !selected_for_current.is_empty()
                 && effect.target_count_any().is_none()

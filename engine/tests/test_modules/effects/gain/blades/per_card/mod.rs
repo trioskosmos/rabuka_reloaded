@@ -8,6 +8,7 @@ pub mod kanon_debut_one_per_group_deck_bottom_edge_test;
 pub mod mia_debut_three_gates_shared_heart_cost_blade_test;
 pub mod modifier_layer_characterization_test;
 pub mod per_unit_discard_count_regression_test;
+pub mod pl_hs_sd1_020_live_start_discard_per_card_blade_test;
 pub mod pr_023_each_wait_transition_grants_blade_test;
 pub mod q148_waited_member_blade_total_test;
 pub mod q271_colorful_dreams_test;

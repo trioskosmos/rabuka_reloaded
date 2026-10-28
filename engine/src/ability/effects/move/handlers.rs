@@ -92,6 +92,10 @@ impl SelectionFilter<'_> {
                         "has_draw_icon" => {
                             self.db.get_card(cid).is_some_and(|c| c.has_draw_icon())
                         }
+                        "has_colourless_blade_heart" => self
+                            .db
+                            .get_card(cid)
+                            .is_some_and(|c| c.has_colourless_blade_heart()),
                         _ => false,
                     };
                     if self.property_negation {
