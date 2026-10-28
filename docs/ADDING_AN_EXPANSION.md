@@ -166,24 +166,50 @@ Deriving blade hearts from the base table produces a card that is quietly wrong 
 it compiles, it loads, it just grants the wrong colour. Keep the two tables separate
 (`BASE_HEART_IDX` / `BLADE_HEART_IDX` in `cards/scrape_expansion.py`).
 
+**`b_heart07` counts PAIRS, not hearts.** The engine doubles it
+(`engine/src/turn/live/cheer.rs`: `if *color == HeartColor::Heart00 { count * 2 }`),
+so the printed 「無2」 is stored as `{"b_heart07": 1}`. `parse_blade_heart` derives the
+value from the printed number (`count // 2`) and raises on an odd count — the encoding
+has no way to express 「無1」 or 「無3」. Every card in the pool prints 無2; there is no
+無1 anywhere, which is why a hardcoded `1` survived so long.
+
+**There is a THIRD palette: inline blade-heart icons.** When the API writes a blade
+heart *inside ability text* it uses `{{blade_heart03.png|b_heart03}}`, and that index
+follows the **base** ordering (桃緑青赤黄紫) — not `BLADE_HEART_IDX` (桃赤黄緑青紫).
+`b_heart03` is 青 in text and 黄 in the `blade_heart` field. Confirmed against the
+pre-iconisation text of all three cards that use the form: base ordering reproduces
+their old colour list and target exactly. See `BLADE_HEART_ICON_COLOUR` in
+`cards/ability_extraction/parser_utils.py`.
+
 **Live cards invert two fields.** For a live card the API's `blade_heart` holds the
 *score* and `attack` holds the *blade hearts*. Read the tables again before touching
 that code.
 
-### 4.2 Series derivation order
+### 4.2 Series derivation
 
-```python
-SERIES_PREFIXES = [
-    ("PL!N",  "ラブライブ！虹ヶ咲学園スクールアイドル同好会"),
-    ("PL!HS", "ラブライブ！蓮ノ空女学院スクールアイドルクラブ"),
-    ("PL!SP", "ラブライブ！スーパースター!!"),   # <-- must precede PL!S
-    ("PL!S",  "ラブライブ！サンシャイン!!"),
-]
+`series` comes from the API's `work_title`, not from the card number. It is
+slash-separated exactly where the corpus stores newlines:
+
+```
+ラブライブ！虹ヶ咲学園スクールアイドル同好会/ラブライブ！スーパースター!!
+  -> "ラブライブ！虹ヶ咲学園スクールアイドル同好会\nラブライブ！スーパースター!!"
 ```
 
-`PL!SP` **starts with** `PL!S`. Checking `PL!S` first mislabels all 551 Superstar
-cards as Sunshine. The scraper got this wrong on the first pass and the diff caught
-it immediately — which is the argument for diffing instead of eyeballing.
+`engine/src/ability/util.rs::card_series_matches_group` reads those lines as
+**substrings**, so a bare 「ラブライブ！」 line matches μ's and nothing else. Deriving
+from the card-number prefix (`derive_series`) collapsed all 72 `LL-*` cards — the
+μ's-era prints and every cross-group joint card — to that bare default and silently
+stopped them matching Aqours / 虹ヶ咲 / Liella! / 蓮ノ空.
+
+`derive_series` survives only as the fallback for the values that are not work titles:
+`その他` (the promo/other bucket), a bare unit name (`AiScReam`), and an empty title.
+`虹ヶ咲` is the one abbreviated title and is expanded via `WORK_TITLE_ALIASES`.
+
+`unit` has a similar trap: `unit_name` is empty for every card whose only affiliation
+is a unit that doubles as a group — Saint Snow, A-RISE, Sunny Passion, いきづらい部！.
+Leaving `unit` empty made `『Saint Snow』` filters match nothing (37 cards).
+`derive_unit` falls back to `group_name` unless every slash-separated part is one of
+`MAIN_GROUPS`; `fill_missing_units` recovers the last stragglers from sibling prints.
 
 ### 4.3 Icon vocabulary
 
@@ -192,9 +218,15 @@ it immediately — which is the argument for diffing instead of eyeballing.
 `heart0`, and `icon_all.png` is labelled `ハート`. Both forms are already in the DB
 and the parser matches on the whole string, so a "tidier" label breaks extraction.
 
-Tokens that stay **literal** (do not icon-ise): `[桃ブレード]`, `[赤ブレード]`,
-`[黄ブレード]`, `[緑ブレード]`, `[青ブレード]`, `[紫ブレード]` — 3 existing cards keep
-them verbatim.
+The API used to leave `[桃ブレード]` … `[紫ブレード]` literal. It has since started
+iconising them as `{{blade_heartNN.png|b_heartNN}}` (see 4.1) — the parser accepts
+both spellings, and `test_api_format_drift.py` pins that they parse identically.
+
+**Numerals can arrive space-padded.** 「コスト 10 以上」 instead of 「コスト10以上」.
+Every number reader in the parser was written against the unspaced form and the miss
+is silent — `PL!HS-sd1-001-SD` lost its `cost_limit: 10` gate and its conditional
+trigger became unconditional. `_despace_digits` in `parser.py` strips only spaces that
+touch a digit, once, at parse entry, so no individual regex has to know.
 
 ---
 
@@ -242,6 +274,56 @@ git diff --numstat cards/abilities.json   # must show only generated_at / engine
 This is the only reliable check that a refactor changed nothing. No test caught the
 `action_047` incident recorded in `cards/ability_extraction/PARSER_NOTES.md` — the
 byte-diff did.
+
+### Detecting API format drift
+
+The API changes its output shape without notice. Re-download the whole pool into a
+separate file and diff it before trusting a new scrape:
+
+```bash
+# every expansion, into cards/cards_redownload.json + cards/_redownload/raw_details.json
+python cards/redownload_all.py
+
+# what changed: card set, blade-heart vocabulary, per-field diffs, ability text
+python cards/diff_redownload.py
+
+# re-derive the output from the cached payloads, no network
+python cards/redownload_all.py --rebuild
+
+# ...and carry over the prints the list endpoint has stopped returning
+python cards/redownload_all.py --rebuild --merge-missing
+
+# ...and take `faq` from a corpus you are about to overwrite
+python cards/redownload_all.py --rebuild --merge-missing --prev prev_cards.json
+
+# card art the web UI is missing (10 cards after the 2026-10 pass)
+python cards/fetch_missing_images.py --check
+```
+
+`--merge-missing` matters: the list endpoint silently drops prints (as of 2026-10 it
+returns nothing for `PL!HS-pb1-004` … `-016` while still serving `-004-R`), so a plain
+download is NOT a safe replacement for `cards.json`. With the flag the output is a
+superset and can be copied over.
+
+`faq` is carried over unconditionally, not just under `--merge-missing`: the rulings
+live only in `cards.json` (they are curated into `cards/qa_data.json` and attached per
+card), so a rebuild starts from `faq: []` for every card. The 2026-10 swap lost the
+rulings for 415 cards this way and nothing failed — an empty list is a valid value.
+`--prev` points the carry-over at the corpus being replaced; without it the source is
+whatever `cards.json` currently holds.
+
+Card art is separate from the corpus: `web_ui/img/cards_webp/<card_no>.webp` is a local
+mirror keyed by card number, and `cards.json` only stores the upstream `img` URL, so
+adding cards leaves the UI blank until `cards/fetch_missing_images.py` fills the gaps.
+
+The last pass found five drifts, all silent, all now covered by
+`cards/ability_extraction/tests/test_api_format_drift.py`: `無2` blade hearts, iconised
+blade-recolour text, space-padded numerals, `LL-*` series collapse, and 37 cards losing
+their `unit`. Section 4.1–4.3 above is what each one taught.
+
+After replacing `cards.json`, run **both** step 1 and step 2 above.
+`card_database_parity_test` fails if you skip `compile_cards.py` — the baked
+`cards.bin` still describes the old pool.
 
 ---
 

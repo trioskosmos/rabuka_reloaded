@@ -337,16 +337,21 @@ fn himeno_bp5_same_group_cost_excludes_no_group_cards() {
     game.select_indices(&[0]);
 }
 
-/// Cost with group_reference: "same_group_name" — ALL hand cards are no-group
-/// (empty series), none match the activating card's group → optional cost auto-skips.
+/// Cost with group_reference: "same_group_name" — three DIFFERENT groups in hand
+/// (サンシャイン, 虹ヶ咲, and the live's ラブライブ！), so no pair shares a group
+/// and the optional cost auto-skips.
+///
+/// This used to be two copies of PL!-bp5-111-R, on the strength of the corpus
+/// storing that card with no `series` at all. Every card now carries its work,
+/// so two copies of any one card share a group and the cost becomes payable.
 #[test]
 fn himeno_bp5_same_group_cost_auto_skips_when_only_no_group_cards() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
 
     let himeno = game.id("PL!HS-bp5-006-R"); // group=蓮ノ空
-    let nogroup1 = game.new_id("PL!-bp5-111-R");
-    let nogroup2 = game.new_id("PL!-bp5-111-R");
+    let nogroup1 = game.new_id("PL!S-sd1-001-SD");
+    let nogroup2 = game.new_id("PL!N-sd1-001-SD");
     let live = game.id("PL!-sd1-020-SD");
     let filler = game.id("PL!-sd1-010-SD");
 
@@ -366,7 +371,8 @@ fn himeno_bp5_same_group_cost_auto_skips_when_only_no_group_cards() {
     // No cost prompt — auto-skipped because no same-group cards in hand
     assert!(
         !game.has_pending_choice(),
-        "No cost prompt when only no-group cards in hand"
+        "No cost prompt when only no-group cards in hand: {:?}",
+        game.get_pending_choice()
     );
 
     assert_eq!(

@@ -206,8 +206,13 @@ fn himeno_bp5_no_group_cards_auto_skip() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let himeno = game.id("PL!HS-bp5-006-R");
-    let n1 = game.new_id("PL!-bp5-111-R");
-    let n2 = game.new_id("PL!-bp5-111-R");
+    // Three DIFFERENT groups in hand — サンシャイン, 虹ヶ咲, and the live's
+    // ラブライブ！ — so no pair shares a group name and the cost is unpayable.
+    // (This used to be two copies of PL!-bp5-111-R, on the strength of the corpus
+    // storing that card with no `series` at all. Every card now carries its work,
+    // so two copies of any one card share a group and the cost becomes payable.)
+    let n1 = game.new_id("PL!S-sd1-001-SD");
+    let n2 = game.new_id("PL!N-sd1-001-SD");
 
     game.state.player1.stage.stage = [-1, himeno, -1];
     let filler = game.id("PL!-sd1-010-SD");

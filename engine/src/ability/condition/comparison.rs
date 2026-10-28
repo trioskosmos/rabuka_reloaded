@@ -167,6 +167,38 @@ impl<'a> ConditionContext<'a> {
         {
             return self.evaluate_selected_vs_self_property(condition);
         }
+        // 「そのメンバーのコストが15以上の場合」 — a property of the previously
+        // selected card compared against a PRINTED number, not against the
+        // activating card. Only PL!N-PR-036-PR prints it: its first sequential
+        // step picks 1 『虹ヶ咲』 member and grants heart03, the second grants one
+        // more when THAT member's cost is 15+.
+        //
+        // The subject is the same `selected_card_ids.last()` the D22 branch above
+        // reads, but the operand is the printed bound, so it cannot reuse
+        // `evaluate_selected_vs_self_property`. Without this branch the condition
+        // had no subject, fell through to the numeric path below and compared the
+        // ACTIVATING card's cost (2) against 15 — the bonus never applied, so the
+        // card silently granted half of what it prints.
+        if condition.get_reference_card() == Some("previous_selected")
+            && condition.get_comparison_type() == Some("cost")
+            && condition.get_comparison_target() != Some(ComparisonTarget::Self_)
+        {
+            let Some(&selected_id) = self.selected_card_ids.last() else {
+                return false;
+            };
+            let Some(selected) = self.game_state.card_database.get_card(selected_id) else {
+                return false;
+            };
+            let cost = crate::constants::effective_stat(
+                selected.cost.unwrap_or(0),
+                self.game_state.mods.get_cost_modifier(selected_id),
+            );
+            return compare_counts(
+                condition.get_operator(),
+                cost,
+                condition.get_count().unwrap_or(0),
+            );
+        }
         // Per-turn cost-payment history: 「このメンバーが、自分のカードの能力のコストを
         // 支払うため」. PL!-pb2-021-N 南ことり.
         //

@@ -117,6 +117,8 @@ from parser_utils import (
     BLADE_ICON,
     BLADE_ICON_HELD_RE,
     BLADE_ICON_RE,
+    BLADE_HEART_ICON_RE,
+    BLADE_HEART_ICON_COLOUR,
     ENERGY_ICON,
     HAS_SCORE_ICON,
     HAS_ALL_BLADE_ICON,
@@ -591,13 +593,35 @@ def _strip_own_card_effect_cause(text: str) -> str:
     return _OWN_CARD_EFFECT_CAUSE_RE.sub("", text or "")
 
 
+_SPACED_DIGIT_RE = re.compile(r"(?<=[^\x00-\x7f]) +(?=\d)|(?<=\d) +(?=[^\x00-\x7f])")
+
+
+def _despace_digits(text: str) -> str:
+    """「コスト 10 以上」 -> 「コスト10以上」; leaves 「渡辺 曜」 alone.
+
+    Exactly one card in the 2700-card pool (PL!HS-sd1-001-SD) is served with
+    spaces around its numeral, so this is a one-off upstream typo rather than a
+    format change. It still needs handling: every number reader in the corpus
+    was written against the unspaced form, and the miss is SILENT — that card
+    lost its `cost_limit: 10` / `cost_limit_operator: ">="` gate outright,
+    turning a conditional trigger into an unconditional one, with no `custom`
+    fallback and no warning. Normalising once here covers every regex at once
+    instead of patching them one by one.
+
+    Only spaces that touch a digit are removed, so a name reference keeps its
+    spacing — and names are compared through `name_key`, which drops all
+    whitespace anyway.
+    """
+    return _SPACED_DIGIT_RE.sub("", text)
+
+
 def normalize(text: str) -> str:
     """Canonicalize variant patterns before parsing."""
     text = re.sub(r"'([^']{1,10})'", r"『\1』", text)
     text = text.replace("ライブ終了まで", "ライブ終了時まで")
     text = normalize_fullwidth_digits(text)
     text = re.sub(r"\s+", " ", text).strip()
-    return text
+    return _despace_digits(text)
 
 
 def normalize_multiline(text: str) -> str:
@@ -610,7 +634,7 @@ def normalize_multiline(text: str) -> str:
     text = text.replace("ライブ終了まで", "ライブ終了時まで")
     text = normalize_fullwidth_digits(text)
     lines = [re.sub(r"[ \t\u3000]+", " ", ln).strip() for ln in text.splitlines()]
-    return "\n".join(ln for ln in lines if ln).strip()
+    return "\n".join(_despace_digits(ln) for ln in lines if ln).strip()
 
 
 def extract_name_exclusions(text):
@@ -10741,10 +10765,20 @@ def _try_duration_effect(text):
 
 
 def _set_blade_conversion(text, result):
+    """「…は、すべて[青ブレード]になる」 → blade_type=青ブレード.
+
+    Two spellings of the target, both live in the corpus: the literal
+    `[青ブレード]` and the iconised `{{blade_heart03.png|b_heart03}}` (see
+    `BLADE_HEART_ICON_RE` for why the icon index is the BASE palette).
+    """
     match = re.search(r"すべて\[([^\]]+)\]", text)
-    if not match:
-        return
-    result["blade_type"] = match.group(1)
+    if match:
+        result["blade_type"] = match.group(1)
+    else:
+        icon = re.search(r"すべて\{\{blade_heart0(\d)\.png\|", text)
+        if not icon:
+            return
+        result["blade_type"] = BLADE_HEART_ICON_COLOUR[icon.group(1)] + "ブレード"
     if "ライブ終了時まで" in text:
         result["duration"] = "live_end"
 
@@ -11282,7 +11316,8 @@ _register_effect_rule(
 # Trailing effect rules. Named constants so the dispatch list below can hold
 # them in order without burying the order in register() calls.
 _EFFECT_BLADE_CONVERSION = EffectPattern(
-    condition=lambda t: "すべて[" in t and "]になる" in t,
+    condition=lambda t: ("すべて[" in t and "]になる" in t)
+    or ("すべて{{blade_heart0" in t and "になる" in t),
     action="set_blade_type",
     setter=_set_blade_conversion,
 )
@@ -13107,8 +13142,54 @@ def _normalize_parsed_effect(effect, original_text=None):
         _attach_baton_touch_from_group_condition(effect, src)
     _infer_baton_placement_source(effect)
     _insert_implicit_single_member_cost_pick(effect)
+    _bind_sono_member_condition(effect)
     _dedupe_sequential_leg_conditions_tree(effect)
     return effect
+
+
+_SONO_MEMBER_COST_COND_RE = re.compile(
+    r"^そのメンバーのコストが\d+(以上|以下|未満|より大きい|より小さい)の場合"
+)
+
+
+def _bind_sono_member_condition(effect):
+    """「そのメンバーのコストが15以上の場合」 — the subject is the member the
+    PRECEDING sequential step chose, not the activating card.
+
+    Only PL!N-PR-036-PR (one of the two ability cards the 2026-10 re-download
+    ADDED) prints this shape. Its first step picks 1 『虹ヶ咲』 member and grants
+    heart03; the second grants one more when THAT member's cost is 15+. With no
+    subject on the condition, the engine fell through to the generic numeric path
+    and compared the ACTIVATING card's cost (2) against 15, so the bonus never
+    applied and the card granted half of what it prints.
+
+    `reference_card: "previous_selected"` is the existing flag for "the card an
+    earlier leg selected" — `sequential.rs` threads `resolver.selection.cards`
+    into `ConditionContext::selected_card_ids` for exactly this.
+    """
+
+    def visit(node):
+        if isinstance(node, dict):
+            actions = node.get("actions")
+            if isinstance(actions, list):
+                for index, child in enumerate(actions):
+                    if index and isinstance(child, dict):
+                        cond = child.get("condition")
+                        if (
+                            isinstance(cond, dict)
+                            and cond.get("comparison_type") == "cost"
+                            and _SONO_MEMBER_COST_COND_RE.match(cond.get("text") or "")
+                        ):
+                            cond["reference_card"] = "previous_selected"
+                    visit(child)
+            for key, value in node.items():
+                if key != "actions":
+                    visit(value)
+        elif isinstance(node, list):
+            for value in node:
+                visit(value)
+
+    visit(effect)
 
 
 def _insert_implicit_single_member_cost_pick(effect):

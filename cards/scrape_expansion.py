@@ -143,6 +143,70 @@ def derive_series(card_no):
     return SERIES_DEFAULT
 
 
+# `work_title` values that are not work titles verbatim. `その他` is the API's
+# promo/other bucket and `AiScReam` is a unit, so both fall back to the prefix
+# table; the two 虹ヶ咲 prints are the only abbreviated work title.
+WORK_TITLE_ALIASES = {
+    "虹ヶ咲": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+}
+
+# A work title the series field accepts: the five ラブライブ！ works plus the
+# イキヅライブ！ one that ships with its own title.
+_WORK_TITLE_MARKERS = ("ラブライブ！", "イキヅライブ！")
+
+
+def series_from_card(card):
+    """The card's series line(s), from the API's `work_title`.
+
+    `derive_series` can only see the card-number prefix, so every `LL-*` card —
+    the μ's-era prints and all the cross-group joint cards — collapsed to a bare
+    「ラブライブ！」. `card_series_matches_group` reads those lines as substrings,
+    so a bare 「ラブライブ！」 line matches μ's and nothing else: 72 cards stopped
+    matching Aqours / 虹ヶ咲 / Liella! / 蓮ノ空.
+
+    `work_title` already carries the answer. It is slash-separated exactly where
+    the corpus stores newlines (`ラブライブ！虹ヶ咲…/ラブライブ！スーパースター!!`
+    is the two-line series of LL-bp1-001-R＋), so the split is the whole mapping.
+    """
+    title = (card.get("work_title") or "").strip()
+    title = WORK_TITLE_ALIASES.get(title, title)
+    parts = [p.strip() for p in title.split("/") if p.strip()]
+    if parts and all(any(m in p for m in _WORK_TITLE_MARKERS) for p in parts):
+        return "\n".join(parts)
+    return derive_series(card["card_number"])
+
+
+# The works' main groups. Everything else the API names is effectively a unit, and
+# `unit` must NOT be set to one of these: a `『μ's』` filter is supposed to reach a
+# μ's card through its series, not through a unit that no sub-unit actually has.
+MAIN_GROUPS = frozenset({"μ's", "Aqours", "虹ヶ咲", "Liella!", "蓮ノ空"})
+
+
+def derive_unit(card):
+    """The card's unit: `unit_name`, else the group when the group IS the unit.
+
+    `unit_name` is empty for every card whose only affiliation is a unit that
+    doubles as a group — Saint Snow, A-RISE, Sunny Passion, いきづらい部！. Leaving
+    `unit` empty for those made `『Saint Snow』` filters match nothing: 37 cards
+    lost their unit on the 2026-10 re-download, which is what the engine reads for
+    `card_matches_group_str_card`'s unit test. The API still names the group, so it
+    stands in.
+
+    A card in a work's MAIN group gets no unit, and neither does a joint card whose
+    every group is a main one — those are matched through `series`.
+    """
+    unit = (card.get("unit_name") or "").strip()
+    if unit and unit != "-":
+        return unit
+    group = (card.get("group_name") or "").strip()
+    if not group:
+        return ""
+    parts = [p.strip() for p in group.split("/") if p.strip()]
+    if parts and not all(p in MAIN_GROUPS for p in parts):
+        return group
+    return ""
+
+
 def product_name(expansion_name):
     """Local products drop the hyphen and the spaces: 'ブースターパック MELLOW MOMENT'
     -> 'ブースターパックMELLOWMOMENT'."""
@@ -206,8 +270,20 @@ def parse_blade_heart(raw):
         raise ValueError(f"unparsed blade_heart: {raw!r}")
     colorless, colour, count = m.groups()
     if colorless:
-        # b_heart07 encodes as colour index 0, matching the existing 无-blade-heart cards.
-        return {"b_heart07": 1}
+        # `b_heart07` encodes as colour index 0 (HeartColor::Heart00), and the engine
+        # reads the value as PAIRS, not as a heart count: cheer.rs multiplies the
+        # Heart00 bucket by 2 ("`b_heart07: N` means 2×N colorless hearts"). The
+        # whole pool prints 無2, so the stored value is 1 — but deriving it from the
+        # printed number keeps 無4 (2 pairs) honest instead of silently reading as 2
+        # hearts. An ODD count has no representation at all, so fail here rather
+        # than round the card's printed hearts away.
+        pairs, odd = divmod(int(count), 2)
+        if odd:
+            raise ValueError(
+                f"colourless blade heart with an odd printed count cannot be "
+                f"encoded as b_heart07 pairs (2 hearts each): {raw!r}"
+            )
+        return {"b_heart07": pairs} if pairs else {}
     if colour is None:
         return {}
     return {"b_heart" + BLADE_HEART_IDX[colour]: int(count)}
@@ -235,12 +311,12 @@ def build_entry(card, product):
         "name_key": name_key(card["card_name"]),
         "product": product,
         "type": card["card_kind"],
-        "series": derive_series(card_no),
+        "series": series_from_card(card),
         "rare": card["rare"],
     }
 
-    unit = (card.get("unit_name") or "").strip()
-    if unit and unit != "-":
+    unit = derive_unit(card)
+    if unit:
         entry["unit"] = unit
 
     kind = card["card_kind"]
@@ -278,6 +354,33 @@ def build_entry(card, product):
     entry["faq"] = []
     entry["_img"] = f"img/cards/{img_rel}"
     return entry
+
+
+def fill_missing_units(entries):
+    """Give a print the unit of a sibling print that has one.
+
+    The API omits `unit_name` on some alternate arts while filling it on the
+    character's other prints. A print shares its card-number prefix with its
+    siblings and they are always the same card, so the unit is recoverable.
+
+    One card cannot be recovered this way: PL!N-bp3-040-PE＋ 高咲侑 is the only
+    print of its number, and the API reports no unit for ANY 高咲侑 card. The old
+    corpus carried `R3BIRTH` on that single print — 高咲侑 is not an R3BIRTH
+    member, so that looks like a stale hand entry rather than data to restore.
+    """
+    by_base = defaultdict(list)
+    for card_no, entry in entries.items():
+        by_base[card_no.rsplit("-", 1)[0]].append(entry)
+    filled = []
+    for group in by_base.values():
+        known = next((e["unit"] for e in group if e.get("unit")), None)
+        if not known:
+            continue
+        for entry in group:
+            if not entry.get("unit"):
+                entry["unit"] = known
+                filled.append(entry["card_no"])
+    return filled
 
 
 def attach_rare_lists(entries):
@@ -368,6 +471,7 @@ def main():
         if card_no in cards:
             (replaced if cards[card_no] != entry else skipped).append(card_no)
         entries[card_no] = entry
+    fill_missing_units(entries)
     attach_rare_lists(entries)
 
     new = [k for k in entries if k not in cards]

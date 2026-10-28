@@ -88,6 +88,27 @@ DRAW_ICON = "{{icon_draw.png|ドロー}}"
 BLADE_ICON_RE = r"\{\{icon_blade\.png\|ブレード\}\}"
 BLADE_ICON_HELD_RE = re.compile(r"{{icon_blade\.png\|ブレード}}[^得]*持つ")
 
+# Inline blade-HEART icons: `{{blade_heart03.png|b_heart03}}`. The API switched the
+# three blade-recolour lives (PL!N-bp4-025-L, PL!SP-bp4-023-L/-SRL) from the
+# literal `[青ブレード]` spelling to these icons, which made the recolour rule
+# stop matching and cost PL!N-bp4-025-L half its ability.
+#
+# The index is NOT the blade-heart palette (`scrape_expansion.BLADE_HEART_IDX`,
+# 桃赤黄緑青紫) — it is the BASE heart palette (桃緑青赤黄紫), the same ordering
+# `heart03.png` uses. Verified against the pre-iconisation text of all three
+# cards: base ordering reproduces the old colour list and target exactly
+# (PL!N-bp4-025-L lists 桃赤黄緑紫 and turns them 青), the blade ordering does
+# not. Do not "unify" this table with BLADE_HEART_IDX.
+BLADE_HEART_ICON_RE = re.compile(r"\{\{blade_heart0(\d)\.png\|b_heart0\d\}\}")
+BLADE_HEART_ICON_COLOUR = {
+    "1": "桃",
+    "2": "緑",
+    "3": "青",
+    "4": "赤",
+    "5": "黄",
+    "6": "紫",
+}
+
 # 「{{icon_score.png|スコア}}を持つ」 — the one fragment these sites test for.
 HAS_SCORE_ICON = f"{SCORE_ICON}を持つ"
 

@@ -2,7 +2,11 @@ use crate::helpers::*;
 use rabuka_engine::game_state::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
-const CERAS_AUTO: &str = "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分のステージに『EdelNote』のメンバーが登場したとき、相手は、自身のステージにいるアクティブ状態のメンバー1人をウェイトにする。";
+// The ability id is `<card_no>_<ability text>`, so this must be the text exactly as
+// `cards.json` carries it. The 2026-10 re-download respaced the group name
+// 『EdelNote』 -> 『Edel Note』 (and the card's `unit` with it), which made the old
+// literal match no ability at all — the trigger silently did nothing.
+const CERAS_AUTO: &str = "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分のステージに『Edel Note』のメンバーが登場したとき、相手は、自身のステージにいるアクティブ状態のメンバー1人をウェイトにする。";
 
 fn trigger_ceras_auto(game: &mut TestGame) {
     let ability_id = format!("PL!HS-bp6-007-R_{}", CERAS_AUTO);
