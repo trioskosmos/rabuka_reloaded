@@ -405,6 +405,24 @@ pub fn calculate_play_cost_reduction(
     cost_reduction
 }
 
+/// 「このカードをプレイする際…」 / 「このカードのプレイに際し…」 — the cost change
+/// belongs to the ACT of playing, not to the card's constant state.
+///
+/// ONE definition, read by both halves of the mechanic:
+/// * `core/game_state/modifiers.rs` uses it to keep the change OUT of the
+///   constant pass (otherwise the discount shows whenever the board merely
+///   matches, without anything ever being paid — docs/FINDINGS.md PLT); and
+/// * `turn/phases.rs` uses it to decide which `modify_cost` the pre-play
+///   payment step is responsible for.
+///
+/// Keyed on the effect's own text rather than a new wire field: the phrase IS
+/// the rule, and a `play_time` flag would have to be threaded through the
+/// effect encoder and decoder for the same information.
+pub(crate) fn is_play_time_cost(effect: &crate::card::AbilityEffect) -> bool {
+    let t = effect.text.as_ref();
+    t.contains("プレイする際") || t.contains("プレイに際し")
+}
+
 /// Compute the full play cost for a member card being played from hand:
 /// `base − self/stage/live-zone reductions`, then apply a constant
 /// set-override ("このカードのコストはNになる") if present.
@@ -433,6 +451,15 @@ pub fn compute_play_cost(
     // post-removal `len() + 1` reconstructed.
     let reduction = calculate_play_cost_reduction(game_state, card_id, card, card_db);
     let mut cost = base_cost.saturating_sub(reduction);
+    // Constant cost INCREASE (「手札にあるこのメンバーカードのコストは…1増える」,
+    // PL!N-bp8-005-*): the 常時 pass records the positive delta in the additive
+    // cost modifier. Only the POSITIVE part is added here — reductions live in
+    // the same additive field but are already priced by
+    // `calculate_play_cost_reduction`, so re-adding their (negative) magnitude
+    // would double-discount. Before BP08 no card printed a constant add on a
+    // hand card, which is why this term never existed.
+    let constant_add = game_state.mods.get_cost_modifier(card_id).max(0);
+    cost = cost.saturating_add(constant_add.u8_count());
     // Constant set-override ("コストはNになる", e.g. LL-bp7-001-R＋ ab#0)
     // replaces the base play cost entirely. None/0 means no set modifier.
     if let Some(set_override) = game_state.mods.get_cost_modifier_set(card_id) {
@@ -1027,6 +1054,11 @@ impl BatonTouchProtection {
         Self::default()
     }
 
+    /// ver.1.09 / PL!HS-bp8-005 (徒町小鈴): a hand member carrying a 常時
+    /// `restriction_type = "cannot_play"` effect cannot be played while that
+    /// effect's condition holds (「自分のステージに『DOLLCHESTRA』のメンバーが
+    /// いないかぎり、このカードをプレイできない」).
+    ///
     /// True when this member carries no `cannot_baton_touch` restriction at
     /// all, which is the common case. Lets a caller skip the per-card test
     /// without touching `card_db`.
@@ -1048,6 +1080,63 @@ impl BatonTouchProtection {
             .iter()
             .any(|groups| !card_matches_any_group(card_db, incoming_card_id, groups))
     }
+}
+
+/// ver.1.09 / PL!HS-bp8-005 (徒町小鈴): a hand member carrying a 常時
+/// `restriction_type = "cannot_play"` effect cannot be played while that
+/// effect's condition holds (「自分のステージに『DOLLCHESTRA』のメンバーが
+/// いないかぎり、このカードをプレイできない」).
+///
+/// The restriction is printed ON THE CARD ITSELF, so it is in force while
+/// that card is still in HAND. `recalculate_constants` derives
+/// `GameState::constant_cannot_play_members` from STAGE SLOTS only, which
+/// means a hand-resident 常時 never reaches that set: gating on it alone made
+/// this card playable with an empty stage. The printed 常時 trigger is
+/// therefore the authoritative source here; the registration set remains an
+/// additional source for runtime-gained 常時 (`gain_ability`).
+///
+/// Either way the condition is re-evaluated against live state at gate time,
+/// so staging or removing a 『DOLLCHESTRA』 member opens/closes the gate
+/// immediately, without waiting for a constant pass. A `cannot_play` effect
+/// without a condition is an unconditional gate.
+pub fn is_constant_cannot_play(
+    game_state: &crate::game_state::GameState,
+    card_id: i16,
+) -> bool {
+    let Some(card) = game_state.card_database.get_card(card_id) else {
+        return false;
+    };
+    let registered = game_state.constant_cannot_play_members.contains(&card_id);
+    let self_player: Option<&crate::player::Player> =
+        if game_state.player1.hand.cards.contains(&card_id) {
+            Some(&game_state.player1)
+        } else if game_state.player2.hand.cards.contains(&card_id) {
+            Some(&game_state.player2)
+        } else {
+            None
+        };
+    let ctx = crate::ability::condition::ConditionContext::new_with_self(game_state, self_player);
+    for ability in card.resolved_abilities() {
+        let Some(ef) = ability.effect.as_ref() else {
+            continue;
+        };
+        if ef.restriction_type_any() != Some("cannot_play") {
+            continue;
+        }
+        // A printed 常時 restriction applies straight from the hand. Other
+        // printed kinds still need an explicit constant registration.
+        if !registered && !ability.has_trigger(crate::triggers::TriggerKind::Constant) {
+            continue;
+        }
+        let holds = match ef.condition.as_deref() {
+            Some(cond) => ctx.evaluate_condition(cond),
+            None => true,
+        };
+        if holds {
+            return true;
+        }
+    }
+    false
 }
 
 /// Returns true if `existing_card` (the member already on the stage area)
@@ -1249,6 +1338,33 @@ pub fn card_matches_heart_colors(
         })
     });
     result
+}
+
+/// ver.1.09 (PL!-bp8-023 Snow halation ab#0/ab#1): does this card count as
+/// holding the orange blade heart (b_heart08)?
+///
+/// - A card with a PRINTED orange blade heart always does.
+/// - A card with any other printed blade heart never does: the grant only
+///   reaches 「ブレードハートを持たない」 members (Snow halation ab#0).
+/// - A card without blade hearts holds the granted orange only while
+///   `grant_active` (the owner's `orange_blade_grant` seat flag is live) and
+///   it matches the grant's own filter: member card, cost <= 4.
+///
+/// Orange is deliberately OUTSIDE the [u8; 8] heart pool (see
+/// `HeartColor::Orange`), so this is a card-property check, never a pool
+/// read.
+pub fn card_has_orange_blade_heart(
+    card_db: &CardDatabase,
+    card_id: i16,
+    grant_active: bool,
+) -> bool {
+    let Some(card) = card_db.get_card(card_id) else {
+        return false;
+    };
+    if let Some(ref bh) = card.blade_heart {
+        return bh.hearts.iter().any(|(c, _)| *c == crate::card::HeartColor::Orange);
+    }
+    grant_active && card.is_member() && card.cost.unwrap_or(0) <= 4
 }
 
 /// Like `card_matches_heart_colors` but uses AND logic: card must have ALL listed
@@ -1701,7 +1817,7 @@ impl<'a> CardFilter<'a> {
         // matches "基本ハート". Note: this does NOT include ability-granted
         // heart modifiers (heart_modifiers in GameModifiers) — those require
         // game-state access which CardFilter::matches() doesn't have.
-        // Rules 9.9.1.4→9.9.1.5 (rules.txt:1196-1212) defines the application
+        // Rules 9.9.1.4→9.9.1.5 (ver.1.09 rules.txt) defines the application
         // order: printed base → set-to-value → add/subtract.
         if let Some(need_total) = self.need_heart_total {
             if let Some(color_str) = self.need_heart_color {
@@ -1830,6 +1946,9 @@ impl<'a> CardFilter<'a> {
                 "has_colourless_blade_heart" => {
                     db.get_card(id).is_some_and(|c| c.has_colourless_blade_heart())
                 }
+                // 「ブレードハートを持たない」 — polarity carried by the property itself,
+                // so `negation` must stay false for it. See CardProperty::NoBladeHeart.
+                "no_blade_heart" => db.get_card(id).is_some_and(|c| !c.has_blade_heart()),
                 _ => false,
             };
             let passes = if self.negation {
@@ -1914,7 +2033,7 @@ impl<'a> CardFilter<'a> {
         // (card.blade from DB, no modifiers applied). Per Q195 (qa_data.json:1071-1074):
         // "元々持つブレードの数を変更した後、ブレードを得る効果が適用される" —
         // setting the original blade changes the base, then +blade effects stack
-        // on top. Rules 9.9.1.4→9.9.1.5 (rules.txt:1196-1212) defines this order:
+        // on top. Rules 9.9.1.4→9.9.1.5 (ver.1.09 rules.txt) defines this order:
         // printed base → set-to-value → add/subtract.
         // For current/modified blade checks (e.g. "ブレードの合計"), use
         // evaluate_card_blade_condition() which sums base + blade_modifiers.
@@ -2429,6 +2548,7 @@ pub fn zone_cards<'a>(player: &'a crate::player::Player, zone: &str) -> &'a [i16
         Some(Zone::Deck) | Some(Zone::DeckTop) | Some(Zone::DeckBottom) => &player.main_deck.cards,
         Some(Zone::Discard) | Some(Zone::Waitroom) => &player.waitroom.cards,
         Some(Zone::EnergyZone) | Some(Zone::Energy) => &player.energy_zone.cards,
+        Some(Zone::EnergyDeck) => &player.energy_deck.cards,
         Some(Zone::LiveCardZone) => &player.live_card_zone.cards,
         Some(Zone::SuccessLiveZone) => &player.success_live_card_zone.cards,
         // UnderMember is a 2D structure (Vec<Vec<i16>>) and cannot be
@@ -2956,6 +3076,9 @@ fn per_unit_zone(per_unit_type: Option<&str>) -> Option<&'static str> {
         Some("hand") | Some("card") => Zone::Hand.to_str(),
         Some("under_member") => Zone::UnderMember.to_str(),
         Some("discard") => Zone::Waitroom.to_str(),
+        // 「自分のエネルギーデッキのカード1枚につき」 (PL!N-bp8-005-*): the
+        // energy deck is a first-class per-unit counting zone.
+        Some("energy_deck") => Zone::EnergyDeck.to_str(),
         Some("live_card_zone") => Zone::LiveCardZone.to_str(),
         Some("success_live_zone") | Some("success_live_card_zone") => Zone::SuccessLiveZone.to_str(),
         _ => return None,
@@ -3033,10 +3156,59 @@ fn under_member_cards(player: &crate::player::Player, host_card_id: Option<i16>)
     }
 }
 
+/// The revealed cards belonging to one seat, in reveal order.
+///
+/// Reveals are stored once on the [`GameState`] because a single yell can reveal
+/// cards for either player; the owner travels beside them in `revealed_card_meta`.
+/// `wanted_seat` of `None` means the clause did not scope by player, so every
+/// reveal is returned. An index whose owner is unrecorded is **kept**: fixtures
+/// and a few legacy paths fill `revealed_cards` directly, and dropping those
+/// cards would silently zero every count instead of failing loudly.
+///
+/// This is the single owner-filtering policy for reveals — the condition side
+/// (`ConditionContext::revealed_cards_scoped_to`) delegates here rather than
+/// keeping a second copy.
+pub(crate) fn revealed_cards_for_seat(
+    gs: &crate::game_state::GameState,
+    wanted_seat: Option<u8>,
+) -> Vec<i16> {
+    gs.revealed_cards
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| {
+            match (
+                wanted_seat,
+                gs.revealed_card_meta.get(*index).and_then(|m| m.owner),
+            ) {
+                (Some(want), Some(owner)) => owner == want,
+                _ => true,
+            }
+        })
+        .map(|(_, &card_id)| card_id)
+        .collect()
+}
+
+/// [`revealed_cards_for_seat`] for an effect's `target` string.
+///
+/// `self` / `opponent` resolve through the same player lookup the effects use, so
+/// a 「エールにより公開された自分のカード」 clause counts the requester's reveals
+/// and not the opponent's. An unrecognised target scopes to nobody, matching the
+/// condition-side helper.
+pub(crate) fn revealed_cards_of(
+    gs: &crate::game_state::GameState,
+    target: &str,
+) -> Vec<i16> {
+    let wanted_seat = match target {
+        "self" | "opponent" => Some(gs.seat_index_by_id(&gs.resolve_target_player(target).id)),
+        _ => None,
+    };
+    revealed_cards_for_seat(gs, wanted_seat)
+}
+
 /// How many of `cards` the effect's filter admits. When the effect named no
 /// heart colours the filter alone decides; when it did, a card must also carry
 /// one of them.
-fn count_filtered(
+pub(crate) fn count_filtered(
     cards: &[i16],
     card_db: &CardDatabase,
     filter: &CardFilter,

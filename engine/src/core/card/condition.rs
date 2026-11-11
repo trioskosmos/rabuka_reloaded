@@ -161,6 +161,21 @@ pub enum CardProperty {
     /// 『Aqours』 live.
     #[cfg_attr(feature = "serde_support", serde(rename = "has_colourless_blade_heart"))]
     HasColourlessBladeHeart,
+    /// Does NOT carry a blade heart — 「ブレードハートを**持たない**…」.
+    ///
+    /// The polarity belongs to the PROPERTY, not to the clause. `negation` on a
+    /// condition means "no such card exists" (¬∃); 「…を持たない…が**ある**」 means
+    /// the opposite thing (∃¬), and the two used to collapse onto one bit, so
+    /// every ∃¬ clause was evaluated with the opposite quantifier — measured on
+    /// `PL!-bp6-001-P` and `PL!N-bp5-005-AR`. A third shape,
+    /// 「…を持たない…が**0枚**」 (¬∃¬), needs this variant AND `negation`
+    /// (`PL!S-bp3-019-L`). See `docs/FINDINGS.md` NEG.
+    ///
+    /// Kept as a variant rather than a second wire field because `card_property`
+    /// crosses the bytecode as an `ArcStr` decoded by [`CardProperty::from_str`],
+    /// so adding it needs no codegen or schema change.
+    #[cfg_attr(feature = "serde_support", serde(rename = "no_blade_heart"))]
+    NoBladeHeart,
 }
 
 impl CardProperty {
@@ -171,6 +186,7 @@ impl CardProperty {
             CardProperty::HasAllBlade => "has_all_blade",
             CardProperty::HasDrawIcon => "has_draw_icon",
             CardProperty::HasColourlessBladeHeart => "has_colourless_blade_heart",
+            CardProperty::NoBladeHeart => "no_blade_heart",
         }
     }
 
@@ -186,6 +202,7 @@ impl CardProperty {
             // to `HasBladeHeart`, so a missing arm turns a new property into the
             // WRONG predicate rather than into a loud failure.
             "has_colourless_blade_heart" => CardProperty::HasColourlessBladeHeart,
+            "no_blade_heart" => CardProperty::NoBladeHeart,
             _ => CardProperty::HasBladeHeart,
         }
     }

@@ -426,9 +426,10 @@ pub fn commitment_of(gs: &GameState, me: u8) -> Commitment {
 ///
 /// `V8_ASSUME_SET` overrides the assumed set size and `V8_ASSUME_COMMIT` the
 /// probability that the second attacker commits at all, so the rate can be
-/// measured instead of asserted. The defaults are the measured ones: over 1762
-/// first-attacker phases the second attacker committed on 48% of them, and a
-/// committed second attacker is overwhelmingly a single life.
+/// measured instead of asserted. The 48% figure came from the 1762-phase
+/// sample; the corrected per-check join (`live_calibrate` 2026-10-29, 2000
+/// games) measured 75.2% against v8's public board and that is the default
+/// now — see `assume_commit_rate`.
 /// `V8_OPP_GRADIENT` is off by default.
 ///
 /// The opponent's pass probability is a hard threshold over `YIELD_PRIOR` and
@@ -438,13 +439,13 @@ pub fn commitment_of(gs: &GameState, me: u8) -> Commitment {
 /// that threshold with the same coverage sampler v8 uses for its own check, so
 /// the value varies with the board.
 ///
-/// Off until it is measured. The saturation is a defect, but so is a model that
-/// was only ever validated as a step function — `the_forecast_rises_with_the_
-/// opponents_public_board` asserts the step version against the engine, and
-/// that test is the thing this has to be measured against before it can be
-/// trusted.
+/// On by default since 2026-10-29: with the corrected per-check join,
+/// `live_calibrate` (2000 games, seed 23) measured the density recentring as
+/// strictly helpful — opp_pass Brier 0.2274 -> 0.2150 alone, and the
+/// commit-rate raise plus density together is the best measured combination
+/// (opp_place 0.2484 -> 0.2193). Opt out with `V8_OPP_DENSITY=off` for A/B.
 /// The yield distribution to price the opponent with, recentred on a measured
-/// density when `V8_OPP_DENSITY=measured`.
+/// density unless `V8_OPP_DENSITY=off`.
 ///
 /// ## Why this exists
 ///
@@ -480,7 +481,7 @@ fn yield_prior(density: Option<f64>) -> Vec<(f64, f64)> {
 /// switch is off. Falls back to `None` (i.e. the prior) if the deck cannot be
 /// read, so this can only ever make the model *less* wrong, never crash a turn.
 fn measured_opp_density(gs: &GameState, me: u8, db: &CardDatabase) -> Option<f64> {
-    if std::env::var("V8_OPP_DENSITY").as_deref() != Ok("measured") {
+    if std::env::var("V8_OPP_DENSITY").as_deref() == Ok("off") {
         return None;
     }
     let (_, density) = crate::bot::strategy_v4::flip_stats(gs, me, db);
@@ -550,7 +551,60 @@ pub fn assume_commit_rate() -> f64 {
         .ok()
         .and_then(|v| v.parse().ok())
         .filter(|w: &f64| w.is_finite() && *w > 0.0 && *w <= 1.0)
-        .unwrap_or(0.55)
+        // Measured 2026-10-29 (`live_calibrate`, 2000 games, seed 23, fixed
+        // per-check join): the second attacker commits 75.2% of the time
+        // against v8's public board, not the 55% guessed here. Raising it cut
+        // opp_pass Brier 0.2274 -> 0.1895 and opp_place 0.2484 -> 0.2332;
+        // combined with the measured density (default below) it is the best
+        // of the nine switch combinations measured that day (0.2193).
+        .unwrap_or(0.752)
+}
+
+/// The measured second-attacker commit rate as a function of their PUBLIC
+/// supply (stage hearts + blades), linearly interpolated over the response
+/// table `live_calibrate` measured on 2026-10-29 (2000 games, seed 23, fixed
+/// per-check join; ai_design/bot_v9_rebuild.md §11.5, "WHAT A FIRST ATTACKER
+/// SHOULD ASSUME"):
+///
+/// ```text
+/// opp board+blades   ~0     ~3     ~6     ~9    ~12    ~15    ~18    ~21    ~24
+/// committed        0.000  0.474  0.656  0.805  0.942  0.940  0.906  0.897  0.936
+/// ```
+///
+/// The scalar `assume_commit_rate` (0.752) is the supply-weighted mean of this
+/// curve; it over-predicts commitment on a bare board by ~0.47 and
+/// under-predicts it at 12+ supply by ~0.19. The table applies only to the
+/// `Commitment::Unobserved` forecast — the first-attacker phase — which is
+/// exactly the configuration it was measured in, so there is no distribution
+/// shift. `V8_OPP_COMMIT_TABLE=off` restores the scalar for A/B.
+fn measured_commit_rate(supply: i32) -> f64 {
+    const TABLE: [(i32, f64); 9] = [
+        (0, 0.000),
+        (3, 0.474),
+        (6, 0.656),
+        (9, 0.805),
+        (12, 0.942),
+        (15, 0.940),
+        (18, 0.906),
+        (21, 0.897),
+        (24, 0.936),
+    ];
+    if supply <= TABLE[0].0 {
+        return TABLE[0].1;
+    }
+    let last = TABLE[TABLE.len() - 1];
+    if supply >= last.0 {
+        return last.1;
+    }
+    for w in TABLE.windows(2) {
+        let (x0, y0) = w[0];
+        let (x1, y1) = w[1];
+        if supply <= x1 {
+            let t = f64::from(supply - x0) / f64::from(x1 - x0);
+            return y0 + t * (y1 - y0);
+        }
+    }
+    last.1
 }
 
 /// What the guides allow us to infer about the opponent from public zones
@@ -1101,7 +1155,11 @@ impl OppModel {
                 .min(1.0)
         };
         let commit_rate = if forecast {
-            assume_commit_rate()
+            if std::env::var("V8_OPP_COMMIT_TABLE").as_deref() == Ok("off") {
+                assume_commit_rate()
+            } else {
+                measured_commit_rate(board_total + blades)
+            }
         } else {
             1.0
         };
@@ -1226,10 +1284,22 @@ impl OppModel {
             .map(|(_, weight)| *weight)
             .sum::<f64>()
             .min(1.0);
+        // The commit rate is a function of THEIR public supply
+        // (`measured_commit_rate`), so a projection to a hypothetical board has
+        // to re-price it. Freezing the observed board's rate collapsed the
+        // projection: built at supply 0 the frozen rate is 0.0, and then every
+        // projected board had `pass_prob = clears * 0 = 0` — one distinct value
+        // across the whole 0..=40 x 0..=8 grid, where the model used to have
+        // six. An observed set is a fact, not a rate, so it keeps its own.
+        let commit_rate = if self.commitment == Commitment::Unobserved {
+            measured_commit_rate(board_total + blades)
+        } else {
+            self.commit_rate
+        };
         let pass_prob = if self.set_size == 0 {
             0.0
         } else {
-            clears * self.commit_rate
+            clears * commit_rate
         };
         Self {
             set_size: self.set_size,
@@ -1237,7 +1307,7 @@ impl OppModel {
             score_dist,
             pass_prob,
             commitment: self.commitment,
-            commit_rate: self.commit_rate,
+            commit_rate,
             counter: self.counter,
             pressure: self.pressure,
             pressure_known: self.pressure_known,

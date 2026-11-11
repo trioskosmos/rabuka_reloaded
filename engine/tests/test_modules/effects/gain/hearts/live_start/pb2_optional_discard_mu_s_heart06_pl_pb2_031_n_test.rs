@@ -9,7 +9,6 @@
 
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
-use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 const MAKI: &str = "PL!-pb2-031-N";
@@ -17,30 +16,6 @@ const MAKI: &str = "PL!-pb2-031-N";
 const MUS_CARD: &str = "PL!-bp6-017-N"; // 小泉花陽, Printemps
 /// Not μ's, so it must not be payable.
 const NON_MUS: &str = "PL!S-bp5-012-N"; // 松浦果南, AZALEA
-
-fn fire_live_start(game: &mut TestGame, cid: i16) {
-    let ability_id = {
-        let card = game.db.get_card(cid).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap_or_else(|| panic!("{} lacks a ライブ開始時 ability", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.activating_card = Some(cid);
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(cid),
-        None,
-        None,
-    );
-    game.state.process_pending_auto_abilities(&pid);
-}
 
 /// Stand MAKI with `hand` seeded; pay the optional cost; return (game, maki).
 fn paid_with(hand: &[&str], pay: bool) -> (TestGame, i16) {

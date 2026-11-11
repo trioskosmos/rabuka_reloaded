@@ -47,7 +47,15 @@ BASE_HEART_IDX = {"桃": "01", "緑": "02", "青": "03", "赤": "04", "黄": "05
 
 # The blade-heart palette is a DIFFERENT ordering from the base palette. Derived over
 # ~800 sampled cards; do not "simplify" these two tables into one.
-BLADE_HEART_IDX = {"桃": "01", "赤": "02", "黄": "03", "緑": "04", "青": "05", "紫": "06", "無": "07"}
+BLADE_HEART_IDX = {"桃": "01", "赤": "02", "黄": "03", "緑": "04", "青": "05", "紫": "06", "無": "07", "橙": "08"}
+
+# ver.1.09 (rule 2.1.1.1) adds 橙 as a SEVENTH heart colour. It is deliberately
+# NOT in BASE_HEART_IDX: the API has no heart07 field for it, and b_heart07 is
+# already taken by the colourless-pairs encoding. Orange blade hearts arrive as
+# the literal `橙1` in `attack` and as `[橙ブレードハート]` in ability text.
+# Rule 2.1.1.4 says a player may never CHOOSE orange, and 8.3.16.1.1 says a
+# wildcard cannot become orange, so it is a printed marker colour, not a
+# selectable one.
 
 # Series is derived from the card-number prefix. Order matters: PL!SP starts with PL!S.
 SERIES_PREFIXES = [
@@ -70,6 +78,10 @@ ICONS = {
     "【ターン1回】": "{{turn1.png|ターン1回}}",
     "[ターン2回]": "{{turn2.png|ターン2回}}",
     "【ターン2回】": "{{turn2.png|ターン2回}}",
+    # ver.1.09 rule 11.4 adds the ターン3回 keyword. The use-limit gate in the
+    # engine is already generic (use_limit = 3), so only the printed token is new.
+    "[ターン3回]": "{{turn3.png|ターン3回}}",
+    "【ターン3回】": "{{turn3.png|ターン3回}}",
     "[E]": "{{icon_energy.png|E}}",
     "[ブレード]": "{{icon_blade.png|ブレード}}",
     "[スコア]": "{{icon_score.png|スコア}}",
@@ -90,6 +102,11 @@ for _jp, _idx in BASE_HEART_IDX.items():
         ICONS[f"[{_jp}ブレードハート]"] = f"{{{{blade_heart{_idx}.png|b_heart{_idx}}}}}"
 for _i in range(1, 7):
     ICONS[f"[heart{_i:02d}]"] = f"{{{{heart_{_i:02d}.png|heart{_i:02d}}}}}"
+
+# ver.1.09 orange blade heart. Not generated from BASE_HEART_IDX: index 07 in
+# that palette is 無, and the blade palette's 07 is the colourless-pairs bucket.
+ICONS["[橙ブレードハート]"] = "{{blade_heart08.png|b_heart08}}"
+ICONS["[橙ハート]"] = "{{heart_08.png|heart08}}"
 
 # Longest tokens first so "[heart01]" is not eaten by a shorter prefix.
 ICON_ORDER = sorted(ICONS, key=len, reverse=True)
@@ -265,7 +282,7 @@ def parse_blade_heart(raw):
         raw = inner
     if raw in ("ALL1", "全ブレード"):
         return {"b_all": 1}
-    m = re.fullmatch(r"(無)?([桃緑青赤黄紫])?(\d+)", raw)
+    m = re.fullmatch(r"(無)?([桃緑青赤黄紫橙])?(\d+)", raw)
     if not m:
         raise ValueError(f"unparsed blade_heart: {raw!r}")
     colorless, colour, count = m.groups()

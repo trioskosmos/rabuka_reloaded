@@ -660,29 +660,61 @@ for _ in 0..14 {
 Return from the success branch and `panic!` at the end with the observed state, so
 a failure says "the window was never reached" instead of a bare count mismatch.
 
-### 16. Known gaps: characterize, do not paper over
+### 16. A deferral is not a test
 
-When the engine does not do what a card prints, write a **characterization test**
-that pins the current behaviour and names the gap — and keep the parts that DO work
-as separate tests, so the two facts stay separable.
+This section used to teach the opposite. It said: when the engine does not do what a
+card prints, write a **characterization test** that pins the current behaviour and
+names the gap, and it showed the shape —
 
 ```rust
+// ❌ DO NOT WRITE THIS
 assert_eq!(
     orientation_with.as_deref(), None,
-    "KNOWN GAP: 相手は、エネルギーデッキから…ウェイト状態で置く does not resolve \
-     during a real live for this card, although the live succeeds and its \
-     ライブ成功時 works when fired directly"
+    "KNOWN GAP: 相手は、エネルギーデッキから…ウェイト状態で置く does not resolve …"
 );
-assert!(!probe.state.is_ability_invalidated(live, &AbilityTrigger::LiveSuccess),
-        "precondition: the live succeeds and is not self-invalidated, so the gap \
-         is the live-success window and not the effect");
 ```
 
-A characterization test is a tripwire: it passes today and fails loudly the moment
-someone fixes it, at which point it gets rewritten to the real rule. Never leave a
-red test, and never weaken an assertion to match a defect — `TEST_QUALITY.md`'s
-sections are review prompts, not gates, so a queued row is the right place to
-record "not done yet".
+— with the reasoning that "a characterization test is a tripwire: it passes today and
+fails loudly the moment someone fixes it".
+
+**That reasoning is wrong in practice, and the suite has the receipts.** On
+2026-11-02 every deferral marker in `engine/tests` was re-examined (12 blocks across
+6 files). Not one was an engine defect that had been deliberately accepted. They
+were:
+
+* a **fixture bug** — a メンバー staged in `success_live_card_zone` where the
+  condition asked for a `live_card`; a cost filtered on 『KALEIDOSCORE』 paid with a
+  `CatChu!` card. The assertion then blessed the absence of a prompt that could
+  never have been raised.
+* a **declined optional** — the test answered `select_option(0)` on a
+  `conditional_optional` prompt, which is **Skip**, then asserted that the cards
+  were still in the waitroom. The engine was right; the test declined the ability
+  and then measured the consequences of declining.
+* a **wrong premise about the game** — 「BiBi is an Aqours unit」, 「みらくらぱーく！ is
+  a μ's unit」. Both are 付録 A errors, and both made a *correct* engine answer look
+  like a defect.
+
+A tripwire nobody trips is not a tripwire. What these blocks actually did was make
+the next reader believe the behaviour was known and therefore somebody else's job —
+which is exactly how a suite accumulates green tests that pin defects.
+
+**The rule now:**
+
+1. If the engine disagrees with the card, **fix the engine or the parser** and pin
+   the printed behaviour.
+2. If the test disagrees with the engine, **find out which of the two is wrong
+   before writing a single assertion.** The three sources above cover almost every
+   case, and each is cheaper to check than the deferral is to write: dump the
+   pending prompt, print the staged card's `unit`/`type`, read the parse.
+3. If a behaviour genuinely cannot be exercised yet, **delete the test** and put a
+   row in `docs/FINDINGS.md` `## OPEN`. A ledger row is a to-do with an owner; a
+   `KNOWN GAP` comment is a to-do with no owner, sitting inside a green test.
+
+Enforced by the `deferral markers` ratchet in `cards/test_inventory.py`
+(`DEFERRAL_BASELINE.json`), which fails `python cards/test_inventory.py --check` on
+`known gap`, `deliberately not asserted`, `harness-limited`, `unimplemented`, `TODO`
+and `FIXME` in any comment under `engine/tests`. The baseline is empty — do not
+re-baseline it.
 
 ### 17. A ライブ成功時 test whose live never succeeded
 
@@ -756,6 +788,42 @@ remember the member's own LiveStart/debut draws: 鬼塚夏美's ライブ成功�
 「カードを2枚引き、手札を1枚控え室に置く」, and the discard is a **non-skippable**
 `SelectCard` — a drain that answers every prompt with an empty selection panics on
 a live that actually succeeds.
+
+---
+
+### 18. Ignoring the 「好きな順番で」 prompt (and then asserting the order)
+
+Any move with `placement_order: "any_order"` into a deck slot raises
+`SelectTarget { target: "order" }` once **more than one card** is taken. Three
+things about it have burned this suite:
+
+**It fires for the 控え室 too, not just the hand.** It was hand-only once
+(`FINDINGS` DZ2), which is why `PL!S-bp7-019-L` and `PL!N-bp3-010-R` looked fine:
+their pick order happened to equal the intended placement order. A test that
+picks two cards and immediately asserts the deck now fails on a leftover prompt —
+the cards are parked in `looked_at_cards` and the deck has not grown.
+
+**It asks once per slot, not once per card.** Choosing N−1 cards fixes the last
+one, so two cards are one prompt and three cards are two.
+
+**The answer, not the pick order, decides the placement.** The pool the player
+chooses from is the selection order, so answering `0` every time reproduces it —
+which makes "the engine honoured the choice" and "the engine kept the pick order"
+the same test. Answer the *second* candidate first to tell them apart:
+
+```rust
+game.select_indices(&[1, 0]);
+assert_eq!(game.pending_choice_type().as_deref(), Some("SelectTarget"),
+           "「好きな順番で」 after the selection");
+game.select_option(1);            // pick the second candidate FIRST
+let deck = &game.state.player1.main_deck.cards;
+assert_eq!(&deck[deck.len() - 2..], &[second, first],
+           "the first answer names the group's TOP card; both sit under the deck");
+```
+
+**「デッキの下」 is a position claim.** Assert the cards are in the *last* slots,
+not merely `deck.contains(..)` — a hardcoded destination put them on top for a
+whole release while the prompt count looked right (`FINDINGS` DZ3).
 
 ---
 

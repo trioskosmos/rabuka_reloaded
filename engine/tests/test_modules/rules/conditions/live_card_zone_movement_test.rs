@@ -2,6 +2,15 @@ use crate::helpers::*;
 use rabuka_engine::ability::condition::ConditionContext;
 use rabuka_engine::card::{Condition, ConditionCardType, ConditionCommon};
 use rabuka_engine::core::types::ArcStr;
+use rabuka_engine::game_state::{Phase, TurnPhase};
+
+/// ver.1.09 rule 10.5.1 restricts illegal-card rule processing to "outside the
+/// main phase and the live phase". `TestGame::new()` starts in `Phase::Main`, so
+/// a test that wants to observe the cleanup must move out of both phases first.
+fn outside_main_and_live_phases(game: &mut TestGame) {
+    game.state.current_phase = Phase::Draw;
+    game.state.current_turn_phase = TurnPhase::FirstAttackerNormal;
+}
 
 fn fill_decks(game: &mut TestGame, filler: i16) {
     game.state.player1.main_deck.cards.clear();
@@ -117,6 +126,9 @@ fn invalid_live_card_discard_records_turn_movements() {
     assert!(game.state.player1.live_card_zone.cards.contains(&member));
     assert!(game.state.turn_movements.is_empty());
 
+    // ver.1.09 10.5.1: cleanup is rule processing performed OUTSIDE the
+    // main/live phases, so put the game in the draw phase before checking timing.
+    outside_main_and_live_phases(&mut game);
     rabuka_engine::turn::TurnEngine::check_timing(&mut game.state);
 
     assert!(!game.state.player1.live_card_zone.cards.contains(&member));
@@ -282,6 +294,7 @@ fn invalid_energy_card_in_live_zone_goes_to_energy_deck() {
     game.state.player1.live_card_zone.face_up = true;
     game.state.player1.stage.stage = [filler, -1, -1];
     fill_decks(&mut game, filler);
+    outside_main_and_live_phases(&mut game);
 
     rabuka_engine::turn::TurnEngine::check_timing(&mut game.state);
 
@@ -349,6 +362,7 @@ fn check_invalid_live_cards_distinguishes_players() {
     game.state.player1.stage.stage = [filler, -1, -1];
     game.state.player2.stage.stage = [filler, -1, -1];
     fill_decks(&mut game, filler);
+    outside_main_and_live_phases(&mut game);
 
     rabuka_engine::turn::TurnEngine::check_timing(&mut game.state);
 
@@ -376,4 +390,50 @@ fn check_invalid_live_cards_distinguishes_players() {
     assert_eq!(p2_moves.len(), 1);
     assert_eq!(p1_moves[0].cause_player_id, game.state.player1.id.as_str());
     assert_eq!(p2_moves[0].cause_player_id, game.state.player2.id.as_str());
+}
+
+/// ver.1.09 rule 10.5.1: 「メインフェイズ、ライブフェイズ以外の間に」.
+///
+/// Before 1.09 the illegal-card repair ran on every `check_timing`. It is now
+/// explicitly excluded from the main and live phases, where 8.3.4 / Q213's
+/// `evict_non_live_from_live_slot` is the authority and an in-flight effect may
+/// legitimately have placed the card. Pin both halves: skipped in main/live,
+/// performed as soon as the game leaves them.
+#[test]
+fn rule_10_5_1_cleanup_is_skipped_in_main_and_live_phases() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let member = game.id("PL!-sd1-010-SD");
+    let filler = member;
+    game.state.player1.live_card_zone.cards.push(member);
+    game.state.player1.live_card_zone.face_up = true;
+    game.state.player1.stage.stage = [filler, -1, -1];
+    fill_decks(&mut game, filler);
+
+    // TestGame::new() is Phase::Main / FirstAttackerNormal.
+    rabuka_engine::turn::TurnEngine::check_timing(&mut game.state);
+    assert!(
+        game.state.player1.live_card_zone.cards.contains(&member),
+        "10.5.1 must NOT run during the main phase"
+    );
+
+    // TurnPhase::Live is the other excluded phase even when current_phase is
+    // not Main.
+    game.state.current_phase = Phase::Draw;
+    game.state.current_turn_phase = TurnPhase::Live;
+    rabuka_engine::turn::TurnEngine::check_timing(&mut game.state);
+    assert!(
+        game.state.player1.live_card_zone.cards.contains(&member),
+        "10.5.1 must NOT run during the live phase"
+    );
+
+    // Leaving both phases re-enables the rule procedure.
+    outside_main_and_live_phases(&mut game);
+    rabuka_engine::turn::TurnEngine::check_timing(&mut game.state);
+    assert!(
+        !game.state.player1.live_card_zone.cards.contains(&member),
+        "10.5.1 must run outside the main/live phases"
+    );
+    assert!(game.state.player1.waitroom.cards.contains(&member));
 }

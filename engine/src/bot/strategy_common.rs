@@ -67,6 +67,14 @@ pub fn hc_index(c: HeartColor) -> usize {
         HeartColor::Draw => 8,
         HeartColor::Score => 9,
         HeartColor::All => 10,
+        // ver.1.09 rule 2.1.1.1: 橙 is a seventh heart COLOUR, so an orange
+        // heart is still a heart icon under 8.3.15/2.11.3. Rule 2.1.1.4 says
+        // it can never be chosen and no 必要ハート note ever requires it, so
+        // it can only ever land in the "total / colourless" bucket (2.11.3
+        // bullet 2) — never a specific colour and never a wildcard. Folding it
+        // into index 0 is exactly that: `requirements_met` counts index 0 as
+        // leftover hearts but never lets it cover a Heart01-06 deficit.
+        HeartColor::Orange => 0,
     }
 }
 

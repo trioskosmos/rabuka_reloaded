@@ -38,7 +38,6 @@
 use crate::helpers::*;
 use crate::test_modules::support::baton_swap_auto_helpers::*;
 use rabuka_engine::ability::types::Choice;
-use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 const HANAMO: &str = "PL!HS-pb1-009-R";
@@ -68,9 +67,6 @@ fn deck_len(game: &TestGame) -> usize {
 /// `fire_trigger` enqueues the ability with the card as the activating card —
 /// the same entry the live-start dispatch builds — so the condition is
 /// evaluated against the real board.
-fn fire_live_start(game: &mut TestGame, hanamo: i16) {
-    fire_trigger(game, hanamo, AbilityTrigger::LiveStart, "ライブ開始時");
-}
 
 fn drain_live_start_choices(game: &mut TestGame) {
     let mut guard = 0;

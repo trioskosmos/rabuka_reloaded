@@ -10,8 +10,9 @@ Source of truth is `entry["img"]` — the API's own `picture` path — so this w
 for any card the corpus knows about, including ones whose `picture` directory
 does not match the expansion code.
 
-Conversion matches `scrape_all.download_and_convert`: WEBP, quality 90. Pillow is
-not a project dependency, so it is imported lazily and only this script needs it.
+Conversion matches the archived `cards/archive/scrape_all.py::download_and_convert`:
+WEBP, quality 90. Pillow is not a project dependency, so it is imported lazily and
+only this script needs it.
 
 Usage:
     python cards/fetch_missing_images.py            # download what is missing

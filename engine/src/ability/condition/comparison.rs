@@ -866,7 +866,7 @@ impl<'a> ConditionContext<'a> {
     /// Per Q149 (lines 1957-1958): "ハートの総数" = 基本ハート (basic hearts).
     /// This function sums heart_modifiers (ability-granted hearts) on top of
     /// base_hearts, then compares against base_hearts using the condition's operator.
-    /// Rules 9.9.1.4→9.9.1.5 (rules.txt:1196-1212) defines the application order:
+    /// Rules 9.9.1.4→9.9.1.5 (ver.1.09 rules.txt) defines the application order:
     /// printed base → set-to-value → add/subtract.
     pub(crate) fn check_original_heart_filter(&self, condition: &Condition, card_id: i16) -> bool {
         if !condition.get_original_value().unwrap_or(false) {

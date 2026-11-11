@@ -130,20 +130,9 @@ impl<'a> ConditionContext<'a> {
             }
             _ => None,
         };
-        gs.revealed_cards
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| {
-                match (
-                    wanted_seat,
-                    gs.revealed_card_meta.get(*index).and_then(|m| m.owner),
-                ) {
-                    (Some(want), Some(owner)) => owner == want,
-                    _ => true,
-                }
-            })
-            .map(|(_, &cid)| cid)
-            .collect()
+        // One owner-filtering policy for reveals: the per-unit effect paths ask the
+        // same question, so both go through the same function.
+        crate::ability::util::revealed_cards_for_seat(gs, wanted_seat)
     }
 
     /// Card's effective cost after constant cost modifiers, clamped at 0.

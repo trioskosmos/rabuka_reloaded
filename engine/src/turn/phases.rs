@@ -25,6 +25,29 @@ macro_rules! tdbg {
     ($($arg:tt)*) => {};
 }
 
+/// What a play-time cost reduction asks the player to PAY.
+///
+/// The corpus has two shapes and they pay differently, so the hook branches
+/// on the plan instead of assuming one payment:
+/// * `ShuffleWaitroom` — 「自分の控え室にあるすべてのメンバーカードを
+///   シャッフルし、デッキの下に置いてもよい」 (`PL!N-bp7-011`);
+/// * `WaitStage` — 「自分のステージにいる名前の異なる『Printemps』の
+///   メンバーを2人ウェイトにしてもよい」 (`PL!-pb2-012`).
+///
+/// Before this existed the reduction was not merely unreachable, it was
+/// **unearnable**: `is_play_time_cost` kept it out of the constant pass and
+/// nothing else ever applied it (docs/FINDINGS.md PLT).
+#[derive(Debug, Clone)]
+enum PlayTimeReduction {
+    ShuffleWaitroom { amount: i8 },
+    WaitStage {
+        amount: i8,
+        count: u8,
+        distinct_name: bool,
+        group: Option<String>,
+    },
+}
+
 impl super::TurnEngine {
     /// Log a phase transition to both rule_log and structured_log.
     /// Uses [[key]] translatable markers for bilingual frontend rendering.
@@ -303,6 +326,14 @@ impl super::TurnEngine {
                     if evicted {
                         Self::check_timing(game_state);
                     }
+                    // ver.1.09 rule 8.3.10: snapshot the live zones AFTER the 8.3.4
+                    // eviction and BEFORE ライブ開始時 abilities (8.3.8). A live-start
+                    // ability can empty a zone that previously held a live card; the
+                    // performance phase for that seat must then end before the yell.
+                    game_state.live_start_had_live_cards = [
+                        !game_state.player1.live_card_zone.cards.is_empty(),
+                        !game_state.player2.live_card_zone.cards.is_empty(),
+                    ];
                     Self::trigger_live_start_abilities(game_state, &first_attacker_id);
                     Self::trigger_live_start_abilities(game_state, &second_attacker_id);
                     game_state.process_pending_auto_abilities(&first_attacker_id);
@@ -348,6 +379,7 @@ impl super::TurnEngine {
                     game_state.cannot_activate_members.clear();
                     game_state.cannot_live_players.clear();
                     game_state.wait_immune_members.clear();
+                    game_state.live_start_had_live_cards = [false; 2];
                     // Considered-ability log is performance-window
                     // scoped: anything left after the second
                     // snapshot belongs to no review window.
@@ -390,6 +422,38 @@ impl super::TurnEngine {
     fn execute_performance_phase(game_state: &mut GameState, is_first: bool) {
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("execute_performance_phase");
+        // ver.1.09 rule 8.3.10: if a ライブ開始時 ability removed the last live
+        // card AFTER 8.3.6 already saw a non-empty zone, the performance phase
+        // ends here — no yell (8.3.12), no heart check (8.3.15/8.3.16), no live
+        // success (8.3.18). Skipping only the TRANSITION preserves the pre-existing
+        // Q32 empty-zone snapshot path for zones that started the turn empty.
+        let early_performer = if is_first {
+            game_state.first_attacker().id.clone()
+        } else {
+            game_state.second_attacker().id.clone()
+        };
+        let early_seat = game_state.seat_index_by_id(&early_performer) as usize;
+        let zone_now_empty = if early_performer == game_state.player1.id {
+            game_state.player1.live_card_zone.cards.is_empty()
+        } else {
+            game_state.player2.live_card_zone.cards.is_empty()
+        };
+        if game_state.live_start_had_live_cards.get(early_seat).copied().unwrap_or(false)
+            && zone_now_empty
+        {
+            log::debug!(
+                "[RULE_8310] performer={} live zone emptied by ライブ開始時 ability — ending performance phase",
+                early_performer
+            );
+            if is_first {
+                Self::log_phase(game_state, "phase_performance_second");
+                game_state.current_phase = Phase::SecondAttackerPerformance;
+            } else {
+                Self::log_phase(game_state, "phase_victory");
+                game_state.current_phase = Phase::LiveVictoryDetermination;
+            }
+            return;
+        }
         let mut nhm_flat: Vec<(
             i16,
             crate::card::HeartColor,
@@ -420,6 +484,10 @@ impl super::TurnEngine {
             .id
             .eq(&player_id) { &mut game_state.player1 } else { &mut game_state.player2 };
         performer.live_card_zone.face_up = true;
+        // The live being performed is what causes the yell, so it is the reveal's
+        // source. Captured here while `performer` is still borrowed; the yell loop
+        // below runs after that borrow ends.
+        let yell_source: Option<i16> = performer.live_card_zone.cards.first().copied();
         log::debug!(
             "[LIVE_REVEAL] performer={} cards={:?}",
             player_id,
@@ -477,15 +545,17 @@ impl super::TurnEngine {
             revealed_ids
         );
         let yell_owner: Option<u8> = Some(game_state.seat_index_by_id(&performer_id));
-        for cid in &revealed_ids {
-            game_state.push_revealed_card(
-                *cid,
-                None,
-                false,
-                yell_owner,
-                crate::game_state::RevealType::Yell,
-            );
-        }
+        // One door for the reveal: pushes the cards with their meta AND writes the
+        // `[[log_reveal]]` line, so the yell is both shown and attributed. This
+        // used to be a bare `push_revealed_card` loop with `source: None` and no
+        // log entry — see docs/FINDINGS.md RVS.
+        game_state.reveal_cards(
+            &revealed_ids,
+            yell_source,
+            yell_owner,
+            crate::game_state::RevealType::Yell,
+            "yell",
+        );
         // Save initial yell cards BEFORE auto abilities fire, since
         // re-yell abilities may discard them (clearing revealed_cards).
         // Only save once — P2 performance would overwrite with empty.
@@ -1280,22 +1350,39 @@ impl super::TurnEngine {
         // the full suite green and does not change any action's outcome.
         tdbg!("PHASE_EXEC:1 constants current");
 
-        let player = game_state.active_player_mut();
-        let idx = if let Some(cid) = card_id {
-            player
-                .get_card_index_by_id(cid)
-                .ok_or_else(|| format!("Card with id {} not found in hand", cid))?
-        } else {
-            player
-                .hand
-                .cards
-                .iter()
-                .position(|c| card_db.get_card(*c).is_some_and(|card| card.is_member()))
-                .ok_or_else(|| "No member cards in hand".to_string())?
+        // Resolve the hand card and evaluate the ver.1.09 cannot-play gate
+        // (PL!HS-bp8-005) through immutable borrows BEFORE taking the mutable
+        // player borrow — the mutable borrow must span the area selection
+        // below, and the gate re-reads game_state.
+        let card_id = {
+            let player = game_state.active_player();
+            let idx = if let Some(cid) = card_id {
+                player
+                    .get_card_index_by_id(cid)
+                    .ok_or_else(|| format!("Card with id {} not found in hand", cid))?
+            } else {
+                player
+                    .hand
+                    .cards
+                    .iter()
+                    .position(|c| card_db.get_card(*c).is_some_and(|card| card.is_member()))
+                    .ok_or_else(|| "No member cards in hand".to_string())?
+            };
+            (player.hand.cards[idx], idx)
         };
+        let (card_id, hand_index) = card_id;
 
-        let card_id = player.hand.cards[idx];
+        // ver.1.09 (PL!HS-bp8-005): hard gate at execution time — the card
+        // cannot be played while its constant cannot_play condition holds.
+        // Defense in depth: action generation already filters this out.
+        if crate::ability::util::is_constant_cannot_play(game_state, card_id) {
+            return Err(format!(
+                "Card {} cannot be played (constant cannot_play restriction active)",
+                card_id
+            ));
+        }
 
+        let player = game_state.active_player_mut();
         // Check if double baton: card_indices provides the 2 area indices to replace
         let double_baton_areas: Option<[crate::zones::MemberArea; 2]> =
             card_indices.as_ref().and_then(|indices| {
@@ -1351,7 +1438,7 @@ impl super::TurnEngine {
         // constant ability (play_baton_touch, count>1) is offered as separate gold buttons.
         if let Some(db_areas) = double_baton_areas {
             return Self::play_double_baton(
-                game_state, card_id, card_no, &player_id, idx, area, db_areas, &card_db,
+                game_state, card_id, card_no, &player_id, hand_index, area, db_areas, &card_db,
             );
         }
 
@@ -1386,7 +1473,7 @@ impl super::TurnEngine {
             baton_energy_under,
         ) = player
             .move_card_from_hand_to_stage(
-                idx,
+                hand_index,
                 area,
                 use_baton_touch,
                 &card_db,
@@ -1482,81 +1569,174 @@ impl super::TurnEngine {
 
     /// Play-time optional cost reduction hook (常時「このカードをプレイする際…コストは減る」).
     ///
-    /// Two-phase:
-    ///  - First entry (no saved play state): if the card being played has a play-time
-    ///    cost-reduction ability, offer the optional choice and return `Some` (play pauses).
-    ///  - Re-entry (saved play state): apply the accepted reduction + the waitroom shuffle,
-    ///    then return `None` so the normal play (cost payment) continues.
+    /// Three-phase, because the two printed shapes pay differently:
+    ///  - First entry (no saved play state): if the card being played has a
+    ///    play-time cost-reduction ability **and its payment is affordable**,
+    ///    offer the optional choice and return `Some` (play pauses).
+    ///  - Re-entry with the choice accepted and a SELECTION payment still
+    ///    unpicked: raise the card-selection prompt and pause again.
+    ///  - Re-entry with everything answered: charge the payment, apply the
+    ///    reduction, then return `None` so the normal play (cost payment)
+    ///    continues.
+    ///
+    /// The payment is not optional bookkeeping: docs/FINDINGS.md PLT was open
+    /// precisely because the −2 existed as a passive aura that nothing ever
+    /// paid for. `is_play_time_cost` keeps it out of the constant pass, so this
+    /// hook is now the ONLY way the reduction can ever apply — which makes
+    /// "accepted but unpaid" unrepresentable rather than merely untested.
     fn play_time_cost_reduction_hook(
         game_state: &mut GameState,
         card_id: i16,
         area: crate::zones::MemberArea,
     ) -> Result<Option<crate::game_state::PlayTimeCostPlay>, String> {
         let player_id = game_state.active_player().id.clone();
-        let reduction = Self::play_time_cost_reduction_amount(game_state, card_id);
+        let plan = Self::play_time_reduction_plan(game_state, card_id);
         let alt_cost = Self::play_time_alt_cost_chars(game_state, card_id);
 
         // Re-entry: we already offered the choice and it was answered.
         if let Some(play) = game_state.play_time_cost_play.take() {
-            let accepted = game_state
-                .play_time_cost_reduction_accepted
-                .take()
-                .unwrap_or(false);
+            // PEEKED, not taken: the WaitStage payment needs a second prompt,
+            // and clearing the answer here would make the resume after that
+            // prompt look like a decline. It is cleared once, at the end.
+            let accepted = game_state.play_time_cost_reduction_accepted.unwrap_or(false);
             if accepted {
-                if let Some(red) = reduction {
-                    let base = game_state
-                        .card_database
-                        .get_card(card_id)
-                        .and_then(|c| c.cost)
-                        .unwrap_or(0);
-                    game_state.mods.set_cost_modifier(
-                        card_id,
-                        i16::try_from(base as i32 - red as i32).unwrap_or(0),
-                    );
-                    game_state.record_ability_application(
-                        card_id,
-                        "Play-time cost reduction".to_string(),
-                        "cost_set",
-                        card_id,
-                        None,
-                        i16::try_from(base as i32 - red as i32).unwrap_or(0),
-                    );
-                    Self::shuffle_waitroom_members_to_deck_bottom(game_state, &player_id);
-                    game_state.push_rule_log_fmt(format_args!(
-                        "{} uses play-time cost reduction: {} cost reduced by {}, waitroom members shuffled to deck bottom",
-                        player_id, card_id, red
-                    ));
-                } else if let Some((chars, set_value)) = alt_cost.clone() {
-                    // Play-time alternative cost: discard one named member
-                    // per slot from hand, set cost to the ability's value.
-                    let n = chars.len();
-                    if !Self::discard_play_time_alt_cost(game_state, &player_id, card_id, &chars) {
-                        return Err(
-                            "Required hand cards for play-time alternative cost not found"
-                                .to_string(),
+                match plan {
+                    Some(PlayTimeReduction::ShuffleWaitroom { amount }) => {
+                        Self::apply_play_time_cost_reduction(
+                            game_state,
+                            &player_id,
+                            card_id,
+                            amount,
+                            "waitroom members shuffled to deck bottom",
+                        );
+                        Self::shuffle_waitroom_members_to_deck_bottom(game_state, &player_id);
+                    }
+                    Some(PlayTimeReduction::WaitStage {
+                        amount,
+                        count,
+                        distinct_name,
+                        ref group,
+                    }) => {
+                        // The payment is a CHOICE (which members to wait), so it
+                        // is a second prompt rather than a silent pick: waiting
+                        // the wrong member is a real cost to the player.
+                        let picked = match game_state.play_time_cost_selection.take() {
+                            Some(picked) => picked,
+                            None => {
+                                let candidates = Self::wait_stage_payment_candidates(
+                                    game_state,
+                                    distinct_name,
+                                    group.as_deref(),
+                                );
+                                game_state.ability_queue.pause_for_choice(
+                                    crate::ability::types::Choice::select_cards(
+                                        "stage",
+                                        usize::from(count),
+                                        format!(
+                                            "Select {count} member(s) to wait as the play cost"
+                                        ),
+                                        false,
+                                    )
+                                    .card_type(Some("member_card".to_string()))
+                                    .group(group.clone())
+                                    .filtered_indices(Some(candidates))
+                                    .description_ja(Some(format!(
+                                        "プレイ時コストとしてウェイトにするメンバーを{count}人選んでください"
+                                    )))
+                                    .build(),
+                                );
+                                // `Some` — the caller re-arms
+                                // `play_time_cost_play` and pauses the play.
+                                return Ok(Some(play));
+                            }
+                        };
+                        let waited: Vec<i16> = picked
+                            .iter()
+                            .filter_map(|&idx| {
+                                game_state
+                                    .active_player()
+                                    .stage
+                                    .stage
+                                    .get(idx)
+                                    .copied()
+                                    .filter(|&cid| cid >= 0)
+                            })
+                            .collect();
+                        if waited.len() < usize::from(count) {
+                            return Err(
+                                "Play-time cost payment needs more members than were selected"
+                                    .to_string(),
+                            );
+                        }
+                        for &cid in &waited {
+                            game_state.set_orientation(cid, "wait");
+                        }
+                        Self::apply_play_time_cost_reduction(
+                            game_state,
+                            &player_id,
+                            card_id,
+                            amount,
+                            &format!("waited {} member(s)", waited.len()),
                         );
                     }
-                    game_state.mods.set_cost_modifier(card_id, set_value);
-                    game_state.record_ability_application(
-                        card_id,
-                        "Play-time alternative cost".to_string(),
-                        "cost_set",
-                        card_id,
-                        None,
-                        set_value,
-                    );
-                    game_state.push_rule_log_fmt(format_args!(
-                        "{} uses play-time alternative cost: discarded {n} members, cost set to {set_value}",
-                        player_id
-                    ));
+                    None => {
+                        if let Some((chars, set_value)) = alt_cost.clone() {
+                            // Play-time alternative cost: discard one named member
+                            // per slot from hand, set cost to the ability's value.
+                            let n = chars.len();
+                            if !Self::discard_play_time_alt_cost(
+                                game_state,
+                                &player_id,
+                                card_id,
+                                &chars,
+                            ) {
+                                return Err(
+                                    "Required hand cards for play-time alternative cost not found"
+                                        .to_string(),
+                                );
+                            }
+                            game_state.mods.set_cost_modifier(card_id, set_value);
+                            game_state.record_ability_application(
+                                card_id,
+                                "Play-time alternative cost".to_string(),
+                                "cost_set",
+                                card_id,
+                                None,
+                                set_value,
+                            );
+                            game_state.push_rule_log_fmt(format_args!(
+                                "{} uses play-time alternative cost: discarded {n} members, cost set to {set_value}",
+                                player_id
+                            ));
+                        }
+                    }
                 }
             }
-            let _ = play;
+            // One exit for "the play may continue": clear both answer slots so
+            // the next play starts from a clean state.
+            game_state.play_time_cost_reduction_accepted = None;
+            game_state.play_time_cost_selection = None;
             return Ok(None);
         }
 
-        // First entry: offer the optional choice if a play-time reduction exists.
-        if reduction.is_some() {
+        // First entry: offer the optional choice if a play-time reduction exists
+        // AND its payment can actually be made. Offering a discount the player
+        // cannot pay for would be a lie the resume path then has to refuse.
+        let affordable = match plan {
+            Some(PlayTimeReduction::ShuffleWaitroom { .. }) => true,
+            Some(PlayTimeReduction::WaitStage {
+                count,
+                distinct_name,
+                ref group,
+                ..
+            }) => {
+                Self::wait_stage_payment_candidates(game_state, distinct_name, group.as_deref())
+                    .len()
+                    >= usize::from(count)
+            }
+            None => false,
+        };
+        if affordable {
             let play = crate::game_state::PlayTimeCostPlay { card_id, area };
             game_state.ability_queue.pause_for_choice(
                 crate::ability::types::Choice::SelectTarget {
@@ -1605,10 +1785,30 @@ impl super::TurnEngine {
         Ok(None)
     }
 
-    /// Return the cost reduction amount for a play-time cost-reduction ability on `card_id`,
-    /// or None if the card has none (or it is not a play-time 常時 modify_cost).
-    fn play_time_cost_reduction_amount(game_state: &GameState, card_id: i16) -> Option<i8> {
+    /// What a play-time cost reduction asks the player to PAY.
+    ///
+    /// The corpus has two shapes and they pay differently, so the hook branches
+    /// on the plan instead of assuming one payment:
+    /// * `ShuffleWaitroom` — 「自分の控え室にあるすべてのメンバーカードを
+    ///   シャッフルし、デッキの下に置いてもよい」 (`PL!N-bp7-011`);
+    /// * `WaitStage` — 「自分のステージにいる名前の異なる『Printemps』の
+    ///   メンバーを2人ウェイトにしてもよい」 (`PL!-pb2-012`).
+    ///
+    /// Before this existed the reduction was not merely unreachable, it was
+    /// **unearnable**: `is_play_time_cost` kept it out of the constant pass and
+    /// nothing else ever applied it (docs/FINDINGS.md PLT).
+    /// The play-time cost reduction `card_id` prints, if any.
+    ///
+    /// Detection is keyed on the printed phrase (`is_play_time_cost`) plus the
+    /// payment's parsed shape — the same predicate the constant pass uses to
+    /// EXCLUDE the change, so the two halves cannot disagree about which cards
+    /// this mechanic owns.
+    fn play_time_reduction_plan(
+        game_state: &GameState,
+        card_id: i16,
+    ) -> Option<PlayTimeReduction> {
         use crate::ability::enums::ActionType;
+        use crate::card::{ConditionCardType, DistinctInfo};
         let card = game_state.card_database.get_card(card_id)?;
         card.resolved_abilities().find_map(|ab| {
             if !ab.has_trigger(crate::triggers::TriggerKind::Constant) {
@@ -1618,21 +1818,127 @@ impl super::TurnEngine {
             if effect.action != ActionType::ModifyCost {
                 return None;
             }
-            // Play-time gating condition: a condition over ALL member cards in the
-            // discard (the "shuffle all waitroom members" side of the ability).
-            // Requiring `all` + member_card excludes ordinary conditional play-cost
-            // 常時 abilities (e.g. LL-bp7-001's Compound discard condition, which has
-            // no `all`/card_type).
-            use crate::card::ConditionCardType;
-            let cond = effect.condition.as_ref()?;
-            if cond.get_location() != Some("discard")
-                || cond.get_all() != Some(true)
-                || cond.get_card_type() != Some(ConditionCardType::MemberCard)
-            {
+            if effect.operation_any() != Some("subtract") {
                 return None;
             }
-            effect.count_any().map(|c| c.cast_signed())
+            if !crate::ability::util::is_play_time_cost(effect) {
+                return None;
+            }
+            // 「…してもよい。**そうしたとき**、このカードのコストはN減る」 — the
+            // clause that makes the reduction CONDITIONAL ON A PAYMENT. Without
+            // it, a play-time reduction gated by a board state (「〜がいる場合」)
+            // would be offered as an optional payment that does not exist.
+            // All three play-time `modify_cost` effects in the corpus carry it.
+            if !effect.text.as_ref().contains("そうしたとき") {
+                return None;
+            }
+            // 「コストは2減る」 — the AMOUNT is `value`, not `count` (which is
+            // the number of members to wait on the pb2-012 shape).
+            let amount = effect.value_any().map(|v| v.cast_signed())?;
+            let cond = effect.condition.as_ref()?;
+            if cond.get_location() == Some("discard")
+                && cond.get_all() == Some(true)
+                && cond.get_card_type() == Some(ConditionCardType::MemberCard)
+            {
+                return Some(PlayTimeReduction::ShuffleWaitroom { amount });
+            }
+            if cond.get_location() == Some("stage") {
+                let count = cond.get_count()?;
+                if count == 0 {
+                    return None;
+                }
+                let distinct_name = matches!(
+                    cond.get_distinct(),
+                    Some(DistinctInfo::String(s)) if s.as_str() == "card_name"
+                );
+                let group = cond
+                    .get_group_names()
+                    .and_then(|groups| groups.first().cloned());
+                return Some(PlayTimeReduction::WaitStage {
+                    amount,
+                    count,
+                    distinct_name,
+                    group,
+                });
+            }
+            None
         })
+    }
+
+    /// Stage slots that may be spent on a `WaitStage` payment.
+    ///
+    /// Returned as SLOT INDICES into `player.stage.stage`, because that is what
+    /// a `zone: "stage"` `SelectCard` answer carries back. When the payment is
+    /// 「名前の異なる」 the pool is de-duplicated by card name — one slot per
+    /// name — which makes "pick 2" mean "pick 2 different names" without the
+    /// engine having to reject a same-name pair after the fact.
+    fn wait_stage_payment_candidates(
+        game_state: &GameState,
+        distinct_name: bool,
+        group: Option<&str>,
+    ) -> Vec<usize> {
+        let player = game_state.active_player();
+        let mut seen_names: Vec<String> = Vec::new();
+        let mut out: Vec<usize> = Vec::new();
+        for (slot, &cid) in player.stage.stage.iter().enumerate() {
+            if cid < 0 {
+                continue;
+            }
+            let Some(card) = game_state.card_database.get_card(cid) else {
+                continue;
+            };
+            if !card.is_member() {
+                continue;
+            }
+            if group.is_some()
+                && !crate::ability::util::card_matches_group_str(
+                    &game_state.card_database,
+                    cid,
+                    group,
+                )
+            {
+                continue;
+            }
+            if distinct_name {
+                let name = card.name.to_string();
+                if seen_names.contains(&name) {
+                    continue;
+                }
+                seen_names.push(name);
+            }
+            out.push(slot);
+        }
+        out
+    }
+
+    /// Apply the accepted reduction and record it once, so the log and the
+    /// ability-application ledger cannot describe two different amounts.
+    fn apply_play_time_cost_reduction(
+        game_state: &mut GameState,
+        player_id: &str,
+        card_id: i16,
+        amount: i8,
+        payment: &str,
+    ) {
+        let base = game_state
+            .card_database
+            .get_card(card_id)
+            .and_then(|c| c.cost)
+            .unwrap_or(0);
+        let new_cost = i16::try_from(i32::from(base) - i32::from(amount)).unwrap_or(0);
+        game_state.mods.set_cost_modifier(card_id, new_cost);
+        game_state.record_ability_application(
+            card_id,
+            "Play-time cost reduction".to_string(),
+            "cost_set",
+            card_id,
+            None,
+            new_cost,
+        );
+        game_state.push_rule_log_fmt(format_args!(
+            "{} uses play-time cost reduction: {} cost reduced by {} ({})",
+            player_id, card_id, amount, payment
+        ));
     }
 
     /// Detect a generic play-time alternative cost on `card_id`:

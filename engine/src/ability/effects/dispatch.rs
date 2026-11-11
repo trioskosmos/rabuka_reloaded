@@ -147,6 +147,10 @@ pub fn execute_effect(
             resolver.execute_set_blade_count(gs, effect);
             Ok(())
         }
+        ActionType::GrantBladeHeart => {
+            resolver.execute_grant_blade_heart(gs, effect);
+            Ok(())
+        }
         ActionType::SetHeartType => {
             resolver.execute_set_heart_type(gs, effect);
             Ok(())

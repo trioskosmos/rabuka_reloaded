@@ -4,7 +4,18 @@ use crate::core::constants::CountCast;
 use crate::ability::types::Choice;
 use crate::game_state::{GameResult, GameState, Phase, TurnPhase};
 
+/// Math features (see `math_features`). The obs-v2 damage-calc block lives in
+/// the SEPARATE `damage_features` field (serde has no [f32; 44] impl and the
+/// web UI consumes math_features - a new field is additive-safe there).
 pub const MATH_FEATURES: usize = 32;
+/// obs v2 damage-calc dims (see `damage_features`).
+pub const DAMAGE_FEATURES: usize = 12;
+
+/// How many history events the observation exposes (16 per seat at the cap).
+/// The event log itself keeps 64; the observation truncates to the most
+/// recent 32 — deep past matters less than recent turns and it bounds the
+/// per-leaf cost inside MCTS.
+pub const OBS_HISTORY_EVENTS: usize = 32;
 
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde_support", derive(serde::Serialize, serde::Deserialize))]
@@ -31,7 +42,14 @@ pub struct PublicObservation {
     pub ability_queue_current_ability: Option<u8>,
     pub ability_queue_current_trigger: Option<u8>,
     pub math_features: [f32; MATH_FEATURES],
+    /// obs v2 damage-calc block (see `damage_features`).
+    pub damage_features: Vec<f32>,
     pub resolution_zone: Vec<i16>,
+    /// Last [`OBS_HISTORY_EVENTS`] decisions, filtered to what this observer
+    /// may see: `card` ids of hidden cards are masked to -1 (the action TYPE
+    /// of a public-zone action is public information — board changes are
+    /// visible — but the CARD an opponent played from hand is not).
+    pub history: Vec<crate::core::game_state::HistoryEvent>,
 }
 
 #[derive(Debug, Clone)]
@@ -413,6 +431,86 @@ fn math_features(state: &GameState, perspective_player: u8) -> [f32; MATH_FEATUR
     out
 }
 
+/// obs v2 damage-calc block (DAMAGE_FEATURES dims). Precomputed matchup math
+/// the net previously had to re-derive from raw card ids (Foul Play's engine
+/// is a damage calculator at heart; Jaxcalibur spends 24 tokens on exactly
+/// this).
+fn damage_features(state: &GameState, perspective_player: u8) -> Vec<f32> {
+    use crate::bot::strategy_common::{acc_add, Acc};
+    use crate::card::CardType;
+    use crate::core::stats_pipeline;
+
+    let me = if perspective_player == 0 { &state.player1 } else { &state.player2 };
+    let opp = if perspective_player == 0 { &state.player2 } else { &state.player1 };
+    let db = &state.card_database;
+    let pool_board = crate::bot::strategy_v4::heart_pool_inner(state, perspective_player, db, 0.0);
+    let mut out = vec![0.0f32; DAMAGE_FEATURES];
+    let opp_blades = opp.stage.total_blades(
+        db,
+        &state.mods.blade_modifiers,
+        &state.mods.orientation_modifiers,
+        false,
+    );
+    let my_blades = me
+        .stage
+        .total_blades(db, &state.mods.blade_modifiers, &state.mods.orientation_modifiers, false);
+    // [0..3): margin of MY blade count over each OPPONENT member's heart
+    // total ("can I break that member this live"). Empty slot -> 0.
+    for (i, &cid) in opp.stage.stage.iter().enumerate() {
+        let hearts = db
+            .get_card(cid)
+            .and_then(|card| card.base_heart.as_ref())
+            .map(|h| h.hearts.values_sum())
+            .unwrap_or(0);
+        out[i] = (i32::from(my_blades) - i32::from(hearts)) as f32 / 12.0;
+    }
+    // [3..6): mirror - OPPONENT blades over MY members' hearts.
+    for (i, &cid) in me.stage.stage.iter().enumerate() {
+        let hearts = db
+            .get_card(cid)
+            .and_then(|card| card.base_heart.as_ref())
+            .map(|h| h.hearts.values_sum())
+            .unwrap_or(0);
+        out[3 + i] = (i32::from(opp_blades) - i32::from(hearts)) as f32 / 12.0;
+    }
+    // [6..12): per-card live math for MY hand, best three by score:
+    // score/12 then shortfall/8 (hearts still missing after the board pool).
+    let mut my_lives: Vec<(i32, i32)> = Vec::new();
+    for &card_id in &me.hand.cards {
+        let Some(card) = db.get_card(card_id) else { continue };
+        if card.card_type != CardType::Live {
+            continue;
+        }
+        let need = stats_pipeline::effective_need_heart(
+            card.need_heart.as_ref(),
+            card_id,
+            &state.mods.need_heart_modifiers,
+        );
+        let mut required: Acc = [0; 11];
+        if let Some(need) = need {
+            acc_add(&mut required, &need.hearts);
+        }
+        let mut shortfall = 0i32;
+        for color in 1..=6 {
+            shortfall += i32::from((required[color] - pool_board[color]).max(0));
+        }
+        // Required[0] ("any color") can never be covered by the pool - the
+        // same rule the aggregated best_live_prob path uses.
+        if required[0] > 0 {
+            shortfall += i32::from(required[0]);
+        }
+        my_lives.push((i32::from(card.get_score()), shortfall));
+    }
+    my_lives.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    for i in 0..3 {
+        if let Some(&(score, shortfall)) = my_lives.get(i) {
+            out[6 + i] = score as f32 / 12.0;
+            out[9 + i] = shortfall as f32 / 8.0;
+        }
+    }
+    out
+}
+
 fn pending_choice_features(state: &GameState) -> (Option<&'static str>, usize, bool) {
     match state.get_pending_choice() {
         Some(Choice::SelectCard { count, allow_skip, .. }) => {
@@ -682,6 +780,27 @@ impl PublicObservation {
         };
         let mut public_math = math_features(state, perspective_player);
         public_math[31] = if pending_choice_for_viewer { 1.0 } else { 0.0 };
+        let public_damage = damage_features(state, perspective_player);
+
+        // History: the most recent OBS_HISTORY_EVENTS decisions, visibility-
+        // filtered. A card the observer cannot see (opponent hand plays) is
+        // masked to -1; the action TYPE stays (board changes are public).
+        let history: Vec<crate::core::game_state::HistoryEvent> = state
+            .action_history
+            .iter()
+            .rev()
+            .take(OBS_HISTORY_EVENTS)
+            .map(|event| crate::core::game_state::HistoryEvent {
+                turn: event.turn,
+                seat: event.seat,
+                action_type: event.action_type,
+                card: if public_card_id(state, Some(event.card), perspective_player) {
+                    event.card
+                } else {
+                    -1
+                },
+            })
+            .collect();
 
         Self {
             me,
@@ -712,7 +831,9 @@ impl PublicObservation {
             ability_queue_current_ability,
             ability_queue_current_trigger,
             math_features: public_math,
+            damage_features: public_damage,
             resolution_zone,
+            history,
         }
     }
 }
@@ -741,7 +862,16 @@ impl Hash for PublicObservation {
         for value in self.math_features {
             value.to_bits().hash(state);
         }
+        for value in &self.damage_features {
+            value.to_bits().hash(state);
+        }
         self.resolution_zone.hash(state);
+        for event in &self.history {
+            event.turn.hash(state);
+            event.seat.hash(state);
+            event.action_type.hash(state);
+            event.card.hash(state);
+        }
         hash_view(&self.me, state);
         hash_view(&self.opp, state);
     }

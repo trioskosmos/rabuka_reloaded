@@ -9,7 +9,6 @@
 /// than to the source or to a fresh pick.
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
-use rabuka_engine::core::types::AbilityTrigger;
 
 const SHIZUKU: &str = "PL!N-PR-036-PR"; // 桜坂しずく, cost 2, 『虹ヶ咲』
 const COST_FIFTEEN: &str = "PL!N-bp7-003-P"; // 桜坂しずく, cost 15, 『虹ヶ咲』
@@ -17,29 +16,6 @@ const COST_THIRTEEN: &str = "PL!N-bp7-002-P"; // 中須かすみ, cost 13, 『�
 
 /// Fire the card's ライブ開始時 ability, taking the id from the database so this
 /// test cannot go stale when the corpus text is respaced or reworded.
-fn fire_live_start(game: &mut TestGame, cid: i16) {
-    let ability_id = {
-        let card = game.db.get_card(cid).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap_or_else(|| panic!("card {} lacks a ライブ開始時 ability", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(cid),
-        None,
-        None,
-    );
-    game.state.activating_card = Some(cid);
-    game.state.process_pending_auto_abilities(&pid);
-}
 
 fn heart03(game: &TestGame, id: i16) -> i16 {
     game.state.mods.get_heart_modifier(id, HeartColor::Heart03)

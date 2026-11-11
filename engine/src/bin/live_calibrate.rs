@@ -127,6 +127,11 @@ struct Pending {
     /// DIFF and not an absolute.
     z_me: usize,
     z_them: usize,
+    /// How many performance snapshots each seat had accumulated when this
+    /// prediction was recorded. The per-check join reads each seat's FIRST
+    /// snapshot after this boundary; see `snapshot_at`.
+    snap_base_me: usize,
+    snap_base_them: usize,
 }
 
 /// The engine's verdict for the check that just resolved.
@@ -141,11 +146,27 @@ struct Pending {
 /// requires a won check, which requires passing (8.4.7). The contradiction is
 /// what exposed the bug; the placement column was reading a success-zone DIFF
 /// and was therefore correct throughout.
-fn snapshot_for<'a>(
+///
+/// ## Why per-check and not latest (2026-10-29)
+///
+/// "Latest snapshot for that seat" is wrong twice over. A seat that FOLDS this
+/// check writes no snapshot, so latest inherits a STALE verdict from an earlier
+/// check - measured: 15% of fold rows carried `passed = true` against a
+/// predicted 0.000 and an actual no-placement, and it manufactured the entire
+/// `p_pass` bucket-0 anomaly (26% of rows predicted 0.000, 15% "observed"
+/// passing). And a reyell chain would join check N's prediction to check N+1's
+/// performance. So the seat's FIRST snapshot after the prediction-time boundary
+/// is this check's performance, and no such snapshot means the seat did not
+/// perform - for which 8.4.3.2 is unambiguous: no live, no pass, no score.
+fn snapshot_at<'a>(
     gs: &'a GameState,
     pid: &str,
+    base: usize,
 ) -> Option<&'a rabuka_engine::types::PerformanceSnapshot> {
-    gs.performance_snapshots.iter().rev().find(|s| s.player_id == pid)
+    gs.performance_snapshots
+        .iter()
+        .filter(|s| s.player_id == pid)
+        .nth(base)
 }
 
 /// Public board heart total for a seat: what a fair player can see on stage.
@@ -357,7 +378,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // A new check begins: everything still pending has resolved, because
             // the only thing that resolves a check is reaching the next one.
             if gs.current_phase == Phase::LiveCardSetFirstAttacker && !pending.is_empty() {
-                resolve(&mut pending, &gs, &mut rows);
+                resolve(&mut pending, &gs, &mut rows, false);
             }
             if game_setup::auto_advance_one(&mut gs) {
                 continue;
@@ -399,6 +420,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if live_phase && matches!(kind, BotKind::V8 | BotKind::V9) {
                 if let Some(pred) = strategy_v8::predict_live_set_v8(&gs, &db) {
                     let (mine, theirs) = gs.seated_pair(me);
+                    let snap_base_me = gs
+                        .performance_snapshots
+                        .iter()
+                        .filter(|s| s.player_id == mine.id)
+                        .count();
+                    let snap_base_them = gs
+                        .performance_snapshots
+                        .iter()
+                        .filter(|s| s.player_id == theirs.id)
+                        .count();
                     pending.push(Pending {
                         row: Row {
                             turn: gs.turn_number,
@@ -446,6 +477,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         },
                         z_me: mine.success_live_card_zone.cards.len(),
                         z_them: theirs.success_live_card_zone.cards.len(),
+                        snap_base_me,
+                        snap_base_them,
                     });
                 }
             }
@@ -463,7 +496,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = game_setup::execute_action(&mut gs, &chosen);
             game_setup::settle_single_player_state(&mut gs);
         }
-        resolve(&mut pending, &gs, &mut rows);
+        resolve(&mut pending, &gs, &mut rows, true);
         let z1 = gs.player1.success_live_card_zone.cards.len();
         let z2 = gs.player2.success_live_card_zone.cards.len();
         if z1 >= 3 && z2 <= 2 {
@@ -555,68 +588,130 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// set, and `total_score` for the comparison. That is the engine's own
 /// resolution, not a reimplementation, so the ground truth cannot drift from
 /// the rules.
-fn resolve(pending: &mut Vec<Pending>, gs: &GameState, rows: &mut Vec<Row>) {
+fn resolve(pending: &mut Vec<Pending>, gs: &GameState, rows: &mut Vec<Row>, force: bool) {
+    let dbg = std::env::var_os("CAL_JOIN_DEBUG").is_some();
+    let mut keep: Vec<Pending> = Vec::new();
     for mut item in pending.drain(..) {
         let me = item.row.seat;
         let (mine, theirs) = gs.seated_pair(me as u8);
-        if let Some(snap) = snapshot_for(gs, &mine.id) {
-            item.row.passed = snap.lives.iter().all(|l| l.passed) && !snap.lives.is_empty();
-            item.row.score = snap.total_score as i32;
-            item.row.our_supply = snap.total_hearts.iter().map(|v| i32::from(*v)).sum();
-            item.row.our_yell = i32::from(snap.yell_count);
-            item.row.our_required = snap
-                .lives
-                .iter()
-                .map(|l| l.required.iter().map(|v| i32::from(*v)).sum::<i32>())
-                .sum();
-            // Indices 1..=6 are the six specific colours; 0 is Heart00 and 7 the
-            // ALL wildcard, so they are excluded from "coloured demand" — a
-            // life that needs Heart00 only is colour-free and is the contrast
-            // case the whole analysis turns on.
-            item.row.life_cards = snap
-                .lives
-                .iter()
-                .map(|l| l.card_no.to_string())
-                .collect::<Vec<_>>()
-                .join(";");
-            // Dot-separated, not comma-separated: a raw comma inside an
-            // unquoted CSV cell splits it into six columns and silently shifts
-            // every column from pool_colours onward (the 2026-10-08 drift —
-            // req_colours used "." and stayed aligned while pool_colours did
-            // not). Escaping and a column-count assertion in the writer guard
-            // against both directions.
-            item.row.pool_colours = (1..=6)
-                .map(|c| i32::from(snap.total_hearts[c]).to_string())
-                .collect::<Vec<_>>()
-                .join(".");
-            item.row.req_colours = snap
-                .lives
-                .iter()
-                .map(|l| {
-                    (1..=6)
-                        .map(|c| i32::from(l.required[c]).to_string())
-                        .collect::<Vec<_>>()
-                        .join(".")
-                })
-                .collect::<Vec<_>>()
-                .join(";");
+        let n_me = gs
+            .performance_snapshots
+            .iter()
+            .filter(|s| s.player_id == mine.id)
+            .count();
+        let n_them = gs
+            .performance_snapshots
+            .iter()
+            .filter(|s| s.player_id == theirs.id)
+            .count();
+        if dbg {
+            eprintln!(
+                "[JOIN] seat={me} first_att={} lives={} base_me={} now_me={n_me} base_them={} now_them={n_them} phase={:?}",
+                item.row.first_attacker,
+                item.row.lives,
+                item.snap_base_me,
+                item.snap_base_them,
+                gs.current_phase,
+            );
         }
-        if let Some(snap) = snapshot_for(gs, &theirs.id) {
-            item.row.opp_passed = snap.lives.iter().all(|l| l.passed) && !snap.lives.is_empty();
-            item.row.opp_score = snap.total_score as i32;
-            item.row.opp_supply = snap.total_hearts.iter().map(|v| i32::from(*v)).sum();
-            item.row.opp_yell = i32::from(snap.yell_count);
-            item.row.opp_required = snap
-                .lives
-                .iter()
-                .map(|l| l.required.iter().map(|v| i32::from(*v)).sum::<i32>())
-                .sum();
-            item.row.opp_set_actual = snap.lives.len();
+        // A row whose NEITHER seat has performed since prediction is a row from
+        // a set phase still in progress: the live-set phases span several loop
+        // iterations while the player picks cards, so `LiveCardSetFirstAttacker`
+        // is re-entered before the check has run and the old trigger drained
+        // those rows with base == now, zeroing their outcomes. They are not
+        // failures - they are predictions of a check that has not happened yet.
+        // Keep them pending. (`force` = game end, where nothing is pending
+        // anymore and unperformed seats join as the 8.4.3.2 no-op they are.)
+        if !force && n_me <= item.snap_base_me && n_them <= item.snap_base_them {
+            keep.push(item);
+            continue;
+        }
+        // Per-check join: this seat's FIRST snapshot after the prediction-time
+        // boundary is this check's performance. No such snapshot = the seat did
+        // not perform this check, and 8.4.3.2 leaves nothing to interpret: no
+        // live card, so no pass, no score, no supply. Reading the LATEST
+        // snapshot instead is what manufactured the stale-fold artifact.
+        match snapshot_at(gs, &mine.id, item.snap_base_me) {
+            Some(snap) => {
+                item.row.passed = snap.lives.iter().all(|l| l.passed) && !snap.lives.is_empty();
+                item.row.score = snap.total_score as i32;
+                item.row.our_supply = snap.total_hearts.iter().map(|v| i32::from(*v)).sum();
+                item.row.our_yell = i32::from(snap.yell_count);
+                item.row.our_required = snap
+                    .lives
+                    .iter()
+                    .map(|l| l.required.iter().map(|v| i32::from(*v)).sum::<i32>())
+                    .sum();
+                // Indices 1..=6 are the six specific colours; 0 is Heart00 and 7 the
+                // ALL wildcard, so they are excluded from "coloured demand" — a
+                // life that needs Heart00 only is colour-free and is the contrast
+                // case the whole analysis turns on.
+                item.row.life_cards = snap
+                    .lives
+                    .iter()
+                    .map(|l| l.card_no.to_string())
+                    .collect::<Vec<_>>()
+                    .join(";");
+                // Dot-separated, not comma-separated: a raw comma inside an
+                // unquoted CSV cell splits it into six columns and silently shifts
+                // every column from pool_colours onward (the 2026-10-08 drift —
+                // req_colours used "." and stayed aligned while pool_colours did
+                // not). Escaping and a column-count assertion in the writer guard
+                // against both directions.
+                item.row.pool_colours = (1..=6)
+                    .map(|c| i32::from(snap.total_hearts[c]).to_string())
+                    .collect::<Vec<_>>()
+                    .join(".");
+                item.row.req_colours = snap
+                    .lives
+                    .iter()
+                    .map(|l| {
+                        (1..=6)
+                            .map(|c| i32::from(l.required[c]).to_string())
+                            .collect::<Vec<_>>()
+                            .join(".")
+                    })
+                    .collect::<Vec<_>>()
+                    .join(";");
+            }
+            None => {
+                item.row.passed = false;
+                item.row.score = 0;
+                item.row.our_supply = 0;
+                item.row.our_yell = 0;
+                item.row.our_required = 0;
+                item.row.life_cards = String::new();
+                item.row.pool_colours = String::new();
+                item.row.req_colours = String::new();
+            }
+        }
+        match snapshot_at(gs, &theirs.id, item.snap_base_them) {
+            Some(snap) => {
+                item.row.opp_passed = snap.lives.iter().all(|l| l.passed) && !snap.lives.is_empty();
+                item.row.opp_score = snap.total_score as i32;
+                item.row.opp_supply = snap.total_hearts.iter().map(|v| i32::from(*v)).sum();
+                item.row.opp_yell = i32::from(snap.yell_count);
+                item.row.opp_required = snap
+                    .lives
+                    .iter()
+                    .map(|l| l.required.iter().map(|v| i32::from(*v)).sum::<i32>())
+                    .sum();
+                item.row.opp_set_actual = snap.lives.len();
+            }
+            None => {
+                item.row.opp_passed = false;
+                item.row.opp_score = 0;
+                item.row.opp_supply = 0;
+                item.row.opp_yell = 0;
+                item.row.opp_required = 0;
+                item.row.opp_set_actual = 0;
+            }
         }
         item.row.placed = mine.success_live_card_zone.cards.len() > item.z_me;
         item.row.opp_placed = theirs.success_live_card_zone.cards.len() > item.z_them;
         rows.push(item.row);
     }
+    *pending = keep;
 }
 
 fn report(rows: &[Row], games: u32, p1: &str, p2: &str, w1: usize, w2: usize) {

@@ -106,13 +106,12 @@ fn cl1_012_matching_live_is_retrieved_to_the_deck_top() {
     assert_eq!(deck.len(), 11, "the card moved from the 控え室 into the deck");
 }
 
-/// KNOWN GAP: the 同じカード名 filter is not carried. Every live in the 控え室 is a
-/// candidate, so the decoy (whose name matches no success-zone unit) is offered.
+/// The 同じカード名 filter: only a live whose `name_key` equals the success-zone
+/// unit's is a candidate, so the decoy (whose name matches no unit) is not
+/// offered even though it is an 『Aqours』 live in the 控え室.
 ///
-/// Fix: the parser must emit the per-unit name link — for each 『Aqours』 live in
-/// the success zone, a selection restricted to lives whose `name_key` equals that
-/// unit's. The engine side needs a `name_fragments`-style filter populated from
-/// the unit rather than from the card text.
+/// This is the pin for `same_name_from_success_zone: true`. Without the flag the
+/// pool is every 『Aqours』 live and this count becomes 2.
 #[test]
 fn cl1_012_only_same_name_lives_are_candidates() {
     let db = load_real_database();

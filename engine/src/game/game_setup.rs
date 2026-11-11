@@ -496,6 +496,7 @@ fn stage_area_from_parameters(params: &ActionParameters) -> Option<MemberArea> {
 /// Execute a game action extracted from the action parameters.
 /// Returns Ok(()) on success, Err(message) on failure. Always resets loop detection.
 pub fn execute_action(gs: &mut GameState, action: &Action) -> Result<(), String> {
+    record_action_history(gs, action);
     if action.action_type == ActionType::Concede {
         let result = gs.concede(gs.active_player_index());
         gs.reset_loop_detection();
@@ -547,6 +548,39 @@ pub fn execute_action_for_player(
     } else {
         execute_action(gs, action)
     }
+}
+
+/// Record one executed decision into the observation history ring (obs v2).
+///
+/// The acting seat mirrors the collector's `me` determination exactly
+/// (`can_player_act`, falling back to the active player): a pending CHOICE can
+/// belong to the non-active player, so `active_player()` alone would
+/// mis-attribute steps — the same trap `bot_arena::decision_player` exists to
+/// avoid. Concede and RPS gestures are recorded too: the RPS gestures carry no
+/// information (blind simultaneous picks) but keep the stream monotone, and a
+/// concede ends the game.
+fn record_action_history(gs: &mut GameState, action: &Action) {
+    use crate::core::game_state::HistoryEvent;
+    let seat = if gs.can_player_act(0) {
+        0u8
+    } else if gs.can_player_act(1) {
+        1
+    } else if gs.active_player().id == gs.player1.id {
+        0
+    } else {
+        1
+    };
+    let card = action
+        .parameters
+        .as_ref()
+        .and_then(|p| p.card_id)
+        .unwrap_or(-1);
+    gs.push_action_history(HistoryEvent {
+        turn: gs.turn_number,
+        seat,
+        action_type: crate::bot::encoding::action_type_index(&action.action_type),
+        card,
+    });
 }
 
 /// Run a quick AI-vs-AI test game using the given cards and deck lists.
@@ -1846,6 +1880,13 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                             &game_state.card_database,
                         )
                     };
+
+                    // ver.1.09 (PL!HS-bp8-005): a constant 「このカードをプレイ
+                    // できない」 restriction whose condition currently holds
+                    // removes every play action for this card.
+                    if crate::ability::util::is_constant_cannot_play(game_state, *card_id) {
+                        continue;
+                    }
 
                     // Per-area baton-touch protection. The restriction walk is
                     // pre-resolved above; this is only the group test, which is

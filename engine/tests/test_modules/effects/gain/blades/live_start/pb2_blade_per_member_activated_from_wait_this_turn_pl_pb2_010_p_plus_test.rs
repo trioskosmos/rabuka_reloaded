@@ -27,7 +27,6 @@
 //! make it count twice.
 
 use crate::helpers::*;
-use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 const HONOKA: &str = "PL!-pb2-010-P＋"; // 高坂穂乃果, Printemps
@@ -44,28 +43,10 @@ fn fill_decks(game: &mut TestGame) {
     }
 }
 
-fn fire_live_start(game: &mut TestGame, cid: i16) {
-    let ability_id = {
-        let card = game.db.get_card(cid).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap_or_else(|| panic!("{} lacks a ライブ開始時 ability", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.activating_card = Some(cid);
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(cid),
-        None,
-        None,
-    );
-    game.state.process_pending_auto_abilities(&pid);
+/// `fire_live_start`, but the ability offers a choice this test answers by
+/// draining, so the pending queue is cleared before the assertions run.
+fn fire_live_start_and_drain(game: &mut TestGame, cid: i16) {
+    fire_live_start(game, cid);
     let _ = game.drain_auto_ability_choices();
 }
 
@@ -99,7 +80,7 @@ fn blade_with_history(history: &[&str]) -> i16 {
         record_activation(&mut game, id);
     }
     let base = game.state.mods.get_blade_modifier(honoka);
-    fire_live_start(&mut game, honoka);
+    fire_live_start_and_drain(&mut game, honoka);
     game.state.mods.get_blade_modifier(honoka) - base
 }
 
@@ -145,7 +126,7 @@ fn an_empty_history_gives_nothing() {
         "precondition: nothing has been switched out of wait, so the history is empty"
     );
     let base = game.state.mods.get_blade_modifier(honoka);
-    fire_live_start(&mut game, honoka);
+    fire_live_start_and_drain(&mut game, honoka);
     assert_eq!(
         game.state.mods.get_blade_modifier(honoka) - base,
         0,
@@ -203,7 +184,7 @@ fn a_member_currently_in_wait_does_not_count() {
         "precondition: a member still in wait has not been activated"
     );
     let base = game.state.mods.get_blade_modifier(honoka);
-    fire_live_start(&mut game, honoka);
+    fire_live_start_and_drain(&mut game, honoka);
     assert_eq!(
         game.state.mods.get_blade_modifier(honoka) - base,
         0,

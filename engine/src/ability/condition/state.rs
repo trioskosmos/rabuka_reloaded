@@ -216,9 +216,19 @@ impl<'a> ConditionContext<'a> {
                     }
                     zones
                 };
-                let has_success_or_live_zone = zones_to_check
-                    .iter()
-                    .any(|z| *z == "success_live_card_zone" || *z == "live_card_zone");
+                // Normalise through `Zone::from_str` rather than comparing the raw
+                // strings. The corpus spells the success zone BOTH
+                // `success_live_card_zone` and `success_live_zone` (`Zone::from_str`
+                // accepts both, and `to_str` emits the short one), so a raw `==`
+                // here meant the short spelling skipped the zone scan entirely and
+                // fell through to `true` at the bottom of this arm — the condition
+                // passed vacuously for every ability that used it.
+                let has_success_or_live_zone = zones_to_check.iter().any(|z| {
+                    matches!(
+                        Zone::from_str(z),
+                        Some(Zone::SuccessLiveZone) | Some(Zone::LiveCardZone)
+                    )
+                });
                 if has_success_or_live_zone {
                     let target = condition.get_target().unwrap_or("self");
                     let player = self.resolve_condition_player(target);
@@ -242,14 +252,13 @@ impl<'a> ConditionContext<'a> {
 
                     let mut found_match = false;
                     'zone_loop: for zone_name in &zones_to_check {
-                        let cards: Vec<i16> = match *zone_name {
-                            "success_live_card_zone" => player
-                                .success_live_card_zone
-                                .cards
-                                .iter()
-                                .copied()
-                                .collect(),
-                            "live_card_zone" => player.live_card_zone.cards.to_vec(),
+                        // Same normalisation as the gate above: both spellings of the
+                        // success zone reach the same zone.
+                        let cards: Vec<i16> = match Zone::from_str(zone_name) {
+                            Some(Zone::SuccessLiveZone) => {
+                                player.success_live_card_zone.cards.to_vec()
+                            }
+                            Some(Zone::LiveCardZone) => player.live_card_zone.cards.to_vec(),
                             _ => continue,
                         };
                         if crate::ability::debug::ABILITY_DEBUG
@@ -334,6 +343,19 @@ impl<'a> ConditionContext<'a> {
                     {
                         log::debug!("[TEMP_DIAG] CONDITION PASSED");
                     }
+                } else if !zones_to_check.is_empty() {
+                    // A zone WAS named, but it is not one this arm can scan (the arm
+                    // only understands the two live zones). The old behaviour here was
+                    // to fall through to `true`, which made the condition pass without
+                    // reading anything — a silent false positive. Failing instead turns
+                    // an unscannable `during_live` into a visible defect rather than a
+                    // free pass.
+                    log::debug!(
+                        "[DURING_LIVE] named zone(s) {:?} are not scannable by this arm \
+                         -> false",
+                        zones_to_check
+                    );
+                    return false;
                 }
                 true
             }

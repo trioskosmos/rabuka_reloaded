@@ -272,6 +272,22 @@ pub fn execute_draw(
                 let multiplier =
                     if effect.per_unit_source_any() == Some("this_cost_waited") {
                         cost_waited_members.len().u8_count()
+                    } else if per_unit_type == Some("member")
+                        && !self.selection.changed_state_members.is_empty()
+                    {
+                        // 「これによりアクティブにしたメンバー1人につき、カードを
+                        // 1枚引く」 (PL!-pb2-018-P＋ 矢澤にこ): the count is what the
+                        // PRECEDING `change_state` leg of this same ability actually
+                        // changed — not the members sitting on the drawing player's
+                        // stage, which is what `calculate_per_unit_multiplier` would
+                        // count for the bare counting noun `member`.
+                        //
+                        // Measured before the fix: with two opponent members
+                        // activated the draw was 1, because the multiplier counted
+                        // にこ herself. `changed_state_members` is per-ability
+                        // resolver state, so an ability with no `change_state` leg
+                        // finds it empty and falls through to the old path.
+                        self.selection.changed_state_members.len().u8_count()
                     } else {
                         util::calculate_per_unit_multiplier(
                             per_unit,

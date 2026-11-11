@@ -407,8 +407,13 @@ pub enum LookAndSelectStep {
         destination: String,
         source_zone: String,
     },
+    /// In-progress 「好きな順番で」 answer: the cards named so far, plus where the
+    /// group is headed. `to_bottom` has to survive the continuation prompt —
+    /// re-deriving it from the context is impossible once the step has been
+    /// replaced, and losing it silently put 「デッキの下」 cards on top.
     Order {
         ordered: Vec<i16>,
+        to_bottom: bool,
     },
 }
 

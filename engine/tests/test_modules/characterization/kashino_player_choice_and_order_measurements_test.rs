@@ -12,13 +12,16 @@
 //!
 //!   * `pl_n_bp3_010_r_choose_opponent_recycle_empties_opponent_waitroom` asserts P2's
 //!     deck GAINED cards and P2's waitroom emptied — so the choice is honoured.
-//!   * `dia_then_azuna_share_opponent_waitroom_and_preserve_selection_order` answers
+//!   * `dia_then_azuna_share_opponent_waitroom_and_honour_the_chosen_order` answers
 //!     the `SelectTarget` with `select_option(1)` and then asserts, on the very next
 //!     prompt, `target_player_id == Some("self")` and
 //!     `filtered_indices == [2, 4]` — the choice is ROUTED into the selection.
-//!   * The same test picks with `select_indices(&[1, 0])` and asserts the p2 deck tail
-//!     is `&[b, a, d, c]` — the player's ORDER is preserved, reversed within each
-//!     pair exactly as the picks reversed it.
+//!   * The same test picks with `select_indices(&[1, 0])`, answers both 「好きな順番で」
+//!     prompts with the SECOND candidate, and asserts the p2 deck tail is
+//!     `&[a, b, c, d]` — the CHOSEN order, which is the reverse of the selection order
+//!     within each pair. The two were the same question once: the order prompt did not
+//!     fire for a 控え室 → デッキの下 move, so the pick order silently decided the
+//!     placement. It fires now, and the assertion is what tells the two apart.
 //!
 //! So both clauses work, and the "card loss" I reported was the third leg of the same
 //! mistake: my helper answered the FIRST prompt with `select_option` without draining

@@ -46,6 +46,19 @@ impl<'a> ConditionContext<'a> {
                         .map(|c| c.has_blade_heart())
                         .unwrap_or(false)
             }),
+            // No `any_of` list in the corpus names this (the parser never emits
+            // `any_of` at all), but the `_ =>` arm logs and returns false, so leaving
+            // it out would turn a future `any_of: ["no_blade_heart"]` into a silent
+            // "no member qualifies".
+            "no_blade_heart" => master.stage.stage.iter().any(|&id| {
+                id != crate::constants::EMPTY_SLOT
+                    && self
+                        .game_state
+                        .card_database
+                        .get_card(id)
+                        .map(|c| !c.has_blade_heart())
+                        .unwrap_or(false)
+            }),
             "has_live_card" => !master.live_card_zone.cards.is_empty(),
             "is_active_phase" => matches!(
                 self.game_state.current_phase,

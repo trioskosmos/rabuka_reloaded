@@ -6,3 +6,4 @@ pub mod q127_heart_set_plus_global_test;
 pub mod rurino_debut_activate_wait_member_add_live_card_test;
 pub mod subunit_stage_count_gated_debut_heart_test;
 pub mod sumire_highest_center_cost_gains_heart03_test;
+pub mod yell_revealed_live_per_card_heart02_pl_s_sd1_001_test;

@@ -108,6 +108,35 @@ pub struct PlayTimeCostPlay {
     pub area: crate::zones::MemberArea,
 }
 
+/// One executed player decision, as recorded into [`GameState::action_history`].
+///
+/// This is the per-game event log the observation's history features are built
+/// from (obs v2, schema v8): a stateless net could not represent "the opponent
+/// baited last turn" or "they have passed twice" — the documented exploitable
+/// weakness of PokéLLMon-class stateless policies. Recorded at the single
+/// choke point [`crate::game_setup::execute_action`], so the collector, the
+/// arena and the UI all see the same log.
+///
+/// `card` is the action's raw target card id; VISIBILITY filtering (what the
+/// observer may see) happens at observation build time, not here — the log is
+/// engine-internal and `serde(skip)`ped on the wire.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
+pub struct HistoryEvent {
+    pub turn: u8,
+    /// 0 = player1 decided, 1 = player2 decided.
+    pub seat: u8,
+    /// `action_type_index` of the executed action (0..25).
+    pub action_type: u8,
+    /// Target card id, or -1 when the action targets no card.
+    pub card: i16,
+}
+
+/// Ring cap for [`GameState::action_history`]: 32 events is what the obs v2
+/// history features consume (16 per seat), and a full game runs ~24 recorded
+/// steps, so the cap is effectively "whole game" while still bounding memory.
+pub const ACTION_HISTORY_CAP: usize = 64;
+
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
 pub struct GameState {
@@ -134,6 +163,12 @@ pub struct GameState {
     /// [`DEBUG_TRACE_CAP`] entries. Skipped on the wire.
     #[cfg_attr(feature = "serde_support", serde(skip))]
     pub debug_trace: Vec<String>,
+    /// Per-decision event log for the observation's history features (obs v2,
+    /// schema v8). See [`HistoryEvent`]. Capped ring: keeps the most recent
+    /// [`ACTION_HISTORY_CAP`] entries. Skipped on the wire (the 3DS client
+    /// never runs the net, and the log only inflates state transfers).
+    #[cfg_attr(feature = "serde_support", serde(skip))]
+    pub action_history: Vec<HistoryEvent>,
     /// Ability IDs played this turn (turn 1) 窶・CardId for zero-allocation tracking.
     pub turn1_abilities_played: SmallVec<[CardId; 8]>,
     /// Ability IDs played this turn (turn 2) 窶・CardId + count for limit tracking.
@@ -149,8 +184,21 @@ pub struct GameState {
     // are discriminated by whether they parse as i16.
     pub cannot_activate_members: SmallVec<[String; 2]>,
     pub constant_cannot_activate_members: SmallVec<[String; 4]>,
+    /// ver.1.09 PL!HS-bp8-005-*: card ids whose 常時 prints
+    /// 「…いないかぎり、このカードをプレイできない」 and whose condition is
+    /// currently met. Rebuilt from scratch by every `recalculate_constants`
+    /// pass (the same lifecycle as `constant_cannot_activate_members`); read by
+    /// play-action generation and by `handle_play_member_to_stage`.
+    pub constant_cannot_play_members: SmallVec<[i16; 4]>,
     /// Player ids only.
     pub cannot_live_players: SmallVec<[PlayerId; 2]>,
+    /// ver.1.09 rule 8.3.10: per-seat snapshot of whether the live card zone held
+    /// a live card immediately BEFORE the ライブ開始時 abilities were processed.
+    /// Rules 8.3.8/8.3.9 can remove the last live card (e.g. BP08 「ぶる～べりぃ♡
+    /// とれいん」 returns itself to hand); when that happens the performance phase
+    /// ends before the yell (8.3.11). A zone that was ALREADY empty is handled by
+    /// 8.3.6's `empty_live_performance`, so only the true transition is recorded.
+    pub live_start_had_live_cards: [bool; 2],
     /// Member cards that are immune to being put to WAIT by an OPPONENT's effect
     /// ("逶ｸ謇九・蜉ｹ譫懊↓繧医▲縺ｦ縺ｯ繧ｦ繧ｧ繧､繝医＠縺ｪ縺・), recorded as (member_id, owner_id) by
     /// the `cannot_wait_by_effect` restriction. Cleared at the end of the live.
@@ -239,6 +287,12 @@ pub struct GameState {
     pub play_time_cost_play: Option<PlayTimeCostPlay>,
     /// Whether the player accepted the play-time cost reduction choice.
     pub play_time_cost_reduction_accepted: Option<bool>,
+    /// The stage SLOTS the player picked to PAY a play-time cost reduction,
+    /// when the payment is a selection (「自分のステージにいる…のメンバーを2人
+    /// ウェイトにする」). Slot indices, because that is what a `zone: "stage"`
+    /// `SelectCard` answer carries. `None` while the pick is outstanding;
+    /// consumed on the re-entered play action.
+    pub play_time_cost_selection: Option<Vec<usize>>,
     pub looked_at_cards: SmallVec<[i16; 8]>,
     pub ability_applications: SmallVec<[crate::types::AbilityApplication; 4]>,
     /// Abilities that reached their condition gate during a
@@ -625,6 +679,7 @@ impl GameState {
             rule_log: Vec::new(),
             structured_log: Vec::new(),
             debug_trace: Vec::new(),
+            action_history: Vec::new(),
             turn1_abilities_played: SmallVec::new(),
             turn2_abilities_played: SmallVec::new(),
             temporary_effects: SmallVec::new(),
@@ -633,7 +688,9 @@ impl GameState {
             non_stackable_effects: SmallVec::new(),
             cannot_activate_members: SmallVec::new(),
             constant_cannot_activate_members: SmallVec::new(),
+            constant_cannot_play_members: SmallVec::new(),
             cannot_live_players: SmallVec::new(),
+            live_start_had_live_cards: [false; 2],
     wait_immune_members: SmallVec::new(),
             turn_limited_abilities_used: HashMap::default(),
             mulligan_selected_indices: SmallVec::new(),
@@ -671,6 +728,7 @@ impl GameState {
             re_yell_revealed_cards: SmallVec::new(),
             play_time_cost_play: None,
             play_time_cost_reduction_accepted: None,
+            play_time_cost_selection: None,
             looked_at_cards: SmallVec::new(),
              ability_applications: SmallVec::new(),
              considered_abilities: SmallVec::new(),
@@ -1119,6 +1177,55 @@ impl GameState {
             owner,
             reveal_type,
         );
+    }
+
+    /// Reveal `cards` to both players as ONE event, attributed to `source`.
+    ///
+    /// This is the single door for a 公開. It pushes every card with its meta AND
+    /// writes the rule-log line, so a reveal cannot be recorded without being
+    /// shown, nor shown without a source.
+    ///
+    /// Why it exists: the yell path used to call [`Self::push_revealed_card`]
+    /// directly with `source: None` and no log line at all. A yell is the most
+    /// common reveal in the game, so the display could not say what caused the
+    /// cards (the performed live does), and the rule log — where every other
+    /// reveal path writes a `[[log_reveal_*]]` line — showed nothing at all.
+    /// See docs/FINDINGS.md RVS.
+    ///
+    /// `note` is a short machine-readable reason (`"yell"`, `"re_yell"`,
+    /// `"ability"`, `"cost"`) so a consumer can tell the reveal kinds apart
+    /// without parsing the printed text.
+    pub fn reveal_cards(
+        &mut self,
+        cards: &[i16],
+        source: Option<i16>,
+        owner: Option<u8>,
+        kind: crate::core::types::RevealType,
+        note: &str,
+    ) {
+        if cards.is_empty() {
+            return;
+        }
+        for &card_id in cards {
+            self.push_revealed_card(card_id, source, false, owner, kind);
+        }
+        let names: String = cards
+            .iter()
+            .filter_map(|&cid| self.card_database.get_card(cid))
+            .map(|c| c.name.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let label = match owner {
+            Some(0) => "P1",
+            Some(_) => "P2",
+            None => "-",
+        };
+        let turn = self.turn_number;
+        let kind_str = kind.as_str();
+        self.push_rule_log_fmt(format_args!(
+            "[Turn {}] {} [[log_reveal:type={},source={}]] » {}",
+            turn, label, kind_str, note, names
+        ));
     }
 
     /// Push a card to revealed_cost_cards with source/owner/private tracking.

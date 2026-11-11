@@ -248,6 +248,19 @@ impl<'a> ConditionContext<'a> {
     /// the card-count evaluator — or the combined-zone one for distinct
     /// multi-location conditions — while plain presence uses location.
     fn route_location_condition(&self, condition: &Condition) -> bool {
+        // `no_blade_heart` must reach `evaluate_location_condition`, even when it also
+        // carries a `count`. The plain card counter reads `negation` as PROPERTY
+        // polarity (see `CardFilter::check_card_property`), which is the encoding the
+        // `card_count_condition` family still uses — so sending this variant there
+        // would negate it a second time and 「…を持たないカードが0枚」 would come out
+        // as 「…を持つカードが1枚以上」 (PL!S-bp3-019-L).
+        //
+        // Deliberately narrow: `has_blade_heart` + `negation` stays on the count path,
+        // where that polarity reading is what the 11 `card_count_condition` nodes
+        // (and `preceding_moved` sources such as PL!SP-bp5-002) depend on.
+        if condition.get_card_property() == Some(crate::card::CardProperty::NoBladeHeart) {
+            return self.evaluate_location_condition(condition);
+        }
         if condition.get_count().is_some() || condition.get_source() == Some("preceding_moved") {
             if condition.get_distinct().is_some_and(|d| d.is_distinct())
                 && condition.get_locations().is_some()

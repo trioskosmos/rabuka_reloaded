@@ -339,6 +339,14 @@ impl AbilityResolver {
                         "has_blade_heart" => {
                             card_db.get_card(id).is_some_and(|c| c.has_blade_heart())
                         }
+                        // The property-polarity twin of the line above. No effect node in
+                        // the corpus carries it today (the parser only mints
+                        // `no_blade_heart` on `location_condition`, never on a move), but
+                        // `_ => false` would silently reject EVERY card if one ever did —
+                        // so the arm is spelled out rather than left to the fallback.
+                        "no_blade_heart" => {
+                            card_db.get_card(id).is_some_and(|c| !c.has_blade_heart())
+                        }
                         "has_score_icon" => {
                             card_db.get_card(id).is_some_and(|c| c.has_score_icon())
                         }

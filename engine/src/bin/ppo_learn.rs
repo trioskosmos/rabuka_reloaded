@@ -41,7 +41,7 @@
 use std::io::Read;
 
 use rabuka_engine::bot::encoding::{ActionEncoding, EncodedState, ACTION_ENC_DIM};
-use rabuka_engine::bot::neural::PolicyNet;
+use rabuka_engine::bot::neural::{PolicyNet, CARD_KEY_DIM};
 
 const HIDDEN: usize = 256;
 const MAGIC: u32 = 0x5242_504B;
@@ -87,6 +87,15 @@ fn load(path: &str) -> Vec<Step> {
     };
     assert_eq!(rd_u32(&buf, &mut p), MAGIC, "bad magic");
     let version = rd_u32(&buf, &mut p);
+    // v4 stores RAW rewards (0 everywhere, terminal ±1 per seat) so a torch
+    // trainer can run GAE-lambda itself. This learner assumes v3's
+    // pre-discounted rewards; feeding it a v4 file would silently mis-train,
+    // so it refuses loudly instead.
+    assert!(
+        version <= 3,
+        "unsupported trajectory version {version}: v4 corpora are raw-reward; \
+         train them with tools/train_ppo.py, not ppo_learn"
+    );
     assert!(version >= 2, "unsupported trajectory version {version}");
     let has_seat = version >= 3;
     let state_dim = rd_u32(&buf, &mut p) as usize;
@@ -155,6 +164,11 @@ struct Fwd {
     hidden: Vec<Vec<f32>>,
     /// The flat state vector, needed for the `W1_state` gradient.
     state: Vec<f32>,
+    /// Pointer head: the query (one per decision) and each action's card key,
+    /// plus the (card, type, zone, position) indices its other terms read.
+    q: Vec<f32>,
+    keys: Vec<Vec<f32>>,
+    meta: Vec<(usize, usize, usize, usize)>,
 }
 
 impl Fwd {
@@ -188,6 +202,9 @@ fn forward(net: &PolicyNet, step: &Step) -> Option<Fwd> {
     let mut logits = Vec::with_capacity(step.actions.len());
     let mut acts_enc = Vec::with_capacity(step.actions.len());
     let mut hidden = Vec::with_capacity(step.actions.len());
+    let q = net.pointer_query(&h_state);
+    let mut keys = Vec::with_capacity(step.actions.len());
+    let mut meta = Vec::with_capacity(step.actions.len());
     for act in &step.actions {
         let enc = act.encode(&net.card_embed, &net.zone_embed, &net.action_type_embed);
         let mut hv = vec![0.0f32; HIDDEN];
@@ -202,9 +219,28 @@ fn forward(net: &PolicyNet, step: &Step) -> Option<Fwd> {
         for (w, h) in net.w_policy.iter().zip(hv.iter()) {
             z += w * h;
         }
+        // Pointer head, identical to `PolicyNet::evaluate_actions`.
+        let cid = usize::try_from(act.target_card_id.max(0)).unwrap_or(0);
+        let base = cid * CARD_KEY_DIM;
+        let key: Vec<f32> = if base + CARD_KEY_DIM <= net.card_key.len() {
+            net.card_key[base..base + CARD_KEY_DIM].to_vec()
+        } else {
+            vec![0.0f32; CARD_KEY_DIM]
+        };
+        for m in 0..CARD_KEY_DIM {
+            z += q[m] * key[m];
+        }
+        let ty = usize::from(act.action_type);
+        let zone = usize::from(act.target_zone);
+        let pos = usize::from(act.position);
+        z += net.u_type.get(ty).copied().unwrap_or(0.0)
+            + net.v_zone.get(zone).copied().unwrap_or(0.0)
+            + net.v_pos.get(pos).copied().unwrap_or(0.0);
         logits.push(z);
         acts_enc.push(enc);
         hidden.push(hv);
+        keys.push(key);
+        meta.push((cid, ty, zone, pos));
     }
 
     let max = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
@@ -229,6 +265,9 @@ fn forward(net: &PolicyNet, step: &Step) -> Option<Fwd> {
         acts_enc,
         hidden,
         state: step.state_flat.clone(),
+        q,
+        keys,
+        meta,
     })
 }
 
@@ -484,6 +523,51 @@ fn apply_policy_grad(net: &mut PolicyNet, f: &Fwd, chosen: usize, scale: f32, lr
             g += dz[i] * f.hidden[i][j];
         }
         net.w_policy[j] -= lr * scale * g;
+    }
+    // ── Pointer head ────────────────────────────────────────────────────────
+    // logit_i = base_i + q·k_i + u[type_i] + v[zone_i] + v[pos_i], q = q_proj·h
+    // dL/dq   = Σ d_i·k_i        dL/dk_i = d_i·q
+    // dL/dq_proj += dq ⊗ h       dL/dh  += q_projᵀ·dq
+    let mut dq = vec![0.0f32; CARD_KEY_DIM];
+    for i in 0..n {
+        let d = scale * dz[i];
+        if d.abs() < 1e-12 {
+            continue;
+        }
+        let (cid, ty, zone, pos) = f.meta[i];
+        let base = cid * CARD_KEY_DIM;
+        if base + CARD_KEY_DIM <= net.card_key.len() {
+            for m in 0..CARD_KEY_DIM {
+                net.card_key[base + m] -= lr * d * f.q[m];
+                dq[m] += d * f.keys[i][m];
+            }
+        }
+        if let Some(w) = net.u_type.get_mut(ty) {
+            *w -= lr * d;
+        }
+        if let Some(w) = net.v_zone.get_mut(zone) {
+            *w -= lr * d;
+        }
+        if let Some(w) = net.v_pos.get_mut(pos) {
+            *w -= lr * d;
+        }
+    }
+    if dq.iter().any(|v| v.abs() > 1e-12) {
+        for j in 0..HIDDEN {
+            let h = f.h_state[j];
+            let mut acc = 0.0f32;
+            for m in 0..CARD_KEY_DIM {
+                acc += net.q_proj[j * CARD_KEY_DIM + m] * dq[m];
+            }
+            if h > 0.0 {
+                dh_state[j] += acc;
+            }
+            if h != 0.0 {
+                for m in 0..CARD_KEY_DIM {
+                    net.q_proj[j * CARD_KEY_DIM + m] -= lr * dq[m] * h;
+                }
+            }
+        }
     }
     let state_dim = EncodedState::state_dim();
     // h_state passed in is post-ReLU; recompute the pre-activation sign from the

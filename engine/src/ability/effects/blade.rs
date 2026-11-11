@@ -112,8 +112,55 @@ impl AbilityResolver {
         }
     }
 
-    pub(crate) fn execute_set_blade_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let value: u8 = effect.value_any().unwrap_or(effect.count_or(0));
+    /// 「…は{{blade_heart08.png|b_heart08}}を持つ」 (PL!-bp8-023-L, ver.1.09).
+    ///
+    /// A CONTINUOUS grant, not a one-shot write: the printed cards only start
+    /// existing after the yell reveal, which happens AFTER this ライブ開始時
+    /// trigger resolves. So the executor does exactly two things — records the
+    /// owner marker that `process_yell_zone_cards` and the
+    /// `has_orange_blade_heart` condition predicate read, and registers a
+    /// `live_end` temporary effect whose expiry clears the marker. Which
+    /// revealed cards qualify (own, cost ≤ 4, no printed blade heart) is decided
+    /// lazily at every read site, so no card list is snapshot here.
+    pub(crate) fn execute_grant_blade_heart(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
+        let blade_type_binding = effect.blade_type_any();
+        let blade_type = blade_type_binding.unwrap_or("");
+        if blade_type != "b_heart08" && blade_type != "orange" && blade_type != "heart08" {
+            log::error!(
+                "[GRANT_BLADE_HEART] unsupported blade heart {:?} — only the \
+                 ver.1.09 orange blade heart (b_heart08) has a grant path",
+                blade_type
+            );
+            return;
+        }
+        let target = effect.target_name();
+        let dur_binding = effect.duration_any();
+        let duration = dur_binding;
+        let owner_id = gs.resolve_target_player(target).id.as_str().to_string();
+        let seat = if owner_id == gs.player1.id.as_str() { 0usize } else { 1usize };
+        gs.mods.orange_blade_grant[seat] = true;
+        gs.push_rule_log_fmt(format_args!(
+            "[GRANT_BLADE_HEART] owner={} seat={} until {:?}",
+            owner_id,
+            seat,
+            duration.unwrap_or("(none)")
+        ));
+        // Duration expiry owns the revert (see revert_expired_effect's
+        // "grant_blade_heart" arm). Without a registered effect the marker
+        // would outlive the printed ライブ終了時まで.
+        if duration.is_some() {
+            util::push_temporary_effect(
+                gs,
+                "grant_blade_heart",
+                duration,
+                &owner_id,
+                "Grant orange blade heart (b_heart08) to qualifying yell-revealed members",
+                None,
+            );
+        }
+    }
+
+    pub(crate) fn execute_set_blade_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {        let value: u8 = effect.value_any().unwrap_or(effect.count_or(0));
         let target = effect.target_name();
         let pp = self.player_prefix(gs);
         let act_name = gs

@@ -104,7 +104,6 @@
   "engine/tests/test_modules/effects/gain/blades/live_start/mirai_no_oto_live_start_optional_deck_bottom_blades_test.rs": 1,
   "engine/tests/test_modules/effects/gain/blades/per_card/bp7_parser_gap_cards_test.rs": 4,
   "engine/tests/test_modules/effects/gain/blades/per_card/hazuki_activate_discard_per_liella_member_blade_test.rs": 1,
-  "engine/tests/test_modules/effects/gain/blades/per_card/kanon_debut_one_per_group_deck_bottom_edge_test.rs": 1,
   "engine/tests/test_modules/effects/gain/blades/per_card/q148_waited_member_blade_total_test.rs": 3,
   "engine/tests/test_modules/effects/gain/blades/per_card/q273_fired_debut_ability_cost_paid_test.rs": 1,
   "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs": 3,

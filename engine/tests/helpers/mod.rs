@@ -84,10 +84,28 @@ pub fn load_real_database() -> Arc<CardDatabase> {
             CardLoader::load_cards_from_strs(CARDS_JSON).expect("Failed to load embedded cards");
         let mut db = CardDatabase::load_or_create(cards);
         let tids: Vec<i16> = db.iter_cards().map(|(id, _)| id).collect();
+        // Card ids are `i16`, and every distinct physical copy consumes one of
+        // them just like a printed card does. The pool depth is therefore
+        // DERIVED from the ids still free after the printed cards — never a
+        // literal. It used to be a hard-coded 11, which was already close to
+        // the ceiling (2700 cards * 12 ids = 32400 of 32767); adding BP08's
+        // 172 cards pushed it to 34464 and `CardDatabase::create_copy` panicked
+        // with "attempt to add with overflow" while preloading the shared DB,
+        // taking down the whole suite. Now each expansion simply lowers the
+        // per-card depth instead of overflowing, and `new_id`'s documented
+        // aliasing fallback covers any test that needs more distinct instances
+        // than the id space can give one card.
+        let free_ids = (i16::MAX as usize).saturating_sub(tids.len());
+        let copies_per_card = free_ids / tids.len();
+        assert!(
+            copies_per_card > 0,
+            "card id space exhausted: {} printed cards leave no room for copy ids",
+            tids.len()
+        );
         let mut pool: HashMap<i16, Vec<i16>> = HashMap::new();
         for &tid in &tids {
-            let mut v = Vec::with_capacity(11);
-            for _ in 0..11 {
+            let mut v = Vec::with_capacity(copies_per_card);
+            for _ in 0..copies_per_card {
                 v.push(db.create_copy(tid));
             }
             pool.insert(tid, v);
@@ -138,6 +156,54 @@ pub fn fire_trigger(
     );
     game.state.activating_card = Some(cid);
     game.state.process_pending_auto_abilities(&pid);
+}
+
+/// Fire a card's `nth` ability that carries `trig`.
+///
+/// `nth` counts only the abilities whose trigger matches, so `nth = 0` is the
+/// first one — which is what [`fire_trigger`] does. Both resolve the ability id
+/// from the database (`card_no + "_" + full_text`) rather than hardcoding it, so
+/// a test cannot go stale when the parser re-spaces an ability's text.
+pub fn fire_trigger_nth(
+    game: &mut TestGame,
+    cid: i16,
+    trigger: rabuka_engine::core::types::AbilityTrigger,
+    trig: &str,
+    nth: usize,
+) {
+    let ability_id = {
+        let card = game.db.get_card(cid).unwrap();
+        let ab = card
+            .resolved_abilities()
+            .filter(|a| a.triggers.as_deref() == Some(trig))
+            .nth(nth)
+            .unwrap_or_else(|| panic!("card {} lacks '{trig}' ability #{nth}", card.card_no));
+        format!("{}_{}", card.card_no, ab.full_text)
+    };
+    let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
+    let pid = game.state.player1.id.clone();
+    game.state.trigger_auto_ability(
+        ability_id,
+        trigger,
+        pid.clone(),
+        Some(card_no),
+        Some(cid),
+        None,
+        None,
+    );
+    game.state.activating_card = Some(cid);
+    game.state.process_pending_auto_abilities(&pid);
+}
+
+/// `fire_trigger` specialised for ライブ開始時 — by far the most common trigger
+/// in the suite. 33 test files used to carry their own 22-line copy of this.
+pub fn fire_live_start(game: &mut TestGame, cid: i16) {
+    fire_trigger(
+        game,
+        cid,
+        rabuka_engine::core::types::AbilityTrigger::LiveStart,
+        "ライブ開始時",
+    );
 }
 
 pub fn scan_autos_both(game: &mut TestGame) {
@@ -233,9 +299,10 @@ impl TestGame {
 
     pub fn new_id(&self, card_no: &str) -> i16 {
         self.consume_id(card_no, |template_id| {
-            // Past the 11-copy pool: fall back to the shared template id
-            // (same as id()). Always real card data, never a collision —
-            // at the cost of aliasing: instances past 11 are NOT distinct.
+            // Past the id-space-derived copy pool: fall back to the shared
+            // template id (same as id()). Always real card data, never a
+            // collision — at the cost of aliasing: instances past the derived
+            // depth are NOT distinct.
             // Bulk deck filler must use game.id() (shared template) anyway;
             // staged/played/tracked cards must stay within pool range.
             template_id

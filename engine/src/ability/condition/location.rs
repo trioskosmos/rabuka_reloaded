@@ -26,6 +26,7 @@ impl<'a> ConditionContext<'a> {
             Some(CardProperty::HasAllBlade) => "has_all_blade",
             Some(CardProperty::HasDrawIcon) => "has_draw_icon",
             Some(CardProperty::HasColourlessBladeHeart) => "has_colourless_blade_heart",
+            Some(CardProperty::NoBladeHeart) => "no_blade_heart",
             // `_ => return true` is a trap for a new variant. A property that reaches
             // here unmapped is treated as "no restriction", so the clause fires on
             // every card in the zone. That is exactly what happened to
@@ -57,8 +58,12 @@ impl<'a> ConditionContext<'a> {
                 .collect(),
         };
         let neg = condition.get_negation().unwrap_or(false);
+        // An EMPTY zone satisfies a negated clause vacuously (「…がない」 is true when
+        // there is nothing to find) and can never satisfy a positive one (「…がある」
+        // is false). The old `return true` here answered "true" for BOTH, so a
+        // positive `card_property` on an empty zone passed unconditionally.
         if check_cards.is_empty() {
-            return true;
+            return neg;
         }
         let blade_type_override = if location == "revealed_cards" {
             crate::turn::live::blade_type_override_for_stage(
@@ -68,43 +73,51 @@ impl<'a> ConditionContext<'a> {
         } else {
             None
         };
+        // The blade-heart predicate, shared by BOTH polarities so `has_blade_heart`
+        // and `no_blade_heart` can never drift apart.
+        //
+        // It counts ALLブレード / スコア / ドロー as ブレードハート, on every path
+        // including a yell-triggered `revealed_cards` check.
+        //
+        // Ruling: cards/qa_data.json Q112 (2025.05.30), asked about exactly this
+        // printed shape —
+        //   『…エールにより公開された自分のカードの中にブレードハートを持つカードが
+        //     ないとき、…』について。ALLブレード、スコア、ドローはブレードハートに
+        //     含まれますか？
+        //   「はい、含まれます。」
+        //
+        // This used to prefer `has_blade_heart_strict()` (blade_heart only) on the
+        // yell-revealed path, which excludes the スコア/ドロー icons Q112 says to
+        // include.
+        //
+        // I tried removing that special case. All 22 tests in
+        // tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/ pass IDENTICALLY
+        // with and without it — including the three Q112 cards that do set
+        // `yell_trigger` (PL!SP-bp2-015-N / -020-N / -021-N, confirmed the only three
+        // parses carrying has_blade_heart + revealed_cards + yell_trigger together).
+        // So this site is NOT what evaluates them: the loose, ruled predicate is
+        // reached by others (condition/state.rs, condition/compound.rs,
+        // util::check_card_property), and the edit was unobservable.
+        //
+        // Therefore it is left in place and NOT claimed as a fix. It is either dead
+        // for these cards or serves a path with no coverage. Resolving that needs a
+        // test that exercises THIS site, or the `has_blade_heart` sites consolidated
+        // the way F1 consolidated `exclude_self`. See docs/EDGE_CASE_FINDINGS.md.
+        let blade_heart = |id: i16| -> bool {
+            let c = card_db.get_card(id);
+            if location == "revealed_cards" && condition.get_yell_trigger() == Some(true) {
+                c.is_some_and(|c| c.has_blade_heart_strict())
+            } else {
+                c.is_some_and(|c| c.has_blade_heart())
+            }
+        };
         let has_prop = |id: i16| -> bool {
             let c = card_db.get_card(id);
             match prop {
-                // `has_blade_heart` counts ALLブレード / スコア / ドロー as ブレードハート, on
-                // every path including a yell-triggered `revealed_cards` check.
-                //
-                // Ruling: cards/qa_data.json Q112 (2025.05.30), asked about exactly this
-                // printed shape —
-                //   『…エールにより公開された自分のカードの中にブレードハートを持つカードが
-                //     ないとき、…』について。ALLブレード、スコア、ドローはブレードハートに
-                //     含まれますか？
-                //   「はい、含まれます。」
-                //
-                // This used to prefer `has_blade_heart_strict()` (blade_heart only) on the
-                // yell-revealed path, which excludes the スコア/ドロー icons Q112 says to
-                // include.
-                //
-                // I tried removing that special case. All 22 tests in
-                // tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/ pass IDENTICALLY
-                // with and without it — including the three Q112 cards that do set
-                // `yell_trigger` (PL!SP-bp2-015-N / -020-N / -021-N, confirmed the only three
-                // parses carrying has_blade_heart + revealed_cards + yell_trigger together).
-                // So this site is NOT what evaluates them: the loose, ruled predicate is
-                // reached by others (condition/state.rs, condition/compound.rs,
-                // util::check_card_property), and the edit was unobservable.
-                //
-                // Therefore it is left in place and NOT claimed as a fix. It is either dead
-                // for these cards or serves a path with no coverage. Resolving that needs a
-                // test that exercises THIS site, or the `has_blade_heart` sites consolidated
-                // the way F1 consolidated `exclude_self`. See docs/EDGE_CASE_FINDINGS.md.
-                "has_blade_heart" => {
-                    if location == "revealed_cards" && condition.get_yell_trigger() == Some(true) {
-                        c.is_some_and(|c| c.has_blade_heart_strict())
-                    } else {
-                        c.is_some_and(|c| c.has_blade_heart())
-                    }
-                }
+                "has_blade_heart" => blade_heart(id),
+                // 「ブレードハートを持たない…」 — the PROPERTY is negated, the clause is
+                // not. See `CardProperty::NoBladeHeart` and docs/FINDINGS.md NEG.
+                "no_blade_heart" => !blade_heart(id),
                 "has_score_icon" => c.is_some_and(|c| c.has_score_icon()),
                 "has_draw_icon" => c.is_some_and(|c| c.has_draw_icon()),
                 "has_colourless_blade_heart" => {
@@ -134,23 +147,13 @@ impl<'a> ConditionContext<'a> {
                 _ => false,
             }
         };
-        if neg {
-            let property_cards: Vec<i16> = check_cards
-                .iter()
-                .copied()
-                .filter(|&id| has_prop(id))
-                .collect();
-            log::debug!(
-                "[CARD_PROPERTY_FILTER] zone={} property={} negated={} override={:?} candidates={:?} matches={:?}",
-                location,
-                prop,
-                neg,
-                blade_type_override,
-                check_cards,
-                property_cards
-            );
-            return property_cards.is_empty();
-        }
+        // ONE predicate for both polarities. The negated case used to return
+        // `property_cards.is_empty()` straight after filtering on `has_prop` alone, so
+        // every qualifier the clause printed — `card_type`, `group_names`,
+        // `cost_limit`, the original-blade/heart bounds — was silently dropped, while
+        // the positive path applied all four. `PL!N-bp5-005-AR`'s 「コスト15以上の
+        // ブレードハートを持たない『虹ヶ咲』のメンバー」 therefore never tested the
+        // cost or the group at all. See docs/FINDINGS.md NEG.
         // `filter_subset()` is loop-invariant here: it reads only `condition`
         // (21-arm `common()` match + 9 field reads + a 40-field `CardFilter`
         // construction), so building it per candidate card meant rebuilding the
@@ -177,7 +180,24 @@ impl<'a> ConditionContext<'a> {
             check_cards,
             matching
         );
-        !matching.is_empty()
+        // 「…がある」 asks whether one exists; 「…がない」 asks whether NONE does.
+        //
+        // When the clause ALSO states a count (「…を持たないカードが0枚」) the
+        // comparison is over the FILTERED set, not the raw zone: `route_location_condition`
+        // used to send every count-bearing location condition to the plain card counter,
+        // which has no notion of `card_property`, so `PL!S-bp3-019-L`'s branch A asked
+        // only "was anything revealed?" and answered true for a reveal full of blade
+        // hearts. `matched` is the count that question should have used.
+        let matched = u8::try_from(matching.len()).unwrap_or(u8::MAX);
+        let base = match condition.get_count() {
+            Some(threshold) => compare_counts(condition.get_operator(), matched, threshold),
+            None => !matching.is_empty(),
+        };
+        if neg {
+            !base
+        } else {
+            base
+        }
     }
 
     pub(crate) fn check_baton_touch(&self, condition: &Condition) -> bool {
@@ -637,6 +657,32 @@ impl<'a> ConditionContext<'a> {
         h <= need
     }
 
+    /// 「自分のステージの**エリアすべてに**…」 — is every area occupied?
+    ///
+    /// `None` means "this condition does not ask for it"; `Some(false)` means it asks
+    /// and the board does not satisfy it. Callers must not treat `None` as a failure.
+    ///
+    /// Deliberately counts OCCUPANCY only. Which cards are allowed to occupy the areas
+    /// is the group/type filter's job, applied separately by the count path — the
+    /// printed clause 「エリアすべてに『虹ヶ咲』のメンバーがいて」 is satisfied by
+    /// occupancy *and* the filter together, and keeping the two apart is what lets this
+    /// helper be reused by the `all_members` branch, which does its own filtering.
+    pub(crate) fn all_areas_occupied(&self, condition: &Condition) -> Option<bool> {
+        if !condition.get_all_areas().unwrap_or(false) {
+            return None;
+        }
+        let target = self.resolve_target_for_scope(condition);
+        let full = |p: &crate::player::Player| {
+            p.stage.stage.iter().filter(|&&c| c != -1).count() == 3
+        };
+        Some(if target == "both" {
+            full(self.resolve_condition_player("self"))
+                && full(self.resolve_condition_player("opponent"))
+        } else {
+            full(self.resolve_condition_player(target))
+        })
+    }
+
     pub(crate) fn evaluate_location_condition(&self, condition: &Condition) -> bool {
         // NOTE: negation is NOT handled here — the parser sets `negation: True` on
         // conditions derived from natural-language negatives (e.g. "ない"), and the
@@ -657,6 +703,16 @@ impl<'a> ConditionContext<'a> {
         // group. A zone this helper does not enumerate falls through untouched.
         if condition.get_all_members().unwrap_or(false) {
             if let Some(verdict) = self.evaluate_all_members_condition(condition) {
+                // 「エリアすべてに…」 is an ADDITIONAL requirement that
+                // `evaluate_all_members_condition` does not implement, and a node may
+                // carry both markers. The two are NOT equivalent: `all_members` says
+                // every card present matches, `all_areas` says every area is occupied.
+                // Two members plus an empty area satisfies the first and not the second,
+                // and only the second is printed. Returning the verdict unguarded made
+                // the area requirement unreachable (docs/FINDINGS.md AAR).
+                if verdict && self.all_areas_occupied(condition) == Some(false) {
+                    return false;
+                }
                 return verdict;
             }
         }
@@ -708,9 +764,29 @@ impl<'a> ConditionContext<'a> {
             log::debug!("[LOC_COND] failed at check_heart_colors");
             return false;
         }
-        if !self.check_card_property(condition, player, location) {
-            log::debug!("[LOC_COND] failed at check_card_property");
-            return false;
+        // A `card_property` clause owns the WHOLE answer, so it returns here rather than
+        // gating the generic scan below.
+        //
+        // `check_card_property` applies the property, the full `CardFilter`
+        // (card_type / group_names / cost bounds / heart bounds), the `count` threshold
+        // and the clause negation — all over the same card set. Falling through would
+        // re-count that set WITHOUT the property, because `filter_subset()` carries no
+        // `card_property` field. That is exactly how `PL!S-bp3-019-L`'s
+        // 「ブレードハートを持たないカードが0枚の場合」 was reduced to "was anything
+        // revealed?": the property gate passed and the generic `count >= 1` then
+        // overrode it. See docs/FINDINGS.md NEG.
+        if condition.get_card_property().is_some() {
+            // The yell gate lives in the `cards` scan below, which this branch skips, so
+            // it has to be re-stated here: 「エールにより公開された…」 is meaningless
+            // when no yell happened, and without this the clause would be vacuously true
+            // on an empty reveal and grant the heart with no yell at all.
+            if location == "revealed_cards"
+                && condition.get_yell_trigger() == Some(true)
+                && !self.game_state.yell_occurred
+            {
+                return false;
+            }
+            return self.check_card_property(condition, player, location);
         }
         if !self.check_baton_touch(condition) {
             log::debug!("[LOC_COND] failed at check_baton_touch");
@@ -991,19 +1067,8 @@ impl<'a> ConditionContext<'a> {
                 }
             }
         }
-        if condition.get_all_areas().unwrap_or(false) {
-            let areas_ok = if is_both {
-                let self_p = self.resolve_condition_player("self");
-                let opp_p = self.resolve_condition_player("opponent");
-                let self_full = self_p.stage.stage.iter().filter(|&&c| c != -1).count() == 3;
-                let opp_full = opp_p.stage.stage.iter().filter(|&&c| c != -1).count() == 3;
-                self_full && opp_full
-            } else {
-                player.stage.stage.iter().filter(|&&c| c != -1).count() == 3
-            };
-            if !areas_ok {
-                return false;
-            }
+        if self.all_areas_occupied(condition) == Some(false) {
+            return false;
         }
         compare_counts(effective_op, count, thresh)
     }

@@ -46,6 +46,7 @@ import json
 import os
 import re
 import struct
+import sys
 import hashlib
 import zlib
 from pathlib import Path
@@ -229,6 +230,7 @@ ACTION_TO_VARIANT_TAG = {
     "activation_cost": 13,
     "set_blade_type": 13,
     "set_blade_count": 13,
+    "grant_blade_heart": 13,
     "set_heart_type": 13,
     "specify_heart_color": 13,
     "choose_required_hearts": 13,
@@ -895,6 +897,13 @@ def main():
             "card_ability_pairs": len(card_ability_pairs),
             "sha256": bytecode_hash,
             "compressed_sha256": hashlib.sha256(compressed).hexdigest()[:16],
+            # This file is a single slot shared with compile_cards.py, so whichever
+            # compiler runs last owns it. Both record the zlib that did the
+            # compressing: CPython 3.14 bundles zlib-ng, whose output for the same
+            # data differs from 3.13's, and that is otherwise an unexplainable
+            # binary diff. refresh.py --check reads this to tell the two apart.
+            "zlib": zlib.ZLIB_VERSION,
+            "python": "%d.%d.%d" % sys.version_info[:3],
         },
     )
     print(f"  manifest: generation_manifest.json")

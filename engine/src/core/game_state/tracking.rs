@@ -1,4 +1,4 @@
-use super::GameState;
+use super::{GameState, ACTION_HISTORY_CAP, HistoryEvent};
 #[cfg(feature = "no_std")]
 use alloc::string::String;
 
@@ -103,6 +103,18 @@ impl GameState {
 
     pub fn is_action_prohibited(&self, action: &str) -> bool {
         self.prohibition_effects.iter().any(|e| e.contains(action))
+    }
+
+    /// Append one decision to the observation history ring (obs v2).
+    ///
+    /// Called from `game_setup::execute_action` only — the single choke point
+    /// every binary (collector, arena, UI) routes decisions through — so the
+    /// log cannot drift between the training and evaluation paths.
+    pub fn push_action_history(&mut self, event: HistoryEvent) {
+        if self.action_history.len() >= ACTION_HISTORY_CAP {
+            self.action_history.remove(0);
+        }
+        self.action_history.push(event);
     }
 
 }

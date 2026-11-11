@@ -113,6 +113,20 @@ impl GameState {
                     }
                 }
             }
+            "grant_blade_heart" => {
+                // PL!-bp8-023-L's ライブ終了時まで orange-blade grant: drop the
+                // owner marker so the yell pools and the
+                // `has_orange_blade_heart` predicate stop treating qualifying
+                // revealed members as orange.
+                let target = effect.target_player_id.clone();
+                let seat = if target == self.player1.id.as_str() { 0usize } else { 1usize };
+                self.mods.orange_blade_grant[seat] = false;
+                log::debug!(
+                    "[GRANT_BLADE_HEART] expired for {} (seat {}) — grant inactive",
+                    target,
+                    seat
+                );
+            }
             s if s.starts_with("gain_blade") => {
                 if let Some(ref data) = effect.effect_data {
                     for item in data.items() {

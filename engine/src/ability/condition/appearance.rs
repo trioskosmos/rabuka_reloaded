@@ -391,6 +391,9 @@ impl<'a> ConditionContext<'a> {
                     CardProperty::HasAllBlade => c.has_all_blade(),
                     CardProperty::HasDrawIcon => c.has_draw_icon(),
                     CardProperty::HasColourlessBladeHeart => c.has_colourless_blade_heart(),
+                    // Polarity lives in the property; the clause negation below still
+                    // applies on top of it (see CardProperty::NoBladeHeart).
+                    CardProperty::NoBladeHeart => !c.has_blade_heart(),
                 })
         });
         let negated = condition.get_negation().unwrap_or(false);

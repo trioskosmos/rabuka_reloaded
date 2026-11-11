@@ -173,7 +173,14 @@ def s5_validation(data):
 
 def s6_untested(data):
     # Collect every card id quoted in the Rust test suite.
-    pat = re.compile(r'"([A-Z]{1,4}![A-Za-z0-9!\.\-]+-[A-Za-z]{2}\d-\d{3}[A-Za-z\-]*)"?')
+    #
+    # The set element has to cover the whole grammar, not just the `bpN`/`sdN`
+    # shape: promos are `PL!-PR-007-PR` (no digits after the set) and parallel
+    # prints end in `＋`/`+`. The previous pattern demanded `-[A-Za-z]{2}\d-`,
+    # so it could never match a `-PR-` card and reported 348 untested abilities
+    # when the real figure was a fraction of that — a false alarm that hid the
+    # genuine gaps in the noise.
+    pat = re.compile(r'"([A-Z][A-Z0-9]*(?:![A-Z]*)?-[A-Za-z0-9]+-\d{3}-[A-Za-z0-9＋+!\-]*)"?')
     covered = set()
     for root, _dirs, files in os.walk(TESTS_DIR):
         for fn in files:
@@ -212,6 +219,11 @@ def main():
     runs = {1: s1_corpus, 2: s2_histograms, 3: s3_suspicious, 4: None,
             5: s5_validation, 6: s6_untested}
 
+    # Sections that return True are failures. `s5_validation` prints
+    # "FAIL: validation regressions" and then had its return value thrown away
+    # here, so the process still exited 0 — the exact shape this script exists to
+    # catch, in the script itself.
+    failed = False
     for n, fn in runs.items():
         if want and n not in want and n != 4:
             continue
@@ -219,12 +231,16 @@ def main():
             unknown = s4_key_audit(data)
             if unknown:
                 print("FAIL: new emitted keys not declared in engine/src/core/card (see above)")
-                sys.exit(1)
+                failed = True
             continue
         print("=" * 72)
         print(f"SECTION {n}")
-        fn(data)
-    sys.exit(0)
+        if fn(data):
+            failed = True
+    if failed:
+        print("=" * 72)
+        print("FAIL: see the sections marked FAIL above")
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

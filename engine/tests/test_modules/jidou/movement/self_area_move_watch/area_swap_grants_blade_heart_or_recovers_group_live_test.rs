@@ -73,3 +73,115 @@ fn self_wait_activation_then_area_swap_removes_wait_state() {
         "若菜四季 ab#1 should reactivate a wait member on area move"
     );
 }
+
+// ---------------------------------------------------------------------------
+// 米女メイ `PL!SP-bp4-007` ab#0 — the four filters the positive test cannot see.
+//
+// 自動／ターン1回：このメンバーがエリアを移動したとき、自分の控え室から、
+// **スコア3以下**の**『Liella!』**の**ライブカード**を1枚手札に加える。
+//
+// `area_swap_recovers_low_score_group_live` above only ever supplies a card that
+// passes all three filters at once, so it is equally consistent with all three being
+// ignored (`TEST_INVENTORY.json` scored this ability `has_negative: false`). Each
+// filter is isolated below: exactly one property of the candidate is wrong per test,
+// so a failure names the filter that was dropped.
+//
+// Fixtures are pinned (score / card type / group) before use — a card-data edit that
+// turned `PL!SP-bp7-027-L` into a score-3 live would otherwise turn the score test
+// into a duplicate of the positive one and nobody would notice.
+// ---------------------------------------------------------------------------
+
+/// A Liella! live with score 5 — the 「スコア3以下」 bound must reject it.
+const HIGH_SCORE_GROUP_LIVE: &str = "PL!SP-bp7-027-L";
+/// A live with score 1 from a different series — 「『Liella!』の」 must reject it.
+const OTHER_GROUP_LOW_LIVE: &str = "PL!N-bp1-026-L";
+/// A Liella! MEMBER — 「ライブカード」 must reject it even though the group matches.
+const GROUP_MEMBER: &str = "PL!SP-bp7-022-N";
+
+/// Stage May, put `candidate` in the waitroom, and swap her area once.
+/// Returns the game plus the candidate id.
+fn swap_with_candidate(candidate: &str) -> (TestGame, i16) {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let may = game.id("PL!SP-bp4-007-R");
+    let cand = game.id(candidate);
+    game.state.player1.waitroom.cards.push(cand);
+
+    // Pin the fixture so the negative is about the FILTER, not about a card-data drift.
+    let card = game.db.get_card(cand).expect("candidate exists");
+    assert_eq!(
+        card.card_type.as_card_str(),
+        if candidate == GROUP_MEMBER {
+            "member_card"
+        } else {
+            "live_card"
+        },
+        "precondition: {candidate} card type"
+    );
+
+    stage_member_and_swap_area(&mut game, may, MemberArea::Center);
+    (game, cand)
+}
+
+#[test]
+fn a_group_live_above_the_score_bound_is_not_recovered() {
+    let (game, cand) = swap_with_candidate(HIGH_SCORE_GROUP_LIVE);
+    game.assert_card_in_group(cand, "Liella!", "fixture is in the group");
+    let score = game.db.get_card(cand).and_then(|c| c.score).unwrap_or(0);
+    assert!(
+        score > 3,
+        "precondition: {HIGH_SCORE_GROUP_LIVE} must score above the bound (got {score})"
+    );
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&cand),
+        "「スコア3以下」 — a score-{score} Liella! live is outside the bound and must \
+         stay in the waitroom"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&cand),
+        "the rejected card must still be in the waitroom"
+    );
+}
+
+#[test]
+fn a_low_score_live_from_another_group_is_not_recovered() {
+    let (game, cand) = swap_with_candidate(OTHER_GROUP_LOW_LIVE);
+    let score = game.db.get_card(cand).and_then(|c| c.score).unwrap_or(0);
+    assert!(
+        score <= 3,
+        "precondition: {OTHER_GROUP_LOW_LIVE} must be inside the score bound (got {score})"
+    );
+    assert!(
+        !rabuka_engine::ability::util::card_matches_group_str(
+            &game.db,
+            cand,
+            Some("Liella!")
+        ),
+        "precondition: {OTHER_GROUP_LOW_LIVE} must NOT be Liella!"
+    );
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&cand),
+        "「『Liella!』のライブカード」 — a score-{score} live from another series is \
+         inside the score bound but outside the group, so it must not be recovered"
+    );
+}
+
+#[test]
+fn a_group_member_is_not_recovered() {
+    let (game, cand) = swap_with_candidate(GROUP_MEMBER);
+    game.assert_card_in_group(cand, "Liella!", "fixture is in the group");
+    let cost = game.db.get_card(cand).and_then(|c| c.cost).unwrap_or(99);
+    assert!(
+        cost <= 3,
+        "precondition: {GROUP_MEMBER} must be inside the bound (cost {cost}) so the \
+         only thing rejecting it is the card TYPE"
+    );
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&cand),
+        "「ライブカード」 — a Liella! MEMBER inside the bound must not be recovered: \
+         the card type is a filter, not a description of the waitroom"
+    );
+}

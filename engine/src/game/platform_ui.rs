@@ -345,6 +345,9 @@ fn heart_icon_for(c: &crate::card::HeartColor) -> Option<&'static str> {
         HeartColor::Draw => Some("icon_draw"),
         HeartColor::Score => Some("icon_score"),
         HeartColor::All => Some("icon_all"),
+        // ver.1.09: 橙 heart (rule 2.1.1.1). Rendered with the same marker as
+        // the orange blade heart on BP08 cards.
+        HeartColor::Orange => Some("heart_08"),
     }
 }
 

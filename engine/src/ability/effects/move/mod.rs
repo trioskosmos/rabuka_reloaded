@@ -303,9 +303,19 @@ impl AbilityResolver {
             allow_skip: false,
             options: None,
         });
+        // Carry the REAL destination. `handle_order_selection` used to see a
+        // hardcoded `deck` and therefore always inserted at the front of the deck,
+        // so 「好きな順番でデッキの下に置く」 (PL!S-bp7-007-P, PL!S-cl1-010-CL) asked
+        // for the order and then placed the cards on TOP — the exact opposite of
+        // the printed text. The order itself is the same in both cases: the player
+        // names the group top-to-bottom, so `deck` inserts at the front and
+        // `deck_bottom` appends the same sequence reversed.
         self.in_flight.execution_context = ExecutionContext::LookAndSelect {
             step: LookAndSelectStep::Finalize {
-                destination: Zone::Deck.to_str().to_string(),
+                destination: Zone::from_str(destination)
+                    .map(|z| z.to_str())
+                    .unwrap_or(Zone::Deck.to_str())
+                    .to_string(),
                 source_zone: String::new(),
             },
         };

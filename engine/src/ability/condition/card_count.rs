@@ -110,6 +110,28 @@ impl<'a> ConditionContext<'a> {
                         actual,
                     );
                     actual
+                } else if !hc.is_empty()
+                    && condition.get_heart_source() == Some("blade")
+                    && hc.iter().any(|s| crate::card::parse_heart_color(s)
+                        == crate::card::HeartColor::Orange)
+                {
+                    // ver.1.09 / Snow halation ab#1: 「エールにより公開された自分の
+                    // カードの中に b_heart08 を持つカードが6枚以上」. Orange is a
+                    // card PROPERTY (outside the heart pool), and the Snow
+                    // halation ab#0 grant reaches cost<=4 members without blade
+                    // hearts — so the count needs the owner's live grant flag,
+                    // not a pool read.
+                    let grant_active = if player.id == self.game_state.player1.id {
+                        self.game_state.mods.orange_blade_grant[0]
+                    } else {
+                        self.game_state.mods.orange_blade_grant[1]
+                    };
+                    scoped
+                        .iter()
+                        .filter(|&&cid| {
+                            util::card_has_orange_blade_heart(card_db, cid, grant_active)
+                        })
+                        .count()
                 } else {
                     count_filtered(&scoped, card_type)
                 }
@@ -1081,7 +1103,25 @@ pub(crate) fn card_matches_count_filters(
                             Some(&score_flat),
                             constant_bonus,
                         ),
-                        Some(Zone::SuccessLiveZone) => success_score,
+                        Some(Zone::SuccessLiveZone) => {
+                            // ver.1.09 / PL!-bp8-013-N: while the owner's 常時
+                            // reference bonus is active AND their success zone
+                            // holds at least one card, the referenced total is
+                            // +2 (「自分の成功ライブカード置き場にカードがある
+                            // かぎり、その合計の値を＋２する」).
+                            let ref_bonus = if player.success_live_card_zone.cards.is_empty() {
+                                0u8
+                            } else {
+                                crate::constants::saturate_u8(if player.id
+                                    == self.game_state.player1.id
+                                {
+                                    self.game_state.mods.p1_success_zone_score_ref_bonus
+                                } else {
+                                    self.game_state.mods.p2_success_zone_score_ref_bonus
+                                } as i32)
+                            };
+                            success_score.saturating_add(ref_bonus)
+                        }
                         None => {
                             live_score
                                 + success_score

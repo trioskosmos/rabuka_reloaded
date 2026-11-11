@@ -89,6 +89,15 @@ pub enum HeartColor {
     Score, // Special heart type for score bonus
     #[cfg_attr(feature = "serde_support", serde(rename = "all"))]
     All, // All-heart (icon_all.png) — can be treated as any one color during performance check
+    #[cfg_attr(feature = "serde_support", serde(rename = "orange"))]
+    // ver.1.09 rule 2.1.1.1: 橙 is a SEVENTH heart colour. Rules 2.1.1.4 and
+    // 8.3.16.1.1 say a player can never CHOOSE it and an ALL/wildcard icon can
+    // never become it, so it is a printed marker colour only. index() is 8,
+    // deliberately OUTSIDE the [u8; 8] heart pool: cheer.rs guards `idx < 8`,
+    // so an orange blade heart contributes no colourless/all heart and cannot
+    // silently satisfy a heart0 requirement. Card-property checks read it from
+    // Card::blade_heart directly.
+    Orange,
 }
 
 /// Single macro table for HeartColor variants. Generates Display, as_str,
@@ -107,6 +116,7 @@ macro_rules! heart_color_table {
             Draw   => "draw",    "draw",  0,
             Score  => "score",   "score", 0,
             All    => "all",     "all",   7,
+            Orange => "orange",  "orange", 8,
         }
     };
 }
@@ -146,6 +156,7 @@ impl HeartColor {
             5 => HeartColor::Heart05,
             6 => HeartColor::Heart06,
             7 => HeartColor::All,
+            8 => HeartColor::Orange,
             _ => HeartColor::Heart00,
         }
     }
@@ -186,6 +197,10 @@ impl core::str::FromStr for HeartColor {
                     // live.rs / phases.rs). Colorless hearts can ONLY satisfy
                     // heart0 requirements — never a specific color.
                     "heart07" | "b_heart07" => HeartColor::Heart00,
+                    // ver.1.09: 橙 blade heart. Must be matched BEFORE the
+                    // generic `b_` strip, otherwise it falls through to
+                    // Heart00 (colourless) and silently satisfies heart0.
+                    "heart08" | "b_heart08" | "橙" => HeartColor::Orange,
                     _ if s.starts_with("b_") => {
                         HeartColor::from_str(&s[2..]).unwrap_or(HeartColor::Heart00)
                     }
@@ -225,16 +240,16 @@ pub enum BladeColor {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
 pub enum Keyword {
-    Turn1,           // Rule 11.1: First turn only
-    Turn2,           // Rule 11.2: Second turn only
-    Debut,           // Rule 11.3: First time this member is placed on stage
-    LiveStart,       // Rule 11.4: When live card set phase begins
-    LiveSuccess,     // Rule 11.5: When live is successful
-    Center,          // Rule 11.6: Center position
-    LeftSide,        // Rule 11.7: Left side position
-    RightSide,       // Rule 11.8: Right side position
-    PositionChange,  // Rule 11.9: Member moves to different position
-    FormationChange, // Rule 11.10: Multiple members move simultaneously
+    Turn1,           // ver.1.09 rule 11.2 (ターン1回): once per turn
+    Turn2,           // ver.1.09 rule 11.3 (ターン2回): twice per turn
+    Debut,           // Rule 11.5 (登場)
+    LiveStart,       // Rule 11.6 (ライブ開始時)
+    LiveSuccess,     // Rule 11.7 (ライブ成功時)
+    Center,          // Rule 11.8 (センター)
+    LeftSide,        // Rule 11.9 (左サイド)
+    RightSide,       // Rule 11.10 (右サイド)
+    PositionChange,  // Rule 11.11 (ポジションチェンジ)
+    FormationChange, // Rule 11.12 (フォーメーションチェンジ)
 }
 
 #[derive(Debug, Clone)]
@@ -1408,7 +1423,7 @@ impl Card {
     /// included but blade hearts from yell are NOT ("基本ハートとエールで獲得した
     /// ブレードハート").  Note: this method returns only the printed value and
     /// does NOT include runtime heart_modifiers from GameModifiers.
-    /// Rules 9.9.1.4→9.9.1.5 (rules.txt:1196-1212) defines the application order:
+    /// Rules 9.9.1.4→9.9.1.5 (ver.1.09 rules.txt) defines the application order:
     /// printed base → set-to-value → add/subtract.
     pub fn total_hearts(&self) -> u8 {
         if let Some(ref base_heart) = self.base_heart {

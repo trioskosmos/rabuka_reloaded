@@ -203,7 +203,7 @@ fn the_debut_is_gated_on_a_two_member_mus_baton_touch() {
 // # The runtime trigger IS covered now
 //
 // This file previously said the recovery was verified as data only, and recorded the
-// end-to-end behaviour as a known gap, because the 登場 gate is
+// end-to-end behaviour as unverifiable, because the 登場 gate is
 // 『μ's〇のメンバー2人からバトンタッチして登場した場合 and
 // `play_to_stage_baton` cannot build that fixture: the engine only takes the
 // double-baton route when the action carries two area INDICES, and with one it places

@@ -62,6 +62,9 @@ pub(crate) fn per_unit_matching_count(
     location: Option<&str>,
     orientation_modifiers: &crate::HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     last_energy: u8,
+    // The owner-scoped reveal buffer, resolved by the caller because the reveal list
+    // lives on the `GameState` and not on `player` (see `revealed_cards_of`).
+    revealed: &[i16],
 ) -> u8 {
     // Special pseudo-zones like "heart_colors" come from per_unit_type and take
     // priority; otherwise `location` overrides the zone (e.g. EMOTION has
@@ -70,6 +73,29 @@ pub(crate) fn per_unit_matching_count(
         Some("heart_colors") => per_unit_type_str,
         _ => location.or(per_unit_type_str),
     };
+    // 「エールにより公開された…N枚につき」 counts the REVEAL buffer, which lives on
+    // the `GameState` and therefore cannot be reached through `player` or
+    // `zone_cards`. Falling through would hand the zone to `per_unit_zone`, which
+    // knows no reveal zone and returns `None` — and `None` is read as "count 1".
+    // See docs/FINDINGS.md PUZ.
+    if effective_per_unit_zone == Some("revealed_cards") {
+        return util::count_filtered(revealed, card_db, filter, heart_colors, false);
+    }
+    // 「自分のステージのメンバーとエールにより公開された自分のメンバーカードの
+    // 中にある、名前の異なる…1人につき」 counts the UNION of the stage and the
+    // reveal buffer. The filter's `distinct` then keeps one unit per NAME across
+    // both halves, which is exactly what 「名前の異なる」 asks for. Before this the
+    // zone was `member` (stage only) and every revealed member was dropped.
+    // See docs/FINDINGS.md PUZ.
+    if effective_per_unit_zone == Some("stage_and_revealed_cards") {
+        let mut cards: Vec<i16> = util::zone_cards(player, Zone::Stage.to_str())
+            .iter()
+            .copied()
+            .filter(|&id| id != -1)
+            .collect();
+        cards.extend_from_slice(revealed);
+        return util::count_filtered(&cards, card_db, filter, heart_colors, false);
+    }
     if effective_per_unit_zone == Some("paid_energy") {
         // `paid_energy` = the generic 「Nつにつき」 counter applied to an energy
         // cost: the number of energy paid in the current cost step.
@@ -268,6 +294,7 @@ impl AbilityResolver {
                     location.as_deref(),
                     &orientation_modifiers,
                     last_energy,
+                    &util::revealed_cards_of(gs, resolved_target),
                 );
                 value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())
             } else {
@@ -389,6 +416,9 @@ impl AbilityResolver {
             );
             return Ok(());
         }
+        // The reveal buffer lives on the `GameState`, and the block below holds a
+        // MUTABLE borrow of it, so the owner-scoped list is resolved first.
+        let revealed_self = util::revealed_cards_of(gs, resolved_target);
         let (live_card_ids, final_value) = {
             let player = gs.resolve_target_player_mut(resolved_target);
 
@@ -428,6 +458,7 @@ impl AbilityResolver {
                     location.as_deref(),
                     &orientation_modifiers,
                     last_energy,
+                    &revealed_self,
                 );
                 // per_unit_count: apply value once per N units (e.g. 4 energy = +1)
                 value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())

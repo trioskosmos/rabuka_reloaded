@@ -179,6 +179,14 @@ pub enum ActionType {
     // Blade and heart
     SetBladeType,
     SetBladeCount,
+    /// 「…は{{blade_heart08.png|b_heart08}}を持つ」 (PL!-bp8-023-L, ver.1.09 orange
+    /// blade heart): a CONTINUOUS grant evaluated lazily at yell time, not a
+    /// one-shot recolor. The executor only records the owner marker; which
+    /// revealed cards qualify (cost ≤ 4, no printed blade heart) is decided in
+    /// `process_yell_zone_cards` / the orange-blade-heart condition predicate,
+    /// because the grant outlives its trigger and the revealed set does not
+    /// exist yet when ライブ開始時 fires.
+    GrantBladeHeart,
     SetHeartType,
     SpecifyHeartColor,
     ChooseRequiredHearts,
@@ -276,6 +284,7 @@ impl ActionType {
         // Blade and heart
         SetBladeType => "set_blade_type",
         SetBladeCount => "set_blade_count",
+        GrantBladeHeart => "grant_blade_heart",
         SetHeartType => "set_heart_type",
         SpecifyHeartColor => "specify_heart_color",
         ChooseRequiredHearts => "choose_required_hearts",
@@ -356,6 +365,7 @@ impl ActionType {
             ActionType::SetCostToUse => "Set Cost to Use",
             ActionType::SetBladeType => "Set Blade Type",
             ActionType::SetBladeCount => "Set Blade Count",
+            ActionType::GrantBladeHeart => "Grant Blade Heart",
             ActionType::SetHeartType => "Set Heart Type",
             ActionType::SpecifyHeartColor => "Specify Heart Color",
             ActionType::ChooseRequiredHearts => "Choose Required Hearts",

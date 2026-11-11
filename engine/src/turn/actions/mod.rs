@@ -1002,6 +1002,48 @@ impl super::TurnEngine {
             }
         }
 
+        // Play-time cost PAYMENT selection — 「…のメンバーを2人ウェイトにする」.
+        // The Yes/No above accepts the reduction; this answers *with what*. It
+        // must be routed before the generic path, because the play is paused
+        // mid-`handle_play_member_to_stage` and has to resume through it.
+        if matches!(choice, crate::ability::types::Choice::SelectCard { .. })
+            && game_state.play_time_cost_play.is_some()
+            && game_state.play_time_cost_reduction_accepted == Some(true)
+        {
+            // Answer positions are indices INTO `filtered_indices`, which is the
+            // same translation the success-replacement path below performs.
+            let filtered = match &choice {
+                crate::ability::types::Choice::SelectCard {
+                    filtered_indices, ..
+                } => filtered_indices.clone(),
+                _ => None,
+            };
+            let picked: Vec<usize> = card_indices
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .map(|&answer_index| {
+                    filtered
+                        .as_ref()
+                        .and_then(|f| f.get(answer_index).copied())
+                        .unwrap_or(answer_index)
+                })
+                .collect();
+            let play = game_state
+                .play_time_cost_play
+                .clone()
+                .ok_or("No pending play-time cost play to resume")?;
+            game_state.play_time_cost_selection = Some(picked);
+            game_state.ability_queue.complete_current();
+            return Self::handle_play_member_to_stage(
+                game_state,
+                Some(play.card_id),
+                None,
+                Some(play.area),
+                Some(false),
+            );
+        }
+
         let choice_card_no = game_state
             .ability_queue
             .current_entry()
@@ -1730,8 +1772,28 @@ impl super::TurnEngine {
         {
             #[cfg(not(feature = "no_std"))]
             let _t = crate::timer::Timer::start("check_timing::check_invalid_live_cards");
-            Self::check_invalid_live_cards(game_state, true);
-            Self::check_invalid_live_cards(game_state, false);
+            // ver.1.09 rule 10.5.1: 「メインフェイズ、ライブフェイズ以外の間に」
+            // — illegal-card rule processing is now explicitly excluded from the
+            // main and live phases. During the live phase 8.3.4 is the authority
+            // (and `evict_non_live_from_live_slot` is called directly from
+            // `turn::phases` BEFORE ライブ開始時 abilities, per Q213), so running
+            // this repair step there would remove a card that an in-flight effect
+            // legitimately placed. Keep the guard here rather than inside
+            // `check_invalid_live_cards` so that the direct Q213 caller is unaffected.
+            let in_main_or_live = matches!(
+                game_state.current_turn_phase,
+                crate::game_state::TurnPhase::Live
+            ) || game_state.current_phase == Phase::Main;
+            if in_main_or_live {
+                log::debug!(
+                    "[RULE_1051] skipping 10.5.1 cleanup in {:?}/{:?}",
+                    game_state.current_turn_phase,
+                    game_state.current_phase
+                );
+            } else {
+                Self::check_invalid_live_cards(game_state, true);
+                Self::check_invalid_live_cards(game_state, false);
+            }
         }
         tdbg!("CHECK_TIMING:5 invalid live p1 OK");
         Self::check_invalid_energy_cards(&mut game_state.player1, &game_state.card_database);

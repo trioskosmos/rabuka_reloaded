@@ -8,7 +8,18 @@ use rabuka_engine::bot::encoding::*;
 
     #[test]
     fn state_dimension_matches_all_encoded_zones() {
-        assert_eq!(EncodedState::state_dim(), 2248);
+        // Structural: the flat order is zones, then the obs-v2 appended
+        // blocks (damage, history, belief) in EncodedState::flatten's order.
+        let expected = 10 * CARD_EMBED_DIM
+            + 6 * (CARD_EMBED_DIM + POSITION_FEATURES + STAGE_ABILITY_FEATURES)
+            + GLOBAL_FEATURES
+            + DAMAGE_FEATURES
+            + HISTORY_FEATURES
+            + BELIEF_FEATURES;
+        assert_eq!(EncodedState::state_dim(), expected);
+        // Pinned: the trainer (tools/train_ppo.py) mirrors this number, and a
+        // silent drift between the two would only surface as a parity abort.
+        assert_eq!(expected, 2398);
     }
 
     #[test]

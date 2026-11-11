@@ -1,164 +1,242 @@
-//! Group membership: the engine infers it from `series`, but `unit` is the field
-//! that actually names a group.
+//! Group membership: the two vocabularies in `engine/rules/rules.txt` 付録 A, and
+//! which `Card` field each one is answered from.
 //!
-//! `Card` carries both (`engine/src/core/card.rs:322-323`): `group` (empty in
-//! the card data) and `unit`. `card_matches_group_str` falls back through
-//! `unit == group_name`, then the absent `group`, then name fragments, then
-//! `card_series_matches_group` (`engine/src/ability/util.rs`). That last arm
-//! decides the グループ名称 filters — μ's / Aqours / 虹ヶ咲 / Liella! / 蓮ノ空 —
-//! purely by looking for another group's marker inside the `series` STRING.
-//!
-//! `engine/rules/rules.txt` is where the truth lives, and it lists the two
-//! vocabularies separately:
+//! 付録 A prints two SEPARATE lists:
 //!
 //!   グループ名称: μ's, Aqours, 虹ヶ咲, Liella!, 蓮ノ空, A-RISE, Saint Snow,
 //!                Sunny Passion
 //!   ユニット名称: Printemps, BiBi, lily white, CYaRon！, AZALEA, Guilty Kiss,
 //!                QU4RTZ, A・ZU・NA, DiverDiva, R3BIRTH, CatChu!, KALEIDOSCORE,
-//!                5yncri5e!, スリーズブケ, DOLLCHESTRA, みらくらぱーく！,
+//!                5yncri5e!, スリーズブーケ, DOLLCHESTRA, みらくらぱーく！,
 //!                Edel Note, AiScReam
 //!
-//! A `series` value is a set/series label, not a group label, so the arm
-//! misjudges in both directions. Measured over `cards/cards.json`, counting a
-//! card as "in group G" when its `unit` is one of G's ユニット名称:
+//! A card's `unit` field carries a **ユニット名称** (or one of the three groups
+//! that are their own unit — A-RISE / Saint Snow / Sunny Passion). A card's
+//! `series` field carries the work it is printed in. `card_matches_group_str`
+//! (`engine/src/ability/util.rs`) answers a filter from, in order: `unit`, the
+//! (always empty) `group` field, the card name, `series`, and any constant
+//! `set_card_identity` ability. So a ユニット名称 filter resolves on `unit` and a
+//! グループ名称 filter resolves on `series` — and, for the three groups that are
+//! their own unit name, on `unit` as well.
 //!
-//! | group        | cards in unit | engine matches | invisible | crossover |
-//! |--------------|---------------|----------------|-----------|-----------|
-//! | μ's          | 215           | 119            | 0         | 96        |
-//! | Aqours       | 334           | 127            | 207       | 0         |
-//! | 虹ヶ咲        | 575           | 323            | 0         | 252       |
-//! | Liella!      | 724           | 511            | 0         | 213       |
-//! | 蓮ノ空        | 142           | 142            | 0         | 0         |
-//! | Sunny Passion| 1             | 0              | 1         | 0         |
+//! ## What this file used to claim, and why every claim was wrong
 //!
-//! ("crossover" = the series also names another group, i.e. a collaboration card
-//! that the arm attributes to only one of its groups — expected for now.)
+//! It recorded three deferral notes, all three built on a wrong unit→group map:
 //!
-//! Three gaps, all the same root cause. Every assertion below pins the CURRENT
-//! answer, so a fix in the matcher turns them red and they can be rewritten as
-//! the real rule. Nothing here touches the engine.
+//! * 「BiBi is an Aqours unit」 — BiBi is a **μ's** unit. A BiBi card failing an
+//!   『Aqours』 filter is the matcher being RIGHT.
+//! * 「みらくらぱーく！ is one of μ's ユニット名称」 — it is 蓮ノ空's unit (its cards
+//!   print in `ラブライブ！蓮ノ空女学院スクールアイドルクラブ`). Rejecting it from a
+//!   『μ's』 filter is also RIGHT.
+//! * 「AiScReam is Sunny Passion's unit, so 『Sunny Passion』 is unsatisfiable」 —
+//!   AiScReam is 蓮ノ空's. 『Sunny Passion』 resolves on `unit == "Sunny Passion"`,
+//!   which 10 cards carry; 3 abilities filter on it.
+//!
+//! The three negatives are kept below as the CORRECT answers, and each is paired
+//! with the positive that makes it meaningful — a matcher that returned false for
+//! everything would satisfy all three negatives on its own.
 
 use crate::helpers::*;
 use rabuka_engine::ability::util::card_matches_group_str;
 
-/// The same card, asked the same question two ways.
+fn matches(game: &TestGame, card_no: &str, group: &str) -> bool {
+    let id = game.id_ref(card_no);
+    card_matches_group_str(&game.db, id, Some(group))
+}
+
+/// Every ユニット名称 in 付録 A resolves as a filter, on `unit`.
+///
+/// One row per printed unit name, so a name that silently stops matching is a
+/// red test rather than a quiet gap. AiScReam is absent from the member list
+/// (its only card is a ライブ) and is covered separately below.
 #[test]
-fn group_membership_known_gap_aqours_card_matches_its_unit_but_not_its_group() {
+fn every_unit_name_in_the_appendix_resolves_as_a_filter() {
     let db = load_real_database();
     let game = TestGame::new(db);
 
-    // 高坂 穂乃果 is not in this group; 絢瀬 絵里 is BiBi — an Aqours unit.
-    let bibi = game.id("PL!-sd1-002-SD");
+    for (unit, card_no) in [
+        ("Printemps", "PL!-pb2-001-PP"),
+        ("BiBi", "PL!-pb2-002-PP"),
+        ("lily white", "PL!-pb2-004-PP"),
+        ("CYaRon！", "PL!S-cl1-001-CL"),
+        ("AZALEA", "PL!S-cl1-003-CL"),
+        ("Guilty Kiss", "PL!S-cl1-002-CL"),
+        ("QU4RTZ", "PL!N-bp7-002-P"),
+        ("A・ZU・NA", "PL!N-bp7-001-P"),
+        ("DiverDiva", "PL!N-bp7-004-P"),
+        ("R3BIRTH", "PL!N-bp7-010-P"),
+        ("CatChu!", "PL!SP-bp7-001-P"),
+        ("KALEIDOSCORE", "PL!SP-bp7-002-P"),
+        ("5yncri5e!", "PL!SP-bp7-003-P"),
+        ("スリーズブーケ", "PL!HS-bp6-001-P"),
+        ("DOLLCHESTRA", "PL!HS-bp6-002-P"),
+        ("みらくらぱーく！", "PL!HS-bp6-003-P"),
+        ("Edel Note", "PL!HS-bp6-007-P"),
+        ("A-RISE", "PL!-bp5-111-P＋"),
+        ("Saint Snow", "PL!S-bp5-111-P＋"),
+        ("Sunny Passion", "PL!SP-bp5-111-P＋"),
+    ] {
+        let id = game.id_ref(card_no);
+        assert_eq!(
+            game.db.get_card(id).and_then(|c| c.unit.as_deref()),
+            Some(unit),
+            "fixture: {} must carry unit {:?}",
+            card_no,
+            unit
+        );
+        assert!(
+            matches(&game, card_no, unit),
+            "『{}』 must resolve for {} — a ユニット名称 filter reads `unit`",
+            unit,
+            card_no
+        );
+    }
+}
+
+/// The five canonical グループ名称 resolve through `series` (and, incidentally,
+/// through `unit` for the three that are also their own unit name).
+#[test]
+fn every_canonical_group_name_resolves_as_a_filter() {
+    let db = load_real_database();
+    let game = TestGame::new(db);
+
+    for (group, card_no, why) in [
+        ("μ's", "PL!-sd1-001-SD", "Printemps member, ラブライブ！ series"),
+        ("Aqours", "PL!S-PR-013-PR", "Aqours member, サンシャイン series"),
+        ("虹ヶ咲", "PL!N-sd1-001-SD", "A・ZU・NA member, 虹ヶ咲 series"),
+        ("Liella!", "PL!SP-pb2-025-P", "Liella! live, スーパースター series"),
+        ("蓮ノ空", "PL!HS-bp1-001-R", "スリーズブーケ member, 蓮ノ空 series"),
+    ] {
+        assert!(
+            matches(&game, card_no, group),
+            "『{}』 must resolve for {} ({})",
+            group,
+            card_no,
+            why
+        );
+    }
+}
+
+/// A ユニット名称 filter is NOT a グループ名称 filter: a BiBi card answers
+/// 『BiBi』 and does not answer 『Aqours』, because BiBi is a μ's unit.
+#[test]
+fn a_bibi_card_matches_its_unit_and_its_group_but_not_aqours() {
+    let db = load_real_database();
+    let game = TestGame::new(db);
+
+    let bibi = "PL!-sd1-002-SD"; // 絢瀬 絵里, unit BiBi, series ラブライブ！
     assert_eq!(
-        game.db.get_card(bibi).unwrap().unit.as_deref(),
+        game.db
+            .get_card(game.id_ref(bibi))
+            .and_then(|c| c.unit.as_deref()),
         Some("BiBi"),
-        "fixture: this card's unit is a ユニット名称 of Aqours"
+        "fixture"
     );
 
-    // The unit path works: the ability text 「『BiBi』のカード」 resolves.
+    assert!(matches(&game, bibi, "BiBi"), "the unit name resolves");
     assert!(
-        card_matches_group_str(&game.db, bibi, Some("BiBi")),
-        "『BiBi』 matches on unit — the unit path is sound"
+        matches(&game, bibi, "μ's"),
+        "BiBi is a μ's unit, so the GROUP filter must see this card too"
     );
-    // The group path does not: this card's `series` is plain 「ラブライブ！」 with
-    // no サンシャイン marker, and `card_series_matches_group(series, "Aqours")`
-    // is `series.contains("サンシャイン")`. So 「『Aqours』のカード」 finds
-    // nothing — 207 of Aqours' 334 cards.
     assert!(
-        !card_matches_group_str(&game.db, bibi, Some("Aqours")),
-        "KNOWN GAP: the SAME card answers yes to 『BiBi』 and no to 『Aqours』 — \
-         group membership is read off `series`, which for this card is plain \
-         「ラブライブ！」"
+        !matches(&game, bibi, "Aqours"),
+        "BiBi is not an Aqours unit — 『Aqours』 must reject this card"
     );
 }
 
+/// A 蓮ノ空 card is invisible to a 『μ's』 filter, and visible to 『蓮ノ空』.
+/// みらくらぱーく！ is a 蓮ノ空 unit; μ's renamed nothing.
 #[test]
-fn group_membership_known_gap_muren_card_is_invisible_to_mus_filter() {
+fn a_muren_card_matches_hasunosora_but_not_mus() {
     let db = load_real_database();
     let game = TestGame::new(db);
 
-    // ド！ド！ド！ — a μ's LIVE, unit みらくらぱーく! (half-width ! here; the
-    // other μ's cards spell it みらくらぱーく！, and `norm_group_name` folds
-    // ！→! for exactly that reason). μ's renamed their UNIT, not their school,
-    // so the card prints in the 蓮ノ空 series, and the μ's arm rejects any
-    // series containing 蓮ノ空. 96 of μ's' 215 cards are like this.
-    let muren = game.id("PL!HS-bp1-023-L");
+    // ド！ド！ド！ — unit みらくらぱーく！, series 蓮ノ空. This print spells the
+    // unit with a HALF-WIDTH 「!」 (the other 61 cards use the full-width 「！」),
+    // which is why the folding below matters.
+    let muren = "PL!HS-bp1-023-L";
     assert_eq!(
-        game.db.get_card(muren).unwrap().unit.as_deref(),
+        game.db
+            .get_card(game.id_ref(muren))
+            .and_then(|c| c.unit.as_deref()),
         Some("みらくらぱーく!"),
-        "fixture: みらくらぱーく！ is one of μ's ユニット名称"
+        "fixture: this print uses the half-width 「!」"
     );
+
     assert!(
-        card_matches_group_str(&game.db, muren, Some("みらくらぱーく!")),
+        matches(&game, muren, "みらくらぱーく！"),
         "the unit name itself resolves"
     );
     assert!(
-        !card_matches_group_str(&game.db, muren, Some("μ's")),
-        "KNOWN GAP: a μ's card that no 『μ's』 filter can see, because its \
-         series is ラブライブ！蓮ノ空女学院スクールアイドルクラブ"
-    );
-
-    // The control that makes the gap specific rather than universal: the same
-    // filter DOES see μ's' other-era cards, whose series is plain ラブライブ！.
-    let printemps = game.id("PL!-sd1-001-SD");
-    assert_eq!(
-        game.db.get_card(printemps).unwrap().unit.as_deref(),
-        Some("Printemps"),
-        "fixture: Printemps is the other μ's unit name"
+        matches(&game, muren, "蓮ノ空"),
+        "みらくらぱーく！ is a 蓮ノ空 unit, so 『蓮ノ空』 must see it"
     );
     assert!(
-        card_matches_group_str(&game.db, printemps, Some("μ's")),
-        "precondition: the μ's filter is not broken for everyone — a \
-         plain-ラブライブ！ μ's card is matched"
+        !matches(&game, muren, "μ's"),
+        "…and 『μ's』 must not — the two groups are different franchises"
     );
 }
 
+/// 『Sunny Passion』 is satisfiable: the group is its own unit name, so the
+/// `unit == group` arm answers it even though `card_series_matches_group` has no
+/// arm for it. 10 cards carry `unit: "Sunny Passion"` and 3 abilities filter on
+/// it, so "unsatisfiable" was never true.
 #[test]
-fn group_membership_known_gap_sunny_passion_filter_is_unsatisfiable() {
+fn sunny_passion_resolves_through_the_unit_field() {
     let db = load_real_database();
     let game = TestGame::new(db);
 
-    // AiScReam is Sunny Passion's unit. `card_series_matches_group` has arms for
-    // μ's / Aqours / 虹ヶ咲 / Liella! / 蓮ノ空 and `_ => false` for everything
-    // else, so a 『Sunny Passion』 filter has no series path at all — and the
-    // `unit == group` path compares "AiScReam" with "Sunny Passion", which is
-    // not equal either. Nothing can satisfy it.
-    let ai_scream = game.id("LL-PR-004-PR");
+    let sunny = "PL!SP-bp5-111-P＋"; // 柊摩央
     assert_eq!(
-        game.db.get_card(ai_scream).unwrap().unit.as_deref(),
-        Some("AiScReam"),
-        "fixture: AiScReam is Sunny Passion's ユニット名称"
+        game.db
+            .get_card(game.id_ref(sunny))
+            .and_then(|c| c.unit.as_deref()),
+        Some("Sunny Passion"),
+        "fixture"
     );
     assert!(
-        !card_matches_group_str(&game.db, ai_scream, Some("Sunny Passion")),
-        "KNOWN GAP: no arm in card_series_matches_group handles Sunny Passion, \
-         so the filter can never be true"
+        matches(&game, sunny, "Sunny Passion"),
+        "『Sunny Passion』 must resolve on `unit`"
+    );
+    // …and AiScReam is a DIFFERENT unit (蓮ノ空's), so the same filter rejects it.
+    assert!(
+        !matches(&game, "LL-PR-004-PR", "Sunny Passion"),
+        "AiScReam is not Sunny Passion — the filter must reject it"
     );
     assert!(
-        card_matches_group_str(&game.db, ai_scream, Some("AiScReam")),
-        "…while the unit name itself does match"
+        matches(&game, "LL-PR-004-PR", "AiScReam"),
+        "…while its own unit name resolves"
     );
 }
 
-/// Groups whose filters are NOT broken, so the three gaps above read as gaps and
-/// not as "group filtering never worked".
+/// The corpus spells two unit names more than one way, and the matcher has to
+/// fold the spellings or a filter silently skips half the cards:
+///
+/// * みらくらぱーく！ (61 cards, full-width ！) and みらくらぱーく! (45 cards,
+///   half-width !) — `norm_group_name` folds ！→!.
+/// * Edel Note (49) and EdelNote (8) — `eq_ignoring_whitespace`.
+///
+/// The filter string is always the FULL-WIDTH / SPACED spelling, because that is
+/// what the card text prints; the half-width / unspaced cards are the ones that
+/// have to be folded in.
 #[test]
-fn group_membership_works_for_the_three_covered_groups() {
+fn alternate_spellings_of_a_unit_name_are_folded() {
     let db = load_real_database();
     let game = TestGame::new(db);
 
-    for (card_no, group, note) in [
-        ("PL!HS-bp1-001-R", "蓮ノ空", "スリーズブケ member, 蓮ノ空 series"),
-        ("PL!N-sd1-001-SD", "虹ヶ咲", "A・ZU・NA member, 虹ヶ咲 series"),
-        ("PL!SP-pb2-025-P", "Liella!", "Liella! live, スーパースター series"),
+    for (filter, half_width_card, spaced_card) in [
+        ("みらくらぱーく！", "PL!HS-bp2-026-L＋", "PL!HS-bp6-003-P"),
+        ("Edel Note", "PL!HS-pb1-007-P＋", "PL!HS-bp6-007-P"),
     ] {
-        let id = game.id(card_no);
-        assert!(
-            card_matches_group_str(&game.db, id, Some(group)),
-            "{} must be matched by a 『{}』 filter ({})",
-            card_no,
-            group,
-            note
-        );
+        for card_no in [half_width_card, spaced_card] {
+            assert!(
+                matches(&game, card_no, filter),
+                "『{}』 must see {} — the corpus spells this unit both ways and a \
+                 filter that only matches the printed spelling silently skips the \
+                 other cards",
+                filter,
+                card_no
+            );
+        }
     }
 }

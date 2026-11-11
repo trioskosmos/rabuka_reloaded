@@ -5,7 +5,20 @@ use std::io::Read;
 use super::encoding::*;
 
 const CARD_EMBED_TABLE_SIZE: usize = 2400;
-const HIDDEN: usize = 256;
+/// 512, not 256 (obs v2 / schema v8): the trunk now has to digest 2,386 input
+/// dims incl. history/belief blocks, and the measured top-bot precedent is
+/// that width only pays off WITH those features (the LOCM champion matched
+/// our old 256 but had recurrence + 100x data; Jaxcalibur runs 8.5M params).
+/// ~4.3M params total — still trivial for the 4 GB card (measured peak at
+/// minibatch 32768 on the old width was 1.1 GiB; this roughly doubles it).
+const HIDDEN: usize = 512;
+
+/// Width of the pointer head's card key and the state query that meets it.
+///
+/// Deliberately small. The term exists to give the card a direct multiplicative
+/// path into the score, not to carry the model: at 64 the per-action cost is 64
+/// MAC against `w1_action`'s 44,288.
+pub const CARD_KEY_DIM: usize = 64;
 
 pub struct PolicyNet {
     // Card embedding table [num_cards, 128]
@@ -29,6 +42,31 @@ pub struct PolicyNet {
     // Value head: W_value [1, HIDDEN], b_value [1]
     pub w_value: Vec<f32>,
     pub b_value: f32,
+    // ── Pointer head (schema v7) ────────────────────────────────────────────
+    //
+    // `logit_i += q(h) · k(card_i) + u(type_i) + v(zone_i) + v(position_i)`.
+    //
+    // Why: the shipped head scores an action as `w_policy · relu(h + W·enc_i)`,
+    // so the card enters only ADDITIVELY into a hidden layer that is then read
+    // out with a weight vector shared by every action. "Play X *because* Y is on
+    // my stage" therefore has to be learned as a shift of shared hidden units,
+    // not as a product of the two facts. A bilinear term makes that product
+    // direct: the state produces a query, each card owns a key, and the score is
+    // their dot product.
+    //
+    // Cost is the other reason. `W·enc` is HIDDEN x ACTION_ENC_DIM = 44,288 MAC
+    // *per action*; the pointer term is CARD_KEY_DIM = 64 per action, with the
+    // query (HIDDEN x 64 = 16,384) paid once per decision. At ~100 legal
+    // actions that is 4.4M -> 6.4k.
+    //
+    // `q_proj` is initialised to a small non-zero scale, so the term is a
+    // negligible but live perturbation rather than a dead one; see
+    // `init_random` for the measurement that killed the zero-init version.
+    pub card_key: Vec<f32>,  // [CARD_EMBED_TABLE_SIZE, CARD_KEY_DIM]
+    pub q_proj: Vec<f32>,    // [HIDDEN, CARD_KEY_DIM]
+    pub u_type: Vec<f32>,    // [ACTION_TYPE_COUNT]
+    pub v_zone: Vec<f32>,    // [NUM_ZONES]
+    pub v_pos: Vec<f32>,     // [POSITION_FEATURES]
 }
 
 impl PolicyNet {
@@ -40,13 +78,28 @@ impl PolicyNet {
             action_type_embed: vec![0.0f32; ACTION_TYPE_COUNT * ACTION_TYPE_EMBED_DIM],
             w1_state: vec![0.0f32; HIDDEN * state_dim],
             b1: vec![0.0f32; HIDDEN],
-            w2_state: vec![0.0f32; 0],
-            b2: vec![0.0f32; 0],
+            // Allocated at FULL size, not empty. Schema v6 writes and reads the
+            // residual block unconditionally, so a net built by `new()` used to
+            // save a file 65,792 f32 shorter than `load_weights` expects — every
+            // checkpoint this project wrote was unloadable, and the panic only
+            // surfaced at the last field because the loader had been reading the
+            // following arrays at the wrong offsets. All-zero weights make the
+            // block the identity, so a fresh net still behaves exactly as before;
+            // `init_random` now fills it (it already checked for this length and
+            // silently skipped when the vec was empty).
+            w2_state: vec![0.0f32; HIDDEN * HIDDEN],
+            b2: vec![0.0f32; HIDDEN],
             w1_action: vec![0.0f32; HIDDEN * ACTION_ENC_DIM],
             w_policy: vec![0.0f32; HIDDEN],
             b_policy: 0.0,
             w_value: vec![0.0f32; HIDDEN],
             b_value: 0.0,
+            // Inert at init: a zero query makes the whole pointer term 0.
+            card_key: vec![0.0f32; CARD_EMBED_TABLE_SIZE * CARD_KEY_DIM],
+            q_proj: vec![0.0f32; HIDDEN * CARD_KEY_DIM],
+            u_type: vec![0.0f32; ACTION_TYPE_COUNT],
+            v_zone: vec![0.0f32; NUM_ZONES],
+            v_pos: vec![0.0f32; POSITION_FEATURES],
         }
     }
 
@@ -103,6 +156,25 @@ impl PolicyNet {
         for w in self.action_type_embed.iter_mut() {
             *w = next() * 0.05;
         }
+        // Pointer head. `q_proj` starts at the same Xavier scale as the other
+        // matrices, NOT at zero.
+        //
+        // Zero was tried first, on the theory that an inert term preserves the
+        // pre-existing policy exactly. It does - and it also leaves the head
+        // dead: with q = 0 the first update only moves `q_proj` (by
+        // `dq ⊗ h`, with `dq = Σ coef·k` and k ~ 0.05), landing it at ~8e-7
+        // after a full iteration. `card_key`'s update is `d·q`, which at that
+        // magnitude is ~1e-13 - below f32 precision at a key value of 0.05, so
+        // the keys never move at all. Measured: 0 of 153,600 keys changed over
+        // two iterations. Seeding the query puts the term at ~1e-2 from the
+        // start, which is small enough to leave the policy alone and large
+        // enough to learn.
+        for w in self.q_proj.iter_mut() {
+            *w = next() * (1.0 / HIDDEN as f32).sqrt();
+        }
+        for w in self.card_key.iter_mut() {
+            *w = next() * 0.05;
+        }
     }
 
     /// Serialise into the exact layout `load_weights` reads, so a trained net
@@ -145,6 +217,23 @@ impl PolicyNet {
             push(v);
         }
         push(self.b_value);
+        // Schema v7: the pointer head. Appended rather than interleaved so a v6
+        // file still parses (its reader stops after b_value).
+        for &v in &self.card_key {
+            push(v);
+        }
+        for &v in &self.q_proj {
+            push(v);
+        }
+        for &v in &self.u_type {
+            push(v);
+        }
+        for &v in &self.v_zone {
+            push(v);
+        }
+        for &v in &self.v_pos {
+            push(v);
+        }
         std::fs::write(path, buf)
     }
 
@@ -192,10 +281,19 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
         };
 
         let version = read_f32(&buf, &mut pos);
-        if version != SCHEMA_VERSION && version != SCHEMA_VERSION - 1.0 {
+        // Schema v8 changed the TRUNK SHAPE (HIDDEN 256->512, state_dim
+        // 2248->2398), so the old "accept one version back" rule would read a
+        // v7 file at the wrong strides and overrun the buffer - the graceful
+        // fallback is only safe when the DIMS are unchanged, which they are
+        // not this time. Fresh lineage: only the current version loads.
+        if version != SCHEMA_VERSION {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                format!("unsupported policy schema version {version}"),
+                format!(
+                    "unsupported policy schema version {version} (this build \
+                     loads schema {SCHEMA_VERSION} only - the obs-v2 lineage \
+                     starts fresh)"
+                ),
             ));
         }
         // v6 added the residual block. A v5 file has no w2_state/b2 bytes, so it
@@ -259,6 +357,27 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
             self.w_value[i] = read_f32(&buf, &mut pos);
         }
         self.b_value = read_f32(&buf, &mut pos);
+
+        // v7: the pointer head. A v6 file ends after `b_value`, so these stay
+        // zero and the net behaves exactly as it did - the term is additive and
+        // zero-query-inert.
+        if version >= 7.0 {
+            for i in 0..CARD_EMBED_TABLE_SIZE * CARD_KEY_DIM {
+                self.card_key[i] = read_f32(&buf, &mut pos);
+            }
+            for i in 0..HIDDEN * CARD_KEY_DIM {
+                self.q_proj[i] = read_f32(&buf, &mut pos);
+            }
+            for i in 0..ACTION_TYPE_COUNT {
+                self.u_type[i] = read_f32(&buf, &mut pos);
+            }
+            for i in 0..NUM_ZONES {
+                self.v_zone[i] = read_f32(&buf, &mut pos);
+            }
+            for i in 0..POSITION_FEATURES {
+                self.v_pos[i] = read_f32(&buf, &mut pos);
+            }
+        }
 
         Ok(())
     }
@@ -427,7 +546,33 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
             opp_live: sum_embeds(&obs.opp.live_zone),
             opp_success: sum_embeds(&obs.opp.success_zone),
             globals,
+            damage: obs.damage_features.clone(),
+            history: super::encoding::history_features(obs),
+            belief: super::encoding::belief_features(obs),
         }
+    }
+
+    /// Train-time-only oracle block (Suphx guiding): what the net would see
+    /// with the opponent's hand face-up. NEVER called on the exported path —
+    /// only `ppo_collect` uses it to append the oracle block to trajectories,
+    /// which the trainer then consumes behind an annealed dropout mask.
+    pub fn oracle_features(&self, opp_hand: &[i16]) -> Vec<f32> {
+        let mut v = vec![0.0f32; ORACLE_DIM];
+        let mut count = 0usize;
+        for &cid in opp_hand {
+            if cid < 0 {
+                continue;
+            }
+            let base = (cid.max(0) as usize) * CARD_EMBED_DIM;
+            if base + CARD_EMBED_DIM <= self.card_embed.len() {
+                for (i, e) in self.card_embed[base..base + CARD_EMBED_DIM].iter().enumerate() {
+                    v[i] += e;
+                }
+            }
+            count += 1;
+        }
+        v[CARD_EMBED_DIM] = count as f32 / 10.0;
+        v
     }
 
     // The row width comes from EncodedState::state_dim(), which is derived
@@ -437,12 +582,31 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
     fn forward_state(&self, state_flat: &[f32]) -> Vec<f32> {
         let state_dim = EncodedState::state_dim();
         let mut h = vec![0.0f32; HIDDEN];
-        for (i, row) in self.w1_state.chunks_exact(state_dim).enumerate() {
-            let mut s = self.b1[i];
-            for (w, x) in row.iter().zip(state_flat) {
-                s += w * x;
-            }
-            h[i] = relu(s);
+        // sgemm replaces the hand-rolled reduction loops, which LLVM cannot
+        // auto-vectorise (f32 sum reassociation is not allowed). Sum ORDER
+        // differs from the scalar version, so logits can shift ~1e-6 - the
+        // trainer's parity gate (mean 0.01) is far above that noise floor.
+        // Y(HIDDEN x 1) = W1(HIDDEN x STATE_DIM) * x(STATE_DIM x 1)
+        unsafe {
+            matrixmultiply::sgemm(
+                HIDDEN,
+                state_dim,
+                1,
+                1.0,
+                self.w1_state.as_ptr(),
+                state_dim as isize,
+                1,
+                state_flat.as_ptr(),
+                1,
+                1,
+                0.0,
+                h.as_mut_ptr(),
+                1,
+                1,
+            );
+        }
+        for i in 0..HIDDEN {
+            h[i] = relu(h[i] + self.b1[i]);
         }
         // Residual block. The single-layer trunk had to compress 2248 dims into
         // 256 AND solve the problem in the same matrix, which is a rank
@@ -463,15 +627,27 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
         // a transformer.
         if !self.w2_state.is_empty() {
             let mut h2 = vec![0.0f32; HIDDEN];
-            for (i, row) in self.w2_state.chunks_exact(HIDDEN).enumerate() {
-                let mut s = self.b2[i];
-                for (w, x) in row.iter().zip(h.iter()) {
-                    s += w * x;
-                }
-                h2[i] = relu(s);
+            // Y(HIDDEN x 1) = W2(HIDDEN x HIDDEN) * h(HIDDEN x 1)
+            unsafe {
+                matrixmultiply::sgemm(
+                    HIDDEN,
+                    HIDDEN,
+                    1,
+                    1.0,
+                    self.w2_state.as_ptr(),
+                    HIDDEN as isize,
+                    1,
+                    h.as_ptr(),
+                    1,
+                    1,
+                    0.0,
+                    h2.as_mut_ptr(),
+                    1,
+                    1,
+                );
             }
             for i in 0..HIDDEN {
-                h[i] += h2[i];
+                h[i] += relu(h2[i] + self.b2[i]);
             }
         }
         h
@@ -494,8 +670,55 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
         logit
     }
 
-    fn state_value(&self, h_state: &[f32]) -> f32 {
-        let mut v = self.b_value;
+    /// The pointer head's query, `q = q_proj · h`, computed ONCE per decision.
+    ///
+    /// This is where the head pays for itself: the shipped path multiplies every
+    /// action by a HIDDEN x ACTION_ENC_DIM matrix, while one query is amortised
+    /// over the whole legal set.
+    pub fn pointer_query(&self, h_state: &[f32]) -> Vec<f32> {
+        let mut q = vec![0.0f32; CARD_KEY_DIM];
+        for j in 0..HIDDEN.min(h_state.len()) {
+            let h = h_state[j];
+            if h == 0.0 {
+                continue;
+            }
+            let row = &self.q_proj[j * CARD_KEY_DIM..(j + 1) * CARD_KEY_DIM];
+            for m in 0..CARD_KEY_DIM {
+                q[m] += row[m] * h;
+            }
+        }
+        q
+    }
+
+    /// `q(h) · k(card) + u(type) + v(zone) + v(position)` for one action.
+    pub fn pointer_logit(&self, q: &[f32], act: &ActionEncoding) -> f32 {
+        let cid = usize::try_from(act.target_card_id.max(0)).unwrap_or(0);
+        let base = cid * CARD_KEY_DIM;
+        let mut s = 0.0f32;
+        if base + CARD_KEY_DIM <= self.card_key.len() {
+            let key = &self.card_key[base..base + CARD_KEY_DIM];
+            for m in 0..CARD_KEY_DIM {
+                s += q[m] * key[m];
+            }
+        }
+        s + self
+            .u_type
+            .get(usize::from(act.action_type))
+            .copied()
+            .unwrap_or(0.0)
+            + self
+                .v_zone
+                .get(usize::from(act.target_zone))
+                .copied()
+                .unwrap_or(0.0)
+            + self
+                .v_pos
+                .get(usize::from(act.position))
+                .copied()
+                .unwrap_or(0.0)
+    }
+
+    fn state_value(&self, h_state: &[f32]) -> f32 {        let mut v = self.b_value;
         for (w, h_i) in self.w_value.iter().zip(&h_state[..HIDDEN]) {
             v += w * h_i;
         }
@@ -522,15 +745,56 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
         let state_flat = state.flatten();
         let h_state = self.forward_state(&state_flat);
         let value = self.state_value(&h_state);
+        let q = self.pointer_query(&h_state);
 
-        let logits: Vec<f32> = actions
-            .iter()
-            .map(|act| {
-                let act_enc =
-                    act.encode(&self.card_embed, &self.zone_embed, &self.action_type_embed);
-                self.action_logit(&h_state, &act_enc)
-            })
-            .collect();
+        if actions.is_empty() {
+            return (Vec::new(), value);
+        }
+
+        // Batched base head: the per-action path called action_logit (a
+        // HIDDEN x ACTION_ENC_DIM matvec) once per action; one sgemm over the
+        // stacked encodings does all of them at matrix-multiply speed.
+        // pre(n x HIDDEN) = enc(n x ACTION_ENC_DIM) * w1_action^T
+        // w1_action is stored row-major as (HIDDEN x ACTION_ENC_DIM); the
+        // transposed B matrix is expressed through strides.
+        let n = actions.len();
+        let mut batch = vec![0.0f32; n * ACTION_ENC_DIM];
+        for (a, act) in actions.iter().enumerate() {
+            let enc = act.encode(&self.card_embed, &self.zone_embed, &self.action_type_embed);
+            batch[a * ACTION_ENC_DIM..(a + 1) * ACTION_ENC_DIM].copy_from_slice(&enc);
+        }
+        let mut pre = vec![0.0f32; n * HIDDEN];
+        unsafe {
+            matrixmultiply::sgemm(
+                n,
+                ACTION_ENC_DIM,
+                HIDDEN,
+                1.0,
+                batch.as_ptr(),
+                ACTION_ENC_DIM as isize,
+                1,
+                self.w1_action.as_ptr(),
+                1,
+                ACTION_ENC_DIM as isize,
+                0.0,
+                pre.as_mut_ptr(),
+                HIDDEN as isize,
+                1,
+            );
+        }
+
+        let mut logits = Vec::with_capacity(n);
+        for a in 0..n {
+            let row = &pre[a * HIDDEN..(a + 1) * HIDDEN];
+            let mut s = self.b_policy;
+            for i in 0..HIDDEN {
+                s += self.w_policy[i] * relu(h_state[i] + row[i]);
+            }
+            logits.push(s);
+        }
+        for (a, act) in actions.iter().enumerate() {
+            logits[a] += self.pointer_logit(&q, act);
+        }
 
         (logits, value)
     }

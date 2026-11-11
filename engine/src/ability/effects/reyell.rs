@@ -68,23 +68,44 @@ impl AbilityResolver {
     /// MIRAI TICKET's "for every 5 cost, perform 1 additional yell").
     pub(crate) fn execute_perform_yell(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         let count: u8 = if effect.per_unit_any().unwrap_or(false) {
-            // per_unit with per_unit_source = "previous_moved_cards":
-            // sum costs of cards moved by the preceding action,
-            // divide by per_unit_count, cap at repeat_limit.
-            let total_cost: u8 = self
-                .selection.moved_cards
-                .iter()
-                .filter_map(|&cid| gs.card_database.get_card(cid).and_then(|c| c.cost))
-                .sum();
-            // Clamped for the same reason as the other per-unit divisions: an
+            // Two different pools can feed a per-unit yell, and the wire says which
+            // (`per_unit_source`), the same discriminator `calculate_gain_multiplier`
+            // uses. Clamped for the same reason as the other per-unit divisions: an
             // absent field defaults to 1, but a decoded `per_unit_count: 0` reached
             // the division and panicked.
             let divisor = effect.per_unit_count_any().unwrap_or(1).max(1);
-            let mut c = total_cost / divisor;
-            if let Some(cap) = effect.repeat_limit_any() {
-                c = c.min(cap);
+            let units = if effect.per_unit_source_any() == Some("previous_moved_cards") {
+                // 「これにより控え室に置いたカードのコスト5につき」 — the cards the
+                // preceding action moved (MIRAI TICKET).
+                let total_cost: u8 = self
+                    .selection
+                    .moved_cards
+                    .iter()
+                    .filter_map(|&cid| gs.card_database.get_card(cid).and_then(|c| c.cost))
+                    .sum();
+                total_cost / divisor
+            } else {
+                // 「エールにより公開された自分のカードの中にある…1枚につき」 — the
+                // reveal buffer. This branch used to read `selection.moved_cards`
+                // too, where nothing has moved yet, so the count was always 0 and
+                // `PL!-pb2-004-PP` never performed its extra yell at all. The reveal
+                // list lives on the `GameState`, hence `revealed_cards_of`.
+                // See docs/FINDINGS.md PUZ.
+                let revealed =
+                    crate::ability::util::revealed_cards_of(gs, effect.target_name());
+                let filter = crate::ability::util::CardFilter::from_effect(effect);
+                crate::ability::util::count_filtered(
+                    &revealed,
+                    &gs.card_database,
+                    &filter,
+                    &[],
+                    false,
+                ) / divisor
+            };
+            match effect.repeat_limit_any() {
+                Some(cap) => units.min(cap),
+                None => units,
             }
-            c
         } else if let Some(dc) = effect.dynamic_count_any() {
             self.resolve_dynamic_count(gs, dc)
         } else {
@@ -132,15 +153,13 @@ impl AbilityResolver {
                 target,
                 gs.ability_master_id(),
             );
-            for cid in &total_blade {
-                gs.push_revealed_card(
-                    *cid,
-                    reyell_source,
-                    false,
-                    reyell_owner,
-                    crate::game_state::RevealType::ReYell,
-                );
-            }
+            gs.reveal_cards(
+                &total_blade,
+                reyell_source,
+                reyell_owner,
+                crate::game_state::RevealType::ReYell,
+                "re_yell",
+            );
             all_drawn.extend(total_blade);
         }
         gs.re_yell_revealed_cards = gs.revealed_cards.clone();

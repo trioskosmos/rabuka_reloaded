@@ -529,6 +529,19 @@ pub(crate) fn execute_gain_surplus_heart(
                 orientation_modifiers,
                 None,
             )
+        } else if effective_per_unit_type == Some("revealed_cards") {
+            // 「エールにより公開された…N枚につき」 counts the REVEAL buffer, which is
+            // on the `GameState` and unreachable through `player`/`zone_cards`. Left
+            // to `resolve_per_unit_count` the zone is unknown and the count becomes
+            // 1, which for `PL!S-sd1-001-SD` meant a flat +1 heart regardless of how
+            // many lives were revealed. See docs/FINDINGS.md PUZ.
+            util::count_filtered(
+                &util::revealed_cards_of(gs, target),
+                &card_db,
+                filter,
+                &[],
+                false,
+            )
         } else if effective_per_unit_type == Some("paid_energy") {
             last_energy
         } else {

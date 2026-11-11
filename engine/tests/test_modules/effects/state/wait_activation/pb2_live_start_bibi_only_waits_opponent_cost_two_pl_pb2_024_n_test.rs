@@ -7,7 +7,6 @@
 //! target. Each negative below breaks exactly one of them.
 
 use crate::helpers::*;
-use rabuka_engine::core::types::AbilityTrigger;
 
 const MAKI: &str = "PL!-pb2-024-N";
 /// BiBi members with no ability, so nothing else contributes.
@@ -21,30 +20,6 @@ const NON_BIBI: &str = "PL!S-bp5-012-N";
 /// positive case pass or fail for the wrong reason.
 const OPP_CHEAP: &str = "PL!SP-pb1-014-N"; // 嵐 千砂都, cost 2
 const OPP_DEAR: &str = "PL!SP-bp1-014-N"; // 嵐 千砂都, cost 4
-
-fn fire_live_start(game: &mut TestGame, cid: i16) {
-    let ability_id = {
-        let card = game.db.get_card(cid).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap_or_else(|| panic!("card {} lacks a ライブ開始時 ability", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(cid),
-        None,
-        None,
-    );
-    game.state.activating_card = Some(cid);
-    game.state.process_pending_auto_abilities(&pid);
-}
 
 /// Stage `own` for player 1, `theirs` for player 2, fire ライブ開始時, and return
 /// the opponent ids plus the game.

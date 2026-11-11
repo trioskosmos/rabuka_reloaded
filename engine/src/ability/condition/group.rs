@@ -10,18 +10,19 @@ use alloc::{
 
 impl<'a> ConditionContext<'a> {
     pub(crate) fn evaluate_group_condition(&self, condition: &Condition) -> bool {
-        if condition.get_all_members().unwrap_or(false) {
-            // `unwrap_or(false)`: an `all_members` over a zone this helper does not
-            // enumerate has always answered false on the Group path. Falling through
-            // to the ordinary count path instead would silently start passing.
-            return self
-                .evaluate_all_members_condition(condition)
-                .unwrap_or(false);
-        }
         let g_target = condition.get_target().unwrap_or("self");
         let g_player = self.resolve_condition_player(g_target);
         let g_location = condition.get_location().unwrap_or("");
 
+        // 「エリアすべてに…」 is checked FIRST, before the `all_members` shortcut below.
+        //
+        // A node may carry BOTH markers, and then they are not equivalent: `all_areas`
+        // says every area is occupied by a matching card, `all_members` says every card
+        // currently present matches. With two members and an empty third area the
+        // second is true and the first is false, and only the first is what the card
+        // prints (「自分のステージのエリアすべてに『虹ヶ咲』のメンバーがいて」).
+        // Returning on `all_members` first made the area requirement unreachable —
+        // PL!N-bp4-031-L granted its draw with an empty area (docs/FINDINGS.md AAR).
         if condition.get_all_areas().unwrap_or(false)
             && Zone::from_str(g_location) == Some(Zone::Stage)
         {
@@ -51,6 +52,15 @@ impl<'a> ConditionContext<'a> {
                 g_player.stage.stage
             );
             return result;
+        }
+
+        if condition.get_all_members().unwrap_or(false) {
+            // `unwrap_or(false)`: an `all_members` over a zone this helper does not
+            // enumerate has always answered false on the Group path. Falling through
+            // to the ordinary count path instead would silently start passing.
+            return self
+                .evaluate_all_members_condition(condition)
+                .unwrap_or(false);
         }
 
         // Aggregate total check (sum of heart values, e.g. heart02 >= 6)

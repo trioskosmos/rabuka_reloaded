@@ -3051,6 +3051,13 @@ def _enrich_card_count_condition(result, text):
         del result["heart_colors"]
     # Heart source: blade (ブレードハート) vs base (default)
     _infer_heart_source(result, text)
+    # ver.1.09: the orange blade heart icon ({{blade_heart08.png|b_heart08}})
+    # is a CARD PROPERTY check, not a base-heart colour — emit it as a
+    # blade-sourced heart_colors entry so the engine counts revealed cards
+    # holding b_heart08 (printed, or granted by Snow halation ab#0).
+    if "{{blade_heart08.png" in text:
+        result["heart_colors"] = ["b_heart08"]
+        result["heart_source"] = "blade"
     # Baton touch trigger (ターンにバトンタッチして登場した)
     _infer_baton_touch(result, text)
     # State (wait/active)
@@ -8181,7 +8188,10 @@ def _try_cost_modification(text):
     cost_prefixes = ("コストは", "この能力を起動するためのコストは")
     if not any(p in text for p in cost_prefixes):
         return None
-    if "につき" not in text or ("減る" not in text and "少なくなる" not in text):
+    # ver.1.09 (PL!N-bp8-005): the increase direction (「1枚につき、1増える」)
+    # is the mirror of the reduction one — same per-unit shape, operation=add.
+    increase = ("増える" in text or "増やす" in text)
+    if "につき" not in text or (not increase and "減る" not in text and "少なくなる" not in text):
         return None
     if "。" in text:
         parts = text.split("。", 1)
@@ -8207,7 +8217,7 @@ def _try_cost_modification(text):
     value = as_int(value_match.group(1)) if value_match else energy_count
     result = {
         "action": "modify_cost",
-        "operation": "subtract",
+        "operation": "add" if increase else "subtract",
         "text": text,
         "value": value,
     }
@@ -8239,6 +8249,10 @@ def _try_cost_modification(text):
         # (e.g. "手札にある" → hand).
         if "ステージ" in text:
             result["per_unit_location"] = "stage"
+        # ver.1.09 (PL!N-bp8-005): 「自分のエネルギーデッキのカード1枚につき」
+        # counts the ENERGY DECK, not the effect's own location (hand).
+        if "エネルギーデッキ" in text:
+            result["per_unit_location"] = "energy_deck"
     return result
 
 
@@ -10810,6 +10824,97 @@ def _set_blade_count_set(text, result):
         result["duration"] = "live_end"
 
 
+def _try_cannot_play(text):
+    """ver.1.09 (PL!HS-bp8-005 徒町小鈴): 「…いないかぎり、このカードを
+    プレイできない」 — a standing cannot-play restriction gated by a live
+    condition. The engine re-evaluates the condition at play time
+    (util::is_constant_cannot_play), so only the card id is parked.
+
+    Runs at the TOP of the dispatch order: the generic かぎり duration rule
+    would otherwise claim the sentence, parse the tail 「このカードをプレイ
+    できない」 as a custom action, and lose the restriction typing."""
+    if "このカードをプレイできない" not in text:
+        return None
+    result = {
+        "text": text,
+        "action": "restriction",
+        "restriction_type": "cannot_play",
+        "target": "self",
+        "conditional": True,
+        "duration": "as_long_as",
+    }
+    marker = "、このカードをプレイできない"
+    if marker in text:
+        cond_text = text.split(marker, 1)[0].strip().rstrip("、。") + ("" if text.split(marker, 1)[0].strip().rstrip("、。").endswith("かぎり") else "かぎり")
+        cond = parse_condition(cond_text)
+        if _is_real_condition(cond):
+            result["condition"] = cond
+    return result
+
+
+def _set_cannot_play_fields(text, result):
+    """ver.1.09 (PL!HS-bp8-005 徒町小鈴): 「…いないかぎり、このカードを
+    プレイできない」 — a standing cannot-play restriction gated by a live
+    condition. The engine re-evaluates the condition at play time
+    (util::is_constant_cannot_play), so only the card id is parked."""
+    result["restriction_type"] = "cannot_play"
+    result["target"] = "self"
+    result["conditional"] = True
+    result["duration"] = "as_long_as"
+    marker = "、このカードをプレイできない"
+    if marker in text:
+        cond_text = text.split(marker, 1)[0].strip().rstrip("、。") + ("" if text.split(marker, 1)[0].strip().rstrip("、。").endswith("かぎり") else "かぎり")
+        cond = parse_condition(cond_text)
+        if _is_real_condition(cond):
+            result["condition"] = cond
+
+
+def _set_grant_blade_heart_fields(text, result):
+    """ver.1.09 (PL!-bp8-023 Snow halation ab#0): 「エールによって公開される
+    自分のコスト4以下のブレードハートを持たないメンバーカードは
+    {{blade_heart08.png|b_heart08}}を持つ」 — a CONTINUOUS grant evaluated
+    lazily at yell time (the revealed set does not exist at trigger time)."""
+    result["blade_type"] = "b_heart08"
+    result["target"] = "self"
+    if "ライブ終了時まで" in text:
+        result["duration"] = "live_end"
+    cl = extract_cost_limit_with_operator(text)
+    if cl:
+        result["cost_limit"], result["cost_limit_operator"] = cl
+    ct = extract_card_type(text)
+    if ct:
+        result["card_type"] = ct
+
+
+def _try_success_zone_score_ref(text):
+    """ver.1.09 (PL!-bp8-013-N 園田海未 ab#0): 「自分のカードの効果によって
+    成功ライブカード置き場にあるライブカードのスコアの合計を参照するとき、
+    自分の成功ライブカード置き場にカードがあるかぎり、その合計の値を＋２する」
+
+    Not a live-score bonus: the +2 re-prices what OTHER effects read when
+    they reference the success-zone score total, so it is a modify_score
+    with target="success_zone_score_ref" (consumed by
+    count_for_player_target's success-zone branch)."""
+    idx = text.find("その合計の値を")
+    if idx < 0 or "成功ライブカード置き場" not in text:
+        return None
+    m = re.search(r"その合計の値を[＋+]?\s*(\d+)", text)
+    if not m:
+        return None
+    result = {
+        "text": text,
+        "action": "modify_score",
+        "value": as_int(m.group(1)),
+        "operation": "add",
+        "target": "success_zone_score_ref",
+        "conditional": True,
+    }
+    cond = parse_condition(text[:idx].strip().rstrip("、。"))
+    if _is_real_condition(cond):
+        result["condition"] = cond
+    return result
+
+
 def _set_restriction_fields(text, result):
     has_wait = "ウェイトしない" in text
     has_active = "アクティブにならない" in text or "アクティブにしない" in text
@@ -11133,6 +11238,11 @@ _try_place_under_heart_copy = EffectPattern(
 _STRUCTURAL_EFFECT_RULES = [
     EffectPattern(action="custom", handler=_try_timing_condition_gain),
     EffectPattern(action="custom", handler=_try_self_and_other),
+    # Cost modification BEFORE _try_per_unit: both rules want 「…につき」
+    # texts, but only the cost one can type them (ver.1.09 PL!N-bp8-005
+    # 「コストは…1枚につき、1増える」 used to fall out as a custom per-unit
+    # node). No non-cost text can match its コストは/減る/増える guard.
+    EffectPattern(action="custom", handler=_try_cost_modification),
     EffectPattern(action="custom", handler=_try_per_unit),
     EffectPattern(action="custom", handler=_try_yell_source_modifier),
     EffectPattern(action="custom", handler=_try_activation_history_tiers),
@@ -11141,7 +11251,6 @@ _STRUCTURAL_EFFECT_RULES = [
     EffectPattern(action="custom", handler=_try_conditional_alternative),
     EffectPattern(action="custom", handler=_try_character_specific),
     EffectPattern(action="custom", handler=_try_activation_suffix),
-    EffectPattern(action="custom", handler=_try_cost_modification),
     EffectPattern(action="custom", handler=_try_kore_niyori_case),
     EffectPattern(action="custom", handler=_try_heart_select_reveal),
     EffectPattern(action="custom", handler=_try_choose_self_opponent),
@@ -11362,6 +11471,22 @@ _EFFECT_RESTRICTION = EffectPattern(
     or "アクティブにしない" in t,
     action="restriction",
     setter=_set_restriction_fields,
+)
+# ver.1.09 (PL!HS-bp8-005): 「このカードをプレイできない」 — standing play
+# restriction, condition re-evaluated at play time.
+_EFFECT_CANNOT_PLAY = EffectPattern(
+    match="このカードをプレイできない",
+    action="restriction",
+    setter=_set_cannot_play_fields,
+)
+# ver.1.09 (PL!-bp8-023 ab#0): the orange blade heart grant. Requires BOTH
+# halves of the sentence — 「ブレードハートを持たない」 (the grant's own
+# filter) and the granted icon — so an ordinary 「Xを持つ」 text cannot hit it.
+_EFFECT_GRANT_BLADE_HEART = EffectPattern(
+    match_all=["ブレードハートを持たない", "blade_heart08.png"],
+    action="grant_blade_heart",
+    defaults={"blade_type": "b_heart08"},
+    setter=_set_grant_blade_heart_fields,
 )
 _EFFECT_GLOBAL_MODIFIER = EffectPattern(
     condition=lambda t: re.search(r".+は、.+", t)
@@ -11585,6 +11710,13 @@ _EFFECT_DISPATCH_ORDER = [
     # Most specific: play-time costs must beat the generic cost/effect
     # handlers, which would otherwise mis-type 「プレイに際し…」.
     EffectPattern(action="custom", handler=_try_play_time_cost_set),
+    # ver.1.09 (PL!HS-bp8-005): the cannot-play restriction. Top priority —
+    # the generic かぎり duration rule would steal the sentence.
+    EffectPattern(action="custom", handler=_try_cannot_play),
+    # ver.1.09 (PL!-bp8-013-N): the success-zone score-total reference bonus.
+    # Most specific — the generic score/modify handlers would claim
+    # 「その合計の値を＋２する」 without the reference semantics.
+    EffectPattern(action="custom", handler=_try_success_zone_score_ref),
     # Ahead of every move handler: it owns a TWO-leg sentence the single-move
     # rules would otherwise claim, keeping the second leg and losing the first.
     EffectPattern(action="custom", handler=_try_two_step_zone_move),
@@ -11598,6 +11730,12 @@ _EFFECT_DISPATCH_ORDER = [
     _EFFECT_BLADE_EQUAL_GAIN,
     _EFFECT_BLADE_COUNT_SET,
     _EFFECT_RESTRICTION,
+    # ver.1.09 additions: cannot-play restriction and the Snow halation
+    # orange blade heart grant. Both sit after the generic restriction
+    # pattern because their texts cannot reach it (no ウェイト/アクティブ
+    # markers), and both would be stolen by broader rules if placed later.
+    _EFFECT_CANNOT_PLAY,
+    _EFFECT_GRANT_BLADE_HEART,
     _EFFECT_GLOBAL_MODIFIER,
 ]
 
@@ -12918,6 +13056,73 @@ def _fold_select_shuffle_deck_bottom(effect):
     return effect
 
 
+def _fold_discard_shuffle_deck_bottom(effect):
+    """Fold 「控え室にあるすべての(条件)をシャッフルし、デッキの下に置く」 into ONE
+    move_cards (source=discard, destination=deck_bottom, shuffle=true).
+
+    The clause splitter cuts the text into `[shuffle(discard→?), move(→deck_bottom)]`;
+    the shuffle leg's missing zone word defaults its target to the ENERGY deck and
+    the move leg's source defaults to the hand — both wrong. The canonical shape
+    (used by the optional builder) is a single move carrying `shuffle: true`.
+    PL!N-bp8-E05-PE is the first printing without a 選び step, so the
+    select-based fold above never matches."""
+    def fold_node(node):
+        acts = node.get("actions")
+        if node.get("action") != "sequential" or not isinstance(acts, list):
+            return
+        for i, leg in enumerate(acts):
+            if (
+                not isinstance(leg, dict)
+                or leg.get("action") != "shuffle"
+                or not leg.get("source")
+            ):
+                continue
+            for j in range(i + 1, len(acts)):
+                nxt = acts[j]
+                if not isinstance(nxt, dict) or nxt.get("action") != "move_cards":
+                    continue
+                if nxt.get("destination") not in ("deck_bottom", "deck_top"):
+                    continue
+                if nxt.get("source") not in (None, "hand"):
+                    continue
+                move = {
+                    "action": "move_cards",
+                    "source": leg["source"],
+                    "destination": nxt["destination"],
+                    "shuffle": True,
+                    "text": leg.get("text") or nxt.get("text"),
+                }
+                for key in (
+                    "all",
+                    "count",
+                    "card_type",
+                    "cost_limit",
+                    "cost_limit_operator",
+                    "group_names",
+                    "optional",
+                ):
+                    if key in leg:
+                        move[key] = leg[key]
+                    elif key in nxt:
+                        move[key] = nxt[key]
+                # 「すべて」 makes the count meaningless; the shuffle leg's
+                # energy-deck target was a zone-word default, not data.
+                if move.get("all"):
+                    move.pop("count", None)
+                if move.get("target") == "energy_deck":
+                    move.pop("target", None)
+                acts[i] = move
+                acts.pop(j)
+                if not acts:
+                    node.clear()
+                    node.update(move)
+                return
+
+    for node in list(iter_dict_nodes(effect)):
+        fold_node(node)
+    return effect
+
+
 def _split_parallel_picks(effect):
     """「A1枚までと B1枚までと C1枚までを選び」 — one select PER pick.
 
@@ -13121,6 +13326,7 @@ def _normalize_parsed_effect(effect, original_text=None):
     effect = _walk_split_mixed(effect)
     effect = _walk_split_look(effect)
     effect = _fold_select_shuffle_deck_bottom(effect)
+    effect = _fold_discard_shuffle_deck_bottom(effect)
     effect = _split_parallel_picks(effect)
     effect = _type_position_target_member_gains(effect)
     effect = _type_member_count_gain_target(effect)
@@ -13143,8 +13349,48 @@ def _normalize_parsed_effect(effect, original_text=None):
     _infer_baton_placement_source(effect)
     _insert_implicit_single_member_cost_pick(effect)
     _bind_sono_member_condition(effect)
+    _split_property_negation(effect)
     _dedupe_sequential_leg_conditions_tree(effect)
     return effect
+
+
+# 「…を持たない…が0枚」 — a COUNT negation stacked on top of a property negation.
+_PROPERTY_NEGATION_ZERO_RE = re.compile(r"が\s*0\s*枚")
+
+
+def _split_property_negation(effect):
+    """Separate a negated PROPERTY from a negated CLAUSE.
+
+    Both used to collapse onto `card_property: has_blade_heart` + `negation: true`,
+    but they are different claims, and the engine's `check_card_property` reads
+    `negation` as "no such card exists":
+
+      「…を**持たない**…が**ある**」   exists(card that lacks it)   -> no_blade_heart,
+                                                                    negation dropped
+      「…を**持たない**…が**0枚**」    count(cards that lack it)==0 -> no_blade_heart,
+                                                                    negation kept
+      「…を**持つ**…が**ない**」      no card has it                -> has_blade_heart,
+                                                                    negation kept (unchanged)
+
+    Only `location_condition` nodes are rewritten. The same wire pair also appears on
+    select-filter actions and on the baton-touch `movement_condition`, where the
+    consumers (`util::CardFilter`, `SelectionFilter`, `check_baton_touch`) already
+    read `negation` as property polarity — rewriting those would be a regression.
+    See docs/FINDINGS.md NEG.
+    """
+    for node in iter_dict_nodes(effect):
+        if node.get("type") != "location_condition":
+            continue
+        if node.get("card_property") != "has_blade_heart":
+            continue
+        if not node.get("negation"):
+            continue
+        txt = node.get("text") or ""
+        if "ブレードハートを持たない" not in txt:
+            continue
+        node["card_property"] = "no_blade_heart"
+        if not _PROPERTY_NEGATION_ZERO_RE.search(txt):
+            node.pop("negation", None)
 
 
 _SONO_MEMBER_COST_COND_RE = re.compile(
@@ -13367,6 +13613,7 @@ _GAIN_ICON_LABELS = {
     "右サイド": "{{rightside.png|右サイド}}",
     "ターン1回": "{{turn1.png|ターン1回}}",
     "ターン2回": "{{turn2.png|ターン2回}}",
+    "ターン3回": "{{turn3.png|ターン3回}}",
 }
 
 
@@ -14994,7 +15241,11 @@ def _fix_leaked_condition_heart_colors(ability, eff, t):
     """
     cond = eff.get("condition")
     if isinstance(cond, dict) and cond.get("heart_colors"):
-        if "{{heart_" not in (cond.get("text") or ""):
+        ct = cond.get("text") or ""
+        # ver.1.09 exemption: the orange blade heart icon
+        # ({{blade_heart08.png|b_heart08}}) is a deliberate blade-sourced
+        # count filter (Snow halation ab#1), not leaked effect metadata.
+        if "{{heart_" not in ct and "{{blade_heart08.png" not in ct:
             del cond["heart_colors"]
 
 
@@ -15401,6 +15652,14 @@ _TRIGGER_EVENT_DEAD_KEYS = frozenset(
 )
 
 
+# 「…の中(に|の)ライブカード」 — a per-unit clause that counts only the LIVE cards
+# among the cards an effect revealed or looked at. The `の中` anchor is what makes
+# this safe: matching the bare string ライブカード would also hit the ZONE name
+# 「成功ライブカード置き場」, which appears on 12 other per-unit clauses that count
+# any card type.
+_REVEALED_LIVE_CARD_RE = re.compile(r"の中(?:に|の)[^、。]{0,40}ライブカード")
+
+
 def _normalize_wire_enums(node):
     """Rewrite printed Japanese counters to the engine's enum names, in place."""
     for current in iter_dict_nodes(node):
@@ -15411,16 +15670,59 @@ def _normalize_wire_enums(node):
         # 「N枚につき」 counts under-member cards when the filter names a member,
         # and hand/live cards otherwise — the same split the engine used to make
         # from the raw counter. Resolve it here so the wire carries the zone.
+        #
+        # The counter's noun says nothing about WHERE the cards are, so this
+        # fallback is only safe when the clause names no zone at all. A clause that
+        # names the reveal buffer (「エールにより公開された…」) must say so: deriving
+        # its zone from `card_type` alone sent three abilities to the hand or to the
+        # under-member stacks, i.e. the count was taken over a set the printed text
+        # never mentions, and `PL!-pb2-004-PP`'s extra yell never fired because its
+        # handler read the moved-cards pool instead. See docs/FINDINGS.md PUZ.
+        clause = current.get("text") or ""
         if current.get("per_unit_type") == "枚":
-            current["per_unit_type"] = (
-                "under_member"
-                if current.get("card_type") == "member_card"
-                else "card"
-            )
+            if "公開された" in clause:
+                current["per_unit_type"] = "revealed_cards"
+            else:
+                current["per_unit_type"] = (
+                    "under_member"
+                    if current.get("card_type") == "member_card"
+                    else "card"
+                )
+        # 「…の中(に|の)ライブカード」 restricts the count to live cards. Nothing else
+        # sets `card_type` on these clauses, so the count admitted every revealed
+        # card — during a yell that is usually a member, which over-granted.
+        #
+        # The `count("につき") == 1` guard is what keeps this off a SEQUENCE WRAPPER:
+        # `PL!-bp3-022-SECL`'s outer node carries both 「メンバー1人につき、1枚公開
+        # する」 and 「…の中にあるライブカード1枚につき」, so its text matches the
+        # regex while its per-unit counter belongs to the FIRST clause. Stamping
+        # `live_card` there would filter stage MEMBERS by live-card and zero the
+        # reveal count.
+        if (
+            current.get("per_unit")
+            and not current.get("card_type")
+            and clause.count("につき") == 1
+            and _REVEALED_LIVE_CARD_RE.search(clause)
+        ):
+            current["card_type"] = "live_card"
         for field, aliases in _WIRE_ENUM_ALIASES.items():
             value = current.get(field)
             if isinstance(value, str) and value in aliases:
                 current[field] = aliases[value]
+        # AFTER the alias pass, so the counter is already canonical: the raw 「人」
+        # spelling is only rewritten to `member` by the loop above, and checking it
+        # first meant this rule never fired.
+        #
+        # 「自分のステージのメンバーとエールにより公開された自分のメンバーカードの
+        # 中にある、名前の異なる…」 counts a UNION of two zones. A single-zone wire
+        # shape cannot express that, so the second half was silently dropped and the
+        # clause counted the stage alone. See docs/FINDINGS.md PUZ.
+        if (
+            current.get("per_unit_type") == "member"
+            and "ステージ" in clause
+            and "公開された" in clause
+        ):
+            current["per_unit_type"] = "stage_and_revealed_cards"
 
 
 def _prune_dead_event_keys(event):
@@ -16279,8 +16581,14 @@ def _validate_semantic(abilities):
             or _json_has_field(eff, "destination", "energy_zone")
             or _json_has_field(eff, "destination", "energy_deck")
             or _json_has_action(eff, "place_energy_under_member")
-            or _json_has_field(e.get("cost", {}), "type", "place_energy_under_member")
+            # Costs discriminate on `action`, never on `type` (289/289 of the
+            # corpus). This branch used to test `cost["type"]`, so it could not
+            # match anything and the 5 abilities whose ONLY energy-zone reference
+            # is the activation cost (PL!N-bp5-012/-008, -bp7-004/-010,
+            # -pb1-011) were reported as regressions on every run.
+            or _json_has_action(e.get("cost", {}), "place_energy_under_member")
             or _json_has_field(e.get("cost", {}), "destination", "energy_deck")
+            or _json_has_field(e.get("cost", {}), "source", "energy_zone")
             or _json_has_field(
                 (e.get("effect") or {}).get("condition") or {},
                 "location",

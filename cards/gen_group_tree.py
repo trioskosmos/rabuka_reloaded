@@ -1,38 +1,87 @@
 """Generate docs/GROUP_TREE.md from the data, typing no group or series name.
 
 Why this exists: I mis-built fixtures repeatedly by assuming a group name (`Liella!`,
-`\u03bc's`, `Aqours`) was a value in a card's `unit` field. It is not. Those are
+`μ's`, `Aqours`) was a value in a card's `unit` field. It is not. Those are
 SERIES-level groups. The consequences are structural, not cosmetic:
 
   * no unit is called after a group;
-  * `\u03bc's` is spelled two ways in the corpus (`lily white` / `lilywhite`);
-  * a unit can itself be two groups (`Aqours/SaintSnow`);
-  * four units (A-RISE, AiScReam, SaintSnow, SunnyPassion) have no series at all;
+  * a unit can itself be two groups (`Aqours/Saint Snow`);
+  * units are spelled inconsistently upstream (`Edel Note` / `EdelNote`,
+    `みらくらぱーく!` / `みらくらぱーく！`, `AZALEA` / `AZAREA`), so a fixture that
+    names a unit should copy the string out of cards.json rather than retype it;
   * **Duo/Trio cards carry a NEWLINE-JOINED `series`**, which `map_series_to_group`'s
-    exact `match` cannot resolve \u2014 it falls through to `""`. Those cards match through
+    exact `match` cannot resolve — it falls through to `""`. Those cards match through
     `card_series_matches_group` or the card-name branch of `card_matches_group_str`.
 
-Every string below is read out of cards.json, and the Rust test pins the table against
-`card_matches_group_str` itself rather than against this script.
+The series -> group table is READ OUT OF THE RUST SOURCE, not transcribed. It used to
+be a hand-copied dict here, which is a third copy of a mapping that already exists
+twice (`engine/src/core/card/data.rs` for the JSON path, `engine/src/core/card_binary.rs`
+for the baked blob). A drifted copy would have made this document quietly lie about
+what the engine does, so it is parsed instead and the two Rust copies are compared
+against each other on every run.
 """
 import io
 import json
+import re
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\trios\OneDrive\Documents\rabuka_reloaded")
+ROOT = Path(__file__).resolve().parent.parent
 raw = json.load(io.open(ROOT / "cards" / "cards.json", encoding="utf-8"))
 
-# The engine's mapping, transcribed from core/card.rs::map_series_to_group and keyed by
-# the exact strings the data contains (found by inspecting them, not by typing them).
-ENGINE = {
-    "ラブライブ！": "μ's",
-    "ラブライブ！サンシャイン!!": "Aqours",
-    "ラブライブ！虹ヶ咲学園スクールアイドル同好会": "虹ヶ咲",
-    "ラブライブ！スーパースター!!": "Liella!",
-    "ラブライブ！蓮ノ空女学院スクールアイドルクラブ": "蓮ノ空",
-    "蓮ノ空女学院スクールアイドルクラブ": "蓮ノ空",
-}
+# A match arm carrying one or more string literals to one group name, in either
+# spelling the two files use:
+#     "ラブライブ！" => "μ's".into(),
+#     "A" | "B" => {
+#         "蓮ノ空".into()
+#     }
+_ARM_RE = re.compile(r'((?:\s*"[^"]+"\s*\|?)+)\s*=>\s*(?:\{\s*)?"([^"]+)"')
+_LITERAL_RE = re.compile(r'"([^"]+)"')
+
+
+def read_mapping(path, anchor=None):
+    """{series: group} parsed out of a Rust `match` block.
+
+    `anchor` narrows the scan to the text after a marker, for files that contain
+    more than one such match. Returns {} when nothing is found, so a rename shows
+    up as an explicit error instead of a silently empty table.
+    """
+    src = path.read_text(encoding="utf-8")
+    if anchor:
+        at = src.find(anchor)
+        if at < 0:
+            raise SystemExit(f"{path}: anchor {anchor!r} not found — did the code move?")
+        src = src[at:]
+    return {
+        literal: arm.group(2)
+        for arm in _ARM_RE.finditer(src)
+        for literal in _LITERAL_RE.findall(arm.group(1))
+    }
+
+
+JSON_PATH = ROOT / "engine" / "src" / "core" / "card" / "data.rs"
+BLOB_PATH = ROOT / "engine" / "src" / "core" / "card_binary.rs"
+
+ENGINE = read_mapping(JSON_PATH, anchor="fn map_series_to_group")
+if not ENGINE:
+    raise SystemExit(f"{JSON_PATH}: map_series_to_group parsed to nothing")
+
+# The blob loader duplicates the mapping because it has no serde to lean on. If the
+# two disagree, which group a card belongs to depends on whether it was loaded from
+# JSON or from the blob — a difference that only shows up in whichever path the
+# tests happen to use.
+_blob = read_mapping(BLOB_PATH, anchor="Mirrors Card::deserialize's map_series_to_group")
+if _blob != ENGINE:
+    only_json = {k: v for k, v in ENGINE.items() if _blob.get(k) != v}
+    only_blob = {k: v for k, v in _blob.items() if ENGINE.get(k) != v}
+    print(f"ERROR: the two series->group mappings disagree.\n"
+          f"  {JSON_PATH}: {only_json}\n"
+          f"  {BLOB_PATH}: {only_blob}\n"
+          f"  The JSON loader and the blob loader must map a series identically.",
+          file=sys.stderr)
+    raise SystemExit(1)
+
 
 single = defaultdict(Counter)     # series -> Counter(unit)
 joined = Counter()               # the newline-joined multi-series forms
@@ -55,16 +104,22 @@ for no, c in raw.items():
 md = [
     "# The group tree",
     "",
-    "GENERATED by `cards/gen_group_tree.py` \u2014 regenerate after a re-scrape. Every string here",
-    "is read out of `cards/cards.json`; none is typed by hand.",
+    "GENERATED by `cards/gen_group_tree.py` \u2014 regenerate after a re-scrape. The counts and",
+    "names come out of `cards/cards.json`; the series \u2192 group table is parsed out of the",
+    "engine's own `map_series_to_group`. Nothing here is typed by hand.",
     "",
     "## The one thing to internalise",
     "",
-    "`map_series_to_group` in `engine/src/core/card.rs` maps a card's **`series`** to a",
+    "`map_series_to_group` in `engine/src/core/card/data.rs` maps a card's **`series`** to a",
     "group. **No `unit` is named after a group.** The group names that appear in card",
-    "text \u2014 `\u03bc's`, `Liella!`, `Aqours`, `\u8679\u30f6\u5cbd`, `\u83b2\u30cc\u7a7a` \u2014 are resolved against the series.",
+    "text \u2014 `\u03bc's`, `Liella!`, `Aqours`, `\u8679\u30f6\u54b2`, `\u84ee\u30ce\u7a7a` \u2014 are resolved against the series.",
     "The names in the `units` column are the subunit names that live in a card's `unit`",
     "field, and they are what a fixture that says \"a `BiBi` member\" should reach for.",
+    "",
+    "`(UNMAPPED)` means the engine has no arm for that series, so the card's group is",
+    "`\"\"` and only the card-name / series-substring branches can reach it. Adding an arm",
+    "means editing **both** `data.rs` and `card_binary.rs` \u2014 this script fails if they",
+    "disagree.",
     "",
     "## series \u2192 group \u2192 units",
     "",
@@ -92,6 +147,8 @@ md += [
 ]
 for u, n in unit_only.most_common():
     md.append(f"| `{u}` | {n} |")
+if not unit_only:
+    md.append("| _(none — every card with a unit also has a series)_ | |")
 
 md += [
     "",
@@ -119,7 +176,7 @@ md += [
     "   `card_matches_group_str` \u2014 the engine's matcher is the only authority, and",
     "   `assert_card_in_group` already routes through it.",
     "2. Never assert a group by comparing `unit` to the group name yourself.",
-    "3. For a subgroup (\u300c\u300eBiBi\u300d\u306e\u30e1\u30f3\u30d0\u30fc\u300d), pick a card whose `unit` IS `BiBi`.",
+    "3. For a subgroup (\u300c\u300eBiBi\u300f\u306e\u30e1\u30f3\u30d0\u30fc\u300d), pick a card whose `unit` IS `BiBi`.",
     "4. For a series group (\u300c\u300e\u03bc's\u300d\u306e\u30ab\u30fc\u30c9\u300d), any card from that series qualifies, `unit` or not.",
     "",
 ]

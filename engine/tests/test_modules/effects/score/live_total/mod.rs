@@ -4,7 +4,7 @@ pub mod chika_bp3_001_wait_self_activation_live_total_score_test;
 pub mod exact_energy_count_constant_score_test;
 pub mod kasumi_bp5_002_heart_greater_test;
 pub mod kasumi_energy_under_test;
-pub mod live_success_per_under_member_live_total_score_cap_test;
+pub mod live_success_per_revealed_card_live_total_score_cap_test;
 pub mod live_success_self_effect_move_live_total_score_test;
 pub mod opponent_success_score_six_constant_total_bonus_test;
 pub mod opponent_surplus_constant_total_score_test;

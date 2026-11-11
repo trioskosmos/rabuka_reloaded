@@ -1,16 +1,4 @@
 use crate::helpers::*;
-use rabuka_engine::core::types::AbilityTrigger;
-
-fn fire_live_start(game: &mut TestGame, cid: i16) {
-    let card = game.db.get_card(cid).unwrap();
-    let ab = card.resolved_abilities().find(|a| a.triggers.as_deref() == Some("ライブ開始時")).unwrap();
-    let ability_id = format!("{}_{}", card.card_no, ab.full_text);
-    let card_no = card.card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(ability_id, AbilityTrigger::LiveStart, pid.clone(), Some(card_no), Some(cid), None, None);
-    game.state.activating_card = Some(cid);
-    game.state.process_pending_auto_abilities(&pid);
-}
 
 // PL!HS-bp1-019-L is is_null (parenthetical) - should count as no ability
 #[test]

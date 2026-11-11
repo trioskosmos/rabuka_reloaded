@@ -361,6 +361,7 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                     "cannot_activate" => "起動できない".to_string(),
                     "cannot_activate_by_effect" => "効果によってはアクティブにならない".to_string(),
                     "cannot_live" => "ライブできない".to_string(),
+                    "cannot_play" => "プレイできない".to_string(),
                     "cannot_place" => "成功ライブカード置き場に置くことができない".to_string(),
                     "cannot_wait_by_effect" => "相手の効果によってはウェイトしない".to_string(),
                     other => format!("{}制限を適用", other),
@@ -374,6 +375,7 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
                     "cannot_activate" => "Cannot be activated".to_string(),
                     "cannot_activate_by_effect" => "Cannot be activated by card effects".to_string(),
                     "cannot_live" => "Cannot perform a live".to_string(),
+                    "cannot_play" => "Cannot be played".to_string(),
                     "cannot_place" => "Cannot be placed in the success live card zone".to_string(),
                     "cannot_wait_by_effect" => {
                         "Do not go to Wait by opponent's effects".to_string()
@@ -389,6 +391,19 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
             (false, Some(ref ga)) => format!("Gain ability: {}", ga),
             (false, None) => "Gain ability".to_string(),
         },
+
+        // ver.1.09 / PL!-bp8-023 Snow halation ab#0: the orange blade heart
+        // grant. Evaluated lazily at yell time, so the describe text is the
+        // card's own wording, not a materialised target list.
+        "grant_blade_heart" => {
+            if ja {
+                "エールによって公開されるコスト4以下のブレードハートを持たないメンバーカードはb_heart08を持つ"
+                    .to_string()
+            } else {
+                "Yell-revealed members of cost 4 or less without blade hearts gain the orange blade heart (b_heart08)"
+                    .to_string()
+            }
+        }
 
         "do_nothing" => String::new(),
 

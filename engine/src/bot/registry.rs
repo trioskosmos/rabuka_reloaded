@@ -58,6 +58,12 @@ pub enum BotKind {
     /// mulligan. Measured ~56% against v7 (both seats, 800 games, seed 11).
     /// This is the bot every later rung has to beat.
     V8,
+    /// **Ladder candidate.** `v8` with the live set solved as an EQUILIBRIUM of
+    /// the commitment subgame (rules 8.2.1/8.2.2: both sets go down face down,
+    /// the game's only simultaneous node) instead of an argmax against one
+    /// fixed opponent distribution. Everything else is v8 exactly, so a
+    /// `v8cg vs v8` arena is a single-variable measurement.
+    V8Commit,
     /// **Ladder rung 2.** v8 with the Main phase replaced by an ISMCTS
     /// search (`search_bot`): PIMC over determinized rollouts with the v6
     /// heuristic as the rollout policy. The rung exists because search had
@@ -102,6 +108,7 @@ impl BotKind {
         "v7plain",
         "v7rollout",
         "v8",
+        "v8cg",
         "v9",
         "azalea",
         "vbr",
@@ -122,6 +129,7 @@ impl BotKind {
             "v7plain" => BotKind::V7Plain,
             "v7rollout" => BotKind::V7Rollout,
             "v8" => BotKind::V8,
+            "v8cg" => BotKind::V8Commit,
             "v9" => BotKind::V9,
             "azalea" => BotKind::Azalea,
             "vbr" => BotKind::Vbr,
@@ -143,6 +151,7 @@ impl BotKind {
             BotKind::V7Plain => "v7plain",
             BotKind::V7Rollout => "v7rollout",
             BotKind::V8 => "v8",
+            BotKind::V8Commit => "v8cg",
             BotKind::V9 => "v9",
             BotKind::Azalea => "azalea",
             BotKind::Vbr => "vbr",
@@ -221,7 +230,9 @@ impl BotKind {
             // Main) and cheats in the live set and nowhere else, so an arena
             // measurement against it stays a statement about the Main phase
             // of whoever it faces.
-            BotKind::V8 | BotKind::Vbr => strategy_v8::choose_action(gs, actions, me),
+            BotKind::V8 | BotKind::V8Commit | BotKind::Vbr => {
+                strategy_v8::choose_action(gs, actions, me)
+            }
             BotKind::V9 => super::search_bot::choose_action(gs, actions, me),
             BotKind::Azalea => strategy_azalea::choose_action(gs, actions, me),
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
@@ -268,6 +279,9 @@ impl BotKind {
             // The ladder's live set: rungs 1 and 2 share it by design, so a
             // rung-2 measurement is a statement about the Main phase alone.
             BotKind::V8 | BotKind::V9 => strategy_v8::choose_live_set(gs, actions, db),
+            // The candidate: same bot, live set solved as the commitment
+            // subgame's equilibrium. Single variable against `v8`.
+            BotKind::V8Commit => super::v8_live::choose_live_set_v8_commit(gs, actions, db, 1.0),
             // EVALUATION ONLY — `vbr` reads the opponent's real board, hand
             // and committed zone. A best response must see what it responds
             // to; that is also exactly why it must never ship into a real
@@ -322,7 +336,9 @@ impl BotKind {
             // only, so its measurement is not confounded by the mulligan.
             // `Vbr`'s doc says "v8's Main and mulligan", and v8's mulligan
             // IS v7's — spelling that out here keeps the dispatch honest.
-            BotKind::V8 | BotKind::V9 | BotKind::Vbr => strategy_v8::choose_mulligan(gs, actions, db),
+            BotKind::V8 | BotKind::V8Commit | BotKind::V9 | BotKind::Vbr => {
+                strategy_v8::choose_mulligan(gs, actions, db)
+            }
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
                 description: "skip".into(),
                 description_ja: None,

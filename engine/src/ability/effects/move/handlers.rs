@@ -96,6 +96,13 @@ impl SelectionFilter<'_> {
                             .db
                             .get_card(cid)
                             .is_some_and(|c| c.has_colourless_blade_heart()),
+                        // 「ブレードハートを持たない」 — polarity is in the property name,
+                        // so `property_negation` stays false for it (see
+                        // CardProperty::NoBladeHeart / docs/FINDINGS.md NEG).
+                        "no_blade_heart" => self
+                            .db
+                            .get_card(cid)
+                            .is_some_and(|c| !c.has_blade_heart()),
                         _ => false,
                     };
                     if self.property_negation {
@@ -395,31 +402,46 @@ pub fn execute_selected_cards_from_zone(
             Zone::Discard.to_str()
         });
         log::debug!("[SELECTION_ROUTE] source={} destination={} fallback={} target={} choice_player={:?}", zone, dest, destination.is_none(), target, target_player_id);
-        if zone_enum == Some(Zone::Hand) {
-            if let Some(effect) = self.owning_effect(gs) {
-                let mut order_indices = filtered_indices.clone();
+        // 「好きな順番で」 starts from the 控え室 as often as from the hand
+        // (PL!S-bp7-007-P 「控え室から『Aqours』のメンバーカードを3枚まで好きな順番で
+        // デッキの下に置く」).
+        //
+        // There is deliberately NO zone guard here any more. This used to be
+        // `if zone_enum == Some(Zone::Hand)`, and when `maybe_prompt_deck_order` grew
+        // a 控え室 arm the two lists drifted: the callee was willing to ask, the
+        // caller never called it, and the cards landed in selection order with no
+        // prompt (FINDINGS DZ2). `maybe_prompt_deck_order` is now the only place that
+        // decides, and it already returns `false` for every ineligible source, so a
+        // zone added there is live immediately instead of needing a second edit that
+        // nothing would fail without.
+        if let Some(effect) = self.owning_effect(gs) {
+            let mut order_indices = filtered_indices.clone();
+            // The hand path removes by index, so it walks them high-to-low and
+            // `maybe_prompt_deck_order` reverses the pool back to prompt order.
+            // The 控え室 path keeps the order the player just saw.
+            if zone_enum == Some(Zone::Hand) {
                 order_indices.sort_unstable_by(|a, b| b.cmp(a));
-                let order_card_ids = {
-                    let player = gs.resolve_target_player(&target);
-                    util::resolve_indices_to_ids(player, zone, &order_indices)
+            }
+            let order_card_ids = {
+                let player = gs.resolve_target_player(&target);
+                util::resolve_indices_to_ids(player, zone, &order_indices)
+            };
+            let mut order_moved = Vec::new();
+            if self.maybe_prompt_deck_order(
+                gs,
+                DeckOrderHint::of(effect),
+                &order_card_ids,
+                zone,
+                dest,
+                &mut order_moved,
+            ) {
+                let removed = {
+                    let player = gs.resolve_target_player_mut(&target);
+                    util::zone_remove_at_indices(player, zone, &filtered_indices)
                 };
-                let mut order_moved = Vec::new();
-                if self.maybe_prompt_deck_order(
-                    gs,
-                    DeckOrderHint::of(effect),
-                    &order_card_ids,
-                    zone,
-                    dest,
-                    &mut order_moved,
-                ) {
-                    let removed = {
-                        let player = gs.resolve_target_player_mut(&target);
-                        util::zone_remove_at_indices(player, zone, &filtered_indices)
-                    };
-                    gs.on_cards_left_zones(&removed);
-                    self.in_flight.sub_choice_created = true;
-                    return Ok(());
-                }
+                gs.on_cards_left_zones(&removed);
+                self.in_flight.sub_choice_created = true;
+                return Ok(());
             }
         }
         let mut moved = Vec::new();
@@ -843,7 +865,13 @@ pub fn execute_selected_cards_from_zone(
             });
             self.in_flight.execution_context = ExecutionContext::LookAndSelect {
                 step: LookAndSelectStep::Finalize {
-                    destination: Zone::Deck.to_str().to_string(),
+                    // Same reason as `maybe_prompt_deck_order`: the ordering
+                    // handler needs the real slot, or 「デッキの下」 comes back out
+                    // on top.
+                    destination: Zone::from_str(&destination)
+                        .map(|z| z.to_str())
+                        .unwrap_or(Zone::Deck.to_str())
+                        .to_string(),
                     source_zone: String::new(),
                 },
             };

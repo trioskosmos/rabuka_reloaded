@@ -81,13 +81,21 @@
     /// rose by one, so exactly one of them occupies a signature no existing live
     /// held and the other three collide — LOCM's 17 dims are coarse (cost
     /// bucket, score, blade, heart totals), so lives with similar stat profiles
-    /// are expected to share a vector. A rise is the safe direction: adding
-    /// cards can only introduce signatures, never collapse two cards onto one
-    /// vector (that is the fall this test exists to catch). Re-pinned by intent
-    /// after reviewing the added cards, not to silence the failure.
-    const LIVE_SIGNATURES: usize = 41;
+    /// are expected to share a vector.
+    ///
+    /// 41 -> 43 (BP08 / まじかる♡とり～と): 172 new cards entered `cards.json`,
+    /// and two of the new live cards have cost/score/blade/heart profiles no
+    /// existing live occupied. A rise is the safe direction: adding cards can
+    /// only introduce signatures, never collapse two cards onto one vector
+    /// (that is the fall this test exists to catch). Re-pinned by intent after
+    /// reviewing the added cards, not to silence the failure.
+    const LIVE_SIGNATURES: usize = 43;
         /// Distinct member signatures over the embedded test set. Pinned.
-        const MEMBER_SIGNATURES: usize = 221;
+        ///
+        /// 221 -> 235 (BP08): the 172 new cards added 14 member stat profiles
+        /// (cost/blade/heart/ability-bit combinations) that no existing member
+        /// occupied. A rise, the safe direction — see the live-card pin above.
+        const MEMBER_SIGNATURES: usize = 235;
 
         let db = test_db();
         // Collect distinct signatures per card_type bucket.

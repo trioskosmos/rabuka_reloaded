@@ -2,41 +2,6 @@ use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::core::types::AbilityTrigger;
 
-fn fire_trigger(game: &mut TestGame, cid: i16, trigger: AbilityTrigger, trig: &str) {
-    fire_trigger_nth(game, cid, trigger, trig, 0);
-}
-
-fn fire_trigger_nth(
-    game: &mut TestGame,
-    cid: i16,
-    trigger: AbilityTrigger,
-    trig: &str,
-    nth: usize,
-) {
-    let ability_id = {
-        let card = game.db.get_card(cid).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .filter(|a| a.triggers.as_deref() == Some(trig))
-            .nth(nth)
-            .unwrap_or_else(|| panic!("card {} lacks '{trig}' ability #{nth}", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(
-        ability_id,
-        trigger,
-        pid.clone(),
-        Some(card_no),
-        Some(cid),
-        None,
-        None,
-    );
-    game.state.activating_card = Some(cid);
-    game.state.process_pending_auto_abilities(&pid);
-}
-
 #[test]
 fn pl_bp4_021_l_success_score_thresholds_reduce_required_heart_then_add_score() {
     let db = load_real_database();

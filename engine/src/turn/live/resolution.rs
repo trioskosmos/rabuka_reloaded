@@ -253,7 +253,16 @@ impl TurnEngine {
                 if let Some(color_mods) = game_state.mods.need_heart_modifiers.get(&lc_id) {
                     let verbose = ABILITY_DEBUG.load(Ordering::Relaxed);
                     let req_source = verbose.then(|| format!("{} req modifier", card.name));
-                    for (color, entry) in color_mods {
+                    // `need_heart_modifiers` is a HashMap keyed by HeartColor.
+                    // Walking it directly makes the order of `adjustments` (and of
+                    // `breakdown.requirements`) depend on that map's per-instance
+                    // RandomState, so two replays of the SAME seed emit different
+                    // final board snapshots even though the game is identical —
+                    // see seed_reproduces_game_test. Sort on the colour's stable
+                    // numeric index so the snapshot is a function of game state.
+                    let mut ordered_mods: Vec<_> = color_mods.iter().collect();
+                    ordered_mods.sort_by_key(|(color, _)| color.index());
+                    for (color, entry) in ordered_mods {
                         let total = entry.total();
                         if total != 0 {
                             let color_label = color.to_string();

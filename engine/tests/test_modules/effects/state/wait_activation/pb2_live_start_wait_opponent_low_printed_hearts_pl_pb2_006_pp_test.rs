@@ -12,7 +12,6 @@
 //! whole cost, including the self-wait.
 
 use crate::helpers::*;
-use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::zones::MemberArea;
 
 const MAKI: &str = "PL!-pb2-006-PP";
@@ -22,30 +21,6 @@ const OPP_0: &str = "PL!-bp3-012-N";
 const OPP_1: &str = "PL!-PR-014-PR";
 /// 2 printed hearts — one over the ceiling, must not qualify.
 const OPP_2: &str = "PL!-bp6-017-N";
-
-fn fire_live_start(game: &mut TestGame, cid: i16) {
-    let ability_id = {
-        let card = game.db.get_card(cid).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap_or_else(|| panic!("card {} lacks a ライブ開始時 ability", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(cid),
-        None,
-        None,
-    );
-    game.state.activating_card = Some(cid);
-    game.state.process_pending_auto_abilities(&pid);
-}
 
 /// Build: our Maki centre, opponent stages given by (card_no, slot), hand seeded.
 fn setup(opponent: &[&str]) -> (TestGame, i16, Vec<i16>) {

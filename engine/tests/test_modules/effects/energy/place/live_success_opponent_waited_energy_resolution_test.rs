@@ -28,19 +28,40 @@ fn opponent_energy_deltas(set_live: bool) -> (usize, usize, Option<String>, bool
     let mut game = TestGame::new(db);
 
     let filler = game.id("PL!-sd1-010-SD");
-    let energy = game.id(ENERGY);
     for _ in 0..10 {
         game.state.player1.main_deck.cards.push(filler);
         game.state.player2.main_deck.cards.push(filler);
     }
-    // The opponent's energy deck is what the printed effect draws from, so it
-    // starts with exactly one and the zone starts empty.
+    // The opponent's energy deck is what the printed effect draws from. It is
+    // seeded with MORE than one card on purpose: with exactly one, the effect
+    // would empty the deck and the opponent's own Active-phase refill would then
+    // place one card fewer, so the live run and the control run would end with
+    // the SAME zone size whether or not the effect ever fired — the comparison
+    // could not tell "nothing happened" from "it happened and was masked".
     game.state.player2.energy_deck.cards.clear();
     game.state.player2.energy_zone.cards.clear();
-    game.state.player2.energy_deck.cards.push(energy);
+    for _ in 0..3 {
+        let e = game.id(ENERGY);
+        game.state.player2.energy_deck.cards.push(e);
+    }
 
-    let member = game.id("PL!S-sd1-001-SD");
-    game.state.player1.stage.stage[1] = member;
+    // ABILITYLESS members on purpose. This used to stage `PL!S-sd1-001-SD`
+    // (高海千歌), whose 自動 grants heart02 per revealed live card — and which,
+    // before docs/FINDINGS.md PUZ was fixed, counted live cards in HAND instead.
+    // The live's success was quietly riding on that mis-zoned grant: once the
+    // clause counted reveals (correctly) the walk stopped succeeding, which is
+    // how this fixture's hidden dependency surfaced.
+    //
+    // The live needs heart02 ×4 and any-heart ×2 (元気全開's printed need_heart).
+    // Two CatChu! members give heart02 ×6 with **zero** Aqours heart02 on stage,
+    // so the live succeeds AND its own ライブ開始時 gate
+    // (「『Aqours』のメンバーが持つハートに heart02 が合計6個以上」) stays false —
+    // staging two Aqours heart02 members instead would hit exactly 6 and the
+    // live would invalidate its own ライブ成功時.
+    let member_a = game.id("PL!SP-sd2-018-SD2"); // 米女メイ, heart02 ×3, CatChu!
+    let member_b = game.id("PL!SP-pb1-012-N"); // 渋谷かのん, heart02 ×3, CatChu!
+    game.state.player1.stage.stage[0] = member_a;
+    game.state.player1.stage.stage[1] = member_b;
     let live = game.id(GENKI);
     game.assert_card_identity(live, GENKI);
     game.state.player1.hand.cards.push(live);
@@ -125,32 +146,29 @@ fn live_success_places_one_waited_energy_card_for_the_opponent() {
     // The control run (no live revealed, so no ライブ成功時) shows exactly what
     // the opponent's own Active phase does on its own. Anything the live run
     // adds beyond that is the printed effect.
-    // KNOWN GAP, pinned deliberately. Everything the printed effect needs is in
-    // place — the live reached the success zone, and its own ライブ開始時 did NOT
-    // invalidate it (asserted above) — yet the ライブ成功時 never places the
-    // energy during a real live. The sibling test below fires the same ability
-    // directly and the effect works, so the effect is fine and the live-success
-    // window is not reaching it for this card.
     //
-    // The old version of this test hid this: it asserted
-    // `!live_zone.contains(live) || success_zone.contains(live)`, a disjunction
-    // that passes when the live is in NEITHER zone, and a comment conceding it
-    // only "verif[ied] the live resolved". What it actually pinned was the gap
-    // below without saying so.
+    // The deck is seeded with three cards, so the two runs CAN be told apart: the
+    // printed effect spends one deck card on a waited energy, and the opponent's
+    // own refill spends one more. A single seeded card would have made the live
+    // run's refill one card short and produced the same totals either way.
     assert_eq!(
-        orientation_with.as_deref(),
-        None,
-        "KNOWN GAP: 相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で \
-         置く does not resolve during a real live for this card, although the live \
-         succeeds and its ライブ成功時 works when fired directly \
-         (live {orientation_with:?}, control {orientation_without:?})"
+        zone_with,
+        zone_without + 1,
+        "相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く — the live \
+         run must end with exactly one more energy than the no-live control \
+         (live {zone_with}, control {zone_without})"
     );
     assert_eq!(
-        (zone_with, deck_with),
-        (zone_without, deck_without),
-        "KNOWN GAP: consequently the opponent's energy zone and deck end up exactly \
-         as they do with no live at all (live {zone_with}/{deck_with}, \
-         control {zone_without}/{deck_without})"
+        deck_with,
+        deck_without + 1,
+        "and it comes from the opponent's energy deck, so the deck is one card \
+         shorter too (live {deck_with}, control {deck_without})"
+    );
+    assert_eq!(
+        orientation_with.as_deref(),
+        Some("wait"),
+        "ウェイト状態で置く — the placed card is waited, not active \
+         (live {orientation_with:?}, control {orientation_without:?})"
     );
 }
 

@@ -195,7 +195,7 @@ _every assertion is an INEQUALITY on a count and there is no assert_eq anywhere 
 | `engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs` | `audit_rule_log_shows_considered_abilities` | 1141 | 1 inequality assertion(s) on a count, vs baseline |
 | `engine/tests/test_modules/characterization/seed_reproduces_game_test.rs` | `each_replayed_game_reaches_a_terminal_result` | 413 | 2 inequality assertion(s) on a count, vs baseline+threshold |
 | `engine/tests/unit_tests/ability_vm_tests.rs` | `every_offset_slice_is_within_the_blob` | 49 | 1 inequality assertion(s) on a count, vs baseline |
-| `engine/tests/unit_tests/bot_v8_model_tests.rs` | `the_forecast_rises_with_the_opponents_public_board` | 606 | 1 inequality assertion(s) on a count, vs threshold |
+| `engine/tests/unit_tests/bot_v8_model_tests.rs` | `the_forecast_rises_with_the_opponents_public_board` | 617 | 1 inequality assertion(s) on a count, vs threshold |
 
 ## unresolvable_card_id (0)
 

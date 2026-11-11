@@ -10,7 +10,22 @@ pub const POSITION_FEATURES: usize = 4;
 pub const STAGE_ABILITY_FEATURES: usize = 13;
 pub const ACTION_EXTRA_FEATURES: usize = 9;
 pub const GLOBAL_FEATURES: usize = 98;
-pub const SCHEMA_VERSION: f32 = 6.0;
+/// obs v2 (schema v8): 32 recent decisions x 4 dims
+/// [seat_is_p2, action_type/25, card_revealed, turn_delta/30].
+pub const HISTORY_FEATURES: usize = 128;
+/// obs v2: precomputed damage-calc block (observation.rs `damage_features`).
+pub const DAMAGE_FEATURES: usize = 12;
+/// obs v2: revealed-information belief counters. The obs already carries the
+/// opponent's public zones as lists; these summarize them into the counts a
+/// card-counter would track (Foul Play's BSS models the opponent; this is the
+/// cheap deterministic core of that).
+pub const BELIEF_FEATURES: usize = 10;
+/// Train-time-only oracle block (Suphx guiding): appended to the state vector
+/// in TRAJECTORIES ONLY — the collector writes it, the trainer consumes it
+/// with an annealed dropout mask, and the EXPORTED schema never includes it
+/// (the Rust net's state_dim below stays oracle-free).
+pub const ORACLE_DIM: usize = CARD_EMBED_DIM + 4;
+pub const SCHEMA_VERSION: f32 = 8.0;
 pub const ACTION_ENC_DIM: usize = ACTION_TYPE_EMBED_DIM
     + CARD_EMBED_DIM
     + ZONE_EMBED_DIM
@@ -75,6 +90,12 @@ pub struct EncodedState {
     pub opp_live: Vec<f32>,
     pub opp_success: Vec<f32>,
     pub globals: Vec<f32>,
+    /// obs v2: recent-decision history summary (see HISTORY_FEATURES).
+    pub history: Vec<f32>,
+    /// obs v2: damage-calc block (see DAMAGE_FEATURES).
+    pub damage: Vec<f32>,
+    /// obs v2: revealed-info belief counters (see BELIEF_FEATURES).
+    pub belief: Vec<f32>,
 }
 
 impl EncodedState {
@@ -97,6 +118,11 @@ impl EncodedState {
         out.extend(&self.opp_live);
         out.extend(&self.opp_success);
         out.extend(&self.globals);
+        // obs v2 blocks appended LAST: existing indices are untouched, and the
+        // trainer mirrors this exact order (damage, history, belief).
+        out.extend(&self.damage);
+        out.extend(&self.history);
+        out.extend(&self.belief);
         out
     }
 
@@ -104,8 +130,106 @@ impl EncodedState {
         10 * CARD_EMBED_DIM
             + 6 * (CARD_EMBED_DIM + POSITION_FEATURES + STAGE_ABILITY_FEATURES)
             + GLOBAL_FEATURES
+            + DAMAGE_FEATURES
+            + HISTORY_FEATURES
+            + BELIEF_FEATURES
     }
 
+}
+
+/// obs v2 history summary: per event [seat_is_p2, action_type/25,
+/// card_revealed, turn_delta/30] over the observation's last events, oldest
+/// first, zero-padded to HISTORY_FEATURES/4 events. This is the memory the
+/// stateless net lacked — "the opponent passed twice last turn" and "they
+/// dumped two lives into the live zone" are now representable (the
+/// PokéLLMon-documented exploitable weakness of stateless policies).
+pub fn history_features(obs: &PublicObservation) -> Vec<f32> {
+    const DIMS: usize = 4;
+    let events = HISTORY_FEATURES / DIMS;
+    let mut v = vec![0.0f32; HISTORY_FEATURES];
+    let start = obs.history.len().min(events);
+    let skip = obs.history.len() - start;
+    for (i, event) in obs.history.iter().skip(skip).enumerate() {
+        let base = i * DIMS;
+        v[base] = f32::from(event.seat);
+        v[base + 1] = f32::from(event.action_type) / 25.0;
+        v[base + 2] = if event.card >= 0 { 1.0 } else { 0.0 };
+        let turn_delta = obs
+            .history
+            .last()
+            .map_or(0, |last| last.turn.saturating_sub(event.turn));
+        v[base + 3] = f32::from(turn_delta) / 30.0;
+    }
+    v
+}
+
+/// obs v2 belief counters from the observation's public zones (no card
+/// database needed — pure counting):
+/// 0 opp waitroom distinct ids /20
+/// 1 opp energy-zone distinct ids /20
+/// 2 opp stage+under distinct ids /12
+/// 3 opp live+success distinct ids /8
+/// 4 total distinct opp revealed ids /40
+/// 5 my deck distinct ids /40
+/// 6 my-deck distinct ids ALSO revealed in opp zones /30 (copies of my deck
+///   I can account for — the card-counting core)
+/// 7 total copies of my deck's cards sitting in opp public zones /20
+/// 8 opp hand_size /10 (repeated from globals for local convenience)
+/// 9 opp main_deck_size /60 (same)
+pub fn belief_features(obs: &PublicObservation) -> Vec<f32> {
+    let mut opp_revealed: std::collections::HashSet<i16> = std::collections::HashSet::new();
+    let add = |cards: &[i16], set: &mut std::collections::HashSet<i16>| {
+        for &cid in cards {
+            if cid >= 0 {
+                set.insert(cid);
+            }
+        }
+    };
+    add(&obs.opp.waitroom, &mut opp_revealed);
+    add(&obs.opp.energy_zone, &mut opp_revealed);
+    for pos in 0..3 {
+        if obs.opp.stage[pos] >= 0 {
+            opp_revealed.insert(obs.opp.stage[pos]);
+        }
+        add(&obs.opp.under_cards[pos], &mut opp_revealed);
+    }
+    add(&obs.opp.live_zone, &mut opp_revealed);
+    add(&obs.opp.success_zone, &mut opp_revealed);
+
+    let mut my_deck: std::collections::HashSet<i16> = std::collections::HashSet::new();
+    add(&obs.me.main_deck_composition, &mut my_deck);
+    let overlap_ids = my_deck.intersection(&opp_revealed).count();
+    // Copies: how many of the cards in my deck list appear anywhere in the
+    // opponent's public zones (each occurrence counts).
+    let mut overlap_copies = 0usize;
+    for &cid in &obs.me.main_deck_composition {
+        if opp_revealed.contains(&cid) {
+            overlap_copies += 1;
+        }
+    }
+
+    let distinct = |cards: &[i16]| -> usize {
+        cards.iter().copied().filter(|&c| c >= 0).collect::<std::collections::HashSet<i16>>().len()
+    };
+    let mut opp_stage_under = obs.opp.stage.to_vec();
+    for under in &obs.opp.under_cards {
+        opp_stage_under.extend_from_slice(under);
+    }
+    let mut opp_live_success = obs.opp.live_zone.clone();
+    opp_live_success.extend_from_slice(&obs.opp.success_zone);
+
+    vec![
+        distinct(&obs.opp.waitroom) as f32 / 20.0,
+        distinct(&obs.opp.energy_zone) as f32 / 20.0,
+        distinct(&opp_stage_under) as f32 / 12.0,
+        distinct(&opp_live_success) as f32 / 8.0,
+        opp_revealed.len() as f32 / 40.0,
+        my_deck.len() as f32 / 40.0,
+        overlap_ids as f32 / 30.0,
+        overlap_copies as f32 / 20.0,
+        obs.opp.hand_size as f32 / 10.0,
+        obs.opp.main_deck_size as f32 / 60.0,
+    ]
 }
 
 pub struct ActionEncoding {

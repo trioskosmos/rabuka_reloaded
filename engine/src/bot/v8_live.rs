@@ -512,6 +512,11 @@ pub(crate) struct LiveCfg {
     /// Make the opponent clear enough to REACH our published total. See
     /// OppModel::under_our_score; this is the 43%-of-placements term.
     pub pressure: bool,
+    /// Solve the live set as an EQUILIBRIUM of the commitment subgame instead
+    /// of an argmax against one fixed opponent distribution. `0.0` is the
+    /// shipped behaviour exactly; `1.0` takes the equilibrium outright. See
+    /// `commitment_game`.
+    pub commit_game: f64,
     /// EVALUATION ONLY. Read the opponent's real board and set. See
     /// OppModel::omniscient - this is a cheating best-response instrument,
     /// never a legal policy.
@@ -600,11 +605,17 @@ fn commitment_game(
     candidates: &[Candidate],
     opp: &OppModel,
     my_success: usize,
+    cfg_weight: f64,
 ) -> Option<usize> {
+    // The weight comes from the BOT (`LiveCfg::commit_game`), because a
+    // process-global switch would change both seats of a head-to-head and make
+    // the candidate unmeasurable against a pure opponent. The env var is kept
+    // as an override for one-off A/B runs.
     let w = std::env::var("V8_COMMIT_GAME")
         .ok()
         .and_then(|v| v.trim().parse::<f64>().ok())
-        .filter(|v| v.is_finite() && (0.0..=1.0).contains(v))?;
+        .filter(|v| v.is_finite() && (0.0..=1.0).contains(v))
+        .unwrap_or(cfg_weight);
     if w <= 0.0 || candidates.is_empty() {
         return None;
     }
@@ -708,7 +719,82 @@ fn commitment_game(
 }
 
 /// The opponent's response scenarios, indexed by how many cards they set.
+///
+/// ## Why the score axis is NOT a card pool
+///
+/// The first version read their possible scores off `live_score_pool`, which
+/// collects live cards from OUR hand plus every public zone. Those are exactly
+/// the cards the opponent CANNOT hold — our hand is ours, and a card in a
+/// waiting room or success zone has left their deck. Measured against that
+/// inversion, the equilibrium lost 2pp at n=4000 on three seeds (47.8/48.0/
+/// 47.9%) and `v8cg` never shipped.
+///
+/// Their score has to come from their OWN forecast, which is what `score_dist`
+/// already is: the supply their public board plus their yell reaches, priced
+/// from the measured density. The set WIDTH still comes from the rules (8.3.15
+/// pools the requirements, so a wider set is a harder check), and that is the
+/// only fitted number left here.
 fn response_scenarios(
+    _gs: &GameState,
+    _me: u8,
+    _db: &CardDatabase,
+    opp: &OppModel,
+) -> Vec<OppModel> {
+    if opp.score_dist.iter().all(|w| *w <= 0.0) {
+        return Vec::new();
+    }
+    // Quantiles of their own score forecast: a modest set, a typical one, a
+    // finisher. Each is a coherent "what they might do", not a bound built from
+    // the wrong cards.
+    const QUANTILES: [(f64, f64); 3] = [
+        (0.50, 1.0),
+        (0.75, 0.85),
+        (0.90, 0.70),
+    ];
+    let mut out = Vec::new();
+    for (q, pass_scale) in QUANTILES {
+        let score = score_quantile(&opp.score_dist, q);
+        let mut dist = [0.0f64; v8_model::SCORE_SLOTS];
+        dist[v8_model::clamp_score(score) as usize] = 1.0;
+        // 8.3.15 pools the requirements, so the harder scenarios are the ones
+        // that reach further, and they are the less likely ones. `pass_scale`
+        // carries that: reaching a higher score costs cards out of the same
+        // check.
+        let pass = (opp.pass_prob * pass_scale).clamp(0.0, 1.0);
+        out.push(OppModel {
+            set_size: 1,
+            success: opp.success,
+            score_dist: dist,
+            pass_prob: pass,
+            commitment: opp.commitment,
+            commit_rate: opp.commit_rate,
+            counter: 0.0,
+            pressure: [0.0; v8_model::SCORE_SLOTS],
+            pressure_known: false,
+        });
+    }
+    out
+}
+
+/// The score at cumulative weight `q` of a score distribution.
+fn score_quantile(dist: &[f64; v8_model::SCORE_SLOTS], q: f64) -> i32 {
+    let total: f64 = dist.iter().sum();
+    if total <= 0.0 {
+        return 0;
+    }
+    let target = total * q.clamp(0.0, 1.0);
+    let mut acc = 0.0;
+    for (score, w) in dist.iter().enumerate() {
+        acc += *w;
+        if acc >= target {
+            return score as i32;
+        }
+    }
+    (v8_model::SCORE_SLOTS - 1) as i32
+}
+
+#[allow(dead_code)]
+fn response_scenarios_by_pool(
     gs: &GameState,
     me: u8,
     db: &CardDatabase,
@@ -745,12 +831,15 @@ fn response_scenarios(
     out
 }
 
-/// The distinct live-card SCORES still in play, largest first.
+/// The distinct live-card SCORES in our hand and in every public zone, largest
+/// first.
 ///
-/// Ours in hand plus every public zone on both sides - the waiting room, both
-/// success zones and both live zones. This is genuine information rather than a
-/// prior: it is how a player would work out which finishers the opponent can
-/// still be holding. Deliberately NOT the decks, which are private and shuffled.
+/// **This pool is NOT what the opponent can hold**, which is why
+/// `response_scenarios` no longer uses it: our hand is ours, and a card in a
+/// waiting room or a success zone has left their deck. Kept only for
+/// `response_scenarios_by_pool`, the archived arm that measured -2pp at n=4000
+/// (see the doc comment on `response_scenarios`).
+#[allow(dead_code)]
 fn live_score_pool(gs: &GameState, me: u8, db: &CardDatabase) -> Vec<i32> {
     let mut out: Vec<i32> = Vec::new();
     let mut take = |cid: i16| {
@@ -1804,6 +1893,27 @@ pub fn choose_live_set_v8(gs: &GameState, actions: &[Action], db: &CardDatabase)
     choose_live_set_v8_inner(gs, actions, db, LiveCfg::default())
 }
 
+/// `choose_live_set_v8` with the live set solved as an equilibrium of the
+/// commitment subgame (rules 8.2.1/8.2.2 put both sets down face down, so this
+/// is the game's only simultaneous node). `weight` 0.0 is the shipped argmax,
+/// 1.0 is the full equilibrium. The `v8cg` ladder seat uses 1.0.
+pub fn choose_live_set_v8_commit(
+    gs: &GameState,
+    actions: &[Action],
+    db: &CardDatabase,
+    weight: f64,
+) -> Action {
+    choose_live_set_v8_inner(
+        gs,
+        actions,
+        db,
+        LiveCfg {
+            commit_game: weight,
+            ..LiveCfg::default()
+        },
+    )
+}
+
 /// `choose_live_set_v8` with a deck-specific life scorer.
 ///
 /// The default prices every life at its printed score. A
@@ -1891,8 +2001,15 @@ fn choose_live_set_v8_inner(
     // choosing their best reply, and takes the equilibrium when it disagrees by
     // more than the interpolation justifies. `None` means "keep the argmax",
     // which is also what an unset switch returns.
-    let equilibrium_pick =
-        commitment_game(gs, me, db, &candidates, &opp, p.success_live_card_zone.cards.len());
+    let equilibrium_pick = commitment_game(
+        gs,
+        me,
+        db,
+        &candidates,
+        &opp,
+        p.success_live_card_zone.cards.len(),
+        cfg.commit_game,
+    );
     let best = candidates
         .iter()
         .enumerate()

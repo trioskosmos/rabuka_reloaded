@@ -251,6 +251,23 @@ pub struct GameModifiers {
     /// Accumulated in recalculate_constants, added directly to each player's total live score.
     pub p1_constant_total_score_bonus: i16,
     pub p2_constant_total_score_bonus: i16,
+    /// ver.1.09 PL!-bp8-013-N: while the owner's success live card zone has
+    /// cards, whenever the owner's card effects reference the total score of
+    /// live cards in that zone, the referenced total is +2. Indexed [0]=P1,
+    /// [1]=P2; consumed by the score-total reference sites
+    /// (`count_for_player_target`'s score branch, per-unit score sums) — NOT by
+    /// the current live's own score computation, which reads
+    /// `p*_constant_total_score_bonus` and is a different reference.
+    pub p1_success_zone_score_ref_bonus: i16,
+    pub p2_success_zone_score_ref_bonus: i16,
+    /// ver.1.09 PL!-bp8-023-L (Snow halation): a ライブ開始時 grant active until
+    /// live end — 「ライブ終了時まで、エールによって公開される自分のコスト4以下の
+    /// ブレードハートを持たないメンバーカードはb_heart08を持つ」. Indexed
+    /// [0]=P1, [1]=P2. Set by `execute_grant_blade_heart`, cleared by the
+    /// `grant_blade_heart` expiry arm; read by `process_yell_zone_cards` (adds
+    /// the orange blade heart to the heart pools) and by the
+    /// `has_orange_blade_heart` condition predicate (counts the +2 batch).
+    pub orange_blade_grant: [bool; 2],
     /// Source info for constant score bonuses: (card_id, ability_text, value)
     /// Populated by recalculate_constants for display in breakdown.scores.
     pub constant_score_sources: Vec<(i16, String, i16)>,
@@ -330,6 +347,9 @@ impl GameModifiers {
             constant_global_need_heart: Vec::new(),
             p1_constant_total_score_bonus: 0,
             p2_constant_total_score_bonus: 0,
+            p1_success_zone_score_ref_bonus: 0,
+            p2_success_zone_score_ref_bonus: 0,
+            orange_blade_grant: [false; 2],
             constant_score_sources: Vec::new(),
             constant_blade_sources: Vec::new(),
             constant_heart_sources: Vec::new(),

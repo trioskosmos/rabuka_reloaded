@@ -521,10 +521,48 @@ LABELLED_PRECONDITION_RE = re.compile(r'"[^"]*\bprecondition\b', re.IGNORECASE)
 # Defect vocabulary in a test name. Deliberately narrow — each entry is a phrase that
 # should not survive as a description of a passing test.
 DEFECT_NAME_RE = re.compile(
-    r"(known_limitation|inflates|vacuous|open_gap|suspected_bug"
+    r"(known_limitation|known_gap|inflates|vacuous|open_gap|suspected_bug"
     r"|does_not_work|still_broken|broken_assert|todo|fixme|xxx_hack)",
     re.IGNORECASE,
 )
+
+# ── Deferral markers in test PROSE ───────────────────────────────────────────
+#
+# The name ratchets above see a defect VOCABULARY in a test NAME. They cannot see
+# the comment above the test, and that comment is where a deferral actually gets
+# written: "KNOWN GAP", "expected fail, kept as an executable record", "deliberately
+# not asserted here", "HARNESS-LIMITED", "does not currently raise its prompt".
+#
+# A test named neutrally and carrying one of those comments passes every other gate
+# in this file while asserting the WRONG behaviour — and it teaches the next reader
+# that the behaviour is known, so somebody else will fix it. That is how a suite
+# grows a pile of green tests that pin defects instead of behaviour.
+#
+# Measured before adding this check (2026-11-02): 12 such blocks across 6 files.
+# Every single one turned out to be a fixture bug (a member staged where the
+# condition wanted a live_card; a cost filter on the wrong unit), a declined
+# optional (answering `select_option(0)` = Skip and then asserting the consequences
+# of declining), or a premise built on a wrong unit→group mapping (「BiBi is an
+# Aqours unit」, 「みらくらぱーく！ is a μ's unit」). None was a real engine defect
+# that had been "accepted".
+#
+# The rule is therefore: a deferral marker is a claim that this test does not test
+# the thing. Close it, or delete the test. The baseline exists only so this check
+# could land in one commit; it may not grow.
+DEFERRAL_RE = re.compile(
+    r"(known[\s_-]?gap"
+    r"|deliberately not (asserted|papered|tested|checked)"
+    r"|harness[\s_-]limited"
+    r"|\bunimplemented\b"
+    r"|\bTODO\b|\bFIXME\b)",
+    re.IGNORECASE,
+)
+# Comments only. The same words appear in CODE for legitimate reasons — an
+# `e.contains("not implemented")` in a coverage test, or a module path
+# `strict_engine_bug_expected_fail_test` — and flagging those would train the
+# reader to ignore the check. A deferral is always prose.
+COMMENT_LINE_RE = re.compile(r"^\s*(?://|/\*|\*)")
+DEFERRAL_BASELINE = ROOT / "engine" / "tests" / "DEFERRAL_BASELINE.json"
 
 
 def _test_body(text, start):
@@ -572,6 +610,25 @@ def count_defect_names():
     return out
 
 
+def count_deferral_markers():
+    """`{file: [matched phrase]}` for deferral markers in a test file's comments.
+
+    Scans every comment line, not just test bodies: the marker is usually in the
+    `//!` module header or in the doc comment above the test, and both are outside
+    `_test_body`'s span. Code lines are skipped — see `COMMENT_LINE_RE`.
+    """
+    out = {}
+    for path in TESTS_DIR.rglob("*.rs"):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        rel = path.relative_to(ROOT).as_posix()
+        for line in text.splitlines():
+            if not COMMENT_LINE_RE.match(line):
+                continue
+            for m in DEFERRAL_RE.finditer(line):
+                out.setdefault(rel, []).append(m.group(0))
+    return out
+
+
 def _ratchet(current, baseline_path, label, advice, counts_only=False):
     """Shared ratchet: fail on growth over the baseline, warn when a site clears."""
     if not baseline_path.exists():
@@ -607,6 +664,15 @@ def check_name_ratchets():
         DEFECT_NAME_BASELINE,
         "defect-vocabulary test names",
         "a name carrying defect vocabulary advertises a bug to the next reader",
+    ) + _ratchet(
+        count_deferral_markers(),
+        DEFERRAL_BASELINE,
+        "deferral markers",
+        "a deferral marker is a claim that the test does not test the thing. "
+        "Close it (drive the real branch and assert the printed outcome) or delete "
+        "the test. Do NOT re-baseline: the three sources of the markers measured on "
+        "2026-11-02 were a wrong fixture, a declined optional, and a wrong "
+        "unit→group premise — never an engine defect that was accepted",
     )
 
 
@@ -621,6 +687,11 @@ def write_name_baselines():
         json.dumps(defect, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     print(f"Wrote {DEFECT_NAME_BASELINE.name} ({sum(len(v) for v in defect.values())} sites)")
+    deferral = count_deferral_markers()
+    DEFERRAL_BASELINE.write_text(
+        json.dumps(deferral, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(f"Wrote {DEFERRAL_BASELINE.name} ({sum(len(v) for v in deferral.values())} sites)")
 
 
 def count_soft_guards():
@@ -1069,6 +1140,11 @@ Q_SCAN_RE = re.compile(
     # blind_phase_stepping fix) was misfiled as `no_drive` — a false positive
     # created by doing the thing this audit asks for.
     r"|advance_to_phase|pass_into_phase_capturing_energy"
+    # The shared trigger helpers. `fire_trigger` is already listed above, but
+    # `fire_live_start` is a distinct name and calls it — see the note on
+    # Q_REAL_DRIVER_RE for why its absence made this audit count the duplicate
+    # helper's body instead of the test.
+    r"|fire_live_start|fire_trigger_nth"
 )
 Q_SETUP_RE = re.compile(
     r"stage\.stage|energy_zone|energy_deck|main_deck|hand\.cards|waitroom\.cards|live_card_zone"
@@ -1078,6 +1154,13 @@ Q_SYNTH_RE = re.compile(
 )
 Q_REAL_DRIVER_RE = re.compile(
     r"activate_ability|play_to_stage|try_play_to_stage|fire_trigger"
+    # `fire_live_start` is `helpers::fire_trigger` specialised for ライブ開始時 and
+    # drives the engine identically. It has to be listed explicitly: before the
+    # 33 local copies of it were consolidated into `helpers/mod.rs`, the detector
+    # matched `process_pending` inside each copy's BODY and scored those files as
+    # driving the engine — so removing the duplication surfaced 64 rows that were
+    # only ever "passing" because of the duplicate.
+    r"|fire_live_start|fire_trigger_nth"
 )
 Q_PEND_RE = re.compile(r"has_pending_choice")
 Q_IDENT_RE = re.compile(
@@ -3283,19 +3366,20 @@ def main():
 
     inv = build_inventory()
 
-    if args.families:
-        families = build_families(inv)
-        OUT_FAMILIES.write_text(render_families(inv, families), encoding="utf-8")
-        print(f"Wrote {OUT_FAMILIES.relative_to(ROOT)} ({len(families)} families)")
-        for fam in families[:15]:
-            print(f"  {fam['total']:4} abilities  {len(fam['variants']):3} variants  {fam['name']}")
-        return 0
+    # `--families` used to be a SEPARATE MODE: it wrote `docs/ABILITY_FAMILIES.md`
+    # and returned 0 from here — above the `--check` block and above the other four
+    # report writers. So it was strictly LESS useful than passing no flag at all,
+    # and `cards/refresh.py` invoked it, which meant the one documented regenerate
+    # command rewrote 1 report of 5 and left TEST_COVERAGE / ABILITY_MATRIX /
+    # TEST_INVENTORY / TEST_QUALITY silently stale.
+    #
+    # The flag is now only "also print the family summary"; all five reports are
+    # always written. Kept as an accepted flag so existing callers keep working.
+    print_families = args.families
 
     # `docs/ABILITY_FAMILIES.md` is committed (JIDOU_COMBINATION_WORK.md and
     # TEST_AUDIT_PLAN.md both link to it), so it has to be checked like every
-    # other generated artifact. It used to be written only under `--families`,
-    # which returns above the `--check` block entirely -- so nothing caught it
-    # drifting, and the per-card test counts silently went stale.
+    # other generated artifact.
     families = build_families(inv)
     families_text = render_families(inv, families)
 
@@ -3449,6 +3533,11 @@ def main():
         OUT_MD.parent.mkdir(parents=True, exist_ok=True)
         OUT_MD.write_text(inventory_md_text, encoding="utf-8")
         print(f"Wrote {OUT_MD.relative_to(ROOT)} ({len(inventory_md_text)} bytes)")
+
+    if print_families:
+        print(f"{len(families)} behavioral families:")
+        for fam in families[:15]:
+            print(f"  {fam['total']:4} abilities  {len(fam['variants']):3} variants  {fam['name']}")
 
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json_text, encoding="utf-8")

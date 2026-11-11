@@ -21,6 +21,11 @@ Usage:
     python cards/redownload_all.py [--codes BP07,CLLS01] [--workers 8]
     python cards/redownload_all.py --rebuild --merge-missing
     python cards/redownload_all.py --rebuild --merge-missing --prev prev_cards.json
+
+`--codes` produces a PARTIAL corpus: only the named expansions are written, so
+installing it would delete every other card. It exists for debugging one set. The
+installable output always comes from a full run, and the whole sequence (pull, diff,
+install, regenerate) is `python cards/refresh.py --redownload`.
 """
 
 import argparse
@@ -90,6 +95,11 @@ def main():
 
     if args.codes:
         codes = [(c.strip(), "") for c in args.codes.split(",") if c.strip()]
+        print(
+            "WARNING: --codes writes a PARTIAL corpus. Do not install the result over "
+            "cards.json — every card outside these expansions is absent from it.",
+            flush=True,
+        )
     else:
         codes = all_codes()
     print(f"expansions: {len(codes)}", flush=True)

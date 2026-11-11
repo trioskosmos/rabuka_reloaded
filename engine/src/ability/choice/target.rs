@@ -347,13 +347,21 @@ impl super::resolver::AbilityResolver {
     }
 
     pub(in crate::ability::choice) fn handle_order_selection(&mut self, gs: &mut GameState, selected: &str) -> Result<(), String> {
-        let mut ordered = match self.in_flight.execution_context.clone() {
+        // The destination is whichever deck slot the ordering prompt was raised
+        // for. `deck`/`deck_top` insert at the front, `deck_bottom` appends. In both
+        // the player names the group top-to-bottom, so `ordered[0]` ends up closest
+        // to the cards that were already in the deck.
+        let (mut ordered, to_bottom) = match self.in_flight.execution_context.clone() {
             ExecutionContext::LookAndSelect {
                 step: LookAndSelectStep::Finalize { destination, .. },
-            } if Zone::from_str(&destination) == Some(Zone::Deck) => Vec::new(),
+            } => match Zone::from_str(&destination) {
+                Some(Zone::Deck) | Some(Zone::DeckTop) => (Vec::new(), false),
+                Some(Zone::DeckBottom) => (Vec::new(), true),
+                _ => return Err("No pending deck order".to_string()),
+            },
             ExecutionContext::LookAndSelect {
-                step: LookAndSelectStep::Order { ordered },
-            } => ordered,
+                step: LookAndSelectStep::Order { ordered, to_bottom },
+            } => (ordered, to_bottom),
             _ => return Err("No pending deck order".to_string()),
         };
         let idx = selected
@@ -379,7 +387,7 @@ impl super::resolver::AbilityResolver {
                 options: None,
             });
             self.in_flight.execution_context = ExecutionContext::LookAndSelect {
-                step: LookAndSelectStep::Order { ordered },
+                step: LookAndSelectStep::Order { ordered, to_bottom },
             };
             return Ok(());
         }
@@ -401,8 +409,16 @@ impl super::resolver::AbilityResolver {
             .collect();
         log::debug!("[ORDER_DONE] target={} cards={:?}", target, ordered);
         let player = gs.resolve_target_player_mut(&target);
-        for &card_id in ordered.iter().rev() {
-            player.main_deck.cards.insert(0, card_id);
+        if to_bottom {
+            // 「デッキの下に置く」: the player names the group top-to-bottom, so
+            // `ordered[0]` sits closest to the cards above it — append in order.
+            // (Reversing here would flip the group, which is the mirror of the bug
+            // this branch exists to fix.)
+            player.main_deck.cards.extend(ordered.iter().copied());
+        } else {
+            for &card_id in ordered.iter().rev() {
+                player.main_deck.cards.insert(0, card_id);
+            }
         }
         log::debug!(
             "[ORDER_DONE] target={} cards={:?} card_nos={:?} deck_after={:?}",

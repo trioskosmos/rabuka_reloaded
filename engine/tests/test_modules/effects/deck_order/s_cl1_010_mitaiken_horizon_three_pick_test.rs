@@ -25,13 +25,14 @@
 //! gain_resource {blade, per_unit_source: previous_moved_cards}
 //! ```
 //!
-//! ## Remaining limitation: the [無2] pick has no filter
+//! ## FIXED — the third leg carries the 「[無2]」 filter too
 //!
-//! `[無2]` is a required-heart icon, and the engine has no card property for it
-//! (`has_score_icon` / `has_all_blade` / `has_draw_icon` are the supported three).
-//! The third leg therefore accepts any 『Aqours』 live rather than only ones with
-//! [無2]. Closing it needs a new `CardProperty` (engine) plus the parser mapping —
-//! a corpus feature, not a regression on this card.
+//! `[無2]` is the colourless blade heart (`b_heart07`), and it now has a card
+//! property of its own, `has_colourless_blade_heart`, with the parser mapping
+//! behind it. The third leg therefore accepts only 『Aqours』 lives that print
+//! it — `cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks` is the
+//! negative that fails if the filter is ever dropped again, and
+//! `cl1_010_colourless_blade_heart_live_is_the_third_pick` is the positive.
 use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
 
@@ -117,14 +118,12 @@ fn cl1_010_score_icon_live_goes_to_the_deck_bottom() {
 
 /// The follow-up: the centre 『Aqours』 member gains 1 blade per card placed.
 ///
-/// HARNESS-LIMITED (not a card defect). The parse and the executor are correct:
-/// a debug run shows `[GAIN_MULT] per_unit_source=previous_moved_cards over 1
-/// cards -> 1` and `[GRANT_BLADE_DEBUG] card_id=… mod_after=1`. The modifier is
-/// then reverted because this test drives the ability OUTSIDE the live pipeline —
-/// a `live_end` temporary effect is expired by the next resolution step when the
-/// turn has no live in progress. Running it through the real live phases (yell →
-/// performance → victory) is the fix; until then the assertion cannot observe a
-/// live-scoped modifier.
+/// The blade grant is 「ライブ終了時まで」, i.e. a live-scoped temporary modifier.
+/// `setup` puts the game into `FirstAttackerPerformance` so the live window is
+/// open — outside a live phase such a modifier is expired by the next resolution
+/// step and the assertion could never observe it. Inside the window it does:
+/// `[GAIN_MULT] per_unit_source=previous_moved_cards over 1 cards -> 1` and
+/// `[GRANT_BLADE_DEBUG] card_id=… mod_after=1`.
 #[test]
 fn cl1_010_centre_member_gains_a_blade_per_placed_card() {
     let db = load_real_database();
@@ -265,6 +264,18 @@ fn cl1_010_each_leg_takes_only_its_own_icon() {
             "each icon live is picked by its own leg and lands in the deck"
         );
     }
+    // 「それらを好きな順番でデッキの**下**に置く」 — all three at the BOTTOM, in a
+    // block. `contains` alone passed while the ordering prompt inserted them at the
+    // FRONT of the deck, so this pins the position, not just membership.
+    let mut bottom: Vec<i16> = deck[deck.len() - 3..].to_vec();
+    bottom.sort_unstable();
+    let mut expected = vec![score_live, all_blade_live, colourless_live];
+    expected.sort_unstable();
+    assert_eq!(
+        bottom, expected,
+        "the three picked lives occupy the last three slots of the deck — under it, \
+         not on top of it"
+    );
     assert!(
         !deck.contains(&plain),
         "the live that satisfies no leg is still not a candidate"

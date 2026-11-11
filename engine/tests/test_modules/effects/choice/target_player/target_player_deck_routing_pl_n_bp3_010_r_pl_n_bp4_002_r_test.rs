@@ -166,7 +166,7 @@ fn pl_n_bp4_002_r_choose_self_discards_looked_top_card() {
 }
 
 #[test]
-fn dia_then_azuna_share_opponent_waitroom_and_preserve_selection_order() {
+fn dia_then_azuna_share_opponent_waitroom_and_honour_the_chosen_order() {
     use rabuka_engine::ability::types::Choice;
     use rabuka_engine::core::types::AbilityTrigger;
 
@@ -202,6 +202,16 @@ fn dia_then_azuna_share_opponent_waitroom_and_preserve_selection_order() {
         other => panic!("expected Dia member selection, got {other:?}"),
     }
     game.select_indices(&[1, 0]);
+    // 「好きな順番でデッキの下に置く」 — the placement order is its OWN question now,
+    // so the pick order above no longer decides it. Answer with the second candidate
+    // first to reproduce the [b, a] group the assertion below expects.
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectTarget"),
+        "Dia's 「好きな順番で」 prompt, got {:?}",
+        game.pending_choice_summary()
+    );
+    game.select_option(1);
 
     fire_trigger(&mut game, azuna, AbilityTrigger::LiveStart, "ライブ開始時");
     game.select_option(1);
@@ -219,6 +229,13 @@ fn dia_then_azuna_share_opponent_waitroom_and_preserve_selection_order() {
         other => panic!("expected Azuna member selection, got {other:?}"),
     }
     game.select_indices(&[1, 0]);
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectTarget"),
+        "Azuna's 「好きな順番で」 prompt, got {:?}",
+        game.pending_choice_summary()
+    );
+    game.select_option(1);
 
     assert!(!game.has_pending_choice());
     for card in [a, b, c, d] {
@@ -226,7 +243,10 @@ fn dia_then_azuna_share_opponent_waitroom_and_preserve_selection_order() {
         assert!(game.state.player2.main_deck.cards.contains(&card));
     }
     let p2_deck = &game.state.player2.main_deck.cards;
-    assert_eq!(&p2_deck[p2_deck.len() - 4..], &[b, a, d, c]);
+    // The order pool is the SELECTION order ([b, a] then [d, c]); both order prompts
+    // above answered with the second candidate, which inverts each pair. So this
+    // pins the chosen order beating the selection order, not the two coinciding.
+    assert_eq!(&p2_deck[p2_deck.len() - 4..], &[a, b, c, d]);
     assert_eq!(p2_deck.len(), 14);
     for live in [live1, live2, live3] {
         assert!(game.state.player2.waitroom.cards.contains(&live));

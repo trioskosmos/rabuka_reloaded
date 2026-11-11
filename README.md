@@ -196,11 +196,13 @@ cargo bench                         # Criterion benchmarks
 | [platforms/gba/output/GBA_PORT_NOTES.md](platforms/gba/output/GBA_PORT_NOTES.md) | GBA port build/toolchain + object-text rendering + VRAM crash fix |
 | [engine/3DS_CROSS_COMPILE_GUIDE.md](engine/3DS_CROSS_COMPILE_GUIDE.md) | 3DS porting guide, plan, and progress |
 | [docs/PERF_ENGINE_COMBINED.md](docs/PERF_ENGINE_COMBINED.md) | The single engine-performance document: measurement contract, landed work, parallelism, RAM |
+| [docs/ADDING_AN_EXPANSION.md](docs/ADDING_AN_EXPANSION.md) | **Start here for card data.** The field mapping, the three heart palettes, and the one command that regenerates everything (`cards/refresh.py`) |
+| [docs/FINDINGS.md](docs/FINDINGS.md) | Canonical defects ledger — the status authority every audit doc defers to |
+| [docs/ABILITY_PIPELINE.md](docs/ABILITY_PIPELINE.md) | Historical: the 2026-09 architecture review and migration plan (paths predate the `core/card/` split) |
 | [engine/tests/WRITING_TESTS.md](engine/tests/WRITING_TESTS.md) | 530-line guide for writing card tests |
 | [cards/ABILITY_DOCUMENTATION.md](cards/ABILITY_DOCUMENTATION.md) | Ability system reference |
 | [ai_design/rabuka_bot_design.md](ai_design/rabuka_bot_design.md) | Consolidated neural architecture and bot design |
 | [docs/QR_DECK_SHARING.md](docs/QR_DECK_SHARING.md) | QR code deck sharing guide |
-| [docs/ABILITY_PIPELINE.md](docs/ABILITY_PIPELINE.md) | Card-text → bytecode pipeline documentation |
 | [android/README_ANDROID.md](android/README_ANDROID.md) | **Android/Termux hosting guide — free multiplayer via cloudflared** |
 
 ## License

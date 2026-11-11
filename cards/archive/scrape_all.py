@@ -1,4 +1,16 @@
-"""Complete scraper for BP07 and NSD02 cards.
+"""DEPRECATED - the endpoints this scrapes are gone. Do not run this.
+
+Kept for one reason: `download_and_convert` is the reference for how card art is
+converted (WEBP, quality 90), and `cards/fetch_missing_images.py` matches it.
+
+The site was rebuilt onto a JSON API, so every call below returns nothing or 404s —
+`/cardlist/cardsearch_ex` yields zero `card="..."` matches and `POST /cardlist/detail/`
+404s for every card number, including ones already in the corpus. Verified against BP07,
+a set we already owned. See docs/ADDING_AN_EXPANSION.md §5 for the live endpoints.
+
+Use `cards/scrape_expansion.py` (one set) or `cards/refresh.py --redownload` (all).
+
+Original description — complete scraper for BP07 and NSD02 cards:
 
 1. Enumerate all card numbers via text-view list + cardsearch_ex pagination
 2. Fetch full stats (cost, hearts, blade, score, unit, ability, name) via detail API

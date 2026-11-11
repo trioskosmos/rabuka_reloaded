@@ -3,6 +3,7 @@
 import json
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -20,6 +21,10 @@ HEART_COLORS = {
     "draw": 8,
     "score": 9,
     "all": 10,
+    # ver.1.09: b_heart08 / heart08 is the 橙 (orange) blade heart. It sits
+    # outside the 8-bucket heart array on purpose (rule 2.1.1.4 / 8.3.16.1.1:
+    # it can neither be chosen nor substituted by a wildcard).
+    "heart08": 11,
 }
 CARDTYPE = {"メンバー": 0, "ライブ": 1, "エネルギー": 2}
 
@@ -187,6 +192,15 @@ def main():
         len(blob),
         len(open(build_dir / "cards.bin.z", "rb").read()),
         "cards",
+        # zlib output depends on the zlib BUILD, not just the level, so the same
+        # cards.json compresses to different bytes under a different Python. That
+        # shows up as a ~70-byte binary diff with an unchanged input hash, which is
+        # indistinguishable from corruption unless it is recorded. `refresh.py
+        # --check` compares these against the running interpreter.
+        extra={
+            "zlib": zlib.ZLIB_VERSION,
+            "python": "%d.%d.%d" % sys.version_info[:3],
+        },
     )
     print("  manifest: generation_manifest.json")
 

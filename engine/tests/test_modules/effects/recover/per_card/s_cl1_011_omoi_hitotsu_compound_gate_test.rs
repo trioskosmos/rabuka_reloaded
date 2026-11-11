@@ -71,24 +71,17 @@ fn fire(game: &mut TestGame, live: i16) {
     game.state.process_pending_auto_abilities(&pid);
 }
 
-/// KNOWN GAP — expected fail, kept as an executable record of the defect.
+/// The positive pin for the SECOND compound clause.
 ///
-/// The second compound clause 「それらのメンバーが同じ色のハートを持つ場合」 has no
-/// condition type in the corpus: the parser emits it as a `card_count_condition`
-/// with `count: 1, operator: "=", comparison_type: "equality", location: "stage"`,
-/// which the engine evaluates as "the stage holds exactly ONE member card". With
-/// three members staged the gate therefore ALWAYS fails, and this card's
-/// ライブ成功時 can never fire.
+/// 「それらのメンバーが同じ色のハートを持つ場合」 is parsed as a
+/// `stage_members_share_heart_colour` condition (count N, group filter, stage) and
+/// evaluated by intersecting the base-heart colour sets of the matching stage
+/// members. With three Aqours members all printing heart02 the intersection is
+/// non-empty, so the gate opens and the revealed Aqours member goes to hand.
 ///
-/// Closing it needs a real condition shape end to end:
-///   1. parser: a `stage_members_share_heart_colour` condition (count N, group
-///      filter, stage) — 「N人以上が、共通する1色のハートを持つ」;
-///   2. `Condition` variant + `cards/generate_condition_decoder.py` +
-///      regeneration of `condition_decoder_gen.rs`;
-///   3. an evaluator: intersect the base-heart colour sets of the matching stage
-///      members and test the intersection is non-empty.
-/// None of that exists yet, so the test is ignored rather than deleted — when the
-/// condition type lands, remove `#[ignore]` and this becomes the positive pin.
+/// Its two negatives are `cl1_011_two_aqours_members_do_nothing` (count clause)
+/// and `cl1_011_three_aqours_without_a_shared_colour_do_nothing` (colour clause).
+/// Dropping either clause makes one of them fail.
 #[test]
 fn cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member() {
     let db = load_real_database();

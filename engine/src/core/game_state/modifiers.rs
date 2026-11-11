@@ -130,6 +130,11 @@ struct ConstantAccum {
     exp_global_nh_sources: DisplaySources,
     p1_constant_score_bonus: i16,
     p2_constant_score_bonus: i16,
+    /// ver.1.09 / PL!-bp8-013-N: constant 「…成功ライブカード置き場にあるライブ
+    /// カードのスコアの合計を参照するとき…その合計の値を＋２する」 reference
+    /// bonus, keyed per player (target = "success_zone_score_ref").
+    p1_success_zone_score_ref_bonus: i16,
+    p2_success_zone_score_ref_bonus: i16,
     jyouji_statuses: Vec<crate::types::ConstantAbilityStatus>,
 }
 
@@ -137,6 +142,7 @@ impl ConstantAccum {
     /// Take every accumulator off the shared scratch pool, cleared.
     fn take_from(gs: &mut GameState) -> Self {
         gs.constant_cannot_activate_members.clear();
+        gs.constant_cannot_play_members.clear();
         Self {
             exp_blade: core::mem::take(&mut gs.scratch_exp_blade),
             exp_score: core::mem::take(&mut gs.scratch_exp_score),
@@ -152,6 +158,8 @@ impl ConstantAccum {
             exp_global_nh_sources: DisplaySources::new(),
             p1_constant_score_bonus: 0,
             p2_constant_score_bonus: 0,
+            p1_success_zone_score_ref_bonus: 0,
+            p2_success_zone_score_ref_bonus: 0,
             jyouji_statuses: Vec::new(),
         }
         .cleared()
@@ -1224,7 +1232,12 @@ fn commit_constant_results(
                                 // other constant score delta. It was widened to
                                 // i32 here and narrowed again three lines down.
                                 let sv = i16::from(effect.value_any().unwrap_or(0));
-                                if sv != 0 {
+                                // The reference bonus is NOT a live-score
+                                // source — it only re-prices what other
+                                // effects read, so keep it out of the
+                                // breakdown's score lines.
+                                if sv != 0 && effect.target_any() != Some("success_zone_score_ref")
+                                {
                                     self.mods.constant_score_sources.push((
                                         card_id,
                                         ui_text(&effect.text),
@@ -1245,6 +1258,20 @@ fn commit_constant_results(
                                         acc.p1_constant_score_bonus += sv;
                                     } else {
                                         acc.p2_constant_score_bonus += sv;
+                                    }
+                                } else if effect.target_any() == Some("success_zone_score_ref") {
+                                    // ver.1.09 / PL!-bp8-013-N: +2 whenever this
+                                    // player's card effects reference their
+                                    // success-zone live-card score total. Consumed
+                                    // by count_for_player_target's success-zone
+                                    // score branch (card_count.rs), NOT added to
+                                    // the live total itself.
+                                    let belongs_to_p1 =
+                                        self.player1.stage.stage.contains(&card_id);
+                                    if belongs_to_p1 {
+                                        acc.p1_success_zone_score_ref_bonus += sv;
+                                    } else {
+                                        acc.p2_success_zone_score_ref_bonus += sv;
                                     }
                                 } else {
                                     *acc.exp_score.entry(card_id).or_insert(0) += sv;
@@ -1303,6 +1330,13 @@ fn commit_constant_results(
                                         if !self.cannot_live_players.contains(&resolved) {
                                             self.cannot_live_players.push(resolved);
                                         }
+                                    }
+                                    // PL!HS-bp8-005 (ver.1.09): 「このカードをプレイできない」
+                                    // gated by a live condition (e.g. no DOLLCHESTRA on
+                                    // stage). The gate is re-evaluated at play time, so
+                                    // only the card id is parked here.
+                                    if rt == "cannot_play" {
+                                        self.constant_cannot_play_members.push(card_id);
                                     }
                                 }
                             }
@@ -1613,6 +1647,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             acc.p1_constant_score_bonus,
             acc.p2_constant_score_bonus,
         );
+        self.mods.p1_success_zone_score_ref_bonus = acc.p1_success_zone_score_ref_bonus;
+        self.mods.p2_success_zone_score_ref_bonus = acc.p2_success_zone_score_ref_bonus;
 
         // Also recalculate cost modifiers from hand cards (hand-based cost reductions)
         // Pass pre-collected stage effects to avoid re-scanning the stage
@@ -1702,6 +1738,14 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 || p.hand.cards.contains(&id)
                 || p.energy_zone.cards.contains(&id)
         }
+        /// 「このカードをプレイする際…」 / 「このカードのプレイに際し…」 — the cost change
+        /// belongs to the ACT of playing, not to the card's constant state.
+        /// The predicate lives in `ability::util` because the pre-play payment
+        /// step in `turn/phases.rs` has to agree with this pass exactly: what is
+        /// excluded here is precisely what that step must charge for.
+        fn is_play_time_cost(effect: &crate::card::AbilityEffect) -> bool {
+            crate::ability::util::is_play_time_cost(effect)
+        }
         {
             // Chain stage and hand ability IDs, look up each effect, filter to ModifyCost
             let all_ids = stage_ids.iter().chain(hand_ids.iter());
@@ -1724,6 +1768,32 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     && effect.optional.unwrap_or(false)
                     && effect.characters_any().map(|c| c.len() == 3).unwrap_or(false);
                 if is_ll_bp7_play_cost {
+                    continue;
+                }
+                // 「このカードを**プレイする際**、…してもよい。そうしたとき、このカードの
+                // コストはN減る」 is a PLAY-TIME optional payment, not a passive aura.
+                //
+                // The parser has no node for "the controller may choose while paying", so
+                // it arrives here as a 常時 `ModifyCost` gated by a board-state
+                // `location_condition` — and that gate can be satisfied without paying
+                // anything: PL!N-bp7-011's `locations: [discard, deck]` is read by
+                // `evaluate_multi_location_condition` as a UNION of zones to count in, so
+                // member cards in the DECK satisfy it while the discard is empty.
+                // PL!-pb2-012-P＋ is the same shape with a stage/Printemps count: it fires
+                // whenever two distinct Printemps members are merely PRESENT, never waited.
+                //
+                // `compute_play_cost` does not read `get_cost_modifier` (it goes through
+                // `calculate_play_cost_reduction`, which requires `location: hand` on the
+                // effect), so the PLAY is already charged the printed cost. What this skip
+                // removes is the phantom −2 on the DISPLAYED cost and on the
+                // baton-replace cost, where `get_cost_modifier` IS read. The reduction
+                // itself stays unreachable until a real pre-play payment step exists —
+                // tracked in docs/FINDINGS.md PLT.
+                //
+                // Keyed on the effect's own text rather than a new wire field: the phrase
+                // IS the rule, and a `play_time` flag would have to be threaded through
+                // the effect encoder and decoder for the same information.
+                if is_play_time_cost(effect) {
                     continue;
                 }
                 // Resolve each card's OWNER so condition evaluators ("自分の..." /

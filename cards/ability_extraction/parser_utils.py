@@ -107,6 +107,10 @@ BLADE_HEART_ICON_COLOUR = {
     "4": "赤",
     "5": "黄",
     "6": "紫",
+    # ver.1.09 adds the 橙 blade heart. The upstream icon index for it is 08;
+    # it is outside the old six-colour base palette, so keep it explicit here
+    # rather than pretending it has a position in that ordering.
+    "8": "橙",
 }
 
 # 「{{icon_score.png|スコア}}を持つ」 — the one fragment these sites test for.

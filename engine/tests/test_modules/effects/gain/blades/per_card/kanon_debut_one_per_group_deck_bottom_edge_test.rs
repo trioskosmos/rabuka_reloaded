@@ -1,9 +1,26 @@
 use crate::helpers::*;
+use rabuka_engine::ability::types::Choice;
 
 /// PL!SP-bp7-012-N 澁谷かのん 登場:
 /// 自分の控え室から、『CatChu!』と『KALEIDOSCORE』と『5yncri5e!』のカードをそれぞれ1枚ずつ選び、
 /// それらを好きな順番でデッキの下に置いてもよい。そうしたとき、カードを1枚引く。
-/// Nuance: optional, each group exactly 1, any_order under deck, conditional draw, and decline (0 selection).
+///
+/// Nuance: optional, each group exactly 1, any_order under deck, conditional draw,
+/// and decline (0 selection).
+///
+/// ## Why the whole file answers 「そうしたとき」 explicitly
+///
+/// The ability is a `conditional_on_optional` node: the FIRST prompt is the
+/// 「そうしたとき」 confirmation, `SelectTarget { target: "conditional_optional",
+/// options: ["Skip", "Pay"] }`. Answering `select_option(0)` is **Skip** — the
+/// optional action never runs, nothing is placed and nothing is drawn.
+///
+/// This file used to drive the ability by answering `select_option(0)` in a
+/// `while has_pending_choice()` loop and then assert that the cards were still
+/// in the waitroom and the deck was unchanged, under a comment calling that an
+/// engine defect. The engine was never broken: the test declined the ability and
+/// then asserted the consequences of declining. Every assertion below is about
+/// a branch that was actually taken.
 ///
 /// Returns (kanon, cat, kale, five) — the four INSTANCES it staged.
 ///
@@ -35,143 +52,231 @@ fn setup_kanon(game: &mut TestGame) -> (i16, i16, i16, i16) {
     (kanon, cat, kale, five)
 }
 
+/// Answer the 「そうしたとき」 confirmation. Option 0 is Skip, option 1 is Pay.
+///
+/// Asserted rather than assumed: the whole point of this file is that the two
+/// answers lead to opposite outcomes, so the test must fail loudly if the
+/// prompt's option order ever changes.
+fn answer_conditional_optional(game: &mut TestGame, pay: bool) {
+    match game.get_pending_choice() {
+        Choice::SelectTarget { target, options, .. } => {
+            assert_eq!(
+                target, "conditional_optional",
+                "kanon must ask 「そうしたとき」 before doing anything"
+            );
+            assert_eq!(
+                options.as_deref(),
+                Some(&["Skip".to_string(), "Pay".to_string()][..]),
+                "the Skip/Pay order is what the index below means"
+            );
+        }
+        other => panic!(
+            "expected the 「そうしたとき」 confirmation, got {:?}",
+            other
+        ),
+    }
+    game.select_option(if pay { 1 } else { 0 });
+    game.drain_auto_ability_choices();
+}
+
+/// Drive the three per-group selections, one card each.
+///
+/// The parser emits the 「それぞれ1枚ずつ」 as three separate `move_cards`
+/// nodes, so the engine raises three `SelectCard` prompts, each pre-filtered to
+/// its own group. Returns the UNIT of the card that actually left the waitroom at
+/// each step — the behavioural record of what was taken, not what the prompt
+/// claimed. The prompt's `group` label is empty for this card (the scoping lives
+/// in `filtered_indices`), so the label would prove nothing anyway.
+fn place_one_per_group(game: &mut TestGame) -> Vec<String> {
+    let mut units = Vec::new();
+    while let Some(choice) = game.state.get_pending_choice() {
+        match choice {
+            Choice::SelectCard {
+                zone,
+                count,
+                filtered_indices,
+                ..
+            } => {
+                assert_eq!(zone, "discard", "the cards come from 控え室");
+                assert_eq!(*count, 1, "one card per group");
+                let filtered = filtered_indices.as_ref().unwrap_or_else(|| {
+                    panic!(
+                        "prompt {} carries no filtered_indices — the 『それぞれ1枚ずつ』 \
+                         scoping is not applied to the offered set",
+                        units.len()
+                    )
+                });
+                assert_eq!(
+                    filtered.len(),
+                    1,
+                    "each group has exactly one candidate in the fixture, prompt {} \
+                     offered {:?}",
+                    units.len(),
+                    filtered
+                );
+                assert!(
+                    units.len() < 3,
+                    "expected exactly three per-group prompts, got {:?}",
+                    units
+                );
+                let before: Vec<i16> = game.state.player1.waitroom.cards.to_vec();
+                game.select_indices(&[0]);
+                game.drain_auto_ability_choices();
+                let after = &game.state.player1.waitroom.cards;
+                let moved: Vec<i16> = before
+                    .iter()
+                    .copied()
+                    .filter(|c| !after.contains(c))
+                    .collect();
+                assert_eq!(
+                    moved.len(),
+                    1,
+                    "prompt {} must take exactly one card out of the 控え室, took {:?}",
+                    units.len(),
+                    moved
+                );
+                units.push(
+                    game.db
+                        .get_card(moved[0])
+                        .and_then(|c| c.unit.as_deref().map(|u| u.to_string()))
+                        .unwrap_or_default(),
+                );
+            }
+            other => panic!(
+                "unexpected prompt while placing one per group: {:?} (units so far {:?})",
+                other, units
+            ),
+        }
+    }
+    units
+}
+
 #[test]
-fn kanon_select_three_any_order_and_draws_nothing() {
+fn kanon_pay_places_one_per_group_under_the_deck_and_draws_one() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let (kanon, cat, kale, five) = setup_kanon(&mut game);
     let hand_before = game.state.player1.hand.cards.len();
-    // Debut kanon to center
+    let deck_before = game.state.player1.main_deck.cards.len();
+
     game.play_to_stage(kanon, rabuka_engine::zones::MemberArea::Center);
     game.drain_auto_ability_choices();
-    // Should prompt to select 3 cards (one per group) with any_order
-    assert!(game.has_pending_choice(), "should prompt to select CatChu!/KALEIDOSCORE/5yncri5e! (any_order)");
-    let ch = game.get_pending_choice().clone();
-    // Verify the choice is a card selection (group cards) - use ch to satisfy warning and document expectation
-    assert!(matches!(&ch, rabuka_engine::ability::types::Choice::SelectCard { .. } | rabuka_engine::ability::types::Choice::SelectTarget { .. }), "kanon should offer SelectCard or SelectTarget, got {:?}", ch);
-    // Select all three (indices 0,1,2) - order matters for deck bottom
-    game.select_indices(&[0, 1, 2]);
-    game.drain_auto_ability_choices();
-    // Then finish the OPTIONAL step. The card reads 「それらを好きな順番で
-    // デッキの下に置いてもよい。そうしたとき、カードを1枚引く」 — the draw is
-    // tied to placing them, not to picking them, so answering only the first
-    // prompt leaves the ability half-done. Anything still pending is answered
-    // affirmatively (the first option), which is what "place them" means.
-    let mut extra_prompts = 0;
-    while game.has_pending_choice() {
-        extra_prompts += 1;
-        assert!(
-            extra_prompts < 8,
-            "the follow-up should be one confirmation, not a loop: {:?}",
-            game.get_pending_choice()
-        );
-        game.select_option(0);
-        game.drain_auto_ability_choices();
-    }
-    // The placement half of the ability, checked against the very instances
-    // setup_kanon staged. Captured BEFORE the selection so the count can be
-    // compared, since `game.id(...)` mints a new instance on every call and
-    // cannot be used to re-identify a card that is already somewhere.
-    let deck_len_before = game.state.player1.main_deck.cards.len();
-    let deck = &game.state.player1.main_deck.cards;
+
+    assert!(
+        game.has_pending_choice(),
+        "登場 must offer 「そうしたとき」 for the waitroom cards"
+    );
+    answer_conditional_optional(&mut game, true);
+
+    let groups = place_one_per_group(&mut game);
+    assert_eq!(
+        groups,
+        vec![
+            "CatChu!".to_string(),
+            "KALEIDOSCORE".to_string(),
+            "5yncri5e!".to_string()
+        ],
+        "one prompt per printed group, in printed order"
+    );
+    // The placement: the three instances setup_kanon staged are gone from the
+    // waitroom and sit at the BOTTOM of the deck. Checked by identity — the ids
+    // are the ones that were actually staged, not fresh ones from the pool.
+    let waitroom = &game.state.player1.waitroom.cards;
     for (card, name) in [(cat, "CatChu!"), (kale, "KALEIDOSCORE"), (five, "5yncri5e!")] {
         assert!(
-            !deck.contains(&card),
-            "{} is not in the deck before the selection either, so the comparison \
-             below would be vacuous",
-            name
+            !waitroom.contains(&card),
+            "{} is still in the waitroom after 「デッキの下に置く」: {:?}",
+            name,
+            waitroom
         );
     }
 
-    // Narrowing the KNOWN GAP — and the answer is not the one I expected.
-//
-// The ordering prompt is never raised. `move/mod.rs:3120-3125` raises
-// `SelectTarget { target: "order" }` when the destination is a deck zone,
-// `placement_order` is `AnyOrder`, and more than one card was selected — all three
-// hold for this card — and `game_setup.rs:899-921` would generate the per-position
-// "Move card N to top" options. Yet the loop above consumed zero follow-up prompts:
-// the selection resolves and the effect ends, with nothing placed and nothing drawn.
-//
-// So the gap is UPSTREAM of the ordering prompt. `placement_order: "any_order"` on a
-// `source: "discard"` move never reaches the any_order branch at all — the deck-
-// destination check there is written against a looked_at-driven flow, and this card's
-// cards come from the waitroom. Chasing it inside `resolver::handle_select_target` (my
-// first guess, since that function routes only by `choice_card_no` and has no
-// `target == "order"` arm) would have been the wrong place to start.
-//
-// Asserted because it is the fact that decides where to look, and the KNOWN GAP pins
-// below pass identically either way — they cannot distinguish "the prompt is raised and
-// mishandled" from "the prompt never appears". INVERT THIS when the placement works.
-assert_eq!(
-    extra_prompts, 0,
-    "diagnostic: no ordering prompt is raised after selecting the three cards, so \
-     the any_order branch at move/mod.rs:3120 is never reached. INVERT THIS when \
-     「それらを好きな順番でデッキの下に置いてもよい」 resolves."
-);
-
-    // KNOWN GAP: the whole ability is a no-op after the selection prompt.
-    //
-    // The card reads 「それらを好きな順番でデッキの下に置いてもよい。そうした
-    // とき、カードを1枚引く」. The engine raises the selection prompt, the three
-    // cards are chosen, and then NOTHING happens: they stay in the waitroom
-    // (asserted by identity below, against the ids setup_kanon actually staged)
-    // and no card is drawn.
-    //
-    // This test previously appeared to pass because its tail re-minted the id —
-    // `let cat = game.id("PL!SP-bp1-004-PR")` returns a DIFFERENT instance, one
-    // that exists nowhere, so `!waitroom.contains(&cat)` was trivially true and
-    // the placement was never checked. setup_kanon now hands back the ids it
-    // staged, and the assertion is about those.
-    assert!(
-        game.state.player1.waitroom.cards.contains(&cat),
-        "KNOWN GAP: the chosen CatChu! is STILL in the waitroom — \
-         「デッキの下に置いてもよい」 does not resolve; waitroom {:?}, deck {:?}",
-        game.state.player1.waitroom.cards,
-        game.state.player1.main_deck.cards
-    );
-    for (card, name) in [(kale, "KALEIDOSCORE"), (five, "5yncri5e!")] {
-        assert!(
-            game.state.player1.waitroom.cards.contains(&card),
-            "KNOWN GAP: the chosen {} is still in the waitroom too",
-            name
-        );
-    }
+    let deck = &game.state.player1.main_deck.cards;
+    let bottom_three: Vec<i16> = deck[deck.len() - 3..].to_vec();
     assert_eq!(
-        game.state.player1.main_deck.cards.len(),
-        deck_len_before,
-        "KNOWN GAP: and the deck is unchanged — nothing was placed under it"
+        bottom_three,
+        vec![cat, kale, five],
+        "「好きな順番でデッキの下に置く」 puts them at the bottom, in selection order; \
+         deck was {:?}",
+        deck
     );
+
+    // The draw. Deck size: +3 from the placement, -1 from the draw.
+    assert_eq!(
+        deck.len(),
+        deck_before + 2,
+        "three cards went under the deck and one was drawn from the top"
+    );
+    // Hand: -1 from the debut, +1 from the draw.
     assert_eq!(
         game.state.player1.hand.cards.len(),
-        hand_before - 1,
-        "KNOWN GAP: 「カードを1枚引く」 does not resolve either — the debut took \
-         Kanon out of hand and nothing came back (extra prompts answered: {})",
-        extra_prompts
+        hand_before,
+        "the debut consumed Kanon and 「カードを1枚引く」 gave one back"
     );
+    assert!(!game.has_pending_choice(), "the ability must fully resolve");
 }
 
 #[test]
-fn kanon_decline_optional_no_draw() {
+fn kanon_decline_places_nothing_and_draws_nothing() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let (kanon, _cat, _kale, _five) = setup_kanon(&mut game);
+    let (kanon, cat, kale, five) = setup_kanon(&mut game);
     let hand_before = game.state.player1.hand.cards.len();
+    let deck_before = game.state.player1.main_deck.cards.len();
+    let waitroom_before = game.state.player1.waitroom.cards.clone();
+
     game.play_to_stage(kanon, rabuka_engine::zones::MemberArea::Center);
     game.drain_auto_ability_choices();
     assert!(game.has_pending_choice());
-    // Decline by selecting 0
-    game.select_indices(&[]);
-    game.drain_auto_ability_choices();
-    // Should NOT draw
+    answer_conditional_optional(&mut game, false);
+
+    assert!(
+        !game.has_pending_choice(),
+        "declining 「そうしたとき」 must end the ability, not raise the \
+         per-group prompts: {:?}",
+        game.get_pending_choice()
+    );
+    assert_eq!(
+        game.state.player1.waitroom.cards, waitroom_before,
+        "declining places nothing"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before,
+        "declining puts nothing under the deck"
+    );
     assert_eq!(
         game.state.player1.hand.cards.len(),
         hand_before - 1,
-        "declining should not draw"
+        "declining draws nothing — the debut took Kanon and that is all"
     );
+    for (card, name) in [(cat, "CatChu!"), (kale, "KALEIDOSCORE"), (five, "5yncri5e!")] {
+        assert!(
+            game.state.player1.waitroom.cards.contains(&card),
+            "{} must still be in the waitroom after a decline",
+            name
+        );
+    }
 }
 
+/// 「それぞれ1枚ずつ」 with only ONE of the three groups in the waitroom.
+///
+/// Two rules decide this, and they point in opposite directions:
+///   * Q167 「実行可能な限り解決」 — you resolve as much as you legally can, so the
+///     one available card IS placed on the deck bottom.
+///   * Q118 all-or-nothing consequence — 「そうしたとき」 is met only when the
+///     placement actually happened as printed, so a partial set draws NOTHING.
+///
+/// `kanon_missing_group_places_present_but_no_draw` in
+/// `bp7_parser_gap_cards_test.rs` pins the two-of-three case. This is the
+/// one-of-three edge: the same suppression with a single card placed, which is
+/// where an implementation that draws on "at least one card moved" is most
+/// likely to slip through.
+///
+/// The previous version of this test asserted that the ability was a no-op after
+/// the prompt — while DECLINING it — so it pinned nothing at all.
 #[test]
-fn kanon_only_one_group_present_can_still_select_one() {
+fn kanon_with_only_one_group_present_places_it_and_draws_nothing() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let kanon = game.id("PL!SP-bp7-012-N");
@@ -180,42 +285,44 @@ fn kanon_only_one_group_present_can_still_select_one() {
     // Captured AFTER the push: the debut is what takes the card out, so the
     // baseline is the hand the ability starts from.
     let hand_before = game.state.player1.hand.cards.len();
-    // Only CatChu! in discard, not the others
+    // Only CatChu! in the 控え室 — KALEIDOSCORE and 5yncri5e! are absent.
     let cat = game.id("PL!SP-bp1-004-PR");
     game.state.player1.waitroom.cards.push(cat);
     game.state.player1.waitroom.cards.push(filler);
+    fill_decks(&mut game, filler);
     game.give_energy(5);
+    let deck_before = game.state.player1.main_deck.cards.len();
+
     game.play_to_stage(kanon, rabuka_engine::zones::MemberArea::Center);
     game.drain_auto_ability_choices();
-    // Should still prompt but only CatChu! is selectable
-    assert!(game.has_pending_choice());
-    // The number of selectable cards should be 1 (or 2 with filler not in group)
-    // We just select the one CatChu!
-    game.select_indices(&[0]);
-    game.drain_auto_ability_choices();
-    if let Some(choice) = game.state.get_pending_choice() {
-        match choice {
-            rabuka_engine::ability::types::Choice::SelectCard { .. } | rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
-                game.select_indices(&[0]);
-            }
-            _ => panic!("Unexpected choice type: {:?}", choice),
-        }
-        game.drain_auto_ability_choices();
-    }
-    // KNOWN GAP: as in `kanon_select_three_any_order_and_draws_nothing`, the
-    // selection resolves and nothing is placed or drawn. The assertion used to
-    // be `!waitroom.contains(&game.id("PL!SP-bp1-004-PR"))` — a FRESH instance
-    // that exists nowhere, so it was true whatever the engine did. `cat` here is
-    // the id this test actually staged.
+
     assert!(
-        game.state.player1.waitroom.cards.contains(&cat),
-        "KNOWN GAP: the chosen CatChu! is still in the waitroom — the ability is \
-         a no-op after the prompt; waitroom {:?}",
+        game.has_pending_choice(),
+        "one group is still present, so 「そうしたとき」 must be offered"
+    );
+    answer_conditional_optional(&mut game, true);
+    // One prompt (or none, if a single candidate auto-resolves), then the
+    // ability must be finished — no stray prompts.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
+    assert!(
+        !game.state.player1.waitroom.cards.contains(&cat),
+        "Q167: the one present group's card IS placed; 控え室 {:?}",
         game.state.player1.waitroom.cards
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.last().copied(),
+        Some(cat),
+        "the placed card goes to the BOTTOM of the deck"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before + 1,
+        "exactly one card was placed and none was drawn"
     );
     assert_eq!(
         game.state.player1.hand.cards.len(),
         hand_before - 1,
-        "KNOWN GAP: no draw follows the selection"
+        "Q118: an incomplete set does not satisfy 「そうしたとき」 — no draw"
     );
 }

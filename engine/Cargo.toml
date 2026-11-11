@@ -78,6 +78,10 @@ test = false
 
 [dependencies]
 cfg-if = "1"
+# Tuned f32 GEMM for the policy net's forward pass. The hand-rolled scalar
+# loops in neural.rs could not auto-vectorise (FP reduction reassociation),
+# and profiling showed the net forward at 40%+ of collector game time.
+matrixmultiply = "0.3"
 miniz_oxide = { version = "0.7", default-features = false, features = ["with-alloc"] }
 log = { version = "=0.4.22", default-features = false }
 env_logger = { version = "0.11", optional = true }

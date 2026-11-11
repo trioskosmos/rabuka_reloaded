@@ -1358,7 +1358,14 @@ fn choose_policy_action(
     } else {
         kind
     };
-    if kind == BotKind::Neural && policy_route(gs) == PolicyRoute::Action {
+    // obs v2 / schema v8: the Neural bot owns EVERY routed phase - Main,
+    // mulligan AND live set (previously mulligan/live-set fell through to the
+    // v7 heuristics, so the net never made the card-economy decisions that
+    // set up the rest of the game - the LOCM champion's defining move was the
+    // end-to-end policy owning every phase). RPS gestures and the
+    // attacker-order pick are intercepted before this function and stay
+    // engine-controlled, matching the collector.
+    if kind == BotKind::Neural {
         let Some(network) = neural else {
             return actions.first().cloned().unwrap_or(game_setup::Action {
                 description: "pass".into(),

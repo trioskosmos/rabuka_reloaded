@@ -38,6 +38,7 @@
 //! produced.
 
 use crate::helpers::*;
+use rabuka_engine::ability::types::Choice;
 use rabuka_engine::zones::MemberArea;
 
 /// 5 passes: P1 sets the live card. The pair is the LiveStart template's, from
@@ -80,7 +81,7 @@ const HAND_D: &str = "PL!SP-sd1-004-SD"; // 平安名すみれ
 fn stage_and_reach_live_start(
     waitroom: &[&str],
     hand: &[&str],
-) -> (TestGame, i16, i16) {
+) -> (TestGame, i16, i16, Vec<i16>) {
     let db = load_real_database();
     let mut game = TestGame::new(db);
 
@@ -103,8 +104,16 @@ fn stage_and_reach_live_start(
     // Seeded AFTER the live card is set: `advance_to_phase`/passes run bookkeeping
     // that drains the 控え室, so anything placed before them is gone by the time
     // ライブ開始時 fires.
+    //
+    // The staged 控え室 instances are returned because `TestGame::id` hands out a
+    // fresh copy each call — asking for `game.id(AQOURS_A)` again in a test names a
+    // DIFFERENT instance from the one in the 控え室, so an identity assertion built
+    // that way could never match.
+    let mut staged = Vec::new();
     for c in waitroom {
-        game.add_to_discard(game.id(c));
+        let id = game.id(c);
+        staged.push(id);
+        game.add_to_discard(id);
     }
     for c in hand {
         game.add_to_hand(game.id(c));
@@ -112,10 +121,11 @@ fn stage_and_reach_live_start(
 
     let blades_before = game.state.mods.get_blade_modifier(kanako);
     advance_to_live_start(&mut game);
-    (game, kanako, blades_before)
+    (game, kanako, blades_before, staged)
 }
 
-/// Answer the placement: which cards from the 控え室.
+/// Answer the placement: which cards from the 控え室, then the 「好きな順番で」
+/// order the card asks for.
 ///
 /// Written out rather than drained in a loop, because the prompt selects cards
 /// from a named zone and answering it with a blanket index 0 could not tell a
@@ -123,22 +133,58 @@ fn stage_and_reach_live_start(
 /// C9 records and the drain-loop ratchet in `cards/test_inventory.py` exists to
 /// stop.
 ///
-/// KNOWN GAP, deliberately not asserted here: 「好きな順番で」 should also ask the
-/// player to ORDER the cards it just chose. That prompt is raised by
-/// `maybe_prompt_deck_order`, and with this fixture only one card reaches it, so the
-/// order question is not exercised by this file. `is_deck_dest` omitted
-/// `Zone::DeckBottom` entirely, which dropped the order prompt for 「好きな順番で
-/// デッキの下に」 altogether; that is fixed, but pinning it needs a fixture where the
-/// placement actually takes two or more cards.
-fn choose_which_cards_to_place(game: &mut TestGame) {
-    game.drain_choices_strict(&["SelectCard"], &[0, 1]);
+/// Returns the prompt types in the order they were raised. The ORDER prompt is
+/// the point: 「3枚まで**好きな順番で**デッキの下に置く」 means the player picks
+/// the sequence, so placing two cards must raise `SelectTarget { target: "order" }`
+/// after the selection. `maybe_prompt_deck_order` needs
+/// `placement_order: any_order` + a deck destination + more than one taken card,
+/// and all three hold here — `is_deck_dest` used to omit `Zone::DeckBottom`
+/// entirely, which dropped the prompt for 「デッキの下に」 placements.
+fn choose_which_cards_to_place(game: &mut TestGame) -> Vec<String> {
+    choose_which_cards_to_place_with_order(game, &[0])
+}
+
+/// As above, but answering each 「好きな順番で」 prompt with the given index instead
+/// of always the first. Used to tell "the engine honoured the chosen order" apart
+/// from "the engine kept the order the cards were selected in" — the two coincide
+/// when every answer is 0.
+fn choose_which_cards_to_place_with_order(
+    game: &mut TestGame,
+    order_picks: &[i16],
+) -> Vec<String> {
+    let mut seen = Vec::new();
+    let mut picks = order_picks.iter();
+    while let Some(choice) = game.state.get_pending_choice() {
+        let kind = game.pending_choice_type().unwrap_or_else(|| "?".into());
+        match choice {
+            Choice::SelectCard { .. } => {
+                seen.push(kind);
+                game.select_indices(&[0, 1]);
+            }
+            Choice::SelectTarget { target, .. } if target == "order" => {
+                seen.push(format!("order"));
+                let idx = *picks.next().unwrap_or(&0);
+                game.select_option(idx);
+            }
+            other => panic!(
+                "unexpected prompt {:?} (seen so far {:?})",
+                other, seen
+            ),
+        }
+        assert!(
+            seen.len() <= 4,
+            "the placement is a selection plus one order prompt, got {:?}",
+            seen
+        );
+    }
+    seen
 }
 
 /// The count is the batch THIS STEP placed, and the hand is a decoy of a
 /// deliberately different size.
 #[test]
 fn blades_count_the_cards_this_step_placed_not_the_hand() {
-    let (mut game, kanako, blades_before) = stage_and_reach_live_start(
+    let (mut game, kanako, blades_before, _staged) = stage_and_reach_live_start(
         &[AQOURS_A, LIELLA_WAITROOM, AQOURS_B],
         &[HAND_A, HAND_B, HAND_C, HAND_D],
     );
@@ -150,7 +196,14 @@ fn blades_count_the_cards_this_step_placed_not_the_hand() {
          when ライブ開始時 fires, or step 1 has nothing to place"
     );
 
-    choose_which_cards_to_place(&mut game);
+    let prompts = choose_which_cards_to_place(&mut game);
+
+    assert_eq!(
+        prompts,
+        vec!["SelectCard".to_string(), "order".to_string()],
+        "one selection from the 控え室, then 「好きな順番で」 — the player chooses \
+         the sequence the two cards go under the deck in"
+    );
 
     assert_eq!(
         game.state.mods.get_blade_modifier(kanako) - blades_before,
@@ -169,7 +222,7 @@ fn blades_count_the_cards_this_step_placed_not_the_hand() {
 /// has an empty set to count. A hand-based reading would still hand out four.
 #[test]
 fn nothing_placeable_earns_nothing_despite_a_full_hand() {
-    let (mut game, kanako, blades_before) =
+    let (mut game, kanako, blades_before, _staged) =
         stage_and_reach_live_start(&[LIELLA_WAITROOM], &[HAND_A, HAND_B, HAND_C, HAND_D]);
 
     // Nothing is placeable, so there is no selection to make and no order to pick.
@@ -182,5 +235,48 @@ fn nothing_placeable_earns_nothing_despite_a_full_hand() {
         0,
         "no 『Aqours』 member was placeable, so 「これにより…置かれたカード」 is empty and \
          no blade is earned — the 4 members in hand are not that set."
+    );
+}
+
+/// Where the cards land, and in which sequence.
+///
+/// 「デッキの**下**に置く」 is a position claim and 「**好きな順番で**」 is an
+/// ordering claim, and both were wrong while the prompt count looked right: the
+/// ordering prompt fired and then `handle_order_selection` inserted at the FRONT of
+/// the deck, because the `Finalize` step it reads carries a destination and both
+/// call sites stamped it with a hardcoded `deck`.
+///
+/// The order answers here are deliberately not `[0]`: taking the second card first
+/// makes "the engine honoured the choice" and "the engine kept the selection order"
+/// produce different decks, so a regression cannot pass by coincidence.
+#[test]
+fn the_placed_cards_go_under_the_deck_in_the_chosen_order() {
+    let (mut game, _kanako, _before, staged) = stage_and_reach_live_start(
+        &[AQOURS_A, LIELLA_WAITROOM, AQOURS_B],
+        &[HAND_A, HAND_B, HAND_C, HAND_D],
+    );
+    let (aq_a, _liella, aq_b) = (staged[0], staged[1], staged[2]);
+    let deck_len = game.state.player1.main_deck.cards.len();
+    let top_before = game.state.player1.main_deck.cards.first().copied();
+
+    let prompts = choose_which_cards_to_place_with_order(&mut game, &[1]);
+    assert_eq!(
+        prompts,
+        vec!["SelectCard".to_string(), "order".to_string()],
+        "the selection and the ordering prompt, in that order"
+    );
+
+    let deck = game.state.player1.main_deck.cards.clone();
+    assert_eq!(deck.len(), deck_len + 2, "two cards were placed");
+    assert_eq!(
+        &deck[deck.len() - 2..],
+        &[aq_b, aq_a],
+        "the first 「好きな順番で」 answer named the group's TOP card, so it sits above \
+         the other one — and both sit under the deck"
+    );
+    assert_eq!(
+        deck.first().copied(),
+        top_before,
+        "the top of the deck must be untouched: these cards went UNDER it"
     );
 }

@@ -1,5 +1,17 @@
 # Ability pipeline: current architecture, failure points, and plan
 
+> **HISTORICAL — last reviewed 2026-09-20, not maintained.** This is the
+> architecture review and migration plan written before the `core/card.rs` →
+> `core/card/{data,effect,condition}.rs` split, so **16 of the paths below no
+> longer resolve** (`ability/choice.rs`, `ability_queue.rs`,
+> `core/game_state/abilities.rs`, `cards/gen_vm_decoder.py`, …). The plan it
+> proposes has been carried out; treat §"Recommended work" as a record of what
+> was decided, not as a to-do list.
+>
+> For the **current** pipeline see [`ADDING_AN_EXPANSION.md`](ADDING_AN_EXPANSION.md)
+> (data flow, field mapping, the regeneration command). For open defects see
+> [`FINDINGS.md`](FINDINGS.md), which is the status authority.
+
 Last reviewed: 2026-09-20 (module paths refreshed after the ability/
 cost/compound/turn-actions directory breakup; routing logic unchanged)
 

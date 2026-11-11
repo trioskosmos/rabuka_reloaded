@@ -116,24 +116,13 @@ fn umi_conditional_alternative_0_1_2() {
 // The test this replaces was a "just smoke" placeholder: it pushed two cards
 // into hand and asserted the hand still had two, while its name claimed to
 // cover the two branches. The tautology is gone.
-//
-// KNOWN GAP, deliberately not papered over: driving the 登場 through
-// `play_to_stage` + `drain_auto_ability_choices` + strict drains never raises
-// the 手札の『KALEIDOSCORE』のカードを1枚控え室に置いてもよい prompt — the
-// waitroom stays empty and the energy-deck placement never runs. So the
-// card's whole optional branch is unreachable through this path, and the
-// blade-heart follow-up cannot be exercised either. What is pinned below is the
-// behaviour that does occur, so the day the prompt starts appearing this test
-// fails loudly instead of quietly starting to check the right thing. Fixing the
-// engine is a separate change; it needs a test that first demonstrates the
-// missing prompt.
 /// 唐 可可 `PL!SP-pb2-013-R` 登場: the optional 『KALEIDOSCORE』 discard, and the
 /// blade-heart follow-up.
 ///
-/// ## The "KNOWN GAP" in this test was its own fixture
+/// ## The deferral note in this test was describing its own fixture
 ///
 /// The previous version used `PL!SP-bp1-004-P` as the card to discard and recorded a
-/// KNOWN GAP: the 手札の『KALEIDOSCORE』のカードを1枚控え室に置いてもよい prompt "does not
+/// deferral: the 手札の『KALEIDOSCORE』のカードを1枚控え室に置いてもよい prompt "does not
 /// currently offer its prompt", with the discard, the energy placement and the deck draw
 /// all pinned as not happening.
 ///

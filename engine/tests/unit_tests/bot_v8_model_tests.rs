@@ -349,6 +349,16 @@ use rabuka_engine::game_state::*;
     /// (`FlipSampler` / `pass_probability`), so a board one heart short of the
     /// bar scores differently from one three hearts short. Until that exists,
     /// every opponent-horizon method in V8_NEXT_METHODS.md is measuring noise.
+    ///
+    /// **Raised from 6 to 38 on 2026-10-29**, deliberately, because the model
+    /// acquired a gradient: the commit rate is no longer a constant but the
+    /// measured supply curve (`measured_commit_rate`, `live_calibrate` 2000
+    /// games, seed 23), and `with_board_calibrated` re-prices it for the
+    /// projected board instead of freezing the observed one. 38 of 369
+    /// board/blade combinations now map to distinct pass probabilities where 6
+    /// did. It is still coarse — the `clears` term underneath is still the step
+    /// function — so the horizon methods stay unmeasured until that is
+    /// replaced, but they are no longer measuring a constant.
     #[test]
     fn the_opponent_pass_model_has_only_a_handful_of_states() {
         let db = real_db();
@@ -367,11 +377,12 @@ use rabuka_engine::game_state::*;
         }
         assert_eq!(
             seen.len(),
-            6,
+            38,
             "the opponent pass model changed resolution: it now takes {} distinct values \
-             where it took 6. If this is the continuous gradient the horizon term needs, \
-             re-measure V8_OPP_HORIZON - it was inert purely because the model could not \
-             express a rate of change",
+             where it took 38. If this is a further step toward the continuous gradient the \
+             horizon term needs, re-measure V8_OPP_HORIZON - it was inert purely because the \
+             model could not express a rate of change. If it FELL, something froze the \
+             commit rate again (see `with_board_calibrated`)",
             seen.len()
         );
     }

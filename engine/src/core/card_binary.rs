@@ -356,6 +356,7 @@ fn color_from_u8(v: u8) -> HeartColor {
         8 => HeartColor::Draw,
         9 => HeartColor::Score,
         10 => HeartColor::All,
+        11 => HeartColor::Orange,
         _ => HeartColor::Heart00,
     }
 }
