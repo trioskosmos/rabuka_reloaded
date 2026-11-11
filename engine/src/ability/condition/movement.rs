@@ -597,6 +597,24 @@ impl<'a> ConditionContext<'a> {
                     return false;
                 }
             }
+            // 「「X」以外の…からバトンタッチして登場した場合」 — the REPLACED
+            // member must NOT be X. The parser emits `exclude_characters`, but
+            // this evaluator used to ignore it, so a baton touch FROM X still
+            // satisfied the clause (PL!HS-sd1-005-SD 徒町小鈴).
+            if let Some(excluded) = condition.get_exclude_characters() {
+                if crate::ability::util::card_matches_characters(
+                    &self.game_state.card_database,
+                    replaced_id,
+                    Some(excluded),
+                ) {
+                    log::debug!(
+                        "[BATON_TOUCH] replaced={} is in exclude_characters {:?} — verdict=FAIL",
+                        replaced_id,
+                        excluded
+                    );
+                    return false;
+                }
+            }
             if let Some(cost_limit) = condition.get_cost_limit() {
                 if let Some(check_card) = check_id_for_group {
                     if let Some(card) = self.game_state.card_database.get_card(check_card) {

@@ -2,6 +2,7 @@
 // Regenerated from the directory listing at compile time.
 pub mod baton_touch_arrival_turn_restriction_test;
 pub mod baton_touch_cheaper_group_member_optional_energy_cost_test;
+pub mod baton_touch_excluded_character_source_test;
 pub mod baton_touch_named_replacement_fires_test;
 pub mod baton_touch_protected_zone_restrictions_test;
 pub mod baton_touch_replacement_name_and_cost_gate_test;

@@ -611,18 +611,31 @@ _ICON_MARKUP_RE = re.compile(r"\{\{([^}]+)\}\}")
 
 
 def _trigger_filter_labels(t):
-    """The text label of the icon naming which ability triggers, or [].
+    """Every trigger icon named by 「…が持つ<icons>能力をすべて得る」, or [].
 
     The label is the LAST `|`-separated field, because the clause is written
     with the icon file first and the printed text second
-    (`{{icon.png|このカード}}能力`). The icon named is the one between 「持つ」
-    and 「能力」.
+    (`{{icon.png|このカード}}能力`).
+
+    ver.1.09 (LL-bp8-001-R＋ ab#1) names TWO triggers in one clause —
+    「{{kidou.png|起動}}能力と{{live_start.png|ライブ開始時}}能力をすべて得る」.
+    Taking only the first icon silently discarded every ライブ開始時 ability
+    the card is supposed to copy. Cut at the grant verb so icons from later
+    clauses cannot leak into the filter.
     """
     if "持つ" not in t:
         return []
-    between = t.split("持つ", 1)[1].split("能力", 1)[0]
-    m = _ICON_MARKUP_RE.search(between)
-    return [m.group(1).split("|")[-1]] if m else []
+    between = t.split("持つ", 1)[1]
+    for marker in ("をすべて得る", "を得る", "をえる", "を失う"):
+        pos = between.find(marker)
+        if pos >= 0:
+            between = between[:pos]
+    labels = []
+    for m in _ICON_MARKUP_RE.finditer(between):
+        label = m.group(1).split("|")[-1]
+        if label not in labels:
+            labels.append(label)
+    return labels
 
 
 def _set_action_073(t, a):

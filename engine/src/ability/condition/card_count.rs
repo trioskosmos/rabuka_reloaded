@@ -802,14 +802,24 @@ pub(crate) fn card_matches_count_filters(
     ) -> bool {
         // Delegate to the canonical CardFilter from util.rs to avoid
         // maintaining two parallel filtering implementations.
-        let filter = crate::ability::util::CardFilter {
-            card_type: card_type_filter,
-            group: group_names.and_then(|g| g.first().map(|s| s.as_str())),
-            heart_colors,
-            cost_limit,
-            cost_operator: cost_limit_operator,
-            ..Default::default()
-        };
+        //
+        // ver.1.09: start from the condition's OWN filter. The old literal
+        // construction dropped `characters`, `exclude_characters`,
+        // `exclude_group_names` and `card_names`, even though
+        // `evaluate_state_condition`'s `has_filter` counts `characters` as a
+        // filter. So 「自分のステージにいるウェイト状態の「南 ことり」」
+        // (PL!-bp8-020-L) and 「アクティブ状態の「桂城 泉」がいるかぎり」
+        // (PL!HS-bp8-007-P) matched ANY waited/active member — the printed
+        // character needle never rejected anything.
+        let mut filter = condition.filter_subset();
+        // The explicit arguments stay authoritative (they are what the caller
+        // resolved for this count), so they override the condition copy —
+        // including clearing `cost_operator` when the caller passed None.
+        filter.card_type = card_type_filter;
+        filter.group = group_names.and_then(|g| g.first().map(|s| s.as_str()));
+        filter.heart_colors = heart_colors;
+        filter.cost_limit = cost_limit;
+        filter.cost_operator = cost_limit_operator;
 
         let card_db = &self.game_state.card_database;
         if !filter.matches(card_db, card_id, true) {

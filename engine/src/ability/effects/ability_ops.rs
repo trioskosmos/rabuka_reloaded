@@ -759,6 +759,22 @@ pub(crate) fn execute_gain_ability(
                     }
                 }
 
+                // ver.1.09 (LL-bp8-001-R＋ ab#1): 「このメンバーの下に置かれて
+                // いる「矢澤にこ」、「宮下 愛」、「セラス 柳田 リリエンフェルト」
+                // のメンバーカードが持つ起動能力とライブ開始時能力をすべて得る」
+                // — the three named characters bound WHICH under-cards may donate
+                // an ability. Without this the copy set took 起動/ライブ開始時
+                // abilities from ANY member card under this member.
+                if let Some(chars) = effect.characters_any() {
+                    if !crate::ability::util::card_matches_characters(
+                        &card_db,
+                        id,
+                        Some(chars.as_slice()),
+                    ) {
+                        return false;
+                    }
+                }
+
                 true
             })
             .copied()

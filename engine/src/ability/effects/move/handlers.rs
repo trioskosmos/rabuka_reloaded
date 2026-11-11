@@ -878,6 +878,22 @@ pub fn execute_selected_cards_from_zone(
             return Ok(());
         }
 
+        // ver.1.09 (LL-bp8-001-R＋ ab#0): 「公開し、このメンバーの下に置いて
+        // もよい」 — the selected card must go under THE ACTIVATING MEMBER, not
+        // under whatever slot `place_card_in_zone` falls back to (center).
+        // `place_card_in_zone`'s `vacated_stage_area` is exactly the target
+        // slot index for an `under_member` destination.
+        let under_member_host = if destination == Zone::UnderMember.to_str() {
+            gs.activating_card.and_then(|c| {
+                gs.resolve_target_player(&target)
+                    .stage
+                    .stage
+                    .iter()
+                    .position(|&id| id == c)
+            })
+        } else {
+            None
+        };
         let player = gs.resolve_target_player_mut(&target);
         // 「デッキの上からN番目に置く」— numeric deck position insert
         // (PositionInfo position "4" = 4th from the TOP = index N-1).
@@ -903,7 +919,14 @@ pub fn execute_selected_cards_from_zone(
             }
         } else {
             for &card_id in &selected_cards {
-                util::place_card_in_zone(player, card_id, &destination, None, false, 1);
+                util::place_card_in_zone(
+                    player,
+                    card_id,
+                    &destination,
+                    under_member_host,
+                    false,
+                    1,
+                );
             }
         }
         self.selection.moved_cards.extend(selected_cards.iter().copied());
@@ -1156,6 +1179,24 @@ pub fn execute_selected_cards_from_zone(
         if cids.is_empty() {
             return;
         }
+        // ver.1.09 (PL!N-bp8-001-P ab#0): 「このメンバーと…ほかの『虹ヶ咲』の
+        // メンバー1人の下に…それぞれ1枚まで置く」. A `multiple_targets`
+        // energy placement distributes one energy per host instead of stacking
+        // every selected card under the activating member.
+        let multiple_targets = gs
+            .entry_effect()
+            .map(|e| e.multiple_targets_any().unwrap_or(false))
+            .unwrap_or(false)
+            || self
+                .owner
+                .executing
+                .as_ref()
+                .map(|e| e.multiple_targets_any().unwrap_or(false))
+                .unwrap_or(false);
+        if multiple_targets {
+            self.place_energy_under_distinct_members(gs, cids);
+            return;
+        }
         let activating_pos =
             gs.activating_card.and_then(|c| gs.resolve_target_player("self").stage.stage.iter().position(|&id| id == c));
         let player = gs.resolve_target_player_mut("self");
@@ -1225,6 +1266,78 @@ pub fn execute_selected_cards_from_zone(
             "{} {}: [[log_energy_under:n={}]]",
             pp, act_name, cids.len()
         ));
+    }
+
+    /// ver.1.09 / PL!N-bp8-001-P ab#0 — distribute the tapped energies ONE per
+    /// host: first this member, then one other stage member matching the
+    /// printed group (『虹ヶ咲』). 「それぞれ1枚まで」 is an upper bound, so a
+    /// single selected card goes only under this member; with no eligible
+    /// second host the extra cards return to the energy deck (rule 10.5.4),
+    /// never stacked illegally.
+    fn place_energy_under_distinct_members(
+        &mut self,
+        gs: &mut GameState,
+        cids: &[i16],
+    ) {
+        let db = gs.card_database.clone();
+        let groups: Vec<String> = gs
+            .entry_effect()
+            .and_then(|e| e.group_names_any())
+            .map(|g| g.iter().map(|x| x.to_string()).collect())
+            .unwrap_or_default();
+        let self_stage = gs.resolve_target_player("self");
+        let this_idx = gs
+            .activating_card
+            .and_then(|c| self_stage.stage.stage.iter().position(|&id| id == c));
+        let other_idx = (0..3).find(|&i| {
+            Some(i) != this_idx
+                && self_stage.stage.stage[i] != -1
+                && (groups.is_empty()
+                    || groups.iter().any(|g| {
+                        crate::ability::util::card_matches_group_str(
+                            &db,
+                            self_stage.stage.stage[i],
+                            Some(g.as_str()),
+                        )
+                    }))
+        });
+        let hosts = [this_idx, other_idx];
+        let player = gs.resolve_target_player_mut("self");
+        for (n, &card) in cids.iter().enumerate() {
+            // 「それぞれ1枚まで」 is an upper bound PER HOST, so host n takes at
+            // most one card. There is deliberately NO fallback to the first
+            // host: with no second 『虹ヶ咲』 member the remaining cards return
+            // to the energy deck rather than stacking two under this member.
+            let slot = hosts
+                .get(n)
+                .copied()
+                .flatten()
+                .filter(|&i| player.stage.stage[i] != -1);
+            match slot {
+                Some(i) => {
+                    let area = util::pos_to_area(i);
+                    player.stage.place_under_card(area, card);
+                }
+                None => player.energy_deck.cards.push(card),
+            }
+        }
+        let cause_pid = gs
+            .ability_queue
+            .current_entry()
+            .map(|e| e.player_id.clone())
+            .unwrap_or_default();
+        let cause_cid = gs.activating_card;
+        for &card in cids {
+            gs.push_movement_event(
+                card,
+                "energy_zone",
+                "under_member",
+                cause_cid,
+                &cause_pid,
+                true,
+            );
+        }
+        gs.recalculate_constants();
     }
 
     /// Execute energy zone cards: move to wait state. Only actually-active

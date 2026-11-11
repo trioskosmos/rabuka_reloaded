@@ -1139,6 +1139,94 @@ pub fn is_constant_cannot_play(
     false
 }
 
+/// ver.1.09 / PL!HS-bp8-007-P (セラス 柳田 リリエンフェルト):
+/// 「自分のステージにアクティブ状態の「桂城 泉」がいるかぎり、自分と相手の
+/// ステージにいるコスト4以下のメンバーの{{kidou.png|起動}}能力は起動できない」.
+///
+/// A 常時 `restriction_type = "block_start_abilities"` effect. Unlike the
+/// `cannot_activate` family (a per-member AUTO-activation ban owned by the
+/// constants pass), this is a live, conditional, stage-wide lock on MANUAL 起動
+/// activations, bounded by a cost limit and applying to BOTH players' stages.
+/// The printed condition is re-evaluated here against live state every time an
+/// activation is offered or executed, so removing / waiting 桂城 泉 — or
+/// swapping the cost-4 member — reopens the activations without waiting for a
+/// `recalculate_constants` pass.
+///
+/// A 常時 can be live from the stage OR from hand in this ruleset (the hand cost
+/// aura on PL!N-bp8-005-P is one), so both zones are scanned for sources.
+/// Runtime-gained 常時 (`gain_ability`) count too.
+pub fn start_ability_activation_suppressed(
+    game_state: &crate::game_state::GameState,
+    card_id: i16,
+) -> bool {
+    let db = &game_state.card_database;
+    let Some(target_card) = db.get_card(card_id) else {
+        return false;
+    };
+    if !target_card.is_member() {
+        return false;
+    }
+    let p1 = &game_state.player1;
+    let p2 = &game_state.player2;
+    // 「自分と相手のステージにいる…メンバー」 — only stage members are locked.
+    if !p1.stage.stage.contains(&card_id) && !p2.stage.stage.contains(&card_id) {
+        return false;
+    }
+
+    let mut sources: Vec<(i16, Option<&crate::player::Player>)> = Vec::new();
+    for player in [p1, p2] {
+        for cid in player.stage.stage.iter().chain(player.hand.cards.iter()).copied() {
+            if cid != -1 {
+                sources.push((cid, Some(player)));
+            }
+        }
+    }
+
+    for (source_cid, owner) in sources {
+        let Some(source_card) = db.get_card(source_cid) else {
+            continue;
+        };
+        let locks = |ability: &crate::card::Ability| -> bool {
+            if !ability.has_trigger(crate::triggers::TriggerKind::Constant) {
+                return false;
+            }
+            let Some(ef) = ability.effect.as_ref() else {
+                return false;
+            };
+            if ef.restriction_type_any() != Some("block_start_abilities") {
+                return false;
+            }
+            // `self` inside the condition is the CONTROLLER of the restricting
+            // card — 「自分のステージに…桂城 泉がいる」 belongs to its owner,
+            // not to the player whose 起動 ability is being blocked.
+            let ctx =
+                crate::ability::condition::ConditionContext::new_with_self(game_state, owner);
+            let holds = match ef.condition.as_deref() {
+                Some(cond) => ctx.evaluate_condition(cond),
+                None => true,
+            };
+            if !holds {
+                return false;
+            }
+            let op = ef.cost_limit_operator_any().map(|o| o.as_str());
+            card_matches_cost_limit_op(db, card_id, ef.cost_limit_any(), op)
+        };
+        for ability in source_card.resolved_abilities() {
+            if locks(&ability) {
+                return true;
+            }
+        }
+        if let Some(gained) = game_state.gained_card_abilities.get(&source_cid) {
+            for ability in gained {
+                if locks(ability) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Returns true if `existing_card` (the member already on the stage area)
 /// prevents a baton touch by `incoming_card_id` — i.e. it has a
 /// `cannot_baton_touch` restriction that is not excluded by the incoming

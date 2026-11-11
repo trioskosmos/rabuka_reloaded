@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-11T21:55:21.428689",
+  "generated_at": "2026-11-12T00:46:26.338627",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "11f84a91",
+  "engine_commit": "270bcf4d",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -3301,8 +3301,12 @@
               "trigger_event": {
                 "type": "baton_touch",
                 "tense": "past",
-                "location": "stage"
-              }
+                "location": "stage",
+                "source_character": "日野下花帆"
+              },
+              "characters": [
+                "日野下花帆"
+              ]
             },
             "count": 1,
             "action": "draw_card",
@@ -3381,16 +3385,9 @@
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "自分と相手のステージにいるコスト4以下のメンバーの{{kidou.png|起動}}能力は起動できない",
-        "condition": {
-          "text": "自分のステージにアクティブ状態の「桂城 泉」がいるかぎり",
-          "type": "state_condition",
-          "state": "active",
-          "target": "self",
-          "location": "stage",
-          "count": 1,
-          "operator": ">="
-        },
+        "text": "自分のステージにアクティブ状態の「桂城 泉」がいるかぎり、自分と相手のステージにいるコスト4以下のメンバーの{{kidou.png|起動}}能力は起動できない",
+        "action": "restriction",
+        "restriction_type": "block_start_abilities",
         "duration": "as_long_as",
         "conditional": true,
         "source": "stage",
@@ -3398,7 +3395,18 @@
         "cost_limit_operator": "<=",
         "card_type": "member_card",
         "target": "both",
-        "action": "activate_ability"
+        "condition": {
+          "text": "自分のステージにアクティブ状態の「桂城 泉」がいるかぎり",
+          "type": "state_condition",
+          "state": "active",
+          "target": "self",
+          "location": "stage",
+          "count": 1,
+          "operator": ">=",
+          "characters": [
+            "桂城泉"
+          ]
+        }
       }
     },
     {
@@ -5153,17 +5161,19 @@
       "cost": null,
       "effect": {
         "text": "このメンバーと自分のステージにいるほかの『虹ヶ咲』のメンバー1人の下に、自分のエネルギー置き場にあるエネルギーをそれぞれ1枚まで置く",
+        "action": "place_energy_under_member",
         "source": "energy_zone",
-        "count": 1,
-        "card_type": "member_card",
+        "destination": "under_member",
+        "count": 2,
+        "energy_count": 2,
+        "card_type": "energy_card",
         "target": "self",
-        "exclude_self": true,
+        "optional": true,
+        "max": true,
+        "multiple_targets": true,
         "group_names": [
           "虹ヶ咲"
-        ],
-        "multiple_targets": true,
-        "max": true,
-        "action": "move_cards"
+        ]
       }
     },
     {
@@ -5182,22 +5192,21 @@
       "cost": null,
       "effect": {
         "text": "自分のステージにいるメンバー1人の下にあるエネルギーカード1枚を、自分のエネルギー置き場にウェイト状態で置いてもよい。そうしたとき、カードを1枚引き、手札を1枚控え室に置く",
-        "condition": {
-          "text": "自分のステージにいるメンバー1人の下にあるエネルギーカード1枚を、自分のエネルギー置き場にウェイト状態で置いてもよい。そうしたとき",
-          "target": "self",
-          "location": "stage",
-          "locations": [
-            "stage",
-            "energy_zone"
-          ],
-          "resource_type": "energy",
-          "count": 1,
-          "card_type": "energy_card",
-          "type": "comparison_condition",
-          "operator": "="
-        },
         "action": "sequential",
         "actions": [
+          {
+            "text": "自分のステージにいるメンバー1人の下にあるエネルギーカード1枚を、自分のエネルギー置き場にウェイト状態で置いてもよい",
+            "action": "move_cards",
+            "source": "under_member",
+            "destination": "energy_zone",
+            "count": 1,
+            "card_type": "energy_card",
+            "target": "self",
+            "state_change": "wait",
+            "optional": true,
+            "energy_count": 1,
+            "target_member": "this_member"
+          },
           {
             "text": "カードを1枚引き",
             "count": 1,
@@ -5213,7 +5222,8 @@
             "action": "move_cards",
             "card_type": "card"
           }
-        ]
+        ],
+        "conditional": true
       }
     },
     {
@@ -28250,7 +28260,8 @@
           "action": "select_cards",
           "discard_remaining": true,
           "text": "メンバーカードを1枚公開し、このメンバーの下に置いてもよい。残りを控え室に置く",
-          "destination": "discard",
+          "destination": "under_member",
+          "reveal": true,
           "count": 1,
           "card_type": "member_card",
           "optional": true
@@ -28280,7 +28291,8 @@
         "action": "gain_ability_from_source",
         "source_location": "under_member",
         "trigger_filter": [
-          "起動"
+          "起動",
+          "ライブ開始時"
         ],
         "all": true
       }
@@ -29821,23 +29833,37 @@
       "cost": null,
       "effect": {
         "text": "自分のステージにいるウェイト状態の「南 ことり」1人をアクティブにする。そうしたとき、相手のステージにいるコスト4以下のメンバー1人をウェイトにする",
-        "condition": {
-          "text": "自分のステージにいるウェイト状態の「南 ことり」1人をアクティブにする。そうしたとき",
-          "type": "state_condition",
-          "state": "wait",
-          "target": "self",
-          "location": "stage",
-          "count": 1,
-          "operator": ">="
-        },
-        "source": "stage",
-        "cost_limit": 4,
-        "cost_limit_operator": "<=",
-        "state_change": "wait",
-        "count": 1,
-        "card_type": "member_card",
-        "target": "opponent",
-        "action": "change_state"
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分のステージにいるウェイト状態の「南 ことり」1人をアクティブにする",
+            "source": "stage",
+            "state_change": "active",
+            "count": 1,
+            "target": "self",
+            "characters": [
+              "南ことり"
+            ],
+            "quoted_text": {
+              "text": "南 ことり",
+              "quoted_type": "character"
+            },
+            "action": "change_state",
+            "card_type": "member_card"
+          },
+          {
+            "text": "相手のステージにいるコスト4以下のメンバー1人をウェイトにする",
+            "source": "stage",
+            "cost_limit": 4,
+            "cost_limit_operator": "<=",
+            "state_change": "wait",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "opponent",
+            "action": "change_state"
+          }
+        ],
+        "conditional": true
       }
     },
     {

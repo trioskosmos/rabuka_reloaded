@@ -1300,7 +1300,14 @@ fn commit_constant_results(
                                     // constant_cannot_activate_members in phases.rs. Pushing
                                     // to prohibition_effects would incorrectly block manual
                                     // ability activation via is_action_prohibited.
-                                    if rt != "cannot_activate" {
+                                    // `block_start_abilities` (PL!HS-bp8-007-P) is a
+                                    // LIVE, per-card, cost-bounded 起動 lock — its
+                                    // condition is re-evaluated whenever an activation
+                                    // is offered/executed (ability/util.rs). Parking it
+                                    // as a standing const_restriction would either be a
+                                    // no-op or, if a generic prohibition check ever
+                                    // matched it, ban every ability in the game.
+                                    if rt != "cannot_activate" && rt != "block_start_abilities" {
                                         acc.exp_prohibition.push(format!(
                                             "const_restriction:{},card={},cardname={}:",
                                             rt, card_id, card_name

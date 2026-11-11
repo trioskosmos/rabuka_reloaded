@@ -2229,6 +2229,18 @@ stage_area_index: Some(slot.u8_count()),
                 if !crate::ability::util::ability_trigger_can_activate(ability) {
                     return;
                 }
+                // ver.1.09 (PL!HS-bp8-007-P): a 常時 「コスト4以下のメンバーの
+                // 起動能力は起動できない」 lock. It applies to BOTH stages and is
+                // re-evaluated live, so waiting/removing 桂城 泉 reopens the
+                // activations on the very next action-generation pass. Only 起動
+                // abilities are affected — メイン / 自動 stay available.
+                if ability.has_trigger(crate::triggers::TriggerKind::Activation)
+                    && crate::ability::util::start_ability_activation_suppressed(
+                        game_state, card_id,
+                    )
+                {
+                    return;
+                }
                 // 「…場合のみ起動できる」 — withhold the action when the gate does not hold.
                 // The resolver enforces this too, but only at resolve time and only while
                 // the cost is unpaid, so without this the player was offered an action that

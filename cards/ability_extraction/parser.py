@@ -3378,6 +3378,15 @@ def _try_baton_touch(text):
     # から-form: used with "baton touch FROM" (arriving member's perspective)
     # と-form: used with "baton touch WITH" (departing member's perspective)
     sep = "と" if is_teita else "から"
+    # ver.1.09 (PL!HS-bp8-004-P ab#0): 「「日野下花帆」とバトンタッチして登場した
+    # 場合」 is a と-form clause that still describes a STAGE arrival, so
+    # `is_teita` is false and the old `sep = から` guess made the name regex
+    # miss entirely — the extra draw fired after a baton touch with ANYONE.
+    # Read the particle actually printed after the quoted name instead of
+    # inferring it from the clause ending.
+    printed_sep = re.search(r"「([^」]+)」(から|と)バトンタッチ", text)
+    if printed_sep:
+        sep = printed_sep.group(2)
     m = re.search(rf"「([^」]+)」{sep}バトンタッチ", text)
     if m:
         result["characters"] = [m.group(1)]
@@ -8965,6 +8974,11 @@ _ANY_NUMBER_DECK_MODES = (
 # selected card) and 「残りを控え室に置く」 (the rest), and the first is the one
 # that describes the selection.
 _SELECT_DESTINATION_PHRASES = (
+    # ver.1.09 (LL-bp8-001-R＋ ab#0): 「メンバーカードを1枚公開し、このメンバー
+    # の下に置いてもよい。残りを控え室に置く」 — the SELECTED card goes under
+    # this member and only the REMAINDER is discarded. This phrase must be
+    # tested before 「控え室に置く」 because one select clause names both.
+    (("このメンバーの下に置",), "under_member"),
     (("デッキの上に置く", "デッキの上に", "デッキの一番上に"), "deck_top"),
     (("手札に加える", "手札に加え"), "hand"),
     (("控え室に置く",), "discard"),
@@ -9040,11 +9054,14 @@ def _build_look_select_actions_inner(select_text):
         return result
 
     # Default: detect destination from text
-    result["reveal"] = False
     for phrases, destination in _SELECT_DESTINATION_PHRASES:
         if any(phrase in select_text for phrase in phrases):
             result["destination"] = destination
             break
+    # 「公開し、このメンバーの下に置いてもよい」 reveals the selected card.
+    # Scoped to the under_member leg so the other default legs keep their
+    # historical unrevealed encoding exactly as before.
+    result["reveal"] = result.get("destination") == "under_member" and "公開し" in select_text
 
     # Propagate selection criteria
     _enrich_from_text(result, select_text)
@@ -11706,6 +11723,173 @@ def _try_optional_state_change_consequence(text):
     return node
 
 
+# ----------------------------------------------------------------------
+# ver.1.09 / BP08 — three printed abilities the generic rules mis-parsed.
+# Each handler is anchored to its exact printed clause so it cannot steal a
+# neighbouring ability, and emits an encoding the Rust engine executes (or
+# one small documented branch added alongside it).
+# ----------------------------------------------------------------------
+def _try_bp8_start_ability_lock(text):
+    """PL!HS-bp8-007-P: 「…アクティブ状態の「桂城 泉」がいるかぎり、自分と
+    相手のステージにいるコスト4以下のメンバーの{{kidou.png|起動}}能力は
+    起動できない」.
+
+    The generic rule parsed this as `activate_ability` — literally the OPPOSITE
+    of the printed restriction — and dropped the 「桂城 泉」 character filter,
+    so ANY active member would have satisfied the gate. Encode it as a 常時
+    restriction carrying the character needle; the engine re-evaluates the
+    condition live in `start_ability_activation_suppressed` whenever a 起動
+    action is offered or executed.
+    """
+    if "能力は起動できない" not in text:
+        return None
+    m = re.search(r"コスト(\d+)以下", text)
+    if not m:
+        return None
+    result = {
+        "text": text,
+        "action": "restriction",
+        # A distinct name on purpose: `cannot_activate` is the AUTO-activation
+        # ban owned by the constants path, and `is_action_prohibited` matches
+        # by substring, so reusing it would ban every ability in the game.
+        "restriction_type": "block_start_abilities",
+        "duration": "as_long_as",
+        "conditional": True,
+        "source": "stage",
+        "cost_limit": as_int(m.group(1)),
+        "cost_limit_operator": "<=",
+        "card_type": "member_card",
+        "target": "both",
+    }
+    if "かぎり、" in text:
+        cond_text = text.split("かぎり、", 1)[0].strip() + "かぎり"
+        cond = parse_condition(cond_text)
+        if _is_real_condition(cond):
+            cond = dict(cond)
+            # `squash_name_needles` canonicalises these at generation time so
+            # they match `CardDatabase::get_card_names` (「桂城 泉」→「桂城泉」).
+            names = extract_all_quoted_names(cond_text)
+            if names:
+                cond["characters"] = names
+            result["condition"] = cond
+    return result
+
+
+def _try_bp8_energy_under_two_members(text):
+    """PL!N-bp8-001-P ab#0: 「このメンバーと…ほかの『虹ヶ咲』のメンバー1人の
+    下に、自分のエネルギー置き場にあるエネルギーをそれぞれ1枚まで置く」.
+
+    The generic `move_cards` parse kept only the stage-member TARGETS and threw
+    away the destination, so no energy ever moved. 「それぞれ1枚まで」 is up to
+    one energy per host (this member + one other matching member); the engine
+    distributes the selected energy across those two hosts.
+    """
+    if "それぞれ1枚まで置く" not in text or "エネルギー" not in text:
+        return None
+    if "下に" not in text:
+        return None
+    groups = re.findall(r"『([^』]+)』", text)
+    return {
+        "text": text,
+        "action": "place_energy_under_member",
+        "source": "energy_zone",
+        "destination": "under_member",
+        "count": 2,
+        "energy_count": 2,
+        "card_type": "energy_card",
+        "target": "self",
+        "optional": True,
+        "max": True,
+        "multiple_targets": True,
+        "group_names": groups,
+    }
+
+
+def _try_bp8_energy_return_then_draw(text):
+    """PL!N-bp8-001-P ab#1: 「…メンバー1人の下にあるエネルギーカード1枚を、
+    自分のエネルギー置き場にウェイト状態で置いてもよい。そうしたとき、
+    カードを1枚引き、手札を1枚控え室に置く」.
+
+    The generic parse turned the optional move into a meaningless
+    `comparison_condition` and kept only the draw/discard — the energy never
+    returned and the consequence was unconditional. Reuse the exact
+    `move_cards` shape Burn!! (PL!N-bp7-029-L) uses for an under-member →
+    energy-zone wait return, and gate the draw/discard behind
+    `sequential.conditional` (the same route DIVE! / そうしたとき optionals
+    take).
+    """
+    marker = "そうしたとき、"
+    if marker not in text:
+        return None
+    if "下にあるエネルギーカード" not in text or "ウェイト状態で置いてもよい" not in text:
+        return None
+    offer_text = text.split(marker, 1)[0].strip().rstrip("。")
+    if not offer_text:
+        return None
+    move = {
+        "text": offer_text,
+        "action": "move_cards",
+        "source": "under_member",
+        "destination": "energy_zone",
+        "count": 1,
+        "card_type": "energy_card",
+        "target": "self",
+        "state_change": "wait",
+        "optional": True,
+        "energy_count": 1,
+        "target_member": "this_member",
+    }
+    draw = parse_action("カードを1枚引き")
+    discard = parse_action("手札を1枚控え室に置く")
+    if not all(isinstance(leg, dict) for leg in (draw, discard)):
+        return None
+    return make_sequential(
+        {"text": text},
+        [move, dict(draw, text="カードを1枚引き"), dict(discard, text="手札を1枚控え室に置く")],
+        extras={"conditional": True},
+    )
+
+
+def _try_bp8_activate_named_then_wait(text):
+    """PL!-bp8-020-L: 「自分のステージにいるウェイト状態の「南 ことり」1人を
+    アクティブにする。そうしたとき、相手のステージにいるコスト4以下の
+    メンバー1人をウェイトにする」.
+
+    The generic parse collapsed the printed TWO-STEP into a single
+    `change_state` gated by a characterless `state_condition`: the 南 ことり
+    needle was dropped (so ANY waited member satisfied the gate) and the
+    opponent wait fired even when nothing was activated. Split it into a
+    `sequential` whose first leg activates the named member and whose second
+    leg is the 「そうしたとき」 consequence — the `conditional` route already
+    skips later legs when the prior leg moved or selected nothing
+    (`track_sequential_post_step`).
+    """
+    marker = "。そうしたとき、"
+    if marker not in text:
+        return None
+    first, second = text.split(marker, 1)
+    first = first.strip()
+    second = second.strip()
+    if "をアクティブにする" not in first or "ウェイト状態の「" not in first:
+        return None
+    if "ウェイトにする" not in second:
+        return None
+    activate = parse_action(first)
+    wait = parse_action(second)
+    if not isinstance(activate, dict) or not isinstance(wait, dict):
+        return None
+    if activate.get("action") != "change_state" or wait.get("action") != "change_state":
+        return None
+    # 「メンバー1人」 — without the explicit card type the engine's member-op
+    # path never runs and the activation silently does nothing.
+    activate["card_type"] = "member_card"
+    return make_sequential(
+        {"text": text},
+        [dict(activate, text=first), dict(wait, text=second)],
+        extras={"conditional": True},
+    )
+
+
 _EFFECT_DISPATCH_ORDER = [
     # Most specific: play-time costs must beat the generic cost/effect
     # handlers, which would otherwise mis-type 「プレイに際し…」.
@@ -11717,6 +11901,17 @@ _EFFECT_DISPATCH_ORDER = [
     # Most specific — the generic score/modify handlers would claim
     # 「その合計の値を＋２する」 without the reference semantics.
     EffectPattern(action="custom", handler=_try_success_zone_score_ref),
+    # ver.1.09 (PL!HS-bp8-007-P / PL!N-bp8-001-P): three BP08 sentences the
+    # generic rules invert (起動できない → activate_ability) or silently drop
+    # (under-member energy placement/return). Narrowest-first, ahead of the
+    # generic move / restriction / activate_ability rules.
+    EffectPattern(action="custom", handler=_try_bp8_start_ability_lock),
+    EffectPattern(action="custom", handler=_try_bp8_energy_under_two_members),
+    EffectPattern(action="custom", handler=_try_bp8_energy_return_then_draw),
+    # ver.1.09 (PL!-bp8-020-L): a two-step 「Aする。そうしたとき、Bする」 whose
+    # first leg the generic change_state rule collapses into a condition gate,
+    # losing both the named character and the conditional second leg.
+    EffectPattern(action="custom", handler=_try_bp8_activate_named_then_wait),
     # Ahead of every move handler: it owns a TWO-leg sentence the single-move
     # rules would otherwise claim, keeping the second leg and losing the first.
     EffectPattern(action="custom", handler=_try_two_step_zone_move),
@@ -15971,6 +16166,10 @@ _KNOWN_ACTIONS = {
     "gain_ability",
     "gain_ability_from_source",
     "gain_resource",
+    # ver.1.09 (PL!-bp8-023 Snow halation): ActionType::GrantBladeHeart is
+    # implemented by execute_grant_blade_heart / dispatch.rs; leaving it out of
+    # the whitelist made every extraction print a spurious "Unknown action type".
+    "grant_blade_heart",
     "invalidate_ability",
     "look_at",
     "modify_cost",
@@ -16593,7 +16792,12 @@ def _validate_semantic(abilities):
                 (e.get("effect") or {}).get("condition") or {},
                 "location",
                 "energy_zone",
-            ),
+            )
+            # ver.1.09 (PL!N-bp8-005-P): a per-card cost aura scaled by the
+            # ENERGY DECK encodes the zone as per_unit_location, not as a
+            # source/destination. The engine reads it in compute_play_cost.
+            or _json_has_field(eff, "per_unit_location", "energy_deck")
+            or _json_has_field(eff, "per_unit_location", "energy_zone"),
             "Energy deck/zone operation but no energy_deck/energy_zone field",
         ),
         SemanticRule(
@@ -16710,7 +16914,11 @@ def _validate_semantic(abilities):
             "card_property",
             r"(ブレードハートを持|ブレードハートがない|スコアを持つ)",
             lambda e, eff: _json_has_field(eff, "card_property")
-            or _json_has_field(e.get("cost", {}), "card_property"),
+            or _json_has_field(e.get("cost", {}), "card_property")
+            # ver.1.09 (PL!-bp8-023 Snow halation): a GRANT of a blade heart
+            # is encoded as blade_type, not as a card_property filter. The
+            # engine's execute_grant_blade_heart consumes it at yell time.
+            or _json_has_field(eff, "blade_type"),
             "Card property (blade heart / score icon) but no card_property field",
         ),
         SemanticRule(

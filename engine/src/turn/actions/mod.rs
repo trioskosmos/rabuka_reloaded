@@ -474,6 +474,17 @@ impl super::TurnEngine {
         {
             return Err("Ability activation is prohibited by a restriction effect".to_string());
         }
+        // ver.1.09 (PL!HS-bp8-007-P): execution-time twin of the
+        // action-generation gate in game_setup.rs. `handle_use_ability` only
+        // accepts 起動 abilities, so the live cost/stage lock applies to every
+        // ability this path can execute. Keeping both gates means an action
+        // already queued before 桂城 泉 became active cannot slip through.
+        if crate::ability::util::start_ability_activation_suppressed(game_state, card_id) {
+            return Err(format!(
+                "Card {} cannot activate its 起動 ability (block_start_abilities restriction active)",
+                card_id
+            ));
+        }
         let card_db = game_state.card_database.clone();
         let card = card_db
             .get_card(card_id)
