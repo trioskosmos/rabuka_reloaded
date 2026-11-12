@@ -32,11 +32,13 @@ _has_pending_choice asserted without choice identity (pending_choice_type/summar
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs` | `cl1_005_declining_leaves_the_deck_untouched` | 78 |  |
 
-## assert_only_negative (0)
+## assert_only_negative (1)
 
 _every assertion is a bare is_err()/is_none() — some guard fired, but nothing says which, so a regression tripping a different guard still passes_
 
-None.
+| file | test | line | detail |
+| --- | --- | --- | --- |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `maki_activation_is_gated_on_being_in_the_discard` | 3126 |  |
 
 ## assert_only_counts (0)
 
@@ -175,7 +177,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs` | `<file>` | 1 | PL!S-bp2-019-L, PL!S-bp3-019-L |
 | `engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs` | `<file>` | 1 | PL!N-bp4-009-R, PL!N-pb1-009-R |
 
-## unpinned_similar_cards (10)
+## unpinned_similar_cards (15)
 
 _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity pin — a transposed print would pass silently; add assert_card_identity to close it_
 
@@ -183,14 +185,19 @@ _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity p
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-009-P, PL!-bp8-009-P |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-020-L, PL!-bp8-020-L |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-021-L, PL!-bp8-021-L |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-022-L, PL!-bp8-022-L |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp5-010-N, PL!-bp6-010-N |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp5-012-N, PL!-bp8-012-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-007-P, PL!HS-bp8-007-P |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-012-N, PL!HS-bp8-012-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-013-N, PL!HS-bp8-013-N |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-016-N, PL!HS-bp8-016-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-008-P, PL!HS-bp8-008-P |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-009-N, PL!HS-bp8-009-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp6-004-P, PL!HS-bp8-004-P |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-002-P, PL!N-bp8-002-P |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-003-P, PL!N-bp8-003-P |
 
 ## duplicate_stage_id (0)
 

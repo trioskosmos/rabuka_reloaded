@@ -318,11 +318,48 @@ impl AbilityResolver {
         let cost_total_operator = incoming_filter.cost_total_operator;
         let character_filter = incoming_filter.characters;
         let name_fragments = incoming_filter.name_fragments;
-        let take_count = if is_all {
-            gs.revealed_cards.len()
-        } else {
-            count.min(gs.revealed_cards.len())
+
+        // 「エールにより公開された自分のカード」 — a revealed-cards MOVE with an
+        // explicit `self`/`opponent` target reads only that seat's reveals.
+        // The condition/count side has always delegated to
+        // `util::revealed_cards_for_seat`; this move path scanned the whole
+        // global buffer instead, so an opponent's yell-revealed card was a
+        // legal pick (PL!-bp8-008-P 小泉花陽). Keep the SAME policy as the
+        // helper: an untracked reveal (owner = None, as all the legacy paths
+        // and most test setups produce) stays eligible, so this cannot zero
+        // an existing card's count.
+        let wanted_seat = match effect.target_any() {
+            Some(t @ ("self" | "opponent")) => {
+                Some(gs.seat_index_by_id(&gs.resolve_target_player(t).id))
+            }
+            _ => None,
         };
+        let eligible: Vec<usize> = (0..gs.revealed_cards.len())
+            .filter(|&i| {
+                match (
+                    wanted_seat,
+                    gs.revealed_card_meta.get(i).and_then(|m| m.owner),
+                ) {
+                    (Some(want), Some(owner)) => owner == want,
+                    _ => true,
+                }
+            })
+            .collect();
+        let take_count = if is_all {
+            eligible.len()
+        } else {
+            count.min(eligible.len())
+        };
+        log::debug!(
+            "[REVEALED_MOVE_OWNER_SCOPE] target={:?} wanted_seat={:?} revealed={} eligible={:?} take_count={} is_all={} count={}",
+            effect.target_any(),
+            wanted_seat,
+            gs.revealed_cards.len(),
+            eligible,
+            take_count,
+            is_all,
+            count
+        );
         let can_skip = is_max || effect.optional.unwrap_or(false);
         let mut filter = util::filter_from_parts_full(
             card_type_filter,
@@ -343,7 +380,8 @@ impl AbilityResolver {
         filter.cost_limit_min = effect.cost_limit_min_any();
         filter.cost_limit_max = effect.cost_limit_max_any();
         let neg = effect.negation_any().unwrap_or(false);
-        let matching: Vec<usize> = (0..gs.revealed_cards.len())
+        let matching: Vec<usize> = eligible
+            .into_iter()
             .filter(|&i| {
                 let id = gs.revealed_cards[i];
                 if !filter.matches(card_db, id, false) {
@@ -1013,6 +1051,35 @@ impl AbilityResolver {
                 return Ok(vec![card_id]);
             }
             return Err("Self hand cost card is not in hand or waitroom".to_string());
+        }
+
+        // 「このカードを控え室からデッキの一番下に置く」 — a self-cost whose
+        // SOURCE is the discard. `self_cost` means the activating card is the
+        // one being moved, so there is nothing to select: the printed clause
+        // names exactly one card. Without this branch the generic zone
+        // selection ran with `count: 0` (the parser emits no count for a
+        // self-cost), raised a bogus "Select 0 cards from the waiting room"
+        // prompt, and left the move unresolved while the ability's EFFECT
+        // overwrote the shared `spawn_context.destination`. The deferred cost
+        // then placed the card in the EFFECT's destination (hand) instead of
+        // the deck bottom. Only four printed cards use this shape, all of them
+        // ver.1.09 BP08: PL!-bp8-006-P/R and PL!N-bp8-002-P/R.
+        if c.is_self_cost && src_zone == Some(Zone::Discard) {
+            let card_id = c
+                .activating_card_id
+                .ok_or_else(|| "Self discard cost has no activating card".to_string())?;
+            let player = c.player_mut(gs);
+            if let Some(pos) = player.waitroom.cards.iter().position(|&id| id == card_id) {
+                player.waitroom.cards.remove(pos);
+                log::debug!(
+                    "[DISCARD_SELF_COST_RESOLVE] card={} from=waitroom position={} dest={}",
+                    card_id,
+                    pos,
+                    c.destination
+                );
+                return Ok(vec![card_id]);
+            }
+            return Err("Self discard cost card is not in the waitroom".to_string());
         }
 
         // An empty energy zone fizzles silently — an effect like
