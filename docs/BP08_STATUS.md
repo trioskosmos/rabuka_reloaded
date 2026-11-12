@@ -7,9 +7,10 @@ Single source of truth for **what has and has not been worked on in BP08**.
 * 169 BP08 cards: 6 `LL!` (5 energy + 1 member), 48 `PL!` (μ's), 49 `PL!HS`
   (蓮ノ空), 66 `PL!N` (虹ヶ咲) — counting every art/rarity variant and energy
   reprint. Collapsing art/rarity variants (same name + same ability signature)
-  leaves **100 print groups**: 45 covered, 31 with no card-specific test,
-  24 vanilla — plus the energy cards (§3.1/§3.2 were reconciled in wave 7;
-  waves 5 and 6 added rows to §2.1b without moving them out of §3.2).
+  leaves **100 print groups**: 51 covered, 25 with no card-specific test,
+  24 vanilla — plus the energy cards (§3.1/§3.2 were reconciled in wave 7 and
+  again after wave 9; waves 5 and 6 added rows to §2.1b without moving them
+  out of §3.2).
 * Source of truth for card text: `cards/cards.json`.
   Generated artifacts (`cards/abilities.json`, bytecode, `*_decoder_gen.rs`,
   `docs/ABILITY_MATRIX.md`, `engine/tests/TEST_INVENTORY.*`) are **generated** —
@@ -27,10 +28,11 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4703 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4722 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
-| Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0` |
+| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1064/1093 abilities referenced, ~4729 tests, 649 baselined drain loops |
+| Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
 
 `cargo check` / `cargo build` are **not** used in this project (see `AGENTS.md`).
@@ -127,6 +129,50 @@ parser fix; the other was coverage only.
 Still unpinned in this group: `PL!HS-bp8-017-L`, `-018-L`, `-021-L`, `-022-L` —
 see §3.3 for the specific encoding gaps each one has.
 
+### 2.1e Wave 9 — 「置いてもよい」 as a real gate, plus the last single-action members
+
+Five sections (38–42, **19 tests**) pin seven print groups. Six were fresh
+coverage; `PL!-bp8-005-P` was already in §3.1 for its yell recolour and now also
+has its leave-stage ab#0 pinned. Two defects were real parser/engine holes; the
+other five rows are coverage-only. The printed optional clause is never treated
+as a forced cost: positive tests answer `conditional_optional` or
+`pay_optional_cost:skip_optional_cost` first, acceptance actually moves the
+printed cards, and negative tests either decline or prove the printed bound
+rejects the target.
+
+| Card | Printed ability (abridged) | What was wrong | Fix / evidence | Tests |
+|---|---|---|---|---|
+| **PL!-bp8-002-P / -R** 絢瀬絵里 | ステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。そうしたとき、相手の元々4ハート以下のメンバー1人をウェイト | The parser dropped the 「置いてもよい」 offer entirely and kept only the wait consequence. The deck-bottom clause did not exist in `abilities.json`, so the wait fired for free. | Narrow `_try_self_to_deck_bottom_optional` emits `conditional_on_optional`: optional `move_cards { source: discard, destination: deck_bottom, self_cost: true }`, with `_on_accept` repeating that paid move before parsing the consequence. This reuses the discard `self_cost` shape from `PL!-bp8-006-P / -R` and `PL!N-bp8-002-P / -R`; no new engine action was needed. | `eri_bp8_002_pays_deck_bottom_then_waits_a_four_heart_member`<br>`eri_bp8_002_declining_the_offer_waits_nobody`<br>`eri_bp8_002_five_printed_hearts_is_not_waited` |
+| **PL!-bp8-005-P / -P＋ / -R＋ / -SEC** 星空 凛 ab#0 | Same optional self-to-deck-bottom offer. そうしたとき、控え室から heart03 を含むライブ1枚を手札に加え、手札1枚を控え室へ | Same dropped offer; the recover-and-discard consequence was unconditional and free. | The same `conditional_on_optional` handler; corpus diff is exactly these two ability groups (six prints). Acceptance pins the self-card at the deck bottom, then the heart03 live filter and the mandatory one-hand discard. | `rin_bp8_005_pays_deck_bottom_then_recovers_a_heart03_live_and_discards`<br>`rin_bp8_005_declining_the_offer_changes_nothing`<br>`rin_bp8_005_a_live_without_heart03_is_not_recoverable` |
+| **PL!-bp8-011-N** 絢瀬絵里 | ライブ開始時: 成功ライブ置き場のスコア合計が6以上なら、相手の元々ブレード3つ以下のメンバー1人をウェイト | Coverage only. | Pins the exact ≥6 sum, the two-score-three-lives route to six, the score-five negative, and the blade-four target negative. | `eri_bp8_011_score_exactly_six_waits_a_blade_three_member`<br>`eri_bp8_011_two_score_three_lives_also_reach_six`<br>`eri_bp8_011_score_five_does_not_trigger`<br>`eri_bp8_011_blade_four_is_not_a_legal_target` |
+| **PL!-bp8-014-N** 星空 凛 | 登場: 控え室のブレードハートを持たない『μ's』メンバー2枚を好きな順番でデッキの下に置いてもよい：カードを1枚引く | The optional gate knew only `Zone::Stage`, so a discard-sourced cost was never offered. After adding the gate, the accept path still ran only stage and energy moves: answering “pay” left both members in the 控え室 while the gated draw fired. | `gate_optional_stage_cost` became `gate_optional_zone_cost` and accepts `Zone::Stage` or `Zone::Discard`, counting candidates through `cost.filter_subset()`. `handle_optional_cost_payment` gained `from_discard` and calls `accept_optional_move_cost`. The measured trace is `[OPT_ZONE_COST_GATE] zone=Discard count=2 matching=2 source=discard dest=Some("deck_bottom")`; the move then asks `SelectTarget { target: "order" }` for 「好きな順番で」. | `rin_bp8_014_offers_pay_or_skip_for_a_waitroom_cost`<br>`rin_bp8_014_paying_moves_two_to_the_deck_bottom_and_draws`<br>`rin_bp8_014_declining_skips_the_draw`<br>`rin_bp8_014_a_blade_heart_member_cannot_pay_the_cost` |
+| **PL!N-bp8-012-P** 鐘 嵐珠 | ライブ成功時: カードを1枚引く | Coverage only. | One real live-success trigger; asserts exactly one card drawn. | `ranju_bp8_012_live_success_draws_exactly_one` |
+| **PL!N-bp8-016-N** 朝香果林 | 登場: 相手の元々ブレード2つ以下のメンバー1人をウェイト | Coverage only. | Pins the blade-two boundary and rejects a blade-three member. | `karin_bp8_016_debut_waits_a_blade_two_member`<br>`karin_bp8_016_blade_three_is_not_waited` |
+| **PL!HS-bp8-014-N** 安養寺姫芽 | 登場: ほかの『蓮ノ空』メンバーがいれば1枚引く／ステージから控え室へ置かれたとき、手札2枚を控え室へ | Coverage only. | Pins the same-group draw gate and that the leave-stage discard is exactly two and is **not** skippable (`allow_skip == false`). | `hime_bp8_014_debut_draws_only_with_another_ren_member`<br>`hime_bp8_014_leaving_the_stage_discards_exactly_two` |
+
+**Old tests corrected, not engine regressions.** Six legacy tests — three
+`PL!N-bp3-009-R＋` cost-total branch tests, Q164's own-discard test, and the two
+Rina parser-e2e Issue 2 tests — assumed the optional 「置いてもよい」 cost was
+forced. Their old loops expected a second discard selection that the now-correct
+pay/skip gate never raises. They were rewritten as strict prompt chains in
+`live_start_own_discard_two_member_bottomdeck_hearts_q164_test.rs`,
+`live_start_cost_total_8_and_25_branches_test.rs` and
+`parser_issues_e2e_test.rs`: every chain asserts `saw_gate`, paying asserts
+`saw_order`, unexpected prompts panic with the live choice, and a `SelectCard`
+arm remains only for boards with more than two eligible discard cards. With
+exactly two eligible cards the engine auto-picks them (`Exact([0, 1])`) and asks
+only for the deck-bottom order. This removed four
+`while …has_pending_choice()` sites; `DRAIN_LOOP_BASELINE.json` was regenerated
+from 291 files / 653 sites to **289 files / 649 sites**, never weakened by hand.
+
+Wave-9 freshness was restored the same way as the code: `cards/test_inventory.py`
+regenerated `TEST_COVERAGE.md`, `ABILITY_FAMILIES.md`, `TEST_QUALITY.md`,
+`ABILITY_MATRIX.md`, `TEST_INVENTORY.md` and `TEST_INVENTORY.json`;
+`--update-drain-loop-baseline` regenerated the ratchet. The generated reports
+now record **1064/1093 unique abilities referenced** (29 untested), **900 cards**
+and **~4729 parsed test functions**. That ~4729 is the inventory parser's
+estimate; **4722** is the real executed `cargo test --test run_all` total.
+
 ### 2.2 Parser-wide fixes (not card-specific)
 
 | Area | Change |
@@ -147,6 +193,7 @@ see §3.3 for the specific encoding gaps each one has.
 | `_check_ability_gain_from_text` | Emits `picker: "most_hearts"` for 「ほかのすべてのメンバーより多くのハートを持つメンバーは…を得る」, using the effect's existing picker field rather than a new wire type (PL!N-bp8-031-L). |
 | `_walk_propagate_sequential_links` | 「それらの中に…がある場合」 whose condition is a `comparison_condition` carrying `card_property` is converted to a `card_count_condition` (count 1, `>=`) over `preceding_moved`, and `has_blade_heart` + `negation` is normalised to `no_blade_heart`. The comparison form is a cost TOTAL and never reads `card_property` at all (PL!N-bp8-030-L). |
 | `_propagate_compound_branch_context` | The `card_type` inheritance guard listed the SUFFIXED type nouns (メンバーカード / ライブカード / エネルギーカード) but not the bare 「カード」, so a leg reading 「自分のデッキにカードが35枚以上」 inherited the sibling leg's `card_type: member_card` and counted only the member cards. A 35-card deck of 30 members + 5 lives scored 0 instead of 2 (PL!HS-bp8-019-L ab#1). A clause that names only 「カード」 is the ANY-card case and is not elliptical. |
+| `_try_self_to_deck_bottom_optional` (wave 9) | Narrow structural handler for 「このカードをデッキの一番下に置いてもよい。そうしたとき、…」. Registered before `_try_discard_hand_recover_self_optional` in `_STRUCTURAL_EFFECT_RULES`; `_split_optional_offer` separates the offer from the consequence and `make_conditional_on_optional` gates the consequence behind the paid `self_cost` move. Before this, two ver.1.09 BP08 ability groups lost the offer completely (FINDINGS `OSO`). |
 
 ### 2.3 Engine-wide fixes (shared by many cards)
 
@@ -171,6 +218,7 @@ see §3.3 for the specific encoding gaps each one has.
 | `ability/condition/movement.rs::resolve_moved_cards_source` | The moved-set filter now understands `CardProperty::NoBladeHeart` (it only knew `HasBladeHeart`, so 「ブレードハートを持たない」 rejected nothing) and applies `cost_limit` / `cost_limit_operator`. |
 | `ability/condition/mod.rs::route_location_condition` | The `NoBladeHeart → location evaluator` exception no longer swallows a `preceding_moved` source. That evaluator has no moved path, so the condition returned false unconditionally; moved-source `NoBladeHeart` now stays on the count path. |
 | `ability/condition/card_count.rs::get_group_card_count` | The preceding-moved branch now counts with `matching_card_ids` (the full `CardFilter`) instead of group + card-type only, so `cost_limit` and `card_property` are honoured for `group_condition` nodes too. |
+| `ability/cost/handlers.rs` (wave 9) | `gate_optional_stage_cost` became `gate_optional_zone_cost`: the pay/skip offer now covers both `Zone::Stage` and `Zone::Discard`, with candidate counts taken through `cost.filter_subset()` and `[OPT_ZONE_COST_GATE]` debug tracing. `handle_optional_cost_payment` gained `from_discard` and now calls `accept_optional_move_cost`, so accepting a waitroom-sourced optional cost really moves the cards and raises the 「好きな順番で」 order prompt. Before this the gate did not ask, and its first fix asked but left the cards in the 控え室 while the consequence ran (FINDINGS `OZC`). |
 
 ---
 
@@ -184,7 +232,10 @@ proven end-to-end.
 **`pipeline_report.py` reporting 0 semantic issues does NOT mean there is no
 parser hole.** Wave 4 disproved that reading: 村野さやか, Eutopia, Circle of
 Love, 矢澤にこ and アイシイ all reported clean while their encodings were wrong.
-The dashboard checks that each ability maps to a *known action with known
+Wave 9 did it again: `PL!-bp8-002-*` and `PL!-bp8-005-*` encoded only the
+consequence of 「このカードをデッキの一番下に置いてもよい。そうしたとき、…」;
+the entire optional offer was absent, yet every vocabulary/freshness gate was
+clean. The dashboard checks that each ability maps to a *known action with known
 fields*; it cannot check that those fields mean what the card says. Only a
 behavioural test can. Treat a clean dashboard as "no unknown vocabulary", never
 as "the card works".
@@ -194,22 +245,23 @@ one ability signature, so art/rarity variants collapse into one row):
 
 | Status | Count |
 |---|---|
-| Fully covered (every ability has a test) | **45** |
-| Has abilities, **no** card-specific test | **31** |
+| Fully covered (every ability has a test) | **51** |
+| Has abilities, **no** card-specific test | **25** |
 | Vanilla (no ability) | **24** |
 
-### 3.1 Covered print groups (45)
+### 3.1 Covered print groups (51)
 
-`LL-bp8-001-R＋`, `PL!-bp8-001-P`, `PL!-bp8-003-P`, `PL!-bp8-005-P`,
-`PL!-bp8-006-P`, `PL!-bp8-007-P`, `PL!-bp8-008-P`, `PL!-bp8-009-P`,
-`PL!-bp8-012-N`, `PL!-bp8-013-N`, `PL!-bp8-015-N`, `PL!-bp8-018-N`,
-`PL!-bp8-019-L`, `PL!-bp8-020-L`, `PL!-bp8-021-L`, `PL!-bp8-022-L`,
-`PL!-bp8-023-L`, `PL!HS-bp8-001-P`, `PL!HS-bp8-002-P`, `PL!HS-bp8-004-P`,
-`PL!HS-bp8-005-P`, `PL!HS-bp8-007-P`, `PL!HS-bp8-008-P`, `PL!HS-bp8-009-N`,
-`PL!HS-bp8-010-N`, `PL!HS-bp8-011-N`, `PL!HS-bp8-012-N`, `PL!HS-bp8-013-N`,
+`LL-bp8-001-R＋`, `PL!-bp8-001-P`, `PL!-bp8-002-P`, `PL!-bp8-003-P`,
+`PL!-bp8-005-P`, `PL!-bp8-006-P`, `PL!-bp8-007-P`, `PL!-bp8-008-P`,
+`PL!-bp8-009-P`, `PL!-bp8-011-N`, `PL!-bp8-012-N`, `PL!-bp8-013-N`,
+`PL!-bp8-014-N`, `PL!-bp8-015-N`, `PL!-bp8-018-N`, `PL!-bp8-019-L`,
+`PL!-bp8-020-L`, `PL!-bp8-021-L`, `PL!-bp8-022-L`, `PL!-bp8-023-L`,
+`PL!HS-bp8-001-P`, `PL!HS-bp8-002-P`, `PL!HS-bp8-004-P`, `PL!HS-bp8-005-P`,
+`PL!HS-bp8-007-P`, `PL!HS-bp8-008-P`, `PL!HS-bp8-009-N`, `PL!HS-bp8-010-N`,
+`PL!HS-bp8-011-N`, `PL!HS-bp8-012-N`, `PL!HS-bp8-013-N`, `PL!HS-bp8-014-N`,
 `PL!HS-bp8-015-N`, `PL!HS-bp8-016-N`, `PL!HS-bp8-019-L`, `PL!HS-bp8-020-L`,
-`PL!HS-bp8-023-L`, `PL!N-bp8-001-P`,
-`PL!N-bp8-002-P`, `PL!N-bp8-003-P`, `PL!N-bp8-005-P`, `PL!N-bp8-010-P`,
+`PL!HS-bp8-023-L`, `PL!N-bp8-001-P`, `PL!N-bp8-002-P`, `PL!N-bp8-003-P`,
+`PL!N-bp8-005-P`, `PL!N-bp8-010-P`, `PL!N-bp8-012-P`, `PL!N-bp8-016-N`,
 `PL!N-bp8-017-N`, `PL!N-bp8-024-N`, `PL!N-bp8-025-L`, `PL!N-bp8-027-L`,
 `PL!N-bp8-029-L`, `PL!N-bp8-030-L`, `PL!N-bp8-031-L`.
 
@@ -217,21 +269,17 @@ one ability signature, so art/rarity variants collapse into one row):
 `PL!-bp8-006-P`); its `gain_resource` payoff itself still has no dedicated
 assertion — listed as covered because the card now drives real gameplay.
 
-### 3.2 Not covered (31) — no behavioural test yet
+### 3.2 Not covered (25) — no behavioural test yet
 
 | Card | Name | Type | Parsed actions |
 |---|---|---|---|
-| PL!-bp8-002-P | 絢瀬絵里 | メンバー | change_state |
 | PL!-bp8-004-P | 園田海未 | メンバー | modify_cost |
 | PL!-bp8-010-N | 高坂穂乃果 | メンバー | move_cards |
-| PL!-bp8-011-N | 絢瀬絵里 | メンバー | change_state |
-| PL!-bp8-014-N | 星空 凛 | メンバー | draw_card |
 | PL!-bp8-017-N | 小泉花陽 | メンバー | look_and_select |
 | PL!-bp8-024-L | SUNNY DAY SONG | ライブ | sequential |
 | PL!-bp8-025-L | にこぷり♡女子道 | ライブ | sequential |
 | PL!HS-bp8-003-P | 大沢瑠璃乃 | メンバー | discard_until_count, gain_resource |
 | PL!HS-bp8-006-P | 安養寺姫芽 | メンバー | look_and_select |
-| PL!HS-bp8-014-N | 安養寺姫芽 | メンバー | draw_card, move_cards |
 | PL!HS-bp8-017-L | Bloom the smile, Bloom the dream! | ライブ | sequential |
 | PL!HS-bp8-018-L | Holiday∞Holiday | ライブ | modify_score |
 | PL!HS-bp8-021-L | みらくりえーしょん | ライブ | sequential |
@@ -242,9 +290,7 @@ assertion — listed as covered because the card now drives real gameplay.
 | PL!N-bp8-008-P | エマ・ヴェルデ | メンバー | sequential |
 | PL!N-bp8-009-P | 天王寺璃奈 | メンバー | draw_card, move_cards |
 | PL!N-bp8-011-P | ミア・テイラー | メンバー | sequential, move_cards |
-| PL!N-bp8-012-P | 鐘 嵐珠 | メンバー | draw_card |
 | PL!N-bp8-014-N | 中須かすみ | メンバー | gain_resource |
-| PL!N-bp8-016-N | 朝香果林 | メンバー | change_state |
 | PL!N-bp8-018-N | 近江彼方 | メンバー | sequential |
 | PL!N-bp8-019-N | 優木せつ菜 | メンバー | sequential |
 | PL!N-bp8-021-N | 天王寺璃奈 | メンバー | sequential |
@@ -259,7 +305,7 @@ covers the variants too.
 
 ### 3.3 What still needs to be ADDED (ranked)
 
-1. **Behavioural tests for the 31 rows above.** Highest-value first, ordered by
+1. **Behavioural tests for the 25 rows above.** Highest-value first, ordered by
    how much new engine surface each one touches:
    * ~~The remaining `move_cards` cluster~~ — **DONE in wave 7** (§29–§33, §35).
      Six cards pinned and two real engine gaps closed (§2.1c). Prediction from
@@ -291,9 +337,15 @@ covers the variants too.
        satisfies 「エールによって公開された自分のカードが…移動したとき」. The
        printed event is an AREA move of a REVEALED card, which needs the
        `moves` path plus a reveal-origin test.
-   * The remaining 蓮ノ空 / 虹ヶ咲 `look_and_select` and `sequential` members
-     (`PL!HS-bp8-003-P`, `-006-P`, `-014-N`, `PL!N-bp8-004-P` … `-023-N`) —
-     individually cheap, but each needs its own fixture board.
+   * ~~`PL!-bp8-002-P`, `-011-N`, `-014-N`, `PL!HS-bp8-014-N`,
+     `PL!N-bp8-012-P`, `-016-N`~~ — **DONE in wave 9** (§38–§42). Six fresh
+     print groups are now covered; `PL!-bp8-005-P` ab#0 was pinned on an
+     already-covered group. The wave also closed the dropped optional
+     self-to-deck-bottom offer and the discard-sourced optional-cost accept path
+     (§2.1e), and corrected six old forced-payment tests.
+   * The remaining uncovered rows in §3.2 — apart from the four parser-blocked
+     蓮ノ空 lives and SOR / DRE called out below — are individually cheap, but
+     each needs its own fixture board.
    * `PL!N-bp8-026-L` Solitude Rain / `PL!N-bp8-028-L` Dress Code — **not
      testable yet.** Reading their trees showed both need engine surface that
      does not exist (a selective member heart recolour plus a changed-heart
@@ -363,6 +415,14 @@ every one of them silently accepts a wrong encoding:
   `_fix_leaked_condition_heart_colors`, whose exemption list had been written
   against one card. Passes that DELETE a field are the most dangerous kind:
   they fail open, and the resulting encoding still looks plausible.
+* **Optional costs are split across offer, acceptance and move.** Wave 9 found
+  a gate that only knew `Zone::Stage`, then an accept path that only ran stage
+  and energy moves. The printed 「置いてもよい」 could therefore be dropped
+  entirely, ask without moving the cards, or move without asking — and all
+  three states still looked like known actions to the vocabulary/freshness
+  gates. A single typed `OptionalMoveCost` resolved from the cost's source and
+  destination would make the pay/skip gate, payment and 「好きな順番で」 order
+  prompt one contract instead of three drift-prone branches.
 
 ---
 
@@ -378,9 +438,13 @@ every one of them silently accepts a wrong encoding:
 
 | File | Contents |
 |---|---|
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–37: every BP08 card with a behavioural pin (**150 tests**). Sections 19–28 are the fourth to sixth waves — cards whose encoding was still wrong (or unpinned) while every freshness gate reported clean. Sections 29–35 are wave 7 (the `move_cards` cluster plus the last two yell/reveal payoffs); sections 36–37 are wave 8's first two 蓮ノ空 lives. |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–42: every BP08 card with a behavioural pin (**169 tests**). Sections 19–28 are the fourth to sixth waves — cards whose encoding was still wrong (or unpinned) while every freshness gate reported clean. Sections 29–35 are wave 7 (the `move_cards` cluster plus the last two yell/reveal payoffs); sections 36–37 are wave 8's first two 蓮ノ空 lives; sections 38–42 are wave 9's 19 optional-cost and single-action pins. |
+| `engine/tests/test_modules/effects/compound/sequential_effects/live_start_own_discard_two_member_bottomdeck_hearts_q164_test.rs` | Q164's own-discard, two-member, 「好きな順番で」 strict prompt chain. |
+| `engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs` | Q164 cost-total 6/8/25 and decline branches, with pay/skip and order prompts. |
+| `engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs` | The two Rina Issue 2 tests now pay the optional cost instead of assuming forced payment. |
 | `engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs` | The `exclude_characters` baton fix (2 tests). |
-| `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `docs/ABILITY_MATRIX.md` | Generated coverage views; regenerate, never hand-edit. |
+| `engine/tests/DRAIN_LOOP_BASELINE.json` | Regenerated wave-9 ratchet: 289 files / 649 sites, down from 291 / 653. |
+| `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `TEST_QUALITY.md`, `docs/ABILITY_MATRIX.md`, `docs/ABILITY_FAMILIES.md` | Generated coverage views; regenerate, never hand-edit. |
 
 ---
 
@@ -390,35 +454,58 @@ every one of them silently accepts a wrong encoding:
 # regenerate every artifact from cards/cards.json
 py -3 cards/refresh.py --no-images
 
-# verify freshness + parser round-trip + provenance + art parity
+# parser semantics + freshness / round-trip / provenance / art parity
+py -3 cards/ability_extraction/extract_card_abilities.py --validate-only
 py -3 cards/refresh.py --check
+
+# regenerate inventory and coverage views after adding/removing tests
+py -3 cards/test_inventory.py
+# ONLY after intentionally deleting drain loops, re-record the ratchet
+py -3 cards/test_inventory.py --update-drain-loop-baseline
+# verify generated docs, JSON, soft guards and drain loops
+py -3 cards/test_inventory.py --check --check-json
 
 # wider diagnostics (action/condition histograms, uncovered abilities)
 py -3 cards/pipeline_report.py
 
-# the only verification gate
+# the only full behavioural verification gate
 cd engine && cargo test --test run_all
 ```
 
-Expected: `refresh.py --check` prints `PASS` on all five gates and `clean`;
-`pipeline_report.py` reports `semantic issues: 0`; the Rust suite is fully green.
+Expected: `extract --validate-only` reports 0 mismatches / 0 issues;
+`refresh.py --check` prints `PASS` on all five gates and `clean`;
+`test_inventory.py --check --check-json` exits 0; `pipeline_report.py` reports
+`semantic issues: 0`; the Rust suite is fully green. Never refresh the drain
+loop baseline merely to hide a newly added catch-all loop.
 
-Last verified state of this tree:
+Last verified state of this tree (2026-11-13):
 
 ```
-refresh.py --check   →  PASS build provenance / parser round-trip /
-                        inventory freshness / name_key freshness /
-                        card art parity        →  clean
-cargo test --test run_all  →  4703 passed; 0 failed; 0 ignored
-test_inventory.py    →  1057/1093 unique abilities referenced by a test
-                        (36 untested), 900 cards, ~4710 tests
-pipeline_report.py   →  semantic issues: 0; custom/do_nothing: 0
+extract --validate-only  →  1093 abilities checked; 0 mismatches; 0 issues
+refresh.py --check       →  PASS build provenance / parser round-trip /
+                            inventory freshness / name_key freshness /
+                            card art parity        →  clean
+test_inventory.py --check --check-json
+                         →  PASS; 1064/1093 abilities referenced
+                            (29 untested), 900 cards, ~4729 parsed tests,
+                            649 baselined drain loops
+cargo test --test run_all
+                         →  4722 passed; 0 failed; 0 ignored;
+                            0 measured; 0 filtered out
+pipeline_report.py       →  semantic issues: 0 across 0 rules;
+                            custom/do_nothing: 0
 ```
 
-BP08 print groups: **45 covered / 31 uncovered / 24 vanilla** of 100.
-(The §3.1/§3.2 lists were reconciled in wave 7: waves 5 and 6 pinned four
-print groups — `PL!-bp8-022-L`, `PL!HS-bp8-009-N`, `PL!N-bp8-010-P`,
-`PL!N-bp8-025-L` — but left them in the "not covered" table. Wave 7 adds
-seven more plus the `PL!N-bp8-002-P` self-cost pin.)
+`~4729` is `test_inventory.py`'s parsed test-function estimate; **4722** is the
+number of tests actually executed by the Rust suite. They are different metrics
+and are both intentional.
+
+BP08 print groups: **51 covered / 25 uncovered / 24 vanilla** of 100.
+(The §3.1/§3.2 lists were reconciled after wave 7 and again after wave 9:
+waves 5 and 6 pinned four print groups but left them in the "not covered"
+table; wave 7 added seven more plus the `PL!N-bp8-002-P` self-cost pin; wave 9
+moved `PL!-bp8-002-P`, `PL!-bp8-011-N`, `PL!-bp8-014-N`,
+`PL!HS-bp8-014-N`, `PL!N-bp8-012-P` and `PL!N-bp8-016-N` into §3.1.
+`PL!-bp8-005-P` ab#0 added new coverage without changing the group count.)
 
 `test_output/` is git-ignored and never committed.

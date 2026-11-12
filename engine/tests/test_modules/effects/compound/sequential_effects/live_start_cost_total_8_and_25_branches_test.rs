@@ -17,6 +17,7 @@
 /// COST_TOTAL check read 0, and all three rewards were printed but only the
 /// first could ever fire.
 use crate::helpers::*;
+use rabuka_engine::ability::types::Choice;
 use rabuka_engine::card::HeartColor;
 
 const RINA: &str = "PL!N-bp3-009-R＋"; // 天王寺璃奈 — the ライブ開始時 source
@@ -65,24 +66,55 @@ fn rina_live_start(chosen: [&str; 2], decline: bool) -> RinaLiveStart {
     let deck_before = game.state.player1.main_deck.cards.len();
     game.pass();
 
-    let mut guard = 0;
+    // Explicit prompt chain, no catch-all drain. The printed 「…置いてもよい」
+    // is an OFFER: pay/skip comes first, then (when exactly two cards are
+    // eligible) the engine takes both and asks for the 「好きな順番で」 order.
+    // An unexpected prompt panics with the live choice rather than being
+    // silently declined — declining an unknown mandatory prompt leaves the
+    // ability parked and makes the absence assertions below pass for the
+    // wrong reason.
+    let mut answered = 0usize;
     let mut seen: Vec<String> = Vec::new();
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        let kind = game.pending_choice_type().unwrap_or_default();
-        seen.push(format!("{kind}: {}", game.pending_choice_summary()));
-        match kind.as_str() {
-            "SelectAutoAbility" => game.select_indices(&[]),
-            // …してもよい: an empty selection declines the optional cost.
-            "SelectCard" if !decline => game.select_indices(&[0]),
-            _ => game.select_indices(&[]),
+    let mut saw_gate = false;
+    let mut saw_order = false;
+    loop {
+        let Some(choice) = game.state.get_pending_choice().cloned() else {
+            break;
+        };
+        answered += 1;
+        assert!(
+            answered <= 20,
+            "runaway prompts after 璃奈's ライブ開始時; prompts={seen:?}"
+        );
+        seen.push(game.pending_choice_summary());
+        match choice {
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            Choice::SelectTarget { ref target, .. }
+                if target == "pay_optional_cost:skip_optional_cost" =>
+            {
+                saw_gate = true;
+                game.select_choice_option(if decline { 0 } else { 1 });
+            }
+            Choice::SelectTarget { ref target, .. } if target == "order" => {
+                saw_order = true;
+                game.select_indices(&[0, 1]);
+            }
+            Choice::SelectCard { .. } if !decline => game.select_indices(&[0]),
+            other => panic!(
+                "unexpected prompt after 璃奈's ライブ開始時: {other:?}\nprompts={seen:?}"
+            ),
         }
     }
     assert!(
-        !game.has_pending_choice(),
-        "the ライブ開始時 and its cost must both resolve without leftovers; \
-         prompts: {seen:?}"
+        saw_gate,
+        "「…置いてもよい」 must ASK before taking either member; prompts={seen:?}"
     );
+    if !decline {
+        assert!(
+            saw_order,
+            "paying must ask for the 「好きな順番で」 placement order; prompts={seen:?}"
+        );
+    }
 
     RinaLiveStart {
         game,

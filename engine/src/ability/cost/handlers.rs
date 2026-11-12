@@ -321,30 +321,58 @@ let source = cost.source_str().unwrap_or("");
         }
     }
 
-    /// 「〜してもよい」 stage-move costs: ask pay/skip FIRST, mirroring the
+    /// 「〜してもよい」 zone-move costs: ask pay/skip FIRST, mirroring the
     /// optional energy gate. Returns true when handled (caller returns early).
-    fn gate_optional_stage_cost(
+    ///
+    /// STAGE was the only zone with a gate. The same printed shape exists with a
+    /// DISCARD source — PL!-bp8-014-N 星空 凛 prints 「控え室にあるブレードハート
+    /// を持たない『μ's』のメンバーカード2枚を好きな順番でデッキの下に置いて
+    /// もよい：カードを1枚引く」. With no gate the cost was executed
+    /// unconditionally: the player was never offered the choice, and the gated
+    /// draw fired whether or not anything was paid. Any other zone keeps the old
+    /// (ungated) path rather than guessing at eligibility.
+    fn gate_optional_zone_cost(
         &mut self,
         gs: &mut GameState,
         cost: &AbilityEffect,
         count: usize,
     ) -> bool {
         let source = cost.source_str().unwrap_or("");
-        if Zone::from_str(source) != Some(Zone::Stage) {
-            return false;
-        }
+        let zone = match Zone::from_str(source) {
+            Some(z @ (Zone::Stage | Zone::Discard)) => z,
+            _ => return false,
+        };
         let target = cost.target.as_deref().unwrap_or("self");
         let card_db = &gs.card_database;
         let player = gs.resolve_target_player(target);
+        // `filter_subset` is the full CardFilter (card_type / group / cost bounds
+        // / card_property + negation), so the eligibility count below sees the
+        // same cards the pay-time selection will.
         let filter = cost.filter_subset();
-        let matching = player
-            .stage
-            .stage
-            .iter()
-            .filter(|&&id| id != -1 && filter.matches(card_db, id, true))
-            .count();
+        let matching = match zone {
+            Zone::Stage => player
+                .stage
+                .stage
+                .iter()
+                .filter(|&&id| id != -1 && filter.matches(card_db, id, true))
+                .count(),
+            _ => player
+                .waitroom
+                .cards
+                .iter()
+                .filter(|&&id| filter.matches(card_db, id, true))
+                .count(),
+        };
+        log::debug!(
+            "[OPT_ZONE_COST_GATE] zone={:?} count={} matching={} source={} dest={:?}",
+            zone,
+            count,
+            matching,
+            source,
+            cost.destination_any()
+        );
         if matching < count {
-            // Nothing eligible to sacrifice — treat as declined.
+            // Nothing eligible to pay with — treat as declined.
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.mark_cost_paid();
                 entry.optional_cost_result = Some(false);
@@ -352,14 +380,21 @@ let source = cost.source_str().unwrap_or("");
             }
             return true;
         }
-        self.emit_pay_skip_gate(
-            gs,
-            Some(ChoiceRoute::OptionalCost),
-            format!("Put {} member(s) from stage to the waitroom (or skip)?", count),
-            format!("ステージのメンバー{}人を控え室に置く（支払う/スキップ）？", count),
-            true,
-            None,
-        );
+        let dest = cost.destination_any().unwrap_or("discard");
+        let (en, ja) = match zone {
+            Zone::Stage => (
+                format!("Put {} member(s) from stage to the waitroom (or skip)?", count),
+                format!("ステージのメンバー{}人を控え室に置く（支払う/スキップ）？", count),
+            ),
+            _ => (
+                format!(
+                    "Put {} card(s) from the waiting room to {} (or skip)?",
+                    count, dest
+                ),
+                format!("控え室のカード{}枚を{}に置く（支払う/スキップ）？", count, dest),
+            ),
+        };
+        self.emit_pay_skip_gate(gs, Some(ChoiceRoute::OptionalCost), en, ja, true, None);
         true
     }
 
@@ -834,13 +869,14 @@ let source = cost.source_str().unwrap_or("");
             && !is_any_number;
         let is_all = cost.all_any().unwrap_or(false);
 
-        // 「〜してもよい」 stage-move costs (e.g. 『μ's』のメンバー1人をステージから
-        // 控え室に置いてもよい：…): ask pay/skip FIRST, mirroring the optional
-        // energy gate. Without this the player was forced to sacrifice a member
-        // even though the cost is optional. On "pay", handle_optional_cost_payment
-        // re-enters here with optional stripped.
+        // 「〜してもよい」 zone-move costs (e.g. 『μ's』のメンバー1人をステージから
+        // 控え室に置いてもよい：…, 控え室の…メンバーカード2枚をデッキの下に置いて
+        // もよい：…): ask pay/skip FIRST, mirroring the optional energy gate.
+        // Without this the player was forced to pay a cost that is printed as
+        // optional. On "pay", handle_optional_cost_payment re-enters here with
+        // optional stripped.
         if optional && !is_activation && !is_from_hand
-            && self.gate_optional_stage_cost(gs, cost, count)
+            && self.gate_optional_zone_cost(gs, cost, count)
         {
             return Ok(());
         }
@@ -1683,9 +1719,17 @@ let source = cost.source_str().unwrap_or("");
             if cost.action == ActionType::MoveCards {
                 let source = Zone::from_str(cost.source_str().unwrap_or(""));
                 let from_stage = source == Some(Zone::Stage);
+                // A WAITROOM-sourced optional move (PL!-bp8-014-N 「控え室にある
+                // ブレードハートを持たない『μ's』のメンバーカード2枚を…デッキの下に
+                // 置いてもよい：カードを1枚引く」) is offered by
+                // `gate_optional_zone_cost`, so accepting it must actually RUN the
+                // move. Without this arm the player answers the yes/no, the gated
+                // draw fires, and the two cards stay in the 控え室 — the cost was
+                // charged in name only. Same set as the gate: stage | discard.
+                let from_discard = source == Some(Zone::Discard);
                 let energy_to_deck =
                     source == Some(Zone::Energy) && cost.destination_any() == Some("energy_deck");
-                if from_stage || energy_to_deck {
+                if from_stage || from_discard || energy_to_deck {
                     return self.accept_optional_move_cost(gs, &cost);
                 }
             }

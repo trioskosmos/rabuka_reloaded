@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-12T21:12:45.677475",
+  "generated_at": "2026-11-12T21:50:04.310857",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "8c5c81e4",
+  "engine_commit": "c5eea2ef",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -2029,11 +2029,58 @@
       "cost": null,
       "effect": {
         "text": "このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。そうしたとき、自分の控え室から必要ハートに{{heart_03.png|heart03}}を含むライブカードを1枚手札に加え、手札を1枚控え室に置く",
+        "action": "conditional_on_optional",
+        "optional_action": {
+          "action": "move_cards",
+          "source": "discard",
+          "destination": "deck_bottom",
+          "self_cost": true,
+          "text": "このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。"
+        },
+        "conditional_action": {
+          "action": "sequential",
+          "actions": [
+            {
+              "action": "move_cards",
+              "source": "discard",
+              "destination": "deck_bottom",
+              "self_cost": true,
+              "text": "このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。"
+            },
+            {
+              "text": "自分の控え室から必要ハートに{{heart_03.png|heart03}}を含むライブカードを1枚手札に加え、手札を1枚控え室に置く",
+              "action": "sequential",
+              "actions": [
+                {
+                  "text": "自分の控え室から必要ハートに{{heart_03.png|heart03}}を含むライブカードを1枚手札に加え",
+                  "source": "discard",
+                  "count": 1,
+                  "card_type": "live_card",
+                  "target": "self",
+                  "action": "move_cards",
+                  "destination": "hand",
+                  "heart_colors": [
+                    "heart03"
+                  ]
+                },
+                {
+                  "text": "手札を1枚控え室に置く",
+                  "source": "hand",
+                  "destination": "discard",
+                  "count": 1,
+                  "action": "move_cards",
+                  "card_type": "card"
+                }
+              ]
+            }
+          ],
+          "text": "このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。そうしたとき、自分の控え室から必要ハートに{{heart_03.png|heart03}}を含むライブカードを1枚手札に加え、手札を1枚控え室に置く"
+        },
         "condition": {
           "type": "card_count_condition",
           "count": 1,
           "operator": ">=",
-          "text": "このメンバーがステージから控え室に置かれたとき",
+          "text": "このメンバーがステージから控え室に置かれたとき、",
           "trigger_event": {
             "type": "zone_change"
           },
@@ -2043,29 +2090,6 @@
           "source": "stage",
           "destination": "discard"
         },
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "自分の控え室から必要ハートに{{heart_03.png|heart03}}を含むライブカードを1枚手札に加え",
-            "source": "discard",
-            "count": 1,
-            "card_type": "live_card",
-            "target": "self",
-            "action": "move_cards",
-            "destination": "hand",
-            "heart_colors": [
-              "heart03"
-            ]
-          },
-          {
-            "text": "手札を1枚控え室に置く",
-            "source": "hand",
-            "destination": "discard",
-            "count": 1,
-            "action": "move_cards",
-            "card_type": "card"
-          }
-        ],
         "heart_colors": [
           "heart03"
         ]
@@ -13119,11 +13143,46 @@
       "cost": null,
       "effect": {
         "text": "このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。そうしたとき、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする",
+        "action": "conditional_on_optional",
+        "optional_action": {
+          "action": "move_cards",
+          "source": "discard",
+          "destination": "deck_bottom",
+          "self_cost": true,
+          "text": "このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。"
+        },
+        "conditional_action": {
+          "action": "sequential",
+          "actions": [
+            {
+              "action": "move_cards",
+              "source": "discard",
+              "destination": "deck_bottom",
+              "self_cost": true,
+              "text": "このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。"
+            },
+            {
+              "text": "相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする",
+              "source": "stage",
+              "state_change": "wait",
+              "count": 1,
+              "card_type": "member_card",
+              "target": "opponent",
+              "action": "change_state",
+              "original_value": true,
+              "heart_total_limit": 4,
+              "heart_total_operator": "<="
+            }
+          ],
+          "text": "このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。そうしたとき、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする",
+          "original_value": true
+        },
+        "original_value": true,
         "condition": {
           "type": "card_count_condition",
           "count": 1,
           "operator": ">=",
-          "text": "このメンバーがステージから控え室に置かれたとき",
+          "text": "このメンバーがステージから控え室に置かれたとき、",
           "trigger_event": {
             "type": "zone_change"
           },
@@ -13132,16 +13191,7 @@
           "self_target": true,
           "source": "stage",
           "destination": "discard"
-        },
-        "source": "stage",
-        "state_change": "wait",
-        "count": 1,
-        "card_type": "member_card",
-        "target": "opponent",
-        "action": "change_state",
-        "original_value": true,
-        "heart_total_limit": 4,
-        "heart_total_operator": "<="
+        }
       }
     },
     {

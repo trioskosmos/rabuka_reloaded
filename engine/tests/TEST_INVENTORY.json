@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-12T10:16:24.617980+00:00",
+  "generated_at": "2026-11-12T13:39:58.676627+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,21 +8,21 @@
     "unique_abilities": 1093
   },
   "n_files": 1084,
-  "n_tests": 4710,
+  "n_tests": 4729,
   "total_cards": 900,
-  "covered_cards": 870,
-  "abilities_on_covered": 1057,
+  "covered_cards": 876,
+  "abilities_on_covered": 1064,
   "trigger_counts": {
     "起動": [
       111,
       117
     ],
     "登場": [
-      291,
+      294,
       298
     ],
     "ライブ開始時": [
-      303,
+      304,
       317
     ],
     "(none)": [
@@ -34,17 +34,17 @@
       141
     ],
     "ライブ成功時": [
-      138,
+      139,
       141
     ],
     "自動": [
-      90,
+      92,
       94
     ]
   },
   "action_counts": {
     "move_cards": [
-      161,
+      162,
       167
     ],
     "look_and_select": [
@@ -56,8 +56,8 @@
       185
     ],
     "sequential": [
-      255,
-      265
+      254,
+      264
     ],
     "unknown": [
       2,
@@ -68,12 +68,12 @@
       1
     ],
     "draw_card": [
-      47,
+      50,
       51
     ],
     "change_state": [
-      68,
-      71
+      70,
+      70
     ],
     "position_change": [
       19,
@@ -95,6 +95,10 @@
       14,
       14
     ],
+    "conditional_on_optional": [
+      11,
+      11
+    ],
     "set_blade_type": [
       3,
       3
@@ -114,10 +118,6 @@
     "choice": [
       27,
       27
-    ],
-    "conditional_on_optional": [
-      9,
-      9
     ],
     "conditional_on_result": [
       21,
@@ -194,7 +194,7 @@
   },
   "cond_counts": {
     "none": [
-      622,
+      625,
       647
     ],
     "location_condition": [
@@ -202,7 +202,7 @@
       83
     ],
     "comparison_condition": [
-      61,
+      62,
       64
     ],
     "ability_filter_condition": [
@@ -210,11 +210,11 @@
       2
     ],
     "group_condition": [
-      50,
+      51,
       51
     ],
     "card_count_condition": [
-      99,
+      101,
       101
     ],
     "compound": [
@@ -312,7 +312,7 @@
       68
     ],
     "bp8": [
-      59,
+      66,
       95
     ],
     "bp5": [
@@ -337,8 +337,8 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 935,
-    "none": 36,
+    "L2+choice": 942,
+    "none": 29,
     "L2": 102,
     "L1+choice": 19,
     "L1": 1
@@ -472,7 +472,7 @@
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "maki_activation_is_gated_on_being_in_the_discard",
-          "line": 3126,
+          "line": 3127,
           "detail": ""
         }
       ]
@@ -1034,7 +1034,7 @@
       ]
     },
     "unpinned_similar_cards": {
-      "count": 18,
+      "count": 22,
       "rows": [
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1071,6 +1071,18 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!-bp5-012-N, PL!-bp8-012-N"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!-bp5-017-N, PL!-bp6-017-N"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!-bp6-001-P, PL!-bp8-001-P"
         },
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1124,6 +1136,12 @@
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "<file>",
           "line": 1,
+          "detail": "PL!HS-bp5-010-N, PL!HS-bp8-010-N"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
           "detail": "PL!HS-bp5-019-L, PL!HS-bp8-019-L"
         },
         {
@@ -1143,6 +1161,12 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!N-bp1-003-P, PL!N-bp8-003-P"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!N-bp1-016-N, PL!N-bp8-016-N"
         }
       ]
     },
@@ -1184,7 +1208,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4710,
+  "n_test_fns_parsed": 4729,
   "abilities": [
     {
       "idx": 0,
@@ -1487,16 +1511,20 @@
         "engine/tests/test_modules/rules/scoring/special_blade_heart_rules_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q159_debut_from_discard_self_cost_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs",
         "engine/tests/unit_tests/bot_strategy_v7_live_experiment_tests.rs",
         "engine/tests/unit_tests/bot_v7_live_tests.rs"
       ],
       "covering_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "a_group_filter_takes_exactly_the_matching_card",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "a_live_in_the_waitroom_is_not_a_candidate",
+        "a_live_of_another_group_grants_no_blade",
         "a_muren_card_matches_hasunosora_but_not_mus",
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
+        "a_waited_member_with_another_name_is_not_activated",
         "activating_one_member_draws_one",
         "activating_two_waited_members_draws_two",
         "ai_screeam_answer_both_discard",
@@ -1505,24 +1533,21 @@
         "ai_screeam_p2_owned_live_gives_blade_to_all_members",
         "ai_screeam_p2_owned_live_routes_answer_and_discard_choices",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause",
         "all_heart_expires_at_live_end",
         "all_members_excluded_no_reduction",
         "alone_on_stage_sets_cannot_live_restriction",
         "already_has_all_heart_no_double_grant",
-        "alternate_spellings_of_a_unit_name_are_folded",
-        "an_empty_area_fails_the_printed_clause",
-        "another_stage_member_prevents_cannot_live_restriction",
-        "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
-        "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not",
-        "aspire_no_liella_on_stage_no_blade",
-        "aspire_no_movement_no_blade",
-        "aspire_only_non_liella_moved_no_blade",
-        "aspire_two_moved_liella_both_gain_blade",
-        "audrey_alone_on_stage_scores_plus_1",
-        "audrey_high_target_scores_plus_1"
+        "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 436,
+      "covering_test_count": 605,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1684,7 +1709,7 @@
         "awakening_move_1_of_2",
         "awakening_move_all_energy"
       ],
-      "covering_test_count": 512,
+      "covering_test_count": 531,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -2349,7 +2374,7 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 228,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
@@ -2442,7 +2467,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 220,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -2540,7 +2565,7 @@
         "both_retrieval_arms_own_dive_not_opponents",
         "cannot_play_gate_reopens_when_dollchestra_leaves"
       ],
-      "covering_test_count": 220,
+      "covering_test_count": 239,
       "direct_tests": [
         "ab0_places_dive_ab1_grants_blade",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -2706,7 +2731,7 @@
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 231,
       "direct_tests": [
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "every_canonical_group_name_resolves_as_a_filter",
@@ -3420,7 +3445,7 @@
         "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under"
       ],
-      "covering_test_count": 188,
+      "covering_test_count": 207,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -3989,7 +4014,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 189,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4072,7 +4097,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 189,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4749,10 +4774,23 @@
         "engine/tests/test_modules/jidou/ability_watch/live_start_resolved_own_center_group_reposition_q255_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/live_success_resolved_moved_own_center_group_gain_live_score_q255_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/resolved_center_member_ability_movement_score_q255_test.rs",
-        "engine/tests/test_modules/rules/trigger_paths/jidou_paired_ability_combination_test.rs"
+        "engine/tests/test_modules/rules/trigger_paths/jidou_paired_ability_combination_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
         "a_target_with_no_live_success_ability_gains_nothing",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
         "audit_additive_modifier_can_cause_failure",
         "audit_additive_modifier_stacks_on_base",
         "audit_allocations_match_filled",
@@ -4768,22 +4806,10 @@
         "audit_sufficient_hearts_passes",
         "audit_two_cards_second_fails",
         "audit_zero_stage_live_card_must_fail",
-        "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
-        "count_zero_of_no_blade_heart_holds_when_all_carry_one",
-        "count_zero_of_no_blade_heart_holds_when_nothing_is_revealed",
-        "does_not_grant_a_blade_to_the_opponents_mus_members",
-        "exist_no_blade_heart_accepts_a_cost_15_group_member",
-        "exist_no_blade_heart_applies_the_group_filter",
-        "exist_no_blade_heart_is_false_on_an_empty_reveal",
-        "exist_no_blade_heart_is_not_cancelled_by_a_blade_heart_sibling",
-        "exist_no_blade_heart_muse_member_satisfies_it",
-        "exist_no_blade_heart_rejects_a_cost_below_the_bound",
-        "exist_no_blade_heart_rejects_a_group_member_with_a_blade_heart",
-        "exist_no_blade_heart_rejects_an_all_blade_heart_reveal",
-        "fixture_live_success_abilities_differ",
-        "grants_a_blade_to_every_mus_member_on_my_stage"
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card"
       ],
-      "covering_test_count": 63,
+      "covering_test_count": 232,
       "direct_tests": [
         "audit_perf_review_dump",
         "audit_perf_review_shows_considered_abilities",
@@ -4816,7 +4842,7 @@
         "live_success_resolution_score_unmoved_resolver_scores_nothing",
         "matching_group_discard_look_four_increases_hand"
       ],
-      "direct_test_count": 33,
+      "direct_test_count": 37,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -4855,10 +4881,23 @@
         "engine/tests/test_modules/jidou/ability_watch/live_start_resolved_own_center_group_reposition_q255_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/live_success_resolved_moved_own_center_group_gain_live_score_q255_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/resolved_center_member_ability_movement_score_q255_test.rs",
-        "engine/tests/test_modules/rules/trigger_paths/jidou_paired_ability_combination_test.rs"
+        "engine/tests/test_modules/rules/trigger_paths/jidou_paired_ability_combination_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
         "a_target_with_no_live_success_ability_gains_nothing",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
         "audit_additive_modifier_can_cause_failure",
         "audit_additive_modifier_stacks_on_base",
         "audit_allocations_match_filled",
@@ -4874,22 +4913,10 @@
         "audit_sufficient_hearts_passes",
         "audit_two_cards_second_fails",
         "audit_zero_stage_live_card_must_fail",
-        "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
-        "count_zero_of_no_blade_heart_holds_when_all_carry_one",
-        "count_zero_of_no_blade_heart_holds_when_nothing_is_revealed",
-        "does_not_grant_a_blade_to_the_opponents_mus_members",
-        "exist_no_blade_heart_accepts_a_cost_15_group_member",
-        "exist_no_blade_heart_applies_the_group_filter",
-        "exist_no_blade_heart_is_false_on_an_empty_reveal",
-        "exist_no_blade_heart_is_not_cancelled_by_a_blade_heart_sibling",
-        "exist_no_blade_heart_muse_member_satisfies_it",
-        "exist_no_blade_heart_rejects_a_cost_below_the_bound",
-        "exist_no_blade_heart_rejects_a_group_member_with_a_blade_heart",
-        "exist_no_blade_heart_rejects_an_all_blade_heart_reveal",
-        "fixture_live_success_abilities_differ",
-        "grants_a_blade_to_every_mus_member_on_my_stage"
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card"
       ],
-      "covering_test_count": 63,
+      "covering_test_count": 232,
       "direct_tests": [
         "audit_perf_review_dump",
         "audit_perf_review_shows_considered_abilities",
@@ -4922,7 +4949,7 @@
         "live_success_resolution_score_unmoved_resolver_scores_nothing",
         "matching_group_discard_look_four_increases_hand"
       ],
-      "direct_test_count": 33,
+      "direct_test_count": 37,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5266,7 +5293,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "start_ability_is_rejected_without_a_hand_card_to_discard"
       ],
@@ -5334,7 +5361,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "start_ability_is_rejected_without_a_hand_card_to_discard"
       ],
@@ -5352,7 +5379,7 @@
       "trigger_list": [
         "自動"
       ],
-      "action": "sequential",
+      "action": "conditional_on_optional",
       "condition": "card_count_condition",
       "set": "bp8",
       "cards": [
@@ -5402,13 +5429,16 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
+        "rin_bp8_005_a_live_without_heart03_is_not_recoverable",
+        "rin_bp8_005_declining_the_offer_changes_nothing",
+        "rin_bp8_005_pays_deck_bottom_then_recovers_a_heart03_live_and_discards",
         "the_yell_recolour_does_not_reach_the_opponent",
         "the_yell_recolour_needs_the_member_on_stage"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5474,13 +5504,16 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
+        "rin_bp8_005_a_live_without_heart03_is_not_recoverable",
+        "rin_bp8_005_declining_the_offer_changes_nothing",
+        "rin_bp8_005_pays_deck_bottom_then_recovers_a_heart03_live_and_discards",
         "the_yell_recolour_does_not_reach_the_opponent",
         "the_yell_recolour_needs_the_member_on_stage"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5544,7 +5577,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -5610,7 +5643,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -6942,7 +6975,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 167,
+      "covering_test_count": 186,
       "direct_tests": [
         "izumi_bp5_look_no_eligible_auto_discards",
         "izumi_bp5_look_with_eligible_hasu_selects",
@@ -7456,7 +7489,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -7522,7 +7555,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -7588,7 +7621,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7660,7 +7693,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7732,7 +7765,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -7804,7 +7837,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -7883,7 +7916,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 220,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -10510,7 +10543,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10579,7 +10612,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10714,7 +10747,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10784,7 +10817,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10854,7 +10887,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -15411,7 +15444,7 @@
         "below_six_points_in_the_success_zone_nothing_is_reduced",
         "cannot_play_gate_reopens_when_dollchestra_leaves"
       ],
-      "covering_test_count": 250,
+      "covering_test_count": 269,
       "direct_tests": [
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
@@ -15538,7 +15571,7 @@
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
         "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 202,
+      "covering_test_count": 221,
       "direct_tests": [
         "only_lives_whose_printed_score_is_four_or_less_lose_a_heart",
         "opponent_zone_alone_crosses_the_threshold",
@@ -16535,7 +16568,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1100,
+      "covering_test_count": 1119,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -16644,7 +16677,7 @@
         "center_highest_with_low_sides_grants_heart03",
         "center_highest_with_right_member_grants_heart03"
       ],
-      "covering_test_count": 232,
+      "covering_test_count": 251,
       "direct_tests": [
         "baton_touch_activates_energy",
         "center_has_highest_cost_gains_heart03",
@@ -22045,7 +22078,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 162,
+      "covering_test_count": 181,
       "direct_tests": [
         "success_zone_reference_bonus_changes_a_real_score_threshold",
         "success_zone_score_six_stage_cost_above_threshold_has_cost_mod",
@@ -23509,7 +23542,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23525,7 +23558,7 @@
       "trigger_list": [
         "自動"
       ],
-      "action": "change_state",
+      "action": "conditional_on_optional",
       "condition": "card_count_condition",
       "set": "bp8",
       "cards": [
@@ -23533,16 +23566,53 @@
         "PL!-bp8-002-R"
       ],
       "base": "PL!-bp8-002",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 169,
+      "direct_tests": [
+        "eri_bp8_002_declining_the_offer_waits_nobody",
+        "eri_bp8_002_five_printed_hearts_is_not_waited",
+        "eri_bp8_002_pays_deck_bottom_then_waits_a_four_heart_member"
+      ],
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23635,7 +23705,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "maki_activation_is_gated_on_being_in_the_discard"
       ],
@@ -23701,7 +23771,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23765,7 +23835,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23829,7 +23899,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live"
       ],
@@ -23895,7 +23965,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant"
       ],
@@ -23961,7 +24031,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant"
       ],
@@ -28179,7 +28249,7 @@
         "edel_scores_nothing_without_an_edel_note_card",
         "edel_scores_three_per_edel_note_card"
       ],
-      "covering_test_count": 163,
+      "covering_test_count": 182,
       "direct_tests": [
         "izumi_boundary_is_three_not_four",
         "ladybug_q114_both_members_on_stage_reduces_hearts",
@@ -28592,7 +28662,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 157,
+      "covering_test_count": 176,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -28664,7 +28734,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 157,
+      "covering_test_count": 176,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -28741,7 +28811,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 195,
+      "covering_test_count": 214,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "edel_note_debut_wait_same_copy_second_trigger_offers_no_choice_q250",
@@ -28936,7 +29006,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29000,7 +29070,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29066,7 +29136,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29130,7 +29200,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29256,7 +29326,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -29324,7 +29394,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -29487,7 +29557,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "rurino_does_not_trigger_when_the_replaced_member_costs_more",
         "rurino_recovers_a_miracle_park_live_after_a_cheaper_baton_touch",
@@ -33450,7 +33520,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "the_sibling_discard_self_cost_also_reaches_the_deck_bottom"
       ],
@@ -33516,7 +33586,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33673,7 +33743,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33761,16 +33831,51 @@
         "PL!N-bp8-012-R"
       ],
       "base": "PL!N-bp8-012",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 169,
+      "direct_tests": [
+        "ranju_bp8_012_live_success_draws_exactly_one"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33832,7 +33937,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33927,7 +34032,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45626,7 +45731,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45689,7 +45794,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45759,7 +45864,7 @@
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage"
       ],
-      "covering_test_count": 249,
+      "covering_test_count": 268,
       "direct_tests": [
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
@@ -45839,7 +45944,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 157,
+      "covering_test_count": 176,
       "direct_tests": [
         "an_unspaced_card_matches_the_spaced_group_name",
         "pl_pr_004_pr_does_not_recover_live_below_three_heart01",
@@ -45915,7 +46020,7 @@
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names"
       ],
-      "covering_test_count": 246,
+      "covering_test_count": 265,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
@@ -45966,25 +46071,42 @@
       "covering_files": [
         "engine/tests/test_modules/effects/compound/sequential_effects/mus_live_recovery_success_score_energy_pl_pr_017_pr_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_psychic_fire_four_clauses_pl_pb2_042_l_test.rs",
-        "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs"
+        "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
         "all_clauses_met_waits_the_foe",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
         "an_opponent_member_with_five_printed_hearts_is_not_waited",
-        "dropping_any_one_of_the_three_named_characters_stops_it",
-        "extra_copies_of_a_named_character_still_satisfy_its_clause",
-        "fixtures_are_what_the_clauses_assume",
-        "no_yell_no_heart_for_both_watchers",
-        "pl_pr_017_pr_activation_empty_success_zone_recovers_live_without_energy_activation",
-        "pl_pr_017_pr_activation_recovers_mus_live_and_activates_two_energy_at_nine_score",
-        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live",
-        "the_cost_qualified_bibi_must_be_in_the_centre_not_the_reveal",
-        "wien_real_yell_with_no_blade_heart_grants_heart03_during_the_live"
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 183,
       "direct_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
@@ -45996,9 +46118,10 @@
         "fixtures_are_what_the_clauses_assume",
         "pl_pr_017_pr_activation_empty_success_zone_recovers_live_without_energy_activation",
         "pl_pr_017_pr_activation_recovers_mus_live_and_activates_two_energy_at_nine_score",
+        "rin_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
         "the_cost_qualified_bibi_must_be_in_the_centre_not_the_reveal"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -46060,7 +46183,7 @@
         "edel_scores_nothing_without_an_edel_note_card",
         "edel_scores_three_per_edel_note_card"
       ],
-      "covering_test_count": 155,
+      "covering_test_count": 174,
       "direct_tests": [
         "the_lock_is_cost_bounded_and_covers_both_stages"
       ],
@@ -46485,7 +46608,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 154,
+      "covering_test_count": 173,
       "direct_tests": [
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
@@ -46735,7 +46858,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 152,
+      "covering_test_count": 171,
       "direct_tests": [
         "a_waited_member_with_another_name_is_not_activated",
         "pl_bp6_010_n_cost_limit_wait_blocked_by_wait_immunity",
@@ -47466,14 +47589,47 @@
         "PL!-bp8-011-N"
       ],
       "base": "PL!-bp8-011",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47536,7 +47692,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47599,7 +47755,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "no_reference_bonus_without_the_member_on_stage",
         "success_zone_reference_bonus_changes_a_real_score_threshold",
@@ -47626,16 +47782,54 @@
         "PL!-bp8-014-N"
       ],
       "base": "PL!-bp8-014",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 169,
+      "direct_tests": [
+        "rin_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
+        "rin_bp8_014_declining_skips_the_draw",
+        "rin_bp8_014_offers_pay_or_skip_for_a_waitroom_cost",
+        "rin_bp8_014_paying_moves_two_to_the_deck_bottom_and_draws"
+      ],
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -47727,7 +47921,7 @@
         "edel_scales_with_every_edel_note_card",
         "edel_scores_nothing_without_an_edel_note_card"
       ],
-      "covering_test_count": 152,
+      "covering_test_count": 171,
       "direct_tests": [
         "hanaho_cannot_take_a_live_card_from_the_discard",
         "start_ability_cannot_be_used_twice_in_one_turn",
@@ -47795,7 +47989,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47858,7 +48052,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -50570,7 +50764,7 @@
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
         "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 163,
+      "covering_test_count": 182,
       "direct_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "awake_q36_10_plus_hasetsu_cheers_score_plus_1",
@@ -51205,7 +51399,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 174,
+      "covering_test_count": 193,
       "direct_tests": [
         "cl1002_accept_energy_retrieves_dollchestra",
         "cl1002_decline_stays_in_waitroom",
@@ -51674,7 +51868,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 167,
+      "covering_test_count": 186,
       "direct_tests": [
         "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "hanamusubi_alone_no_reduction",
@@ -51853,7 +52047,7 @@
         "edel_scales_with_every_edel_note_card",
         "edel_scores_nothing_without_an_edel_note_card"
       ],
-      "covering_test_count": 157,
+      "covering_test_count": 176,
       "direct_tests": [
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
         "edel_scales_with_every_edel_note_card",
@@ -52898,7 +53092,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -52961,7 +53155,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53024,7 +53218,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53087,7 +53281,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53150,7 +53344,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53173,16 +53367,52 @@
         "PL!HS-bp8-014-N"
       ],
       "base": "PL!HS-bp8-014",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 169,
+      "direct_tests": [
+        "hime_bp8_014_debut_draws_only_with_another_ren_member",
+        "hime_bp8_014_leaving_the_stage_discards_exactly_two"
+      ],
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -53203,16 +53433,52 @@
         "PL!HS-bp8-014-N"
       ],
       "base": "PL!HS-bp8-014",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 169,
+      "direct_tests": [
+        "hime_bp8_014_debut_draws_only_with_another_ren_member",
+        "hime_bp8_014_leaving_the_stage_discards_exactly_two"
+      ],
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -53275,7 +53541,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53338,7 +53604,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53401,7 +53667,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53464,7 +53730,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -53529,7 +53795,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -53654,7 +53920,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -58640,16 +58906,52 @@
         "PL!N-bp8-016-N"
       ],
       "base": "PL!N-bp8-016",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 169,
+      "direct_tests": [
+        "karin_bp8_016_blade_three_is_not_waited",
+        "karin_bp8_016_debut_waits_a_blade_two_member"
+      ],
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -58860,7 +59162,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [
         "option_two_does_nothing_without_a_nijigasaki_member_on_stage"
       ],
@@ -58955,7 +59257,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -59018,7 +59320,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -59083,7 +59385,7 @@
         "edel_scores_three_per_edel_note_card",
         "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 169,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -67868,7 +68170,7 @@
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three"
       ],
-      "covering_test_count": 271,
+      "covering_test_count": 290,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not",

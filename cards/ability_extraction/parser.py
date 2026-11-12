@@ -5351,6 +5351,52 @@ def _try_discard_shuffle_to_bottom_optional(text):
     )
 
 
+_SELF_TO_DECK_BOTTOM_OFFER_RE = re.compile(r"このカードをデッキの(?:一番)?下に置いてもよい")
+
+
+def _try_self_to_deck_bottom_optional(text):
+    """「このカードをデッキの(一番)下に置いてもよい。そうしたとき、[consequence]」
+    → conditional_on_optional{optional: move THIS card discard→deck_bottom,
+    conditional: consequence}.
+
+    Two ver.1.09 BP08 print groups print this shape, and both used to lose the
+    OFFER entirely — only the consequence survived, unconditional:
+
+    * PL!-bp8-002-P/R 絢瀬絵里 — 「…1人をウェイトにする」;
+    * PL!-bp8-005-P/P＋/R＋/SEC 星空 凛 — 「控え室から…ライブカードを1枚手札に
+      加え、手札を1枚控え室に置く」.
+
+    Dropping the offer made both abilities free: the consequence fired whether
+    or not the player put the card back on the deck bottom, and the デッキの一番下
+    clause itself never happened at all.
+
+    The leg is the SAME `self_cost` discard→deck_bottom move that
+    PL!-bp8-006-P/R and PL!N-bp8-002-P/R use as a COST — `self_cost` means "the
+    activating card is the one moved", resolved by
+    `resolve_from_standard_zone`'s DISCARD_SELF_COST_RESOLVE branch — so this
+    adds no new engine shape, only the container that makes it optional.
+    """
+    if _SELF_TO_DECK_BOTTOM_OFFER_RE.search(text) is None:
+        return None
+    split = _split_optional_offer(text)
+    if split is None:
+        return None
+    opt_text, cons_text = split
+    move_opt = {
+        "action": "move_cards",
+        "source": "discard",
+        "destination": "deck_bottom",
+        "self_cost": True,
+        "optional": True,
+        "text": opt_text,
+    }
+    return make_conditional_on_optional(
+        text,
+        move_opt,
+        _on_accept(move_opt, parse_effect(cons_text)),
+    )
+
+
 def _try_discard_hand_recover_self_optional(text):
     """G7 (ミア・テイラー ab#0): '手札をN枚控え室に置いてもよい。そうしたとき、
     控え室からこのカードを手札に加える' → conditional_on_optional.
@@ -11323,6 +11369,12 @@ _STRUCTURAL_EFFECT_RULES = [
     EffectPattern(action="custom", handler=_try_each_time),
     EffectPattern(action="custom", handler=_try_those_cards_add_hand_optional),
     EffectPattern(action="custom", handler=_try_discard_shuffle_to_bottom_optional),
+    # 「このカードをデッキの一番下に置いてもよい。そうしたとき、…」 — the offer
+    # must be a conditional_on_optional, not a bare consequence, and it has to be
+    # claimed BEFORE _try_conditional_sequential / _try_sequential turn the two
+    # clauses into an unconditional sequence (which is what made
+    # PL!-bp8-002-P/R and PL!-bp8-005-* free).
+    EffectPattern(action="custom", handler=_try_self_to_deck_bottom_optional),
     EffectPattern(action="custom", handler=_try_discard_hand_recover_self_optional),
     EffectPattern(action="custom", handler=_try_discard_hand_reactivate_optional),
     EffectPattern(action="custom", handler=_try_discard_live_and_member_optional),

@@ -4,6 +4,7 @@
 /// relevant ability, handles prompts, and asserts precise game state
 /// outcomes (modifiers, zone contents, etc.) matching the card text.
 use crate::helpers::*;
+use rabuka_engine::ability::types::Choice;
 use rabuka_engine::card::HeartColor;
 use rabuka_engine::zones::MemberArea;
 
@@ -24,6 +25,63 @@ fn fill_decks(game: &mut TestGame) {
         game.state.player1.main_deck.cards.push(f);
         game.state.player2.main_deck.cards.push(f);
     }
+}
+
+/// Pay 天王寺璃奈's ライブ開始時 optional cost to completion.
+///
+/// 「控え室にあるメンバーカード2枚を好きな順番でデッキの一番下に置いてもよい」
+/// is an OFFER: the engine asks pay/skip BEFORE taking anything, then takes the
+/// two members and asks for their placement order. Older tests assumed the
+/// forced-payment shape (two consecutive discard selections with no gate), so
+/// they answered the pay/skip prompt with a card index and then asserted a
+/// second selection that never came. Every prompt now has its own arm; an
+/// unexpected one panics with the live choice rather than being drained.
+fn pay_rina_optional_cost(game: &mut TestGame) {
+    let mut answered = 0usize;
+    let mut saw_gate = false;
+    let mut saw_order = false;
+    loop {
+        let Some(choice) = game.state.get_pending_choice().cloned() else {
+            break;
+        };
+        answered += 1;
+        assert!(
+            answered <= 20,
+            "runaway prompts while paying 璃奈's optional cost: {}",
+            game.pending_choice_summary()
+        );
+        match choice {
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            Choice::SelectTarget { ref target, .. }
+                if target == "pay_optional_cost:skip_optional_cost" =>
+            {
+                saw_gate = true;
+                game.select_choice_option(1); // pay
+            }
+            Choice::SelectTarget { ref target, .. } if target == "order" => {
+                saw_order = true;
+                game.select_indices(&[0, 1]);
+            }
+            // Exactly two eligible cards means the engine takes both without a
+            // SelectCard (SELECTION_RESULT Exact([0, 1])); a larger waitroom
+            // would offer one here.
+            Choice::SelectCard { ref zone, .. } if zone == "discard" || zone == "waitroom" => {
+                game.select_indices(&[0]);
+            }
+            other => panic!(
+                "unexpected prompt while paying 璃奈's optional cost: {other:?}\n{}",
+                game.pending_choice_summary()
+            ),
+        }
+    }
+    assert!(
+        saw_gate,
+        "「…置いてもよい」 must ASK before taking either member"
+    );
+    assert!(
+        saw_order,
+        "「好きな順番で」 must ask for the deck-bottom placement order"
+    );
 }
 
 // ====================================================================
@@ -127,24 +185,9 @@ fn issue2_rina_cost_total_6_draws_card() {
     game.set_live_card(live);
     advance_to_live_start(&mut game);
 
-    // Optional cost: select 2 member cards from discard
-    while game.has_pending_choice() {
-        let t = game.pending_choice_type();
-        if t.as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
-        } else {
-            game.select_indices(&[0]);
-            // Up-to-2 cost: after picking 1 of 2, engine re-prompts for the
-            // remaining card (SelectCard zone=discard count=1).
-            assert!(game.has_pending_choice(), "second discard selection expected");
-            assert_eq!(
-                game.pending_choice_type().as_deref(),
-                Some("SelectCard"),
-                "expected SelectCard"
-            );
-            game.select_indices(&[0]);
-        }
-    }
+    // 「…置いてもよい」 — accept the offer, then pay it with the two staged
+    // discard members (see pay_rina_optional_cost for the prompt chain).
+    pay_rina_optional_cost(&mut game);
 
     // Both discard cards moved to deck bottom
     assert_eq!(
@@ -186,23 +229,9 @@ fn issue2_rina_cost_total_10_no_bonus() {
     game.set_live_card(live);
     advance_to_live_start(&mut game);
 
-    while game.has_pending_choice() {
-        let t = game.pending_choice_type();
-        if t.as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
-        } else {
-            game.select_indices(&[0]);
-            // Up-to-2 cost: after picking 1 of 2, engine re-prompts for the
-            // remaining card (SelectCard zone=discard count=1).
-            assert!(game.has_pending_choice(), "second discard selection expected");
-            assert_eq!(
-                game.pending_choice_type().as_deref(),
-                Some("SelectCard"),
-                "expected SelectCard"
-            );
-            game.select_indices(&[0]);
-        }
-    }
+    // Same printed offer as the 6-total case: a pay/skip gate, the two member
+    // selections and the 「好きな順番で」 order prompt — not two forced discards.
+    pay_rina_optional_cost(&mut game);
 
     // 2 cards moved from discard
     assert_eq!(

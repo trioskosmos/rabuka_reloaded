@@ -40,22 +40,57 @@ fn live_start_bottomdeck_two_members_q164_uses_own_discard_only() {
     game.pass();
     game.pass();
 
-    // Bounded drain: pay the optional selection, two members at a time.
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 20 {
-        guard += 1;
-        match game.get_pending_choice() {
-            Choice::SelectCard { zone, .. }
-                if zone == "discard" || zone == "waitroom" =>
+    // 「…置いてもよい」 is an OFFER, not a forced payment. Answer every prompt
+    // this ability can raise explicitly: the pay/skip gate, one selection per
+    // cost member, and the 「好きな順番で」 placement order. An unexpected prompt
+    // panics with the live choice instead of being drained by a catch-all —
+    // the old loop's `_ => select_indices(&[0])` could answer a prompt that
+    // never belonged to this ability and still leave the test green.
+    let mut answered = 0usize;
+    let mut saw_gate = false;
+    let mut saw_order = false;
+    loop {
+        let Some(choice) = game.state.get_pending_choice().cloned() else {
+            break;
+        };
+        answered += 1;
+        assert!(
+            answered <= 20,
+            "runaway prompts while paying Q164's optional cost: {}",
+            game.pending_choice_summary()
+        );
+        match choice {
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            Choice::SelectTarget { ref target, .. }
+                if target == "pay_optional_cost:skip_optional_cost" =>
             {
-                game.select_indices(&[0]);
+                saw_gate = true;
+                game.select_choice_option(1); // pay
+            }
+            Choice::SelectTarget { ref target, .. } if target == "order" => {
+                saw_order = true;
+                game.select_indices(&[0, 1]);
+            }
+            // With more eligible cards than the cost asks for the engine offers
+            // the choice; with exactly two it takes both (SELECTION_RESULT
+            // Exact([0, 1])) and asks only for the placement order.
+            Choice::SelectCard { ref zone, .. } if zone == "discard" || zone == "waitroom" => {
                 game.select_indices(&[0]);
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            other => panic!(
+                "unexpected prompt while paying Q164's optional cost: {other:?}\n{}",
+                game.pending_choice_summary()
+            ),
         }
     }
+    assert!(
+        saw_gate,
+        "Q164: 「…置いてもよい」 must ASK before taking either member"
+    );
+    assert!(
+        saw_order,
+        "Q164: 「好きな順番で」 must ask for the deck-bottom placement order"
+    );
 
     let deck = &game.state.player1.main_deck.cards;
     let n = deck.len();

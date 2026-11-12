@@ -87,6 +87,8 @@ test's own fixture. Read them before re-opening anything.
 | **MVF** | A 「それらの中に…がある場合」 clause that filters the just-milled cards by a **property** and a **cost bound** reached an evaluator that implements neither. `PL!N-bp8-030-L` Stay prints 「自分のデッキの上からカードを5枚控え室に置く。それらの中にコスト9以上のブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合、このカードのスコアを＋１する」. Three separate drops: (1) the condition was a `comparison_condition` — a cost **total** over a zone, not an existence test over the moved set — with **no** `source: preceding_moved`; (2) `route_location_condition` sent every `NoBladeHeart` condition to `evaluate_location_condition`, which has no moved-source path at all, so it returned false unconditionally; (3) `resolve_moved_cards_source` recognised only `CardProperty::HasBladeHeart` and ignored `cost_limit`, so even on the count path 「ブレードハートを持たない」 and 「コスト9以上」 rejected nothing. Measured: a qualifying cost-9 虹ヶ咲 member with no blade heart among the five scored **0**; the same board with a cost-2 member also scored 0 (right answer, wrong reason). | `cards/ability_extraction/parser.py` `_walk_propagate_sequential_links`; `engine/src/ability/condition/mod.rs` `route_location_condition`; `condition/movement.rs` `resolve_moved_cards_source`; `condition/card_count.rs` `get_group_card_count` | **FIXED (2026-11-12)** — the link pass converts this shape to `card_count_condition` (count 1, `>=`) over `preceding_moved` and normalises `has_blade_heart` + `negation` to `no_blade_heart`; the routing exception is scoped to non-moved sources; the moved-set filter applies `NoBladeHeart` and the cost bound; the `group_condition` moved branch now counts through `matching_card_ids` so it cannot drift the same way. 5 tests in `ver109_bp08_test.rs` §25, including the 「sixth card」 case that separates "moved set" from "zone scan". | `docs/BP08_STATUS.md` §2.1b |
 | **BHI** | A **blade-heart icon** in a counting clause lost its filter entirely, in two places at once. `PL!-bp8-022-L` Hello,星を数えて prints 「エールにより公開された自分のカードの中に{{blade_heart05.png\|b_heart05}}を持つカードが5枚以上ある場合、このカードのスコアを＋１する」. The parser recognised the blade-heart icon only for the **orange** heart (`if "{{blade_heart08.png" in text`), so `b_heart05` fell through: `_enrich_card_count_condition` emitted `heart_source: "blade"` (from `_infer_heart_source` seeing ブレードハート… except it did not even see that — the icon carries no ブレードハート text) and **no** `heart_colors` at all, i.e. a bare 「5枚以上」 over the whole reveal buffer. The second drop would have undone the first: `_fix_leaked_condition_heart_colors` strips `heart_colors` from any condition whose text lacks `{{heart_`, and its exemption named `{{blade_heart08.png` alone. The engine had a matching hole — the revealed-cards blade branch required the colour to be **Orange**, and everything else fell into `count_filtered`, whose `card_matches_heart_colors` reads `base_heart`, not `blade_heart`; `b_heart05` parses to `Heart05`, so even a correct filter would have counted printed BASE heart05 cards. Measured on the pre-fix build: **five revealed cards with no blue blade heart at all scored ＋１** (`left: 1, right: 0`). | `cards/ability_extraction/parser.py` `_enrich_card_count_condition` + `_fix_leaked_condition_heart_colors`; `engine/src/ability/condition/card_count.rs` (revealed-cards branch); `engine/src/ability/util.rs` `card_holds_blade_heart_color` | **FIXED (2026-11-12)** — the icon rule is general (`re.search(r"\{\{blade_heart0(\d)\.png\|b_heart0(\d)\}\}を持つ")`, still narrow to the 「…を持つ」 shape so `set_blade_type` lists cannot reach it), the stripper exempts any blade-heart icon, and the engine branch now handles every blade colour through one predicate. `card_has_orange_blade_heart` is a thin wrapper over it, so the printed and granted cases cannot drift. 5 tests in `ver109_bp08_test.rs` §26. **Not** a defect on `PL!N-bp8-010-P` — that card's encoding was already correct and only lacked coverage (see §26's 4 三船栞子 tests, which pass before and after). | `docs/BP08_STATUS.md` §2.1b |
 | **NPU** | `PL!N-bp8-025-L` 虹色Passions！ — 「自分のステージにいるエネルギーカードが下にある『虹ヶ咲』のメンバー1人につき、カードを1枚引く」. The UNIT is a **member that holds an energy card under it** — not a member, and not an energy card. It parsed as `per_unit_type: "member"` **plus** `card_type: "energy_card"`, and both halves were wrong in opposite directions: `member` counts every staged member and ignores the stack, while `card_type` is read by the draw path as a filter on the cards **being drawn**, so the effect would have drawn only energy cards. A second, independent drop surfaced only once the unit existed: `group_names` never reached the multiplier, so a Liella! member with an energy under it still drew a card (measured `left: 1, right: 0`). | `cards/ability_extraction/parser.py` `_fix_member_with_energy_under_per_unit`; `engine/src/ability/util.rs` `calculate_per_unit_multiplier`; `engine/src/ability/effects/deck.rs` call site | **FIXED (2026-11-12)** — new `per_unit_type: "member_with_energy_under"` walks `stage.under_cards` by stage slot and admits a slot only when something under it `is_energy()`; the parser retypes the clause and **drops** the `card_type` (it was the unit's filter, never the drawn card's); the multiplier now takes `card_db` and `group_names`, and applies the group to this unit only — the bare `member` arm is left alone because 29 other cards rely on their group being filtered elsewhere. 6 tests in `ver109_bp08_test.rs` §28, including the empty-stack and member-card-under cases that separate "has something under it" from "holds an ENERGY card". | `docs/BP08_STATUS.md` §2.1b |
+| **OSO** | The whole optional offer 「このカードをデッキの一番下に置いてもよい。そうしたとき、…」 was **absent** from two ver.1.09 BP08 ability groups. `PL!-bp8-002-P / -R` 絢瀬絵里 and `PL!-bp8-005-P / -P＋ / -R＋ / -SEC` 星空 凛 ab#0 encoded only the consequence, so the opponent wait / heart03 live recovery plus hand discard fired for free and the self-card never reached the deck bottom. `extract_card_abilities.py --validate-only`, `refresh.py --check` and `pipeline_report.py` were all clean while the printed clause was missing — a known-action vocabulary check cannot see a dropped branch. | `cards/ability_extraction/parser.py` structural rules; `cards/abilities.json`; `engine/src/ability/abilities_gen.rs`; `engine/tests/test_modules/rules/ver109_bp08_test.rs` §§38–39 | **FIXED (2026-11-13)** — new narrow `_try_self_to_deck_bottom_optional` matches `_SELF_TO_DECK_BOTTOM_OFFER_RE`, splits the offer with `_split_optional_offer`, and emits `conditional_on_optional` where the optional leg is `move_cards { source: discard, destination: deck_bottom, self_cost: true }` and `_on_accept` repeats that paid move before the parsed consequence. Registered before `_try_discard_hand_recover_self_optional` in `_STRUCTURAL_EFFECT_RULES`. Corpus diff is exactly the two ability groups / six prints. Six tests pin pay, decline, the 4-heart bound, the heart03 filter, and the mandatory hand discard; full suite 4722 passed. | `docs/BP08_STATUS.md` §2.1e |
+| **OZC** | Optional costs sourced from the 控え室 had **two** engine holes. `gate_optional_stage_cost` admitted only `Zone::Stage`, so `PL!-bp8-014-N` 星空 凛's 「控え室の…メンバーカード2枚を好きな順番でデッキの下に置いてもよい：カードを1枚引く」 never offered pay/skip. Once the gate was widened, the accept path still ran only stage and energy moves: answering “pay” left both members in the waitroom while the gated draw fired. Older Q164 / Rina tests concealed the shape by assuming the printed optional cost was forced. | `engine/src/ability/cost/handlers.rs`; `engine/tests/test_modules/rules/ver109_bp08_test.rs` §41; Q164 and Rina parser-e2e tests | **FIXED (2026-11-13)** — `gate_optional_zone_cost` now accepts `Zone::Stage` and `Zone::Discard`, counts candidates through `cost.filter_subset()`, and traces `[OPT_ZONE_COST_GATE] zone=Discard count=2 matching=2 source=discard dest=Some("deck_bottom")`. `handle_optional_cost_payment` gained `from_discard` and calls `accept_optional_move_cost`, so acceptance moves the cards and raises the existing `order` prompt for 「好きな順番で」. Four §41 tests pin gate, pay, decline and the bladeless μ's filter. Six legacy forced-payment tests were rewritten as strict gate+order chains; unexpected prompts now panic. Four drain loops were removed and the baseline regenerated to 289 files / 649 sites. Full suite 4722 passed; all freshness/ratchet gates clean. | `docs/BP08_STATUS.md` §2.1e; DZ2 and DZ3 above |
 
 ---
 
@@ -142,6 +144,77 @@ pins it; the write-up (if any) is in the named doc or the fixing commit.
 ---
 
 ## Closed detail
+
+### OSO — the optional self-to-deck-bottom offer was dropped (FIXED 2026-11-13)
+
+`PL!-bp8-002-P / -R` 絢瀬絵里 and `PL!-bp8-005-P / -P＋ / -R＋ / -SEC`
+星空 凛 ab#0 print 「このカードをデッキの一番下に置いてもよい。そうしたとき、…」.
+The pre-wave-9 parse retained only the 「そうしたとき」 consequence: no
+`conditional_on_optional`, no discard→deck-bottom `self_cost` leg, and no
+pay/skip choice. The 4-heart opponent wait and the heart03 live recovery plus
+hand discard therefore executed for free. This is the same class of failure as
+wave 4: 1093 abilities validated, all five freshness gates agreed, and the
+pipeline dashboard reported 0 semantic issues while a whole printed branch was
+absent.
+
+`cards/ability_extraction/parser.py` now registers a narrow structural handler
+before `_try_discard_hand_recover_self_optional`:
+
+```python
+_SELF_TO_DECK_BOTTOM_OFFER_RE = re.compile(r"このカードをデッキの(?:一番)?下に置いてもよい")
+
+# handler shape: split the offer from the consequence, then gate the consequence
+# behind the paid self-card move.
+move_opt = {
+    "action": "move_cards",
+    "source": "discard",
+    "destination": "deck_bottom",
+    "self_cost": True,
+    "optional": True,
+    "text": opt_text,
+}
+return make_conditional_on_optional(
+    text, move_opt, _on_accept(move_opt, parse_effect(cons_text))
+)
+```
+
+The move reuses the discard `self_cost` path from `PL!-bp8-006-P / -R` and
+`PL!N-bp8-002-P / -R`; no new engine action was introduced. Regenerating
+`cards/abilities.json` changed exactly the two BP08 ability groups (six prints).
+`ver109_bp08_test.rs` §§38–39 pin acceptance, decline, the four-heart bound,
+the heart03 live filter and the non-optional hand discard. Full suite: 4722
+passed.
+
+### OZC — a discard-sourced optional cost did not ask, then did not move (FIXED 2026-11-13)
+
+`PL!-bp8-014-N` 星空 凛 prints 「控え室にあるブレードハートを持たない『μ's』の
+メンバーカード2枚を好きな順番でデッキの下に置いてもよい：カードを1枚引く」.
+The first hole was the gate: `gate_optional_stage_cost` matched only
+`Zone::Stage`, so this discard-sourced cost never produced a
+`pay_optional_cost:skip_optional_cost` choice. Widening the gate exposed the
+second hole: `handle_optional_cost_payment` handled stage and energy moves but
+not `from_discard`, so answering “pay” left both members in the 控え室 while
+the gated draw still resolved. The measured fix trace is:
+
+```text
+[OPT_ZONE_COST_GATE] zone=Discard count=2 matching=2 source=discard dest=Some("deck_bottom")
+[CHOICE] target=pay_optional_cost:skip_optional_cost
+[SELECTION_RESULT] available=2 matching=[0, 1] requested=2 all=false outcome=Ok(Exact([0, 1]))
+[ORDER_CHECK] source=discard destination=deck_bottom placement=Some(AnyOrder) taken_len=2
+[CHOICE] target=order
+```
+
+`engine/src/ability/cost/handlers.rs` now uses `gate_optional_zone_cost` for
+`Zone::Stage` and `Zone::Discard`, counts candidates with `cost.filter_subset()`,
+and routes `from_discard` to `accept_optional_move_cost`; the DZ2/DZ3 order path
+supplies the 「好きな順番で」 prompt. Four §41 tests pin the gate, the actual
+two-card move and draw, decline, and the bladeless μ's filter. Six legacy Q164 /
+Rina tests that asserted forced payment were rewritten into strict prompt
+chains: with exactly two eligible discard cards the engine auto-picks them and
+asks only for `order`; any unexpected prompt now panics. Four drain loops
+disappeared, so `--update-drain-loop-baseline` re-recorded 289 files / 649
+sites. Full suite: 4722 passed; `refresh.py --check`,
+`test_inventory.py --check --check-json` and `pipeline_report.py` clean.
 
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
