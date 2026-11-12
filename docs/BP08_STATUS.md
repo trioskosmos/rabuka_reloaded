@@ -26,7 +26,7 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4605 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4638 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0` |
@@ -52,12 +52,17 @@ Run from the repository root / `engine`:
 | **PL!HS-bp8-004-P / -P＋ / -R＋ / -SEC** 百生吟子 | 登場: 1枚引く。**「日野下花帆」とバトンタッチして登場した場合**、さらに1枚引く | から-form `baton_touch_source` | The と-form clause was not recognised as a baton source (`sep` was guessed from the clause ending), so the extra draw fired after a baton with **anyone**. | Separator read from the printed particle; `source_character` + `characters` emitted. | `baton_touch_with_the_named_character_draws_the_extra_card`, `baton_touch_with_another_character_draws_only_the_base_card` |
 | **PL!-bp8-020-L** ぶる～べりぃ♡とれいん | ライブ開始時: ウェイト状態の**「南 ことり」**1人をアクティブにする。**そうしたとき**、相手のコスト4以下1人をウェイトに | `sequential` + `conditional` “そうしたとき” (compare PL!N-bp3-008 エマ live-start activate-then-grant) | Collapsed into ONE `change_state` gated by a characterless `state_condition`: any waited member passed, and the opponent wait fired unconditionally. | Narrow handler → `sequential` of two `change_state` legs with `characters` and `conditional: true`; the second leg is skipped when the first changed nothing. | `live_start_activates_the_named_waited_kotori_then_waits_an_opponent_member`, `no_opponent_wait_when_the_named_member_is_not_waited`, `a_waited_member_with_another_name_is_not_activated` |
 
-### 2.1b Cards covered in the second and third waves
+### 2.1b Cards covered in the second, third and fourth waves
 
 These needed no new parser shape — the handler already existed — but their
 printed **bound** was being dropped between parser and engine, so the card
 either did nothing or did it too broadly. Each row names the mechanic it most
 closely compares to.
+
+The fourth wave (rows after 日野下花帆) is the one that matters
+methodologically: every freshness gate was **clean** while these cards were
+still wrong. `refresh.py --check` proves the generated artifacts agree with each
+other; it cannot prove the printed text was encoded. Those rows are the evidence.
 
 | Card | Printed ability (abridged) | Closest existing mechanic | What was wrong | What was added | Tests |
 |---|---|---|---|---|---|
@@ -69,6 +74,13 @@ closely compares to.
 | **PL!-bp8-001-P** 高坂穂乃果 | 常時: 成功ライブ置き場のスコア合計が**6以上**であるかぎり、ライブ置き場の**元々のスコアが4以下**の『μ's』ライブの必要ハートを heart0 −1 | `modify_required_hearts` bounded by a PRINTED score (compare PL!-bp6-022-L, which is the ≥ form) | Two holes: (a) the constant pass had **no arm** for a stage-printed `modify_required_hearts` (only the `…Global` form and the success-zone path existed), so the effect never ran; (b) the parser emitted `original_operator` but **no `original_count`**, because `_COUNT_PATTERNS` knows `N以上` but not `N以下` — and the engine treats a missing threshold as "accept every card". | New constant arm + `mods.constant_stage_need_heart` subtract/re-add bookkeeping; parser reads the 「元々のスコアがN…」 bound directly. | `only_lives_whose_printed_score_is_four_or_less_lose_a_heart`, `below_six_points_in_the_success_zone_nothing_is_reduced`, `exactly_six_points_is_enough` |
 | **PL!HS-bp8-013-N** 徒町小鈴 | ライブ開始時: ライブ置き場に『DOLLCHESTRA』のカードがあればブレード×3 | `gain_resource(blade)` behind a `group_condition` on the live zone | Nothing card-specific; it had never been driven. | Behavioural pins including the wrong-group and empty-zone boundaries. | `a_dollchestra_live_in_the_live_zone_grants_three_blades`, `a_live_of_another_group_grants_no_blade`, `an_empty_live_zone_grants_no_blade` |
 | **PL!HS-bp8-001-P** 日野下花帆 | 登場: デッキ上3枚を控え室へ。それらが**すべて**『スリーズブーケ』ならエネルギー2枚をアクティブに | `sequential` + `card_count_condition` over `preceding_moved` (compare PL!HS-bp2-011-R) | Nothing card-specific; the 「すべて」 gate had never been driven. | Behavioural pins: all-three passes, two-of-three fails, and the mill happens either way. | `three_song_for_sugar_members_activate_two_energy`, `two_song_for_sugar_and_one_other_card_activate_nothing` |
+| **PL!HS-bp8-002-P** 村野さやか | 常時: 「このメンバーのコスト５につき、ブレードを得る」 | cost-keyed per-unit constant (compare PL!-bp6-003-R) | The bare-keyword fallback in `_per_unit_count_type` ran **after** the `コストNにつき` branch and overwrote `per_unit_type: "cost"` with `"member"`, so the engine counted stage members instead of dividing the host's cost. | The explicit `コストNにつき` branch now owns the field; `constant_per_unit_units` takes the host's effective cost (`constant_host_cost`, base + modifier, floored). | `saya_aura_scales_with_her_own_cost`, `saya_aura_ignores_the_rest_of_the_stage`, `saya_aura_follows_a_cost_boost` |
+| **PL!N-bp8-031-L** Eutopia | ライブ成功時: 自分と相手のステージで**ほかのすべてのメンバーより多くのハート**を持つメンバーは「常時 ライブの合計スコア＋１」を得る | `gain_ability` with a superlative picker (compare PL!N-bp4-010-L's most-hearts condition) | The superlative was dropped entirely: the encoding was `all: true` + `target: "both"`, which the generic both-targets path executed **twice** (once per side) over every member. | `picker: "most_hearts"` on the gain_ability node (existing free-form field, no new wire type); `ConditionContext::most_hearts_recipients` selects the unique winner across both stages; `handle_both_targets` skips the duplication for that picker. | `only_the_member_with_the_most_hearts_gains_the_score`, `a_tie_for_most_hearts_grants_nothing`, `the_bonus_does_not_fire_without_a_live_success`, `the_gain_is_scoped_to_one_member_not_every_member` |
+| **PL!N-bp8-029-L** Circle of Love | ライブ成功時: 自分の余剰ハート heart02 **2つにつき**スコア＋1、**＋3まで**。その後、余剰ハートをすべて失う | surplus-heart resource (`resource: "surplus_heart"`) + per-unit score cap | Two holes: the 「2つにつき」 counter was decoded as `paid_energy` (the wire alias maps `つ` to it), so it counted the energy paid for the ability's cost; and the printed 「＋3までしか増えない」 cap landed on the surplus-**loss** leg instead of the score leg. | `_fix_surplus_heart_per_unit` retypes the counter to `surplus_heart`; `_fix_score_increase_cap` moves `max_repeats` onto the `modify_score` leg; `surplus_heart_count_for` reads the per-colour snapshot (`PerformanceSnapshot::surplus_hearts`) so the score is computed **before** the loss zeroes it. | `circle_of_love_scores_one_per_two_surplus_hearts`, `circle_of_love_caps_at_three`, `circle_of_love_loses_every_surplus_heart_after_scoring`, `circle_of_love_ignores_hearts_of_other_colours`, `circle_of_love_scores_nothing_without_surplus` |
+| **PL!-bp8-007-P** 東條 希 | 登場: デッキ上4枚を控え室へ。それらの中に『μ's』のライブカードがあれば、ライブ終了時までブレードを得る | `sequential` + `card_count_condition` over `preceding_moved` (compare PL!HS-bp8-001-P) | Nothing card-specific; the 「それらの中に」 gate had never been driven on a **group + card-type** pair. | Behavioural pins: a μ's live among the four grants a blade; another group's live, and a μ's **member**, do not. | `nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live`, `nozomi_gains_no_blade_without_a_muse_live_among_the_four`, `nozomi_gate_rejects_a_live_card_of_another_group` |
+| **PL!-bp8-009-P** 矢澤にこ | 常時: このメンバーの下の**コストの異なる**メンバーカード1枚につき、コスト＋2 し heart01 とブレードを得る／起動 ターン2回: 手札のメンバーカード1枚をこのメンバーの下に置く | cost aura + `per_unit` under-member counter (compare PL!HS-bp6-005-R) | Two holes: 「コストの異なる」 was read as a plain card tally (three cards sharing one cost counted three times); and the whole 常時 aura lived inside a **nested `sequential`**, which the constant pass never descended into, so nothing was applied at all. | `per_unit_aggregate: "distinct_cost"` (existing free-form field) + `distinct_cost_units` counting distinct **effective** costs; both constant passes now walk `sequential` roots and nested wrappers (`collect_constant_sequential_leaves`). | `nico_with_an_empty_stack_has_no_aura`, `nico_scales_one_step_per_distinct_cost`, `nico_duplicate_costs_count_once_not_once_per_card`, `nico_ignores_non_members_under_her`, `nico_counts_only_the_cards_under_herself` |
+| **PL!HS-bp8-020-L** アイシイ | ライブ開始時: メンバー**2人**をウェイトにしてもよい：必要ハート heart00 ×3 減らす。**これによりウェイトにしたメンバー**は次のターンのアクティブフェイズにアクティブしない／ライブ開始時: 『DOLLCHESTRA』のメンバー**1人**のコスト＋5。その後、自分の『蓮ノ空』メンバーのコスト合計が**30以上**ならスコア＋1 | optional `change_state` cost + delayed `cannot_activate` keyed on the cost's victims; cost boost gating a total-cost condition | Three holes: (a) the anaphora 「これによりウェイトにしたメンバーは」 was materialised as a **second** `change_state`, waiting a *third* member and locking that one; (b) the 「1人」 cost boost carried no `target`, so the implicit single-member pick was never inserted and +5 hit **every** 『DOLLCHESTRA』 member; (c) the exact count 「2人」 was treated as a ceiling, so one member could pay it. | `_fix_cost_waited_delayed_restriction` collapses the wrapper to one `restriction` with `anaphora: "cost_waited"`, which `execute_restriction` keys on `last_cost_waited_members`; `_fix_single_member_cost_pick_without_target` fills the implied target and re-runs the pick insertion; both cost-payment paths now reject an exact count that cannot be met (and decline the offer instead of running the effect for free). | `aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members`, `aiishi_declining_the_wait_cost_changes_nothing`, `aiishi_the_wait_cost_needs_two_members`, `aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate`, `aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold`, `aiishi_non_rennosora_members_do_not_count_toward_the_total`, `aiishi_offers_only_dollchestra_members_for_the_cost_boost` |
+| **PL!N-bp8-030-L** Stay | ライブ成功時: 自分のデッキの上からカードを5枚控え室に置く。それらの中にコスト9以上のブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合、このカードのスコアを＋１する | `sequential` + `card_count_condition` over `preceding_moved` (compare PL!-bp8-007-P) | **Three** drops, all in the condition: it was a `comparison_condition` (a cost TOTAL, not an existence test), it had **no** `source: preceding_moved` (so it read the wrong zone), and the engine's moved-set filter only understood `HasBladeHeart` — `cost_limit` and `NoBladeHeart` were ignored, while `route_location_condition` sent every `NoBladeHeart` condition to the location evaluator, which has no moved path at all. | Parser's `_walk_propagate_sequential_links` converts this shape to `card_count_condition` + `preceding_moved` and normalises `has_blade_heart` + `negation` to `no_blade_heart`; `resolve_moved_cards_source` now applies the printed cost bound and the `NoBladeHeart` property; `route_location_condition` keeps moved-source `NoBladeHeart` on the count path. | `stay_mills_five_and_scores_for_a_qualifying_nijigasaki_member`, `stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart`, `stay_does_not_score_when_the_nijigasaki_member_costs_less_than_nine`, `stay_does_not_score_for_a_member_of_another_group`, `stay_ignores_a_qualifying_card_below_the_top_five` |
 
 ### 2.2 Parser-wide fixes (not card-specific)
 
@@ -82,6 +94,13 @@ closely compares to.
 | `_try_baton_touch` | Reads the particle actually printed after the quoted name (`と` / `から`) instead of inferring it from the clause ending. |
 | BP08 custom handlers | `_try_bp8_start_ability_lock`, `_try_bp8_energy_under_two_members`, `_try_bp8_energy_return_then_draw`, `_try_bp8_activate_named_then_wait`, `_try_bp8_sacrifice_then_return` — each anchored to its exact printed clause, registered narrowest-first. |
 | `_fill_defaults` original-value block | Reads a printed SCORE bound of the 「元々のスコアがN以下」 form directly. `extract_count` only knows `N以上` (there is no `N以下` pattern), so `original_count` was silently omitted and the engine's `OriginalScoreFilter` — which treats a missing threshold as "accept" — reduced **every** 『μ's』 live instead of only the ≤4 ones (PL!-bp8-001-P). |
+| `_per_unit_count_type` | `コストNにつき` now **owns** `per_unit_type: "cost"`; the bare-keyword loop is a fallback that only runs when that pattern is absent. Previously 「メンバー」 in the same clause overwrote it (PL!HS-bp8-002-P). |
+| `_fix_surplus_heart_per_unit` / `_fix_score_increase_cap` | Retag a 「余剰ハートの{heart}Nつにつき」 counter from the `つ → paid_energy` wire alias to `surplus_heart`, and move a trailing 「＋Nまでしか増えない」 cap from whichever leg carried the sentence onto the `modify_score` leg (PL!N-bp8-029-L). |
+| `_fix_distinct_cost_per_unit` | 「コストの異なる…1枚につき」 emits `per_unit_aggregate: "distinct_cost"`. `distinct` on an **effect** only decodes `card_name`/`true`/`distinct`, so the condition-side `distinct: "cost"` value cannot be reused (PL!-bp8-009-P). |
+| `_fix_cost_waited_delayed_restriction` | Collapses a bogus `sequential[change_state, restriction]` produced by 「これによりウェイトにしたメンバーは」 into the single delayed `restriction` every other card with that sentence already emits, tagged `anaphora: "cost_waited"` (PL!HS-bp8-020-L). |
+| `_fix_single_member_cost_pick_without_target` | A 「…メンバー1人のコストを＋N」 boost with no printed 「自分の」 has no `target`, and the implicit pick requires `target: "self"`. Fills the implied target and re-runs `_insert_implicit_single_member_cost_pick` (idempotent) so the delta lands on ONE member (PL!HS-bp8-020-L). |
+| `_check_ability_gain_from_text` | Emits `picker: "most_hearts"` for 「ほかのすべてのメンバーより多くのハートを持つメンバーは…を得る」, using the effect's existing picker field rather than a new wire type (PL!N-bp8-031-L). |
+| `_walk_propagate_sequential_links` | 「それらの中に…がある場合」 whose condition is a `comparison_condition` carrying `card_property` is converted to a `card_count_condition` (count 1, `>=`) over `preceding_moved`, and `has_blade_heart` + `negation` is normalised to `no_blade_heart`. The comparison form is a cost TOTAL and never reads `card_property` at all (PL!N-bp8-030-L). |
 
 ### 2.3 Engine-wide fixes (shared by many cards)
 
@@ -96,6 +115,16 @@ closely compares to.
 | `core/game_state/modifiers.rs` constant pass | Two new arms: (a) `cannot_wait_by_effect` now registers into `constant_wait_immune_members`, rebuilt on every pass (nothing used to read the recorded string at all); (b) `ModifyRequiredHearts` printed on a **stage** card, targeting the live zone — previously only `ModifyRequiredHeartsGlobal` and the success-zone path existed, so PL!-bp8-001-P never ran. Bookkeeping lives in `mods.constant_stage_need_heart` (subtract-then-re-add, same contract as the global list). |
 | `ability/effects/move/source.rs` | `source: "preceding_moved"` now applies the effect's **full** filter via `matching_ids_filtered`, not only `characters`. `selection.moved_cards` is shared with the COST phase, so without the filter the return leg picked the card the cost discarded and deployed it (PL!HS-bp8-008-P). |
 | `core/game_state/modifiers.rs` | `block_start_abilities` is excluded from the standing-prohibition accumulator (it is evaluated live, not parked). |
+| `core/game_state/modifiers.rs` constant pass (wave 4) | Both the resource and the cost passes now descend into `sequential` roots **and nested `sequential` wrappers** (`collect_constant_sequential_leaves`). A 常時 printed as 「コスト＋2し、heart01 とブレードを得る」 lives entirely inside that wrapper, and the root-level passes silently dropped the whole aura (PL!-bp8-009-P). |
+| `ability/util/hearts.rs::constant_per_unit_units` | Takes the host's effective cost (`constant_host_cost`) for `per_unit_type: "cost"`, and dispatches `per_unit_aggregate: "distinct_cost"` to `distinct_cost_units`, which counts distinct **effective** costs under the host. |
+| `ability/effects/score.rs` | `surplus_heart_count_for` reads per-colour surplus from `PerformanceSnapshot::surplus_hearts` (the same source `count_surplus_heart` already used), so a 「余剰ハートの{heart}Nつにつき」 score is computed before the follow-up loss zeroes the counters. `capped_units` applies `repeat_limit` to that count. |
+| `ability/condition/comparison.rs` + `ability_ops.rs` | `ConditionContext::most_hearts_recipients` / `most_hearts_on_both_stages` select the unique member with strictly more hearts than every other member on both stages; `execute_gain_ability_effect` reads `picker: "most_hearts"` as that selector. |
+| `ability/effects/target.rs` | `handle_both_targets` returns early for `picker: "most_hearts"`. 「自分と相手のステージの中で」 describes ONE combined search space, not one effect per side, so the generic duplication would have granted the ability twice. |
+| `ability/effects/restriction.rs` | The delayed `cannot_activate` arm now consults `last_cost_waited_members` when the effect carries `anaphora: "cost_waited"`, taking precedence over `changed_state_members` (empty for an effect that no longer changes state) and `recently_moved_cards`. |
+| `ability/cost/handlers.rs` | An exact wait cost (`count: N` with neither `max` nor `any_number`) can no longer be paid short: the optional gate is not offered, the payment paths reject an under-count, and an unpayable optional cost is resolved as a DECLINE (including any 「unless you pay」 alternative) instead of letting the effect run for free. 「N人まで」 keeps its ceiling semantics. |
+| `ability/condition/movement.rs::resolve_moved_cards_source` | The moved-set filter now understands `CardProperty::NoBladeHeart` (it only knew `HasBladeHeart`, so 「ブレードハートを持たない」 rejected nothing) and applies `cost_limit` / `cost_limit_operator`. |
+| `ability/condition/mod.rs::route_location_condition` | The `NoBladeHeart → location evaluator` exception no longer swallows a `preceding_moved` source. That evaluator has no moved path, so the condition returned false unconditionally; moved-source `NoBladeHeart` now stays on the count path. |
+| `ability/condition/card_count.rs::get_group_card_count` | The preceding-moved branch now counts with `matching_card_ids` (the full `CardFilter`) instead of group + card-type only, so `cost_limit` and `card_property` are honoured for `group_condition` nodes too. |
 
 ---
 
@@ -104,48 +133,52 @@ closely compares to.
 “No coverage” means: the ability **parses** to a known action and the generic
 Rust handler exists, but **no test drives this specific card**. It is not a
 claim that the card is broken — it is a claim that its printed text is not yet
-proven end-to-end. `cards/pipeline_report.py` reports **0** semantic issues and
-**0** custom/do-nothing effects, so there is no known parser hole; the gap is
-behavioural proof.
+proven end-to-end.
+
+**`pipeline_report.py` reporting 0 semantic issues does NOT mean there is no
+parser hole.** Wave 4 disproved that reading: 村野さやか, Eutopia, Circle of
+Love, 矢澤にこ and アイシイ all reported clean while their encodings were wrong.
+The dashboard checks that each ability maps to a *known action with known
+fields*; it cannot check that those fields mean what the card says. Only a
+behavioural test can. Treat a clean dashboard as "no unknown vocabulary", never
+as "the card works".
 
 Current split of the 100 BP08 print groups (a print group is one name+type with
 one ability signature, so art/rarity variants collapse into one row):
 
 | Status | Count |
 |---|---|
-| Fully covered (every ability has a test) | **23** |
-| Has abilities, **no** card-specific test | **53** |
+| Fully covered (every ability has a test) | **31** |
+| Has abilities, **no** card-specific test | **45** |
 | Vanilla (no ability) | **24** |
 
-### 3.1 Covered print groups (23)
+### 3.1 Covered print groups (31)
 
 `LL-bp8-001-R＋`, `PL!-bp8-001-P`, `PL!-bp8-003-P`, `PL!-bp8-005-P`,
-`PL!-bp8-013-N`, `PL!-bp8-015-N`, `PL!-bp8-018-N`, `PL!-bp8-019-L`,
-`PL!-bp8-020-L`, `PL!-bp8-023-L`, `PL!HS-bp8-001-P`, `PL!HS-bp8-004-P`,
+`PL!-bp8-007-P`, `PL!-bp8-009-P`, `PL!-bp8-013-N`, `PL!-bp8-015-N`,
+`PL!-bp8-018-N`, `PL!-bp8-019-L`, `PL!-bp8-020-L`, `PL!-bp8-021-L`,
+`PL!-bp8-023-L`, `PL!HS-bp8-001-P`, `PL!HS-bp8-002-P`, `PL!HS-bp8-004-P`,
 `PL!HS-bp8-005-P`, `PL!HS-bp8-007-P`, `PL!HS-bp8-008-P`, `PL!HS-bp8-012-N`,
-`PL!HS-bp8-013-N`, `PL!HS-bp8-015-N`, `PL!N-bp8-001-P`, `PL!N-bp8-005-P`,
-`PL!N-bp8-017-N`, `PL!N-bp8-024-N`, `PL!N-bp8-027-L`.
+`PL!HS-bp8-013-N`, `PL!HS-bp8-015-N`, `PL!HS-bp8-020-L`, `PL!N-bp8-001-P`,
+`PL!N-bp8-005-P`, `PL!N-bp8-017-N`, `PL!N-bp8-024-N`, `PL!N-bp8-027-L`,
+`PL!N-bp8-029-L`, `PL!N-bp8-030-L`, `PL!N-bp8-031-L`.
 
-### 3.2 Not covered (53) — no behavioural test yet
+### 3.2 Not covered (45) — no behavioural test yet
 
 | Card | Name | Type | Parsed actions |
 |---|---|---|---|
 | PL!-bp8-002-P | 絢瀬絵里 | メンバー | change_state |
 | PL!-bp8-004-P | 園田海未 | メンバー | modify_cost |
 | PL!-bp8-006-P | 西木野真姫 | メンバー | move_cards |
-| PL!-bp8-007-P | 東條 希 | メンバー | sequential |
 | PL!-bp8-008-P | 小泉花陽 | メンバー | move_cards |
-| PL!-bp8-009-P | 矢澤にこ | メンバー | sequential, move_cards |
 | PL!-bp8-010-N | 高坂穂乃果 | メンバー | move_cards |
 | PL!-bp8-011-N | 絢瀬絵里 | メンバー | change_state |
 | PL!-bp8-012-N | 南ことり | メンバー | move_cards |
 | PL!-bp8-014-N | 星空 凛 | メンバー | draw_card |
 | PL!-bp8-017-N | 小泉花陽 | メンバー | look_and_select |
-| PL!-bp8-021-L | それは僕たちの奇跡 | ライブ | look_and_select |
 | PL!-bp8-022-L | Hello,星を数えて | ライブ | modify_score |
 | PL!-bp8-024-L | SUNNY DAY SONG | ライブ | sequential |
 | PL!-bp8-025-L | にこぷり♡女子道 | ライブ | sequential |
-| PL!HS-bp8-002-P | 村野さやか | メンバー | gain_resource, sequential |
 | PL!HS-bp8-003-P | 大沢瑠璃乃 | メンバー | discard_until_count, gain_resource |
 | PL!HS-bp8-006-P | 安養寺姫芽 | メンバー | look_and_select |
 | PL!HS-bp8-009-N | 日野下花帆 | メンバー | move_cards |
@@ -156,7 +189,6 @@ one ability signature, so art/rarity variants collapse into one row):
 | PL!HS-bp8-017-L | Bloom the smile, Bloom the dream! | ライブ | sequential |
 | PL!HS-bp8-018-L | Holiday∞Holiday | ライブ | modify_score |
 | PL!HS-bp8-019-L | 不思議と君とライブラリー | ライブ | sequential, modify_score |
-| PL!HS-bp8-020-L | アイシイ | ライブ | sequential |
 | PL!HS-bp8-021-L | みらくりえーしょん | ライブ | sequential |
 | PL!HS-bp8-022-L | トモダチになれる場所 | ライブ | gain_resource, move_cards |
 | PL!HS-bp8-023-L | EdelinieN | ライブ | sequential |
@@ -180,9 +212,6 @@ one ability signature, so art/rarity variants collapse into one row):
 | PL!N-bp8-025-L | 虹色Passions！ | ライブ | draw_card |
 | PL!N-bp8-026-L | Solitude Rain | ライブ | conditional_on_result |
 | PL!N-bp8-028-L | Dress Code | ライブ | conditional_on_result |
-| PL!N-bp8-029-L | Circle of Love | ライブ | sequential |
-| PL!N-bp8-030-L | Stay | ライブ | modify_required_hearts, sequential |
-| PL!N-bp8-031-L | Eutopia | ライブ | gain_ability |
 
 Every `-P＋ / -R＋ / -SEC / -SECL / -SECE / -PE` art or rarity variant of a row
 shares that row's parsed ability set, so a test written for the base print
@@ -190,20 +219,20 @@ covers the variants too.
 
 ### 3.3 What still needs to be ADDED (ranked)
 
-1. **Behavioural tests for the 53 rows above.** Highest-value first, because the
-   generic handler has never been driven with these shapes:
-   * `PL!N-bp8-029-L` Circle of Love — surplus-heart consumption (`余剰ハート`),
-     which no BP08 test currently exercises.
-   * `PL!-bp8-009-P` 矢澤にこ / `PL!-bp8-007-P` 東條 希 — multi-leg
-     `sequential` with `move_cards`, the shape most likely to hide an ordering
-     bug.
-   * `PL!HS-bp8-020-L` アイシイ — a `sequential` **inside** a `sequential`
-     (nested compound), which no BP08 test covers.
-   * `PL!N-bp8-031-L` Eutopia — live-card `gain_ability` (granting an ability to
-     a live card rather than to a member).
-   * `PL!HS-bp8-002-P` 村野さやか — `per_unit` blade aura keyed on cost, plus a
-     live-start cost +5 that gates a ≥20 follow-up. Note the follow-up needs a
-     second cost raiser on stage to ever fire, so the test has to build one.
+1. **Behavioural tests for the 46 rows above.** Highest-value first, ordered by
+   how much new engine surface each one touches:
+   * `PL!-bp8-022-L` Hello,星を数えて / `PL!N-bp8-010-P` 三船栞子 —
+     `modify_score` gated on yell-revealed cards.
+   * `PL!N-bp8-026-L` Solitude Rain / `PL!N-bp8-028-L` Dress Code /
+     `PL!N-bp8-025-L` 虹色Passions！ — `conditional_on_result`, which no BP08
+     test drives yet.
+   * `PL!HS-bp8-017-L` … `PL!HS-bp8-023-L` — six consecutive 蓮ノ空 lives, all
+     `sequential`/`modify_score`; good bulk coverage once the shapes above are
+     pinned.
+   * The `move_cards` cluster (`PL!-bp8-006-P`, `PL!-bp8-008-P`, `PL!-bp8-012-N`,
+     `PL!HS-bp8-009-N`, `PL!HS-bp8-010-N`, `PL!HS-bp8-011-N`,
+     `PL!HS-bp8-016-N`) — cheapest of all, since the handler is well covered
+     elsewhere; these mostly need a board.
 2. **Yell / `revealed_cards` coverage.** Several BP08 payoffs read
    “エールにより公開された自分のカード” (`PL!-bp8-022-L`, `PL!N-bp8-010-P`,
    `PL!-bp8-008-P`, `PL!N-bp8-003-P`). Only the Snow halation grant and the
@@ -214,6 +243,38 @@ covers the variants too.
 4. **FAQ rulings for BP08.** `cards.json` `faq` arrays are empty for every BP08
    card; no Q-ruling has been encoded. If official Q&A lands, it needs the
    usual `qa_data.json` treatment.
+
+### 3.4 Structural debt this work exposed (not yet paid down)
+
+These are the reasons each wave-4 card needed a bespoke fix instead of a
+one-line change. They are worth paying down before the next expansion, because
+every one of them silently accepts a wrong encoding:
+
+* **`AbilityEffect` is stringly typed.** `per_unit_type`, `resource`, `target`,
+  `duration`, `sign`, `picker` and `condition` are free-form strings read
+  independently by a dozen evaluators. A typo or an alias collision
+  (`つ → paid_energy`) is invisible until a card misbehaves. A single typed
+  `PerUnit` discriminator with a closed enum would have caught Circle of Love
+  and 村野さやか at parse time.
+* **Several passes write `per_unit_type`.** The explicit-clause branch and the
+  bare-keyword fallback both assign it, with last-writer-wins semantics. The
+  fallback should only run when no explicit branch matched — that is now true
+  for `コストNにつき`, but the same hazard exists for the other units.
+* **Constant evaluation has two independent walkers.** `recalculate_constants`
+  and `recalculate_constant_cost_modifiers_with_ids` each had their own
+  leaf-walking logic, and both only looked at root-level effects. A 常時 nested
+  inside a `sequential` was invisible to both. They now share
+  `collect_constant_sequential_leaves`, but the duplication is still a standing
+  risk.
+* **The bytecode decoder silently falls back.** `read_distinct_value` maps any
+  unknown string to `CardName` and only logs. That is how a `distinct: "cost"`
+  on an effect would have become "distinct card names" without an error. Unknown
+  enum values on the wire should be hard errors.
+* **No semantic gate exists.** `refresh.py --check` proves the generated
+  artifacts agree with each other, and `pipeline_report.py` proves the
+  vocabulary is known. Neither proves the printed text is encoded. A
+  `card_encoding("PL!N-bp8-029-L")` dev command that prints the decoded tree
+  next to the printed text would make every future card review mechanical.
 
 ---
 
@@ -229,7 +290,7 @@ covers the variants too.
 
 | File | Contents |
 |---|---|
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–18: every BP08 card with a behavioural pin (52 tests). |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–25: every BP08 card with a behavioural pin (**85 tests**). Sections 19–25 are the fourth wave — cards whose encoding was still wrong while every freshness gate reported clean. |
 | `engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs` | The `exclude_characters` baton fix (2 tests). |
 | `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `docs/ABILITY_MATRIX.md` | Generated coverage views; regenerate, never hand-edit. |
 
@@ -260,9 +321,11 @@ Last verified state of this tree:
 refresh.py --check   →  PASS build provenance / parser round-trip /
                         inventory freshness / name_key freshness /
                         card art parity        →  clean
-cargo test --test run_all  →  4605 passed; 0 failed; 0 ignored
-test_inventory.py    →  1029/1093 unique abilities referenced by a test
-                        (64 untested), 900 cards, ~4612 tests
+cargo test --test run_all  →  4638 passed; 0 failed; 0 ignored
+test_inventory.py    →  1041/1093 unique abilities referenced by a test
+                        (52 untested), 900 cards, ~4645 tests
 ```
+
+BP08 print groups: **31 covered / 45 uncovered / 24 vanilla** of 100.
 
 `test_output/` is git-ignored and never committed.

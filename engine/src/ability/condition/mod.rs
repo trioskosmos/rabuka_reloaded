@@ -258,10 +258,20 @@ impl<'a> ConditionContext<'a> {
         // Deliberately narrow: `has_blade_heart` + `negation` stays on the count path,
         // where that polarity reading is what the 11 `card_count_condition` nodes
         // (and `preceding_moved` sources such as PL!SP-bp5-002) depend on.
-        if condition.get_card_property() == Some(crate::card::CardProperty::NoBladeHeart) {
+        //
+        // …but NOT when the counted set is the cards a preceding step MOVED.
+        // `evaluate_location_condition` has no moved-source path at all, so a
+        // `no_blade_heart` filter over 「それらの中に」 returned false
+        // unconditionally (PL!N-bp8-030-L). `resolve_moved_cards_source` reads
+        // `CardProperty::NoBladeHeart` as a per-card property, which is the same
+        // polarity the printed clause means, so the count path is correct there.
+        let moved_source = condition.get_source().is_some_and(is_moved_source);
+        if condition.get_card_property() == Some(crate::card::CardProperty::NoBladeHeart)
+            && !moved_source
+        {
             return self.evaluate_location_condition(condition);
         }
-        if condition.get_count().is_some() || condition.get_source() == Some("preceding_moved") {
+        if condition.get_count().is_some() || moved_source {
             if condition.get_distinct().is_some_and(|d| d.is_distinct())
                 && condition.get_locations().is_some()
             {
@@ -982,6 +992,7 @@ mod group;
 mod location;
 mod movement;
 mod comparison;
+pub(crate) use comparison::most_hearts_on_both_stages;
 mod compound;
 mod predicates;
 mod state;

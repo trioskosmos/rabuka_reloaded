@@ -188,6 +188,59 @@ impl ConstantAccum {
     }
 }
 
+/// Walk a 常時 `sequential` tree down to its actionable leaves.
+///
+/// Returns each leaf with its nearest enclosing sequential wrapper. A per-unit
+/// clause is often declared on the WRAPPER rather than on the leaves it scales:
+/// 「…1枚につき、＋２し、heart01 ブレードを得る」 parses to
+/// `sequential[modify_cost(per_unit), sequential[gain blade, gain heart](per_unit)]`.
+/// Looking only one level deep saw the second `sequential` instead of the gains,
+/// so the whole aura was silently dropped.
+fn collect_constant_sequential_leaves<'a>(
+    actions: &'a [Box<crate::card::AbilityEffect>],
+    wrapper: Option<&'a crate::card::AbilityEffect>,
+    out: &mut Vec<(
+        &'a crate::card::AbilityEffect,
+        Option<&'a crate::card::AbilityEffect>,
+    )>,
+) {
+    for sub in actions {
+        if sub.action == crate::ability::enums::ActionType::Sequential {
+            if let Some(inner) = sub.actions() {
+                collect_constant_sequential_leaves(inner, Some(sub.as_ref()), out);
+            }
+        } else {
+            out.push((sub.as_ref(), wrapper));
+        }
+    }
+}
+
+/// Scale one 常時 sequential leaf's printed amount by its own (or inherited)
+/// per-unit clause. A leaf with no per-unit clause keeps its printed amount, so
+/// the seven other 常時 sequential abilities in the corpus are unchanged.
+fn constant_sequential_units(
+    gs: &GameState,
+    card_id: i16,
+    per_unit: Option<&crate::card::AbilityEffect>,
+    base: u8,
+) -> i16 {
+    let Some(pu) = per_unit else {
+        return i16::from(base);
+    };
+    let host_cost = gs.constant_host_cost(card_id);
+    let player = gs.constant_per_unit_player(card_id, pu.target_any());
+    crate::ability::util::constant_per_unit_units(
+        pu,
+        player,
+        &gs.card_database,
+        &gs.mods.orientation_modifiers,
+        &gs.mods,
+        card_id,
+        host_cost,
+    )
+    .saturating_mul(i16::from(base))
+}
+
 impl GameState {
     /// Compute the opponent-front targets for a constant "正面のエリア" (front area)
     /// ability. Given the activating card's stage slot, mirrors to the opponent's
@@ -927,6 +980,24 @@ fn commit_constant_results(
         }
     }
 
+    /// Effective (displayed) cost of a card, including constant cost modifiers.
+    ///
+    /// Used by cost-keyed per-unit constants (「このメンバーのコストNにつき」).
+    /// Matches `crate::constants::floored_cost` so the blade count agrees with
+    /// the cost the player sees; an absolute `set` override wins over additive
+    /// modifiers just as it does when the cost is displayed.
+    fn constant_host_cost(&self, card_id: i16) -> u8 {
+        let base = self
+            .card_database
+            .get_card(card_id)
+            .and_then(|c| c.cost)
+            .unwrap_or(0);
+        match self.mods.get_cost_modifier_set(card_id) {
+            Some(set) if set != 0 => crate::constants::saturate_u8(i32::from(set)),
+            _ => crate::constants::floored_cost(base, self.mods.get_cost_modifier(card_id)),
+        }
+    }
+
     pub fn recalculate_constants(&mut self) {
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("recalculate_constants");
@@ -1072,6 +1143,7 @@ fn commit_constant_results(
                                             // `target: "opponent"` (相手のステージにいる…)
                                             // counts the OPPOSING player's stage; anything
                                             // else defaults to the host's own side.
+                                            let host_cost = self.constant_host_cost(card_id);
                                             let player = self.constant_per_unit_player(
                                                 card_id,
                                                 effect.target_any(),
@@ -1081,7 +1153,9 @@ fn commit_constant_results(
                                                 player,
                                                 &self.card_database,
                                                 &self.mods.orientation_modifiers,
+                                                &self.mods,
                                                 card_id,
+                                                host_cost,
                                             );
                                             let base = if effect.max.unwrap_or(false) {
                                                 1u8
@@ -1206,6 +1280,7 @@ fn commit_constant_results(
                                         } else if effect.per_unit_any().unwrap_or(false) {
                                             // Same target=opponent resolution as the
                                             // blade path above.
+                                            let host_cost = self.constant_host_cost(card_id);
                                             let player = self.constant_per_unit_player(
                                                 card_id,
                                                 effect.target_any(),
@@ -1215,7 +1290,9 @@ fn commit_constant_results(
                                                 player,
                                                 &self.card_database,
                                                 &self.mods.orientation_modifiers,
+                                                &self.mods,
                                                 card_id,
+                                                host_cost,
                                             )
                                         } else {
                                             i16::from(effect.count_any().unwrap_or(1))
@@ -1690,21 +1767,34 @@ crate::ability::enums::ActionType::ModifyRequiredHearts => {
                                     }
                                 }
                             }
-crate::ability::enums::ActionType::Sequential => {
-                if let Some(actions) = effect.actions() {
-                    // A nested condition needs its own context: the one
+                            crate::ability::enums::ActionType::Sequential => {
+                                if let Some(actions) = effect.actions() {
+                                    // A nested condition needs its own context: the one
                                     // inside `constant_entry_gate_met` is gone by the time
                                     // the accumulation half runs. Same construction as that
                                     // helper — `skip_phase_gate` for the same reason.
-                                    let self_player = if self.player1.stage.stage.contains(&card_id)
-                                    {
+                                    let self_player = if self.player1.stage.stage.contains(&card_id) {
                                         Some(&self.player1)
                                     } else {
                                         Some(&self.player2)
                                     };
                                     let mut ctx = crate::ability::condition::ConditionContext::new_with_self(self, self_player);
                                     ctx.skip_phase_gate = true;
-for sub in actions.iter().map(|b| b.as_ref()) {
+
+                                    // Walk the tree to its LEAVES. PL!-bp8-009-P
+                                    // 矢澤にこ nests the 「heart01 ブレード」 pair in a
+                                    // SECOND sequential whose per-unit multiplier lives
+                                    // on the WRAPPER, not on the gain_resource leaves;
+                                    // the old loop looked only one level deep and saw
+                                    // another `sequential` where a gain should be, so
+                                    // the whole 常時 aura was dead (0 / 0 / 0).
+                                    let mut leaves: Vec<(
+                                        &crate::card::AbilityEffect,
+                                        Option<&crate::card::AbilityEffect>,
+                                    )> = Vec::new();
+                                    collect_constant_sequential_leaves(actions, None, &mut leaves);
+
+                                    for (sub, wrapper) in leaves {
                                         let sub_cond = sub
                                             .condition
                                             .as_ref()
@@ -1713,54 +1803,69 @@ for sub in actions.iter().map(|b| b.as_ref()) {
                                             continue;
                                         }
                                         if sub.action
-                                            == crate::ability::enums::ActionType::GainResource
+                                            != crate::ability::enums::ActionType::GainResource
                                         {
-                                            match sub.resource_any().unwrap_or("") {
-                                                "blade" => {
-                                                    let n = i16::from(
-                                                        sub.resource_icon_count_any()
-                                                            .unwrap_or(sub.count.unwrap_or(1)),
-                                                    );
-                                                    *acc.exp_blade.entry(card_id).or_insert(0) += n;
-                                                    acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                            continue;
+                                        }
+                                        // Own per-unit clause wins; otherwise inherit
+                                        // the nearest sequential wrapper's.
+                                        let per_unit = if sub.per_unit_any().unwrap_or(false) {
+                                            Some(sub)
+                                        } else {
+                                            wrapper.filter(|w| w.per_unit_any().unwrap_or(false))
+                                        };
+                                        match sub.resource_any().unwrap_or("") {
+                                            "blade" => {
+                                                let base = sub
+                                                    .resource_icon_count_any()
+                                                    .unwrap_or(sub.count.unwrap_or(1));
+                                                let n = constant_sequential_units(
+                                                    self, card_id, per_unit, base,
+                                                );
+                                                *acc.exp_blade.entry(card_id).or_insert(0) += n;
+                                                acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                                    card_id,
+                                                    ui_text(&effect.text),
+                                                    card_id,
+                                                    n,
+                                                    None,
+                                                    ui_kind("blade"),
+                                                ));
+                                            }
+                                            "heart" => {
+                                                let n = constant_sequential_units(
+                                                    self,
+                                                    card_id,
+                                                    per_unit,
+                                                    sub.count.unwrap_or(1),
+                                                );
+                                                let hc_list = sub.heart_colors_any();
+                                                // Split the count evenly across the
+                                                // named colours. `i32` for the
+                                                // division only: a colour list
+                                                // can be long enough that the
+                                                // quotient must not itself be
+                                                // the thing that saturates.
+                                                let per_color = crate::constants::saturate_i16(
+                                                    n.i32_count() / hc_list.len().max(1).i32_count(),
+                                                );
+                                                for hc in hc_list {
+                                                    *acc.exp_heart
+                                                        .entry(card_id)
+                                                        .or_default()
+                                                        .entry(hc.clone())
+                                                        .or_insert(0) += per_color;
+                                                    acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
                                                         card_id,
                                                         ui_text(&effect.text),
                                                         card_id,
-                                                        n,
-                                                        None,
-                                                        ui_kind("blade"),
+                                                        per_color,
+                                                        Some(hc.clone()),
+                                                        ui_kind("heart"),
                                                     ));
                                                 }
-                                                "heart" => {
-                                                    let n = i16::from(sub.count.unwrap_or(1));
-                                                    let hc_list = sub.heart_colors_any();
-                                                    // Split the count evenly across the
-                                                    // named colours. `i32` for the
-                                                    // division only: a colour list
-                                                    // can be long enough that the
-                                                    // quotient must not itself be
-                                                    // the thing that saturates.
-                                                    let per_color = crate::constants::saturate_i16(
-                                                        n.i32_count() / hc_list.len().max(1).i32_count(),
-                                                    );
-                                                    for hc in hc_list {
-                                                        *acc.exp_heart
-                                                            .entry(card_id)
-                                                            .or_default()
-                                                            .entry(hc.clone())
-                                                            .or_insert(0) += per_color;
-                                                        acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                                            card_id,
-                                                            ui_text(&effect.text),
-                                                            card_id,
-                                                            per_color,
-                                                            Some(hc.clone()),
-                                                            ui_kind("heart"),
-                                                        ));
-                                                    }
-                                                }
-                                                _ => {}
                                             }
+                                            _ => {}
                                         }
                                     }
                                 }
@@ -1968,9 +2073,35 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 let Some(ref effect) = cost_ability.effect else {
                     continue;
                 };
-                if effect.action != crate::ability::enums::ActionType::ModifyCost {
+                // A 常時 `sequential` may carry a `modify_cost` LEG: PL!-bp8-009-P
+                // 矢澤にこ prints 「…1枚につき、このメンバーのコストを＋２し、heart01
+                // ブレードを得る」 as sequential[modify_cost, sequential[gains]]. The
+                // pass below used to look only at the ROOT action, skipped the whole
+                // ability, and the printed +2 never appeared. Collect cost leaves so
+                // both the flat and the sequential shape run the same rules.
+                let mut cost_leaves: Vec<(
+                    &crate::card::AbilityEffect,
+                    Option<&crate::card::AbilityEffect>,
+                )> = Vec::new();
+                if effect.action == crate::ability::enums::ActionType::ModifyCost {
+                    cost_leaves.push((effect, None));
+                } else if effect.action == crate::ability::enums::ActionType::Sequential {
+                    if let Some(actions) = effect.actions() {
+                        let mut leaves = Vec::new();
+                        collect_constant_sequential_leaves(actions, None, &mut leaves);
+                        cost_leaves.extend(
+                            leaves
+                                .into_iter()
+                                .filter(|(leaf, _)| {
+                                    leaf.action == crate::ability::enums::ActionType::ModifyCost
+                                }),
+                        );
+                    }
+                }
+                if cost_leaves.is_empty() {
                     continue;
                 }
+                for (effect, wrapper) in cost_leaves {
                 // LL-bp7-001 play-time cost (手札3枚捨てて10) is NOT a passive constant;
                 // it is handled via the pre-play choice hook in phases.rs.
                 // Detect by: set 10 + location hand + 3 characters + optional.
@@ -2055,18 +2186,37 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     // wrapping.
                     let mut value = i16::from(effect.value_any().unwrap_or(0));
 
-                    // Handle per_unit cost reduction (e.g. "1 per other card in hand")
-                    if effect.per_unit_any().unwrap_or(false) {
-                        let player = self.resolve_target_player(effect.target_name());
+                    // Handle per_unit cost reduction (e.g. "1 per other card in hand").
+                    // A sequential leaf may INHERIT the per-unit clause from its
+                    // enclosing wrapper rather than declaring it itself.
+                    let per_unit_src = if effect.per_unit_any().unwrap_or(false) {
+                        Some(effect)
+                    } else {
+                        wrapper.filter(|w| w.per_unit_any().unwrap_or(false))
+                    };
+                    if let Some(pu) = per_unit_src {
+                        let player = self.resolve_target_player(pu.target_name());
                         // per_unit_location overrides the counting zone when the
                         // parser determines the per-unit count targets a different
                         // zone than the effect's location (e.g. count stage members
                         // while the cost modifier itself applies to hand cards).
-                        let per_unit_loc = effect.per_unit_location_any();
-                        let loc2 = effect.location_any();
+                        let per_unit_loc = pu.per_unit_location_any();
+                        let loc2 = pu.location_any();
                         let count_zone = per_unit_loc.or(loc2).unwrap_or(Zone::Hand.to_str());
-                        let count = if count_zone == "stage" && effect.group_names_any().is_some() {
-                            let group_name = effect.group_name();
+                        let count = if pu.per_unit_aggregate_any().as_deref()
+                            == Some("distinct_cost")
+                        {
+                            // 「コストの異なるメンバーカード1枚につき」 — distinct
+                            // effective costs, host-scoped under-member stack.
+                            crate::ability::util::distinct_cost_units(
+                                pu,
+                                player,
+                                &self.card_database,
+                                &self.mods,
+                                cid,
+                            )
+                        } else if count_zone == "stage" && pu.group_names_any().is_some() {
+                            let group_name = pu.group_name();
                             let card_db = &self.card_database;
                             let matches = player
                                 .stage
@@ -2087,7 +2237,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                             // honoring the group filter (e.g. pb2-006 桜小路きな子:
                             // 「下にある『Liella!』のメンバーカード1枚につき」).
                             let card_db = &self.card_database;
-                            let group_name = effect.group_name();
+                            let group_name = pu.group_name();
                             let matches = player
                                 .stage
                                 .under_cards
@@ -2110,8 +2260,8 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                 .len()
                                 .u8_count()
                         };
-                        let per_unit_count = effect.per_unit_count_any().unwrap_or(1);
-                        let exclude_self = effect.exclude_self_any().unwrap_or(false);
+                        let per_unit_count = pu.per_unit_count_any().unwrap_or(1);
+                        let exclude_self = pu.exclude_self_any().unwrap_or(false);
                         let effective = if exclude_self {
                             count.saturating_sub(1)
                         } else {
@@ -2179,6 +2329,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                         _ => {}
                     }
                 }
+                } // for (effect, wrapper) in cost_leaves
             }
         }
 

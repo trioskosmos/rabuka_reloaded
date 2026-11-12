@@ -7,7 +7,7 @@ use crate::core::constants::CountCast;
 
 use super::super::enums::Zone;
 use crate::card::CardDatabase;
-use crate::HashMap;
+use crate::{HashMap, HashSet};
 #[cfg(feature = "no_std")]
 use alloc::{
     string::{String, ToString},
@@ -46,6 +46,49 @@ pub fn constant_per_unit_zone(effect: &crate::card::AbilityEffect) -> &str {
     loc_b.or(per_b).unwrap_or(Zone::Hand.to_str())
 }
 
+/// Number of DISTINCT effective costs among the cards a per-unit clause counts.
+///
+/// 「コストの異なるメンバーカード1枚につき」 (PL!-bp8-009-P 矢澤にこ) is the
+/// same distinctness template as 「名前の異なる…1枚につき」: three stacked cards
+/// sharing one cost are ONE unit, not three. `per_unit_aggregate:
+/// "distinct_cost"` selects this aggregate instead of a plain card tally.
+///
+/// Costs are EFFECTIVE (printed + constant modifiers), exactly as
+/// `ConditionContext::modified_cost` reads them for `distinct: "cost"`
+/// conditions, so a cost-changing aura cannot smuggle in extra units.
+/// Under-member stacks are HOST-SCOPED — 「このメンバーの下に置かれている」 —
+/// via the same `under_member_cards` helper the tally path uses.
+pub fn distinct_cost_units(
+    effect: &crate::card::AbilityEffect,
+    player: &crate::player::Player,
+    card_db: &CardDatabase,
+    mods: &crate::core::game_modifiers::GameModifiers,
+    host_card_id: i16,
+) -> u8 {
+    let zone = constant_per_unit_zone(effect);
+    let mut filter = effect.filter_subset();
+    filter.exclude_self = Some(host_card_id);
+    let cards: Vec<i16> = if Zone::from_str(zone) == Some(Zone::UnderMember) {
+        super::under_member_cards(player, Some(host_card_id))
+    } else {
+        super::zone_cards(player, zone).to_vec()
+    };
+    let mut seen: HashSet<u8> = HashSet::default();
+    for cid in cards {
+        if cid == -1 || !filter.matches(card_db, cid, true) {
+            continue;
+        }
+        let Some(card) = card_db.get_card(cid) else {
+            continue;
+        };
+        seen.insert(crate::constants::effective_stat(
+            card.cost.unwrap_or(0),
+            mods.get_cost_modifier(cid),
+        ));
+    }
+    seen.len().u8_count()
+}
+
 /// Compute the `units` part of a constant per_unit gain (before `base`).
 /// This is the `resolve_per_unit_count / per_unit_count + max cap` stanza
 /// that was copy-pasted between blade/heart constant paths in `modifiers.rs`.
@@ -54,16 +97,30 @@ pub fn constant_per_unit_units(
     player: &crate::player::Player,
     card_db: &CardDatabase,
     orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
+    mods: &crate::core::game_modifiers::GameModifiers,
     host_card_id: i16,
+    host_cost: u8,
 ) -> i16 {
     let zone = constant_per_unit_zone(effect);
     let mut filter = effect.filter_subset();
     filter.exclude_self = Some(host_card_id);
+    // 「このメンバーのコストNにつき」 measures the HOST member's effective cost,
+    // not a tally of cards in a zone. `per_unit_zone` has no entry for "cost"
+    // (it is not a zone), so the generic tally would return 1 and the divisor
+    // would silently zero the whole effect out. PL!HS-bp8-002-P 村野さやか
+    // prints 「このメンバーのコスト５につき、ブレードを得る」 — cost 15 grants
+    // three blades, cost 4 grants none.
+    let per_count = if effect.per_unit_type_any() == Some("cost") {
+        host_cost
+    // 「コストの異なる…1枚につき」 counts DISTINCT COSTS, not cards. Must
+    // precede the tally branch: `per_unit_type` still names a zone here.
+    } else if effect.per_unit_aggregate_any().as_deref() == Some("distinct_cost") {
+        distinct_cost_units(effect, player, card_db, mods, host_card_id)
     // 「…のスコアの合計Nにつき」 counts a POINTS total, not a card tally: four
     // score-1 lives are 4 cards but only 4 points, and 「合計5につき」 must not fire
     // on them. Same zone, same filter, same host scoping as the tally below, so the
     // two always agree on WHICH cards are in scope.
-    let per_count = if effect.per_unit_aggregate_any().as_deref() == Some("score") {
+    } else if effect.per_unit_aggregate_any().as_deref() == Some("score") {
         super::resolve_per_unit_score_sum(
             Some(zone),
             player,

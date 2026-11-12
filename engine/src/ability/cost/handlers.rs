@@ -927,8 +927,35 @@ let source = cost.source_str().unwrap_or("");
                         Some("active"),
                         gs.activating_card,
                     );
-                if candidates.is_empty() {
-                    return Ok(());
+                // 「メンバー2人をウェイトにしてもよい」 (PL!HS-bp8-020-L) names an
+                // EXACT count: without `max`/`any_number` the cost cannot be
+                // paid with fewer members, so the offer must not be made at all.
+                // 「3人まで」 (PL!-pb1-008-P＋) carries both flags and stays a
+                // ceiling, payable with any number ≥1.
+                let required = cost.count.unwrap_or(1) as usize;
+                let is_exact =
+                    !cost.max.unwrap_or(false) && !cost.any_number_any().unwrap_or(false);
+                if candidates.is_empty() || (is_exact && candidates.len() < required) {
+                    // No legal payment exists, so the offer is never made — and
+                    // the effect must NOT run for free. Resolve the entry as a
+                    // DECLINE, exactly like an answered `skip_optional_cost`
+                    // (including any 「unless you pay」 alternative).
+                    if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                        entry.mark_cost_paid();
+                        let alt = entry
+                            .ability
+                            .cost
+                            .as_ref()
+                            .and_then(|c| c.alternative_effect_any());
+                        entry.effect_started = false;
+                        entry.optional_cost_result = Some(false);
+                        if let Some(alt_effect) = alt {
+                            entry.pending_actions = vec![alt_effect.clone()];
+                        } else {
+                            entry.pending_actions.clear();
+                        }
+                    }
+                    return self.resume_pending_actions(gs);
                 }
             }
         let cost_description = if state_change == "wait" {
@@ -973,6 +1000,16 @@ let source = cost.source_str().unwrap_or("");
             // For mandatory costs this means the cost cannot be paid.
             if candidates.is_empty() {
                 return Err("No matching members on stage to change state".to_string());
+            }
+            // Exact-count guard (see the optional-gate above): 「2人」 needs two
+            // candidates; only a 「…まで」 ceiling may be paid short.
+            let is_exact = !cost.max.unwrap_or(false) && !cost.any_number_any().unwrap_or(false);
+            if is_exact && candidates.len() < count {
+                return Err(format!(
+                    "Not enough members to pay the exact wait cost ({} < {})",
+                    candidates.len(),
+                    count
+                ));
             }
 
             if candidates.len() <= count {
@@ -1586,6 +1623,18 @@ let source = cost.source_str().unwrap_or("");
                     // Q137 / Rule 1.3.2.1: No active members to wait — cost cannot be paid.
                     if candidates.is_empty() {
                         return Err("No matching members on stage to change state".to_string());
+                    }
+                    // Exact-count guard, same rule as pay_cost_change_state:
+                    // 「メンバー2人をウェイトにしてもよい」 needs two candidates;
+                    // only a 「…まで」 ceiling (max/any_number) may be paid short.
+                    let is_exact =
+                        !cost.max.unwrap_or(false) && !cost.any_number_any().unwrap_or(false);
+                    if is_exact && candidates.len() < count {
+                        return Err(format!(
+                            "Not enough members to pay the exact wait cost ({} < {})",
+                            candidates.len(),
+                            count
+                        ));
                     }
 
                     if candidates.len() <= count {

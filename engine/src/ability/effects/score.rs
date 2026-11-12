@@ -49,9 +49,61 @@ pub(crate) fn per_unit_source_cards(player: &crate::player::Player, location: Op
     }
 }
 
+/// 「自分が持つ余剰ハートの heart02 2つにつき」 counts SURPLUS HEARTS, which
+/// are not cards: no zone tally can see them. Their per-colour breakdown lives
+/// on the performance snapshot written before ライブ成功時 abilities fire —
+/// the same source `ConditionContext::count_surplus_heart` reads (Q174).
+///
+/// Without a colour filter, the engine's own surplus counters are the source
+/// of truth. A colour filter with no snapshot is NOT silently widened to all
+/// colours: that would score every surplus heart on the board. It fails
+/// closed with a warning instead.
+pub(crate) fn surplus_heart_count_for(
+    gs: &GameState,
+    player: &crate::player::Player,
+    colors: &[String],
+) -> u8 {
+    if !colors.is_empty() {
+        if !gs.live_surplus_ready_this_turn {
+            log::warn!(
+                "[SCORE_SURPLUS] per-colour surplus requested before live \
+                 clearance; no snapshot available, counting 0"
+            );
+            return 0;
+        }
+        return gs
+            .performance_snapshots
+            .iter()
+            .find(|snap| snap.player_id == player.id)
+            .map(|snap| {
+                colors
+                    .iter()
+                    .map(|hc| {
+                        snap.surplus_hearts[crate::card::parse_heart_color(hc).index()]
+                    })
+                    .fold(0u8, u8::saturating_add)
+            })
+            .unwrap_or_else(|| {
+                log::warn!(
+                    "[SCORE_SURPLUS] no performance snapshot for {} with colours {:?}",
+                    player.id,
+                    colors
+                );
+                0
+            });
+    }
+    if player.id == gs.player1.id {
+        gs.self_live_surplus_count
+    } else {
+        gs.opponent_live_surplus_count
+    }
+}
+
 /// How many units a per-unit `modify_score` requirement counts, resolving the
-/// effective zone and the `"paid_energy"` special case. Shared by the
-/// live-total and per-card paths, which otherwise duplicate the whole block.
+/// effective zone and the `"paid_energy"` / `"surplus_heart"` special cases.
+/// Shared by the live-total and per-card paths, which otherwise duplicate the
+/// whole block.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn per_unit_matching_count(
     player: &crate::player::Player,
     card_db: &CardDatabase,
@@ -65,6 +117,10 @@ pub(crate) fn per_unit_matching_count(
     // The owner-scoped reveal buffer, resolved by the caller because the reveal list
     // lives on the `GameState` and not on `player` (see `revealed_cards_of`).
     revealed: &[i16],
+    // Surplus hearts likewise live on `GameState` (performance snapshots), and
+    // the per-card path below holds a MUTABLE borrow of it while counting.
+    // Resolve once in the caller and pass the number in.
+    surplus_heart_count: Option<u8>,
 ) -> u8 {
     // Special pseudo-zones like "heart_colors" come from per_unit_type and take
     // priority; otherwise `location` overrides the zone (e.g. EMOTION has
@@ -96,7 +152,12 @@ pub(crate) fn per_unit_matching_count(
         cards.extend_from_slice(revealed);
         return util::count_filtered(&cards, card_db, filter, heart_colors, false);
     }
-    if effective_per_unit_zone == Some("paid_energy") {
+    if effective_per_unit_zone == Some("surplus_heart") {
+        // PL!N-bp8-029-L Circle of Love: 「余剰ハートの heart02 2つにつき」.
+        // Not a card zone and not an energy cost — the count was resolved from
+        // the performance snapshot by the caller.
+        surplus_heart_count.unwrap_or(0)
+    } else if effective_per_unit_zone == Some("paid_energy") {
         // `paid_energy` = the generic 「Nつにつき」 counter applied to an energy
         // cost: the number of energy paid in the current cost step.
         log::debug!("[PER_UNIT_paid_energy] last_cost_energy_count={}", last_energy);
@@ -268,6 +329,17 @@ impl AbilityResolver {
         let is_live_total = target == "live_total";
         // live_total is effect-scoped to the live owner (self), not a literal player id.
         let resolved_target = if is_live_total { "self" } else { target.as_str() };
+        // `performance_snapshots` lives on GameState, and the per-card path
+        // below holds a MUTABLE player borrow while it counts. Resolve the
+        // surplus-heart total once, here, before that borrow exists.
+        let surplus_heart_count = (per_unit_type_str.as_deref() == Some("surplus_heart"))
+            .then(|| {
+                surplus_heart_count_for(
+                    gs,
+                    gs.resolve_target_player(resolved_target),
+                    effect.per_unit_heart_colors_any(),
+                )
+            });
         let orientation_modifiers = gs.mods.orientation_modifiers.clone();
         let last_energy = gs.mods.last_cost_energy_count;
         let has_floor = is_live_total
@@ -295,6 +367,7 @@ impl AbilityResolver {
                     &orientation_modifiers,
                     last_energy,
                     &util::revealed_cards_of(gs, resolved_target),
+                    surplus_heart_count,
                 );
                 value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())
             } else {
@@ -459,6 +532,7 @@ impl AbilityResolver {
                     &orientation_modifiers,
                     last_energy,
                     &revealed_self,
+                    surplus_heart_count,
                 );
                 // per_unit_count: apply value once per N units (e.g. 4 energy = +1)
                 value * capped_units(matching_count, per_unit_count_val, effect.repeat_limit_any())

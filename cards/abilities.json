@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-12T11:54:40.955387",
+  "generated_at": "2026-11-12T17:45:08.186111",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "3fa81341",
+  "engine_commit": "3a93c368",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -2121,7 +2121,8 @@
             "per_unit": true,
             "per_unit_count": 1,
             "per_unit_type": "under_member",
-            "location": "under_member"
+            "location": "under_member",
+            "per_unit_aggregate": "distinct_cost"
           },
           {
             "text": "{{heart_01.png|heart01}}{{icon_blade.png|ブレード}}を得る",
@@ -2153,7 +2154,8 @@
             "per_unit_count": 1,
             "per_unit_type": "under_member",
             "card_type": "member_card",
-            "location": "under_member"
+            "location": "under_member",
+            "per_unit_aggregate": "distinct_cost"
           }
         ],
         "heart_colors": [
@@ -17070,7 +17072,7 @@
         "count": 1,
         "per_unit": true,
         "per_unit_count": 5,
-        "per_unit_type": "member"
+        "per_unit_type": "cost"
       }
     },
     {
@@ -20738,6 +20740,7 @@
         "ability_gain_trigger": "常時",
         "ability_gain": "【常時】ライブの合計スコアを+1する。",
         "all": true,
+        "picker": "most_hearts",
         "gained_effect": {
           "text": "ライブの合計スコアを+1する",
           "action": "modify_score",
@@ -26992,7 +26995,6 @@
         "action": "modify_score",
         "value": 1,
         "operation": "add",
-        "max_repeats": 2,
         "per_unit": true,
         "per_unit_count": 2,
         "per_unit_type": "revealed_cards",
@@ -27002,7 +27004,8 @@
         ],
         "target": "live_total",
         "card_property": "has_blade_heart",
-        "negation": true
+        "negation": true,
+        "max_repeats": 2
       }
     },
     {
@@ -33886,23 +33889,10 @@
           },
           {
             "text": "これによりウェイトにしたメンバーは、次のターンのアクティブフェイズにアクティブしない",
-            "action": "sequential",
-            "actions": [
-              {
-                "text": "これによりウェイトにしたメンバーは",
-                "state_change": "wait",
-                "card_type": "member_card",
-                "action": "change_state",
-                "count": 1
-              },
-              {
-                "text": "次のターンのアクティブフェイズにアクティブしない",
-                "action": "restriction",
-                "restriction_type": "cannot_activate",
-                "delayed": true,
-                "count": 1
-              }
-            ]
+            "action": "restriction",
+            "restriction_type": "cannot_activate",
+            "delayed": true,
+            "anaphora": "cost_waited"
           }
         ],
         "heart_colors": [
@@ -33926,6 +33916,17 @@
         "action": "sequential",
         "actions": [
           {
+            "text": "『DOLLCHESTRA』のメンバー1人を選ぶ",
+            "source": "stage",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "action": "select",
+            "group_names": [
+              "DOLLCHESTRA"
+            ]
+          },
+          {
             "text": "『DOLLCHESTRA』のメンバー1人の{{icon_energy.png|E}}を+5する",
             "count": 1,
             "card_type": "member_card",
@@ -33935,7 +33936,8 @@
             "action": "modify_cost",
             "operation": "add",
             "value": 5,
-            "duration": "live_end"
+            "duration": "live_end",
+            "target": "self"
           },
           {
             "text": "自分のステージにいる『蓮ノ空』のメンバーのコストが合計30以上の場合、このカードのスコアを+1する",
@@ -38387,19 +38389,19 @@
             "self_target": true,
             "per_unit": true,
             "per_unit_count": 2,
-            "per_unit_type": "paid_energy",
+            "per_unit_type": "surplus_heart",
             "per_unit_heart_colors": [
               "heart02"
             ],
-            "all": true
+            "all": true,
+            "max_repeats": 3
           },
           {
             "text": "自分は余剰ハートをすべて失う。この能力ではスコアは+3までしか増えない",
             "action": "gain_resource",
             "resource": "surplus_heart",
             "all": true,
-            "sign": "negative",
-            "max_repeats": 3
+            "sign": "negative"
           }
         ],
         "all": true,
@@ -38475,14 +38477,13 @@
                 "虹ヶ咲"
               ],
               "card_type": "member_card",
-              "count": 9,
+              "count": 1,
               "operator": ">=",
-              "comparison_type": "cost",
-              "negation": true,
               "cost_limit": 9,
               "cost_limit_operator": ">=",
-              "card_property": "has_blade_heart",
-              "type": "comparison_condition"
+              "card_property": "no_blade_heart",
+              "type": "card_count_condition",
+              "source": "preceding_moved"
             },
             "action": "modify_score",
             "value": 1,

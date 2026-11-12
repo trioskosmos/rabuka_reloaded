@@ -112,6 +112,31 @@ impl AbilityResolver {
             }
         }
 
+        // 「ほかのすべてのメンバーより多くのハートを持つメンバーは…を得る」
+        // (PL!N-bp8-031-L Eutopia). `picker: "most_hearts"` is the parser's
+        // marker for this superlative, which otherwise decays into `all: true`
+        // and grants the ability to the activating LIVE card. Recipients are
+        // selected by a property, not by a zone/count, so the normal
+        // selection/stage-member-targeting paths above do not apply. A tie for
+        // the maximum yields no recipient at all.
+        if effect.picker_any() == Some("most_hearts") && self.selection.cards.is_empty() {
+            let winners =
+                crate::ability::condition::most_hearts_on_both_stages(gs);
+            log::debug!("[GAIN_ABILITY] most_hearts recipients={winners:?}");
+            for target_card in winners {
+                self.execute_gain_ability(
+                    gs,
+                    text,
+                    effect.target_name(),
+                    effect.duration_any(),
+                    effect.gained_effect_any().cloned().map(Box::new),
+                    effect.ability_gain_trigger_any(),
+                    Some(target_card),
+                )?;
+            }
+            return Ok(());
+        }
+
         let targets: Vec<i16> = if self.selection.cards.is_empty() {
             // 「これによってウェイト状態になったメンバーは…を得る」 — the gain
             // carries no explicit target; the anaphora points at the member(s)

@@ -59,6 +59,21 @@
 //!     sits in the live-card zone.
 //! 18. **PL!HS-bp8-001-P** — 登場: mill 3, and only if ALL THREE are
 //!     『スリーズブーケ』 activate 2 energy.
+//!
+//! Section 19 starts the fourth wave: cards whose ENCODING is still wrong even
+//! though every freshness gate is clean.
+//!
+//! 19. **PL!HS-bp8-002-P** — 常時 「このメンバーのコスト５につき、ブレードを
+//!     得る」. The parser emitted `per_unit_type: "member"` (a stage-member
+//!     tally) because the bare-keyword pass overwrote the correct `"cost"`
+//!     branch. The engine now divides the HOST's effective cost by 5.
+//! 20. **PL!N-bp8-031-L** — ライブ成功時: only the member with MORE hearts
+//!     than every other member on BOTH stages gains 「常時 ライブの合計スコア
+//!     ＋１」. The superlative was dropped entirely from the encoding.
+//! 21. **PL!N-bp8-029-L** — ライブ成功時: +1 score per TWO OWN heart02
+//!     surplus hearts, capped at +3, then lose ALL surplus hearts. The
+//!     「2つにつき」 counter was encoded as `paid_energy` and the printed
+//!     score cap landed on the surplus-LOSS leg instead of the score leg.
 
 use crate::helpers::*;
 use rabuka_engine::card::{BladeColor, HeartColor};
@@ -1605,3 +1620,871 @@ fn two_song_for_sugar_and_one_other_card_activate_nothing() {
     );
 }
 
+
+// ---------------------------------------------------------------------------
+// 19. PL!HS-bp8-002-P 村野さやか — 常時: one blade per 5 of THIS MEMBER's cost
+// ---------------------------------------------------------------------------
+//
+// Printed: 「常時 このメンバーのコスト５につき、{{icon_blade.png|ブレード}}を得る。」
+//
+// The unit is the HOST's cost, NOT a tally of members on the stage. Before the
+// fix the parser wrote `per_unit_type: "member"`, so the constant pass counted
+// the OTHER stage members and divided by five — a board with five extra
+// members granted one blade regardless of さやか's cost. Base cost is 11.
+
+const SAYAKA_BP8: &str = "PL!HS-bp8-002-P"; // cost 11
+
+/// Stage さやか, apply `cost_delta` to her displayed cost, and return the blade
+/// modifier the 常時 pass puts on HER (not on anyone else).
+fn sayaka_blades(cost_delta: i16, extra_stage_members: usize) -> i16 {
+    let mut game = setup();
+    let sayaka = game.id(SAYAKA_BP8);
+    game.add_to_stage(MemberArea::Center, sayaka);
+    for _ in 0..extra_stage_members {
+        let vanilla = game.id(FILLER);
+        let free = game
+            .state
+            .player1
+            .stage
+            .stage
+            .iter()
+            .position(|&id| id == -1)
+            .expect("test board needs a free stage slot");
+        game.state.player1.stage.stage[free] = vanilla;
+    }
+    if cost_delta != 0 {
+        game.state.mods.add_cost_modifier(sayaka, cost_delta);
+    }
+    game.state.recalculate_constants();
+    game.state.mods.get_blade_modifier(sayaka)
+}
+
+#[test]
+fn sayaka_gains_two_blades_at_her_printed_cost_11() {
+    assert_eq!(
+        sayaka_blades(0, 0),
+        2,
+        "cost 11 / 5 = 2 blades (floor, not round)"
+    );
+}
+
+#[test]
+fn sayaka_gains_three_blades_when_her_cost_reaches_16() {
+    // Her own ライブ開始時 ability grants +5 until live end. Here the delta is
+    // applied directly so the pin measures only the 常時 per-unit resolver.
+    assert_eq!(sayaka_blades(5, 0), 3, "cost 16 / 5 = 3 blades");
+}
+
+#[test]
+fn sayaka_gains_no_blade_below_cost_5() {
+    assert_eq!(sayaka_blades(-7, 0), 0, "cost 4 / 5 = 0 blades");
+}
+
+#[test]
+fn sayaka_blade_count_does_not_depend_on_how_many_members_are_staged() {
+    // The regression this whole section exists for: with `per_unit_type:
+    // "member"` the blade count tracked the number of OTHER stage members
+    // instead of her cost. A stage has three areas, so two vanilla members
+    // fill the remaining two.
+    assert_eq!(sayaka_blades(0, 0), 2);
+    assert_eq!(sayaka_blades(0, 2), 2, "a full stage changes nothing");
+    assert_eq!(
+        sayaka_blades(5, 2),
+        3,
+        "at cost 16, still exactly three blades with a full stage"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 20. PL!N-bp8-031-L Eutopia — ライブ成功時: the strictly-most-hearts member
+// ---------------------------------------------------------------------------
+//
+// Printed: 「ライブ成功時 自分と相手のステージの中で、ほかのすべてのメンバー
+// より多くのハートを持つメンバーは、ライブ終了時まで、「常時 ライブの合計
+// スコアを＋１する。」を得る。」
+//
+// The parser kept `all: true` (「…メンバーは」) but dropped the superlative
+// 「ほかのすべてのメンバーより多くのハートを持つ」. The engine then bound the
+// gain to the activating LIVE card. Now `picker: "most_hearts"` selects over
+// BOTH stages with a STRICT comparison — a tie grants the ability to nobody.
+
+const EUTOPIA_BP8: &str = "PL!N-bp8-031-L";
+const HEART6_A: &str = "PL!SP-bp1-022-N"; // 鬼塚冬毬 — 6 hearts, vanilla
+const HEART6_B: &str = "PL!S-bp2-017-N"; // 6 hearts, vanilla
+const HEART5: &str = "PL!SP-sd2-019-SD2"; // 若菜四季 — 5 hearts, vanilla
+// FILLER (高坂 穂乃果) is a vanilla 2-heart member.
+
+/// Put Eutopia in the live-card zone and script both stages. Returns the ids
+/// in the same order as the inputs, plus the live card id.
+fn eutopia_board(own: &[&str], opp: &[&str]) -> (TestGame, Vec<i16>, Vec<i16>, i16) {
+    let mut game = setup();
+    let live = game.id(EUTOPIA_BP8);
+    game.state.player1.live_card_zone.cards.push(live);
+    let mut own_ids = Vec::new();
+    for (slot, no) in own.iter().enumerate() {
+        let id = game.id(no);
+        game.state.player1.stage.stage[slot] = id;
+        own_ids.push(id);
+    }
+    let mut opp_ids = Vec::new();
+    for (slot, no) in opp.iter().enumerate() {
+        let id = game.id(no);
+        game.state.player2.stage.stage[slot] = id;
+        opp_ids.push(id);
+    }
+    game.state.recalculate_constants();
+    (game, own_ids, opp_ids, live)
+}
+
+fn eutopia_fire(own: &[&str], opp: &[&str]) -> (TestGame, Vec<i16>, Vec<i16>, i16) {
+    let (mut game, own_ids, opp_ids, live) = eutopia_board(own, opp);
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    (game, own_ids, opp_ids, live)
+}
+
+#[test]
+fn eutopia_grants_only_the_unique_most_hearts_member_on_both_stages() {
+    let (game, own, opp, live) =
+        eutopia_fire(&[HEART6_A, FILLER], &[HEART5, FILLER]);
+
+    let gained = &game.state.gained_abilities;
+    assert_eq!(
+        gained.len(),
+        1,
+        "exactly one member qualifies; got {gained:?}"
+    );
+    assert!(
+        gained.contains_key(&own[0]),
+        "the 6-heart own member must gain 「常時 ライブの合計スコアを＋１する」"
+    );
+    for id in own.iter().skip(1).chain(opp.iter()) {
+        assert!(!gained.contains_key(id), "a lower-heart member must not gain it");
+    }
+    assert!(
+        !gained.contains_key(&live),
+        "the live card itself is not a stage member and must not gain it"
+    );
+}
+
+#[test]
+fn eutopia_can_grant_to_an_opponent_member() {
+    // 「自分と相手のステージの中で」 — the search space is both stages.
+    let (game, own, opp, _) = eutopia_fire(&[FILLER], &[HEART6_A, HEART5]);
+    assert_eq!(game.state.gained_abilities.len(), 1);
+    assert!(game.state.gained_abilities.contains_key(&opp[0]));
+    assert!(!game.state.gained_abilities.contains_key(&own[0]));
+}
+
+#[test]
+fn eutopia_grants_nothing_when_two_members_tie_for_most_hearts() {
+    // 「より多く」 is strict: with two 6-heart members neither is greater than
+    // ALL others, so nobody gains the ability.
+    let (game, own, opp, _) =
+        eutopia_fire(&[HEART6_A, FILLER], &[HEART6_B, HEART5]);
+    assert!(
+        game.state.gained_abilities.is_empty(),
+        "a tie must grant nothing; got {:?}",
+        game.state.gained_abilities
+    );
+    let _ = (own, opp);
+}
+
+#[test]
+fn eutopia_gained_constant_really_adds_one_to_the_live_total_score() {
+    let (mut game, _, _, live) = eutopia_board(&[HEART6_A, FILLER], &[HEART5]);
+    // The board itself can carry unrelated constant score bonuses; pin the
+    // DELTA contributed by the freshly gained 常時, not an absolute zero.
+    let before = game.state.mods.p1_constant_total_score_bonus;
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        before + 1,
+        "the gained 「常時 ライブの合計スコアを＋１する」 must add exactly one"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 21. PL!N-bp8-029-L Circle of Love — ライブ成功時: surplus-heart scoring
+// ---------------------------------------------------------------------------
+//
+// Printed: 「ライブ成功時 自分が持つ余剰ハートの heart02 2つにつき、このカード
+// のスコアを＋１する。その後、自分は余剰ハートをすべて失う。この能力では
+// スコアは＋３までしか増えない。」
+//
+// Two independent encoding holes:
+//   * 「…2つにつき」 was read as the generic 「つ」 counter, i.e. `paid_energy`.
+//     A costless ライブ成功時 ability has paid 0 energy, so the card scored +0
+//     on every board. Surplus hearts are not cards and not energy; their
+//     per-colour breakdown lives in `performance_snapshots[].surplus_hearts`.
+//   * The generic 「Nまでしか」 pass attached `max_repeats: 3` to whichever leg
+//     carried the trailing sentence — the その後 surplus-LOSS leg — leaving the
+//     score leg uncapped. Exactly backwards from the printed rule.
+//
+// The score is measured BEFORE the loss (「その後」), so a +N result with the
+// surplus subsequently zeroed also pins the sequential ordering.
+
+const CIRCLE_OF_LOVE_BP8: &str = "PL!N-bp8-029-L";
+
+/// Build the state the real live flow produces before ライブ成功時 fires:
+/// per-colour surplus in a performance snapshot plus the total counters.
+/// `other_color` surplus deliberately sits on heart03 so the colour filter
+/// has something to reject.
+fn circle_board(heart02_surplus: u8, other_color_surplus: u8) -> (TestGame, i16) {
+    use rabuka_engine::types::{Breakdown, PerformanceSnapshot};
+
+    let mut game = setup();
+    let live = game.id(CIRCLE_OF_LOVE_BP8);
+    game.state.player1.live_card_zone.cards.push(live);
+
+    let mut surplus = [0u8; 8];
+    surplus[HeartColor::Heart02.index()] = heart02_surplus;
+    surplus[HeartColor::Heart03.index()] = other_color_surplus;
+    let total = heart02_surplus.saturating_add(other_color_surplus);
+    // `execute_gain_surplus_heart` derives `last_surplus_loss_count` from
+    // total_hearts minus the lives' requirements. With no lives in this
+    // scripted snapshot, total_hearts IS the surplus — the same number the
+    // engine writes into the counters at live resolution.
+    game.state.performance_snapshots.push(PerformanceSnapshot {
+        turn: 1,
+        player_id: game.state.player1.id.to_string(),
+        lives: Vec::new(),
+        member_contributions: Vec::new(),
+        yell_cards: Vec::new(),
+        total_hearts: surplus,
+        total_score: 0,
+        success: true,
+        note_icons: 0,
+        yell_count: 0,
+        breakdown: Breakdown {
+            hearts: Vec::new(),
+            blades: Vec::new(),
+            allocations: Vec::new(),
+            requirements: Vec::new(),
+            transforms: Vec::new(),
+            scores: Vec::new(),
+        },
+        triggered_abilities: Vec::new(),
+        p0_wins: false,
+        p1_wins: true,
+        performance_need_heart_modifiers: Vec::new(),
+        surplus_hearts: surplus,
+        revealed_ids: Vec::new(),
+        base_score_total: 0,
+        card_bonus_total: 0,
+    });
+    game.state.live_surplus_ready_this_turn = true;
+    game.state.self_live_surplus_count = total;
+    (game, live)
+}
+
+/// Fire the printed ability and return the DELTA on the live card's own score.
+fn circle_score_delta(heart02_surplus: u8, other_color_surplus: u8) -> (TestGame, i16, i16) {
+    let (mut game, live) = circle_board(heart02_surplus, other_color_surplus);
+    let before = game.state.mods.get_score_modifier(live);
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    assert!(
+        !game.has_pending_choice(),
+        "Circle of Love has no choice to answer: {:?}",
+        game.get_pending_choice()
+    );
+    let delta = game.state.mods.get_score_modifier(live) - before;
+    (game, live, delta)
+}
+
+#[test]
+fn circle_of_love_scores_one_per_two_heart02_surplus_hearts() {
+    assert_eq!(circle_score_delta(2, 0).2, 1, "2 heart02 surplus → +1");
+    assert_eq!(circle_score_delta(4, 0).2, 2, "4 heart02 surplus → +2");
+    assert_eq!(circle_score_delta(5, 0).2, 2, "5 / 2 floors to +2");
+}
+
+#[test]
+fn circle_of_love_counts_only_heart02_surplus() {
+    // 「余剰ハートの heart02 2つにつき」 — surplus of other colours is still
+    // surplus, but it is not what this card counts.
+    assert_eq!(
+        circle_score_delta(0, 8).2,
+        0,
+        "eight heart03 surplus hearts must not score anything"
+    );
+    assert_eq!(
+        circle_score_delta(2, 8).2,
+        1,
+        "heart03 surplus must not join the heart02 pairs"
+    );
+}
+
+#[test]
+fn circle_of_love_scores_nothing_without_surplus() {
+    assert_eq!(circle_score_delta(0, 0).2, 0, "no surplus → +0");
+    assert_eq!(circle_score_delta(1, 0).2, 0, "a single heart02 → +0");
+}
+
+#[test]
+fn circle_of_love_score_increase_is_capped_at_plus_three() {
+    // 16 heart02 surplus would be +8; 「この能力ではスコアは＋３までしか
+    // 増えない」 caps it. Before the fix this was uncapped (0, because the
+    // counter read paid energy) while `max_repeats` sat on the loss leg.
+    assert_eq!(circle_score_delta(6, 0).2, 3, "6 hearts → +3 (cap reached)");
+    assert_eq!(circle_score_delta(16, 0).2, 3, "16 hearts → still +3");
+}
+
+#[test]
+fn circle_of_love_scores_before_losing_all_surplus_hearts() {
+    let (game, _, delta) = circle_score_delta(4, 2);
+    assert_eq!(delta, 2, "the score used the PRE-loss heart02 count");
+    assert_eq!(
+        game.state.self_live_surplus_count, 0,
+        "「その後、自分は余剰ハートをすべて失う」 must zero own surplus"
+    );
+    assert_eq!(
+        game.state.mods.last_surplus_loss_count, 6,
+        "the engine must record all 6 surplus hearts as lost"
+    );
+    assert_eq!(
+        game.state.opponent_live_surplus_count, 0,
+        "the opponent's surplus is untouched by this ability"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 22. PL!-bp8-007-P 東條 希 — 登場: mill 4, then a conditional blade
+// ---------------------------------------------------------------------------
+//
+// Printed: 「登場 自分のデッキの上からカードを4枚控え室に置く。それらの中に
+// 『μ's』のライブカードがある場合、ライブ終了時まで、ブレードを得る。」
+//
+// The gate is over `preceding_moved` — only the four cards THIS effect milled,
+// restricted to a 『μ's』 LIVE card. A μ's member or a live from another group
+// must not open it, and the mill itself is unconditional.
+
+const NOZOMI_BP8: &str = "PL!-bp8-007-P";
+const MUSE_LIVE: &str = "PL!-bp8-021-L"; // それは僕たちの奇跡
+const OTHER_GROUP_LIVE: &str = "PL!HS-bp8-020-L"; // アイシイ (蓮ノ空)
+
+fn nozomi_mill_board(top_four: &[&str]) -> (TestGame, i16) {
+    let mut game = setup();
+    let nozomi = game.id(NOZOMI_BP8);
+    game.add_to_stage(MemberArea::Center, nozomi);
+    for _ in 0..10 {
+        let f = game.id(FILLER);
+        game.state.player1.main_deck.cards.push(f);
+    }
+    for no in top_four.iter().rev() {
+        let c = game.id(no);
+        game.state.player1.main_deck.cards.insert(0, c);
+    }
+    (game, nozomi)
+}
+
+fn nozomi_debut(top_four: &[&str]) -> (i16, usize) {
+    let (mut game, nozomi) = nozomi_mill_board(top_four);
+    let before = game.state.mods.get_blade_modifier(nozomi);
+    fire_trigger(&mut game, nozomi, AbilityTrigger::Debut, "登場");
+    let blades = game.state.mods.get_blade_modifier(nozomi) - before;
+    (blades, game.state.player1.waitroom.cards.len())
+}
+
+#[test]
+fn nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live() {
+    let (blades, milled) = nozomi_debut(&[FILLER, FILLER, MUSE_LIVE, FILLER]);
+    assert_eq!(milled, 4, "「デッキの上からカードを4枚控え室に置く」");
+    assert_eq!(blades, 1, "one 『μ's』 live among the four → exactly one blade");
+}
+
+#[test]
+fn nozomi_gains_no_blade_without_a_muse_live_among_the_four() {
+    let (blades, milled) = nozomi_debut(&[FILLER, FILLER, FILLER, FILLER]);
+    assert_eq!(milled, 4, "the mill is unconditional");
+    assert_eq!(blades, 0, "four μ's MEMBERS are not a μ's LIVE card");
+}
+
+#[test]
+fn nozomi_gate_rejects_a_live_card_of_another_group() {
+    let (blades, milled) = nozomi_debut(&[OTHER_GROUP_LIVE, FILLER, FILLER, FILLER]);
+    assert_eq!(milled, 4);
+    assert_eq!(blades, 0, "a 蓮ノ空 live is not a 『μ's』 live card");
+}
+
+// ---------------------------------------------------------------------------
+// 23. PL!-bp8-009-P 矢澤にこ — 常時: one step per DISTINCT under-member cost
+// ---------------------------------------------------------------------------
+//
+// Printed: 「常時 このメンバーの下に置かれているコストの異なるメンバーカード
+// 1枚につき、このメンバーのコストを＋２し、heart01 ブレードを得る。」
+//
+// 「コストの異なる」 is a DISTINCTNESS constraint over the stacked member cards
+// (the same template as 「名前の異なる…1枚につき」): three cards sharing one cost
+// are ONE unit, not three. The encoding had no distinctness at all, and both
+// legs sat inside a `sequential` (the blade leg inside ANOTHER `sequential`),
+// which neither 常時 constant pass descended into.
+
+const NICO_BP8: &str = "PL!-bp8-009-P"; // cost 11
+/// Abilityless members at four different printed costs. Chosen so the three
+/// observable modifiers can only be right if the engine reads the costs.
+const MEMBER_COST_2: &str = "PL!-PR-014-PR";
+const MEMBER_COST_5: &str = "PL!-bp5-010-N";
+const MEMBER_COST_9: &str = "PL!-PR-005-PR";
+const MEMBER_COST_13: &str = "PL!SP-bp1-022-N";
+/// An abilityless LIVE card — not a メンバーカード, so it must never be a unit.
+const NON_MEMBER_UNDER: &str = "PL!-sd1-019-SD";
+
+/// Returns (cost modifier, blade modifier, heart01 modifier) on 矢澤にこ.
+/// `under` goes under HER (center, index 1); `elsewhere` goes under a different
+/// staged member (left, index 0) to pin host scoping.
+fn nico_aura(under: &[&str], elsewhere: &[&str]) -> (i16, i16, i16) {
+    let mut game = setup();
+    let nico = game.id(NICO_BP8);
+    game.add_to_stage(MemberArea::Center, nico);
+    assert_eq!(
+        game.state.player1.stage.stage[1], nico,
+        "center must hold 矢澤にこ — under_cards[1] is her stack"
+    );
+    if !elsewhere.is_empty() {
+        let other_host = game.id(FILLER);
+        game.add_to_stage(MemberArea::LeftSide, other_host);
+        for &no in elsewhere {
+            let c = game.id(no);
+            game.state.player1.stage.under_cards[0].push(c);
+        }
+    }
+    for &no in under {
+        let c = game.id(no);
+        game.state.player1.stage.under_cards[1].push(c);
+    }
+    game.state.recalculate_constants();
+    (
+        game.state.mods.get_cost_modifier(nico),
+        game.state.mods.get_blade_modifier(nico),
+        game.state.mods.get_heart_modifier(nico, HeartColor::Heart01),
+    )
+}
+
+#[test]
+fn nico_with_an_empty_stack_has_no_aura() {
+    assert_eq!(
+        nico_aura(&[], &[]),
+        (0, 0, 0),
+        "zero distinct costs → no cost/blade/heart at all"
+    );
+}
+
+#[test]
+fn nico_scales_one_step_per_distinct_cost() {
+    // One distinct cost → +2 / +1 blade / +1 heart01.
+    assert_eq!(nico_aura(&[MEMBER_COST_5], &[]), (2, 1, 1));
+    // Three distinct costs → three steps of the whole tail.
+    assert_eq!(
+        nico_aura(&[MEMBER_COST_2, MEMBER_COST_9, MEMBER_COST_13], &[]),
+        (6, 3, 3)
+    );
+    // Five distinct costs → five steps.
+    assert_eq!(
+        nico_aura(
+            &[MEMBER_COST_2, FILLER, MEMBER_COST_5, MEMBER_COST_9, MEMBER_COST_13],
+            &[]
+        ),
+        (10, 5, 5)
+    );
+}
+
+#[test]
+fn nico_duplicate_costs_count_once_not_once_per_card() {
+    // Three cards, ONE distinct cost. Before the fix this was three units.
+    assert_eq!(
+        nico_aura(&[FILLER, FILLER, FILLER], &[]),
+        (2, 1, 1),
+        "「コストの異なる」 — three cost-4 cards are ONE unit"
+    );
+    // Two at cost 4 plus one at cost 9 → two units, not three.
+    assert_eq!(
+        nico_aura(&[FILLER, FILLER, MEMBER_COST_9], &[]),
+        (4, 2, 2)
+    );
+}
+
+#[test]
+fn nico_ignores_non_members_under_her() {
+    // A live card has no printed cost; counting it would add a phantom unit.
+    assert_eq!(
+        nico_aura(&[NON_MEMBER_UNDER], &[]),
+        (0, 0, 0),
+        "「メンバーカード1枚につき」 — a live card is not a unit"
+    );
+    assert_eq!(
+        nico_aura(&[FILLER, NON_MEMBER_UNDER], &[]),
+        (2, 1, 1),
+        "the live card must not add a second unit"
+    );
+}
+
+#[test]
+fn nico_counts_only_the_cards_under_herself() {
+    // Cards stacked under ANOTHER stage member must not scale this member's aura.
+    assert_eq!(
+        nico_aura(&[FILLER], &[MEMBER_COST_2, MEMBER_COST_5, MEMBER_COST_9]),
+        (2, 1, 1),
+        "「このメンバーの下に置かれている」 is host-scoped"
+    );
+    assert_eq!(
+        nico_aura(&[], &[MEMBER_COST_2, MEMBER_COST_5, MEMBER_COST_9]),
+        (0, 0, 0),
+        "another member's stack grants 矢澤にこ nothing"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 24. PL!HS-bp8-020-L アイシイ — an optional wait cost that locks its victims,
+//     and a cost boost that must land BEFORE the 30-cost gate
+// ---------------------------------------------------------------------------
+//
+// Printed (ab#0):
+//   ライブ開始時 メンバー2人をウェイトにしてもよい：このカードの必要ハートを
+//   heart00 ×3 減らす。これによりウェイトにしたメンバーは、次のターンの
+//   アクティブフェイズにアクティブしない。
+//
+// Printed (ab#1):
+//   ライブ開始時 ライブ終了時まで、『DOLLCHESTRA』のメンバー1人のコストを＋５
+//   する。その後、自分のステージにいる『蓮ノ空』のメンバーのコストが合計30
+//   以上の場合、このカードのスコアを＋１する。
+//
+// Three encoding bugs were fixed for this card:
+//   * 「これによりウェイトにしたメンバーは」 became a SECOND `change_state`
+//     (waiting a third member) instead of a restriction on the members the cost
+//     already waited;
+//   * 「メンバー1人」 on the cost boost had no `target`, so the implicit
+//     single-member pick was never inserted and +5 hit every DOLLCHESTRA member;
+//   * the wait cost's exact count was treated as a ceiling, so one member could
+//     pay 「2人」.
+
+const AIISHI: &str = "PL!HS-bp8-020-L";
+/// Vanilla 蓮ノ空 members — no printed ability can perturb the totals.
+const HS_DOLL_9: &str = "PL!HS-bp1-017-N"; // 徒町小鈴, DOLLCHESTRA, cost 9
+const HS_DOLL_4: &str = "PL!HS-bp1-013-N"; // 夕霧綴理, DOLLCHESTRA, cost 4
+const HS_SLICE_9: &str = "PL!HS-bp1-016-N"; // 百生吟子, スリーズブーケ, cost 9
+const HS_EDEL_15: &str = "PL!HS-pb1-023-N"; // セラス, Edel Note, cost 15
+/// A cost-13 member OUTSIDE 蓮ノ空 (5yncri5e!, Superstar series).
+const OUTSIDE_13: &str = "PL!SP-bp1-022-N";
+
+const AREAS: [MemberArea; 3] = [
+    MemberArea::LeftSide,
+    MemberArea::Center,
+    MemberArea::RightSide,
+];
+
+/// アイシイ in the live-card zone with the given members on stage.
+fn aiishi_board(members: &[&str]) -> (TestGame, i16, Vec<i16>) {
+    let mut game = setup();
+    let live = game.id(AIISHI);
+    game.state.player1.live_card_zone.cards.push(live);
+    let mut ids = Vec::new();
+    for (i, no) in members.iter().enumerate() {
+        let id = game.id(no);
+        game.add_to_stage(AREAS[i], id);
+        ids.push(id);
+    }
+    (game, live, ids)
+}
+
+/// Answer the 「メンバー2人をウェイトにしてもよい」 offer.
+///
+/// The prompt is COST-shaped, so it arrives as a SelectTarget over
+/// `pay_optional_cost:skip_optional_cost`; `indices` empty means decline.
+fn aiishi_answer_wait_cost(game: &mut TestGame, indices: &[usize]) {
+    match game.get_pending_choice() {
+        rabuka_engine::ability::types::Choice::SelectTarget { target, .. } => assert_eq!(
+            target, "pay_optional_cost:skip_optional_cost",
+            "「してもよい」 must be offered as a pay/skip gate"
+        ),
+        other => panic!("expected the pay/skip gate, got {other:?}"),
+    }
+    game.select_option(if indices.is_empty() { 0 } else { 1 });
+    game.drain_auto_ability_choices();
+    if !indices.is_empty() {
+        assert_eq!(
+            game.pending_choice_type().as_deref(),
+            Some("SelectCard"),
+            "after paying, the two members to wait must be chosen"
+        );
+        game.select_indices(indices);
+        game.drain_auto_ability_choices();
+    }
+}
+
+#[test]
+fn aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members() {
+    let (mut game, live, members) = aiishi_board(&[HS_DOLL_9, HS_SLICE_9, HS_EDEL_15]);
+    fire_trigger_nth(&mut game, live, AbilityTrigger::LiveStart, "ライブ開始時", 0);
+    aiishi_answer_wait_cost(&mut game, &[0, 1]);
+
+    assert_eq!(
+        game.state.mods.get_need_heart_modifier(live, HeartColor::Heart00),
+        -3,
+        "「このカードの必要ハートをheart00×3減らす」"
+    );
+    for (i, &id) in members.iter().enumerate() {
+        let waited = i < 2;
+        assert_eq!(
+            game.state.mods.get_orientation_modifier(id),
+            if waited { Some("wait") } else { None },
+            "member {i}: exactly the two chosen members are waited"
+        );
+        assert_eq!(
+            game.state.mods.is_delayed_cannot_active(id),
+            waited,
+            "member {i}: 「これによりウェイトにしたメンバーは…アクティブしない」 \
+             keys on the members the COST waited"
+        );
+    }
+}
+
+#[test]
+fn aiishi_declining_the_wait_cost_changes_nothing() {
+    let (mut game, live, members) = aiishi_board(&[HS_DOLL_9, HS_SLICE_9, HS_EDEL_15]);
+    fire_trigger_nth(&mut game, live, AbilityTrigger::LiveStart, "ライブ開始時", 0);
+    aiishi_answer_wait_cost(&mut game, &[]);
+
+    assert_eq!(
+        game.state.mods.get_need_heart_modifier(live, HeartColor::Heart00),
+        0,
+        "no payment, no reduction"
+    );
+    for (i, &id) in members.iter().enumerate() {
+        assert_eq!(
+            game.state.mods.get_orientation_modifier(id),
+            None,
+            "member {i} must stay active"
+        );
+        assert!(
+            !game.state.mods.is_delayed_cannot_active(id),
+            "member {i} must not be locked"
+        );
+    }
+}
+
+#[test]
+fn aiishi_the_wait_cost_needs_two_members() {
+    // 「メンバー2人」 is EXACT: one active member cannot pay it, so the offer is
+    // never made and the effect does not run.
+    let (mut game, live, only) = aiishi_board(&[HS_DOLL_9]);
+    fire_trigger_nth(&mut game, live, AbilityTrigger::LiveStart, "ライブ開始時", 0);
+
+    assert!(
+        !game.has_pending_choice(),
+        "an unpayable exact cost must not be offered, got {:?}",
+        game.get_pending_choice()
+    );
+    assert_eq!(
+        game.state.mods.get_need_heart_modifier(live, HeartColor::Heart00),
+        0,
+        "the reduction must not happen without paying"
+    );
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(only[0]),
+        None,
+        "the lone member stays active"
+    );
+    assert!(!game.state.mods.is_delayed_cannot_active(only[0]));
+}
+
+/// Fire ab#1 and answer the 『DOLLCHESTRA』 member pick, returning the live card.
+///
+/// Every caller stages TWO 『DOLLCHESTRA』 members, so the pick is always
+/// offered and the chain is asserted rather than probed.
+fn aiishi_cost_boost(members: &[&str], pick: usize) -> (TestGame, i16, Vec<i16>) {
+    let (mut game, live, ids) = aiishi_board(members);
+    fire_trigger_nth(&mut game, live, AbilityTrigger::LiveStart, "ライブ開始時", 1);
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "「『DOLLCHESTRA』のメンバー1人」 must be chosen"
+    );
+    game.select_indices(&[pick]);
+    game.drain_auto_ability_choices();
+    (game, live, ids)
+}
+
+#[test]
+fn aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate() {
+    // 9 + 9 + 9 = 27. The +5 must be included in the 蓮ノ空 total, which then
+    // reads 32 ≥ 30. Reading the total first would leave the score at +0.
+    let (game, live, members) = aiishi_cost_boost(&[HS_DOLL_9, HS_DOLL_9, HS_SLICE_9], 0);
+
+    assert_eq!(
+        game.state.mods.get_cost_modifier(members[0]),
+        5,
+        "the chosen 『DOLLCHESTRA』 member gets exactly +5"
+    );
+    assert_eq!(
+        game.state.mods.get_cost_modifier(members[1]),
+        0,
+        "the other 『DOLLCHESTRA』 member must NOT be boosted — 「1人」"
+    );
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        1,
+        "27 + 5 = 32 ≥ 30 → 「このカードのスコアを＋１する」"
+    );
+}
+
+#[test]
+fn aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold() {
+    // 9 + 9 + 4 = 22, +5 = 27 < 30.
+    let (game, live, _) = aiishi_cost_boost(&[HS_DOLL_9, HS_DOLL_4, HS_SLICE_9], 0);
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        0,
+        "27 is below the printed 30, so no score"
+    );
+}
+
+#[test]
+fn aiishi_non_rennosora_members_do_not_count_toward_the_total() {
+    // 9 + 4 (蓮ノ空) + 13 (5yncri5e!) = 13 once the outsider is excluded, and
+    // 18 after the +5. Counting the outsider would read 26 + 5 = 31 and
+    // wrongly award the point.
+    let (game, live, _) = aiishi_cost_boost(&[HS_DOLL_9, HS_DOLL_4, OUTSIDE_13], 0);
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        0,
+        "「『蓮ノ空』のメンバー」 — a Superstar member is not counted"
+    );
+}
+
+#[test]
+fn aiishi_offers_only_dollchestra_members_for_the_cost_boost() {
+    // Two 『DOLLCHESTRA』 members plus a 『スリーズブーケ』 one: the pick must
+    // offer two candidates, not three.
+    let (mut game, live, _) = aiishi_board(&[HS_DOLL_9, HS_DOLL_4, HS_SLICE_9]);
+    fire_trigger_nth(&mut game, live, AbilityTrigger::LiveStart, "ライブ開始時", 1);
+    assert_eq!(
+        game.pending_choice_option_count(),
+        Some(2),
+        "「『DOLLCHESTRA』のメンバー1人」 excludes the スリーズブーケ member"
+    );
+    game.select_indices(&[0]);
+    game.drain_auto_ability_choices();
+    assert!(!game.has_pending_choice());
+}
+
+// ---------------------------------------------------------------------------
+// 25. PL!N-bp8-030-L Stay — 「それらの中に」 must read the FIVE cards just
+//     milled, and 「ブレードハートを持たない」 is a property filter, not a
+//     numeric comparison
+// ---------------------------------------------------------------------------
+//
+// Printed (ab#1):
+//   ライブ成功時 自分のデッキの上からカードを5枚控え室に置く。それらの中に
+//   コスト9以上のブレードハートを持たない『虹ヶ咲』のメンバーカードがある
+//   場合、このカードのスコアを＋１する。
+//
+// The clause was parsed as a `comparison_condition` with `negation: true` on
+// `card_property: has_blade_heart` and **no** `source: preceding_moved`. The
+// engine's comparison evaluator reads a zone cost TOTAL and never looks at
+// `card_property` or `negation`, so both filters were dropped and the zone was
+// whatever the default resolved to — the card scored off the wrong cards, in
+// the wrong place, with the wrong test. 「ある場合」 is an EXISTENCE test:
+// at least one of the moved cards matches.
+
+const STAY: &str = "PL!N-bp8-030-L";
+/// 虹ヶ咲, cost 9, NO blade heart — the printed qualifier.
+const NIJI_COST_9_NO_BH: &str = "PL!N-bp1-018-N";
+/// 虹ヶ咲, cost 10, WITH a blade heart — fails 「ブレードハートを持たない」.
+const NIJI_COST_10_BH: &str = "PL!N-bp1-003-P";
+/// 虹ヶ咲, cost 2, no blade heart — fails 「コスト9以上」.
+const NIJI_COST_2_NO_BH: &str = "PL!N-bp1-002-P";
+/// Cost 13, no blade heart, but NOT 虹ヶ咲 (5yncri5e!).
+const OUTSIDE_COST_13: &str = "PL!SP-bp1-022-N";
+
+/// Stay in the live-card zone with a controlled deck top.
+fn stay_board(top_five: &[&str], sixth: Option<&str>) -> (TestGame, i16) {
+    let mut game = setup();
+    let live = game.id(STAY);
+    game.state.player1.live_card_zone.cards.push(live);
+    for _ in 0..10 {
+        let f = game.id(FILLER);
+        game.state.player1.main_deck.cards.push(f);
+    }
+    // Build the top from the bottom up so `top_five[0]` ends up on top.
+    if let Some(no) = sixth {
+        let c = game.id(no);
+        game.state.player1.main_deck.cards.insert(5, c);
+    }
+    for no in top_five.iter().rev() {
+        let c = game.id(no);
+        game.state.player1.main_deck.cards.insert(0, c);
+    }
+    (game, live)
+}
+
+fn stay_fire(top_five: &[&str], sixth: Option<&str>) -> (i16, i16, usize) {
+    let (mut game, live) = stay_board(top_five, sixth);
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    (
+        game.state.mods.get_score_modifier(live),
+        live,
+        game.state.player1.waitroom.cards.len(),
+    )
+}
+
+#[test]
+fn stay_mills_five_and_scores_for_a_qualifying_nijigasaki_member() {
+    let (score, _live, milled) = stay_fire(
+        &[NIJI_COST_9_NO_BH, FILLER, FILLER, FILLER, FILLER],
+        None,
+    );
+    assert_eq!(milled, 5, "「デッキの上からカードを5枚控え室に置く」");
+    assert_eq!(
+        score, 1,
+        "a cost-9 虹ヶ咲 member with no blade heart is among the five → ＋1"
+    );
+}
+
+#[test]
+fn stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart() {
+    let (score, _live, milled) = stay_fire(
+        &[NIJI_COST_10_BH, FILLER, FILLER, FILLER, FILLER],
+        None,
+    );
+    assert_eq!(milled, 5);
+    assert_eq!(
+        score, 0,
+        "「ブレードハートを持たない」 — the blade heart disqualifies the card"
+    );
+}
+
+#[test]
+fn stay_does_not_score_when_the_nijigasaki_member_costs_less_than_nine() {
+    let (score, _live, milled) = stay_fire(
+        &[NIJI_COST_2_NO_BH, FILLER, FILLER, FILLER, FILLER],
+        None,
+    );
+    assert_eq!(milled, 5);
+    assert_eq!(score, 0, "「コスト9以上」 — cost 2 is below the bound");
+}
+
+#[test]
+fn stay_does_not_score_for_a_member_of_another_group() {
+    let (score, _live, milled) = stay_fire(
+        &[OUTSIDE_COST_13, FILLER, FILLER, FILLER, FILLER],
+        None,
+    );
+    assert_eq!(milled, 5);
+    assert_eq!(score, 0, "「『虹ヶ咲』のメンバーカード」 — 5yncri5e! is not it");
+}
+
+#[test]
+fn stay_ignores_a_qualifying_card_below_the_top_five() {
+    // The qualifier sits SIXTH: it stays in the deck, so it is not one of
+    // 「それら」. A zone-wide scan would still find it.
+    let (score, _live, milled) = stay_fire(
+        &[FILLER, FILLER, FILLER, FILLER, FILLER],
+        Some(NIJI_COST_9_NO_BH),
+    );
+    assert_eq!(milled, 5, "exactly the top five are milled");
+    assert_eq!(
+        score, 0,
+        "「それらの中に」 is scoped to the moved cards, not to the deck or discard"
+    );
+}

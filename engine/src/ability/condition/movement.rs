@@ -22,8 +22,13 @@ impl<'a> ConditionContext<'a> {
     ) -> bool {
         let card_db = &self.game_state.card_database;
         let negate = condition.get_negation().unwrap_or(false);
-        let wants_blade_heart_prop =
-            condition.get_card_property() == Some(CardProperty::HasBladeHeart);
+        let card_prop = condition.get_card_property();
+        let wants_blade_heart_prop = card_prop == Some(CardProperty::HasBladeHeart);
+        // 「ブレードハートを持たない」 is a PROPERTY (∃¬prop), not the clause
+        // negation `negate` encodes (¬∃prop). It used to be invisible here
+        // because only `HasBladeHeart` was recognised, so a no-blade-heart
+        // filter on the moved set rejected nothing (PL!N-bp8-030-L).
+        let wants_no_blade_heart = card_prop == Some(CardProperty::NoBladeHeart);
         // Source of moved card IDs: for the new format (source=zone+dst),
         // query turn_movements for all matching zone-transition events
         // this turn. For the old format (preceding_moved), use the
@@ -175,12 +180,28 @@ impl<'a> ConditionContext<'a> {
                 }
                 let type_ok =
                     card_type.is_empty() || util::card_matches_type(card_db, cid, Some(card_type));
-                let has_bh = wants_blade_heart_prop
-                    && card_db.get_card(cid).is_some_and(|c| c.has_blade_heart());
-                let bh_reject =
-                    wants_blade_heart_prop && ((negate && has_bh) || (!negate && !has_bh));
+                let has_bh = card_db.get_card(cid).is_some_and(|c| c.has_blade_heart());
+                let bh_reject = (wants_blade_heart_prop
+                    && ((negate && has_bh) || (!negate && !has_bh)))
+                    || (wants_no_blade_heart && has_bh);
                 if !type_ok || bh_reject {
                     return false;
+                }
+                // Printed cost bound over the moved set. 「コスト9以上」 used to
+                // be ignored entirely on this path, so any member of the right
+                // group/type satisfied the clause.
+                if let Some(limit) = condition.get_cost_limit() {
+                    let cost = card_db
+                        .get_card(cid)
+                        .and_then(|c| c.cost)
+                        .unwrap_or(0);
+                    let op = condition
+                        .get_cost_limit_operator()
+                        .map(|o| o.as_str())
+                        .unwrap_or(">=");
+                    if !compare_counts(Some(op), cost, limit) {
+                        return false;
+                    }
                 }
                 if !hc.is_empty() && !util::card_matches_heart_colors(card_db, cid, hc) {
                     return false;

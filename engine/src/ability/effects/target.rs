@@ -89,6 +89,15 @@ impl AbilityResolver {
         {
             return Ok(false);
         }
+        // 「自分と相手のステージの中で、ほかのすべてのメンバーより多くのハートを
+        // 持つメンバーは…を得る」 (PL!N-bp8-031-L Eutopia): `both` names ONE
+        // search space spanning the two stages, not two independent effects.
+        // Duplicating the gain registered the gained 常時 twice, so the live
+        // total went +2 instead of the printed +1. The most-hearts selector
+        // already walks both stages itself.
+        if effect.picker_any() == Some("most_hearts") {
+            return Ok(false);
+        }
 
         // Skip if this effect (or its primary_effect) is a MoveCards with multiple_targets to deck
         // — execute_move_cards_both handles "both" internally with opponent-first order.

@@ -1680,7 +1680,24 @@ pub(crate) fn card_matches_count_filters(
             } else {
                 self.moved_cards.iter().copied().collect()
             };
-            return self.count_group_cards_in_cards(&moved_source, group_filter, ct, exc);
+            // Full filter, not just group + card_type. `count_group_cards_in_cards`
+            // silently ignored `cost_limit` and `card_property`, so
+            // 「それらの中にコスト9以上のブレードハートを持たない『虹ヶ咲』の
+            // メンバーカードがある場合」 (PL!N-bp8-030-L) matched ANY 虹ヶ咲 member
+            // among the moved cards — the printed cost and blade-heart bounds
+            // never rejected anything.
+            let matching = self.matching_card_ids(
+                &moved_source,
+                ct,
+                group_filter,
+                condition.get_heart_colors().unwrap_or(&[]),
+                condition.get_cost_limit(),
+                condition.get_cost_limit_operator().map(|o| o.as_str()),
+                None,
+                condition.get_original_value().unwrap_or(false),
+                condition,
+            );
+            return matching.len().u8_count();
         }
 
         // When `locations` has multiple entries, count across all listed zones.

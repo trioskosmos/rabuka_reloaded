@@ -2071,6 +2071,16 @@ def _check_ability_gain_from_text(text, action):
     for quoted in quoted_text:
         outer_text = outer_text.replace(quoted, "")
     _fill_defaults(action, outer_text)
+    # 「自分と相手のステージの中で、ほかのすべてのメンバーより多くのハートを
+    # 持つメンバーは…を得る」 (PL!N-bp8-031-L Eutopia). The recipients are NOT
+    # "all members": `all: true` here means "each member that satisfies the
+    # superlative", i.e. the UNIQUE member with strictly more hearts than every
+    # OTHER member on both stages. The superlative itself was being dropped
+    # entirely, so the engine bound the gain to the activating live card.
+    # `picker` is the effect's existing "how targets are picked" field; the
+    # gain_ability executor reads `most_hearts` as a selector over both stages.
+    if "ほかのすべてのメンバーより多くのハートを持つ" in outer_text:
+        action["picker"] = "most_hearts"
     # The node's own `text` is the outer clause, and stays that way: later
     # normalisation passes read it to derive the node's target/filter fields, and
     # with the quoted ability still in place they pick up the INNER clause's
@@ -7326,19 +7336,27 @@ def _per_unit_count_type(result, text, per_text):
         if cm:
             result["per_unit_count"] = as_int(cm.group(1))
             result["per_unit_type"] = "cost"
-        for kw, t in [
-            ("メンバー", "member"),
-            ("人", "member"),
-            ("カード", "card"),
-            ("枚", "card"),
-            ("ブレード", "blade"),
-            ("ハート", "heart"),
-            ("スコア", "score"),
-            ("コスト", "cost"),
-        ]:
-            if kw in per_text:
-                result["per_unit_type"] = t
-                break
+        else:
+            # Ownership: the keyword loop below is a FALLBACK for clauses whose
+            # unit is an unqualified noun (「メンバー1人につき」…). 「このメンバーの
+            # コスト5につき」 already resolved to `cost` above; running the loop
+            # anyway let 「メンバー」 (first keyword) overwrite it with `member`,
+            # which made the engine count stage members instead of the host's
+            # cost (PL!HS-bp8-002-P 村野さやか). The numeric コストN reading is
+            # strictly more specific than any bare keyword, so it wins.
+            for kw, t in [
+                ("メンバー", "member"),
+                ("人", "member"),
+                ("カード", "card"),
+                ("枚", "card"),
+                ("ブレード", "blade"),
+                ("ハート", "heart"),
+                ("スコア", "score"),
+                ("コスト", "cost"),
+            ]:
+                if kw in per_text:
+                    result["per_unit_type"] = t
+                    break
 
     # "控え室に置いた" (active) / "控え室に置かれた" (passive) = placed in waitroom → count in discard
     if "控え室に置" in per_text:
@@ -12528,6 +12546,36 @@ def _walk_propagate_sequential_links(d):
                     cond["type"] = "card_count_condition"
                     cond["source"] = "preceding_moved"
                     cond.pop("location", None)
+                elif (
+                    cond.get("type") == "comparison_condition"
+                    and cond.get("card_property")
+                ):
+                    # 「それらの中にコスト9以上のブレードハートを持たない
+                    # 『虹ヶ咲』のメンバーカードがある場合」 (PL!N-bp8-030-L) is an
+                    # EXISTENCE test over the cards the preceding step moved, not
+                    # a numeric comparison: 「ある場合」 = "at least one such card".
+                    # It was parsed as a `comparison_condition`, which the engine
+                    # evaluates with `evaluate_cost_total` — that reads a zone
+                    # total and never looks at `card_property` or `negation` at
+                    # all, so both filters were silently dropped and the zone was
+                    # whatever the default resolved to. Convert to the count form
+                    # the sibling clauses already use; the printed cost bound
+                    # survives as `cost_limit` (already present).
+                    cond["type"] = "card_count_condition"
+                    cond["source"] = "preceding_moved"
+                    cond["count"] = 1
+                    cond["operator"] = ">="
+                    cond.pop("location", None)
+                    cond.pop("comparison_type", None)
+                    cond.pop("cost_total", None)
+                    # 「…を持たない」 is a property negation (∃¬prop), not the
+                    # clause negation (¬∃prop) that `negation: true` encodes.
+                    if (
+                        cond.get("card_property") == "has_blade_heart"
+                        and cond.get("negation")
+                    ):
+                        cond["card_property"] = "no_blade_heart"
+                        cond.pop("negation", None)
             # Track the last preceding_moved condition so bare follow-up count
             # conditions ("2枚ある場合") can inherit its filter fields.
             if cond.get("source") == "preceding_moved":
@@ -15777,6 +15825,206 @@ def _fix_named_character_exclusion(ability, eff, t):
             node.pop("characters", None)
 
 
+def _fix_surplus_heart_per_unit(ability, eff, t):
+    """「自分が持つ余剰ハートの{heart02}2つにつき」 counts SURPLUS HEARTS, not
+    energy paid for a cost.
+
+    `_per_unit_count_type` reads the counter 「2つ」 and the wire-enum pass turns
+    「つ」 into `paid_energy`. The engine then asks `last_cost_energy_count` —
+    zero for a costless ライブ成功時 ability — so the printed 「＋１ per 2
+    hearts」 became +0 for every board. Surplus hearts are not cards either, so
+    no zone tally can recover them: the effect needs its own discriminator and
+    the engine reads the per-colour surplus from `performance_snapshots`, the
+    same source `count_surplus_heart` already uses (Q174).
+
+    Anchor on the reference clause BEFORE the first 「につき」 so this cannot fire
+    on a card that merely LOSES surplus hearts later in the same sentence. In
+    the whole corpus only PL!N-bp8-029-L has a 余剰ハート per-unit reference.
+    """
+    per_clause = (t or "").split("につき", 1)[0]
+    if "余剰ハート" not in per_clause:
+        return
+    for node in iter_dict_nodes(eff):
+        if not node.get("per_unit"):
+            continue
+        # At corpus-fix time the counter is still raw 「つ」; accept the
+        # normalised spelling too so the fix does not depend on pass ordering.
+        if node.get("per_unit_type") not in ("つ", "paid_energy"):
+            continue
+        if not node.get("per_unit_heart_colors"):
+            continue
+        node["per_unit_type"] = "surplus_heart"
+
+
+def _fix_score_increase_cap(ability, eff, t):
+    """「この能力ではスコアは＋3までしか増えない」 caps the SCORE leg, not the
+    leg whose sub-text happens to carry the trailing sentence.
+
+    The generic `N(枚|回|つ)?までしか` pass writes `max_repeats` on whatever
+    action text contains the phrase. Inside a その後 sequential that is the
+    SECOND leg — here 「余剰ハートをすべて失う」 — so the surplus-loss action was
+    capped at 3 while the score leg stayed uncapped: the exact inverse of the
+    printed rule. `capped_units` reads `max_repeats` (decoded as
+    `repeat_limit`) on the per-unit `modify_score`, so move the cap there.
+    Cards whose cap already lives on the score leg (PL!SP-pb2-008-*) are
+    unchanged — pop and re-set is a no-op for them.
+    """
+    if "までしか増えない" not in (t or ""):
+        return
+    cap = None
+    for node in iter_dict_nodes(eff):
+        if "までしか増えない" in (node.get("text") or "") and isinstance(
+            node.get("max_repeats"), int
+        ):
+            cap = node.pop("max_repeats")
+            break
+    if cap is None:
+        return
+    for node in iter_dict_nodes(eff):
+        if node.get("action") == "modify_score" and node.get("per_unit"):
+            node["max_repeats"] = cap
+            return
+
+
+def _fix_distinct_cost_per_unit(ability, eff, t):
+    """「コストの異なるメンバーカード1枚につき」 counts DISTINCT COSTS, not cards.
+
+    The generic per-unit pass sees 「…メンバーカード1枚につき」 and emits a plain
+    `under_member` card tally, so three stacked cards sharing one cost were
+    three units. The distinctness template is the same one 「名前の異なる…
+    1枚につき」 uses; the corpus already has a `distinct: "cost"` wire value
+    for CONDITIONS (`count_distinct_cost`), but that field on an EFFECT only
+    decodes `card_name`/`true`/`distinct`, so it cannot carry "cost".
+
+    `per_unit_aggregate` is the existing free-form field for "the per-unit
+    counter is an aggregate over the matching cards, not a tally of them"
+    (`"score"` = sum of printed scores). `"distinct_cost"` = number of distinct
+    effective costs. No new wire field and no decoder regeneration needed.
+
+    Anchor on BOTH the distinctness phrase and the under-member zone; in the
+    whole corpus this is exactly one unique ability (the four 矢澤にこ printings).
+    """
+    text = t or ""
+    if "コストの異なる" not in text or "下に置かれている" not in text:
+        return
+    for node in iter_dict_nodes(eff):
+        if not node.get("per_unit"):
+            continue
+        if node.get("per_unit_type") != "under_member" and node.get("location") != "under_member":
+            continue
+        node["per_unit_aggregate"] = "distinct_cost"
+        # 「メンバーカード」 — a live/energy card stacked here has no cost and
+        # must never become a phantom unit.
+        node["card_type"] = "member_card"
+
+
+def _fix_single_member_cost_pick_without_target(ability, eff, t):
+    """「『DOLLCHESTRA』のメンバー1人のコストを＋５する」 names ONE member but
+    carries no 「自分の」, so `target` stays absent — and
+    `_insert_implicit_single_member_cost_pick` requires `target == "self"`.
+
+    Without the pick, `execute_modify_cost` applies the +5 to EVERY matching
+    『DOLLCHESTRA』 member on stage. The card is アイシイ PL!HS-bp8-020-L ab#1;
+    its sibling clause 「…メンバー1人のコストを＋Nする」 (村野さやか
+    PL!HS-bp6-010-R) states the target and gets the pick.
+
+    Fill the implied "your own stage" target, then re-run the pick insertion
+    (idempotent — it skips a node already preceded by a `select`). Anchored on
+    the exact structural shape; in the whole corpus this is one unique ability.
+    """
+    def visit(node):
+        if isinstance(node, dict):
+            for child in node.get("actions") or []:
+                if not isinstance(child, dict):
+                    continue
+                if (
+                    child.get("action") == "modify_cost"
+                    and child.get("count") == 1
+                    and not child.get("target")
+                    and not child.get("self_target")
+                    and not child.get("per_unit")
+                    and child.get("card_type") == "member_card"
+                    and (child.get("group_names") or child.get("characters"))
+                    and "1人" in (child.get("text") or "")
+                ):
+                    child["target"] = "self"
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for item in node:
+                visit(item)
+
+    visit(eff)
+    _insert_implicit_single_member_cost_pick(eff)
+
+
+def _fix_cost_waited_delayed_restriction(ability, eff, t):
+    """「これによりウェイトにしたメンバーは、次のターンのアクティブフェイズに
+    アクティブしない」 is a RESTRICTION on the members the COST already waited —
+    not a second wait.
+
+    The clause splitter sees 「これによりウェイトにしたメンバーは」 and reads the
+    noun phrase as a fresh `change_state` target, producing
+
+        sequential[
+            change_state{state_change: wait, count: 1},   <- WRONG: waits a 3rd member
+            restriction{cannot_activate, delayed: true}
+        ]
+
+    Every other card that prints the same trailing sentence (Guilty Night G,
+    葉月 恋, 米女メイ, 桜小路きな子 …) encodes it as a single sibling
+    `restriction` node. The engine's delayed-restriction arm keys its flags on
+    `last_cost_waited_members` when the effect carries
+    `anaphora: "cost_waited"` — the same field the gain_ability path already
+    uses for 「これによってウェイト状態になったメンバー」 (PL!S-bp3-001-R＋).
+
+    Anchored on BOTH the anaphora phrase and the delayed-restriction wording;
+    in the whole corpus this is exactly one unique ability (アイシイ).
+    """
+    text = t or ""
+    if "これによりウェイトにしたメンバー" not in text:
+        return
+    if "アクティブフェイズにアクティブしない" not in text:
+        return
+
+    def rewrite(container):
+        for key in ("actions", "options"):
+            items = container.get(key)
+            if not isinstance(items, list):
+                continue
+            for idx, node in enumerate(items):
+                if not isinstance(node, dict):
+                    continue
+                subs = node.get("actions")
+                if (
+                    node.get("action") == "sequential"
+                    and isinstance(subs, list)
+                    and len(subs) == 2
+                ):
+                    first, second = subs
+                    if (
+                        isinstance(first, dict)
+                        and isinstance(second, dict)
+                        and first.get("action") == "change_state"
+                        and "これによりウェイトにしたメンバー" in (first.get("text") or "")
+                        and second.get("action") == "restriction"
+                        and second.get("restriction_type") == "cannot_activate"
+                    ):
+                        replacement = dict(second)
+                        # `count` described the bogus wait, not the restriction.
+                        replacement.pop("count", None)
+                        replacement["anaphora"] = "cost_waited"
+                        replacement["text"] = (
+                            "これによりウェイトにしたメンバーは、"
+                            "次のターンのアクティブフェイズにアクティブしない"
+                        )
+                        items[idx] = replacement
+                        continue
+                rewrite(node)
+
+    rewrite(eff)
+
+
 _CORPUS_FIXES = (
     _fix_leaked_condition_heart_colors,
     _fix_cost_card_property,
@@ -15791,6 +16039,11 @@ _CORPUS_FIXES = (
     _fix_live_card_set_phase_misparse,
     _fix_selected_vs_self_or_gate,
     _fix_named_character_exclusion,
+    _fix_surplus_heart_per_unit,
+    _fix_score_increase_cap,
+    _fix_distinct_cost_per_unit,
+    _fix_cost_waited_delayed_restriction,
+    _fix_single_member_cost_pick_without_target,
 )
 
 

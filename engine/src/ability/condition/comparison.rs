@@ -726,7 +726,53 @@ impl<'a> ConditionContext<'a> {
         ids
     }
 
+    /// SELECTOR form of `evaluate_heart_greater_than_all`.
+    ///
+    /// 「自分と相手のステージの中で、ほかのすべてのメンバーより多くのハートを
+    /// 持つメンバー」 (PL!N-bp8-031-L Eutopia) names recipients by a property,
+    /// not by a zone/count. The comparison is strict over EVERY other member
+    /// on BOTH stages, so a tie for the maximum grants the ability to nobody.
+    /// Reuses `get_card_total_hearts` — including its `HeartTotal::All`
+    /// wildcard rule — so the selector and the conditional form cannot drift.
+    pub(crate) fn most_hearts_recipients(&self) -> Vec<i16> {
+        let gs = self.game_state;
+        let candidates: Vec<i16> = gs
+            .player1
+            .stage
+            .stage
+            .iter()
+            .chain(gs.player2.stage.stage.iter())
+            .copied()
+            .filter(|&cid| {
+                cid != -1
+                    && gs
+                        .card_database
+                        .get_card(cid)
+                        .is_some_and(|c| c.is_member())
+            })
+            .collect();
+        let beats = |mine: HeartTotal, theirs: HeartTotal| match (mine, theirs) {
+            (HeartTotal::All, HeartTotal::All) => false,
+            (HeartTotal::All, _) => true,
+            (_, HeartTotal::All) => false,
+            (HeartTotal::Value(a), HeartTotal::Value(b)) => a > b,
+            _ => false,
+        };
+        candidates
+            .iter()
+            .copied()
+            .filter(|&cid| {
+                let mine = self.get_card_total_hearts(cid);
+                mine != HeartTotal::None
+                    && candidates.iter().copied().all(|other| {
+                        other == cid || beats(mine, self.get_card_total_hearts(other))
+                    })
+            })
+            .collect()
+    }
+
     pub(crate) fn evaluate_heart_greater_than_all(&self, condition: &Condition, is_both: bool) -> bool {
+
         let activating_id = match self.activating_card_id {
             Some(id) => id,
             None => return false,
@@ -902,4 +948,13 @@ impl<'a> ConditionContext<'a> {
         );
         verdict
     }
+}
+
+/// Entry point for effect executors: the stage members on BOTH sides that have
+/// strictly more hearts than every other member. See
+/// [`ConditionContext::most_hearts_recipients`].
+pub(crate) fn most_hearts_on_both_stages(
+    gs: &crate::game_state::GameState,
+) -> Vec<i16> {
+    super::ConditionContext::new(gs).most_hearts_recipients()
 }

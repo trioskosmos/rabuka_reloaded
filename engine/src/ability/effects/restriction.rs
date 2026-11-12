@@ -80,7 +80,32 @@ impl AbilityResolver {
                 // move-based flow touches that field.
                 // Fall back to the activating card for member "次のターンにアクティブしない"
                 // restrictions where the target is the ability's own member.
-                if !self.selection.changed_state_members.is_empty() {
+                //
+                // 「これによりウェイトにしたメンバーは…」 (PL!HS-bp8-020-L アイシイ)
+                // is the third shape: the victims are the members the OPTIONAL
+                // COST put to wait, which the cost handler already records in
+                // `last_cost_waited_members`. The parser tags the restriction
+                // with `anaphora: "cost_waited"`, so it must win over the other
+                // two sources — the cost's waits are the only ones this clause
+                // can mean, and `changed_state_members` is empty here because
+                // the effect itself no longer changes any state.
+                let refs_cost_wait = effect.anaphora_any() == Some("cost_waited");
+                let cost_waited: Vec<i16> = if refs_cost_wait {
+                    gs.last_cost_waited_members.clone()
+                } else {
+                    Vec::new()
+                };
+                if !cost_waited.is_empty() {
+                    for &cid in cost_waited.iter() {
+                        if cid != -1 {
+                            gs.mods.add_delayed_cannot_active(cid, 1);
+                            log::debug!(
+                                "[RESTRICT_DELAYED] keyed on last_cost_waited_members: cid={}",
+                                cid
+                            );
+                        }
+                    }
+                } else if !self.selection.changed_state_members.is_empty() {
                     for &cid in self.selection.changed_state_members.iter() {
                         if cid != -1 {
                             gs.mods.add_delayed_cannot_active(cid, 1);

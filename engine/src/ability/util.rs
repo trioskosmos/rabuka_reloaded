@@ -21,7 +21,7 @@ pub mod hearts;
 pub mod labels;
 pub mod selection;
 pub use duration::{parse_duration, push_temporary_effect};
-pub use hearts::{constant_per_unit_units, constant_per_unit_zone, heart_gain_per_entry, is_all_heart_type, HEART_ALL_KEY};
+pub use hearts::{constant_per_unit_units, constant_per_unit_zone, distinct_cost_units, heart_gain_per_entry, is_all_heart_type, HEART_ALL_KEY};
 pub use labels::{card_plural, card_type_label, card_type_label_ja, energy_plural, member_plural};
 pub use selection::{classify_selection, get_selection_indices, resolve_selection, zone_remove_at_indices, InsufficientBehavior, SelectionOutcome};
 
