@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-12T18:32:13.914239",
+  "generated_at": "2026-11-12T21:12:45.677475",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "7826b5a0",
+  "engine_commit": "8c5c81e4",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -3667,8 +3667,7 @@
               "operator": ">=",
               "text": "自分のライブ中のカードが3枚以上",
               "target": "self",
-              "location": "live_card_zone",
-              "card_type": "live_card"
+              "location": "live_card_zone"
             },
             {
               "type": "card_count_condition",
@@ -33839,8 +33838,7 @@
               "operator": ">=",
               "text": "自分のデッキにカードが35枚以上ある場合",
               "location": "deck",
-              "target": "self",
-              "card_type": "member_card"
+              "target": "self"
             }
           ],
           "text": "自分のステージに『スリーズブーケ』のメンバーがおり、かつ自分のデッキにカードが35枚以上ある場合",

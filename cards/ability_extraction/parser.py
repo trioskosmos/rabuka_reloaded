@@ -14512,6 +14512,16 @@ def _propagate_compound_branch_context(effect):
                 if key == "card_type" and any(
                     m in own
                     for m in (
+                        # A bare 「カード」 is the "ANY card" case: 「自分のデッキに
+                        # カードが35枚以上ある場合」 (PL!HS-bp8-019-L) counts every
+                        # card in the deck. The sibling leg's
+                        # `card_type: member_card` (from 「…のメンバーがおり」) used
+                        # to leak in here, so the count read only the member cards
+                        # and the score never applied on a deck with lives in it.
+                        # A clause that names a type explicitly is caught by the
+                        # suffixed markers below; a clause that names only
+                        # 「カード」 is NOT elliptical and must not inherit one.
+                        "カード",
                         "メンバーカード",
                         "ライブカード",
                         "エネルギーカード",

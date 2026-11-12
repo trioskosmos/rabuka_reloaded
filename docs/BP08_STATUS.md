@@ -7,7 +7,7 @@ Single source of truth for **what has and has not been worked on in BP08**.
 * 169 BP08 cards: 6 `LL!` (5 energy + 1 member), 48 `PL!` (μ's), 49 `PL!HS`
   (蓮ノ空), 66 `PL!N` (虹ヶ咲) — counting every art/rarity variant and energy
   reprint. Collapsing art/rarity variants (same name + same ability signature)
-  leaves **100 print groups**: 43 covered, 33 with no card-specific test,
+  leaves **100 print groups**: 45 covered, 31 with no card-specific test,
   24 vanilla — plus the energy cards (§3.1/§3.2 were reconciled in wave 7;
   waves 5 and 6 added rows to §2.1b without moving them out of §3.2).
 * Source of truth for card text: `cards/cards.json`.
@@ -27,7 +27,7 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4692 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4703 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0` |
@@ -94,7 +94,7 @@ change was needed** — the encodings were already right. Two real engine gaps
 were found and closed; the other five cards are coverage only. Every fix was
 proved by reverting `engine/src/ability/effects/move/source.rs` to HEAD and
 re-running: 3 tests fail on the unfixed build with the printed clause in the
-panic message, and all 4692 pass with it restored.
+panic message, and all 4703 pass with it restored.
 
 | Card | Printed ability (abridged) | What was wrong | Fix / evidence | Tests |
 |---|---|---|---|---|
@@ -113,6 +113,19 @@ helper counts *original hand ids that left the hand* rather than net hand
 length: resolving the cost selection also runs the effect, which adds the
 recovered card back into the same hand (`-(cost) + 1`), so a length check would
 report an underpaid cost.
+
+### 2.1d Wave 8 — the 蓮ノ空 lives, part 1
+
+Two of the six lives are pinned (sections 36–37, 11 tests). One needed a
+parser fix; the other was coverage only.
+
+| Card | Printed ability (abridged) | What was wrong | Fix / evidence | Tests |
+|---|---|---|---|---|
+| **PL!HS-bp8-019-L** 不思議と君とライブラリー | ab#0 ライブ開始時: `E` 支払ってもよい：控え室の**すべてのコスト9以下メンバーカード**をシャッフルしてデッキの下へ／ab#1 ライブ開始時: ステージに『スリーズブーケ』がおり、**かつデッキにカードが35枚以上**なら＋２ | ab#0 was already right (`all`, `cost_limit: 9` `<=`, `card_type: member_card`). **ab#1's deck count was wrong**: `_propagate_compound_branch_context` copied the sibling leg's `card_type: member_card` into 「デッキに**カード**が35枚以上」, so it counted member cards only. Measured with a 35-card deck of 30 members + 5 lives: **0** before the fix, **2** after. | Parser guard now treats a bare 「カード」 as the any-card case (§2.2). Corpus diff: exactly 2 nodes — this one, plus a `card_type: live_card` on 「自分のライブ中のカードが3枚以上」 whose zone already contains only live cards, so it is behaviourally inert. | `library_recycles_every_member_at_or_below_cost_nine`, `library_leaves_a_cost_ten_member_behind`, `library_leaves_live_cards_in_the_discard`, `library_declining_the_energy_cost_recycles_nothing`, `library_scores_two_at_thirty_five_deck_cards` (**discriminator**), `library_needs_thirty_five_not_thirty_four`, `library_needs_a_slice_member_on_stage` |
+| **PL!HS-bp8-023-L** EdelinieN | ライブ開始時: 成功ライブカード置き場の『Edel Note』のカード**1枚につき**、スコア＋３し、必要ハートを heart06×3 heart00×3 増やす | Coverage only — the encoding is right, including the two-colour heart leg. `modify_required_hearts` treats `value` as **per colour**, so `value: 3` over `[heart00, heart06]` is the printed 3+3, not 3 split. Pinned because that per-colour rule is easy to "fix" into a total. | Behavioural pins: 1 card → +3 / +3 / +3, 2 cards → +6, empty zone → 0. | `edel_scores_three_per_edel_note_card`, `edel_adds_three_hearts_of_each_printed_colour_per_card`, `edel_scales_with_every_edel_note_card`, `edel_scores_nothing_without_an_edel_note_card` |
+
+Still unpinned in this group: `PL!HS-bp8-017-L`, `-018-L`, `-021-L`, `-022-L` —
+see §3.3 for the specific encoding gaps each one has.
 
 ### 2.2 Parser-wide fixes (not card-specific)
 
@@ -133,6 +146,7 @@ report an underpaid cost.
 | `_fix_single_member_cost_pick_without_target` | A 「…メンバー1人のコストを＋N」 boost with no printed 「自分の」 has no `target`, and the implicit pick requires `target: "self"`. Fills the implied target and re-runs `_insert_implicit_single_member_cost_pick` (idempotent) so the delta lands on ONE member (PL!HS-bp8-020-L). |
 | `_check_ability_gain_from_text` | Emits `picker: "most_hearts"` for 「ほかのすべてのメンバーより多くのハートを持つメンバーは…を得る」, using the effect's existing picker field rather than a new wire type (PL!N-bp8-031-L). |
 | `_walk_propagate_sequential_links` | 「それらの中に…がある場合」 whose condition is a `comparison_condition` carrying `card_property` is converted to a `card_count_condition` (count 1, `>=`) over `preceding_moved`, and `has_blade_heart` + `negation` is normalised to `no_blade_heart`. The comparison form is a cost TOTAL and never reads `card_property` at all (PL!N-bp8-030-L). |
+| `_propagate_compound_branch_context` | The `card_type` inheritance guard listed the SUFFIXED type nouns (メンバーカード / ライブカード / エネルギーカード) but not the bare 「カード」, so a leg reading 「自分のデッキにカードが35枚以上」 inherited the sibling leg's `card_type: member_card` and counted only the member cards. A 35-card deck of 30 members + 5 lives scored 0 instead of 2 (PL!HS-bp8-019-L ab#1). A clause that names only 「カード」 is the ANY-card case and is not elliptical. |
 
 ### 2.3 Engine-wide fixes (shared by many cards)
 
@@ -180,11 +194,11 @@ one ability signature, so art/rarity variants collapse into one row):
 
 | Status | Count |
 |---|---|
-| Fully covered (every ability has a test) | **43** |
-| Has abilities, **no** card-specific test | **33** |
+| Fully covered (every ability has a test) | **45** |
+| Has abilities, **no** card-specific test | **31** |
 | Vanilla (no ability) | **24** |
 
-### 3.1 Covered print groups (43)
+### 3.1 Covered print groups (45)
 
 `LL-bp8-001-R＋`, `PL!-bp8-001-P`, `PL!-bp8-003-P`, `PL!-bp8-005-P`,
 `PL!-bp8-006-P`, `PL!-bp8-007-P`, `PL!-bp8-008-P`, `PL!-bp8-009-P`,
@@ -193,7 +207,8 @@ one ability signature, so art/rarity variants collapse into one row):
 `PL!-bp8-023-L`, `PL!HS-bp8-001-P`, `PL!HS-bp8-002-P`, `PL!HS-bp8-004-P`,
 `PL!HS-bp8-005-P`, `PL!HS-bp8-007-P`, `PL!HS-bp8-008-P`, `PL!HS-bp8-009-N`,
 `PL!HS-bp8-010-N`, `PL!HS-bp8-011-N`, `PL!HS-bp8-012-N`, `PL!HS-bp8-013-N`,
-`PL!HS-bp8-015-N`, `PL!HS-bp8-016-N`, `PL!HS-bp8-020-L`, `PL!N-bp8-001-P`,
+`PL!HS-bp8-015-N`, `PL!HS-bp8-016-N`, `PL!HS-bp8-019-L`, `PL!HS-bp8-020-L`,
+`PL!HS-bp8-023-L`, `PL!N-bp8-001-P`,
 `PL!N-bp8-002-P`, `PL!N-bp8-003-P`, `PL!N-bp8-005-P`, `PL!N-bp8-010-P`,
 `PL!N-bp8-017-N`, `PL!N-bp8-024-N`, `PL!N-bp8-025-L`, `PL!N-bp8-027-L`,
 `PL!N-bp8-029-L`, `PL!N-bp8-030-L`, `PL!N-bp8-031-L`.
@@ -202,7 +217,7 @@ one ability signature, so art/rarity variants collapse into one row):
 `PL!-bp8-006-P`); its `gain_resource` payoff itself still has no dedicated
 assertion — listed as covered because the card now drives real gameplay.
 
-### 3.2 Not covered (33) — no behavioural test yet
+### 3.2 Not covered (31) — no behavioural test yet
 
 | Card | Name | Type | Parsed actions |
 |---|---|---|---|
@@ -219,10 +234,8 @@ assertion — listed as covered because the card now drives real gameplay.
 | PL!HS-bp8-014-N | 安養寺姫芽 | メンバー | draw_card, move_cards |
 | PL!HS-bp8-017-L | Bloom the smile, Bloom the dream! | ライブ | sequential |
 | PL!HS-bp8-018-L | Holiday∞Holiday | ライブ | modify_score |
-| PL!HS-bp8-019-L | 不思議と君とライブラリー | ライブ | sequential, modify_score |
 | PL!HS-bp8-021-L | みらくりえーしょん | ライブ | sequential |
 | PL!HS-bp8-022-L | トモダチになれる場所 | ライブ | gain_resource, move_cards |
-| PL!HS-bp8-023-L | EdelinieN | ライブ | sequential |
 | PL!N-bp8-004-P | 朝香果林 | メンバー | move_cards, sequential |
 | PL!N-bp8-006-P | 近江彼方 | メンバー | look_and_select |
 | PL!N-bp8-007-P | 優木せつ菜 | メンバー | sequential |
@@ -246,14 +259,38 @@ covers the variants too.
 
 ### 3.3 What still needs to be ADDED (ranked)
 
-1. **Behavioural tests for the 33 rows above.** Highest-value first, ordered by
+1. **Behavioural tests for the 31 rows above.** Highest-value first, ordered by
    how much new engine surface each one touches:
    * ~~The remaining `move_cards` cluster~~ — **DONE in wave 7** (§29–§33, §35).
      Six cards pinned and two real engine gaps closed (§2.1c). Prediction from
      the previous wave held: five of the six needed no engine change at all.
-   * `PL!HS-bp8-017-L`, `-018-L`, `-019-L`, `-021-L`, `-022-L`, `-023-L` —
-     six 蓮ノ空 lives, all `sequential`/`modify_score`; **now the cheapest
-     remaining bulk coverage, and first**.
+   * ~~`PL!HS-bp8-019-L`, `-023-L`~~ — **DONE in wave 8** (§36–§37). The other
+     four 蓮ノ空 lives are NOT cheap coverage; each has a specific encoding gap,
+     measured, and needs a new parser handler before a test is meaningful:
+     * `PL!HS-bp8-017-L` Bloom the smile, Bloom the dream! — the printed
+       「**このカードを手札に戻し、手札を1枚控え室に置く**。そうしたとき、…」
+       is **absent from the encoding**. There is no 「このカードを手札に戻」
+       rule in the parser at all, so the live card never leaves the live zone
+       and the follow-up 「ライブカード置き場にあるカード1枚」 is read over a
+       zone that should no longer contain it.
+     * `PL!HS-bp8-021-L` みらくりえーしょん — the optional 「ステージの
+       『みらくらぱーく！』のメンバー1人を**手札に戻す**」 cost is missing
+       entirely, and the second leg is encoded as
+       `move_cards { source: hand, destination: hand }` — a no-op — instead of
+       hand → stage into an empty area. 「これにより手札に戻したメンバーと
+       **同じコスト**」 has no wire field either.
+     * `PL!HS-bp8-022-L` トモダチになれる場所 — 「自分は、**相手がカードを1枚
+       引くことを選んでもよい**」 is encoded as a meaningless
+       `comparison_condition { count: 1, operator: ">=" }`; the opponent's draw
+       is not encoded at all, and `validate_cost` accepts only
+       `PayEnergy`/`ChangeState`/`SequentialCost`, so this cannot ride the cost
+       path as written.
+     * `PL!HS-bp8-018-L` Holiday∞Holiday — the encoding is
+       `movement: "position_change"` over `location: "revealed_cards"`, but the
+       `position_change` evaluator never reads `location`: any position change
+       satisfies 「エールによって公開された自分のカードが…移動したとき」. The
+       printed event is an AREA move of a REVEALED card, which needs the
+       `moves` path plus a reveal-origin test.
    * The remaining 蓮ノ空 / 虹ヶ咲 `look_and_select` and `sequential` members
      (`PL!HS-bp8-003-P`, `-006-P`, `-014-N`, `PL!N-bp8-004-P` … `-023-N`) —
      individually cheap, but each needs its own fixture board.
@@ -341,7 +378,7 @@ every one of them silently accepts a wrong encoding:
 
 | File | Contents |
 |---|---|
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–35: every BP08 card with a behavioural pin (**139 tests**). Sections 19–28 are the fourth to sixth waves — cards whose encoding was still wrong (or unpinned) while every freshness gate reported clean. Sections 29–35 are wave 7: the `move_cards` cluster plus the last two yell/reveal payoffs. |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–37: every BP08 card with a behavioural pin (**150 tests**). Sections 19–28 are the fourth to sixth waves — cards whose encoding was still wrong (or unpinned) while every freshness gate reported clean. Sections 29–35 are wave 7 (the `move_cards` cluster plus the last two yell/reveal payoffs); sections 36–37 are wave 8's first two 蓮ノ空 lives. |
 | `engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs` | The `exclude_characters` baton fix (2 tests). |
 | `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `docs/ABILITY_MATRIX.md` | Generated coverage views; regenerate, never hand-edit. |
 
@@ -372,13 +409,13 @@ Last verified state of this tree:
 refresh.py --check   →  PASS build provenance / parser round-trip /
                         inventory freshness / name_key freshness /
                         card art parity        →  clean
-cargo test --test run_all  →  4692 passed; 0 failed; 0 ignored
-test_inventory.py    →  1054/1093 unique abilities referenced by a test
-                        (39 untested), 900 cards, ~4699 tests
+cargo test --test run_all  →  4703 passed; 0 failed; 0 ignored
+test_inventory.py    →  1057/1093 unique abilities referenced by a test
+                        (36 untested), 900 cards, ~4710 tests
 pipeline_report.py   →  semantic issues: 0; custom/do_nothing: 0
 ```
 
-BP08 print groups: **43 covered / 33 uncovered / 24 vanilla** of 100.
+BP08 print groups: **45 covered / 31 uncovered / 24 vanilla** of 100.
 (The §3.1/§3.2 lists were reconciled in wave 7: waves 5 and 6 pinned four
 print groups — `PL!-bp8-022-L`, `PL!HS-bp8-009-N`, `PL!N-bp8-010-P`,
 `PL!N-bp8-025-L` — but left them in the "not covered" table. Wave 7 adds

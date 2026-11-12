@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-12T09:49:36.337700+00:00",
+  "generated_at": "2026-11-12T10:16:24.617980+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,10 +8,10 @@
     "unique_abilities": 1093
   },
   "n_files": 1084,
-  "n_tests": 4699,
+  "n_tests": 4710,
   "total_cards": 900,
-  "covered_cards": 868,
-  "abilities_on_covered": 1054,
+  "covered_cards": 870,
+  "abilities_on_covered": 1057,
   "trigger_counts": {
     "起動": [
       111,
@@ -22,7 +22,7 @@
       298
     ],
     "ライブ開始時": [
-      300,
+      303,
       317
     ],
     "(none)": [
@@ -56,7 +56,7 @@
       185
     ],
     "sequential": [
-      253,
+      255,
       265
     ],
     "unknown": [
@@ -80,7 +80,7 @@
       19
     ],
     "modify_score": [
-      79,
+      80,
       81
     ],
     "conditional_alternative": [
@@ -194,7 +194,7 @@
   },
   "cond_counts": {
     "none": [
-      620,
+      622,
       647
     ],
     "location_condition": [
@@ -218,7 +218,7 @@
       101
     ],
     "compound": [
-      39,
+      40,
       41
     ],
     "appearance_condition": [
@@ -312,7 +312,7 @@
       68
     ],
     "bp8": [
-      56,
+      59,
       95
     ],
     "bp5": [
@@ -337,8 +337,8 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 932,
-    "none": 39,
+    "L2+choice": 935,
+    "none": 36,
     "L2": 102,
     "L1+choice": 19,
     "L1": 1
@@ -1034,7 +1034,7 @@
       ]
     },
     "unpinned_similar_cards": {
-      "count": 15,
+      "count": 18,
       "rows": [
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1100,6 +1100,18 @@
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "<file>",
           "line": 1,
+          "detail": "PL!HS-bp1-022-L, PL!HS-bp5-022-L"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!HS-bp2-023-L, PL!HS-bp8-023-L"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
           "detail": "PL!HS-bp5-008-P, PL!HS-bp8-008-P"
         },
         {
@@ -1107,6 +1119,12 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!HS-bp5-009-N, PL!HS-bp8-009-N"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!HS-bp5-019-L, PL!HS-bp8-019-L"
         },
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1166,7 +1184,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4699,
+  "n_test_fns_parsed": 4710,
   "abilities": [
     {
       "idx": 0,
@@ -1631,11 +1649,15 @@
         "engine/tests/test_modules/jidou/state_watch/own_effect_wait_cheap_opponent_draw_one_q177_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/blade_heartless_reveals_threshold_grants_all_heart_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_named_replacement_fires_test.rs",
-        "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
+        "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
         "a_muren_card_matches_hasunosora_but_not_mus",
+        "a_waited_member_with_another_name_is_not_activated",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
         "activation_reveals_same_name_hand_member_and_moves_it_under_self",
@@ -1647,25 +1669,22 @@
         "ai_screeam_p2_owned_live_gives_blade_to_all_members",
         "ai_screeam_p2_owned_live_routes_answer_and_discard_choices",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
         "alternate_spellings_of_a_unit_name_are_folded",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
         "awakening_move_1_of_2",
-        "awakening_move_all_energy",
-        "awakening_no_energy_nothing_happens",
-        "awakening_skip_all",
-        "awakening_targets_energy_owner_member_only",
-        "ayumu_bp3n_debit_place_one_under_draw_two",
-        "ayumu_bp3n_debut_skip_no_draw",
-        "ayumu_bp3n_q157_wait_energy_placed_under",
-        "ayumu_kanon_koko_debut_recover_from_discard",
-        "ayumu_live_start_triggers",
-        "ayumu_q62_and_name_has_individual_names",
-        "baton_touch_activates_energy",
-        "baton_touch_recycles_owner_under_energy",
-        "bella_positive_surplus_heart04_ability_fires"
+        "awakening_move_all_energy"
       ],
-      "covering_test_count": 362,
+      "covering_test_count": 512,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -1698,7 +1717,7 @@
         "diamond_takes_member_with_two_owned_heart04",
         "eli_cost_look_three_takes_one_to_hand"
       ],
-      "direct_test_count": 87,
+      "direct_test_count": 88,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2330,11 +2349,13 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 198,
+      "covering_test_count": 209,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
         "kasumi_the_granted_colour_follows_the_option_not_a_fixed_default",
+        "library_declining_the_energy_cost_recycles_nothing",
+        "library_recycles_every_member_at_or_below_cost_nine",
         "nijigasaki_bp1_006r_pay_two_draw_one",
         "one_energy_live_success_declined_spends_nothing_and_draws_nothing",
         "one_energy_live_success_draw_pays_one_and_draws_one",
@@ -2347,7 +2368,7 @@
         "wondermates_leaves_an_already_active_nijigasaki_member_alone",
         "wondermates_n_sd2_025_live_start_waited_nijigasaki_activates_and_retains_ability_offer"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -2419,9 +2440,9 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "emma_play_pays_full_cost_with_wait_non_nijigasaki_member"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 190,
+      "covering_test_count": 201,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -2519,7 +2540,7 @@
         "both_retrieval_arms_own_dive_not_opponents",
         "cannot_play_gate_reopens_when_dollchestra_leaves"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 220,
       "direct_tests": [
         "ab0_places_dive_ab1_grants_blade",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -2685,7 +2706,7 @@
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 212,
       "direct_tests": [
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "every_canonical_group_name_resolves_as_a_filter",
@@ -3399,7 +3420,7 @@
         "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under"
       ],
-      "covering_test_count": 177,
+      "covering_test_count": 188,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -3968,7 +3989,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 159,
+      "covering_test_count": 170,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4051,7 +4072,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 159,
+      "covering_test_count": 170,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -5239,13 +5260,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "start_ability_is_rejected_without_a_hand_card_to_discard"
       ],
@@ -5307,13 +5328,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "start_ability_is_rejected_without_a_hand_card_to_discard"
       ],
@@ -5375,13 +5396,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "the_yell_recolour_does_not_reach_the_opponent",
@@ -5447,13 +5468,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "the_yell_recolour_does_not_reach_the_opponent",
@@ -5517,13 +5538,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -5583,13 +5604,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -6921,7 +6942,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 156,
+      "covering_test_count": 167,
       "direct_tests": [
         "izumi_bp5_look_no_eligible_auto_discards",
         "izumi_bp5_look_with_eligible_hasu_selects",
@@ -7429,13 +7450,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -7495,13 +7516,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -7561,13 +7582,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7633,13 +7654,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7705,13 +7726,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -7777,13 +7798,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -7860,9 +7881,9 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "emma_play_pays_full_cost_with_wait_non_nijigasaki_member"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 190,
+      "covering_test_count": 201,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -10483,13 +10504,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10552,13 +10573,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10687,13 +10708,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10757,13 +10778,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10827,13 +10848,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -15390,7 +15411,7 @@
         "below_six_points_in_the_success_zone_nothing_is_reduced",
         "cannot_play_gate_reopens_when_dollchestra_leaves"
       ],
-      "covering_test_count": 239,
+      "covering_test_count": 250,
       "direct_tests": [
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
@@ -15514,10 +15535,10 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 191,
+      "covering_test_count": 202,
       "direct_tests": [
         "only_lives_whose_printed_score_is_four_or_less_lose_a_heart",
         "opponent_zone_alone_crosses_the_threshold",
@@ -16514,7 +16535,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1089,
+      "covering_test_count": 1100,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -16588,12 +16609,30 @@
         "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_cost_gated_recovered_member_test.rs",
-        "engine/tests/test_modules/jidou/debut_watch/simultaneous_triggers_active_player_resolves_first_test.rs"
+        "engine/tests/test_modules/jidou/debut_watch/simultaneous_triggers_active_player_resolves_first_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
         "baton_touch_activates_energy",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
         "center_cost_below_left_grants_no_heart",
         "center_equal_cost_no_heart",
         "center_has_highest_cost_gains_heart03",
@@ -16603,26 +16642,9 @@
         "center_highest_two_members_only",
         "center_highest_with_lone_left_self_grants_heart03",
         "center_highest_with_low_sides_grants_heart03",
-        "center_highest_with_right_member_grants_heart03",
-        "center_highest_with_two_member_stage_grants_heart03",
-        "center_lower_cost_no_heart",
-        "center_lowest_with_high_right_grants_no_heart",
-        "center_lowest_with_high_sides_no_heart",
-        "center_not_highest_right_is",
-        "center_tied_with_right_no_heart",
-        "diamond_rejects_live_with_one_required_heart04",
-        "diamond_rejects_member_with_one_owned_heart04",
-        "diamond_takes_live_with_two_required_heart04",
-        "diamond_takes_member_with_two_owned_heart04",
-        "edelnote_appearance_waits_opponent",
-        "empty_center_with_lone_member_grants_no_heart",
-        "empty_center_with_two_side_members_grants_no_heart",
-        "hasunosora_pb1_condition_met_gains_heart04",
-        "hasunosora_pb1_condition_not_met_no_effect",
-        "hasunosora_pb1_non_hasu_not_targeted",
-        "hasunosora_pb1_only_one_gets_heart04"
+        "center_highest_with_right_member_grants_heart03"
       ],
-      "covering_test_count": 82,
+      "covering_test_count": 232,
       "direct_tests": [
         "baton_touch_activates_energy",
         "center_has_highest_cost_gains_heart03",
@@ -16640,6 +16662,7 @@
         "hs_cl1_009_live_success_cost_ten_no_prompt_or_recovery",
         "hs_pb1_029_l_live_start_two_boosted_miraku_draws_one_and_reduces_two_heart00",
         "left_exceeds_center_without_self_on_stage_no_heart",
+        "library_leaves_a_cost_ten_member_behind",
         "live_start_cost_total_25_gains_live_total_score_until_live_end",
         "live_start_declined_optional_keeps_waitroom_and_grants_nothing",
         "right_cost_above_center_grants_no_heart",
@@ -16652,7 +16675,7 @@
         "tie_for_highest_cost_does_not_grant_heart03",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "direct_test_count": 27,
+      "direct_test_count": 28,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -22016,13 +22039,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 151,
+      "covering_test_count": 162,
       "direct_tests": [
         "success_zone_reference_bonus_changes_a_real_score_threshold",
         "success_zone_score_six_stage_cost_above_threshold_has_cost_mod",
@@ -23480,13 +23503,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23606,13 +23629,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "maki_activation_is_gated_on_being_in_the_discard"
       ],
@@ -23672,13 +23695,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23736,13 +23759,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23800,13 +23823,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live"
       ],
@@ -23866,13 +23889,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant"
       ],
@@ -23932,13 +23955,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant"
       ],
@@ -28151,12 +28174,12 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card"
       ],
-      "covering_test_count": 152,
+      "covering_test_count": 163,
       "direct_tests": [
         "izumi_boundary_is_three_not_four",
         "ladybug_q114_both_members_on_stage_reduces_hearts",
@@ -28563,13 +28586,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 146,
+      "covering_test_count": 157,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -28635,13 +28658,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 146,
+      "covering_test_count": 157,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -28718,7 +28741,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 184,
+      "covering_test_count": 195,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "edel_note_debut_wait_same_copy_second_trigger_offers_no_choice_q250",
@@ -28907,13 +28930,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -28971,13 +28994,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29037,13 +29060,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29101,13 +29124,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29227,13 +29250,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -29295,13 +29318,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -29458,13 +29481,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "rurino_does_not_trigger_when_the_replaced_member_costs_more",
         "rurino_recovers_a_miracle_park_live_after_a_cheaper_baton_touch",
@@ -33421,13 +33444,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "the_sibling_discard_self_cost_also_reaches_the_deck_bottom"
       ],
@@ -33487,13 +33510,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33644,13 +33667,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33803,13 +33826,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33898,13 +33921,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45597,13 +45620,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45660,13 +45683,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45736,7 +45759,7 @@
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage"
       ],
-      "covering_test_count": 238,
+      "covering_test_count": 249,
       "direct_tests": [
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
@@ -45814,9 +45837,9 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 146,
+      "covering_test_count": 157,
       "direct_tests": [
         "an_unspaced_card_matches_the_spaced_group_name",
         "pl_pr_004_pr_does_not_recover_live_below_three_heart01",
@@ -45892,7 +45915,7 @@
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names"
       ],
-      "covering_test_count": 235,
+      "covering_test_count": 246,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
@@ -46032,12 +46055,12 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card"
       ],
-      "covering_test_count": 144,
+      "covering_test_count": 155,
       "direct_tests": [
         "the_lock_is_cost_bounded_and_covers_both_stages"
       ],
@@ -46456,13 +46479,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 143,
+      "covering_test_count": 154,
       "direct_tests": [
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
@@ -46706,13 +46729,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 141,
+      "covering_test_count": 152,
       "direct_tests": [
         "a_waited_member_with_another_name_is_not_activated",
         "pl_bp6_010_n_cost_limit_wait_blocked_by_wait_immunity",
@@ -47507,13 +47530,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47570,13 +47593,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "no_reference_bonus_without_the_member_on_stage",
         "success_zone_reference_bonus_changes_a_real_score_threshold",
@@ -47700,11 +47723,11 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card"
       ],
-      "covering_test_count": 141,
+      "covering_test_count": 152,
       "direct_tests": [
         "hanaho_cannot_take_a_live_card_from_the_discard",
         "start_ability_cannot_be_used_twice_in_one_turn",
@@ -47766,13 +47789,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47829,13 +47852,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -50544,10 +50567,10 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 152,
+      "covering_test_count": 163,
       "direct_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "awake_q36_10_plus_hasetsu_cheers_score_plus_1",
@@ -51180,9 +51203,9 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 163,
+      "covering_test_count": 174,
       "direct_tests": [
         "cl1002_accept_energy_retrieves_dollchestra",
         "cl1002_decline_stays_in_waitroom",
@@ -51651,7 +51674,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 156,
+      "covering_test_count": 167,
       "direct_tests": [
         "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "hanamusubi_alone_no_reduction",
@@ -51795,20 +51818,49 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/choice/selection_filter/optional_energy_edelnote_deploy_or_requirement_test.rs"
+        "engine/tests/test_modules/effects/choice/selection_filter/optional_energy_edelnote_deploy_or_requirement_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
         "declined_energy_preserves_energy_stage_and_requirement_743",
         "deploy_filter_excludes_cost_five_and_wrong_group_743",
-        "exact_cost_nine_edelnote_enables_requirement_choice_743",
-        "full_stage_deploy_choice_cannot_replace_existing_members_743",
-        "low_cost_edelnote_or_costly_wrong_group_cannot_enable_choice_743",
-        "paid_energy_choice_deploys_cost_four_edelnote_into_empty_area_743",
-        "paid_energy_choice_reduces_only_own_heart06_requirement_743"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card"
       ],
-      "covering_test_count": 7,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 157,
+      "direct_tests": [
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "library_leaves_live_cards_in_the_discard"
+      ],
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -52840,13 +52892,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -52903,13 +52955,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -52966,13 +53018,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53029,13 +53081,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53092,13 +53144,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53217,13 +53269,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53246,14 +53298,47 @@
         "PL!HS-bp8-019-L"
       ],
       "base": "PL!HS-bp8-019",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53276,14 +53361,47 @@
         "PL!HS-bp8-019-L"
       ],
       "base": "PL!HS-bp8-019",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53340,13 +53458,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -53405,13 +53523,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -53496,14 +53614,47 @@
         "PL!HS-bp8-023-L"
       ],
       "base": "PL!HS-bp8-023",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
+      ],
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -58703,13 +58854,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [
         "option_two_does_nothing_without_a_nijigasaki_member_on_stage"
       ],
@@ -58798,13 +58949,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -58861,13 +59012,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -58926,13 +59077,13 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "energy_deck_cost_add_is_per_player",
-        "energy_deck_cost_add_stays_in_hand_only",
-        "eutopia_can_grant_to_an_opponent_member",
-        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
-        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card",
+        "edel_scores_nothing_without_an_edel_note_card",
+        "edel_scores_three_per_edel_note_card",
+        "energy_deck_cost_add_is_per_player"
       ],
-      "covering_test_count": 139,
+      "covering_test_count": 150,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -67717,7 +67868,7 @@
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three"
       ],
-      "covering_test_count": 260,
+      "covering_test_count": 271,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not",
