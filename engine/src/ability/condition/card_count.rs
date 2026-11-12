@@ -110,17 +110,21 @@ impl<'a> ConditionContext<'a> {
                         actual,
                     );
                     actual
-                } else if !hc.is_empty()
-                    && condition.get_heart_source() == Some("blade")
-                    && hc.iter().any(|s| crate::card::parse_heart_color(s)
-                        == crate::card::HeartColor::Orange)
-                {
-                    // ver.1.09 / Snow halation ab#1: 「エールにより公開された自分の
-                    // カードの中に b_heart08 を持つカードが6枚以上」. Orange is a
-                    // card PROPERTY (outside the heart pool), and the Snow
-                    // halation ab#0 grant reaches cost<=4 members without blade
-                    // hearts — so the count needs the owner's live grant flag,
-                    // not a pool read.
+                } else if !hc.is_empty() && condition.get_heart_source() == Some("blade") {
+                    // 「エールにより公開された自分のカードの中に b_heartNN を持つ
+                    // カードがN枚以上」. The blade heart is a different pool from
+                    // `base_heart`, so this can never be a `count_filtered` call:
+                    // `b_heart05` parses to `Heart05` and the ordinary filter
+                    // would count printed BASE heart05 cards instead — passing on
+                    // the wrong set, silently (PL!-bp8-022-L).
+                    //
+                    // Orange (b_heart08) additionally has a GRANT path: Snow
+                    // halation ab#0 hands it to cost<=4 members without blade
+                    // hearts, so the count needs the owner's live grant flag.
+                    let wanted: SmallVec<[crate::card::HeartColor; 4]> = hc
+                        .iter()
+                        .map(|s| crate::card::parse_heart_color(s))
+                        .collect();
                     let grant_active = if player.id == self.game_state.player1.id {
                         self.game_state.mods.orange_blade_grant[0]
                     } else {
@@ -129,7 +133,12 @@ impl<'a> ConditionContext<'a> {
                     scoped
                         .iter()
                         .filter(|&&cid| {
-                            util::card_has_orange_blade_heart(card_db, cid, grant_active)
+                            util::card_holds_blade_heart_color(
+                                card_db,
+                                cid,
+                                &wanted,
+                                grant_active,
+                            )
                         })
                         .count()
                 } else {

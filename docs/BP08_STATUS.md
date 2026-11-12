@@ -26,7 +26,7 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4638 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4648 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0` |
@@ -81,6 +81,8 @@ other; it cannot prove the printed text was encoded. Those rows are the evidence
 | **PL!-bp8-009-P** 矢澤にこ | 常時: このメンバーの下の**コストの異なる**メンバーカード1枚につき、コスト＋2 し heart01 とブレードを得る／起動 ターン2回: 手札のメンバーカード1枚をこのメンバーの下に置く | cost aura + `per_unit` under-member counter (compare PL!HS-bp6-005-R) | Two holes: 「コストの異なる」 was read as a plain card tally (three cards sharing one cost counted three times); and the whole 常時 aura lived inside a **nested `sequential`**, which the constant pass never descended into, so nothing was applied at all. | `per_unit_aggregate: "distinct_cost"` (existing free-form field) + `distinct_cost_units` counting distinct **effective** costs; both constant passes now walk `sequential` roots and nested wrappers (`collect_constant_sequential_leaves`). | `nico_with_an_empty_stack_has_no_aura`, `nico_scales_one_step_per_distinct_cost`, `nico_duplicate_costs_count_once_not_once_per_card`, `nico_ignores_non_members_under_her`, `nico_counts_only_the_cards_under_herself` |
 | **PL!HS-bp8-020-L** アイシイ | ライブ開始時: メンバー**2人**をウェイトにしてもよい：必要ハート heart00 ×3 減らす。**これによりウェイトにしたメンバー**は次のターンのアクティブフェイズにアクティブしない／ライブ開始時: 『DOLLCHESTRA』のメンバー**1人**のコスト＋5。その後、自分の『蓮ノ空』メンバーのコスト合計が**30以上**ならスコア＋1 | optional `change_state` cost + delayed `cannot_activate` keyed on the cost's victims; cost boost gating a total-cost condition | Three holes: (a) the anaphora 「これによりウェイトにしたメンバーは」 was materialised as a **second** `change_state`, waiting a *third* member and locking that one; (b) the 「1人」 cost boost carried no `target`, so the implicit single-member pick was never inserted and +5 hit **every** 『DOLLCHESTRA』 member; (c) the exact count 「2人」 was treated as a ceiling, so one member could pay it. | `_fix_cost_waited_delayed_restriction` collapses the wrapper to one `restriction` with `anaphora: "cost_waited"`, which `execute_restriction` keys on `last_cost_waited_members`; `_fix_single_member_cost_pick_without_target` fills the implied target and re-runs the pick insertion; both cost-payment paths now reject an exact count that cannot be met (and decline the offer instead of running the effect for free). | `aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members`, `aiishi_declining_the_wait_cost_changes_nothing`, `aiishi_the_wait_cost_needs_two_members`, `aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate`, `aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold`, `aiishi_non_rennosora_members_do_not_count_toward_the_total`, `aiishi_offers_only_dollchestra_members_for_the_cost_boost` |
 | **PL!N-bp8-030-L** Stay | ライブ成功時: 自分のデッキの上からカードを5枚控え室に置く。それらの中にコスト9以上のブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合、このカードのスコアを＋１する | `sequential` + `card_count_condition` over `preceding_moved` (compare PL!-bp8-007-P) | **Three** drops, all in the condition: it was a `comparison_condition` (a cost TOTAL, not an existence test), it had **no** `source: preceding_moved` (so it read the wrong zone), and the engine's moved-set filter only understood `HasBladeHeart` — `cost_limit` and `NoBladeHeart` were ignored, while `route_location_condition` sent every `NoBladeHeart` condition to the location evaluator, which has no moved path at all. | Parser's `_walk_propagate_sequential_links` converts this shape to `card_count_condition` + `preceding_moved` and normalises `has_blade_heart` + `negation` to `no_blade_heart`; `resolve_moved_cards_source` now applies the printed cost bound and the `NoBladeHeart` property; `route_location_condition` keeps moved-source `NoBladeHeart` on the count path. | `stay_mills_five_and_scores_for_a_qualifying_nijigasaki_member`, `stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart`, `stay_does_not_score_when_the_nijigasaki_member_costs_less_than_nine`, `stay_does_not_score_for_a_member_of_another_group`, `stay_ignores_a_qualifying_card_below_the_top_five` |
+| **PL!-bp8-022-L** Hello,星を数えて | ライブ成功時: エールにより公開された自分のカードの中に **b_heart05 を持つカードが5枚以上**ある場合、このカードのスコアを＋１する | revealed-cards blade-heart count (compare PL!-bp8-023-SECL ab#1, which is the same shape for the ORANGE heart) | The blade-heart icon was recognised only for **orange** (`if "{{blade_heart08.png" in text`), so `b_heart05` fell through and the condition came out as a bare 「5枚以上」 over the **entire reveal buffer** — no colour, no blade heart, no filter at all. A second pass (`_fix_leaked_condition_heart_colors`) would have stripped a correct filter too: its exemption named `{{blade_heart08.png` alone. The engine had the matching hole — the revealed-cards blade branch required the colour to be Orange, and every other colour fell into `count_filtered`, whose `card_matches_heart_colors` reads **`base_heart`**, not `blade_heart`. | The icon rule is now general and anchored on 「…を持つ」 (`re.search(r"\{\{blade_heart0(\d)\.png\|b_heart0(\d)\}\}を持つ")`), so `set_blade_type` lists cannot reach it; the stripper exempts any blade-heart icon; the engine branch counts every blade colour through one predicate, `card_holds_blade_heart_color` (`card_has_orange_blade_heart` is now a thin wrapper over it). | `hello_counts_five_cards_holding_the_blue_blade_heart`, `hello_does_not_count_cards_with_a_different_blade_heart`, `hello_counts_only_the_matching_reveals_out_of_a_larger_pool`, `hello_needs_five_not_four`, `hello_scores_nothing_on_an_empty_reveal_buffer` |
+| **PL!N-bp8-010-P** 三船栞子 | ライブ成功時: エールにより公開された自分のカードの中に**ブレードハートを持たない『虹ヶ咲』のメンバーカードが3枚以上**ある場合、ライブの合計スコアを＋１する | revealed-cards count with a property + group filter (compare PL!SP-pb2-008-R) | **Nothing** — this row is coverage, not a fix. Verified by reverting the wave's changes and re-running: all four tests pass on the pre-fix build too. It is listed because the group filter only survives when the count goes through `matching_card_ids`, and nothing pinned that for a `revealed_cards` count before. | Behavioural pins only, including the blade-heart and wrong-group boundaries. | `shioriko_scores_three_bladeless_nijigasaki_members`, `shioriko_needs_three_not_two`, `shioriko_excludes_nijigasaki_members_that_have_a_blade_heart`, `shioriko_excludes_bladeless_members_of_another_group`, `shioriko_scores_nothing_on_an_empty_reveal_buffer` |
 
 ### 2.2 Parser-wide fixes (not card-specific)
 
@@ -219,10 +221,8 @@ covers the variants too.
 
 ### 3.3 What still needs to be ADDED (ranked)
 
-1. **Behavioural tests for the 46 rows above.** Highest-value first, ordered by
+1. **Behavioural tests for the 43 rows above.** Highest-value first, ordered by
    how much new engine surface each one touches:
-   * `PL!-bp8-022-L` Hello,星を数えて / `PL!N-bp8-010-P` 三船栞子 —
-     `modify_score` gated on yell-revealed cards.
    * `PL!N-bp8-026-L` Solitude Rain / `PL!N-bp8-028-L` Dress Code /
      `PL!N-bp8-025-L` 虹色Passions！ — `conditional_on_result`, which no BP08
      test drives yet.
@@ -233,10 +233,15 @@ covers the variants too.
      `PL!HS-bp8-009-N`, `PL!HS-bp8-010-N`, `PL!HS-bp8-011-N`,
      `PL!HS-bp8-016-N`) — cheapest of all, since the handler is well covered
      elsewhere; these mostly need a board.
-2. **Yell / `revealed_cards` coverage.** Several BP08 payoffs read
-   “エールにより公開された自分のカード” (`PL!-bp8-022-L`, `PL!N-bp8-010-P`,
-   `PL!-bp8-008-P`, `PL!N-bp8-003-P`). Only the Snow halation grant and the
-   星空 凛 recolour are tested; the others need a live-resolution harness.
+2. **Yell / `revealed_cards` coverage — mostly done, two left.**
+   `PL!-bp8-022-L` and `PL!N-bp8-010-P` were the ranked targets and are now
+   pinned (§26), which also established the harness: push ids into
+   `game.state.revealed_cards` and fire the trigger directly — no live
+   resolution needed. The two remaining payoffs that read
+   “エールにより公開された自分のカード” are `PL!-bp8-008-P` (hand cost → add a
+   μ's card from the reveals) and `PL!N-bp8-003-P` (look 5, reveal a bladeless
+   虹ヶ咲 member). Both are `move_cards`/`select` shapes and now reuse §26's
+   `reveal()` helper.
 3. **Multi-copy / variant parity.** Tests use one print per group. A cheap
    ratchet would assert each variant resolves to the same ability set (already
    guaranteed by `abilities.json` dedup, but not asserted in Rust).
@@ -275,6 +280,23 @@ every one of them silently accepts a wrong encoding:
   vocabulary is known. Neither proves the printed text is encoded. A
   `card_encoding("PL!N-bp8-029-L")` dev command that prints the decoded tree
   next to the printed text would make every future card review mechanical.
+  `cards/ability_extraction/show_ability.py` (added with §26) is the first half
+  of that: it prints the printed text next to the parsed tree for any card
+  number.
+* **Two heart pools, one field name.** `heart_colors` on a condition is read by
+  `card_matches_heart_colors`, which looks at **`base_heart`** — but the same
+  field is also used for **blade** hearts (`heart_source: "blade"`,
+  `b_heartNN`). Nothing in the type system distinguishes them, so a blade-heart
+  filter is only correct if every evaluator on the path happens to special-case
+  it: `b_heart05` parses to `Heart05` and a missing special case silently
+  counts printed base hearts instead (FINDINGS BHI). The fix used a second
+  predicate rather than a second field, so the hazard remains — a `HeartPool`
+  discriminator on the wire would remove it.
+* **Parser sanitisers run after enrichment and can undo it.** A filter emitted
+  by `_enrich_card_count_condition` was stripped back out by
+  `_fix_leaked_condition_heart_colors`, whose exemption list had been written
+  against one card. Passes that DELETE a field are the most dangerous kind:
+  they fail open, and the resulting encoding still looks plausible.
 
 ---
 
@@ -290,7 +312,7 @@ every one of them silently accepts a wrong encoding:
 
 | File | Contents |
 |---|---|
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–25: every BP08 card with a behavioural pin (**85 tests**). Sections 19–25 are the fourth wave — cards whose encoding was still wrong while every freshness gate reported clean. |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–26: every BP08 card with a behavioural pin (**95 tests**). Sections 19–26 are the fourth and fifth waves — cards whose encoding was still wrong (or unpinned) while every freshness gate reported clean. |
 | `engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs` | The `exclude_characters` baton fix (2 tests). |
 | `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `docs/ABILITY_MATRIX.md` | Generated coverage views; regenerate, never hand-edit. |
 
@@ -321,11 +343,11 @@ Last verified state of this tree:
 refresh.py --check   →  PASS build provenance / parser round-trip /
                         inventory freshness / name_key freshness /
                         card art parity        →  clean
-cargo test --test run_all  →  4638 passed; 0 failed; 0 ignored
+cargo test --test run_all  →  4648 passed; 0 failed; 0 ignored
 test_inventory.py    →  1041/1093 unique abilities referenced by a test
                         (52 untested), 900 cards, ~4645 tests
 ```
 
-BP08 print groups: **31 covered / 45 uncovered / 24 vanilla** of 100.
+BP08 print groups: **33 covered / 43 uncovered / 24 vanilla** of 100.
 
 `test_output/` is git-ignored and never committed.

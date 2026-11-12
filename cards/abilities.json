@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-12T17:45:08.186111",
+  "generated_at": "2026-11-12T18:10:23.700187",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "3a93c368",
+  "engine_commit": "18048d65",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -29899,7 +29899,11 @@
           "operator": ">=",
           "text": "エールにより公開された自分のカードの中に{{blade_heart05.png|b_heart05}}を持つカードが5枚以上ある場合",
           "location": "revealed_cards",
-          "target": "self"
+          "target": "self",
+          "heart_colors": [
+            "b_heart05"
+          ],
+          "heart_source": "blade"
         },
         "action": "modify_score",
         "value": 1,

@@ -1428,31 +1428,57 @@ pub fn card_matches_heart_colors(
     result
 }
 
-/// ver.1.09 (PL!-bp8-023 Snow halation ab#0/ab#1): does this card count as
-/// holding the orange blade heart (b_heart08)?
+/// Does this card hold any of `wanted` as a PRINTED blade heart?
 ///
-/// - A card with a PRINTED orange blade heart always does.
-/// - A card with any other printed blade heart never does: the grant only
-///   reaches 「ブレードハートを持たない」 members (Snow halation ab#0).
-/// - A card without blade hearts holds the granted orange only while
-///   `grant_active` (the owner's `orange_blade_grant` seat flag is live) and
-///   it matches the grant's own filter: member card, cost <= 4.
+/// Blade hearts live in `Card::blade_heart`, which is a different pool from the
+/// `base_heart` that `card_matches_heart_colors` reads. A condition naming a
+/// blade-heart ICON — 「{{blade_heart05.png|b_heart05}}を持つカードが5枚以上」
+/// (PL!-bp8-022-L) — must therefore NOT go through the ordinary heart filter:
+/// `b_heart05` parses to `Heart05`, so the filter would silently count cards
+/// with a printed BASE heart05 instead, and pass on the wrong set.
 ///
-/// Orange is deliberately OUTSIDE the [u8; 8] heart pool (see
-/// `HeartColor::Orange`), so this is a card-property check, never a pool
-/// read.
-pub fn card_has_orange_blade_heart(
+/// Orange (`b_heart08`) additionally has a GRANT path — Snow halation ab#0 hands
+/// it to cost<=4 members that have no blade heart — so the caller passes
+/// `orange_grant` for that colour only.
+///
+/// A card that prints a blade heart of a DIFFERENT colour never qualifies, and
+/// never picks up the orange grant either: the grant only reaches members that
+/// have no blade heart at all.
+pub fn card_holds_blade_heart_color(
     card_db: &CardDatabase,
     card_id: i16,
-    grant_active: bool,
+    wanted: &[crate::card::HeartColor],
+    orange_grant: bool,
 ) -> bool {
     let Some(card) = card_db.get_card(card_id) else {
         return false;
     };
     if let Some(ref bh) = card.blade_heart {
-        return bh.hearts.iter().any(|(c, _)| *c == crate::card::HeartColor::Orange);
+        return bh.hearts.keys().any(|c| wanted.contains(c));
     }
-    grant_active && card.is_member() && card.cost.unwrap_or(0) <= 4
+    orange_grant
+        && wanted.contains(&crate::card::HeartColor::Orange)
+        && card.is_member()
+        && card.cost.unwrap_or(0) <= 4
+}
+
+/// ver.1.09 (PL!-bp8-023 Snow halation ab#0/ab#1): does this card count as
+/// holding the orange blade heart (b_heart08)?
+///
+/// Kept as the named predicate the Snow halation tests call, but it is now a
+/// thin wrapper: [`card_holds_blade_heart_color`] owns the rule, so the printed
+/// case and the granted case can never drift apart from the other colours.
+pub fn card_has_orange_blade_heart(
+    card_db: &CardDatabase,
+    card_id: i16,
+    grant_active: bool,
+) -> bool {
+    card_holds_blade_heart_color(
+        card_db,
+        card_id,
+        &[crate::card::HeartColor::Orange],
+        grant_active,
+    )
 }
 
 /// Like `card_matches_heart_colors` but uses AND logic: card must have ALL listed

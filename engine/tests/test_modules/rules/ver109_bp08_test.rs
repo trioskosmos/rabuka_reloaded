@@ -2488,3 +2488,210 @@ fn stay_ignores_a_qualifying_card_below_the_top_five() {
         "「それらの中に」 is scoped to the moved cards, not to the deck or discard"
     );
 }
+
+// ---------------------------------------------------------------------------
+// 26. PL!-bp8-022-L / PL!N-bp8-010-P — エールにより公開された自分のカード counts
+// ---------------------------------------------------------------------------
+//
+// Both cards count the YELL REVEAL buffer and both were encoding the WRONG
+// question, in a way no freshness gate can see:
+//
+// * PL!-bp8-022-L (Hello,星を数えて) — 「{{blade_heart05.png|b_heart05}}を持つ
+//   カードが5枚以上」. The blade-heart icon was only recognised for the ORANGE
+//   heart (`{{blade_heart08.png`), so the condition came out as a bare
+//   `card_count_condition` with NO filter at all and counted every revealed
+//   card. `_fix_leaked_condition_heart_colors` then stripped the filter a second
+//   time, because its exemption named `{{blade_heart08.png` alone.
+// * PL!N-bp8-010-P (三船栞子) — 「ブレードハートを持たない『虹ヶ咲』の
+//   メンバーカードが3枚以上」. The polarity is right (the count path reads
+//   `negation` as PROPERTY polarity), but the GROUP and CARD-TYPE filters only
+//   survive if the count goes through `matching_card_ids`, so the boundary cases
+//   below are the ones that pin it.
+//
+// The blue-blade case also needed an engine change: `b_heart05` parses to
+// `Heart05`, so once the filter WAS emitted it would have been read against
+// `base_heart` and counted printed base-heart cards instead. `b_heart05` is a
+// BLADE heart — `card_holds_blade_heart_color` is the predicate that says so.
+
+const HELLO: &str = "PL!-bp8-022-L"; // live, ab#0: 5 blue-blade-heart reveals → +1
+const SHIORIKO: &str = "PL!N-bp8-010-P"; // member, ab#0: 3 bladeless 虹ヶ咲 reveals → +1
+/// Vanilla member printing the BLUE blade heart (b_heart05) — the counted kind
+/// for Hello,星を数えて.
+const BLUE_BLADE_MEMBER: &str = "PL!HS-sd1-010-SD";
+/// Vanilla member printing a blade heart of ANOTHER colour (b_heart06), so the
+/// colour filter is isolated from the "has a blade heart at all" test.
+const OTHER_BLADE_MEMBER: &str = "PL!-bp3-015-N";
+/// 『虹ヶ咲』 members with NO blade heart — the counted kind for 三船栞子.
+const NIJI_BLADELESS_A: &str = "PL!N-bp1-018-N";
+const NIJI_BLADELESS_B: &str = "PL!N-bp1-020-N";
+const NIJI_BLADELESS_C: &str = "PL!N-bp1-023-N";
+/// 『虹ヶ咲』 member WITH a blade heart — fails 「持たない」.
+const NIJI_WITH_BLADE: &str = "PL!N-bp1-003-P";
+/// Liella! member with no blade heart — fails the group alone.
+const OTHER_GROUP_BLADELESS: &str = "PL!SP-sd1-002-SD";
+
+fn reveal(game: &mut TestGame, cards: &[&str]) -> Vec<i16> {
+    let mut ids = Vec::new();
+    for no in cards {
+        let id = game.id(no);
+        game.state.revealed_cards.push(id);
+        ids.push(id);
+    }
+    ids
+}
+
+/// Score modifier on the live card itself (「このカードのスコアを＋１する」).
+fn hello_score(qualifying: &[&str], other: &[&str]) -> i16 {
+    let mut game = setup();
+    let live = game.id(HELLO);
+    game.state.player1.live_card_zone.cards.push(live);
+    reveal(&mut game, qualifying);
+    reveal(&mut game, other);
+    fire_trigger(
+        &mut game,
+        live,
+        AbilityTrigger::LiveSuccess,
+        "ライブ成功時",
+    );
+    game.drain_auto_ability_choices();
+    game.state.mods.get_score_modifier(live)
+}
+
+#[test]
+fn hello_counts_five_cards_holding_the_blue_blade_heart() {
+    assert_eq!(
+        hello_score(
+            &[
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+            ],
+            &[]
+        ),
+        1,
+        "five revealed cards printing {{blade_heart05.png|b_heart05}} → ＋１"
+    );
+}
+
+#[test]
+fn hello_does_not_count_cards_with_a_different_blade_heart() {
+    // THE DISCRIMINATOR: five revealed cards, none of them blue-bladed. The old
+    // encoding had no filter at all, so this returned 1.
+    assert_eq!(
+        hello_score(
+            &[
+                OTHER_BLADE_MEMBER,
+                OTHER_BLADE_MEMBER,
+                OTHER_BLADE_MEMBER,
+                OTHER_BLADE_MEMBER,
+                OTHER_BLADE_MEMBER,
+            ],
+            &[]
+        ),
+        0,
+        "「b_heart05を持つカード」 — a b_heart06 card is not one"
+    );
+}
+
+#[test]
+fn hello_counts_only_the_matching_reveals_out_of_a_larger_pool() {
+    // Six revealed cards, only four of them blue-bladed: a plain 「5枚以上」
+    // over the reveal buffer passes, a FILTERED count does not.
+    assert_eq!(
+        hello_score(
+            &[
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+            ],
+            &[OTHER_BLADE_MEMBER, OTHER_BLADE_MEMBER]
+        ),
+        0,
+        "four qualifying out of six revealed is still under 「5枚以上」"
+    );
+}
+
+#[test]
+fn hello_needs_five_not_four() {
+    assert_eq!(
+        hello_score(
+            &[
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+                BLUE_BLADE_MEMBER,
+            ],
+            &[]
+        ),
+        0,
+        "「5枚以上」 — four is below the bound"
+    );
+}
+
+#[test]
+fn hello_scores_nothing_on_an_empty_reveal_buffer() {
+    assert_eq!(hello_score(&[], &[]), 0, "no reveals, no bonus");
+}
+
+/// The live-total accumulator for 三船栞子's 「ライブの合計スコアを＋１する」.
+fn shioriko_live_total(revealed: &[&str]) -> i16 {
+    let mut game = setup();
+    let shioriko = game.id(SHIORIKO);
+    game.add_to_stage(MemberArea::Center, shioriko);
+    reveal(&mut game, revealed);
+    fire_trigger(
+        &mut game,
+        shioriko,
+        AbilityTrigger::LiveSuccess,
+        "ライブ成功時",
+    );
+    game.drain_auto_ability_choices();
+    game.state.mods.p1_constant_total_score_bonus
+}
+
+#[test]
+fn shioriko_scores_three_bladeless_nijigasaki_members() {
+    assert_eq!(
+        shioriko_live_total(&[NIJI_BLADELESS_A, NIJI_BLADELESS_B, NIJI_BLADELESS_C]),
+        1,
+        "three 『虹ヶ咲』 members without a blade heart → ライブの合計スコア ＋１"
+    );
+}
+
+#[test]
+fn shioriko_needs_three_not_two() {
+    assert_eq!(
+        shioriko_live_total(&[NIJI_BLADELESS_A, NIJI_BLADELESS_B]),
+        0,
+        "「3枚以上」 — two is below the bound"
+    );
+}
+
+#[test]
+fn shioriko_excludes_nijigasaki_members_that_have_a_blade_heart() {
+    // THE DISCRIMINATOR for the polarity: two qualifying cards plus a third
+    // 虹ヶ咲 member that DOES print a blade heart. If 「持たない」 were read as
+    // clause negation over an existence test, or dropped, this would pass.
+    assert_eq!(
+        shioriko_live_total(&[NIJI_BLADELESS_A, NIJI_BLADELESS_B, NIJI_WITH_BLADE]),
+        0,
+        "「ブレードハートを持たない」 — the third card is disqualified by its blade heart"
+    );
+}
+
+#[test]
+fn shioriko_excludes_bladeless_members_of_another_group() {
+    assert_eq!(
+        shioriko_live_total(&[NIJI_BLADELESS_A, NIJI_BLADELESS_B, OTHER_GROUP_BLADELESS]),
+        0,
+        "「『虹ヶ咲』のメンバーカード」 — a Liella! member is not counted"
+    );
+}
+
+#[test]
+fn shioriko_scores_nothing_on_an_empty_reveal_buffer() {
+    assert_eq!(shioriko_live_total(&[]), 0, "no reveals, no bonus");
+}

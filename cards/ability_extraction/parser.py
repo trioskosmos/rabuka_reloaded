@@ -3061,12 +3061,27 @@ def _enrich_card_count_condition(result, text):
         del result["heart_colors"]
     # Heart source: blade (ブレードハート) vs base (default)
     _infer_heart_source(result, text)
-    # ver.1.09: the orange blade heart icon ({{blade_heart08.png|b_heart08}})
-    # is a CARD PROPERTY check, not a base-heart colour — emit it as a
-    # blade-sourced heart_colors entry so the engine counts revealed cards
-    # holding b_heart08 (printed, or granted by Snow halation ab#0).
-    if "{{blade_heart08.png" in text:
-        result["heart_colors"] = ["b_heart08"]
+    # A blade-heart ICON immediately followed by 「を持つ」 is a check on the
+    # card's BLADE hearts, not on its base-heart pool. `card_matches_heart_colors`
+    # reads `base_heart`, so leaving `b_heart05` in the plain `heart_colors`
+    # channel would test the wrong pool — and the failure mode is a silent PASS,
+    # because a card with any base heart satisfies it.
+    #
+    # Emitted as a blade-sourced entry instead, so the engine counts cards
+    # holding that blade heart (printed, or granted: Snow halation ab#0 hands
+    # b_heart08 to cost<=4 members with no blade heart).
+    #
+    # Narrow on purpose — only the 「…を持つ」 shape. The same icons appear in
+    # `set_blade_type` lists (「…は、すべて{{blade_heart05.png|b_heart05}}になる」,
+    # PL!-bp8-005-P), which are not counts and do not reach this function.
+    #
+    # Was hardcoded to `{{blade_heart08.png` only, so 「{{blade_heart05.png|
+    # b_heart05}}を持つカードが5枚以上」 (PL!-bp8-022-L) parsed to a bare
+    # `card_count_condition` with NO filter at all: it counted every revealed
+    # card, printed or not, blade heart or not.
+    icon = re.search(r"\{\{blade_heart0(\d)\.png\|b_heart0(\d)\}\}を持つ", text)
+    if icon and icon.group(1) == icon.group(2):
+        result["heart_colors"] = ["b_heart0" + icon.group(1)]
         result["heart_source"] = "blade"
     # Baton touch trigger (ターンにバトンタッチして登場した)
     _infer_baton_touch(result, text)
@@ -15567,10 +15582,13 @@ def _fix_leaked_condition_heart_colors(ability, eff, t):
     cond = eff.get("condition")
     if isinstance(cond, dict) and cond.get("heart_colors"):
         ct = cond.get("text") or ""
-        # ver.1.09 exemption: the orange blade heart icon
-        # ({{blade_heart08.png|b_heart08}}) is a deliberate blade-sourced
-        # count filter (Snow halation ab#1), not leaked effect metadata.
-        if "{{heart_" not in ct and "{{blade_heart08.png" not in ct:
+        # ver.1.09 exemption: a blade-heart ICON is a deliberate blade-sourced
+        # count filter (「{{blade_heart05.png|b_heart05}}を持つカードが5枚以上」,
+        # PL!-bp8-022-L; Snow halation ab#1), not leaked effect metadata.
+        # This used to name `{{blade_heart08.png` alone, so the b_heart05 filter
+        # emitted by `_enrich_card_count_condition` was stripped right back out
+        # and the clause counted every revealed card.
+        if "{{heart_" not in ct and not re.search(r"\{\{blade_heart0\d\.png\|", ct):
             del cond["heart_colors"]
 
 

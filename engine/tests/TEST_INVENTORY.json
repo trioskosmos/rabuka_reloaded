@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-12T06:59:06.522522+00:00",
+  "generated_at": "2026-11-12T07:20:44.539163+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,10 +8,10 @@
     "unique_abilities": 1093
   },
   "n_files": 1084,
-  "n_tests": 4645,
+  "n_tests": 4655,
   "total_cards": 900,
-  "covered_cards": 855,
-  "abilities_on_covered": 1041,
+  "covered_cards": 857,
+  "abilities_on_covered": 1043,
   "trigger_counts": {
     "起動": [
       108,
@@ -34,7 +34,7 @@
       141
     ],
     "ライブ成功時": [
-      132,
+      134,
       141
     ],
     "自動": [
@@ -80,7 +80,7 @@
       19
     ],
     "modify_score": [
-      77,
+      79,
       81
     ],
     "conditional_alternative": [
@@ -214,7 +214,7 @@
       51
     ],
     "card_count_condition": [
-      97,
+      99,
       101
     ],
     "compound": [
@@ -312,7 +312,7 @@
       68
     ],
     "bp8": [
-      43,
+      45,
       95
     ],
     "bp5": [
@@ -337,8 +337,8 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 919,
-    "none": 52,
+    "L2+choice": 921,
+    "none": 50,
     "L2": 102,
     "L1+choice": 19,
     "L1": 1
@@ -1028,7 +1028,7 @@
       ]
     },
     "unpinned_similar_cards": {
-      "count": 8,
+      "count": 9,
       "rows": [
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1041,6 +1041,12 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!-bp3-020-L, PL!-bp8-020-L"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!-bp3-022-L, PL!-bp8-022-L"
         },
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1118,7 +1124,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4645,
+  "n_test_fns_parsed": 4655,
   "abilities": [
     {
       "idx": 0,
@@ -2282,7 +2288,7 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 144,
+      "covering_test_count": 154,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
@@ -2373,7 +2379,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "emma_play_pays_full_cost_with_wait_non_nijigasaki_member"
       ],
-      "covering_test_count": 136,
+      "covering_test_count": 146,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -2471,7 +2477,7 @@
         "both_retrieval_arms_own_dive_not_opponents",
         "cannot_play_gate_reopens_when_dollchestra_leaves"
       ],
-      "covering_test_count": 155,
+      "covering_test_count": 165,
       "direct_tests": [
         "ab0_places_dive_ab1_grants_blade",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -2482,6 +2488,7 @@
         "live_start_optional_energy_gains_chosen_heart",
         "niji_bp5_partner_with_blade_heart_nothing_fires",
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
+        "shioriko_excludes_nijigasaki_members_that_have_a_blade_heart",
         "stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart",
         "vivid_world_all_heart_colors_present",
         "vivid_world_half_nijigasaki_half_other",
@@ -2489,7 +2496,7 @@
         "vivid_world_missing_heart_color",
         "wrong_target_retrieval_does_not_arm_dive"
       ],
-      "direct_test_count": 15,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -3342,7 +3349,7 @@
         "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under"
       ],
-      "covering_test_count": 123,
+      "covering_test_count": 133,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -3354,13 +3361,14 @@
         "niji_bp5_partner_with_blade_heart_nothing_fires",
         "only_the_in_bound_member_is_affected",
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
+        "shioriko_excludes_nijigasaki_members_that_have_a_blade_heart",
         "stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart",
         "vivid_world_all_heart_colors_present",
         "vivid_world_half_nijigasaki_half_other",
         "vivid_world_live_phase_blade_and_success",
         "vivid_world_missing_heart_color"
       ],
-      "direct_test_count": 15,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -3906,7 +3914,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 105,
+      "covering_test_count": 115,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -3989,7 +3997,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 105,
+      "covering_test_count": 115,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -5183,7 +5191,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "start_ability_is_rejected_without_a_hand_card_to_discard"
       ],
@@ -5251,7 +5259,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "start_ability_is_rejected_without_a_hand_card_to_discard"
       ],
@@ -5319,7 +5327,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "the_yell_recolour_does_not_reach_the_opponent",
@@ -5391,7 +5399,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "the_yell_recolour_does_not_reach_the_opponent",
@@ -5461,7 +5469,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -5527,7 +5535,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -6859,7 +6867,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 102,
+      "covering_test_count": 112,
       "direct_tests": [
         "izumi_bp5_look_no_eligible_auto_discards",
         "izumi_bp5_look_with_eligible_hasu_selects",
@@ -7373,7 +7381,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -7439,7 +7447,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -7505,7 +7513,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7577,7 +7585,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7649,7 +7657,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -7721,7 +7729,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -7800,7 +7808,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "emma_play_pays_full_cost_with_wait_non_nijigasaki_member"
       ],
-      "covering_test_count": 136,
+      "covering_test_count": 146,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -10427,7 +10435,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10496,7 +10504,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10631,7 +10639,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10701,7 +10709,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10771,7 +10779,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -15328,7 +15336,7 @@
         "below_six_points_in_the_success_zone_nothing_is_reduced",
         "cannot_play_gate_reopens_when_dollchestra_leaves"
       ],
-      "covering_test_count": 185,
+      "covering_test_count": 195,
       "direct_tests": [
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
@@ -15455,7 +15463,7 @@
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only"
       ],
-      "covering_test_count": 137,
+      "covering_test_count": 147,
       "direct_tests": [
         "only_lives_whose_printed_score_is_four_or_less_lose_a_heart",
         "opponent_zone_alone_crosses_the_threshold",
@@ -16452,7 +16460,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1035,
+      "covering_test_count": 1045,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -21960,7 +21968,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 97,
+      "covering_test_count": 107,
       "direct_tests": [
         "success_zone_reference_bonus_changes_a_real_score_threshold",
         "success_zone_score_six_stage_cost_above_threshold_has_cost_mod",
@@ -23424,7 +23432,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23581,7 +23589,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23676,7 +23684,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live"
       ],
@@ -23742,7 +23750,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant"
       ],
@@ -23808,7 +23816,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant"
       ],
@@ -28420,7 +28428,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 92,
+      "covering_test_count": 102,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -28492,7 +28500,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 92,
+      "covering_test_count": 102,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -28760,7 +28768,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -28824,7 +28832,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -28890,7 +28898,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -28954,7 +28962,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29080,7 +29088,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -29148,7 +29156,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -33352,14 +33360,47 @@
         "PL!N-bp8-010-R"
       ],
       "base": "PL!N-bp8-010",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "energy_deck_cost_add_is_per_player",
+        "energy_deck_cost_add_stays_in_hand_only",
+        "eutopia_can_grant_to_an_opponent_member",
+        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
+        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+      ],
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33580,7 +33621,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45279,7 +45320,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45342,7 +45383,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45541,7 +45582,7 @@
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names"
       ],
-      "covering_test_count": 181,
+      "covering_test_count": 191,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
@@ -45686,7 +45727,7 @@
         "eutopia_can_grant_to_an_opponent_member",
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score"
       ],
-      "covering_test_count": 90,
+      "covering_test_count": 100,
       "direct_tests": [
         "the_lock_is_cost_bounded_and_covers_both_stages"
       ],
@@ -46111,7 +46152,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 89,
+      "covering_test_count": 99,
       "direct_tests": [
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
@@ -46361,7 +46402,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 87,
+      "covering_test_count": 97,
       "direct_tests": [
         "a_waited_member_with_another_name_is_not_activated",
         "pl_bp6_010_n_cost_limit_wait_blocked_by_wait_immunity",
@@ -47192,7 +47233,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "no_reference_bonus_without_the_member_on_stage",
         "success_zone_reference_bonus_changes_a_real_score_threshold",
@@ -47320,7 +47361,7 @@
         "energy_deck_cost_add_stays_in_hand_only",
         "eutopia_can_grant_to_an_opponent_member"
       ],
-      "covering_test_count": 87,
+      "covering_test_count": 97,
       "direct_tests": [
         "start_ability_cannot_be_used_twice_in_one_turn",
         "start_ability_pays_both_costs_then_takes_one_of_the_two_looked_at_cards",
@@ -47387,7 +47428,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47410,14 +47451,47 @@
         "PL!-bp8-022-L"
       ],
       "base": "PL!-bp8-022",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "energy_deck_cost_add_is_per_player",
+        "energy_deck_cost_add_stays_in_hand_only",
+        "eutopia_can_grant_to_an_opponent_member",
+        "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
+        "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
+      ],
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -50129,7 +50203,7 @@
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only"
       ],
-      "covering_test_count": 98,
+      "covering_test_count": 108,
       "direct_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "awake_q36_10_plus_hasetsu_cheers_score_plus_1",
@@ -52487,7 +52561,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -52550,7 +52624,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -52765,7 +52839,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -52830,7 +52904,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -58128,7 +58202,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [
         "option_two_does_nothing_without_a_nijigasaki_member_on_stage"
       ],
@@ -58223,7 +58297,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -58286,7 +58360,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -58351,7 +58425,7 @@
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_grants_nothing_when_two_members_tie_for_most_hearts"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 95,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -67101,41 +67175,42 @@
         "engine/tests/test_modules/effects/score/live_total/live_success_per_revealed_card_live_total_score_cap_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
-        "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_move_timing_and_movement_state_conditions_test.rs"
+        "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_move_timing_and_movement_state_conditions_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
         "a_revealed_member_of_another_group_is_not_counted",
         "a_revealed_member_with_a_blade_heart_is_not_counted",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not",
         "aspire_no_liella_on_stage_no_blade",
         "aspire_no_movement_no_blade",
         "aspire_only_non_liella_moved_no_blade",
         "aspire_two_moved_liella_both_gain_blade",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
         "cards_stacked_under_a_member_are_not_counted",
         "chisato_movement_triggers_with_both_flags",
         "chisato_no_trigger_without_position_change_flag",
-        "cutie_panther_live_start_reduce_hearts",
-        "dazzling_live_start_leaves_draw_and_colorless_icons_unchanged",
-        "dazzling_live_start_recolors_listed_blade_hearts_to_purple",
-        "dazzling_q187_exclude_selected_liella_other_pickable",
-        "ddd_decline_pay_does_nothing",
-        "ddd_option_a_retrieves_any_member_from_waitroom",
-        "ddd_option_b_requires_two_cards_in_live_zone",
-        "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
-        "emma_play_pays_full_cost_with_wait_non_nijigasaki_member",
-        "emma_play_pays_minus_two_with_wait_nijigasaki_member",
-        "four_qualifying_reveals_reach_the_cap_exactly",
-        "fuyumari_already_wait_excluded_from_candidates",
-        "fuyumari_appear_triggers_opponent_wait",
-        "fuyumari_area_move_triggers_opponent_wait",
-        "fuyumari_baton_touch_left_to_center_triggers",
-        "fuyumari_baton_touch_triggers_area_move",
-        "fuyumari_blade_limit_excludes_high_blade",
-        "fuyumari_p2_play_to_stage_triggers_appearance",
-        "fuyumari_real_play_to_stage_triggers_appearance"
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three"
       ],
-      "covering_test_count": 121,
+      "covering_test_count": 216,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not",
@@ -67161,14 +67236,14 @@
         "pl_sp_bp2_025_l_two_distinct_trio_names_retrieve_revealed_card_to_hand",
         "pl_sp_sd1_007_sd_declined_energy_does_not_recover_member",
         "pl_sp_sd1_007_sd_paid_energy_recovers_liella_member",
+        "shioriko_excludes_bladeless_members_of_another_group",
         "six_qualifying_reveals_are_capped_at_two",
         "the_opponents_reveals_are_not_counted",
         "three_qualifying_reveals_round_down_to_one",
         "tiny_stars_basic",
-        "tiny_stars_duplicate_kanon",
-        "tiny_stars_duplicate_kanon_with_keke_select_second"
+        "tiny_stars_duplicate_kanon"
       ],
-      "direct_test_count": 36,
+      "direct_test_count": 37,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
