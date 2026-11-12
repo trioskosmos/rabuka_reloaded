@@ -16043,6 +16043,47 @@ def _fix_cost_waited_delayed_restriction(ability, eff, t):
     rewrite(eff)
 
 
+def _fix_member_with_energy_under_per_unit(ability, eff, t):
+    """「エネルギーカードが下にある…メンバー1人につき」 counts MEMBERS HOLDING an
+    energy card — a unit no existing `per_unit_type` expressed.
+
+    PL!N-bp8-025-L 虹色Passions！ prints 「自分のステージにいるエネルギーカードが
+    下にある『虹ヶ咲』のメンバー1人につき、カードを1枚引く」. It parsed to
+    `per_unit_type: "member"` **plus** `card_type: "energy_card"`, and both halves
+    are wrong in opposite directions: `member` counts every staged member and
+    ignores the stack entirely, while `card_type` is read by the draw path as a
+    filter on the cards BEING DRAWN — so the effect would draw only energy cards
+    when the printed text draws any card.
+
+    Narrow on purpose: requires 「エネルギーカードが下にある」 AND 「人につき」 in
+    the same ability text. The other three cards that print 「エネルギーカードが
+    下にある」 use it as a CONDITION (「…メンバーがいる場合」, PL!N-bp5-013-N /
+    PL!N-bp8-007-*) and must not be touched.
+    """
+    text = t or ""
+    if "エネルギーカードが下にある" not in text or "人につき" not in text:
+        return
+
+    def visit(node):
+        if isinstance(node, dict):
+            # `per_unit_type` still holds the PRINTED counter at this point
+            # (`"人"` here, normalised to `"member"` by a later pass), so the
+            # guard must not name the engine's spelling — the text anchor plus
+            # `card_type: "energy_card"` already pin this to the one clause
+            # shape that exists in the corpus.
+            if node.get("per_unit") and node.get("card_type") == "energy_card":
+                node["per_unit_type"] = "member_with_energy_under"
+                # The card_type was the UNIT's filter, never the drawn card's.
+                node.pop("card_type", None)
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for item in node:
+                visit(item)
+
+    visit(eff)
+
+
 _CORPUS_FIXES = (
     _fix_leaked_condition_heart_colors,
     _fix_cost_card_property,
@@ -16062,6 +16103,7 @@ _CORPUS_FIXES = (
     _fix_distinct_cost_per_unit,
     _fix_cost_waited_delayed_restriction,
     _fix_single_member_cost_pick_without_target,
+    _fix_member_with_energy_under_per_unit,
 )
 
 

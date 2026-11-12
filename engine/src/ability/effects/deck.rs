@@ -293,8 +293,10 @@ pub fn execute_draw(
                             per_unit,
                             per_unit_type,
                             player,
+                            &card_db,
                             &orientation_modifiers,
                             effect.state_any(),
+                            effect.group_names_any().map(|g| g.as_slice()),
                         )
                     };
                 multiplier * per_unit_count

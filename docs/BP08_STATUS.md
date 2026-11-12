@@ -26,7 +26,7 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4648 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4658 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0` |
@@ -83,6 +83,8 @@ other; it cannot prove the printed text was encoded. Those rows are the evidence
 | **PL!N-bp8-030-L** Stay | ライブ成功時: 自分のデッキの上からカードを5枚控え室に置く。それらの中にコスト9以上のブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合、このカードのスコアを＋１する | `sequential` + `card_count_condition` over `preceding_moved` (compare PL!-bp8-007-P) | **Three** drops, all in the condition: it was a `comparison_condition` (a cost TOTAL, not an existence test), it had **no** `source: preceding_moved` (so it read the wrong zone), and the engine's moved-set filter only understood `HasBladeHeart` — `cost_limit` and `NoBladeHeart` were ignored, while `route_location_condition` sent every `NoBladeHeart` condition to the location evaluator, which has no moved path at all. | Parser's `_walk_propagate_sequential_links` converts this shape to `card_count_condition` + `preceding_moved` and normalises `has_blade_heart` + `negation` to `no_blade_heart`; `resolve_moved_cards_source` now applies the printed cost bound and the `NoBladeHeart` property; `route_location_condition` keeps moved-source `NoBladeHeart` on the count path. | `stay_mills_five_and_scores_for_a_qualifying_nijigasaki_member`, `stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart`, `stay_does_not_score_when_the_nijigasaki_member_costs_less_than_nine`, `stay_does_not_score_for_a_member_of_another_group`, `stay_ignores_a_qualifying_card_below_the_top_five` |
 | **PL!-bp8-022-L** Hello,星を数えて | ライブ成功時: エールにより公開された自分のカードの中に **b_heart05 を持つカードが5枚以上**ある場合、このカードのスコアを＋１する | revealed-cards blade-heart count (compare PL!-bp8-023-SECL ab#1, which is the same shape for the ORANGE heart) | The blade-heart icon was recognised only for **orange** (`if "{{blade_heart08.png" in text`), so `b_heart05` fell through and the condition came out as a bare 「5枚以上」 over the **entire reveal buffer** — no colour, no blade heart, no filter at all. A second pass (`_fix_leaked_condition_heart_colors`) would have stripped a correct filter too: its exemption named `{{blade_heart08.png` alone. The engine had the matching hole — the revealed-cards blade branch required the colour to be Orange, and every other colour fell into `count_filtered`, whose `card_matches_heart_colors` reads **`base_heart`**, not `blade_heart`. | The icon rule is now general and anchored on 「…を持つ」 (`re.search(r"\{\{blade_heart0(\d)\.png\|b_heart0(\d)\}\}を持つ")`), so `set_blade_type` lists cannot reach it; the stripper exempts any blade-heart icon; the engine branch counts every blade colour through one predicate, `card_holds_blade_heart_color` (`card_has_orange_blade_heart` is now a thin wrapper over it). | `hello_counts_five_cards_holding_the_blue_blade_heart`, `hello_does_not_count_cards_with_a_different_blade_heart`, `hello_counts_only_the_matching_reveals_out_of_a_larger_pool`, `hello_needs_five_not_four`, `hello_scores_nothing_on_an_empty_reveal_buffer` |
 | **PL!N-bp8-010-P** 三船栞子 | ライブ成功時: エールにより公開された自分のカードの中に**ブレードハートを持たない『虹ヶ咲』のメンバーカードが3枚以上**ある場合、ライブの合計スコアを＋１する | revealed-cards count with a property + group filter (compare PL!SP-pb2-008-R) | **Nothing** — this row is coverage, not a fix. Verified by reverting the wave's changes and re-running: all four tests pass on the pre-fix build too. It is listed because the group filter only survives when the count goes through `matching_card_ids`, and nothing pinned that for a `revealed_cards` count before. | Behavioural pins only, including the blade-heart and wrong-group boundaries. | `shioriko_scores_three_bladeless_nijigasaki_members`, `shioriko_needs_three_not_two`, `shioriko_excludes_nijigasaki_members_that_have_a_blade_heart`, `shioriko_excludes_bladeless_members_of_another_group`, `shioriko_scores_nothing_on_an_empty_reveal_buffer` |
+| **PL!N-bp8-025-L** 虹色Passions！ | ライブ成功時: 自分のステージにいる**エネルギーカードが下にある『虹ヶ咲』のメンバー1人につき**、カードを1枚引く | per-unit draw (compare PL!-pb2-018-P＋, the `change_state`-scoped draw) | The unit is a **member holding an energy card under it** — not a member, and not an energy card. It parsed as `per_unit_type: "member"` **plus** `card_type: "energy_card"`: `member` counts every staged member and ignores the stack, while `card_type` is read by the draw path as a filter on the cards **being drawn**, so the effect would have drawn only energy cards. Once the unit existed, a second drop surfaced: `group_names` never reached the multiplier, so a Liella! member with an energy under it still drew. | New `per_unit_type: "member_with_energy_under"` walks `stage.under_cards` by slot and admits a slot only when something under it `is_energy()`; the parser retypes the clause and **drops** the `card_type`; `calculate_per_unit_multiplier` now takes `card_db` + `group_names` and applies the group to this unit only (the bare `member` arm is left alone — 29 cards depend on their group being filtered elsewhere). | `nijiiro_draws_one_for_a_member_holding_an_energy_card`, `nijiiro_draws_one_per_qualifying_member`, `nijiiro_draws_nothing_for_a_member_with_an_empty_stack`, `nijiiro_draws_nothing_when_the_card_under_is_not_an_energy_card`, `nijiiro_ignores_members_of_another_group`, `nijiiro_counts_only_the_qualifying_member_among_several` |
+| **PL!HS-bp8-009-N** 日野下花帆 | 登場: 自分の控え室から**コスト9以下のメンバーカード1枚**をデッキの一番上に置いてもよい | optional `move_cards` discard → deck_top (compare PL!-bp8-003-P) | **Nothing** — the parse is already right (`cost_limit: 9` `<=`, `count: 1`, `card_type: member_card`, `optional: true`). Listed as coverage: the bound case puts the EXCLUDED card first in the discard, so an unfiltered candidate list hands back index 0 and moves it. | Behavioural pins only. | `hanaho_puts_a_cost_nine_member_from_the_discard_on_top_of_the_deck`, `hanaho_may_decline_and_nothing_moves`, `hanaho_offers_only_members_of_cost_nine_or_less`, `hanaho_cannot_take_a_live_card_from_the_discard` |
 
 ### 2.2 Parser-wide fixes (not card-specific)
 
@@ -221,18 +223,22 @@ covers the variants too.
 
 ### 3.3 What still needs to be ADDED (ranked)
 
-1. **Behavioural tests for the 43 rows above.** Highest-value first, ordered by
+1. **Behavioural tests for the 42 rows above.** Highest-value first, ordered by
    how much new engine surface each one touches:
-   * `PL!N-bp8-026-L` Solitude Rain / `PL!N-bp8-028-L` Dress Code /
-     `PL!N-bp8-025-L` 虹色Passions！ — `conditional_on_result`, which no BP08
-     test drives yet.
+   * The remaining `move_cards` cluster (`PL!-bp8-006-P`, `PL!-bp8-008-P`,
+     `PL!-bp8-012-N`, `PL!HS-bp8-010-N`, `PL!HS-bp8-011-N`,
+     `PL!HS-bp8-016-N`) — **cheapest, and first**. `PL!HS-bp8-009-N` was done
+     this wave (§27) and needed no engine change at all; expect the same.
    * `PL!HS-bp8-017-L` … `PL!HS-bp8-023-L` — six consecutive 蓮ノ空 lives, all
-     `sequential`/`modify_score`; good bulk coverage once the shapes above are
-     pinned.
-   * The `move_cards` cluster (`PL!-bp8-006-P`, `PL!-bp8-008-P`, `PL!-bp8-012-N`,
-     `PL!HS-bp8-009-N`, `PL!HS-bp8-010-N`, `PL!HS-bp8-011-N`,
-     `PL!HS-bp8-016-N`) — cheapest of all, since the handler is well covered
-     elsewhere; these mostly need a board.
+     `sequential`/`modify_score`; good bulk coverage.
+   * `PL!N-bp8-026-L` Solitude Rain / `PL!N-bp8-028-L` Dress Code — **not
+     testable yet.** Reading their trees showed both need engine surface that
+     does not exist (a member heart recolour; a heart-colour intersection unit).
+     They are OPEN rows SOR / DRE in `docs/FINDINGS.md`; writing tests first
+     would only pin the wrong encoding. Their sibling `PL!N-bp8-025-L` looked
+     equally blocked and was **not** — it needed one new per-unit type and one
+     filter plumbing fix (§28, FINDINGS NPU), so re-check a "blocked" card by
+     looking for the nearest existing mechanic before trusting the label.
 2. **Yell / `revealed_cards` coverage — mostly done, two left.**
    `PL!-bp8-022-L` and `PL!N-bp8-010-P` were the ranked targets and are now
    pinned (§26), which also established the harness: push ids into
@@ -312,7 +318,7 @@ every one of them silently accepts a wrong encoding:
 
 | File | Contents |
 |---|---|
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–26: every BP08 card with a behavioural pin (**95 tests**). Sections 19–26 are the fourth and fifth waves — cards whose encoding was still wrong (or unpinned) while every freshness gate reported clean. |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–28: every BP08 card with a behavioural pin (**105 tests**). Sections 19–28 are the fourth and fifth waves — cards whose encoding was still wrong (or unpinned) while every freshness gate reported clean. |
 | `engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs` | The `exclude_characters` baton fix (2 tests). |
 | `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `docs/ABILITY_MATRIX.md` | Generated coverage views; regenerate, never hand-edit. |
 
@@ -343,11 +349,11 @@ Last verified state of this tree:
 refresh.py --check   →  PASS build provenance / parser round-trip /
                         inventory freshness / name_key freshness /
                         card art parity        →  clean
-cargo test --test run_all  →  4648 passed; 0 failed; 0 ignored
+cargo test --test run_all  →  4658 passed; 0 failed; 0 ignored
 test_inventory.py    →  1041/1093 unique abilities referenced by a test
                         (52 untested), 900 cards, ~4645 tests
 ```
 
-BP08 print groups: **33 covered / 43 uncovered / 24 vanilla** of 100.
+BP08 print groups: **34 covered / 42 uncovered / 24 vanilla** of 100.
 
 `test_output/` is git-ignored and never committed.

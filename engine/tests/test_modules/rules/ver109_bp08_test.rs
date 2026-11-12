@@ -2695,3 +2695,213 @@ fn shioriko_excludes_bladeless_members_of_another_group() {
 fn shioriko_scores_nothing_on_an_empty_reveal_buffer() {
     assert_eq!(shioriko_live_total(&[]), 0, "no reveals, no bonus");
 }
+
+// ---------------------------------------------------------------------------
+// 27. PL!HS-bp8-009-N — 登場: optional member from the discard to the deck top
+// ---------------------------------------------------------------------------
+//
+// 「自分の控え室からコスト9以下のメンバーカード1枚をデッキの一番上に置いて
+// もよい」. The parse is already right (`move_cards`, discard → deck_top,
+// `cost_limit: 9` `<=`, `count: 1`, `card_type: member_card`, `optional: true`),
+// so these tests are coverage — but they are the coverage that would catch a
+// silent `cost_limit` or `card_type` drop, which is exactly the class of bug the
+// rest of this file is about. The bound case puts the EXCLUDED card first in the
+// discard, so an unfiltered candidate list hands back index 0 and moves it.
+
+const HANAHO: &str = "PL!HS-bp8-009-N"; // cost 4, ab#0: optional discard → deck top
+const COST_9_MEMBER: &str = "PL!N-bp1-018-N"; // qualifies (cost 9 <= 9)
+const COST_10_MEMBER: &str = "PL!N-bp1-003-P"; // excluded by 「コスト9以下」
+const A_LIVE_CARD: &str = "PL!-bp8-019-L"; // excluded by 「メンバーカード」
+
+/// Stage 日野下花帆 with `discard` seeded, so her 登場 ability fires. Returns the
+/// game plus the ids in discard order, so a test can name the card it expects.
+fn hanaho_play(discard: &[&str]) -> (TestGame, Vec<i16>) {
+    let mut game = setup();
+    let hanaho = game.id(HANAHO);
+    game.add_to_hand(hanaho);
+    game.give_energy(20);
+    let mut ids = Vec::new();
+    for no in discard {
+        let id = game.id(no);
+        game.state.player1.waitroom.cards.push(id);
+        ids.push(id);
+    }
+    game.play_to_stage(hanaho, MemberArea::Center);
+    (game, ids)
+}
+
+#[test]
+fn hanaho_puts_a_cost_nine_member_from_the_discard_on_top_of_the_deck() {
+    let (mut game, ids) = hanaho_play(&[COST_9_MEMBER]);
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "「…してもよい」 must be offered as a card selection"
+    );
+    game.select_indices(&[0]);
+    game.drain_auto_ability_choices();
+    assert_eq!(
+        game.state.player1.main_deck.cards.first().copied(),
+        Some(ids[0]),
+        "「デッキの一番上に置く」 — the chosen card becomes the top card"
+    );
+    assert!(
+        !game.state.player1.waitroom.cards.contains(&ids[0]),
+        "and it leaves the discard"
+    );
+}
+
+#[test]
+fn hanaho_may_decline_and_nothing_moves() {
+    let (mut game, ids) = hanaho_play(&[COST_9_MEMBER]);
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "the offer is unconditional even when the discard has a legal card"
+    );
+    game.select_indices(&[]);
+    game.drain_auto_ability_choices();
+    assert!(
+        game.state.player1.waitroom.cards.contains(&ids[0]),
+        "declining leaves the discard untouched"
+    );
+}
+
+#[test]
+fn hanaho_offers_only_members_of_cost_nine_or_less() {
+    // The cost-10 member sits FIRST, so index 0 is the wrong card unless the
+    // bound is applied.
+    let (mut game, ids) = hanaho_play(&[COST_10_MEMBER, COST_9_MEMBER]);
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "a cost-9 member is available, so the offer must appear"
+    );
+    game.select_indices(&[0]);
+    game.drain_auto_ability_choices();
+    assert_eq!(
+        game.state.player1.main_deck.cards.first().copied(),
+        Some(ids[1]),
+        "「コスト9以下」 — the cost-10 member is never a candidate"
+    );
+}
+
+#[test]
+fn hanaho_cannot_take_a_live_card_from_the_discard() {
+    let (mut game, ids) = hanaho_play(&[A_LIVE_CARD]);
+    game.drain_auto_ability_choices();
+    assert!(
+        game.state.player1.waitroom.cards.contains(&ids[0]),
+        "「メンバーカード1枚」 — a live card stays in the discard"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 28. PL!N-bp8-025-L — 虹色Passions！ draws per member HOLDING an energy card
+// ---------------------------------------------------------------------------
+//
+// 「自分のステージにいるエネルギーカードが下にある『虹ヶ咲』のメンバー1人に
+// つき、カードを1枚引く」. The unit is a MEMBER THAT HOLDS AN ENERGY CARD UNDER
+// IT — not a member, and not an energy card. It parsed as
+// `per_unit_type: "member"` plus `card_type: "energy_card"`, and both halves were
+// wrong in opposite directions: `member` counts every staged member and ignores
+// the stack, while `card_type` is read by the draw path as a filter on the cards
+// BEING DRAWN (so it would have drawn only energy cards).
+//
+// The engine gained `per_unit_type: "member_with_energy_under"`, which walks
+// `stage.under_cards` by stage slot and admits a slot only when something under
+// it is an energy card. Each test below isolates one half of that sentence: the
+// group, the "under" requirement, and the card TYPE of the card under it.
+
+const NIJIIRO: &str = "PL!N-bp8-025-L"; // live, ab#0: draw per member with energy under
+const ENERGY_CARD: &str = "PL!-PR-019-PR";
+const NIJI_MEMBER_A: &str = "PL!N-bp1-018-N"; // 虹ヶ咲 member, no printed ability
+const NIJI_MEMBER_B: &str = "PL!N-bp1-020-N"; // second 虹ヶ咲 member
+const OTHER_GROUP_MEMBER: &str = "PL!SP-sd1-002-SD"; // Liella! member
+
+/// Stage the live plus `staged`, where each entry is (member, optional card to
+/// put UNDER it), then fire the live's ライブ成功時 and report how many cards the
+/// hand gained.
+fn nijiiro_draw(staged: &[(&str, Option<&str>)]) -> usize {
+    let areas = [MemberArea::LeftSide, MemberArea::Center, MemberArea::RightSide];
+    let mut game = setup();
+    let live = game.id(NIJIIRO);
+    game.state.player1.live_card_zone.cards.push(live);
+    for (slot, (no, under)) in staged.iter().enumerate() {
+        let id = game.id(no);
+        game.add_to_stage(areas[slot], id);
+        if let Some(under_no) = under {
+            let under_id = game.id(under_no);
+            game.state.player1.stage.under_cards[slot].push(under_id);
+        }
+    }
+    let before = game.state.player1.hand.cards.len();
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    game.drain_auto_ability_choices();
+    game.state.player1.hand.cards.len() - before
+}
+
+#[test]
+fn nijiiro_draws_one_for_a_member_holding_an_energy_card() {
+    assert_eq!(
+        nijiiro_draw(&[(NIJI_MEMBER_A, Some(ENERGY_CARD))]),
+        1,
+        "one 『虹ヶ咲』 member with an energy card under it → one card"
+    );
+}
+
+#[test]
+fn nijiiro_draws_one_per_qualifying_member() {
+    assert_eq!(
+        nijiiro_draw(&[
+            (NIJI_MEMBER_A, Some(ENERGY_CARD)),
+            (NIJI_MEMBER_B, Some(ENERGY_CARD)),
+        ]),
+        2,
+        "「1人につき」 — two qualifying members draw two"
+    );
+}
+
+#[test]
+fn nijiiro_draws_nothing_for_a_member_with_an_empty_stack() {
+    // THE DISCRIMINATOR for the unit: the member IS 虹ヶ咲 and IS on the stage,
+    // so a plain `per_unit_type: "member"` count returns 1 here.
+    assert_eq!(
+        nijiiro_draw(&[(NIJI_MEMBER_A, None)]),
+        0,
+        "「エネルギーカードが下にある」 — an empty stack does not qualify"
+    );
+}
+
+#[test]
+fn nijiiro_draws_nothing_when_the_card_under_is_not_an_energy_card() {
+    // A MEMBER card under the member: the stack is non-empty, so a check that
+    // only asked "has something under it" would pass.
+    assert_eq!(
+        nijiiro_draw(&[(NIJI_MEMBER_A, Some(NIJI_MEMBER_B))]),
+        0,
+        "「エネルギーカードが下にある」 — a member card under it does not qualify"
+    );
+}
+
+#[test]
+fn nijiiro_ignores_members_of_another_group() {
+    assert_eq!(
+        nijiiro_draw(&[(OTHER_GROUP_MEMBER, Some(ENERGY_CARD))]),
+        0,
+        "「『虹ヶ咲』のメンバー」 — a Liella! member does not count"
+    );
+}
+
+#[test]
+fn nijiiro_counts_only_the_qualifying_member_among_several() {
+    assert_eq!(
+        nijiiro_draw(&[
+            (NIJI_MEMBER_A, Some(ENERGY_CARD)),
+            (NIJI_MEMBER_B, None),
+            (OTHER_GROUP_MEMBER, Some(ENERGY_CARD)),
+        ]),
+        1,
+        "one qualifying member out of three staged → exactly one card"
+    );
+}

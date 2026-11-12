@@ -175,7 +175,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs` | `<file>` | 1 | PL!S-bp2-019-L, PL!S-bp3-019-L |
 | `engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs` | `<file>` | 1 | PL!N-bp4-009-R, PL!N-pb1-009-R |
 
-## unpinned_similar_cards (9)
+## unpinned_similar_cards (10)
 
 _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity pin — a transposed print would pass silently; add assert_card_identity to close it_
 
@@ -189,6 +189,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity p
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-012-N, PL!HS-bp8-012-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-013-N, PL!HS-bp8-013-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-008-P, PL!HS-bp8-008-P |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-009-N, PL!HS-bp8-009-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp6-004-P, PL!HS-bp8-004-P |
 
 ## duplicate_stage_id (0)

@@ -3076,8 +3076,10 @@ pub fn calculate_per_unit_multiplier(
     per_unit: bool,
     per_unit_type: Option<&str>,
     player: &crate::player::Player,
+    card_db: &CardDatabase,
     orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
     state_filter: Option<&str>,
+    group_names: Option<&[String]>,
 ) -> u8 {
     if !per_unit {
         return 1;
@@ -3098,6 +3100,45 @@ pub fn calculate_per_unit_multiplier(
     };
     match per_unit_type {
         Some("member") | Some("members") => stage_count(state_filter),
+        // 「エネルギーカードが下にある『虹ヶ咲』のメンバー1人につき」
+        // (PL!N-bp8-025-L 虹色Passions！): the unit is a MEMBER that HOLDS an
+        // energy card under it — not a member, and not an energy card.
+        //
+        // Both wrong readings were previously expressible and both were tried:
+        // `per_unit_type: "member"` counts every staged member and ignores the
+        // stack entirely, while the `card_type: "energy_card"` filter that came
+        // with it names an ENERGY card while the zone named is the stage, so it
+        // selected nothing. `under_cards` is indexed by stage slot, so the slot
+        // that owns the energy is the member the clause asks about.
+        // `group_names` is applied HERE and nowhere else in this function: the
+        // clause is 「『虹ヶ咲』のメンバー1人につき」, so the group belongs to the
+        // UNIT, not to the cards being drawn. Measured before the fix — a
+        // Liella! member with an energy under it still drew a card, because the
+        // multiplier only asked "is there an energy under this slot".
+        //
+        // Scoped to this unit on purpose: the bare `member` arm below is used by
+        // 29 other cards whose group (if any) is filtered at a different layer,
+        // and changing that here would silently narrow them.
+        Some("member_with_energy_under") | Some("energy_under_member") => player
+            .stage
+            .stage
+            .iter()
+            .enumerate()
+            .filter(|&(_, &cid)| cid != -1)
+            .filter(|&(_, &cid)| match group_names {
+                Some(groups) if !groups.is_empty() => groups
+                    .iter()
+                    .any(|g| card_matches_group_str(card_db, cid, Some(g.as_str()))),
+                _ => true,
+            })
+            .filter(|&(slot, _)| {
+                player.stage.under_cards.get(slot).is_some_and(|under| {
+                    under
+                        .iter()
+                        .any(|&u| card_db.get_card(u).is_some_and(|c| c.is_energy()))
+                })
+            })
+            .count().u8_count(),
         Some("hand") | Some("card") => player.hand.cards.len().u8_count(),
         Some("energy") => player.energy_zone.cards.len().u8_count(),
         Some("live_card_zone") => player.live_card_zone.cards.len().u8_count(),

@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-12T18:10:23.700187",
+  "generated_at": "2026-11-12T18:32:13.914239",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "18048d65",
+  "engine_commit": "7826b5a0",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -20425,8 +20425,7 @@
             "resource": "heart",
             "per_unit": true,
             "per_unit_count": 1,
-            "per_unit_type": "member",
-            "card_type": "energy_card",
+            "per_unit_type": "member_with_energy_under",
             "group_names": [
               "虹ヶ咲"
             ],
@@ -20649,8 +20648,7 @@
         "destination": "hand",
         "per_unit": true,
         "per_unit_count": 1,
-        "per_unit_type": "member",
-        "card_type": "energy_card",
+        "per_unit_type": "member_with_energy_under",
         "group_names": [
           "虹ヶ咲"
         ],
