@@ -152,17 +152,32 @@ impl AbilityResolver {
         // any matching card in a zone. Pull from self.moved_cards (the current
         // sequential's own moves) filtered by the action's character filter.
         if source_str == "preceding_moved" {
-            let cards: Vec<i16> = self
-                .selection.moved_cards
+            // 「これにより…置いたカード」 — the card(s) THIS effect chain moved.
+            //
+            // `selection.moved_cards` is shared with the COST phase, so the
+            // effect's own filter is the only thing that separates "the card I
+            // just sacrificed" from "the card I paid with". PL!HS-bp8-008-P
+            // discards a hand card as its cost and then returns the 『Edel Note』
+            // member it sacrificed; this branch used to apply ONLY the character
+            // filter, so the return leg picked the cost's card out of the
+            // discard and deployed it onto the stage while the sacrificed member
+            // was left to the first free slot.
+            let candidates: Vec<i16> = self
+                .selection
+                .moved_cards
                 .iter()
-                .filter(|&&cid| {
-                    cid != -1
-                        && character_filter.is_none_or(|cf| {
-                            util::card_matches_characters(card_db, cid, Some(cf))
-                        })
-                })
                 .copied()
+                .filter(|&cid| cid != -1)
                 .collect();
+            let cards: Vec<i16> = util::matching_ids_filtered(
+                &candidates,
+                card_db,
+                &filter,
+                true,
+                None,
+                None,
+                None,
+            );
             for &card_id in &cards {
                 remove_card_from_any_zone(player, &mut gs.last_vacated_stage_area, card_id);
             }

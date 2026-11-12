@@ -7186,6 +7186,20 @@ def _fill_defaults(action, text, _cached_source=_UNSET, _cached_dest=_UNSET):
             action["cost_limit_operator"] = "<="
     if action.get("original_value") and "元々の" in text:
         cnt = extract_count(text)
+        if cnt is None:
+            # 「元々のスコアが4以下」 — `_COUNT_PATTERNS` only carries `N以上`,
+            # so a printed SCORE bound written with 以下 came back as None and
+            # `original_count` was never set. The engine's `OriginalScoreFilter`
+            # then accepts every card (no threshold = no filter), so
+            # PL!-bp8-001-P reduced the required hearts of EVERY 『μ's』 live in
+            # the live zone instead of only the ones whose printed score is ≤4.
+            # Read the bound off the clause itself; the `original_value` +
+            # 「元々の」 guard keeps this from touching any other shape.
+            score_bound = re.search(
+                r"元々のスコアが\s*(\d+)\s*(以下|以上|未満|より大きい|より小さい)", text
+            )
+            if score_bound:
+                cnt = as_int(score_bound.group(1))
         if cnt is not None:
             action["original_count"] = cnt
         op = extract_operator(text)
@@ -11890,6 +11904,70 @@ def _try_bp8_activate_named_then_wait(text):
     )
 
 
+def _try_bp8_sacrifice_then_return(text):
+    """PL!HS-bp8-008-P ab#1: 「自分のステージにいるこのメンバー以外の『Edel Note』
+    のメンバー1人を控え室に置く。そうしたとき、自分の控え室から、これにより
+    ステージから控え室に置いたメンバーカードを1枚、そのメンバーがいたエリアに
+    登場させる」.
+
+    BOTH halves are effects, in order: sacrifice a member, then put THAT card back
+    into the area it left. The generic parse demoted the sacrifice to a
+    `group_condition` and kept only the return leg, which made the ability deploy
+    a member straight out of the discard for free — the printed text never allows
+    that, and the hand cost ended up routed onto the stage.
+
+    `preceding_moved` + `same_area` is the engine's existing "the card I just
+    moved, back where it came from" pair (same shape as PL!HS-bp1-002-RM), and
+    `sequential.conditional` makes the second leg wait for the first to actually
+    move something.
+    """
+    marker = "。そうしたとき、"
+    if marker not in text:
+        return None
+    first, second = text.split(marker, 1)
+    first = first.strip()
+    second = second.strip()
+    if "控え室に置く" not in first or "このメンバー以外" not in first:
+        return None
+    if "そのメンバーがいたエリアに登場させる" not in second:
+        return None
+    groups = re.findall(r"『([^』]+)』", first)
+    if not groups:
+        return None
+    return make_sequential(
+        {"text": text},
+        [
+            {
+                "text": first,
+                "action": "move_cards",
+                "source": "stage",
+                "destination": "discard",
+                "count": 1,
+                "card_type": "member_card",
+                "target": "self",
+                "group_names": groups,
+                "exclude_self": True,
+            },
+            {
+                "text": second,
+                "action": "move_cards",
+                "source": "preceding_moved",
+                "destination": "same_area",
+                "count": 1,
+                "card_type": "member_card",
+                "target": "self",
+                # The card this leg returns is BY CONSTRUCTION the one leg 1
+                # moved, so it carries leg 1's group. The filter is not
+                # decoration: `selection.moved_cards` is shared with the cost
+                # phase, and without it the return leg picked the discarded hand
+                # card out of the waitroom instead of the sacrificed member.
+                "group_names": groups,
+            },
+        ],
+        extras={"conditional": True},
+    )
+
+
 _EFFECT_DISPATCH_ORDER = [
     # Most specific: play-time costs must beat the generic cost/effect
     # handlers, which would otherwise mis-type 「プレイに際し…」.
@@ -11912,6 +11990,10 @@ _EFFECT_DISPATCH_ORDER = [
     # first leg the generic change_state rule collapses into a condition gate,
     # losing both the named character and the conditional second leg.
     EffectPattern(action="custom", handler=_try_bp8_activate_named_then_wait),
+    # ver.1.09 (PL!HS-bp8-008-P ab#1): the sacrifice is an EFFECT leg, not a
+    # condition. Must precede `_try_two_step_zone_move`, which claims every
+    # 「Aする。そうしたとき、Bする」 sentence and would keep only the return.
+    EffectPattern(action="custom", handler=_try_bp8_sacrifice_then_return),
     # Ahead of every move handler: it owns a TWO-leg sentence the single-move
     # rules would otherwise claim, keeping the second leg and losing the first.
     EffectPattern(action="custom", handler=_try_two_step_zone_move),

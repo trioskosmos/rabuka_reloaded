@@ -456,11 +456,7 @@ impl AbilityResolver {
                 && matches!(effect.action_by_any(), Some("opponent"))
             {
                 let controller = gs.ability_master_id();
-                candidates.retain(|(_, cid)| {
-                    !gs.wait_immune_members.iter().any(|(m, owner)| {
-                        *m == *cid && controller.is_some_and(|c| c != owner)
-                    })
-                });
+                candidates.retain(|(_, cid)| !gs.is_wait_immune(*cid, controller));
             }
 
             if candidates.is_empty() {
@@ -588,11 +584,7 @@ impl AbilityResolver {
                 let controller = gs.ability_master_id();
                 actual_targets
                     .into_iter()
-                    .filter(|(_, cid)| {
-                        !gs.wait_immune_members.iter().any(|(m, owner)| {
-                            *m == *cid && controller.is_some_and(|c| c != owner)
-                        })
-                    })
+                    .filter(|(_, cid)| !gs.is_wait_immune(*cid, controller))
                     .collect()
             } else {
                 actual_targets

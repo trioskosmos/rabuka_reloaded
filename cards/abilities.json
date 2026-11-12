@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-12T00:46:26.338627",
+  "generated_at": "2026-11-12T11:54:40.955387",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "270bcf4d",
+  "engine_commit": "3fa81341",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -3507,29 +3507,39 @@
       },
       "effect": {
         "text": "自分のステージにいるこのメンバー以外の『Edel Note』のメンバー1人を控え室に置く。そうしたとき、自分の控え室から、これによりステージから控え室に置いたメンバーカードを1枚、そのメンバーがいたエリアに登場させる",
-        "condition": {
-          "text": "自分のステージにいるこのメンバー以外の『Edel Note』のメンバー1人を控え室に置く。そうしたとき",
-          "group_names": [
-            "Edel Note"
-          ],
-          "target": "self",
-          "location": "discard",
-          "locations": [
-            "discard",
-            "stage"
-          ],
-          "card_type": "member_card",
-          "count": 1,
-          "exclude_self": true,
-          "type": "group_condition"
-        },
-        "source": "discard",
-        "destination": "same_area",
-        "count": 1,
-        "card_type": "member_card",
-        "target": "self",
-        "action": "move_cards",
-        "exclude_self": true
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分のステージにいるこのメンバー以外の『Edel Note』のメンバー1人を控え室に置く",
+            "action": "move_cards",
+            "source": "stage",
+            "destination": "discard",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "group_names": [
+              "Edel Note"
+            ],
+            "exclude_self": true
+          },
+          {
+            "text": "自分の控え室から、これによりステージから控え室に置いたメンバーカードを1枚、そのメンバーがいたエリアに登場させる",
+            "action": "move_cards",
+            "source": "preceding_moved",
+            "destination": "same_area",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "group_names": [
+              "Edel Note"
+            ]
+          }
+        ],
+        "conditional": true,
+        "exclude_self": true,
+        "group_names": [
+          "Edel Note"
+        ]
       }
     },
     {
@@ -13089,6 +13099,7 @@
         "operation": "decrease",
         "original_value": true,
         "all": true,
+        "original_count": 4,
         "original_operator": "<=",
         "value": 1
       }

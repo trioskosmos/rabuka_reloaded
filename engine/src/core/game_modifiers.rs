@@ -247,6 +247,13 @@ pub struct GameModifiers {
     /// Track need_heart modifiers applied by constant ModifyRequiredHeartsGlobal effects.
     /// Key: (target_card_id, heart_color_str) → total delta applied.
     pub constant_global_need_heart: Vec<(i16, String, i16)>,
+    /// ver.1.09 / PL!-bp8-001-P: need_heart modifiers applied by a 常時
+    /// `modify_required_hearts` printed on a STAGE card and targeting live
+    /// cards in the live zone (the non-`Global`, non-success-zone form).
+    /// Same (target_card_id, heart_color_str, delta) shape as
+    /// `constant_global_need_heart`, kept separate so the two passes cannot
+    /// subtract each other's deltas.
+    pub constant_stage_need_heart: Vec<(i16, String, i16)>,
     /// Per-player global constant score bonus from GainAbility (modify_score) effects.
     /// Accumulated in recalculate_constants, added directly to each player's total live score.
     pub p1_constant_total_score_bonus: i16,
@@ -278,6 +285,8 @@ pub struct GameModifiers {
     pub constant_heart_sources: Vec<BonusSource>,
     pub constant_cost_sources: Vec<BonusSource>,
     pub constant_need_heart_sources: Vec<BonusSource>,
+    /// Attribution for `constant_stage_need_heart`, rebuilt on every pass.
+    pub constant_stage_need_heart_sources: Vec<BonusSource>,
     /// Per-source attribution for success-zone constant bonuses, rebuilt on
     /// every evaluate_success_zone_constant_modifiers pass.
     pub success_zone_blade_sources: Vec<BonusSource>,
@@ -345,6 +354,7 @@ impl GameModifiers {
             constant_score_bonuses: HashMap::default(),
             constant_heart_bonuses: HashMap::default(),
             constant_global_need_heart: Vec::new(),
+            constant_stage_need_heart: Vec::new(),
             p1_constant_total_score_bonus: 0,
             p2_constant_total_score_bonus: 0,
             p1_success_zone_score_ref_bonus: 0,
@@ -355,6 +365,7 @@ impl GameModifiers {
             constant_heart_sources: Vec::new(),
             constant_cost_sources: Vec::new(),
             constant_need_heart_sources: Vec::new(),
+            constant_stage_need_heart_sources: Vec::new(),
             success_zone_blade_sources: Vec::new(),
             success_zone_heart_sources: Vec::new(),
             success_zone_score_sources: Vec::new(),

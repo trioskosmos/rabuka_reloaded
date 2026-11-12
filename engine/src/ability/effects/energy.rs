@@ -228,22 +228,7 @@ pub(crate) fn execute_energy_state_change(
                 let controller = gs.ability_master_id();
                 let skip: Vec<i16> = wait_cards
                     .iter()
-                    .filter(|&&cid| {
-                        let protected = gs
-                            .wait_immune_members
-                            .iter()
-                            .any(|(m, _)| *m == cid);
-                        if !protected {
-                            return false;
-                        }
-                        let owner = gs
-                            .wait_immune_members
-                            .iter()
-                            .find(|(m, _)| *m == cid)
-                            .map(|(_, o)| o.as_str())
-                            .unwrap_or_default();
-                        controller.is_some_and(|c| c != owner)
-                    })
+                    .filter(|&&cid| gs.is_wait_immune(cid, controller))
                     .copied()
                     .collect();
                 for card_id in &wait_cards {

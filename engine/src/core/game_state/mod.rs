@@ -200,9 +200,23 @@ pub struct GameState {
     /// 8.3.6's `empty_live_performance`, so only the true transition is recorded.
     pub live_start_had_live_cards: [bool; 2],
     /// Member cards that are immune to being put to WAIT by an OPPONENT's effect
-    /// ("逶ｸ謇九・蜉ｹ譫懊↓繧医▲縺ｦ縺ｯ繧ｦ繧ｧ繧､繝医＠縺ｪ縺・), recorded as (member_id, owner_id) by
+    /// ("相手の効果によってはウェイトしない"), recorded as (member_id, owner_id) by
     /// the `cannot_wait_by_effect` restriction. Cleared at the end of the live.
+    ///
+    /// This holds the TRIGGERED registrations (a 登場/起動 restriction resolved by
+    /// `effects/restriction.rs`). A 常時 version of the same protection is
+    /// rebuilt on every `recalculate_constants` pass into
+    /// [`Self::constant_wait_immune_members`], because a 常時 has to disappear
+    /// again when its printed condition stops holding. Consult both through
+    /// [`Self::is_wait_immune`].
     pub wait_immune_members: SmallVec<[(i16, String); 8]>,
+    /// The 常時 half of the same protection (PL!HS-bp8-008-P 桂城 泉:
+    /// 「自分のステージに「セラス 柳田 リリエンフェルト」がいるかぎり、この
+    /// メンバーは、相手のカードの効果によってはウェイトしない」). Fully rebuilt by
+    /// `recalculate_constants`, so the immunity vanishes the moment the printed
+    /// condition stops holding. Kept separate from `wait_immune_members` so the
+    /// rebuild cannot wipe a triggered registration that must survive the turn.
+    pub constant_wait_immune_members: SmallVec<[(i16, String); 8]>,
     pub turn_limited_abilities_used: HashMap<(i16, usize, u8), u8>,
     pub mulligan_selected_indices: SmallVec<[u8; 6]>,
     pub live_card_selected_indices: SmallVec<[u8; 3]>,
@@ -692,6 +706,7 @@ impl GameState {
             cannot_live_players: SmallVec::new(),
             live_start_had_live_cards: [false; 2],
     wait_immune_members: SmallVec::new(),
+    constant_wait_immune_members: SmallVec::new(),
             turn_limited_abilities_used: HashMap::default(),
             mulligan_selected_indices: SmallVec::new(),
             live_card_selected_indices: SmallVec::new(),
@@ -1005,6 +1020,26 @@ impl GameState {
         } else {
             1
         }
+    }
+
+    /// Is `member` protected from being put to WAIT by `controller`'s effect?
+    ///
+    /// The printed clause is 「相手のカードの効果によってはウェイトしない」, so the
+    /// protection only ever applies against a controller who is NOT the member's
+    /// owner: your own effects may still wait your own protected member.
+    ///
+    /// Two sources feed this. `wait_immune_members` carries TRIGGERED
+    /// registrations (a 登場/起動 restriction that resolved once), while
+    /// `constant_wait_immune_members` carries the 常時 ones and is rebuilt on
+    /// every `recalculate_constants` pass. Reading only the first is what made
+    /// PL!HS-bp8-008-P's printed 常時 inert: its restriction was parked as a
+    /// `const_restriction:cannot_wait_by_effect,…` string that no wait check
+    /// ever parsed.
+    pub fn is_wait_immune(&self, member: i16, controller: Option<&str>) -> bool {
+        self.wait_immune_members
+            .iter()
+            .chain(self.constant_wait_immune_members.iter())
+            .any(|(m, owner)| *m == member && controller.is_some_and(|c| c != owner))
     }
 
     /// Mutable revealed-cheer buffer for `player_id`.

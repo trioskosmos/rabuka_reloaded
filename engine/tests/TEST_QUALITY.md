@@ -56,7 +56,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (58)
+## drain_zero_may_decline (59)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD IS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the two read to check are both exemplars that state the prompt before answering and pair every absence with a positive twin. Read a row as 'spend five minutes here', not as 49 problems_
 
@@ -120,6 +120,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/rules/phases/live_success_rules_test.rs` | `PL!S-sd1-003-SD` | 1 |  |
 | `engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs` | `PL!HS-sd1-002-SD` | 1 |  |
 | `engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs` | `PL!N-sd1-001-SD` | 1 |  |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `LL-bp8-001-R＋,PL!HS-bp5-008-P,PL!HS-bp8-007-P` | 1 |  |
 
 ## placeholder (0)
 
@@ -174,13 +175,18 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs` | `<file>` | 1 | PL!S-bp2-019-L, PL!S-bp3-019-L |
 | `engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs` | `<file>` | 1 | PL!N-bp4-009-R, PL!N-pb1-009-R |
 
-## unpinned_similar_cards (1)
+## unpinned_similar_cards (6)
 
 _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity pin — a transposed print would pass silently; add assert_card_identity to close it_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-020-L, PL!-bp8-020-L |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-007-P, PL!HS-bp8-007-P |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-012-N, PL!HS-bp8-012-N |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-013-N, PL!HS-bp8-013-N |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-008-P, PL!HS-bp8-008-P |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp6-004-P, PL!HS-bp8-004-P |
 
 ## duplicate_stage_id (0)
 

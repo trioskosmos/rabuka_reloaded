@@ -135,6 +135,15 @@ struct ConstantAccum {
     /// bonus, keyed per player (target = "success_zone_score_ref").
     p1_success_zone_score_ref_bonus: i16,
     p2_success_zone_score_ref_bonus: i16,
+    /// ver.1.09 / PL!HS-bp8-008-P: the 常時 half of `cannot_wait_by_effect`,
+    /// rebuilt from scratch on every pass and committed into
+    /// `GameState::constant_wait_immune_members`.
+    constant_wait_immune: SmallVec<[(i16, String); 8]>,
+    /// ver.1.09 / PL!-bp8-001-P: `modify_required_hearts` printed as a 常時 on a
+    /// STAGE card, targeting live cards in the live zone. Rebuilt from scratch
+    /// on every pass and committed into `mods.constant_stage_need_heart`.
+    exp_constant_need_heart: Vec<(i16, String, i16)>,
+    exp_constant_nh_sources: DisplaySources,
     jyouji_statuses: Vec<crate::types::ConstantAbilityStatus>,
 }
 
@@ -160,6 +169,9 @@ impl ConstantAccum {
             p2_constant_score_bonus: 0,
             p1_success_zone_score_ref_bonus: 0,
             p2_success_zone_score_ref_bonus: 0,
+            constant_wait_immune: SmallVec::new(),
+            exp_constant_need_heart: Vec::new(),
+            exp_constant_nh_sources: DisplaySources::new(),
             jyouji_statuses: Vec::new(),
         }
         .cleared()
@@ -664,6 +676,8 @@ fn commit_constant_results(
         exp_blade_sources: DisplaySources,
         exp_heart_sources: DisplaySources,
         exp_global_nh_sources: DisplaySources,
+        exp_constant_need_heart: Vec<(i16, String, i16)>,
+        exp_constant_nh_sources: DisplaySources,
         p1_constant_score_bonus: i16,
         p2_constant_score_bonus: i16,
     ) {
@@ -768,6 +782,23 @@ fn commit_constant_results(
         self.mods.constant_global_need_heart = exp_global_need_heart;
         self.mods.constant_need_heart_sources = exp_global_nh_sources.into_vec();
         tdbg!("RC:12b GLOBAL_NEED_HEART_DONE");
+
+        // Same subtract-then-re-add contract for the STAGE-side 常時
+        // `modify_required_hearts` (PL!-bp8-001-P). Kept separate from the
+        // global list so neither pass can undo the other's deltas.
+        let old_stage_nh = core::mem::take(&mut self.mods.constant_stage_need_heart);
+        if old_stage_nh != exp_constant_need_heart {
+            for (card_id, color_str, delta) in &old_stage_nh {
+                let hc = crate::card::parse_heart_color(color_str);
+                self.mods.add_need_heart_modifier(*card_id, hc, -*delta);
+            }
+            for (card_id, color_str, delta) in &exp_constant_need_heart {
+                let hc = crate::card::parse_heart_color(color_str);
+                self.mods.add_need_heart_modifier(*card_id, hc, *delta);
+            }
+        }
+        self.mods.constant_stage_need_heart = exp_constant_need_heart;
+        self.mods.constant_stage_need_heart_sources = exp_constant_nh_sources.into_vec();
     }
 
     /// Re-evaluate all constant (常時) abilities on all stage members.
@@ -1338,6 +1369,77 @@ fn commit_constant_results(
                                             self.cannot_live_players.push(resolved);
                                         }
                                     }
+                                    // ver.1.09 / PL!HS-bp8-008-P 桂城 泉:
+                                    // 「常時 自分のステージに「セラス 柳田 リリエン
+                                    // フェルト」がいるかぎり、このメンバーは、相手の
+                                    // カードの効果によってはウェイトしない。」
+                                    //
+                                    // A 常時 never reaches `effects/restriction.rs`
+                                    // (that is the triggered path), so this used to
+                                    // stop at the `exp_prohibition` string above and
+                                    // the printed protection did NOTHING: no wait
+                                    // check ever parsed a
+                                    // `const_restriction:cannot_wait_by_effect,…`
+                                    // entry. Register the protected members here
+                                    // instead, into the pass-owned buffer that
+                                    // `is_wait_immune` also reads.
+                                    if rt == "cannot_wait_by_effect" {
+                                        let owner_is_p1 =
+                                            self.player1.stage.stage.contains(&card_id);
+                                        let owner_id = if owner_is_p1 {
+                                            self.player1.id.to_string()
+                                        } else {
+                                            self.player2.id.to_string()
+                                        };
+                                        // 「このメンバーは」 protects only the card
+                                        // that prints it. A NARROWING filter
+                                        // (group / cost / blade / named character)
+                                        // means the text protects a SET of stage
+                                        // members instead — the same shape the
+                                        // triggered arm in effects/restriction.rs
+                                        // implements. `card_type: member_card` on
+                                        // its own narrows nothing, so it must not
+                                        // count as a filter here.
+                                        let narrowing =
+                                            effect.group_names_any().is_some_and(|g| !g.is_empty())
+                                                || effect.cost_limit_any().is_some()
+                                                || effect.blade_limit_any().is_some()
+                                                || effect.characters_any().is_some();
+                                        let protected: Vec<i16> = if narrowing {
+                                            let stage = if owner_is_p1 {
+                                                &self.player1.stage.stage
+                                            } else {
+                                                &self.player2.stage.stage
+                                            };
+                                            let ids: Vec<i16> = stage
+                                                .iter()
+                                                .copied()
+                                                .filter(|&c| c != -1)
+                                                .collect();
+                                            let filter = effect.filter_subset();
+                                            crate::ability::util::matching_ids_filtered(
+                                                &ids,
+                                                &self.card_database,
+                                                &filter,
+                                                true,
+                                                None,
+                                                None,
+                                                None,
+                                            )
+                                        } else {
+                                            vec![card_id]
+                                        };
+                                        for cid in protected {
+                                            if !acc
+                                                .constant_wait_immune
+                                                .iter()
+                                                .any(|(m, _)| *m == cid)
+                                            {
+                                                acc.constant_wait_immune
+                                                    .push((cid, owner_id.clone()));
+                                            }
+                                        }
+                                    }
                                     // PL!HS-bp8-005 (ver.1.09): 「このカードをプレイできない」
                                     // gated by a live condition (e.g. no DOLLCHESTRA on
                                     // stage). The gate is re-evaluated at play time, so
@@ -1486,6 +1588,102 @@ fn commit_constant_results(
                                                 *card_id,
                                                 delta,
                                                 Some(color.to_string()),
+                                                ui_kind("need_heart"),
+                                            ),
+                                        );
+                                    }
+                                }
+                            }
+crate::ability::enums::ActionType::ModifyRequiredHearts => {
+                                // A 常時 `modify_required_hearts` on a STAGE card
+                                // (as opposed to `...Global`, and as opposed to the
+                                // success-zone path in `apply_success_zone_effect`)
+                                // had no arm here at all, so the effect never ran.
+                                // PL!-bp8-001-P prints 「常時 …自分のライブカード置き
+                                // 場にあるすべての元々のスコアが4以下の『μ's』のライ
+                                // ブカードの必要ハートをheart0減らす」 — a live-zone
+                                // reduction driven from a member on stage.
+                                //
+                                // The gate (「成功ライブカード置き場のスコアの合計が
+                                // 6以上であるかぎり」) is already applied by
+                                // `constant_entry_gate_met` before we get here, so this
+                                // arm only has to apply the target filters.
+                                let target_name = effect.target_name();
+                                let target_player = self.resolve_target_player(target_name);
+                                let value = i16::from(effect.value_or_count(1));
+                                let op_str = effect.operation_any().unwrap_or("decrease");
+                                let delta = match op_str {
+                                    "increase" => value,
+                                    "decrease" => value.saturating_neg(),
+                                    _ => value,
+                                };
+                                let heart_colors = effect.heart_colors_any();
+                                let colors: Vec<String> = heart_colors
+                                    .iter()
+                                    .map(|s| s.to_string())
+                                    .chain(
+                                        heart_colors
+                                            .is_empty()
+                                            .then(|| crate::ability::util::HEART_ALL_KEY.to_string()),
+                                    )
+                                    .collect();
+                                // 「元々のスコアが4以下」 — a bound on the card's
+                                // PRINTED score. `OriginalScoreFilter` treats a
+                                // missing threshold as "accept", so an unparsed
+                                // bound silently widens the target set.
+                                let orig_enabled = effect.original_value_any().unwrap_or(false);
+                                let orig_count = effect.original_count_any();
+                                let orig_op = effect.original_operator_any();
+                                let group_name = effect.group_names_any();
+                                let db = self.card_database.clone();
+                                let candidates: Vec<i16> =
+                                    target_player.live_card_zone.cards.to_vec();
+                                for live_id in candidates {
+                                    if let Some(groups) = group_name.as_ref() {
+                                        if !groups.iter().any(|g| {
+                                            crate::ability::util::card_matches_group_str(
+                                                &db,
+                                                live_id,
+                                                Some(g),
+                                            )
+                                        }) {
+                                            continue;
+                                        }
+                                    }
+                                    if orig_enabled {
+                                        let passes = match (
+                                            db.get_card(live_id).and_then(|c| c.score),
+                                            orig_count,
+                                            orig_op.as_deref(),
+                                        ) {
+                                            (Some(score), Some(thr), Some(op)) => {
+                                                crate::ability::util::compare_with_operator(
+                                                    op, score, thr,
+                                                )
+                                                .unwrap_or(true)
+                                            }
+                                            // No printed score, or a bound the
+                                            // parser did not complete: accept, the
+                                            // same rule `OriginalScoreFilter` uses.
+                                            _ => true,
+                                        };
+                                        if !passes {
+                                            continue;
+                                        }
+                                    }
+                                    for color in &colors {
+                                        acc.exp_constant_need_heart.push((
+                                            live_id,
+                                            color.clone(),
+                                            delta,
+                                        ));
+                                        acc.exp_constant_nh_sources.push(
+                                            crate::core::game_modifiers::BonusSource::new(
+                                                card_id,
+                                                ui_text(&effect.text),
+                                                live_id,
+                                                delta,
+                                                Some(color.clone()),
                                                 ui_kind("need_heart"),
                                             ),
                                         );
@@ -1651,11 +1849,18 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             acc.exp_blade_sources,
             acc.exp_heart_sources,
             acc.exp_global_nh_sources,
+            acc.exp_constant_need_heart,
+            acc.exp_constant_nh_sources,
             acc.p1_constant_score_bonus,
             acc.p2_constant_score_bonus,
         );
         self.mods.p1_success_zone_score_ref_bonus = acc.p1_success_zone_score_ref_bonus;
         self.mods.p2_success_zone_score_ref_bonus = acc.p2_success_zone_score_ref_bonus;
+        // The 常時 wait-immunity is REBUILT, not accumulated: if the printed
+        // condition stops holding (the named partner left the stage) the
+        // protection has to disappear with it. Triggered registrations live in
+        // `wait_immune_members` and are deliberately untouched here.
+        self.constant_wait_immune_members = acc.constant_wait_immune;
 
         // Also recalculate cost modifiers from hand cards (hand-based cost reductions)
         // Pass pre-collected stage effects to avoid re-scanning the stage
