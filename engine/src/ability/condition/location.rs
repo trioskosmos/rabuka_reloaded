@@ -842,6 +842,16 @@ impl<'a> ConditionContext<'a> {
             return compare_counts(condition.get_operator(), self_count, opp_count);
         }
 
+        // にこぷり♡女子道: heart/cost superlatives over the SELECTED member.
+        // Must precede the generic `all=true` heart branch below, which reads
+        // the ACTIVATING card and would otherwise decide this clause.
+        if condition.get_heart_greater_than_all().unwrap_or(false)
+            || condition.get_cost_greater_than_all().unwrap_or(false)
+        {
+            log::debug!("[LOC_COND] selected-stat superlative arm");
+            return self.evaluate_selected_stat_greater_than_all(condition, is_both);
+        }
+
         // G11: "ほかのすべてのメンバーより多くのブレードを持つ" — the selected
         // member has strictly MORE blade than every other stage member (both sides).
         if condition.get_blade_greater_than_all().unwrap_or(false) {

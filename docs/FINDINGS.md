@@ -16,16 +16,18 @@ Conventions:
 
 ## OPEN
 
-Two rows, both found while working the `conditional_on_result` cluster in BP08
-and **both blocked on engine surface that does not exist**. A third (NPU) was
-found the same way and is now CLOSED — see the detail section. Each was verified
-by reading the parsed tree (`cards/ability_extraction/show_ability.py <card_no>`)
-and, for NPU, by a behavioural test that failed first.
+None. The two rows that used to live here (SOR, DRE) are **CLOSED in wave 12**:
+their missing engine surface was built, not worked around. They were found
+while working the `conditional_on_result` cluster in BP08 and verified by
+reading the parsed tree (`cards/ability_extraction/show_ability.py <card_no>`).
+A third (NPU) from the same audit was closed earlier — see the detail section.
 
-| ID | Defect | Where | Status | Where |
+The original evidence table is retained verbatim below, with updated status:
+
+| ID | Defect (as originally found) | Where | Status | Where |
 |---|---|---|---|---|
-| **SOR** | `PL!N-bp8-026-L` Solitude Rain — the recolour clause is **not encoded at all**. Printed: 「ライブ終了時まで、そのメンバーが持つ{{heart_02}}と{{heart_05}}は、すべて{{heart_06}}になる」. The `conditional_on_result.primary_effect` is a bare `select` (source stage, count 1, `group_names: ["虹ヶ咲"]`) carrying `heart_colors` and `duration: live_end` — i.e. it picks the member and then does nothing. There is no wire action for "a chosen member's hearts of colour X become colour Y": `grep` finds no `set_heart_colors` / `transform_hearts` in `engine/src`, and the only recolour that exists is `set_blade_type`, which works on **blade** hearts of yell-revealed cards, not on a single member's base hearts. The follow-up condition (「これにより5つ以上のハートが{{heart_06}}になった場合」) is a `comparison_condition` that would also need "hearts that CHANGED colour this way" as a quantity. | `cards/ability_extraction/parser.py`; `engine/src/core/card/effect.rs` (new action); `engine/src/ability/effects/` (new evaluator) | **OPEN** — needs a new `AbilityEffect` action + decoder + evaluator, and a "changed hearts" counter. Not attempted: it is the largest single change in the BP08 set. | `docs/BP08_STATUS.md` §3.3 |
-| **DRE** | `PL!N-bp8-028-L` Dress Code — 「その含まれるハートの色1つにつき」 is encoded as `per_unit_type: "paid_energy"`, the `つ → paid_energy` wire alias that also hit Circle of Love (PUA) and アイシイ. The unit the clause names is "heart colours of the discarded card that are ALL present among the stage members' heart colours" — a set INTERSECTION — and no per-unit type expresses it. `per_unit_type: "heart_colors"` exists (one card uses it) but it counts the card's own colours, so it would over-count colours absent from the stage. Separately the "all included" test itself is a `location_condition` with `all: true`, which has no colour-inclusion semantics. | `cards/ability_extraction/parser.py`; `engine/src/ability/effects/` per-unit resolution | **OPEN** — needs an intersection unit (`per_unit_aggregate: "included_heart_colors"` would fit the existing free-form field) plus a real inclusion predicate. The `paid_energy` retype alone would only move the number, not make it right. | `docs/BP08_STATUS.md` §3.3 |
+| **SOR** | `PL!N-bp8-026-L` Solitude Rain — the recolour clause is **not encoded at all**. Printed: 「ライブ終了時まで、そのメンバーが持つ{{heart_02}}と{{heart_05}}は、すべて{{heart_06}}になる」. The `conditional_on_result.primary_effect` is a bare `select` (source stage, count 1, `group_names: ["虹ヶ咲"]`) carrying `heart_colors` and `duration: live_end` — i.e. it picks the member and then does nothing. There is no wire action for "a chosen member's hearts of colour X become colour Y": `grep` finds no `set_heart_colors` / `transform_hearts` in `engine/src`, and the only recolour that exists is `set_blade_type`, which works on **blade** hearts of yell-revealed cards, not on a single member's base hearts. The follow-up condition (「これにより5つ以上のハートが{{heart_06}}になった場合」) is a `comparison_condition` that would also need "hearts that CHANGED colour this way" as a quantity. | `cards/ability_extraction/parser.py`; `engine/src/core/card/effect.rs` (new action); `engine/src/ability/effects/` (new evaluator) | **FIXED (2026-11-18)** — `_fix_bp8_solitude_rain_recolour` emits a `transform_heart_colors` leg (source colours + destination) in a plain `sequential`, plus a `changed_hearts_from_recolour` gate; `execute_transform_heart_colors` applies opposing additive heart modifiers (so live-end expiry reverts them) and records the amount actually moved. `moved_member_included_colours` is the companion intersection for DRE. 4 behavioural tests in `ver109_bp08_wave12_test.rs`: 6 changed hearts scores, 4 does not, the threshold reads current hearts, and unselected members / other colours are untouched. | `docs/BP08_STATUS.md` §2.1h |
+| **DRE** | `PL!N-bp8-028-L` Dress Code — 「その含まれるハートの色1つにつき」 is encoded as `per_unit_type: "paid_energy"`, the `つ → paid_energy` wire alias that also hit Circle of Love (PUA) and アイシイ. The unit the clause names is "heart colours of the discarded card that are ALL present among the stage members' heart colours" — a set INTERSECTION — and no per-unit type expresses it. `per_unit_type: "heart_colors"` exists (one card uses it) but it counts the card's own colours, so it would over-count colours absent from the stage. Separately the "all included" test itself is a `location_condition` with `all: true`, which has no colour-inclusion semantics. | `cards/ability_extraction/parser.py`; `engine/src/ability/effects/` per-unit resolution | **FIXED (2026-11-18)** — `_fix_bp8_dress_code_intersection` emits the intersection unit; `moved_member_included_colours` returns `(all_included, included_count)` from the moved member's printed colours against the union of the stage's printed colours. The gate requires ALL colours, the reduction is one per included colour, and a colourless source closes the gate. 4 behavioural tests in `ver109_bp08_wave12_test.rs`. | `docs/BP08_STATUS.md` §2.1h |
 
 **Deferral markers are banned.** On 2026-11-02 every `KNOWN GAP` /
 `deliberately not asserted` / `harness-limited` comment under `engine/tests` was
@@ -96,6 +98,8 @@ test's own fixture. Read them before re-opening anything.
 | **W11R** | A **self-referential reveal cost** was unpayable and was charged too late. 「このカードを手札から公開する」 encodes as `ActionType::Reveal` + `self_cost: true` with no explicit `count`; the reveal-cost handler only ran the generic hand filter (type/group/cost), found no candidate for the printed clause, and aborted the whole ability with `No cards to reveal`. Even with that fixed, hand activation had already moved the card to the 控え室 before cost resolution, because the deferral predicate `cost_has_hand_self_move` only recognised `MoveCards`. | `engine/src/ability/cost/handlers.rs`; `engine/src/turn/actions/mod.rs`; `PL!N-bp8-008-P` | **FIXED (2026-11-17)** — the reveal handler resolves `gs.current_ability_source_card_id()` when `self_cost` is set and forces `count = 1`; `cost_has_hand_self_move` became `cost_has_hand_self_action` and covers `ActionType::Reveal`. Test `emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent` asserts the card reaches the deck bottom **and** the cost≤2 opponent member is waited. | `docs/BP08_STATUS.md` §2.1g |
 | **W11E** | Two shared resolution gaps behind the same clause family. (a) An **optional deck-bottom cost** was offered but never executed: `gate_optional_zone_cost` accepted `Stage` and `Discard` only, so 「デッキの一番下のカードを控え室に置いてもよい」 asked, then moved nothing — and with no `count` on the parsed cost the move was a zero-card no-op even when routed. (b) **`member_with_energy_under` was draw-only**: the gain-resource path had no multiplier arm, so the heart count fell through to a plain stage tally, and no recipient filter, so the single heart landed on whichever group member was first on stage. | `engine/src/ability/cost/handlers.rs`; `engine/src/ability/effects/resource.rs`; `PL!N-bp8-009-P` ab#1, `PL!N-bp8-007-P` | **FIXED (2026-11-17)** — `Zone::DeckBottom` added to the optional-cost gate with `[OPT_ZONE_COST_GATE]` tracing, and the parser stamps `cost["count"] = 1`; the gain path gained the `member_with_energy_under` multiplier arm plus a stage-slot/`under_cards` recipient filter. Pinned by `rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live` (+ negative control) and both `setsuna_bp8_007_*` tests. | `docs/BP08_STATUS.md` §2.1g |
 | **W11S** | 「そのメンバーと名前の異なる」 had no resolvable source, and a **moved** selection still received resources. `exclude_by_name_source` understood only `preceding_moved` and `activating_card`; SUNNY DAY SONG's comparison target is the member chosen earlier in the same ability, so the field was absent and the blades went to the opponent's members. Separately, a raw `select` stayed the heart-recipient set even after a prior step moved those cards to the deck, so 朝香果林's 「そのハートを1つ得る」 was granted to a deck card instead of the activating member. | `engine/src/ability/util.rs`; `engine/src/ability/effects/resource.rs`; `PL!-bp8-024-L`, `PL!N-bp8-004-P` | **FIXED (2026-11-17)** — new `resolve_excluded_names_with_selection` adds the `"selected"` source (`resolve_excluded_names` stays as a wrapper for the three callers without a selection); the recipient guard now rejects a selection containing a card in `selection.moved_cards` that is no longer in the stage / live-card / success zones. A plain select never records `moved_cards`, so 三船栞子's live-card pick remains a valid recipient — verified by the pre-existing Mifune test. | `docs/BP08_STATUS.md` §2.1g |
+| **SOR** | Solitude Rain's recolour clause was absent: the `conditional_on_result` primary was a bare `select`, with no wire action for "this member's heart02/heart05 all become heart06" and no counter for "5+ hearts changed". | `PL!N-bp8-026-L`; `parser.py`; `ability/effects/heart.rs` | **FIXED (2026-11-18)** — new `transform_heart_colors` action + decoder, `execute_transform_heart_colors`, `changed_hearts_from_recolour`; plain `sequential` so a suspended select does not drop the primary. 4 behavioural tests (§2.1h). | `docs/BP08_STATUS.md` §2.1h |
+| **DRE** | Dress Code's heart-colour intersection was `per_unit_type: "paid_energy"` plus an `all: true` location condition — neither has colour semantics. | `PL!N-bp8-028-L`; `parser.py`; `ability/util.rs` | **FIXED (2026-11-18)** — `moved_member_included_colours` returns `(all_included, included_count)` over printed heart-colour sets; empty source closes the gate. 4 behavioural tests (§2.1h). | `docs/BP08_STATUS.md` §2.1h |
 
 ---
 
@@ -420,6 +424,42 @@ filtered, so the answer is option `0` rather than the card's absolute index in
 `looked_at_cards`; and `TestGame::new_id` falls back to the shared template id
 once one card number's copy pool is exhausted, which made eight opponent hand
 cards share a single id and turned a "discard 2" into a discard of 8.
+
+### SOR / DRE — the last two OPEN rows, closed by building the missing engine surface (FIXED 2026-11-18)
+
+Both rows stayed OPEN for several waves deliberately: their printed text
+needed mechanics that did not exist, so a behavioural test written at that time
+would only have pinned a wrong encoding. Wave 12 built the mechanics first.
+
+* **SOR** (`PL!N-bp8-026-L`, printed 「そのメンバーが持つheart02とheart05は、
+  すべてheart06になる。これにより5つ以上のハートがheart06になった場合…」):
+  the old tree had `conditional_on_result` with a bare `select` as
+  `primary_effect` — it picked a member and did nothing. A `sequential` is
+  required because the select can suspend for a choice and the compound form
+  drops its primary on resume. The new `transform_heart_colors` action carries
+  `heart_colors: ["heart02","heart05"]`, `heart_color: "heart06"` and
+  `duration: live_end`. Its evaluator subtracts each source colour's current
+  count and adds the sum to the destination as additive heart modifiers, which
+  preserves the existing live-end expiry, and records
+  `gs.mods.last_recolour_changed_count`. The score gate uses
+  `changed_hearts_from_recolour` so hearts that were **already** heart06 do not
+  count toward the printed "5 or more became heart06". The four tests pin 6 vs
+  4 changed hearts, the use of current (not printed-base) hearts, and that
+  unselected members and other colours are untouched.
+* **DRE** (`PL!N-bp8-028-L`, printed 「そのメンバーが持つハートの色が…すべて
+  含まれる場合、その含まれるハートの色1つにつき…」): the old encoding reused
+  the `つ → paid_energy` alias and an `all: true` location condition, so it
+  counted paid energy and had no colour-inclusion semantics. The new
+  `moved_member_included_colours` computes the intersection of the moved
+  member's printed heart colours with the union of the target stage's printed
+  heart colours, returning both the all-included verdict and the per-colour
+  count. An empty source set is false (no vacuous inclusion). The four tests
+  cover three colours, one colour, a partial overlap and a colourless member.
+
+Wave 12 also added EN/JA describe templates for `transform_heart_colors`: the
+describe-parity gate caught the new action falling back to the raw Japanese
+node text in both languages. Corpus diff against `HEAD`: exactly 4 of 1093 ability
+records (5 print numbers, all art/rarity variants of the four final groups).
 
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to

@@ -540,6 +540,25 @@ pub struct ConditionCommon {
     pub blade_limit_operator: Option<Operator>,
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub blade_greater_than_all: Option<bool>,
+    /// 「そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ」 —
+    /// the SELECTED member (not the activator) strictly beats every other
+    /// stage member on both sides on total hearts. PL!-bp8-025-L にこぷり♡女子道.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub heart_greater_than_all: Option<bool>,
+    /// The same superlative on effective COST. Same card, third leg.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub cost_greater_than_all: Option<bool>,
+    /// 「それらのメンバーが持つハートの中にその色のハートがない場合」 — the
+    /// colour comes from a preceding `specify_heart_color` choice, so it
+    /// cannot be written into the parsed tree. PL!N-bp8-019-N 優木せつ菜.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub no_heart_color_from_choice: Option<bool>,
+    /// 「これにより5つ以上のハートがheart06になった場合」 — count hearts
+    /// changed by the preceding recolour, not hearts already of that colour.
+    pub changed_hearts_from_recolour: Option<bool>,
+    /// 「そのメンバーカードが持つハートの色が…すべて含まれる場合」 — the
+    /// moved member's colour set must be a subset of the stage members' set.
+    pub all_moved_heart_colors_included: Option<bool>,
     pub cache: Option<bool>,
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub card_property: Option<CardProperty>,
@@ -1583,6 +1602,27 @@ impl Condition {
 
     pub fn get_blade_greater_than_all(&self) -> Option<bool> {
         self.common().and_then(|c| c.blade_greater_than_all)
+    }
+
+    pub fn get_heart_greater_than_all(&self) -> Option<bool> {
+        self.common().and_then(|c| c.heart_greater_than_all)
+    }
+
+    pub fn get_cost_greater_than_all(&self) -> Option<bool> {
+        self.common().and_then(|c| c.cost_greater_than_all)
+    }
+
+    pub fn get_no_heart_color_from_choice(&self) -> Option<bool> {
+        self.common().and_then(|c| c.no_heart_color_from_choice)
+    }
+
+    pub fn get_changed_hearts_from_recolour(&self) -> Option<bool> {
+        self.common().and_then(|c| c.changed_hearts_from_recolour)
+    }
+
+    pub fn get_all_moved_heart_colors_included(&self) -> Option<bool> {
+        self.common()
+            .and_then(|c| c.all_moved_heart_colors_included)
     }
 
     pub fn get_check_self(&self) -> Option<bool> {

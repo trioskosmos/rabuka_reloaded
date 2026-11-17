@@ -206,6 +206,21 @@ impl<'a> ConditionContext<'a> {
     /// Routes a `Comparison` condition to its sub-evaluator: both-value,
     /// highest-cost-on-stage, all-cost comparison, or generic comparison.
     fn route_comparison_condition(&self, condition: &Condition) -> bool {
+        // Superlatives over the SELECTED card are emitted as
+        // `comparison_condition` (bp7-028, bp8-025). They must be decided here,
+        // before the generic numeric path: without a count operand that path
+        // reads a missing bound as 0 and answers from an unrelated tally.
+        let is_both = condition.get_target() == Some("both") || condition.get_scope() == Some("both");
+        if condition.get_heart_greater_than_all().unwrap_or(false)
+            || condition.get_cost_greater_than_all().unwrap_or(false)
+        {
+            log::debug!("[ROUTE] selected-stat superlative");
+            return self.evaluate_selected_stat_greater_than_all(condition, is_both);
+        }
+        if condition.get_blade_greater_than_all().unwrap_or(false) {
+            log::debug!("[ROUTE] selected-blade superlative");
+            return self.evaluate_blade_greater_than_all(condition, is_both);
+        }
         if Self::is_both_condition(condition) {
             self.evaluate_both_condition(condition)
         } else if Self::is_highest_cost_on_stage(condition) {
@@ -305,10 +320,150 @@ impl<'a> ConditionContext<'a> {
         }
     }
 
+    /// 優木せつ菜: 「それらのメンバーが持つハートの中にその色のハートがない場合」.
+    ///
+    /// The colour is chosen at runtime by `specify_heart_color` and lives in
+    /// `conditional_choice`, so the parsed condition can only carry this flag.
+    /// Counts the matching group members on the target stage and checks the
+    /// chosen colour against their CURRENT hearts (copy / recolour / override
+    /// / additive layers), not just the printed base, so a heart granted
+    /// earlier in the live correctly closes the gate.
+    pub(crate) fn evaluate_no_heart_color_from_choice(&self, condition: &Condition) -> bool {
+        let chosen = self
+            .game_state
+            .ability_queue
+            .current_entry()
+            .and_then(|e| match &e.conditional_choice {
+                Some(ConditionalChoice::Str(s)) => Some(s.clone()),
+                _ => None,
+            });
+        let Some(chosen) = chosen else {
+            log::debug!("[HEART_ABSENCE] no conditional_choice -> false");
+            return false;
+        };
+        let color: crate::card::HeartColor = chosen
+            .parse()
+            .unwrap_or(crate::card::HeartColor::Heart00);
+        let player = self.resolve_condition_player(condition.get_target().unwrap_or("self"));
+        // `specify_heart_color` stores the chosen colour as a `heart_override`
+        // on the activating card so a later gain_resource can read it. That
+        // override is bookkeeping, not a heart the member actually HAS, so it
+        // must not close the printed absence gate (the card that specified the
+        // colour is one of the members being inspected).
+        let mut overrides = self.game_state.mods.heart_override.clone();
+        if let Some(cid) = self.activating_card_id {
+            if overrides.get(&cid).is_some_and(|(c, _)| *c == color) {
+                overrides.remove(&cid);
+            }
+        }
+        let groups = condition.get_group_names();
+        let mut members = 0usize;
+        let mut has_color = false;
+        for &id in player.stage.stage.iter() {
+            if id == crate::constants::EMPTY_SLOT {
+                continue;
+            }
+            let card = match self.game_state.card_database.get_card(id) {
+                Some(c) => c,
+                None => continue,
+            };
+            if !card.is_member() {
+                continue;
+            }
+            if let Some(groups) = groups {
+                if !groups.is_empty()
+                    && !groups.iter().any(|g| {
+                        crate::ability::util::card_matches_group_str(
+                            &self.game_state.card_database,
+                            id,
+                            Some(g),
+                        )
+                    })
+                {
+                    continue;
+                }
+            }
+            members += 1;
+            let mut hearts = crate::core::stats_pipeline::member_original_hearts(
+                &self.game_state.card_database,
+                id,
+                &overrides,
+                &self.game_state.mods.heart_copy,
+                &self.game_state.mods.heart_color_multiplier,
+            );
+            if let Some(mods) = self.game_state.mods.heart_modifiers.get(&id) {
+                crate::core::stats_pipeline::apply_additive_heart_mods(
+                    &mut hearts,
+                    mods.iter().map(|(c, e)| (*c, e.total())),
+                );
+            }
+            if hearts.get(&color).copied().unwrap_or(0) > 0 {
+                has_color = true;
+            }
+        }
+        let need = condition.get_count().unwrap_or(1) as usize;
+        let verdict = members >= need && !has_color;
+        log::debug!(
+            "[HEART_ABSENCE] chosen={} members={} need={} has_color={} -> {}",
+            chosen,
+            members,
+            need,
+            has_color,
+            verdict
+        );
+        verdict
+    }
+
     pub fn evaluate_condition(&self, condition: &Condition) -> bool {
         // Handle aggregate total with heart_colors — runs before type dispatch.
         if matches!(condition, Condition::Unsupported { .. }) {
             return false;
+        }
+        if condition.get_no_heart_color_from_choice().unwrap_or(false) {
+            return self.evaluate_no_heart_color_from_choice(condition);
+        }
+        if condition.get_changed_hearts_from_recolour().unwrap_or(false) {
+            let changed = u32::from(self.game_state.mods.last_recolour_changed_count);
+            let need = u32::from(condition.get_count().unwrap_or(1));
+            let verdict = match condition.get_operator().map(|o| &*o) {
+                Some(">") => changed > need,
+                Some("=") => changed == need,
+                Some("<") => changed < need,
+                Some("<=") => changed <= need,
+                _ => changed >= need,
+            };
+            log::debug!(
+                "[RECOLOUR_COUNT] changed={} need={} op={:?} -> {}",
+                changed,
+                need,
+                condition.get_operator().map(|o| &*o),
+                verdict
+            );
+            return verdict;
+        }
+        if condition.get_all_moved_heart_colors_included().unwrap_or(false) {
+            let moved: Vec<i16> = if self.moved_cards.is_empty() {
+                self.game_state
+                    .recently_moved_cards
+                    .clone()
+                    .unwrap_or_default()
+                    .to_vec()
+            } else {
+                self.moved_cards.to_vec()
+            };
+            let target = condition.get_target().unwrap_or("self");
+            let (all, included) = crate::ability::util::moved_member_included_colours(
+                self.game_state,
+                &moved,
+                target,
+            );
+            log::debug!(
+                "[HEART_INCLUSION] moved={:?} all={} included={}",
+                moved,
+                all,
+                included
+            );
+            return all;
         }
         // Skip early return for TemporalCondition so the phase gate is checked too.
         if !matches!(condition, Condition::Temporal { .. })

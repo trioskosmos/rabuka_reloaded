@@ -858,6 +858,85 @@ impl<'a> ConditionContext<'a> {
         })
     }
 
+    /// PL!-bp8-025-L にこぷり♡女子道: the SELECTED 矢澤にこ must strictly beat
+    /// every other stage member on BOTH sides, first on hearts and then on
+    /// effective cost. The blade leg reuses `evaluate_blade_greater_than_all`,
+    /// which already reads the selected card; these two stats had no
+    /// selected-reference superlative at all (the heart one read the
+    /// activating LIVE card, which has no hearts, and the cost one required a
+    /// board position). All three are strict: a tie grants no score.
+    pub(crate) fn evaluate_selected_stat_greater_than_all(
+        &self,
+        condition: &Condition,
+        is_both: bool,
+    ) -> bool {
+        let reference_id = match self.selected_card_ids.last() {
+            Some(&id) => id,
+            None => {
+                log::debug!("[SUPERLATIVE] no selected reference -> false");
+                return false;
+            }
+        };
+        let other_ids = self.collect_other_stage_ids(
+            Some(reference_id),
+            condition.get_card_type().map(|ct| ct.as_str()),
+            is_both,
+        );
+        if other_ids.is_empty() {
+            return true;
+        }
+        if condition.get_heart_greater_than_all() == Some(true) {
+            let mine = self.get_card_total_hearts(reference_id);
+            if mine == HeartTotal::None {
+                return false;
+            }
+            return other_ids.iter().all(|&other| {
+                let theirs = self.get_card_total_hearts(other);
+                // A member with no printed heart entry (e.g. 朝香果林 PR) is
+                // encoded as `None`, not `Value(0)`. The printed comparison is
+                // about how many hearts the member HAS, so zero is zero.
+                let theirs = if theirs == HeartTotal::None {
+                    HeartTotal::Value(0)
+                } else {
+                    theirs
+                };
+                let wins = match (&mine, &theirs) {
+                    (HeartTotal::All, HeartTotal::All) => false,
+                    (HeartTotal::All, _) => true,
+                    (_, HeartTotal::All) => false,
+                    (HeartTotal::Value(a), HeartTotal::Value(b)) => a > b,
+                    _ => false,
+                };
+                log::debug!(
+                    "[SUPERLATIVE] heart ref={} mine={:?} other={} theirs={:?} wins={}",
+                    reference_id,
+                    mine,
+                    other,
+                    theirs,
+                    wins
+                );
+                wins
+            });
+        }
+        if condition.get_cost_greater_than_all() == Some(true) {
+            let mine = self.effective_condition_cost(reference_id);
+            return other_ids.iter().all(|&other| {
+                let theirs = self.effective_condition_cost(other);
+                let wins = mine > theirs;
+                log::debug!(
+                    "[SUPERLATIVE] cost ref={} mine={} other={} theirs={} wins={}",
+                    reference_id,
+                    mine,
+                    other,
+                    theirs,
+                    wins
+                );
+                wins
+            });
+        }
+        false
+    }
+
     /// "元々持つブレード" — checks base/printed blade (card.blade from DB).
     /// Per Q195 (qa_data.json:1071-1074): "元々持つブレードの数を変更した後、
     /// ブレードを得る効果が適用される" — setting the original blade changes

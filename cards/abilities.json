@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-17T13:31:32.466284",
+  "generated_at": "2026-11-17T19:18:34.700525",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "43048f64",
+  "engine_commit": "3283f9e4",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -20803,50 +20803,55 @@
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "自分のステージにいる『虹ヶ咲』のメンバー1人を選ぶ。ライブ終了時まで、そのメンバーが持つ{{heart_02.png|heart02}}と{{heart_05.png|heart05}}は、すべて{{heart_06.png|heart06}}になる。これにより5つ以上のハートが{{heart_06.png|heart06}}になった場合、このカードのスコアを+1する",
-        "action": "conditional_on_result",
-        "primary_effect": {
-          "text": "自分のステージにいる『虹ヶ咲』のメンバー1人を選ぶ。ライブ終了時まで、そのメンバーが持つ{{heart_02.png|heart02}}と{{heart_05.png|heart05}}は、すべて{{heart_06.png|heart06}}になる",
-          "duration": "live_end",
-          "source": "stage",
-          "count": 1,
-          "card_type": "member_card",
-          "target": "self",
-          "group_names": [
-            "虹ヶ咲"
-          ],
-          "action": "select",
-          "heart_colors": [
-            "heart02",
-            "heart05",
-            "heart06"
-          ]
-        },
-        "result_condition": {
-          "text": "これにより5つ以上のハートが{{heart_06.png|heart06}}になった場合",
-          "heart_colors": [
-            "heart06"
-          ],
-          "count": 5,
-          "operator": ">=",
-          "target": "self",
-          "type": "comparison_condition"
-        },
-        "followup_action": {
-          "text": "このカードのスコアを+1する",
-          "action": "modify_score",
-          "value": 1,
-          "operation": "add",
-          "self_target": true,
-          "duration": "live_end"
-        },
-        "group_names": [
-          "虹ヶ咲"
-        ],
-        "heart_colors": [
-          "heart02",
-          "heart05",
-          "heart06"
+        "action": "sequential",
+        "text": "自分のステージにいる『虹ヶ咲』のメンバー1人を選ぶ。ライブ終了時まで、そのメンバーが持つ{{heart_02.png|heart02}}と{{heart_05.png|heart05}}は、すべて{{heart_06.png|heart06}}になる。これにより5つ以上のハートが{{heart_06.png|heart06}}になった場合、このカードのスコアを＋１する。",
+        "actions": [
+          {
+            "text": "自分のステージにいる『虹ヶ咲』のメンバー1人を選ぶ。ライブ終了時まで、そのメンバーが持つ{{heart_02.png|heart02}}と{{heart_05.png|heart05}}は、すべて{{heart_06.png|heart06}}になる",
+            "duration": "live_end",
+            "source": "stage",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "group_names": [
+              "虹ヶ咲"
+            ],
+            "action": "select",
+            "heart_colors": [
+              "heart02",
+              "heart05",
+              "heart06"
+            ]
+          },
+          {
+            "text": "ライブ終了時まで、そのメンバーが持つheart02とheart05は、すべてheart06になる",
+            "action": "transform_heart_colors",
+            "heart_colors": [
+              "heart02",
+              "heart05"
+            ],
+            "heart_color": "heart06",
+            "target": "self",
+            "duration": "live_end"
+          },
+          {
+            "text": "これにより5つ以上のハートがheart06になった場合、このカードのスコアを+1する",
+            "action": "modify_score",
+            "value": 1,
+            "operation": "add",
+            "self_target": true,
+            "condition": {
+              "text": "これにより5つ以上のハートがheart06になった場合",
+              "type": "comparison_condition",
+              "heart_colors": [
+                "heart06"
+              ],
+              "count": 5,
+              "operator": ">=",
+              "changed_hearts_from_recolour": true,
+              "target": "self"
+            }
+          }
         ]
       }
     },
@@ -30066,12 +30071,12 @@
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "自分のステージにいる「矢澤にこ」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合、このカードのスコアを+1する。その後、多くの{{icon_blade.png|ブレード}}を持つ場合、コストが高い場合についても同じことを行う",
+        "text": "自分のステージにいる「矢澤にこ」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合。その後、多くのブレードを持つ場合、コストが高い場合についても同じことを行う",
         "action": "sequential",
         "actions": [
           {
-            "text": "自分のステージにいる「矢澤にこ」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合、このカードのスコアを+1する",
             "action": "sequential",
+            "text": "自分のステージにいる「矢澤にこ」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合",
             "actions": [
               {
                 "text": "自分のステージにいる「矢澤にこ」1人を選ぶ",
@@ -30089,16 +30094,18 @@
                 "all": true
               },
               {
-                "text": "自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合、このカードのスコアを+1する",
+                "text": "自分のステージにいる「矢澤にこ」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合",
                 "condition": {
-                  "type": "location_condition",
-                  "card_type": "member_card",
-                  "text": "自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合",
+                  "text": "自分のステージにいる「矢澤にこ」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合",
+                  "type": "comparison_condition",
                   "location": "stage",
-                  "exclude_self": true,
+                  "card_type": "member_card",
+                  "target": "both",
                   "scope": "both",
+                  "operator": ">",
+                  "exclude_self": true,
                   "all": true,
-                  "target": "self"
+                  "heart_greater_than_all": true
                 },
                 "action": "modify_score",
                 "value": 1,
@@ -30111,17 +30118,43 @@
             "all": true
           },
           {
-            "text": "多くの{{icon_blade.png|ブレード}}を持つ場合、コストが高い場合についても同じことを行う",
+            "text": "多くのブレードを持つ場合",
             "condition": {
-              "text": "多くの{{icon_blade.png|ブレード}}を持つ場合",
+              "text": "多くのブレードを持つ場合",
+              "type": "comparison_condition",
+              "location": "stage",
+              "card_type": "member_card",
+              "target": "both",
+              "scope": "both",
               "operator": ">",
-              "count": 1,
-              "target": "self",
-              "type": "comparison_condition"
+              "exclude_self": true,
+              "all": true,
+              "blade_greater_than_all": true
             },
-            "action": "gain_resource",
-            "resource": "blade",
-            "count": 1,
+            "action": "modify_score",
+            "value": 1,
+            "operation": "add",
+            "self_target": true,
+            "all": true
+          },
+          {
+            "text": "コストが高い場合",
+            "condition": {
+              "text": "コストが高い場合",
+              "type": "comparison_condition",
+              "location": "stage",
+              "card_type": "member_card",
+              "target": "both",
+              "scope": "both",
+              "operator": ">",
+              "exclude_self": true,
+              "all": true,
+              "cost_greater_than_all": true
+            },
+            "action": "modify_score",
+            "value": 1,
+            "operation": "add",
+            "self_target": true,
             "all": true
           }
         ],
@@ -38294,13 +38327,16 @@
                 },
                 {
                   "text": "それらのメンバーが持つハートの中にその色のハートがない場合",
+                  "type": "card_count_condition",
+                  "target": "self",
+                  "location": "stage",
                   "card_type": "member_card",
-                  "negation": true,
+                  "group_names": [
+                    "虹ヶ咲"
+                  ],
                   "count": 1,
                   "operator": ">=",
-                  "type": "card_count_condition",
-                  "location": "stage",
-                  "target": "self"
+                  "no_heart_color_from_choice": true
                 }
               ],
               "text": "自分のステージに『虹ヶ咲』のメンバーが3人以上おり、かつ、それらのメンバーが持つハートの中にその色のハートがない場合",
@@ -38510,9 +38546,24 @@
         },
         "result_condition": {
           "text": "これにより控え室に置いたカードがメンバーカードの場合",
-          "card_type": "member_card",
-          "type": "card_count_condition",
-          "source": "preceding_moved"
+          "type": "compound",
+          "operator": "and",
+          "conditions": [
+            {
+              "text": "これにより控え室に置いたカードがメンバーカードの場合",
+              "card_type": "member_card",
+              "type": "card_count_condition",
+              "source": "preceding_moved"
+            },
+            {
+              "text": "そのメンバーカードが持つハートの色が、自分のステージにいるすべてのメンバーが持つハートの色の中にすべて含まれる場合",
+              "type": "card_count_condition",
+              "source": "preceding_moved",
+              "target": "self",
+              "all_moved_heart_colors_included": true,
+              "all_members": true
+            }
+          ]
         },
         "followup_action": {
           "text": "そのメンバーカードが持つハートの色が、自分のステージにいるすべてのメンバーが持つハートの色の中にすべて含まれる場合、その含まれるハートの色1つにつき、このカードの必要ハートを{{heart_00.png|heart0}}減らす",
@@ -38524,15 +38575,7 @@
           "self_target": true,
           "per_unit": true,
           "per_unit_count": 1,
-          "per_unit_type": "paid_energy",
-          "condition": {
-            "text": "そのメンバーカードが持つハートの色が、自分のステージにいるすべてのメンバーが持つハートの色の中にすべて含まれる場合",
-            "target": "self",
-            "location": "stage",
-            "card_type": "member_card",
-            "type": "location_condition",
-            "all": true
-          },
+          "per_unit_type": "included_heart_colors",
           "value": 1,
           "all": true
         },

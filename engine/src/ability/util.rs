@@ -3096,6 +3096,63 @@ pub fn resolve_discard_per_unit_count(
 
 // ============== PER-UNIT CALCULATION ==============
 
+/// Dress Code (PL!N-bp8-028-L): the heart COLOURS of the member card just
+/// moved to the waitroom, intersected with the union of heart colours held by
+/// the target player's stage members.
+///
+/// Returns `(all_included, included_count)`. `all_included` gates the printed
+/// 「すべて含まれる場合」; `included_count` is the per-unit multiplier for
+/// 「その含まれるハートの色1つにつき」. Both sides read printed colours from
+/// `base_heart` — the clause is about which colours the member card HAS, not
+/// about how many heart icons are on stage.
+pub(crate) fn moved_member_included_colours(
+    gs: &crate::game_state::GameState,
+    moved: &[i16],
+    target: &str,
+) -> (bool, usize) {
+    let db = &gs.card_database;
+    let mut moved_colours: crate::HashSet<crate::card::HeartColor> = crate::HashSet::default();
+    for &id in moved {
+        let Some(card) = db.get_card(id) else { continue };
+        if !card.is_member() {
+            continue;
+        }
+        if let Some(base) = &card.base_heart {
+            for (color, count) in &base.hearts {
+                if *count > 0 {
+                    moved_colours.insert(*color);
+                }
+            }
+        }
+    }
+    if moved_colours.is_empty() {
+        return (false, 0);
+    }
+    let player = gs.resolve_target_player(target);
+    let mut stage_colours: crate::HashSet<crate::card::HeartColor> = crate::HashSet::default();
+    for &id in player.stage.stage.iter() {
+        if id == -1 {
+            continue;
+        }
+        let Some(card) = db.get_card(id) else { continue };
+        if !card.is_member() {
+            continue;
+        }
+        if let Some(base) = &card.base_heart {
+            for (color, count) in &base.hearts {
+                if *count > 0 {
+                    stage_colours.insert(*color);
+                }
+            }
+        }
+    }
+    let included = moved_colours
+        .iter()
+        .filter(|c| stage_colours.contains(c))
+        .count();
+    (included == moved_colours.len(), included)
+}
+
 pub fn calculate_per_unit_multiplier(
     per_unit: bool,
     per_unit_type: Option<&str>,

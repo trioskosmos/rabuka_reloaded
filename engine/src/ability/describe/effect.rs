@@ -650,6 +650,25 @@ pub fn describe_effect(effect: &AbilityEffect, ja: bool) -> String {
             }
         }
 
+        // Solitude Rain (PL!N-bp8-026-L): the printed node text names the raw
+        // heart tokens, so reusing it as the fallback made both EN and JA
+        // prompts identical to the Japanese source string. Render the actual
+        // source→destination colour transformation instead.
+        "transform_heart_colors" => {
+            let sources = effect
+                .heart_colors_any()
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(" + ");
+            let dest = effect.heart_color_any().unwrap_or("heart06");
+            if ja {
+                format!("{sources}を{dest}に変換する")
+            } else {
+                format!("Transform {sources} into {dest}")
+            }
+        }
+
         "place_energy_under_member" => {
             let e = effect.energy_count_any().or(c).unwrap_or(1);
             if ja {

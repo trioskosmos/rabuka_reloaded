@@ -80,43 +80,49 @@ fn yoshiko_blade_clears_when_leaves_stage() {
     assert_eq!(blade(&g, y3), 0, "new Yoshiko from hand should have 0 blade");
 }
 
-// Mari cost 17 boundary: Aqours cost 17 passes, μ's cost 17 currently also passes (engine gap: Aqours filter not enforced)
+// Mari cost 17 boundary: the printed 『Aqours』 filter IS enforced on the
+// recovery candidates. The old count-only assertion here claimed a group-filter
+// engine gap; what it actually saw was the two Aqours members (Yoshiko and
+// Mari herself, who lands in the waitroom as her own cost). The μ's member of
+// the same cost was already rejected — pin the membership, not the count.
 #[test]
-fn mari_cost_17_aqours_vs_muse() {
+fn mari_cost_17_filters_out_muse_members() {
     let db = load_real_database();
     let mut g = TestGame::new(db);
     let mari = g.id("PL!S-bp6-008-R");
     let yoshiko_17_aqours = g.id("PL!S-bp6-006-R"); // Aqours 17
     let maki_17_muse = g.id("PL!-PR-015-PR"); // μ's 17
     let filler = g.id("PL!-sd1-010-SD");
+    g.assert_card_identity(mari, "PL!S-bp6-008-R");
+    g.assert_card_identity(maki_17_muse, "PL!-PR-015-PR");
     g.state.player1.stage.stage = [mari, -1, -1];
     g.state.player1.waitroom.cards.push(yoshiko_17_aqours);
     g.state.player1.waitroom.cards.push(maki_17_muse);
     g.give_energy(20);
     for _ in 0..40 { g.state.player1.main_deck.cards.push(filler); }
     g.activate_ability(mari);
-    assert!(g.has_pending_choice());
-    let choice = g.get_pending_choice().clone();
-    match choice {
-        rabuka_engine::ability::types::Choice::SelectCard { filtered_indices, .. } => {
-            let fi = filtered_indices.unwrap();
-            // Both cost-17s are offered: the Aqours group filter is not enforced
-            // for a cost-limited Mari placement, which is the gap this file
-            // documents. Pinned to 2 so the day the filter is enforced this
-            // test is the one that reports it.
-            assert_eq!(
-                fi.len(),
-                2,
-                "Both cost-17s offered (known gap: Aqours filter not enforced); \
-                 '>= 1' would pass if neither were offered"
-            );
+    assert!(g.has_pending_choice(), "「自分の控え室から…1枚」 must prompt");
+    match g.get_pending_choice().clone() {
+        rabuka_engine::ability::types::Choice::SelectCard { zone, filtered_indices, .. } => {
+            assert_eq!(zone.as_str(), "discard", "「自分の控え室から」");
+            let fi = filtered_indices.expect("the printed group/cost filters must narrow candidates");
+            let yoshiko_idx = g.state.player1.waitroom.cards.iter().position(|&c| c == yoshiko_17_aqours).unwrap();
+            let maki_idx = g.state.player1.waitroom.cards.iter().position(|&c| c == maki_17_muse).unwrap();
+            assert!(fi.contains(&yoshiko_idx), "cost-17 Aqours member must be selectable: {fi:?}");
+            assert!(!fi.contains(&maki_idx), "『Aqours』 must exclude the cost-17 μ's member: {fi:?}");
+            // Mari herself is Aqours / cost 15 and lands in the waitroom as
+            // her own cost, so she is a legitimate second candidate.
+            assert_eq!(fi.len(), 2, "only the two Aqours members qualify: {fi:?}");
         }
-        _ => panic!("expected SelectCard"),
+        other => panic!("expected SelectCard, got {other:?}"),
     }
-    // Select yoshiko (first filtered)
+    // After the cost, waitroom is [Yoshiko, Maki, Mari]: filtered index 0 is
+    // Yoshiko. Deploying her must leave the μ's member untouched.
     g.select_indices(&[0]);
     drain(&mut g);
     assert!(g.state.player1.stage.stage.contains(&yoshiko_17_aqours));
+    assert!(!g.state.player1.stage.stage.contains(&maki_17_muse));
+    assert!(g.state.player1.waitroom.cards.contains(&maki_17_muse));
 }
 
 // Mari area preservation: new member appears in same area Mari vacated (or any empty area if original now empty)

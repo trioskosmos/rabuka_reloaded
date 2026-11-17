@@ -16601,6 +16601,214 @@ def _fix_bp8_rina_live_start_two_legs(ability, eff, t):
     eff["actions"] = [first, second]
 
 
+def _fix_bp8_nico_superlative(ability, eff, t):
+    """にこぷり♡女子道: three superlatives over the SELECTED 矢澤にこ.
+
+    The generic parser turned the first clause into an anonymous
+    ``location_condition`` asking whether ANY stage member exists, and the
+    blade/cost clauses into ``comparison_condition{count:1}`` +
+    ``gain_resource blade``. Printed: the chosen member must strictly beat
+    every other member on BOTH stages on hearts, then blades, then cost,
+    granting +1 score for each. The wire already carries
+    ``heart_greater_than_all`` / ``blade_greater_than_all`` /
+    ``cost_greater_than_all``; rebuild the three legs on those flags.
+    """
+    text = t or ""
+    if "ほかのすべてのメンバーより多くのハートを持つ場合" not in text:
+        return
+    if "コストが高い場合についても同じことを行う" not in text:
+        return
+    if not isinstance(eff, dict) or eff.get("action") != "sequential":
+        return
+    actions = eff.get("actions") or []
+    if not actions or not isinstance(actions[0], dict):
+        return
+    first = actions[0]
+    if first.get("action") != "sequential" or not (first.get("actions") or []):
+        return
+    select = first["actions"][0]
+    if not isinstance(select, dict) or select.get("action") != "select":
+        return
+
+    def gate(flag, clause):
+        return {
+            "text": clause,
+            "type": "comparison_condition",
+            "location": "stage",
+            "card_type": "member_card",
+            "target": "both",
+            "scope": "both",
+            "operator": ">",
+            "exclude_self": True,
+            "all": True,
+            flag: True,
+        }
+
+    def score(cond, clause):
+        return {
+            "text": clause,
+            "condition": cond,
+            "action": "modify_score",
+            "value": 1,
+            "operation": "add",
+            "self_target": True,
+            "all": True,
+        }
+
+    hearts = "自分のステージにいる「矢澤にこ」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合"
+    blades = "多くのブレードを持つ場合"
+    costs = "コストが高い場合"
+    eff["actions"] = [
+        {
+            "action": "sequential",
+            "text": hearts,
+            "actions": [
+                select,
+                score(gate("heart_greater_than_all", hearts), hearts),
+            ],
+            "exclude_self": True,
+            "all": True,
+        },
+        score(gate("blade_greater_than_all", blades), blades),
+        score(gate("cost_greater_than_all", costs), costs),
+    ]
+    eff["text"] = f"{hearts}。その後、{blades}、{costs}についても同じことを行う"
+
+
+def _fix_bp8_dress_code_intersection(ability, eff, t):
+    """Dress Code: 「含まれるハートの色1つにつき」 is a set intersection.
+
+    The `つ → paid_energy` alias made the reduction count energy cards, and
+    the `location_condition{all:true}` had no colour-inclusion meaning.
+    Gate on the moved member's colour set being a subset of the stage set and
+    count the included colours as the per-unit.
+    """
+    text = t or ""
+    if "その含まれるハートの色1つにつき" not in text:
+        return
+    if "すべて含まれる場合" not in text:
+        return
+    if not isinstance(eff, dict) or eff.get("action") != "conditional_on_result":
+        return
+    follow = eff.get("followup_action")
+    cond = eff.get("result_condition")
+    if not isinstance(follow, dict) or follow.get("action") != "modify_required_hearts":
+        return
+    if not isinstance(cond, dict):
+        return
+    eff["result_condition"] = {
+        "text": cond.get("text", ""),
+        "type": "compound",
+        "operator": "and",
+        "conditions": [
+            cond,
+            {
+                "text": "そのメンバーカードが持つハートの色が、自分のステージにいるすべてのメンバーが持つハートの色の中にすべて含まれる場合",
+                "type": "card_count_condition",
+                "source": "preceding_moved",
+                "target": "self",
+                "all_moved_heart_colors_included": True,
+            },
+        ],
+    }
+    follow["per_unit_type"] = "included_heart_colors"
+    follow.pop("condition", None)
+    follow.pop("group_names", None)
+
+
+def _fix_bp8_solitude_rain_recolour(ability, eff, t):
+    """Solitude Rain: a SOURCE-selective heart recolour plus a changed-heart gate.
+
+    The generic parser left the primary_effect as a bare `select` carrying the
+    colours, and the 「5つ以上のハートがheart06になった」 condition counted the
+    hearts ALREADY heart06. Rebuild the primary as select → transform, and tag
+    the follow-up condition to count hearts changed by that transform.
+    """
+    text = t or ""
+    if "すべて{{heart_06.png|heart06}}になる" not in text:
+        return
+    if "5つ以上のハートが{{heart_06.png|heart06}}になった場合" not in text:
+        return
+    if not isinstance(eff, dict) or eff.get("action") != "conditional_on_result":
+        return
+    primary = eff.get("primary_effect")
+    followup = eff.get("followup_action")
+    if not isinstance(primary, dict) or primary.get("action") != "select":
+        return
+    if not isinstance(followup, dict) or followup.get("action") != "modify_score":
+        return
+
+    transform = {
+        "text": "ライブ終了時まで、そのメンバーが持つheart02とheart05は、すべてheart06になる",
+        "action": "transform_heart_colors",
+        "heart_colors": ["heart02", "heart05"],
+        "heart_color": "heart06",
+        "target": "self",
+        "duration": "live_end",
+    }
+    # NOT conditional_on_result: that compound drops `primary_effect` when a
+    # select inside it suspends for a choice, so the recolour would never run.
+    # A plain sequential resumes cleanly and evaluates the score gate after
+    # the transform has recorded the changed-heart count.
+    score = {
+        "text": "これにより5つ以上のハートがheart06になった場合、このカードのスコアを+1する",
+        "action": "modify_score",
+        "value": 1,
+        "operation": "add",
+        "self_target": True,
+        "condition": {
+            "text": "これにより5つ以上のハートがheart06になった場合",
+            "type": "comparison_condition",
+            "heart_colors": ["heart06"],
+            "count": 5,
+            "operator": ">=",
+            "changed_hearts_from_recolour": True,
+            "target": "self",
+        },
+    }
+    eff.clear()
+    eff["action"] = "sequential"
+    eff["text"] = t
+    eff["actions"] = [primary, transform, score]
+
+
+def _fix_bp8_setsuna_chosen_colour_absence(ability, eff, t):
+    """優木せつ菜: 「それらのメンバーが持つハートの中にその色のハートがない場合」.
+
+    The chosen colour is produced at runtime by `specify_heart_color`, so the
+    generic negation came out as a colourless "no members on stage" gate —
+    permanently false next to the printed 3-or-more members. Tag the arm with
+    `no_heart_color_from_choice`; the gain_resource leg already picks the
+    chosen colour up from `conditional_choice`.
+    """
+    text = t or ""
+    if "それらのメンバーが持つハートの中にその色のハートがない場合" not in text:
+        return
+    if not isinstance(eff, dict) or eff.get("action") != "sequential":
+        return
+    actions = eff.get("actions") or []
+    if len(actions) < 2 or actions[0].get("action") != "specify_heart_color":
+        return
+    payoff = actions[1]
+    cond = payoff.get("condition")
+    if not isinstance(cond, dict) or cond.get("type") != "compound":
+        return
+    arms = cond.get("conditions") or []
+    if len(arms) < 2:
+        return
+    arms[1] = {
+        "text": arms[1].get("text", "それらのメンバーが持つハートの中にその色のハートがない場合"),
+        "type": "card_count_condition",
+        "target": "self",
+        "location": "stage",
+        "card_type": "member_card",
+        "group_names": ["虹ヶ咲"],
+        "count": 1,
+        "operator": ">=",
+        "no_heart_color_from_choice": True,
+    }
+
+
 def _fix_bp8_sunny_day_different_name(ability, eff, t):
     """SUNNY DAY SONG: 「そのメンバーと名前の異なる」 is not ``distinct``.
 
@@ -16653,6 +16861,10 @@ _CORPUS_FIXES = (
     _fix_bp8_hime_two_options,
     _fix_bp8_rina_live_start_two_legs,
     _fix_bp8_sunny_day_different_name,
+    _fix_bp8_nico_superlative,
+    _fix_bp8_setsuna_chosen_colour_absence,
+    _fix_bp8_solitude_rain_recolour,
+    _fix_bp8_dress_code_intersection,
 )
 
 
@@ -17141,6 +17353,7 @@ _KNOWN_ACTIONS = {
     "set_blade_type",
     "set_card_identity",
     "set_heart_type",
+    "transform_heart_colors",
     "specify_heart_color",
     "suppress_ability_trigger",
     "conditional_alternative",
@@ -17693,7 +17906,14 @@ def _validate_semantic(abilities):
             )
             or _json_has_field(eff, "no_excess_heart")
             or _json_has_action(eff, "position_change")
-            or _json_has_field(eff, "otherwise_condition"),
+            or _json_has_field(eff, "otherwise_condition")
+            # 「～の中にその色のハートがない場合」 is a negative CONDITION,
+            # not a fallback action. 優木せつ菜 (PL!N-bp8-019-N) encodes it in a
+            # nested compound condition inside a sequential step, so the old
+            # top-level-only `condition.operator` probe missed it and reported
+            # a phantom conditional_alternative regression.
+            or _json_has_field(eff, "no_heart_color_from_choice")
+            or _json_has_field(eff, "conditional_negation"),
             "Fallback/alternative (if not) but no conditional_alternative",
         ),
         SemanticRule(

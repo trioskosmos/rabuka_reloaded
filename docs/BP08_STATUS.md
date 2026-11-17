@@ -7,10 +7,10 @@ Single source of truth for **what has and has not been worked on in BP08**.
 * 169 BP08 cards: 6 `LL!` (5 energy + 1 member), 48 `PL!` (μ's), 49 `PL!HS`
   (蓮ノ空), 66 `PL!N` (虹ヶ咲) — counting every art/rarity variant and energy
   reprint. Collapsing art/rarity variants (same name + same ability signature)
-  leaves **100 print groups**: 72 covered, 4 with no card-specific test,
+  leaves **100 print groups**: 76 covered, 0 with no card-specific test,
   24 vanilla — plus the energy cards (§3.1/§3.2 were reconciled in wave 7,
-  again after wave 9, again after wave 10, and again after wave 11; waves 5
-  and 6 added rows to §2.1b without moving them out of §3.2).
+  again after wave 9, again after wave 10, again after wave 11, and again after
+  wave 12; waves 5 and 6 added rows to §2.1b without moving them out of §3.2).
 * Source of truth for card text: `cards/cards.json`.
   Generated artifacts (`cards/abilities.json`, bytecode, `*_decoder_gen.rs`,
   `docs/ABILITY_MATRIX.md`, `engine/tests/TEST_INVENTORY.*`) are **generated** —
@@ -28,10 +28,10 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4772 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4789 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
-| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1089/1093 abilities referenced, ~4779 tests, 649 baselined drain loops |
+| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, ~4796 tests, 649 baselined drain loops |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
 
@@ -294,6 +294,51 @@ shared template id once a single card number's copy pool is exhausted, which
 made eight opponent hand cards share one id and turned a "discard 2" into
 "discard 8". The 瑠璃乃 fixture now alternates two card numbers.
 
+### 2.1h Wave 12 — the final four print groups (100/100 covered)
+
+The last four rows of §3.2 are pinned end-to-end by **17 tests** in
+`engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs`. All four were
+mis-encoded; SOR and DRE had been deliberately OPEN because the engine lacked
+their mechanics, and both are now implemented (FINDINGS `SOR` / `DRE` closed).
+Coverage reaches **76 covered / 0 uncovered / 24 vanilla** of 100.
+
+| Card | Printed ability (abridged) | What was wrong | Fix / evidence | Tests |
+|---|---|---|---|---|
+| **PL!-bp8-025-L / -SECL** にこぷり♡女子道 | ライブ開始時: 矢澤にこ1人を選ぶ。自分と相手のステージのメンバーと比較し、ハート／ブレード／コストで勝っていればこのカードのスコア＋１ | The three superlatives were encoded against the **activating live card** (which has no hearts) and against a board position; the reward was also a blade resource instead of score. | `_fix_bp8_nico_superlative` emits selected-member comparisons; the engine adds `evaluate_selected_stat_greater_than_all` for the heart and cost legs (a member with no printed heart entry counts as zero). All three legs are strict — a tie grants nothing. | `nico_bp8_025_*` (5 tests, including both stages and the two 矢澤にこ prints) |
+| **PL!N-bp8-019-N / -P** 優木せつ菜 | ライブ開始時: 好きなハートの色を1つ指定。『虹ヶ咲』が3人以上で、その色を持つメンバーがいなければ、ライブ終了までそのハートを1つ得る | The runtime-chosen colour's absence was not a resolvable condition; the `ない場合` phrase also tripped the `conditional_alt` semantic rule as a false regression. | `_fix_bp8_setsuna_chosen_colour_absence` emits `no_heart_color_from_choice` on a nested compound condition; the evaluator reads the colour from the runtime choice and the members' **current** hearts, ignoring the bookkeeping heart override. The semantic rule now recognises nested negation evidence instead of only top-level `condition.operator`. | `setsuna_bp8_019_*` (4 tests: gate open, colour present, under 3 members, outsiders) |
+| **PL!N-bp8-026-L / -SECL** Solitude Rain | ライブ開始時: 『虹ヶ咲』1人を選ぶ。ライブ終了まで heart02 と heart05 をすべて heart06 にする。これにより5つ以上変化したらスコア＋１ | The recolour clause was **absent**: `conditional_on_result.primary_effect` was a bare `select` with `heart_colors`, and there was no wire action or changed-heart counter. | `_fix_bp8_solitude_rain_recolour` emits a `transform_heart_colors` leg (source colours + destination) in a plain `sequential` so a suspended select does not drop the primary; `execute_transform_heart_colors` models the recolour as opposing additive heart modifiers (so expiry reverts it) and records `last_recolour_changed_count`; `changed_hearts_from_recolour` gates the score on hearts **changed**, not hearts already of that colour. | `solitude_rain_*` (4 tests: 6/4 changed hearts, current-heart threshold, unselected member and other colours untouched) |
+| **PL!N-bp8-028-L / -SECL** Dress Code | ライブ成功時: デッキの上を控え室へ。そのメンバーのハートの色がステージのメンバーのハートに**すべて**含まれる場合、含まれる色1つにつき必要ハート−１ | The set intersection was encoded as `per_unit_type: "paid_energy"` and the inclusion gate as `all: true` on a location condition — neither has colour semantics. | `_fix_bp8_dress_code_intersection` emits an intersection unit; `moved_member_included_colours` returns `(all_included, included_count)` from the moved card's printed colours against the union of the stage's printed colours. The empty source set closes the gate (no vacuous truth). | `dress_code_*` (4 tests: three colours, one colour, partial overlap, colourless member) |
+
+**Shared engine gaps closed (wave 12).** A selected member's heart/cost
+superlative had no evaluator (the heart one read the live card); the colour
+chosen at runtime by `specify_heart_color` had no absence predicate; there was
+no source-selective heart recolour with a changed-heart count; and no per-unit
+heart-colour intersection. The four new condition flags are
+`heart_greater_than_all`, `cost_greater_than_all`, `no_heart_color_from_choice`
+and `changed_hearts_from_recolour`; the recolour is a new `AbilityEffect`
+action, decoded by regenerating the decoders. `transform_heart_colors` also
+needed EN/JA describe templates — the describe-parity gate caught the missing
+fallback and `ability/describe/effect.rs` now renders the source→destination
+transformation in both languages.
+
+**Generated artifacts.** Exactly **4 of 1093** ability records changed (5 print
+numbers, all art/rarity variants of the four rows above). All bytecode, decoder
+and coverage views were regenerated. `DRAIN_LOOP_BASELINE.json` was **not**
+touched: 289 files / 649 sites, with the wave-12 file contributing none — every
+prompt chain is a strict `loop { if !has_pending_choice() { break } … }`
+dispatch with a `panic!` fallback.
+
+**Mari group-filter "defect" was a false alarm.** A characterization test for
+`PL!S-bp6-008-R` 小原鞠莉 claimed the printed 『Aqours』 filter was dropped for
+cost-17 recovery. The trace disproved it: waiting room
+`ids=[22732 Yoshiko/Aqours, 3432 Maki/μ's, 22772 Mari/Aqours]`,
+`matching=[0, 2]` — Maki was already rejected; the two options were Yoshiko and
+Mari herself (she lands in the waitroom as her own cost). The old count-only
+assertion could not tell those apart. It is now a membership assertion
+(`mari_cost_17_filters_out_muse_members`) and a permanent `[MOVE_GROUP_FILTER]`
+diagnostic in `move/source.rs` records the effect/context/filter groups. No
+engine behaviour changed for this card and no finding was opened.
+
 ### 2.2 Parser-wide fixes (not card-specific)
 
 | Area | Change |
@@ -323,6 +368,8 @@ made eight opponent hand cards share one id and turned a "discard 2" into
 | `_fix_bp8_hime_two_options` (wave 11) | Rebuilds a merged `look_and_select` with a leaked `heart_colors` into a real `choice` of `[select→gain, look_and_select]` (`PL!HS-bp8-006-P`). |
 | `_fix_bp8_rina_live_start_two_legs` (wave 11) | Emits the two printed legs (live-zone score≤2 虹ヶ咲 live → deck top, gated on the card the COST moved; then discard live → live zone) and sets the optional deck-bottom cost's missing `count` to 1 (`PL!N-bp8-009-P` ab#1). |
 | `_fix_bp8_sunny_day_different_name` (wave 11) | Replaces `distinct: card_name` with `exclude_by_name_source: "selected"` + `target_from_selection: true` for 「そのメンバーと名前の異なるメンバー1人につき」 (`PL!-bp8-024-L`). |
+| Wave-12 final four | `_fix_bp8_nico_superlative` emits selected-member heart/cost superlatives (`PL!-bp8-025-L`); `_fix_bp8_setsuna_chosen_colour_absence` emits `no_heart_color_from_choice` in the nested group/count condition (`PL!N-bp8-019-N`); `_fix_bp8_solitude_rain_recolour` replaces the empty `conditional_on_result.primary_effect` with `sequential[select, transform_heart_colors, gated modify_score]` and a `changed_hearts_from_recolour` condition (`PL!N-bp8-026-L`); `_fix_bp8_dress_code_intersection` emits the heart-colour intersection unit and `all_included` gate (`PL!N-bp8-028-L`). `transform_heart_colors` was added to the action whitelist. |
+| `conditional_alt` semantic rule (wave 12) | The rule accepted top-level `condition.operator` as proof of a negation but did not walk nested sequential legs, so 優木せつ菜's `no_heart_color_from_choice` inside a compound condition was reported as a phantom `conditional_alternative` regression. The predicate now also recognises nested `no_heart_color_from_choice` / `conditional_negation` — no encoding was weakened or rewritten to silence the gate. |
 
 ### 2.3 Engine-wide fixes (shared by many cards)
 
@@ -358,6 +405,11 @@ made eight opponent hand cards share one id and turned a "discard 2" into
 | `ability/effects/resource.rs` gain path (wave 11) | Added the `member_with_energy_under` multiplier arm and a recipient filter that keeps only stage slots holding an energy card under them, so 「エネルギーカードが下にある…1人につき、選んだハートを1つ得る」 counts and targets the same members (`PL!N-bp8-007-P`). |
 | `ability/effects/resource.rs` recipient guard (wave 11) | A raw selection is no longer a heart recipient when `selection.moved_cards` contains one of its cards that is no longer in the stage / live-card / success zones. A plain `select` removes its card into selection limbo but never records it as moved, so live-card picks stay valid (`PL!N-bp8-004-P` vs 三船栞子). |
 | `ability/util.rs::resolve_excluded_names_with_selection` (wave 11) | New `"selected"` source for `exclude_by_name_source`, resolved from the resolver's current selection. `resolve_excluded_names` is kept as a thin wrapper so the three existing callers are unchanged (`PL!-bp8-024-L`). |
+| `ability/condition/comparison.rs::evaluate_selected_stat_greater_than_all` (wave 12) | New strict superlative over the member selected earlier in the ability, counting a missing printed heart entry as zero. Dispatched before the generic `all=true` heart branch, which read the activating card and decided にこぷり♡女子道 from a live card with no hearts. Covers the heart and cost legs; blade already had a selected-reference evaluator. |
+| `ability/condition/mod.rs::evaluate_no_heart_color_from_choice` (wave 12) | Resolves the colour picked by `specify_heart_color` and checks the named group's members' **current** hearts. The activating card's `heart_override` is bookkeeping for the later gain and must not count as a held heart. |
+| `ability/effects/heart.rs::execute_transform_heart_colors` (wave 12) | Source-selective recolour: subtract each source colour's current count, add their sum to the destination, and record the amount actually moved for 「これにより5つ以上…」. Modelled as additive heart modifiers so the printed live-end expiry reverts it through the existing pipeline. |
+| `ability/util.rs::moved_member_included_colours` (wave 12) | Returns `(all_included, included_count)` for the moved member's printed heart colours against the union of the target stage's printed colours. Drives both Dress Code's 「すべて含まれる場合」 gate and its per-colour required-heart reduction; an empty source set returns false. |
+| `ability/describe/effect.rs` (wave 12) | EN/JA templates for `transform_heart_colors`; without them the describe-parity gate saw both languages falling back to the raw Japanese node text. |
 
 ---
 
@@ -384,11 +436,11 @@ one ability signature, so art/rarity variants collapse into one row):
 
 | Status | Count |
 |---|---|
-| Fully covered (every ability has a test) | **72** |
-| Has abilities, **no** card-specific test | **4** |
+| Fully covered (every ability has a test) | **76** |
+| Has abilities, **no** card-specific test | **0** |
 | Vanilla (no ability) | **24** |
 
-### 3.1 Covered print groups (72)
+### 3.1 Covered print groups (76)
 
 `LL-bp8-001-R＋`, `PL!-bp8-001-P`, `PL!-bp8-002-P`, `PL!-bp8-003-P`,
 `PL!-bp8-004-P`, `PL!-bp8-005-P`, `PL!-bp8-006-P`, `PL!-bp8-007-P`,
@@ -408,25 +460,19 @@ one ability signature, so art/rarity variants collapse into one row):
 `PL!N-bp8-029-L`, `PL!N-bp8-030-L`, `PL!N-bp8-031-L`,
 `PL!-bp8-017-N`, `PL!-bp8-024-L`, `PL!HS-bp8-003-P`, `PL!HS-bp8-006-P`,
 `PL!N-bp8-004-P`, `PL!N-bp8-006-P`, `PL!N-bp8-007-P`, `PL!N-bp8-008-P`,
-`PL!N-bp8-009-P`, `PL!N-bp8-011-P`, `PL!N-bp8-018-N`, `PL!N-bp8-021-N`.
+`PL!N-bp8-009-P`, `PL!N-bp8-011-P`, `PL!N-bp8-018-N`, `PL!N-bp8-021-N`,
+`PL!-bp8-025-L`, `PL!N-bp8-019-N`, `PL!N-bp8-026-L`, `PL!N-bp8-028-L`.
 
 `PL!N-bp8-002-P` is pinned on its `sequential_cost` self-leg (§29, shared with
 `PL!-bp8-006-P`); its `gain_resource` payoff itself still has no dedicated
 assertion — listed as covered because the card now drives real gameplay.
 
-### 3.2 Not covered (4) — no behavioural test yet
+### 3.2 Not covered (0) — no behavioural test yet
 
-| Card | Name | Type | Parsed actions |
-|---|---|---|---|
-| PL!-bp8-025-L | にこぷり♡女子道 | ライブ | sequential |
-| PL!N-bp8-019-N | 優木せつ菜 | メンバー | sequential |
-| PL!N-bp8-026-L | Solitude Rain | ライブ | conditional_on_result |
-| PL!N-bp8-028-L | Dress Code | ライブ | conditional_on_result |
-
-`PL!N-bp8-026-L` (SOR) and `PL!N-bp8-028-L` (DRE) are OPEN in
-`docs/FINDINGS.md`: both need engine surface that does not exist, so a test
-would only freeze a wrong encoding. `PL!-bp8-025-L` and `PL!N-bp8-019-N` are
-testable but each needs its own fixture board (see §3.3).
+None. The final four rows (`PL!-bp8-025-L`, `PL!N-bp8-019-N`,
+`PL!N-bp8-026-L`, `PL!N-bp8-028-L`) were pinned in wave 12 (§2.1h); the two
+that were OPEN in `docs/FINDINGS.md`, SOR and DRE, are now CLOSED because their
+missing engine surface was built rather than worked around.
 
 Every `-P＋ / -R＋ / -SEC / -SECL / -SECE / -PE` art or rarity variant of a row
 shares that row's parsed ability set, so a test written for the base print
@@ -434,8 +480,10 @@ covers the variants too.
 
 ### 3.3 What still needs to be ADDED (ranked)
 
-1. **Behavioural tests for the 4 rows above.** Highest-value first, ordered by
-   how much new engine surface each one touches:
+1. **Behavioural tests for the 4 rows above — DONE in wave 12.** All four are
+   now pinned in `ver109_bp08_wave12_test.rs` (17 tests, §2.1h); the 100 print
+   groups are fully covered. The history is kept below because it records why
+   the "cheap" rows and the two OPEN rows all needed real work:
    * ~~The remaining `move_cards` cluster~~ — **DONE in wave 7** (§29–§33, §35).
      Six cards pinned and two real engine gaps closed (§2.1c). Prediction from
      the previous wave held: five of the six needed no engine change at all.
@@ -483,20 +531,16 @@ covers the variants too.
      fix (the encoding was wrong while every freshness gate was clean) and five
      shared engine gaps were closed; the other six were coverage only. Twelve
      print groups moved to §3.1, leaving four.
-   * The four remaining rows: `PL!-bp8-025-L` にこぷり♡女子道 and
-     `PL!N-bp8-019-N` 優木せつ菜 are cheap but each needs its own fixture board
-     (a most-hearts / most-blades / highest-cost superlative across both stages,
-     and a three-member heart-colour absence test). SOR / DRE are called out
-     below.
-   * `PL!N-bp8-026-L` Solitude Rain / `PL!N-bp8-028-L` Dress Code — **not
-     testable yet.** Reading their trees showed both need engine surface that
-     does not exist (a selective member heart recolour plus a changed-heart
-     counter; a heart-colour intersection unit). They are OPEN rows SOR / DRE in
-     `docs/FINDINGS.md`; writing tests first would only pin the wrong encoding.
-     Their sibling `PL!N-bp8-025-L` looked equally blocked and was **not** — it
-     needed one new per-unit type and one filter plumbing fix (§28, FINDINGS
-     NPU), so re-check a "blocked" card by looking for the nearest existing
-     mechanic before trusting the label.
+   * ~~The four remaining rows: `PL!-bp8-025-L`, `PL!N-bp8-019-N`, SOR, DRE~~ —
+     **DONE in wave 12** (`ver109_bp08_wave12_test.rs`, §2.1h). にこぷり needed a
+     selected-member heart/cost superlative across both stages; せつ菜 needed a
+     runtime-chosen-colour absence predicate; SOR needed a source-selective
+     recolour plus a changed-heart counter; DRE needed a heart-colour
+     intersection unit. The last two were OPEN findings SOR / DRE in
+     `docs/FINDINGS.md` and are now CLOSED — the engine surface was built, not
+     worked around. The earlier note that these were "not testable yet" was
+     correct at the time: pinning them then would only have frozen a wrong
+     encoding.
 2. **Yell / `revealed_cards` coverage — DONE.** `PL!-bp8-022-L` and
    `PL!N-bp8-010-P` were the ranked targets (§26); the two remaining payoffs
    reading “エールにより公開された自分のカード” — `PL!-bp8-008-P` (§30) and
@@ -582,12 +626,14 @@ every one of them silently accepts a wrong encoding:
 |---|---|
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | Sections 1–53: every BP08 card with a behavioural pin (**200 tests**). Sections 19–28 are the fourth to sixth waves — cards whose encoding was still wrong (or unpinned) while every freshness gate reported clean. Sections 29–35 are wave 7 (the `move_cards` cluster plus the last two yell/reveal payoffs); sections 36–37 are wave 8's first two 蓮ノ空 lives; sections 38–42 are wave 9's 19 optional-cost and single-action pins; sections 43–49 are wave 10's 17 coverage-only pins; sections 50–53 are wave 10's 14 pins for the four parser-blocked 蓮ノ空 lives. All wave-10 prompt chains are strict `loop { let Some(choice) = … else break }` dispatch with loud fallbacks. |
 | `engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs` | Wave 11: **19 tests** pinning the last twelve §3.2 print groups, including the six wrong encodings and the five shared engine fixes of §2.1g. Strict `loop { if !has_pending_choice() { break } … }` chains with per-type arms and loud `panic!` fallbacks; contributes zero drain loops. |
+| `engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs` | Wave 12: **17 tests** pinning the final four print groups (§2.1h): five にこぷり superlatives, four せつ菜 colour-absence gates, four Solitude Rain recolour cases, four Dress Code intersection cases. Same strict prompt-chain rule; contributes zero drain loops. |
+| `engine/tests/test_modules/effects/compound/per_card/debut_blade_lifecycle_and_cost17_aqours_placement_edges_test.rs` | 鞠莉's Aqours filter is enforced: `mari_cost_17_filters_out_muse_members` asserts the cost-17 μ's member is **not** among the recovery candidates (the old count-only assertion mistook 鞠莉 herself for it). |
 | `engine/tests/test_modules/effects/compound/sequential_effects/live_start_own_discard_two_member_bottomdeck_hearts_q164_test.rs` | Q164's own-discard, two-member, 「好きな順番で」 strict prompt chain. |
 | `engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs` | Q164 cost-total 6/8/25 and decline branches, with pay/skip and order prompts. |
 | `engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs` | The two Rina Issue 2 tests now pay the optional cost instead of assuming forced payment. |
 | `engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs` | The `exclude_characters` baton fix (2 tests). |
 | `engine/tests/test_modules/effects/conditional/joint/joint_six_discard_mixed_name_cost_test.rs` | Wave 10: asserts the now-correct upfront refusal for an unpayable exact six-card discard cost (with the `discard` / `need 6` error text). |
-| `engine/tests/DRAIN_LOOP_BASELINE.json` | Wave-9 ratchet, **unchanged by waves 10 and 11**: 289 files / 649 sites, down from 291 / 653. `ver109_bp08_test.rs` is still baselined at 0 drain loops, and the wave-11 file was written to the same rule. |
+| `engine/tests/DRAIN_LOOP_BASELINE.json` | Wave-9 ratchet, **unchanged by waves 10, 11 and 12**: 289 files / 649 sites, down from 291 / 653. `ver109_bp08_test.rs` is still baselined at 0 drain loops; the wave-11 and wave-12 files were written to the same rule. |
 | `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `TEST_QUALITY.md`, `docs/ABILITY_MATRIX.md`, `docs/ABILITY_FAMILIES.md` | Generated coverage views; regenerate, never hand-edit. |
 
 ---
@@ -622,7 +668,7 @@ Expected: `extract --validate-only` reports 0 mismatches / 0 issues;
 `semantic issues: 0`; the Rust suite is fully green. Never refresh the drain
 loop baseline merely to hide a newly added catch-all loop.
 
-Last verified state of this tree (2026-11-17):
+Last verified state of this tree (2026-11-18):
 
 ```
 extract --validate-only  →  1093 abilities checked; 0 mismatches; 0 issues
@@ -630,31 +676,37 @@ refresh.py --check       →  PASS build provenance / parser round-trip /
                             inventory freshness / name_key freshness /
                             card art parity        →  clean
 test_inventory.py --check --check-json
-                         →  PASS; 1089/1093 abilities referenced
-                            (4 untested), 900 cards, ~4779 parsed tests,
+                         →  PASS; 1093/1093 abilities referenced
+                            (0 untested), 900 cards, ~4796 parsed tests,
                             649 baselined drain loops
 cargo test --test run_all
-                         →  4772 passed; 0 failed; 0 ignored;
+                         →  4789 passed; 0 failed; 0 ignored;
                             0 measured; 0 filtered out
 pipeline_report.py       →  semantic issues: 0 across 0 rules;
                             custom/do_nothing: 0
 git diff --check         →  clean
 ```
 
-`~4779` is `test_inventory.py`'s parsed test-function estimate; **4772** is the
+Note: `refresh.py --check` is interpreter-sensitive — the committed blobs were
+produced by the Python 3.14 build at
+`C:/Users/trios/AppData/Local/Python/pythoncore-3.14-64/python.exe`; the default
+3.13 reports a spurious build-provenance drift.
+
+`~4796` is `test_inventory.py`'s parsed test-function estimate; **4789** is the
 number of tests actually executed by the Rust suite. They are different metrics
 and are both intentional.
 
-BP08 print groups: **72 covered / 4 uncovered / 24 vanilla** of 100.
-(The §3.1/§3.2 lists were reconciled after wave 7, after wave 9, after wave 10
-and again after wave 11: waves 5 and 6 pinned four print groups but left them in
-the "not covered" table; wave 7 added seven more plus the `PL!N-bp8-002-P`
-self-cost pin; wave 9 moved `PL!-bp8-002-P`, `PL!-bp8-011-N`, `PL!-bp8-014-N`,
-`PL!HS-bp8-014-N`, `PL!N-bp8-012-P` and `PL!N-bp8-016-N` into §3.1; wave 10
-moved `PL!-bp8-004-P`, `PL!-bp8-010-N`, `PL!HS-bp8-017-L`, `-018-L`, `-021-L`,
-`-022-L`, `PL!N-bp8-014-N`, `-022-N` and `-023-N`; wave 11 moved
-`PL!-bp8-017-N`, `-024-L`, `PL!HS-bp8-003-P`, `-006-P`, `PL!N-bp8-004-P`,
-`-006-P`, `-007-P`, `-008-P`, `-009-P`, `-011-P`, `-018-N` and `-021-N`.
+BP08 print groups: **76 covered / 0 uncovered / 24 vanilla** of 100.
+(The §3.1/§3.2 lists were reconciled after wave 7, after wave 9, after wave 10,
+after wave 11 and again after wave 12: waves 5 and 6 pinned four print groups
+but left them in the "not covered" table; wave 7 added seven more plus the
+`PL!N-bp8-002-P` self-cost pin; wave 9 moved `PL!-bp8-002-P`, `PL!-bp8-011-N`,
+`PL!-bp8-014-N`, `PL!HS-bp8-014-N`, `PL!N-bp8-012-P` and `PL!N-bp8-016-N` into
+§3.1; wave 10 moved `PL!-bp8-004-P`, `PL!-bp8-010-N`, `PL!HS-bp8-017-L`,
+`-018-L`, `-021-L`, `-022-L`, `PL!N-bp8-014-N`, `-022-N` and `-023-N`; wave 11
+moved `PL!-bp8-017-N`, `-024-L`, `PL!HS-bp8-003-P`, `-006-P`, `PL!N-bp8-004-P`,
+`-006-P`, `-007-P`, `-008-P`, `-009-P`, `-011-P`, `-018-N` and `-021-N`; wave 12
+moved the final four `PL!-bp8-025-L`, `PL!N-bp8-019-N`, `-026-L` and `-028-L`.
 `PL!-bp8-005-P` ab#0 added coverage in wave 9 without changing the group count,
 and `PL!N-bp8-009-P`'s ab#1 was pinned in wave 11, which is what finally moved
 it out of §3.2.)

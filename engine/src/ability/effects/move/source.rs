@@ -1191,6 +1191,15 @@ impl AbilityResolver {
         if has_effect_groups {
             filter.groups = effect.group_names_any().map(Vec::as_slice);
         }
+        log::debug!(
+            "[MOVE_GROUP_FILTER] src={:?} dst={} context_group={:?} effect.groups={:?} filter.group={:?} filter.groups={:?}",
+            src_zone,
+            c.destination,
+            c.group_name,
+            effect.group_names_any(),
+            filter.group,
+            filter.groups
+        );
         let cp_binding = effect.card_property_any();
         filter.card_property = cp_binding;
         // The property's polarity lives in `negation` (「ブレードハートを

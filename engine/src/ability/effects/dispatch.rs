@@ -155,6 +155,10 @@ pub fn execute_effect(
             resolver.execute_set_heart_type(gs, effect);
             Ok(())
         }
+        ActionType::TransformHeartColors => {
+            resolver.execute_transform_heart_colors(gs, effect);
+            Ok(())
+        }
         ActionType::SpecifyHeartColor => {
             resolver.execute_specify_heart_color(gs, effect);
             Ok(())

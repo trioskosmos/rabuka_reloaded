@@ -320,6 +320,12 @@ pub struct GameModifiers {
     /// The surplus heart count just before it was zeroed by gain_resource(surplus_heart).
     /// Used by `delta: true` conditions on subsequent steps.
     pub last_surplus_loss_count: u8,
+    /// Hearts that CHANGED colour in the most recent `transform_heart_colors`
+    /// (Solitude Rain: 「これにより5つ以上のハートがheart06になった場合」).
+    /// The follow-up condition reads this, not the total heart06 on stage.
+    pub last_recolour_changed_count: u8,
+    /// The member whose hearts were recoloured by that action (-1 = none).
+    pub last_recolour_target_card: i16,
     /// Blade bonuses contributed by constant abilities on success zone cards.
     /// Key: target member card_id, value: total blade amount from success zone.
     pub success_zone_blade_bonuses: HashMap<i16, i16>,
@@ -378,6 +384,8 @@ impl GameModifiers {
             opp_cause_fired_keys: SmallVec::new(),
             delayed_cannot_active: HashMap::default(),
             last_surplus_loss_count: 0,
+            last_recolour_changed_count: 0,
+            last_recolour_target_card: -1,
             success_zone_blade_bonuses: HashMap::default(),
             success_zone_heart_bonuses: HashMap::default(),
             success_zone_score_bonuses: HashMap::default(),

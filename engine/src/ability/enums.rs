@@ -188,6 +188,10 @@ pub enum ActionType {
     /// exist yet when ライブ開始時 fires.
     GrantBladeHeart,
     SetHeartType,
+    /// 「そのメンバーが持つheart02とheart05は、すべてheart06になる」 — a
+    /// SOURCE-COLOUR-selective recolour (PL!N-bp8-026-L Solitude Rain).
+    /// `heart_colors` names the sources, `heart_color` the destination.
+    TransformHeartColors,
     SpecifyHeartColor,
     ChooseRequiredHearts,
 
@@ -286,6 +290,7 @@ impl ActionType {
         SetBladeCount => "set_blade_count",
         GrantBladeHeart => "grant_blade_heart",
         SetHeartType => "set_heart_type",
+        TransformHeartColors => "transform_heart_colors",
         SpecifyHeartColor => "specify_heart_color",
         ChooseRequiredHearts => "choose_required_hearts",
         // Compound effects
@@ -367,6 +372,7 @@ impl ActionType {
             ActionType::SetBladeCount => "Set Blade Count",
             ActionType::GrantBladeHeart => "Grant Blade Heart",
             ActionType::SetHeartType => "Set Heart Type",
+            ActionType::TransformHeartColors => "Transform Heart Colors",
             ActionType::SpecifyHeartColor => "Specify Heart Color",
             ActionType::ChooseRequiredHearts => "Choose Required Hearts",
             ActionType::Sequential => "Sequential",

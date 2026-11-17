@@ -62,8 +62,8 @@ impl AbilityResolver {
         if per_unit {
             let card_db = &gs.card_database;
             let player = gs.resolve_target_player(target);
-            // The unit criteria, resolved once. Both per-unit branches below
-            // accept the same set of cards; only how much each is worth differs.
+            // The unit criteria, resolved once. The default and per-colour
+            // branches below accept the same set of cards.
             let unit_filter = PerUnitFilter {
                 exclude_self,
                 group: group_name,
@@ -71,8 +71,24 @@ impl AbilityResolver {
                 timing_condition,
                 exclude_heart_colors,
             };
-
-            if !per_unit_heart_colors.is_empty() {
+            // Dress Code: 「その含まれるハートの色1つにつき」 counts the
+            // DISTINCT colours of the moved member that the stage covers,
+            // not paid energy and not a plain zone tally.
+            if effect.per_unit_type_any() == Some("included_heart_colors") {
+                let moved: Vec<i16> = if self.selection.moved_cards.is_empty() {
+                    gs.recently_moved_cards
+                        .clone()
+                        .unwrap_or_default()
+                        .to_vec()
+                } else {
+                    self.selection.moved_cards.to_vec()
+                };
+                let (_, included) =
+                    util::moved_member_included_colours(gs, &moved, target);
+                log::debug!("[DRESS_CODE_UNIT] moved={:?} included={}", moved, included);
+                value = per_unit_base(max, value)
+                    * capped_units(included.u8_count(), per_unit_count, repeat_limit);
+            } else if !per_unit_heart_colors.is_empty() {
                 // Count total heart icon count of specified colors across matching members.
                 // Used for patterns like "そのメンバーが持つheart03 2つにつき" (count heart03 on card).
                 let mut total_hearts = 0u8;

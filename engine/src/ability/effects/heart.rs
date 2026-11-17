@@ -288,4 +288,92 @@ impl AbilityResolver {
             Some(ed),
         );
     }
+
+    /// Solitude Rain (PL!N-bp8-026-L): 「そのメンバーが持つheart02とheart05は、
+    /// すべてheart06になる」. Modelled as opposing additive heart modifiers so
+    /// the existing heart pipeline and `gain_heart` expiry revert both apply:
+    /// subtract each source colour's current count, add their sum to the
+    /// destination. The amount that actually moved is recorded for the
+    /// 「これにより5つ以上…」 follow-up condition.
+    pub(crate) fn execute_transform_heart_colors(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+    ) {
+        let sources: Vec<crate::card::HeartColor> = effect
+            .heart_colors_any()
+            .iter()
+            .filter_map(|s| s.parse::<crate::card::HeartColor>().ok())
+            .collect();
+        let dest = effect
+            .heart_color_any()
+            .and_then(|s| s.parse::<crate::card::HeartColor>().ok())
+            .unwrap_or(crate::card::HeartColor::Heart06);
+        let targets: Vec<i16> = if self.selection.cards.is_empty() {
+            gs.activating_card.into_iter().collect()
+        } else {
+            self.selection.cards.iter().copied().collect()
+        };
+
+        gs.mods.last_recolour_changed_count = 0;
+        gs.mods.last_recolour_target_card = -1;
+        let mut items: Vec<crate::core::types::CardEffectItem> = Vec::new();
+
+        for card_id in targets {
+            let mut hearts = crate::core::stats_pipeline::member_original_hearts(
+                &gs.card_database,
+                card_id,
+                &gs.mods.heart_override,
+                &gs.mods.heart_copy,
+                &gs.mods.heart_color_multiplier,
+            );
+            if let Some(mods) = gs.mods.heart_modifiers.get(&card_id) {
+                crate::core::stats_pipeline::apply_additive_heart_mods(
+                    &mut hearts,
+                    mods.iter().map(|(c, e)| (*c, e.total())),
+                );
+            }
+            let mut moved: i16 = 0;
+            for color in &sources {
+                let n = hearts.get(color).copied().unwrap_or(0) as i16;
+                if n > 0 {
+                    gs.mods.add_heart_modifier(card_id, *color, -n);
+                    items.push(crate::core::types::CardEffectItem {
+                        card_id,
+                        amount: -n,
+                        color: Some(color.to_string()),
+                    });
+                    moved += n;
+                }
+            }
+            if moved > 0 {
+                gs.mods.add_heart_modifier(card_id, dest, moved);
+                items.push(crate::core::types::CardEffectItem {
+                    card_id,
+                    amount: moved,
+                    color: Some(dest.to_string()),
+                });
+                gs.mods.last_recolour_changed_count = moved as u8;
+                gs.mods.last_recolour_target_card = card_id;
+                log::debug!(
+                    "[RECOLOUR] card={} moved={} sources={:?} dest={:?}",
+                    card_id,
+                    moved,
+                    sources,
+                    dest
+                );
+            }
+        }
+
+        if !items.is_empty() {
+            util::push_temporary_effect(
+                gs,
+                "gain_heart",
+                effect.duration_any(),
+                "self",
+                &format!("Recolour {:?} hearts to {:?} until live end", sources, dest),
+                Some(crate::core::types::EffectData::MultiCard { items }),
+            );
+        }
+    }
 }

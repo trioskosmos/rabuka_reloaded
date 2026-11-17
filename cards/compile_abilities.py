@@ -232,6 +232,7 @@ ACTION_TO_VARIANT_TAG = {
     "set_blade_count": 13,
     "grant_blade_heart": 13,
     "set_heart_type": 13,
+    "transform_heart_colors": 13,
     "specify_heart_color": 13,
     "choose_required_hearts": 13,
     "perform_yell": 13,

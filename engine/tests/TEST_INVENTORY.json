@@ -1,17 +1,17 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-17T06:24:26.967538+00:00",
+  "generated_at": "2026-11-17T16:36:08.524593+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1085,
-  "n_tests": 4779,
+  "n_files": 1086,
+  "n_tests": 4796,
   "total_cards": 900,
-  "covered_cards": 896,
-  "abilities_on_covered": 1089,
+  "covered_cards": 900,
+  "abilities_on_covered": 1093,
   "trigger_counts": {
     "起動": [
       117,
@@ -22,7 +22,7 @@
       298
     ],
     "ライブ開始時": [
-      313,
+      317,
       317
     ],
     "(none)": [
@@ -56,8 +56,8 @@
       184
     ],
     "sequential": [
-      263,
-      265
+      266,
+      266
     ],
     "unknown": [
       2,
@@ -120,8 +120,8 @@
       28
     ],
     "conditional_on_result": [
-      21,
-      23
+      22,
+      22
     ],
     "activate_ability": [
       1,
@@ -194,7 +194,7 @@
   },
   "cond_counts": {
     "none": [
-      646,
+      650,
       650
     ],
     "location_condition": [
@@ -312,7 +312,7 @@
       68
     ],
     "bp8": [
-      91,
+      95,
       95
     ],
     "bp5": [
@@ -337,11 +337,10 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 968,
-    "L2": 101,
+    "L2+choice": 973,
+    "L2": 100,
     "L1+choice": 19,
-    "L1": 1,
-    "none": 4
+    "L1": 1
   },
   "qa_rulings": {
     "covered": 282,
@@ -1224,7 +1223,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4779,
+  "n_test_fns_parsed": 4796,
   "abilities": [
     {
       "idx": 0,
@@ -2644,11 +2643,16 @@
         "engine/tests/test_modules/effects/look_select/search_deck/paid_discard_look_fetches_named_subunit_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/optional_self_wait_target_pl_pr_007_pr_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_discard_three_distinct_bibi_waits_foe_pl_pb2_018_p_plus_test.rs",
-        "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs"
+        "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
       ],
       "covering_tests": [
         "a_hand_without_bibi_produces_no_wait",
         "a_non_bibi_ally_blocks_the_wait",
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
         "emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent",
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five",
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart",
@@ -2662,27 +2666,24 @@
         "mia_equal_printed_blade_grants_blade_without_shared_colour",
         "mia_no_gate_matches_grants_no_blade",
         "mia_no_target_still_grants_blade",
+        "nico_bp8_025_checks_the_opponent_stage_too",
+        "nico_bp8_025_grants_blade_and_cost_but_not_a_heart_tie",
+        "nico_bp8_025_grants_the_heart_leg_against_a_zero_heart_member",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
+        "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
         "pl_hs_pb1_018_n_paid_discard_looks_five_fetches_dollchestra",
         "pl_pb1_016_r_declined_discard_leaves_deck_count_unchanged",
         "pl_pb1_016_r_paid_discard_looks_four_fetches_lilywhite",
         "pl_pr_007_pr_optional_self_wait_keeps_selected_opponent_on_stage",
         "pl_sp_pb1_017_n_paid_discard_looks_five_fetches_5yncri5e",
-        "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
-        "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
-        "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
-        "ruiriko_bp8_003_debut_trims_both_hands_to_six",
-        "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand",
-        "ruiriko_bp8_003_gains_nothing_at_seven_or_more_cards",
-        "ruiriko_bp8_003_gains_three_blades_at_four_cards_in_hand",
-        "setsuna_bp8_007_grants_nothing_without_an_energy_card_under_any_member",
-        "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
-        "skipping_the_optional_cost_means_no_wait"
+        "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live"
       ],
-      "covering_test_count": 35,
+      "covering_test_count": 52,
       "direct_tests": [
         "a_non_bibi_ally_blocks_the_wait",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_no_gate_matches_grants_no_blade",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
         "pl_pb1_016_r_declined_discard_leaves_deck_count_unchanged",
         "pl_pb1_016_r_paid_discard_looks_four_fetches_lilywhite",
         "pl_pr_007_pr_optional_self_wait_keeps_selected_opponent_on_stage",
@@ -2691,7 +2692,7 @@
         "the_optional_cost_moves_three_distinct_bibi_to_the_waitroom",
         "the_positive_case_fires"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -3245,7 +3246,8 @@
         "engine/tests/test_modules/effects/state/wait_activation/pb2_live_start_wait_opponent_low_printed_hearts_pl_pb2_006_pp_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_replacement_appear_wait_low_hearts_pl_pb2_002_pp_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
-        "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs"
+        "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
       ],
       "covering_tests": [
         "a_five_heart_member_enters_active",
@@ -3270,16 +3272,16 @@
         "baad_cage_three_members_score_still_one",
         "both_prints_of_the_ability_wait_the_same_members",
         "declining_skips_the_self_wait_and_the_target_prompt",
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
         "exactly_one_is_chosen_from_several_eligible",
         "four_printed_hearts_is_never_offered",
         "izumi_judges_the_printed_blade_count_not_a_modified_one",
-        "izumi_waits_every_member_on_both_stages_whose_printed_blades_are_three_or_fewer",
-        "live_card_own_live_success_no_trigger",
-        "live_start_another_member",
-        "live_start_chosen_heart_scales_with_success_zone_card_count",
-        "live_start_cost_free_still_triggers"
+        "izumi_waits_every_member_on_both_stages_whose_printed_blades_are_three_or_fewer"
       ],
-      "covering_test_count": 56,
+      "covering_test_count": 73,
       "direct_tests": [
         "a_member_entering_a_side_slot_is_unaffected",
         "a_member_that_appeared_before_the_rule_is_unaffected",
@@ -3390,13 +3392,18 @@
       "covering_files": [
         "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs",
         "engine/tests/test_modules/rules/targeting/target_selection_test.rs",
-        "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs"
+        "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
       ],
       "covering_tests": [
         "both_in_live_zone_both_trigger",
         "both_in_live_zone_check_success_zone_condition",
         "both_in_success_does_not_trigger",
         "distinct_card_name_prevents_same_card_twice",
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
         "emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent",
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five",
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart",
@@ -3406,6 +3413,11 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "nico_bp8_025_checks_the_opponent_stage_too",
+        "nico_bp8_025_grants_blade_and_cost_but_not_a_heart_tie",
+        "nico_bp8_025_grants_the_heart_leg_against_a_zero_heart_member",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
+        "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
         "non_niji_live_card_does_not_trigger",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
@@ -3413,24 +3425,18 @@
         "ruiriko_bp8_003_debut_trims_both_hands_to_six",
         "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand",
         "ruiriko_bp8_003_gains_nothing_at_seven_or_more_cards",
-        "ruiriko_bp8_003_gains_three_blades_at_four_cards_in_hand",
-        "setsuna_bp8_007_grants_nothing_without_an_energy_card_under_any_member",
-        "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
-        "stellar_stream_chooses_one_of_multiple_members",
-        "subject_in_live_target_in_success",
-        "subject_in_success_does_not_trigger",
-        "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only",
-        "target_count_1_gain_resource_chooses_one_of_many",
-        "target_count_on_draw_until_count",
-        "target_selection_distinguishes_repeated_card_instances"
+        "ruiriko_bp8_003_gains_three_blades_at_four_cards_in_hand"
       ],
-      "covering_test_count": 30,
+      "covering_test_count": 47,
       "direct_tests": [
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
+        "solitude_rain_leaves_unselected_members_and_other_colours_alone",
+        "solitude_rain_recolours_four_hearts_but_scores_nothing",
+        "solitude_rain_threshold_uses_current_hearts_not_the_printed_base",
         "stellar_stream_chooses_one_of_multiple_members",
         "target_count_1_gain_resource_chooses_one_of_many"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20934,7 +20940,8 @@
         "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_debut_recover_and_score_pl_pb2_000_duo_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/stage_to_discard_watcher_requires_actual_stage_leaving_move_test.rs",
-        "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs"
+        "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
       ],
       "covering_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
@@ -20952,6 +20959,10 @@
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
         "count_zero_of_no_blade_heart_holds_when_nothing_is_revealed",
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
         "emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent",
         "exist_no_blade_heart_accepts_a_cost_15_group_member",
         "exist_no_blade_heart_applies_the_group_filter",
@@ -20962,17 +20973,15 @@
         "exist_no_blade_heart_rejects_a_group_member_with_a_blade_heart",
         "exist_no_blade_heart_rejects_an_all_blade_heart_reveal",
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five",
-        "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart",
-        "karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart",
-        "karaka_bp8_004_start_recovers_only_a_blade_heart_member",
-        "karin_bp8_006_debut_takes_one_nijigasaki_card_from_the_five_looked_at",
-        "kohaku_baton_touch_selects_member_from_deck"
+        "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart"
       ],
-      "covering_test_count": 95,
+      "covering_test_count": 112,
       "direct_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
         "all_members_excluded_no_reduction",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_reduces_one_heart0_per_included_colour",
         "exist_no_blade_heart_is_not_cancelled_by_a_blade_heart_sibling",
         "exist_no_blade_heart_muse_member_satisfies_it",
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five",
@@ -20991,17 +21000,15 @@
         "love_wing_bell_removed_from_success_zone_loses_blade",
         "member_with_both_excluded_and_non_excluded_colors_counts",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
+        "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
         "one_non_excluded_member_reduces_1",
         "pl_bp5_014_n_debut_look_four_takes_member_with_heart06",
         "poppin_mixed_revealed_picks_niji_only",
         "q271_blade_hearts_do_not_add_a_color",
         "q271_three_distinct_base_hearts_scores",
-        "q271_two_base_hearts_no_score",
-        "stage_to_discard_ability_triggers_only_on_baton_touch",
-        "success_zone_discount_does_not_reduce_low_cost_group_member",
-        "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
+        "q271_two_base_hearts_no_score"
       ],
-      "direct_test_count": 33,
+      "direct_test_count": 37,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21051,7 +21058,7 @@
         "lower_cost_baton_hand_deploy_no_baton_touch_no_appear",
         "lower_cost_baton_hand_deploy_no_eligible_hand_skips",
         "mari_area_preserved",
-        "mari_cost_17_aqours_vs_muse",
+        "mari_cost_17_filters_out_muse_members",
         "mari_insufficient_energy_blocked",
         "mari_no_valid_target_no_placement",
         "success_zone_discount_absent_after_source_removed_before_play",
@@ -21076,7 +21083,7 @@
         "lower_cost_baton_hand_deploy_equal_cost_no_appear",
         "lower_cost_baton_hand_deploy_no_baton_touch_no_appear",
         "lower_cost_baton_hand_deploy_no_eligible_hand_skips",
-        "mari_cost_17_aqours_vs_muse",
+        "mari_cost_17_filters_out_muse_members",
         "mari_no_valid_target_no_placement",
         "success_zone_discount_absent_after_source_removed_before_play",
         "success_zone_discount_reduces_cost_seventeen_group_member_by_two",
@@ -34541,7 +34548,7 @@
       "trigger_list": [
         "ライブ開始時"
       ],
-      "action": "conditional_on_result",
+      "action": "sequential",
       "condition": "none",
       "set": "bp8",
       "cards": [
@@ -34549,16 +34556,38 @@
         "PL!N-bp8-026-SECL"
       ],
       "base": "PL!N-bp8-026",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
+      ],
+      "covering_tests": [
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
+        "nico_bp8_025_checks_the_opponent_stage_too",
+        "nico_bp8_025_grants_blade_and_cost_but_not_a_heart_tie",
+        "nico_bp8_025_grants_the_heart_leg_against_a_zero_heart_member",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
+        "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
+        "setsuna_bp8_019_grants_nothing_when_the_chosen_colour_is_present",
+        "setsuna_bp8_019_grants_the_chosen_colour_when_none_of_the_three_has_it",
+        "setsuna_bp8_019_ignores_members_outside_the_named_group",
+        "setsuna_bp8_019_needs_three_members_of_the_named_group",
+        "solitude_rain_leaves_unselected_members_and_other_colours_alone",
+        "solitude_rain_recolours_all_source_hearts_and_scores_at_six",
+        "solitude_rain_recolours_four_hearts_but_scores_nothing",
+        "solitude_rain_threshold_uses_current_hearts_not_the_printed_base"
+      ],
+      "covering_test_count": 17,
+      "direct_tests": [
+        "solitude_rain_threshold_uses_current_hearts_not_the_printed_base"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -38031,7 +38060,7 @@
       ],
       "covering_tests": [
         "mari_area_preserved",
-        "mari_cost_17_aqours_vs_muse",
+        "mari_cost_17_filters_out_muse_members",
         "mari_insufficient_energy_blocked",
         "mari_no_valid_target_no_placement",
         "yoshiko_006_played_from_hand_no_blade",
@@ -38042,7 +38071,7 @@
       "covering_test_count": 8,
       "direct_tests": [
         "mari_area_preserved",
-        "mari_cost_17_aqours_vs_muse",
+        "mari_cost_17_filters_out_muse_members",
         "mari_insufficient_energy_blocked",
         "yoshiko_006_played_from_hand_no_blade",
         "yoshiko_006_revived_from_discard_gains_blade",
@@ -38139,7 +38168,7 @@
         "a_member_appearing_from_the_waitroom_draws_one",
         "a_member_played_from_hand_draws_nothing",
         "mari_area_preserved",
-        "mari_cost_17_aqours_vs_muse",
+        "mari_cost_17_filters_out_muse_members",
         "mari_insufficient_energy_blocked",
         "mari_no_valid_target_no_placement",
         "only_the_first_waitroom_arrival_in_a_turn_draws",
@@ -38152,7 +38181,7 @@
       "direct_tests": [
         "a_member_appearing_from_the_waitroom_draws_one",
         "mari_area_preserved",
-        "mari_cost_17_aqours_vs_muse",
+        "mari_cost_17_filters_out_muse_members",
         "mari_insufficient_energy_blocked",
         "mari_no_valid_target_no_placement",
         "only_the_first_waitroom_arrival_in_a_turn_draws",
@@ -46577,7 +46606,8 @@
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs",
-        "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs"
+        "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
       ],
       "covering_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
@@ -46611,19 +46641,24 @@
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names"
       ],
-      "covering_test_count": 315,
+      "covering_test_count": 332,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_reduces_one_for_a_single_colour",
         "emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent",
         "exactly_one_is_chosen_from_several_eligible",
         "fixture_blade_counts_are_what_the_test_assumes",
         "joint_cost_accepts_mixed_six_card_names",
         "joint_cost_creates_choice_with_7_matching_cards",
         "mia_equal_printed_blade_grants_blade_without_shared_colour",
+        "nico_bp8_025_checks_the_opponent_stage_too",
+        "nico_bp8_025_grants_blade_and_cost_but_not_a_heart_tie",
         "nico_counts_only_the_cards_under_herself",
         "nico_scales_one_step_per_distinct_cost",
+        "setsuna_bp8_019_ignores_members_outside_the_named_group",
         "umi_pr014_appear_creates_blind_reveal_choice",
         "umi_pr014_appear_reveal_and_draw_when_no_live_card",
         "umi_pr014_appear_reveal_no_draw_when_live_card_present",
@@ -46634,7 +46669,7 @@
         "umi_pr014_sequential_reprompt_preserves_blind_and_target",
         "umi_pr014_you_control_the_pick"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 25,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -46664,7 +46699,8 @@
         "engine/tests/test_modules/effects/compound/sequential_effects/mus_live_recovery_success_score_energy_pl_pr_017_pr_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_psychic_fire_four_clauses_pl_pb2_042_l_test.rs",
         "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
-        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
       ],
       "covering_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
@@ -46698,7 +46734,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 214,
+      "covering_test_count": 231,
       "direct_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
@@ -46708,13 +46744,14 @@
         "dropping_any_one_of_the_three_named_characters_stops_it",
         "extra_copies_of_a_named_character_still_satisfy_its_clause",
         "fixtures_are_what_the_clauses_assume",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
         "pl_pr_017_pr_activation_empty_success_zone_recovers_live_without_energy_activation",
         "pl_pr_017_pr_activation_recovers_mus_live_and_activates_two_energy_at_nine_score",
         "rin_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
         "the_cost_qualified_bibi_must_be_in_the_centre_not_the_reveal",
         "umi_bp8_004_a_blade_heart_member_is_not_a_legal_cost"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -48725,16 +48762,38 @@
         "PL!-bp8-025-L"
       ],
       "base": "PL!-bp8-025",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
+      ],
+      "covering_tests": [
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
+        "nico_bp8_025_checks_the_opponent_stage_too",
+        "nico_bp8_025_grants_blade_and_cost_but_not_a_heart_tie",
+        "nico_bp8_025_grants_the_heart_leg_against_a_zero_heart_member",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
+        "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
+        "setsuna_bp8_019_grants_nothing_when_the_chosen_colour_is_present",
+        "setsuna_bp8_019_grants_the_chosen_colour_when_none_of_the_three_has_it",
+        "setsuna_bp8_019_ignores_members_outside_the_named_group",
+        "setsuna_bp8_019_needs_three_members_of_the_named_group",
+        "solitude_rain_leaves_unselected_members_and_other_colours_alone",
+        "solitude_rain_recolours_all_source_hearts_and_scores_at_six",
+        "solitude_rain_recolours_four_hearts_but_scores_nothing",
+        "solitude_rain_threshold_uses_current_hearts_not_the_printed_base"
+      ],
+      "covering_test_count": 17,
+      "direct_tests": [
+        "nico_bp8_025_the_selected_print_decides_every_leg"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -56933,17 +56992,27 @@
       ],
       "base": "PL!N-PR-027",
       "covered": true,
-      "depth": "L2",
+      "depth": "L2+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/rina_gain_live_success_from_under_member_test.rs",
-        "engine/tests/test_modules/effects/gain/hearts/constants/combined_stage_count_constant_heart_test.rs"
+        "engine/tests/test_modules/effects/gain/hearts/constants/combined_stage_count_constant_heart_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
       ],
       "covering_tests": [
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
         "karin_counts_six_physical_instances_of_the_same_member",
         "karin_exact_six_members_grants_heart02_and_heart05",
+        "nico_bp8_025_checks_the_opponent_stage_too",
+        "nico_bp8_025_grants_blade_and_cost_but_not_a_heart_tie",
+        "nico_bp8_025_grants_the_heart_leg_against_a_zero_heart_member",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
+        "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
         "rina_copied_live_success_ability_does_nothing_without_energy_deficit",
         "rina_copied_live_success_ability_places_energy_from_energy_deck",
         "rina_copies_from_multiple_under_cards",
@@ -56953,16 +57022,25 @@
         "rina_only_copies_live_success_not_constant",
         "rina_respects_cost_limit",
         "s_pr_042_pr_constant_six_combined_staged_members_gains_heart02_and_heart04",
+        "setsuna_bp8_019_grants_nothing_when_the_chosen_colour_is_present",
+        "setsuna_bp8_019_grants_the_chosen_colour_when_none_of_the_three_has_it",
+        "setsuna_bp8_019_ignores_members_outside_the_named_group",
+        "setsuna_bp8_019_needs_three_members_of_the_named_group",
+        "solitude_rain_leaves_unselected_members_and_other_colours_alone",
+        "solitude_rain_recolours_all_source_hearts_and_scores_at_six",
+        "solitude_rain_recolours_four_hearts_but_scores_nothing",
+        "solitude_rain_threshold_uses_current_hearts_not_the_printed_base",
         "sp_pr_022_pr_constant_hearts_at_six_combined_members",
         "sp_pr_022_pr_five_combined_members_is_one_short_of_the_bound"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 30,
       "direct_tests": [
         "karin_counts_six_physical_instances_of_the_same_member",
         "karin_exact_six_members_grants_heart02_and_heart05",
+        "nico_bp8_025_grants_the_heart_leg_against_a_zero_heart_member",
         "rina_only_copies_live_success_not_constant"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59782,16 +59860,38 @@
         "PL!N-bp8-019-N"
       ],
       "base": "PL!N-bp8-019",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
+      ],
+      "covering_tests": [
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
+        "nico_bp8_025_checks_the_opponent_stage_too",
+        "nico_bp8_025_grants_blade_and_cost_but_not_a_heart_tie",
+        "nico_bp8_025_grants_the_heart_leg_against_a_zero_heart_member",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
+        "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
+        "setsuna_bp8_019_grants_nothing_when_the_chosen_colour_is_present",
+        "setsuna_bp8_019_grants_the_chosen_colour_when_none_of_the_three_has_it",
+        "setsuna_bp8_019_ignores_members_outside_the_named_group",
+        "setsuna_bp8_019_needs_three_members_of_the_named_group",
+        "solitude_rain_leaves_unselected_members_and_other_colours_alone",
+        "solitude_rain_recolours_all_source_hearts_and_scores_at_six",
+        "solitude_rain_recolours_four_hearts_but_scores_nothing",
+        "solitude_rain_threshold_uses_current_hearts_not_the_printed_base"
+      ],
+      "covering_test_count": 17,
+      "direct_tests": [
+        "dress_code_ignores_a_moved_card_with_no_heart_colours"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -60057,14 +60157,34 @@
         "PL!N-bp8-028-L"
       ],
       "base": "PL!N-bp8-028",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
+      ],
+      "covering_tests": [
+        "dress_code_gates_on_all_colours_not_a_partial_overlap",
+        "dress_code_ignores_a_moved_card_with_no_heart_colours",
+        "dress_code_reduces_one_for_a_single_colour",
+        "dress_code_reduces_one_heart0_per_included_colour",
+        "nico_bp8_025_checks_the_opponent_stage_too",
+        "nico_bp8_025_grants_blade_and_cost_but_not_a_heart_tie",
+        "nico_bp8_025_grants_the_heart_leg_against_a_zero_heart_member",
+        "nico_bp8_025_the_selected_print_decides_every_leg",
+        "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
+        "setsuna_bp8_019_grants_nothing_when_the_chosen_colour_is_present",
+        "setsuna_bp8_019_grants_the_chosen_colour_when_none_of_the_three_has_it",
+        "setsuna_bp8_019_ignores_members_outside_the_named_group",
+        "setsuna_bp8_019_needs_three_members_of_the_named_group",
+        "solitude_rain_leaves_unselected_members_and_other_colours_alone",
+        "solitude_rain_recolours_all_source_hearts_and_scores_at_six",
+        "solitude_rain_recolours_four_hearts_but_scores_nothing",
+        "solitude_rain_threshold_uses_current_hearts_not_the_printed_base"
+      ],
+      "covering_test_count": 17,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
