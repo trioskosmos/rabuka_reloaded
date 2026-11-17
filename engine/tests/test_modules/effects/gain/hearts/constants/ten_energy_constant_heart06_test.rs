@@ -19,7 +19,24 @@ fn ten_energy_constant_grants_two_heart06_with_twelve_energy() {
         .get_heart_modifier(member, HeartColor::Heart06);
     assert_eq!(h06, 2, "12 energy ≥ 10 → +2 heart06");
 
-    // Negative: drop below threshold
-    game.state.player1.energy_zone.sub_active(5);
+    // Negative: the print counts ENERGY CARDS, not active markers, so remove
+    // five cards as well as lowering the active count. This used to assert
+    // nothing; changing only the active count leaves 12 cards and correctly
+    // keeps the grant.
+    game.state.player1.energy_zone.cards.truncate(7);
+    game.state.player1.energy_zone.set_active_count(7);
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        7,
+        "precondition: the energy ZONE must actually hold seven cards"
+    );
     game.state.recalculate_constants();
+    let h06_below = game
+        .state
+        .mods
+        .get_heart_modifier(member, HeartColor::Heart06);
+    assert_eq!(
+        h06_below, 0,
+        "7 energy < 10 -> the heart06 grant must be removed"
+    );
 }

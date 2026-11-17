@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-17T17:09:37.231382+00:00",
+  "generated_at": "2026-11-17T17:28:15.463504+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1086,
-  "n_tests": 4805,
+  "n_tests": 4810,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1223,7 +1223,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4805,
+  "n_test_fns_parsed": 4810,
   "abilities": [
     {
       "idx": 0,
@@ -1724,7 +1724,7 @@
         "awakening_move_1_of_2",
         "awakening_move_all_energy"
       ],
-      "covering_test_count": 562,
+      "covering_test_count": 564,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -16341,6 +16341,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/draw/chains/lower_stage_cost_draw_then_topdeck_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/stage_member_cost_gated_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/success_score_sum_constant_heart_test.rs"
       ],
       "covering_tests": [
@@ -16349,6 +16350,9 @@
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "higher_own_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "lower_stage_cost_draws_two_then_topdecks_one_pl_n_bp4_009_r",
+        "sp_sd2_008_constant_cost13_or_higher_stage_member_grants_heart03",
+        "sp_sd2_008_constant_cost_exactly_thirteen_grants_one_heart03",
+        "sp_sd2_008_constant_no_cost13_or_higher_stage_member_grants_no_heart03",
         "success_score_sum_five_is_just_below_threshold_pl_bp5_008_r",
         "success_score_sum_grants_fixed_exact_color_hearts_pl_bp5_008_r",
         "success_score_sum_hearts_apply_independently_to_two_copies_pl_bp5_008_r",
@@ -16357,10 +16361,11 @@
         "success_score_sum_not_card_count_gates_hearts_pl_bp5_008_r",
         "success_score_sum_threshold_and_boundary_grants_hearts_pl_bp5_008_r"
       ],
-      "covering_test_count": 12,
+      "covering_test_count": 15,
       "direct_tests": [
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "lower_stage_cost_draws_two_then_topdecks_one_pl_n_bp4_009_r",
+        "sp_sd2_008_constant_cost_exactly_thirteen_grants_one_heart03",
         "success_score_sum_five_is_just_below_threshold_pl_bp5_008_r",
         "success_score_sum_grants_fixed_exact_color_hearts_pl_bp5_008_r",
         "success_score_sum_hearts_apply_independently_to_two_copies_pl_bp5_008_r",
@@ -16369,7 +16374,7 @@
         "success_score_sum_not_card_count_gates_hearts_pl_bp5_008_r",
         "success_score_sum_threshold_and_boundary_grants_hearts_pl_bp5_008_r"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16761,7 +16766,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1158,
+      "covering_test_count": 1160,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -16794,7 +16799,7 @@
         "cheer_pipeline_score_icon",
         "chisato_promo_ab1_live_start"
       ],
-      "direct_test_count": 418,
+      "direct_test_count": 420,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -17378,7 +17383,7 @@
         "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05",
         "pl_hs_bp2_025_l_two_hasunosora_baton_arrivals_reduce_only_heart01"
       ],
-      "covering_test_count": 42,
+      "covering_test_count": 43,
       "direct_tests": [
         "constant_blade_recompute_updates_when_condition_source_changes",
         "ginko_hs_debut_window_rests_cost_le9_member",
@@ -18975,10 +18980,12 @@
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
         "pl_s_bp7_024_l_lone_aqours_member_hearts_become_heart04",
         "pl_s_bp7_024_l_no_aqours_member_no_transform",
+        "pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed",
         "pl_s_pb1_020_l_aqours_heart04_total_five_grants_no_score",
+        "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score"
       ],
-      "covering_test_count": 11,
+      "covering_test_count": 13,
       "direct_tests": [
         "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
@@ -18986,10 +18993,12 @@
         "pl_s_bp5_007_r_live_success_no_double_heart04_member_sends_all_four_to_waitroom",
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
         "pl_s_bp7_024_l_lone_aqours_member_hearts_become_heart04",
+        "pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed",
         "pl_s_pb1_020_l_aqours_heart04_total_five_grants_no_score",
+        "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19068,6 +19077,7 @@
         "engine/tests/test_modules/effects/gain/blades/constants/energy_count_and_stage_cost_constant_blade_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/higher_cost_member_pl_hs_bp2_002_r_plus_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_heart_color_choice_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/optional_energy_saint_snow_recovery_and_blades_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/recovers_two_cost_two_members_to_hand_pl_hs_bp2_002_r_plus_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/cost_and_blade_filtered_opponent_wait_test.rs",
@@ -19106,7 +19116,7 @@
         "distortion_q97_all_active_no_catchu_score_plus_1",
         "distortion_same_name_catchu_all_active_score_plus_1"
       ],
-      "covering_test_count": 103,
+      "covering_test_count": 106,
       "direct_tests": [
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "honoka_bp4_001_live_start_cheaper_stage_total_draws_one_otherwise_skips",
@@ -19115,6 +19125,7 @@
         "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
         "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side",
         "pl_hs_bp2_002_r_plus_three_blades_track_higher_cost_member_presence",
+        "pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed",
         "repeated_sayaka_copies_keep_fetch_choices_and_constants_separate_per_player",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "ruby_s_bp5_009_debut_declined_energy_payment_skips_recovery_and_blades",
@@ -19126,7 +19137,7 @@
         "shared_pr_debut_waits_only_low_cost_opposing_members_for_each_card_identity",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
       ],
-      "direct_test_count": 17,
+      "direct_test_count": 18,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23183,7 +23194,9 @@
       ],
       "covering_tests": [
         "ericho_gains_nothing_with_an_empty_success_zone",
+        "ericho_gains_one_chosen_heart04_for_one_success_card",
         "ericho_gains_only_the_chosen_heart_two_per_success_card",
+        "ericho_gains_only_the_middle_heart05_for_one_success_card",
         "honoka_recovers_nothing_when_no_milled_card_is_arise",
         "honoka_recovers_the_arise_member_she_just_milled",
         "other_subunit_constant_ignores_a_non_a_rise_member",
@@ -23192,7 +23205,7 @@
         "two_other_arise_members_grant_two_heart05",
         "wakana_the_chosen_heart_replaces_her_printed_hearts"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 11,
       "direct_tests": [
         "honoka_recovers_the_arise_member_she_just_milled",
         "other_subunit_constant_ignores_a_non_a_rise_member",
@@ -47302,7 +47315,9 @@
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
         "ericho_gains_nothing_with_an_empty_success_zone",
+        "ericho_gains_one_chosen_heart04_for_one_success_card",
         "ericho_gains_only_the_chosen_heart_two_per_success_card",
+        "ericho_gains_only_the_middle_heart05_for_one_success_card",
         "mixed_under_counts_only_bibi_members",
         "no_wait_transition_places_nothing",
         "non_bibi_member_under_is_not_counted",
@@ -47316,12 +47331,14 @@
         "two_bibi_under_grant_two_blades",
         "wakana_the_chosen_heart_replaces_her_printed_hearts"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 18,
       "direct_tests": [
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
         "ericho_gains_nothing_with_an_empty_success_zone",
+        "ericho_gains_one_chosen_heart04_for_one_success_card",
         "ericho_gains_only_the_chosen_heart_two_per_success_card",
+        "ericho_gains_only_the_middle_heart05_for_one_success_card",
         "mixed_under_counts_only_bibi_members",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
@@ -47330,7 +47347,7 @@
         "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -54894,12 +54911,14 @@
       ],
       "covering_tests": [
         "ericho_gains_nothing_with_an_empty_success_zone",
+        "ericho_gains_one_chosen_heart04_for_one_success_card",
         "ericho_gains_only_the_chosen_heart_two_per_success_card",
+        "ericho_gains_only_the_middle_heart05_for_one_success_card",
         "pl_hs_cl1_004_cl_mill_option_removes_three_deck_cards",
         "pl_hs_cl1_004_cl_wait_option_waits_cost_two_opponent_member",
         "wakana_the_chosen_heart_replaces_her_printed_hearts"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 7,
       "direct_tests": [
         "pl_hs_cl1_004_cl_mill_option_removes_three_deck_cards",
         "pl_hs_cl1_004_cl_wait_option_waits_cost_two_opponent_member"
@@ -64142,14 +64161,16 @@
         "pl_hs_cl1_012_cl_tied_scores_retrieve_expensive_revealed_member_not_cheap_member",
         "pl_hs_cl1_012_cl_unequal_scores_do_not_retrieve_revealed_member",
         "pl_s_bp7_024_l_lone_aqours_member_hearts_become_heart04",
-        "pl_s_bp7_024_l_no_aqours_member_no_transform"
+        "pl_s_bp7_024_l_no_aqours_member_no_transform",
+        "pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed"
       ],
-      "covering_test_count": 4,
+      "covering_test_count": 5,
       "direct_tests": [
         "pl_s_bp7_024_l_lone_aqours_member_hearts_become_heart04",
-        "pl_s_bp7_024_l_no_aqours_member_no_transform"
+        "pl_s_bp7_024_l_no_aqours_member_no_transform",
+        "pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -64944,6 +64965,7 @@
         "azalea_mulligan_redraws_openings_without_engine_pieces",
         "live_recovery_is_mandatory_and_excludes_members_pl_s_bp3_008_r",
         "pl_s_pb1_020_l_aqours_heart04_total_five_grants_no_score",
+        "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score",
         "recovered_live_activates_only_available_energy_candidates_pl_s_bp3_008_r",
         "recovering_aqours_live_below_six_skips_energy_activation_pl_s_bp3_008_r",
@@ -64952,14 +64974,15 @@
         "self_to_waitroom_cost_paid_without_recoverable_live_pl_s_bp3_008_r",
         "self_to_waitroom_recovers_high_score_aqours_live_and_activates_four_pl_s_bp3_008_r"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 14,
       "direct_tests": [
         "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "pl_s_pb1_020_l_aqours_heart04_total_five_grants_no_score",
+        "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score",
         "recovering_aqours_live_scoring_exactly_six_still_activates_pl_s_bp3_008_r"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65292,6 +65315,7 @@
         "engine/tests/test_modules/effects/look_select/per_card/live_success_collective_stage_hearts_q224_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/turn_limited_yell_second_activation_blocked_test.rs",
         "engine/tests/test_modules/effects/score/card_score/all_blade_yell_live_success_live_score_q192_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/aqours_heart04_threshold_score_pl_s_pb1_020_l_test.rs",
         "engine/tests/test_modules/effects/score/card_score/return_energy_deficit_score_pl_s_bp7_023_l_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/jidou/combination/look_zero_match_discard_arms_waitroom_watcher_test.rs",
@@ -65335,7 +65359,7 @@
         "love_u_q192_recolored_all_blade_does_not_score",
         "member_without_live_start_no_trigger"
       ],
-      "covering_test_count": 109,
+      "covering_test_count": 112,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "any_card_fails_hearts_all_fail",
@@ -65353,6 +65377,7 @@
         "pl_s_bp7_023_l_return_energy_opponent_one_ahead_grants_one_score",
         "pl_s_bp7_023_l_return_energy_opponent_two_ahead_grants_two_score",
         "pl_s_bp7_023_l_tied_energy_after_return_grants_no_score",
+        "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
         "pl_s_sd1_009_sd_live_start_revealed_aqours_card_moves_from_hand_to_deck",
         "reveal_until_live_remaining_discard_banks_each_filler_once",
         "setsuna_pl_n_pr_032_pr_declining_keeps_milled_live_in_waitroom",
@@ -65365,10 +65390,9 @@
         "smile_q224_live_success_score_plus_1",
         "start_true_dreams_q66_opponent_no_card_score_higher",
         "sumire_real_yell_grants_exactly_one_heart06",
-        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live",
-        "test_live_success_each_time_drains_after_success"
+        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live"
       ],
-      "direct_test_count": 45,
+      "direct_test_count": 46,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -68359,12 +68383,14 @@
       ],
       "covering_tests": [
         "ericho_gains_nothing_with_an_empty_success_zone",
+        "ericho_gains_one_chosen_heart04_for_one_success_card",
         "ericho_gains_only_the_chosen_heart_two_per_success_card",
+        "ericho_gains_only_the_middle_heart05_for_one_success_card",
         "pl_sp_pb2_030_n_first_option_transforms_original_hearts_to_heart02",
         "pl_sp_pb2_030_n_third_option_transforms_only_self_to_heart06",
         "wakana_the_chosen_heart_replaces_her_printed_hearts"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 7,
       "direct_tests": [
         "pl_sp_pb2_030_n_first_option_transforms_original_hearts_to_heart02",
         "pl_sp_pb2_030_n_third_option_transforms_only_self_to_heart06",
@@ -69665,17 +69691,19 @@
         "constant_blade_recompute_updates_when_condition_source_changes",
         "manual_additive_survives_constant_recompute_and_tracks_condition",
         "sp_sd2_008_constant_cost13_or_higher_stage_member_grants_heart03",
+        "sp_sd2_008_constant_cost_exactly_thirteen_grants_one_heart03",
         "sp_sd2_008_constant_no_cost13_or_higher_stage_member_grants_no_heart03",
         "temporary_live_end_effect_expires_when_live_phase_ends"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 6,
       "direct_tests": [
         "constant_blade_recompute_updates_when_condition_source_changes",
         "manual_additive_survives_constant_recompute_and_tracks_condition",
         "sp_sd2_008_constant_cost13_or_higher_stage_member_grants_heart03",
+        "sp_sd2_008_constant_cost_exactly_thirteen_grants_one_heart03",
         "sp_sd2_008_constant_no_cost13_or_higher_stage_member_grants_no_heart03"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

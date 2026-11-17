@@ -59,6 +59,34 @@ fn pl_s_bp7_024_l_lone_aqours_member_hearts_become_heart04() {
     );
 }
 
+/// The print selects 『Aqours』メンバー**1人**, but the positive fixture has
+/// only one Aqours member on stage. An implementation that transforms every
+/// Aqours member passes it. This stages two and pins the unselected one.
+#[test]
+fn pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let live = game.id("PL!S-bp7-024-L");
+    game.state.player1.live_card_zone.cards.push(live);
+
+    let first = game.id("PL!S-bp5-007-R");
+    let second = game.id("PL!S-bp5-009-R");
+    game.state.player1.stage.stage = [first, second, game.new_id(FILLER)];
+
+    game.assert_card_identity(second, "PL!S-bp5-009-R");
+    fire_pl_s_bp7_024_l_live_start(&mut game, live);
+    game.drain_choices_strict(&["SelectAutoAbility", "SelectCard"], &[0]);
+
+    assert!(
+        has_pl_s_bp7_024_l_heart04_transform(&game, first),
+        "the selected Aqours member's hearts become heart04"
+    );
+    assert!(
+        !has_pl_s_bp7_024_l_heart04_transform(&game, second),
+        "the print says 1人 — the unselected Aqours member must be untouched"
+    );
+}
+
 #[test]
 fn pl_s_bp7_024_l_no_aqours_member_no_transform() {
     let db = load_real_database();

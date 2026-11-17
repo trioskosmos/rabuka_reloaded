@@ -11,7 +11,7 @@ Single source of truth for **what has and has not been worked on in BP08**.
   24 vanilla — plus the energy cards (§3.1/§3.2 were reconciled in wave 7,
   again after wave 9, again after wave 10, again after wave 11, and again after
   wave 12; waves 5 and 6 added rows to §2.1b without moving them out of §3.2;
-  wave 13 added no new print group, only sensitivity).
+  waves 13 and 14 added no new print group, only sensitivity).
 * Source of truth for card text: `cards/cards.json`.
   Generated artifacts (`cards/abilities.json`, bytecode, `*_decoder_gen.rs`,
   `docs/ABILITY_MATRIX.md`, `engine/tests/TEST_INVENTORY.*`) are **generated** —
@@ -29,10 +29,10 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4798 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4803 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
-| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, ~4805 tests, 649 baselined drain loops |
+| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, ~4810 tests, 649 baselined drain loops |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0`; `untested: 0 / 936` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
 
@@ -370,6 +370,30 @@ to chase the phantom list.
 C7 was already closed in the tree (`distortion_two_distinct_catchu_is_just_below_the_threshold`
 stages heart02 = 8 and asserts `score == 0`); the finding text was stale.
 
+### 2.1j Wave 14 — exact bounds, selection identity, and a dead negative
+
+Wave 14 also added no print group. It closed six more weak-assertion rows and
+marked three more findings stale: G1, G16 and S1 already had correct exact
+tests in the tree (centre `== 2` / off-centre `== 0`, Wakana's middle option,
+and the exactly-11 heart total). No parser encoding, engine rule, or card data
+changed — every new discriminator passed once staged correctly.
+
+| Finding | Printed clause isolated | New case | Result |
+|---|---|---|---|
+| G14 | 「自分のエネルギーが10枚以上あるかぎり」 | The old dead negative now removes five **cards** and lowers the active marker | 0 heart06 — the first attempt changed only the active count, left 12 cards, and correctly kept the grant; the print counts cards |
+| G8 | 「コスト13以上のメンバー1人につき」 | `PL!-bp5-008-R` at exactly cost 13 | Exactly 1 heart03 — the printed inclusive bound is staged |
+| G15 | 『Aqours』メンバー**1人** | Two Aqours members on stage, strict prompt chain, unselected one asserted | Only the selected member is heart04 — a “recolour all” implementation fails |
+| G10 | 「成功ライブ置き場のカード1枚につき」 + 3-way choice | One success card with option 0, and one with option 1 | Exactly one heart04 / heart05 respectively, with the other two colours at 0 |
+| S2 | 「heart04が合計10個以上」 | 5 + 2 + 2 = exactly 9 Aqours heart04 | 0 score — the one-short boundary is now staged |
+| C9 ratchet | Strict prompt handling | The new single-member-cap test uses `drain_choices_strict(&["SelectAutoAbility", "SelectCard"], &[0])` | No new catch-all loop; the 649-site baseline is still exact |
+
+The first full run of this wave failed only the G14 negative, and that failure
+was the test's fault: `sub_active(5)` decreases the active-energy marker but
+does not remove cards from the energy zone. The printed condition is about the
+number of energy cards, so the grant staying at 2 was correct. The revised
+fixture truncates the zone to seven cards and sets the active count to seven,
+matching the sibling boundary test.
+
 ### 2.2 Parser-wide fixes (not card-specific)
 
 | Area | Change |
@@ -661,6 +685,7 @@ every one of them silently accepts a wrong encoding:
 | `engine/tests/test_modules/effects/compound/per_card/debut_blade_lifecycle_and_cost17_aqours_placement_edges_test.rs` | 鞠莉's Aqours filter is enforced: `mari_cost_17_filters_out_muse_members` asserts the cost-17 μ's member is **not** among the recovery candidates (the old count-only assertion mistook 鞠莉 herself for it). |
 | Wave-13 sensitivity files (`effects/gain/hearts/constants/{other_subunit_member_heart05_constant_test,opponent_energy_ahead_constant_heart_test,success_score_sum_constant_heart_test}.rs`, `effects/gain/blades/constants/{own_empty_opponent_nonempty_success_constant_blades,own_energy_ahead_constant_blade,opponent_energy_ahead_constant_blades,energy_count_and_stage_cost_constant_blade}_test.rs`, `effects/gain/hearts/live_start/live_start_four_heart02_required_gain_heart02_test.rs`, `effects/score/card_score/live_start_total_blade_threshold_live_score_q116_test.rs`) | Nine new discriminators plus one replaced assertion: A-RISE outsider, both-success-zones AND negative, heart02/score one-short boundaries, one-energy lead and four tie cases, exact blade total 10, and the real Wien yell-reduction observable. All use real cards and exact values; no drain loops added. |
 | `cards/pipeline_report.py` | `normalize_card_id()` folds `＋`, full-width `＋`, and Rust `\u{ff0b}` before test/card-id comparison, so §6 reports genuine coverage (`0 / 936`) instead of 18 print-variant false positives. |
+| Wave-14 sensitivity files (`effects/gain/hearts/constants/{ten_energy_constant_heart06,ten_energy_constant_heart06_threshold_boundary,stage_member_cost_gated_constant_heart}_test.rs`, `effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs`, `jidou/debut_watch/three_way_choices_and_look_at_three_test.rs`, `effects/score/card_score/aqours_heart04_threshold_score_pl_s_pb1_020_l_test.rs`) | One dead negative completed, exact cost-13 and heart04-total-9 boundaries, first/middle 3-way option pins at multiplier 1, and the one-of-two Aqours cap with a strict prompt chain and an explicit untouched-member assertion. |
 | `engine/tests/test_modules/effects/compound/sequential_effects/live_start_own_discard_two_member_bottomdeck_hearts_q164_test.rs` | Q164's own-discard, two-member, 「好きな順番で」 strict prompt chain. |
 | `engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs` | Q164 cost-total 6/8/25 and decline branches, with pay/skip and order prompts. |
 | `engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs` | The two Rina Issue 2 tests now pay the optional cost instead of assuming forced payment. |
@@ -710,10 +735,10 @@ refresh.py --check       →  PASS build provenance / parser round-trip /
                             card art parity        →  clean
 test_inventory.py --check --check-json
                          →  PASS; 1093/1093 abilities referenced
-                            (0 untested), 900 cards, ~4805 parsed tests,
+                            (0 untested), 900 cards, ~4810 parsed tests,
                             649 baselined drain loops
 cargo test --test run_all
-                         →  4798 passed; 0 failed; 0 ignored;
+                         →  4803 passed; 0 failed; 0 ignored;
                             0 measured; 0 filtered out
 pipeline_report.py       →  semantic issues: 0 across 0 rules;
                             custom/do_nothing: 0;
@@ -726,7 +751,7 @@ produced by the Python 3.14 build at
 `C:/Users/trios/AppData/Local/Python/pythoncore-3.14-64/python.exe`; the default
 3.13 reports a spurious build-provenance drift.
 
-`~4805` is `test_inventory.py`'s parsed test-function estimate; **4798** is the
+`~4810` is `test_inventory.py`'s parsed test-function estimate; **4803** is the
 number of tests actually executed by the Rust suite. They are different metrics
 and are both intentional.
 

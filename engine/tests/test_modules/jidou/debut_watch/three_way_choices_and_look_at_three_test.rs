@@ -126,6 +126,58 @@ fn ericho_gains_only_the_chosen_heart_two_per_success_card() {
     );
 }
 
+/// The print is 「カード1枚につき」, but the existing positive used TWO success
+/// cards and picked the LAST option. This pins the multiplier at exactly one
+/// and exercises the FIRST option at the same time: a flat +2 and a
+/// first-option-ignoring implementation both fail here.
+#[test]
+fn ericho_gains_one_chosen_heart04_for_one_success_card() {
+    let mut game = TestGame::new(load_real_database());
+    let ericho = game.id(ERICHO);
+    fill_decks(&mut game);
+    game.state.player1.stage.stage = [ericho, -1, -1];
+    game.state
+        .player1
+        .success_live_card_zone
+        .add_card(game.new_id(LIVE));
+
+    fire_trigger(&mut game, ericho, AbilityTrigger::LiveStart, "ライブ開始時");
+    choose(&mut game, 0);
+
+    assert_eq!(
+        heart_mod(&game, ericho, HeartColor::Heart04),
+        1,
+        "one success card and the first option -> exactly one heart04"
+    );
+    assert_eq!(heart_mod(&game, ericho, HeartColor::Heart05), 0);
+    assert_eq!(heart_mod(&game, ericho, HeartColor::Heart06), 0);
+}
+
+/// The MIDDLE option was never chosen for this card: the earlier test picked
+/// the last and only asserted that the first was absent. Pin heart05 itself.
+#[test]
+fn ericho_gains_only_the_middle_heart05_for_one_success_card() {
+    let mut game = TestGame::new(load_real_database());
+    let ericho = game.id(ERICHO);
+    fill_decks(&mut game);
+    game.state.player1.stage.stage = [ericho, -1, -1];
+    game.state
+        .player1
+        .success_live_card_zone
+        .add_card(game.new_id(LIVE));
+
+    fire_trigger(&mut game, ericho, AbilityTrigger::LiveStart, "ライブ開始時");
+    choose(&mut game, 1);
+
+    assert_eq!(
+        heart_mod(&game, ericho, HeartColor::Heart05),
+        1,
+        "one success card and the middle option -> exactly one heart05"
+    );
+    assert_eq!(heart_mod(&game, ericho, HeartColor::Heart04), 0);
+    assert_eq!(heart_mod(&game, ericho, HeartColor::Heart06), 0);
+}
+
 /// The same card with an EMPTY success zone: the condition reads
 /// 「自分の成功ライブカード置き場にあるカード1枚につき」, so zero cards means zero
 /// hearts even though the choice was still made and stored.

@@ -107,7 +107,7 @@ the FINDINGS ledger §C3 (write-up in git history).
 
 ## OPEN — `effects/gain/**`
 
-**G1. `PL!SP-bp4-003-R` 嵐千砂都 — 常時 センター ブレード×2, asserted `>= 2`.**
+**FIXED before wave 14 (stale note; verified). G1. `PL!SP-bp4-003-R` 嵐千砂都 — 常時 センター ブレード×2, asserted `>= 2`.**
 Exactly 2 blades; 3/4/5 pass. The 登場 clause (左サイド/右サイド → 2枚引) is never touched and the
 常時 is never evaluated off-centre, so a dropped position gate is invisible. Fix: `== 2` at
 centre, `== 0` at left/right.
@@ -143,7 +143,7 @@ Fix: `PL!S-PR-023-PR` (need heart02 = 2) → expect 0.
 **FIXED (wave 13). G7. `PL!-bp5-008-R` 小泉花陽 — スコアの合計 ≥ 6 staged at 0/3/6/9, never 5.**
 Fix: `PL!-sd1-021-SD` (3) + `PL!-sd1-019-SD` (1) + `PL!SP-bp1-023-L` (1) = 5 → expect 0.
 
-**G8. `PL!SP-sd2-008-SD2` 若菜四季 — コスト13以上 never staged at the bound, positive uses `> 0`.**
+**FIXED (wave 14). G8. `PL!SP-sd2-008-SD2` 若菜四季 — コスト13以上 never staged at the bound, positive uses `> 0`.**
 Staged at 15 and 4, so `>= 14` passes. **No cost-12 card exists in the corpus**, so the
 tightest below-boundary fixture is cost 11, leaving 11-vs-13 ambiguous. Fix: `PL!-bp5-008-R`
 (cost 13) → 1 heart03 exactly; plus a cost-11 fixture → 0.
@@ -152,7 +152,7 @@ tightest below-boundary fixture is cost 11, leaving 11-vs-13 ambiguous. Fix: `PL
 Margins tested are ≥ 2 and 0. A defect needing a 2-card lead passes. Fix: self 1 / opp 2 → exactly
 1 heart02; 6/7 → exactly 3 blades.
 
-**G10. `PL!-bp5-011-N` 絢瀬絵里 — 「成功置き場1枚につき」 untested at 1, and only the middle option chosen.**
+**FIXED (wave 14). G10. `PL!-bp5-011-N` 絢瀬絵里 — 「成功置き場1枚につき」 untested at 1, and only the middle option chosen.**
 A flat `+2` passes. Fix: 1 success card → `heart05 == 1`; 0 → 0; `select_option(0)` → heart04;
 `select_option(2)` → heart06.
 
@@ -170,16 +170,16 @@ actually became waited, and never takes the other branch. Fix: assert the chosen
 The test takes the **skip** branch and still asserts the grant, and never pays. Fix: pay →
 heart04 == 1 **and** the energy zone shrinks by 1; decline → 0.
 
-**G14. `PL!SP-bp5-016-N` 葉月恋 — a negative advertised but never asserted.**
+**FIXED (wave 14). G14. `PL!SP-bp5-016-N` 葉月恋 — a negative advertised but never asserted.**
 `ten_energy_constant_heart06_test.rs` ends with `// Negative: drop below threshold` and no
 assertion at all. The sibling boundary file covers 10/5, so coverage exists — but the dead
 negative should be completed or deleted.
 
-**G15. `PL!S-bp7-024-L` ときめき分類学 — the 『Aqours』メンバー**1人** cap is never exercised.**
+**FIXED (wave 14). G15. `PL!S-bp7-024-L` ときめき分類学 — the 『Aqours』メンバー**1人** cap is never exercised.**
 Exactly one Aqours member is ever staged, so recolouring *every* Aqours member passes. Fix:
 stage a second Aqours member and assert the unselected one is untouched.
 
-**G16. `PL!SP-pb2-030-N` 若菜四季 — the middle option of a 3-way か is never selected.**
+**FIXED before wave 14 (stale note; verified). G16. `PL!SP-pb2-030-N` 若菜四季 — the middle option of a 3-way か is never selected.**
 Options 0 and 2 are exercised, 1 never, so a dropped or duplicated middle entry is invisible.
 
 ---
@@ -282,11 +282,11 @@ cards are *accounted for* in the waitroom rather than merely absent from hand.
 
 ## OPEN — `effects/score`, `effects/position`, `rules`
 
-**S1. `PL!SP-bp5-026-L` "Let's be ONE" — 「ハートの総数が11以上」 staged at 17 and 4, never 11.**
+**FIXED before wave 14 (stale note; verified). S1. `PL!SP-bp5-026-L` "Let's be ONE" — 「ハートの総数が11以上」 staged at 17 and 4, never 11.**
 `>= 12`, `> 11`, or summing only the first two members all pass. Fix: `PL!SP-pb2-005-R` (9)
 + `PL!SP-pb2-036-N` (2) = exactly 11 → +1; add `PL!SP-pb2-037-N` for 13 as the control.
 
-**S2. `PL!S-pb1-020-L` トリコリコPLEASE!! — 「heart04が合計10個以上」 boundary only reached via two members.**
+**FIXED (wave 14). S2. `PL!S-pb1-020-L` トリコリコPLEASE!! — 「heart04が合計10個以上」 boundary only reached via two members.**
 10 comes from two `PL!S-bp5-007-R` (heart04:5 each) and 5 from one, so **9 is never staged** —
 the sharp separator. Fix: `PL!S-bp5-007-R` (5) + two `PL!S-sd1-003-SD` (heart04:2) = **9** → +0.
 
