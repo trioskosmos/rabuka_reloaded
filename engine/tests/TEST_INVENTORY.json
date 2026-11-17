@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-17T16:36:08.524593+00:00",
+  "generated_at": "2026-11-17T17:09:37.231382+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1086,
-  "n_tests": 4796,
+  "n_tests": 4805,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1223,7 +1223,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4796,
+  "n_test_fns_parsed": 4805,
   "abilities": [
     {
       "idx": 0,
@@ -1562,7 +1562,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 636,
+      "covering_test_count": 637,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -13772,7 +13772,7 @@
         "dream_with_you_blade_10_score_plus_1",
         "dream_with_you_blade_6_no_score"
       ],
-      "covering_test_count": 95,
+      "covering_test_count": 96,
       "direct_tests": [
         "blade_gained_after_live_start_does_not_reduce_yell_checks",
         "dream_with_you_reduced_yell_count_does_not_block_score",
@@ -13864,7 +13864,7 @@
         "dream_with_you_blade_10_score_plus_1",
         "dream_with_you_blade_6_no_score"
       ],
-      "covering_test_count": 95,
+      "covering_test_count": 96,
       "direct_tests": [
         "blade_gained_after_live_start_does_not_reduce_yell_checks",
         "dream_with_you_reduced_yell_count_does_not_block_score",
@@ -16349,6 +16349,7 @@
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "higher_own_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "lower_stage_cost_draws_two_then_topdecks_one_pl_n_bp4_009_r",
+        "success_score_sum_five_is_just_below_threshold_pl_bp5_008_r",
         "success_score_sum_grants_fixed_exact_color_hearts_pl_bp5_008_r",
         "success_score_sum_hearts_apply_independently_to_two_copies_pl_bp5_008_r",
         "success_score_sum_hearts_require_stage_presence_pl_bp5_008_r",
@@ -16356,10 +16357,11 @@
         "success_score_sum_not_card_count_gates_hearts_pl_bp5_008_r",
         "success_score_sum_threshold_and_boundary_grants_hearts_pl_bp5_008_r"
       ],
-      "covering_test_count": 11,
+      "covering_test_count": 12,
       "direct_tests": [
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "lower_stage_cost_draws_two_then_topdecks_one_pl_n_bp4_009_r",
+        "success_score_sum_five_is_just_below_threshold_pl_bp5_008_r",
         "success_score_sum_grants_fixed_exact_color_hearts_pl_bp5_008_r",
         "success_score_sum_hearts_apply_independently_to_two_copies_pl_bp5_008_r",
         "success_score_sum_hearts_require_stage_presence_pl_bp5_008_r",
@@ -16367,7 +16369,7 @@
         "success_score_sum_not_card_count_gates_hearts_pl_bp5_008_r",
         "success_score_sum_threshold_and_boundary_grants_hearts_pl_bp5_008_r"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16649,6 +16651,7 @@
         "engine/tests/test_modules/effects/gain/hearts/color_choice/success_pile_chosen_heart_color_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/group_live_need_heart_eight_constant_heart03_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/six_heart_types_constant_all_heart_matrix_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/success_score_sum_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/ten_energy_constant_heart06_threshold_boundary_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
         "engine/tests/test_modules/effects/live_start/dazzling_game_test.rs",
@@ -16758,7 +16761,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1150,
+      "covering_test_count": 1158,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -16783,15 +16786,15 @@
         "both_players_at_three_success_cards_is_a_draw",
         "both_players_have_live_cards",
         "both_players_live_score_compared",
+        "both_success_zones_occupied_grant_no_blades",
         "bp5_006_live_start_draws_at_exactly_two_cards_boundary",
         "bp5_006_live_start_draws_when_live_zone_has_two_cards",
         "butterfly_suppresses_only_the_owners_live_start_members",
         "butterfly_wing_q260_control_live_start_resolves",
         "cheer_pipeline_score_icon",
-        "chisato_promo_ab1_live_start",
-        "combined_success_count_blades_apply_independently_to_two_copies_pl_s_pb1_009_r"
+        "chisato_promo_ab1_live_start"
       ],
-      "direct_test_count": 416,
+      "direct_test_count": 418,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -17274,7 +17277,7 @@
         "hinoshita_q236_name_contains_all_matches_for_all_rarities",
         "hinoshita_q237_name_contains_all_no_match"
       ],
-      "covering_test_count": 66,
+      "covering_test_count": 67,
       "direct_tests": [
         "aoku_haruka_live_start_fails_with_only_non_suzu_live_cards",
         "aoku_haruka_live_start_scores_with_aurora_in_discard",
@@ -19103,7 +19106,7 @@
         "distortion_q97_all_active_no_catchu_score_plus_1",
         "distortion_same_name_catchu_all_active_score_plus_1"
       ],
-      "covering_test_count": 102,
+      "covering_test_count": 103,
       "direct_tests": [
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "honoka_bp4_001_live_start_cheaper_stage_total_draws_one_otherwise_skips",
@@ -19235,6 +19238,7 @@
         "bp5010_liella_variant",
         "butterfly_wing_suppression_survives_repeated_constant_scans",
         "constant_opponent_energy_ahead_grants_three_blades",
+        "constant_opponent_energy_tied_grants_no_blades",
         "energy_lead_changes_toggle_positive_constant_blade_modifier",
         "equal_energy_has_no_positive_constant_blade_modifier",
         "genki_zenkai_own_live_success_stays_invalidated_across_repeated_derivation",
@@ -19255,14 +19259,14 @@
         "live_victory_simultaneous_discard_returns_only_one_card_to_top_q252",
         "nijigasaki_decline_pick",
         "nijigasaki_declined_cost",
-        "nijigasaki_no_eligible",
-        "nozomi_grant_stays_single_then_expires_at_live_end"
+        "nijigasaki_no_eligible"
       ],
-      "covering_test_count": 37,
+      "covering_test_count": 38,
       "direct_tests": [
         "aqours_decline_pick",
         "bp5006_aqours_variant",
         "constant_opponent_energy_ahead_grants_three_blades",
+        "constant_opponent_energy_tied_grants_no_blades",
         "energy_lead_changes_toggle_positive_constant_blade_modifier",
         "equal_energy_has_no_positive_constant_blade_modifier",
         "genki_zenkai_own_live_success_stays_invalidated_across_repeated_derivation",
@@ -19270,7 +19274,7 @@
         "opponent_less_energy_has_no_positive_constant_blade_modifier",
         "opponent_more_energy_grants_three_constant_blades"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21237,6 +21241,7 @@
       "covering_tests": [
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
+        "natsumi_equal_stage_cost_total_grants_no_blades",
         "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
         "natsumi_three_blades_while_own_stage_cost_total_is_below_the_opponents",
         "nico_pr021_constant_exactly_seven_energy_grants_two_blades",
@@ -21244,7 +21249,7 @@
         "pl_pr_021_pr_exact_seven_energy_blades_refresh_after_pl_sp_bp5_222_r_energy_gain",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 9,
       "direct_tests": [
         "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
         "nico_pr021_constant_exactly_seven_energy_grants_two_blades",
@@ -21789,7 +21794,7 @@
         "live_phase_success_zone_replacement_routes_choice_to_player_two",
         "live_score_includes_global_bonus"
       ],
-      "covering_test_count": 76,
+      "covering_test_count": 77,
       "direct_tests": [
         "combined_success_count_includes_zero_score_and_removes_blades_dynamically_pl_s_pb1_009_r",
         "debut_live_topdeck_active_opponent_no_draw",
@@ -23050,20 +23055,21 @@
         "himeno_bp5_three_same_group_picks_two",
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
-        "other_subunit_member_grants_exactly_one_heart05_and_excludes_self",
-        "rurino_bp5_cross_unit_same_group_all_selectable"
+        "other_subunit_constant_ignores_a_non_a_rise_member",
+        "other_subunit_member_grants_exactly_one_heart05_and_excludes_self"
       ],
-      "covering_test_count": 34,
+      "covering_test_count": 35,
       "direct_tests": [
         "discard_to_activate_opponent_recovers_live_from_waitroom",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "himeno_bp5_same_group_cost_excludes_no_group_cards",
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
+        "other_subunit_constant_ignores_a_non_a_rise_member",
         "other_subunit_member_grants_exactly_one_heart05_and_excludes_self",
         "two_copies_of_same_arise_member_grant_two_heart05",
         "two_other_arise_members_grant_two_heart05"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23128,20 +23134,21 @@
         "himeno_bp5_three_same_group_picks_two",
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
-        "other_subunit_member_grants_exactly_one_heart05_and_excludes_self",
-        "rurino_bp5_cross_unit_same_group_all_selectable"
+        "other_subunit_constant_ignores_a_non_a_rise_member",
+        "other_subunit_member_grants_exactly_one_heart05_and_excludes_self"
       ],
-      "covering_test_count": 34,
+      "covering_test_count": 35,
       "direct_tests": [
         "discard_to_activate_opponent_recovers_live_from_waitroom",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "himeno_bp5_same_group_cost_excludes_no_group_cards",
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
+        "other_subunit_constant_ignores_a_non_a_rise_member",
         "other_subunit_member_grants_exactly_one_heart05_and_excludes_self",
         "two_copies_of_same_arise_member_grant_two_heart05",
         "two_other_arise_members_grant_two_heart05"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -23179,18 +23186,20 @@
         "ericho_gains_only_the_chosen_heart_two_per_success_card",
         "honoka_recovers_nothing_when_no_milled_card_is_arise",
         "honoka_recovers_the_arise_member_she_just_milled",
+        "other_subunit_constant_ignores_a_non_a_rise_member",
         "other_subunit_member_grants_exactly_one_heart05_and_excludes_self",
         "two_copies_of_same_arise_member_grant_two_heart05",
         "two_other_arise_members_grant_two_heart05",
         "wakana_the_chosen_heart_replaces_her_printed_hearts"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 9,
       "direct_tests": [
         "honoka_recovers_the_arise_member_she_just_milled",
+        "other_subunit_constant_ignores_a_non_a_rise_member",
         "other_subunit_member_grants_exactly_one_heart05_and_excludes_self",
         "two_other_arise_members_grant_two_heart05"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -31275,12 +31284,18 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/constants/energy_count_and_stage_cost_constant_blade_test.rs",
         "engine/tests/test_modules/effects/position/area_move/himeno_debut_opponent_member_moved_to_own_front_area_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/live_start_total_blade_threshold_live_score_q116_test.rs",
         "engine/tests/test_modules/integration/multi_card/opponent_forced_position_change_arms_opponent_area_move_watcher_test.rs",
         "engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs"
       ],
       "covering_tests": [
+        "dream_with_you_blade_10_score_plus_1",
+        "dream_with_you_blade_6_no_score",
+        "dream_with_you_blade_exactly_ten_scores_plus_one",
+        "dream_with_you_reduced_yell_count_does_not_block_score",
         "himeko_debut_repositions_opponent_member_and_koko_responds",
         "himeko_gate_blocked_no_reposition_no_koko_response",
         "himena_bp6006_baton_only_with_murasakipark",
@@ -31301,18 +31316,16 @@
         "himeno_front_on_right_opponent_moves_to_left",
         "ll_bp2001_cannot_be_baton_touched_out",
         "mijuku_dreamer_refresh_condition_scores",
+        "natsumi_equal_stage_cost_total_grants_no_blades",
+        "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
+        "nico_pr021_constant_exactly_seven_energy_grants_two_blades",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
         "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active",
-        "own_position_change_rests_on_stage_low_blade_opponent",
-        "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
-        "s1_bp7_005_opponent_caused_placement_does_not_fire",
-        "s2_bp4_016_energy_placed_by_opponent_fires",
-        "s2_pb1_006_opponent_drag_arms_per_move",
-        "s2_pb1_006_own_debut_fires",
-        "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
+        "own_position_change_rests_on_stage_low_blade_opponent"
       ],
-      "covering_test_count": 29,
+      "covering_test_count": 36,
       "direct_tests": [
+        "dream_with_you_blade_exactly_ten_scores_plus_one",
         "himeko_debut_repositions_opponent_member_and_koko_responds",
         "himeko_gate_blocked_no_reposition_no_koko_response",
         "himeno_debut_a_second_miracle_member_still_qualifies",
@@ -31329,10 +31342,11 @@
         "himeno_front_no_opponent_skill_fails",
         "himeno_front_on_left_opponent_moves_to_right",
         "himeno_front_on_right_opponent_moves_to_left",
+        "natsumi_equal_stage_cost_total_grants_no_blades",
         "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active",
         "s2_pb1_006_opponent_drag_arms_per_move"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -31360,12 +31374,18 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/constants/energy_count_and_stage_cost_constant_blade_test.rs",
         "engine/tests/test_modules/effects/position/area_move/himeno_debut_opponent_member_moved_to_own_front_area_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/live_start_total_blade_threshold_live_score_q116_test.rs",
         "engine/tests/test_modules/integration/multi_card/opponent_forced_position_change_arms_opponent_area_move_watcher_test.rs",
         "engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs"
       ],
       "covering_tests": [
+        "dream_with_you_blade_10_score_plus_1",
+        "dream_with_you_blade_6_no_score",
+        "dream_with_you_blade_exactly_ten_scores_plus_one",
+        "dream_with_you_reduced_yell_count_does_not_block_score",
         "himeko_debut_repositions_opponent_member_and_koko_responds",
         "himeko_gate_blocked_no_reposition_no_koko_response",
         "himena_bp6006_baton_only_with_murasakipark",
@@ -31386,18 +31406,16 @@
         "himeno_front_on_right_opponent_moves_to_left",
         "ll_bp2001_cannot_be_baton_touched_out",
         "mijuku_dreamer_refresh_condition_scores",
+        "natsumi_equal_stage_cost_total_grants_no_blades",
+        "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
+        "nico_pr021_constant_exactly_seven_energy_grants_two_blades",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
         "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active",
-        "own_position_change_rests_on_stage_low_blade_opponent",
-        "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
-        "s1_bp7_005_opponent_caused_placement_does_not_fire",
-        "s2_bp4_016_energy_placed_by_opponent_fires",
-        "s2_pb1_006_opponent_drag_arms_per_move",
-        "s2_pb1_006_own_debut_fires",
-        "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
+        "own_position_change_rests_on_stage_low_blade_opponent"
       ],
-      "covering_test_count": 29,
+      "covering_test_count": 36,
       "direct_tests": [
+        "dream_with_you_blade_exactly_ten_scores_plus_one",
         "himeko_debut_repositions_opponent_member_and_koko_responds",
         "himeko_gate_blocked_no_reposition_no_koko_response",
         "himeno_debut_a_second_miracle_member_still_qualifies",
@@ -31414,10 +31432,11 @@
         "himeno_front_no_opponent_skill_fails",
         "himeno_front_on_left_opponent_moves_to_right",
         "himeno_front_on_right_opponent_moves_to_left",
+        "natsumi_equal_stage_cost_total_grants_no_blades",
         "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active",
         "s2_pb1_006_opponent_drag_arms_per_move"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -36909,6 +36928,7 @@
         "baton_both_hands_select_2_shuffle_3_under",
         "baton_both_hands_skip_keeps_none_shuffles_all_under",
         "both_success_zones_empty_grant_no_blades",
+        "both_success_zones_occupied_grant_no_blades",
         "bouken_gain_ability_draws_on_live_success",
         "bouken_gain_ability_no_draw_on_failed_live",
         "bouken_three_options",
@@ -36924,10 +36944,9 @@
         "center_other_member_cost_plus_two_deploy_sacrifice_from_full_stage_other_members_undisturbed",
         "center_wait_discard_cost_plus_two_deploy_basic_success",
         "center_wait_discard_cost_plus_two_deploy_cost_calculation",
-        "center_wait_discard_cost_plus_two_deploy_cost_reference_uses_sacrificed_not_self",
-        "center_wait_discard_cost_plus_two_deploy_exclude_self"
+        "center_wait_discard_cost_plus_two_deploy_cost_reference_uses_sacrificed_not_self"
       ],
-      "covering_test_count": 106,
+      "covering_test_count": 107,
       "direct_tests": [
         "aqours_member_with_member_underneath_gains_one_blade",
         "azalea_mulligan_redraws_openings_without_engine_pieces",
@@ -36938,6 +36957,7 @@
         "baton_both_hands_select_2_shuffle_3_under",
         "baton_both_hands_skip_keeps_none_shuffles_all_under",
         "both_success_zones_empty_grant_no_blades",
+        "both_success_zones_occupied_grant_no_blades",
         "bouken_gain_ability_draws_on_live_success",
         "bouken_gain_ability_no_draw_on_failed_live",
         "bouken_three_options",
@@ -36957,10 +36977,9 @@
         "center_wait_discard_cost_plus_two_deploy_selects_valid_target_among_wrong_group",
         "center_wait_discard_cost_plus_two_deploy_use_limit",
         "deep_resonance_aqours_center_cost9_fires",
-        "deep_resonance_aqours_center_cost9_ignores_left",
-        "determination_cascade_p1_failure_relocation_p2_success"
+        "deep_resonance_aqours_center_cost9_ignores_left"
       ],
-      "direct_test_count": 47,
+      "direct_test_count": 48,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -40155,7 +40174,7 @@
         "pl_pr_020_pr_live_total_eight_grants_constant_score_ability",
         "pl_sp_pb2_004_r_live_success_draw_score_or_revealed_live_and_neither"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 42,
       "direct_tests": [
         "a_success_zone_total_of_six_offers_the_ability",
         "combined_success_count_threshold_grants_blades_pl_s_pb1_009_r",
@@ -41030,18 +41049,20 @@
       "covering_tests": [
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
+        "natsumi_equal_stage_cost_total_grants_no_blades",
         "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
         "natsumi_three_blades_while_own_stage_cost_total_is_below_the_opponents",
         "nico_pr021_constant_exactly_seven_energy_grants_two_blades",
         "niko_two_blades_only_at_exactly_seven_energy_cards",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 8,
       "direct_tests": [
+        "natsumi_equal_stage_cost_total_grants_no_blades",
         "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
         "natsumi_three_blades_while_own_stage_cost_total_is_below_the_opponents"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -43146,7 +43167,7 @@
         "hareruya_q74_multiname_distinct_counting",
         "kanon_activation_choice_condition_discard_flow"
       ],
-      "covering_test_count": 69,
+      "covering_test_count": 70,
       "direct_tests": [
         "distortion_basic_energy_refresh_with_catchu",
         "distortion_exact_max_boundary_6_wait_all_refreshed",
@@ -51981,7 +52002,7 @@
         "pl_bp4_006_r_low_success_score_does_not_fetch_mus_member",
         "pl_bp4_006_r_score_three_or_more_fetches_mus_member"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 42,
       "direct_tests": [
         "hs_pb1_021_live_success_with_dollchestra_in_live_zone_draws_one",
         "link_to_the_future_104_to_base_no_match",
@@ -60896,6 +60917,7 @@
       "covering_tests": [
         "dream_with_you_blade_10_score_plus_1",
         "dream_with_you_blade_6_no_score",
+        "dream_with_you_blade_exactly_ten_scores_plus_one",
         "dream_with_you_reduced_yell_count_does_not_block_score",
         "fuyumari_q118_card_count_integrity",
         "fuyumari_q118_duplicate_names_distinct_filter_works",
@@ -60922,13 +60944,13 @@
         "issue4_you_exclude_aqours_live_start",
         "issue5_solitude_rain_heart_color_scoring",
         "issue6_natsumi_blade_expires_after_live_victory_determination",
-        "issue6_natsumi_low_energy_no_blade",
-        "issue6_natsumi_self_and_other_blade"
+        "issue6_natsumi_low_energy_no_blade"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 49,
       "direct_tests": [
         "dream_with_you_blade_10_score_plus_1",
         "dream_with_you_blade_6_no_score",
+        "dream_with_you_blade_exactly_ten_scores_plus_one",
         "dream_with_you_reduced_yell_count_does_not_block_score",
         "fuyumari_q118_three_distinct_cards_opponent_picks_middle",
         "issue10_dream_with_you_high_blade_plus_1_score",
@@ -60938,7 +60960,7 @@
         "toubatsu_duplicate_names_in_discard_opponent_only_sees_correct_cards",
         "toubatsu_q118_2_distinct_live_cards_works"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -63031,14 +63053,16 @@
       ],
       "covering_tests": [
         "pl_s_bp6_010_n_live_requires_four_heart02_grants_one_heart02",
-        "pl_s_bp6_010_n_live_requires_no_heart02_grants_none"
+        "pl_s_bp6_010_n_live_requires_no_heart02_grants_none",
+        "pl_s_bp6_010_n_live_requires_two_heart02_grants_none"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 3,
       "direct_tests": [
         "pl_s_bp6_010_n_live_requires_four_heart02_grants_one_heart02",
-        "pl_s_bp6_010_n_live_requires_no_heart02_grants_none"
+        "pl_s_bp6_010_n_live_requires_no_heart02_grants_none",
+        "pl_s_bp6_010_n_live_requires_two_heart02_grants_none"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -63753,14 +63777,16 @@
       ],
       "covering_tests": [
         "s_bp7_014_constant_energy_tied_grants_no_heart02",
+        "s_bp7_014_constant_one_energy_lead_grants_exactly_one_heart02",
         "s_bp7_014_constant_opponent_energy_ahead_grants_heart02"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 3,
       "direct_tests": [
         "s_bp7_014_constant_energy_tied_grants_no_heart02",
+        "s_bp7_014_constant_one_energy_lead_grants_exactly_one_heart02",
         "s_bp7_014_constant_opponent_energy_ahead_grants_heart02"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -67558,14 +67584,16 @@
       ],
       "covering_tests": [
         "sp_bp7_020_constant_own_energy_ahead_grants_two_blades",
-        "sp_bp7_020_constant_own_energy_behind_grants_no_blades"
+        "sp_bp7_020_constant_own_energy_behind_grants_no_blades",
+        "sp_bp7_020_constant_own_energy_tied_grants_no_blades"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 3,
       "direct_tests": [
         "sp_bp7_020_constant_own_energy_ahead_grants_two_blades",
-        "sp_bp7_020_constant_own_energy_behind_grants_no_blades"
+        "sp_bp7_020_constant_own_energy_behind_grants_no_blades",
+        "sp_bp7_020_constant_own_energy_tied_grants_no_blades"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

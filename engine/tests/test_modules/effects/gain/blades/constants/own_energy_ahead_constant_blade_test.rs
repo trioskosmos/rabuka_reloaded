@@ -26,6 +26,26 @@ fn sp_bp7_020_constant_own_energy_ahead_grants_two_blades() {
     );
 }
 
+/// 「自分のエネルギーが相手より多い」 is strict. The positive and negative
+/// cases used a two-energy lead/deficit, so a `>=` implementation passed both.
+#[test]
+fn sp_bp7_020_constant_own_energy_tied_grants_no_blades() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let me = game.id("PL!SP-bp7-020-N");
+    game.state.player1.stage.stage[0] = me;
+    game.give_energy(2);
+    give_opp_energy(&mut game, 2);
+
+    game.state.recalculate_constants();
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(me),
+        0,
+        "energy tied -> no blades; the print says より多い, not 以上"
+    );
+}
+
 #[test]
 fn sp_bp7_020_constant_own_energy_behind_grants_no_blades() {
     let db = load_real_database();

@@ -67,6 +67,37 @@ fn success_score_sum_threshold_and_boundary_grants_hearts_pl_bp5_008_r() {
     );
 }
 
+/// The printed threshold is a score total of 6 or more. 0/3/6/9 were already
+/// staged, but the one-short separator 5 never was; a `>= 5` threshold would
+/// pass every previous case. Scores 3 + 1 + 1 isolate that boundary.
+#[test]
+fn success_score_sum_five_is_just_below_threshold_pl_bp5_008_r() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let hanayo = game.id("PL!-bp5-008-R");
+    game.add_to_stage(MemberArea::Center, hanayo);
+    game.state
+        .player1
+        .success_live_card_zone
+        .add_card(game.id("PL!-sd1-021-SD")); // score 3
+    game.state
+        .player1
+        .success_live_card_zone
+        .add_card(game.id("PL!-sd1-019-SD")); // score 1
+    game.state
+        .player1
+        .success_live_card_zone
+        .add_card(game.new_id("PL!-sd1-019-SD")); // score 1
+
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.get_heart_modifier(hanayo, HeartColor::Heart03),
+        0,
+        "score total exactly 5 < 6 -> no heart03"
+    );
+}
+
 #[test]
 fn success_score_sum_grants_fixed_exact_color_hearts_pl_bp5_008_r() {
     let db = load_real_database();

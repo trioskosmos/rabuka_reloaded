@@ -112,13 +112,13 @@ Exactly 2 blades; 3/4/5 pass. The 登場 clause (左サイド/右サイド → 2
 常時 is never evaluated off-centre, so a dropped position gate is invisible. Fix: `== 2` at
 centre, `== 0` at left/right.
 
-**G2. `PL!-bp5-111-R` 綺羅ツバサ — 『A-RISE』 filter never isolated.**
+**FIXED (wave 13). G2. `PL!-bp5-111-R` 綺羅ツバサ — 『A-RISE』 filter never isolated.**
 「このメンバー以外の『A-RISE』のメンバー**1人につき**heart05」. Only A-RISE fixtures are staged
 (0/1/2 cases), so an implementation counting *any* other member satisfies all of them. Both the
 unit filter and the self-exclusion are unproven. Fix: stage `PL!-sd1-010-SD` (Printemps) beside
 her → expect 0.
 
-**G3. `PL!S-bp2-001-R` 高海千歌 — two-clause AND tested only with both clauses failing.**
+**FIXED (wave 13). G3. `PL!S-bp2-001-R` 高海千歌 — two-clause AND tested only with both clauses failing.**
 「自分の成功ライブカード置き場のカードが**0枚で**、**かつ**相手の成功ライブカード置き場にカードが
 1枚以上ある場合」. The negative stages own=1, opponent=0 — both clauses fail at once. An
 implementation that drops the "own must be 0" clause passes everything. Fix: put a live in
@@ -137,10 +137,10 @@ The positive is `> 0` (a double grant passes) and the negative leaves the oppone
 **empty**, so an implementation counting *both* players' R3BIRTH members passes both. Fix: 2
 R3BIRTH on p1 + 1 on p2 → expect 0; and 4 on p1 → expect 0 (the print says 3人, exact).
 
-**G6. `PL!S-bp6-010-N` 高海千歌 — heart02 sum ≥ 4 staged at 4 and 0 only.**
+**FIXED (wave 13). G6. `PL!S-bp6-010-N` 高海千歌 — heart02 sum ≥ 4 staged at 4 and 0 only.**
 Fix: `PL!S-PR-023-PR` (need heart02 = 2) → expect 0.
 
-**G7. `PL!-bp5-008-R` 小泉花陽 — スコアの合計 ≥ 6 staged at 0/3/6/9, never 5.**
+**FIXED (wave 13). G7. `PL!-bp5-008-R` 小泉花陽 — スコアの合計 ≥ 6 staged at 0/3/6/9, never 5.**
 Fix: `PL!-sd1-021-SD` (3) + `PL!-sd1-019-SD` (1) + `PL!SP-bp1-023-L` (1) = 5 → expect 0.
 
 **G8. `PL!SP-sd2-008-SD2` 若菜四季 — コスト13以上 never staged at the bound, positive uses `> 0`.**
@@ -148,7 +148,7 @@ Staged at 15 and 4, so `>= 14` passes. **No cost-12 card exists in the corpus**,
 tightest below-boundary fixture is cost 11, leaving 11-vs-13 ambiguous. Fix: `PL!-bp5-008-R`
 (cost 13) → 1 heart03 exactly; plus a cost-11 fixture → 0.
 
-**G9. `PL!S-bp7-014-N` / `PL!S-pb1-005-PR` 渡辺曜 — 「相手より多い」 never staged at a margin of 1.**
+**FIXED (wave 13). G9. `PL!S-bp7-014-N` / `PL!S-pb1-005-PR` 渡辺曜 — 「相手より多い」 never staged at a margin of 1.**
 Margins tested are ≥ 2 and 0. A defect needing a 2-card lead passes. Fix: self 1 / opp 2 → exactly
 1 heart02; 6/7 → exactly 3 blades.
 
@@ -156,7 +156,7 @@ Margins tested are ≥ 2 and 0. A defect needing a 2-card lead passes. Fix: self
 A flat `+2` passes. Fix: 1 success card → `heart05 == 1`; 0 → 0; `select_option(0)` → heart04;
 `select_option(2)` → heart06.
 
-**G11. `PL!SP-bp7-020-N` / `PL!SP-bp4-009-R` 鬼塚夏美 — the tie is never staged.**
+**FIXED (wave 13). G11. `PL!SP-bp7-020-N` / `PL!SP-bp4-009-R` 鬼塚夏美 — the tie is never staged.**
 「自分のエネルギーが相手より**多い**かぎり」 and 「合計が相手より**低い**かぎり」. Equal totals are
 never staged, so `>=` / `<=` pass. Fix: 2 vs 2 → 0 blades; opponent stage total equal → 0.
 
@@ -217,7 +217,7 @@ quoting 「ライブの合計スコアを＋1する」, the file contains **no s
 only checked in the sibling `_q130_edges_test.rs`. Fix: unconditional `expect`, plus
 `p1_constant_total_score_bonus == 1` on decline and `0` on accept.
 
-**C7. `PL!SP-pb2-048-L` ディストーション — heart02 = 8, one below the gate, never staged.**
+**FIXED before wave 13 (stale note; verified). C7. `PL!SP-pb2-048-L` ディストーション — heart02 = 8, one below the gate, never staged.**
 Tests produce 6, 7, 7, 9 — so `>= 8` passes the whole file. Fix: two distinct CatChu! names
 (`PL!SP-bp1-012-N` + `PL!SP-bp1-015-N`) → need heart02 == 8 **and** no score.
 
@@ -290,7 +290,7 @@ cards are *accounted for* in the waitroom rather than merely absent from hand.
 10 comes from two `PL!S-bp5-007-R` (heart04:5 each) and 5 from one, so **9 is never staged** —
 the sharp separator. Fix: `PL!S-bp5-007-R` (5) + two `PL!S-sd1-003-SD` (heart04:2) = **9** → +0.
 
-**S3. `PL!N-sd1-028-SD` Dream with You — 「ブレードの合計が10以上」 staged at 12 and 7, never 10.**
+**FIXED (wave 13). S3. `PL!N-sd1-028-SD` Dream with You — 「ブレードの合計が10以上」 staged at 12 and 7, never 10.**
 Same test's `assert!(initial_yell_revealed_cards.len() <= 9)` is an inequality where the Q116
 text fixes 9 exactly. Fix: `PL!S-PR-014-PR` (blade 6) + `PL!HS-pb1-014-R` (blade 4) = **10** → +1.
 

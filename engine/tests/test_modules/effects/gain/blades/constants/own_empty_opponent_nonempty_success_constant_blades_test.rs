@@ -89,6 +89,36 @@ fn both_success_zones_empty_grant_no_blades() {
     );
 }
 
+/// The print is an AND: own zone must be 0 **and** opponent zone must have 1+.
+/// The existing negative staged own=1 and opponent=0, so both clauses failed at
+/// once; dropping 「自分の〜0枚で」 would still pass it. This case leaves the
+/// opponent clause true and changes only the own-zone clause.
+#[test]
+fn both_success_zones_occupied_grant_no_blades() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db.clone());
+
+    let riko = game.id("PL!S-bp2-001-R");
+    game.add_to_stage(MemberArea::Center, riko);
+    game.state
+        .player1
+        .success_live_card_zone
+        .cards
+        .push(game.id("PL!-sd1-019-SD"));
+    game.state
+        .player2
+        .success_live_card_zone
+        .cards
+        .push(game.new_id("PL!-sd1-019-SD"));
+
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.get_blade_modifier(riko),
+        0,
+        "Riko: own=1 makes the AND false even when opponent=1"
+    );
+}
+
 /// Edge case: Condition goes from met → unmet when opponent's cards are removed.
 #[test]
 fn opponent_success_removal_clears_three_blade_bonus() {

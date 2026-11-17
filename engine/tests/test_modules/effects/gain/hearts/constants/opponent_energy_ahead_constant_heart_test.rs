@@ -33,6 +33,28 @@ fn s_bp7_014_constant_opponent_energy_ahead_grants_heart02() {
     );
 }
 
+/// The previous positive used a two-energy lead, so an implementation that
+/// needed a two-card margin was indistinguishable from the printed 「多い」.
+/// This is the smallest true case: opponent 2, self 1.
+#[test]
+fn s_bp7_014_constant_one_energy_lead_grants_exactly_one_heart02() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let me = game.id("PL!S-bp7-014-N");
+    game.state.player1.stage.stage[0] = me;
+    game.give_energy(1);
+    give_opp_energy(&mut game, 2);
+
+    game.state.recalculate_constants();
+
+    const H02: rabuka_engine::card::HeartColor = rabuka_engine::card::HeartColor::Heart02;
+    assert_eq!(
+        game.state.mods.get_heart_modifier(me, H02),
+        1,
+        "a one-energy lead satisfies 「相手より多い」 and grants exactly one heart02"
+    );
+}
+
 #[test]
 fn s_bp7_014_constant_energy_tied_grants_no_heart02() {
     let db = load_real_database();

@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ABILITIES = os.path.join(HERE, "abilities.json")
@@ -171,6 +172,18 @@ def s5_validation(data):
     return False
 
 
+def normalize_card_id(value):
+    """Fold the card-number spellings that are equivalent in Rust source.
+
+    Parallel prints appear as `...-R＋` in card data and either as a literal
+    full-width plus or as the Rust escape `\\u{ff0b}` in test strings. NFKC
+    folds the former to ASCII `+`; the explicit replacement handles the latter
+    before the regex runs. Without this, section 6 reports covered abilities
+    as untested and the real backlog is buried in false positives.
+    """
+    return unicodedata.normalize("NFKC", value.replace("\\u{ff0b}", "＋"))
+
+
 def s6_untested(data):
     # Collect every card id quoted in the Rust test suite.
     #
@@ -187,12 +200,12 @@ def s6_untested(data):
             if not fn.endswith(".rs") or fn == TEST_INVENTORY_NAME:
                 continue
             txt = open(os.path.join(root, fn), encoding="utf-8", errors="replace").read()
-            covered |= set(pat.findall(txt))
+            covered |= set(pat.findall(normalize_card_id(txt)))
 
     def base_ids(cards):
         out = set()
         for c in cards or []:
-            out.add(c.split(" | ")[0].strip())
+            out.add(normalize_card_id(c.split(" | ")[0].strip()))
         return out
 
     missing = []

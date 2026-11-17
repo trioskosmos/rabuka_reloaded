@@ -47,6 +47,54 @@ fn dream_with_you_blade_10_score_plus_1() {
     assert_eq!(mod_val, 1, "Blade ≥10 → score +1");
 }
 
+/// The printed threshold is 10 or more. The previous fixtures staged 12 and 7,
+/// so a threshold of 9, 10, 11 or 12 produced identical results. These two
+/// members total exactly 10; the empty third slot matters because filler cards
+/// themselves often carry a blade.
+#[test]
+fn dream_with_you_blade_exactly_ten_scores_plus_one() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let dream = game.id("PL!N-sd1-028-SD");
+    let filler = game.id("PL!-sd1-010-SD");
+    let blader6 = game.id("PL!S-PR-014-PR");
+    let blader4 = game.id("PL!HS-pb1-014-R");
+
+    game.state.player1.main_deck.cards.clear();
+    game.state.player2.main_deck.cards.clear();
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+
+    assert_eq!(
+        game.db.get_card(blader6).map(|c| c.blade),
+        Some(6),
+        "fixture blade6 must contribute exactly six"
+    );
+    assert_eq!(
+        game.db.get_card(blader4).map(|c| c.blade),
+        Some(4),
+        "fixture blade4 must contribute exactly four"
+    );
+    game.state.player1.stage.stage = [blader6, blader4, -1];
+    game.state.player1.hand.cards.push(dream);
+    game.state.player1.hand.cards.push(filler);
+
+    advance_to_live_set(&mut game);
+    game.set_live_card(dream);
+    game.pass();
+    game.pass();
+    game.drain_choices();
+
+    assert_eq!(
+        game.state.mods.get_score_modifier(dream),
+        1,
+        "total blade exactly 10 satisfies 「10以上」"
+    );
+}
+
 #[test]
 fn dream_with_you_blade_6_no_score() {
     let db = load_real_database();
@@ -111,7 +159,16 @@ fn dream_with_you_reduced_yell_count_does_not_block_score() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
 
-    assert!(game.state.initial_yell_revealed_cards.len() <= 9);
+    // The yell buffer has already been consumed by this point, so assert the
+    // printed Wien reduction through the value it actually controls. A base of
+    // 10 checks minus the printed 8 must leave exactly 2, while the blade
+    // threshold below still scores +1.
+    let p1_id = game.state.player1.id.clone();
+    let _ = game.state.perform_cheer_check(&p1_id, 10);
+    assert_eq!(
+        game.state.cheer_checks_required, 2,
+        "Wien's printed eight-card yell reduction must be active"
+    );
     assert_eq!(
         game.state.mods.get_score_modifier(dream),
         1,
