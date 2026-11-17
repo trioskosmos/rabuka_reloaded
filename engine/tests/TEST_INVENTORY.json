@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-17T18:54:18.277421+00:00",
+  "generated_at": "2026-11-17T19:02:23.372880+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1086,
-  "n_tests": 4820,
+  "n_tests": 4822,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1229,7 +1229,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4820,
+  "n_test_fns_parsed": 4822,
   "abilities": [
     {
       "idx": 0,
@@ -2586,7 +2586,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 272,
+      "covering_test_count": 273,
       "direct_tests": [
         "ab0_places_dive_ab1_grants_blade",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -2598,7 +2598,8 @@
         "kasumi_bp8_014_declining_the_cost_grants_no_blades",
         "kasumi_bp8_014_paying_the_waitroom_cost_grants_two_blades",
         "like_a_treasure_niji_member_not_added",
-        "live_start_optional_energy_gains_chosen_heart",
+        "live_start_declining_the_energy_cost_spends_nothing_and_grants_no_heart",
+        "live_start_paying_one_energy_gains_chosen_heart04",
         "niji_bp5_partner_with_blade_heart_nothing_fires",
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
         "shioriko_excludes_nijigasaki_members_that_have_a_blade_heart",
@@ -2612,7 +2613,7 @@
         "vivid_world_missing_heart_color",
         "wrong_target_retrieval_does_not_arm_dive"
       ],
-      "direct_test_count": 23,
+      "direct_test_count": 24,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2840,7 +2841,7 @@
         "engine/tests/test_modules/effects/energy/place/seven_liella_reveals_pl_sp_pr_018_pr_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/moved_right_side_pl_sp_bp4_020_n_test.rs",
-        "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_energy_color_choice_heart01_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/color_choice/nijigaku_wait_cost_chosen_heart01_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_chosen_heart_area_moved_member_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/effects/look_select/reorder_top/skip_all_reorder_sends_all_to_waitroom_test.rs",
@@ -2896,7 +2897,7 @@
         "hanabiko_hand_to_discard_no_trigger",
         "hanabiko_replaced_by_new_card_on_same_position_triggers"
       ],
-      "covering_test_count": 203,
+      "covering_test_count": 204,
       "direct_tests": [
         "baton_touch_does_not_lock_all_full_lanes",
         "baton_touch_moves_replaced_member_to_waitroom",
@@ -2929,7 +2930,7 @@
         "live_start_discard_reactivate_heart_active_member_not_affected",
         "live_start_discard_reactivate_heart_no_wait_members_no_heart"
       ],
-      "direct_test_count": 85,
+      "direct_test_count": 84,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -3514,7 +3515,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 240,
+      "covering_test_count": 241,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -3526,7 +3527,8 @@
         "kasumi_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
         "kasumi_bp8_014_declining_the_cost_grants_no_blades",
         "kasumi_bp8_014_paying_the_waitroom_cost_grants_two_blades",
-        "live_start_optional_energy_gains_chosen_heart",
+        "live_start_declining_the_energy_cost_spends_nothing_and_grants_no_heart",
+        "live_start_paying_one_energy_gains_chosen_heart04",
         "niji_bp5_partner_with_blade_heart_nothing_fires",
         "only_the_in_bound_member_is_affected",
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
@@ -3540,7 +3542,7 @@
         "vivid_world_live_phase_blade_and_success",
         "vivid_world_missing_heart_color"
       ],
-      "direct_test_count": 23,
+      "direct_test_count": 24,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33739,11 +33741,12 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_energy_color_choice_heart01_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/color_choice/nijigaku_wait_cost_chosen_heart01_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_two_reveal_named_member_to_hand_test.rs"
       ],
       "covering_tests": [
-        "pl_n_bp7_012_r_paid_energy_and_first_color_choice_grant_one_heart01",
+        "pl_n_bp7_012_r_declining_the_wait_grants_no_heart_and_waits_nobody",
+        "pl_n_bp7_012_r_wait_cost_waits_a_nijigaku_member_then_grants_heart01",
         "pl_n_pb1_016_r_named_look_removes_karin_from_deck",
         "pl_n_pb1_018_r_looks_two_reveals_kanata_to_hand",
         "pl_n_pb1_018_r_no_matching_kanata_adds_nothing_to_hand",
@@ -33751,12 +33754,13 @@
         "pl_n_pb1_021_r_wrong_character_stays_out_of_hand",
         "pl_n_pb1_024_r_looks_two_reveals_lanzhu_to_hand"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 8,
       "direct_tests": [
-        "pl_n_bp7_012_r_paid_energy_and_first_color_choice_grant_one_heart01",
+        "pl_n_bp7_012_r_declining_the_wait_grants_no_heart_and_waits_nobody",
+        "pl_n_bp7_012_r_wait_cost_waits_a_nijigaku_member_then_grants_heart01",
         "pl_n_pb1_021_r_wrong_character_stays_out_of_hand"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -60880,7 +60884,7 @@
         "engine/tests/test_modules/effects/energy/place/self_waitroom_six_energy_gate_pl_sp_bp5_021_n_test.rs",
         "engine/tests/test_modules/effects/energy/place/seven_liella_reveals_pl_sp_pr_018_pr_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/moved_right_side_pl_sp_bp4_020_n_test.rs",
-        "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_energy_color_choice_heart01_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/color_choice/nijigaku_wait_cost_chosen_heart01_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_chosen_heart_area_moved_member_test.rs",
         "engine/tests/test_modules/effects/look_select/reorder_top/skip_all_reorder_sends_all_to_waitroom_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/look_four_take_live_with_heart_requirement_test.rs",
@@ -60933,7 +60937,7 @@
         "issue17_suzu_cost_bonus_condition_met",
         "issue17_suzu_cost_bonus_condition_not_met"
       ],
-      "covering_test_count": 146,
+      "covering_test_count": 147,
       "direct_tests": [
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
@@ -60966,7 +60970,7 @@
         "pl_hs_pb1_004_r_declined_discard_skips_mill_and_live_recovery",
         "pl_hs_pb1_004_r_paid_discard_mills_three_recovers_cerise_bouquet_live"
       ],
-      "direct_test_count": 69,
+      "direct_test_count": 68,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

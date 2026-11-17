@@ -105,7 +105,9 @@ the FINDINGS ledger §C3 (write-up in git history).
 
 ---
 
-## OPEN — `effects/gain/**`
+## CLOSED — `effects/gain/**`
+
+No open weak-assertion rows remain in this section (G1–G16 all closed).
 
 **FIXED before wave 14 (stale note; verified). G1. `PL!SP-bp4-003-R` 嵐千砂都 — 常時 センター ブレード×2, asserted `>= 2`.**
 Exactly 2 blades; 3/4/5 pass. The 登場 clause (左サイド/右サイド → 2枚引) is never touched and the
@@ -171,15 +173,18 @@ A flat `+2` passes. Fix: 1 success card → `heart05 == 1`; 0 → 0; `select_opt
 「自分のエネルギーが相手より**多い**かぎり」 and 「合計が相手より**低い**かぎり」. Equal totals are
 never staged, so `>=` / `<=` pass. Fix: 2 vs 2 → 0 blades; opponent stage total equal → 0.
 
-**G12. `PL!N-bp7-012-R` 鐘嵐珠 — test file mis-describes the cost, and never pays or declines.**
-The file is named `paid_energy_color_choice_heart01_test` and comments an 「{{E}} gate」, but
-the print's cost is **waiting a 『虹ヶ咲』 member**, not energy. It never asserts that a member
-actually became waited, and never takes the other branch. Fix: assert the chosen member gains
-`wait`; add a decline case → 0 hearts.
+**FIXED (wave 17). G12. `PL!N-bp7-012-R` 鐘嵐珠 — test file mis-described the cost, and never paid or declined.**
+Renamed to `nijigaku_wait_cost_chosen_heart01_test.rs`. The card prints
+「『虹ヶ咲』のメンバー1人をウェイトにしてもよい」, not an energy cost. The pay test now
+stages a real 虹ヶ咲 member, asserts the Yes/No prompt, selects that member, and pins her
+`wait` orientation plus an unchanged energy zone before choosing heart01; the new decline
+test asserts no member waited, no energy spent, and all six heart modifiers zero.
 
-**G13. `PL!N-bp1-003-R＋` 桜坂しずく — comments say "discard cost", the print is 「{{E}}支払ってもよい」.**
-The test takes the **skip** branch and still asserts the grant, and never pays. Fix: pay →
-heart04 == 1 **and** the energy zone shrinks by 1; decline → 0.
+**FIXED (wave 17). G13. `PL!N-bp1-003-R＋` 桜坂しずく — comments said "discard cost", the print is 「{{E}}支払ってもよい」.**
+The pay test now captures active energy immediately before the Skip/Pay prompt and asserts
+`active_count()` drops by exactly one when it pays and chooses heart04; only the chosen colour
+is granted. The new decline case asserts the energy is unchanged and all six heart modifiers
+stay at zero. The live-start ability is distinct from this card's debut hand-discard cost.
 
 **FIXED (wave 14). G14. `PL!SP-bp5-016-N` 葉月恋 — a negative advertised but never asserted.**
 `ten_energy_constant_heart06_test.rs` ends with `// Negative: drop below threshold` and no
