@@ -1,5 +1,18 @@
 use crate::helpers::*;
+use rabuka_engine::ability::util::card_matches_group_str;
 use rabuka_engine::card::HeartColor;
+
+fn need_colour_sum(game: &TestGame, card_id: i16, colours: &[HeartColor]) -> u8 {
+    let card = game.db.get_card(card_id).expect("fixture must resolve");
+    let need = card
+        .need_heart
+        .as_ref()
+        .expect("live fixtures must carry need_heart");
+    colours
+        .iter()
+        .map(|colour| need.hearts.get(colour).copied().unwrap_or(0))
+        .sum()
+}
 
 fn fill_decks(game: &mut TestGame, filler: i16) {
     game.state.player1.main_deck.cards.clear();
@@ -123,6 +136,96 @@ fn group_only_required_hearts_twelve_live_start_non_aq_present_all_members_fails
     assert_eq!(
         all, 0,
         "non-Aqours in zone → all_members check fails → no hearts"
+    );
+}
+
+/// The old group negative also failed the sum (3 < 12), so a build that dropped
+/// the 『Aqours』 filter entirely still passed. This one keeps the sum at 14 and
+/// changes ONLY the group: two non-Aqours lives, enough h02/h04/h05 in total.
+#[test]
+fn group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let riko = game.id("PL!S-bp6-002-SEC");
+    let filler = game.id("PL!-sd1-010-SD");
+    let non_aq_a = game.id("PL!HS-bp1-021-L"); // h04 = 5
+    let non_aq_b = game.id("PL!HS-bp5-019-L"); // h04 = 9
+    let counted = [HeartColor::Heart02, HeartColor::Heart04, HeartColor::Heart05];
+
+    for card_id in [non_aq_a, non_aq_b] {
+        assert!(
+            !card_matches_group_str(&game.db, card_id, Some("Aqours")),
+            "negative fixture must actually be outside Aqours"
+        );
+    }
+    assert_eq!(
+        need_colour_sum(&game, non_aq_a, &counted)
+            + need_colour_sum(&game, non_aq_b, &counted),
+        14,
+        "precondition: non-Aqours need total is above the printed 12"
+    );
+
+    game.state.player1.stage.stage = [-1, riko, -1];
+    game.state.player1.live_card_zone.cards.push(non_aq_a);
+    game.state.player1.live_card_zone.cards.push(non_aq_b);
+    fill_decks(&mut game, filler);
+
+    trigger_ability(&mut game, riko, "ライブ開始時");
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(riko, HeartColor::All),
+        0,
+        "sum 14 >= 12, but the zone is not Aqours-only → the group clause must still fail"
+    );
+}
+
+/// A build that summed every need-heart colour would qualify here: each
+/// SELF CONTROL!! has h05=2 and h06=2, so three copies have 12 counted hearts
+/// when h06 is wrongly included, but only 6 of the printed h02/h04/h05.
+#[test]
+fn group_only_required_hearts_twelve_ignores_non_requested_need_hearts() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let riko = game.id("PL!S-bp6-002-SEC");
+    let filler = game.id("PL!-sd1-010-SD");
+    let live = game.id("PL!S-bp5-022-L"); // h05=2, h06=2
+    let counted = [HeartColor::Heart02, HeartColor::Heart04, HeartColor::Heart05];
+    let all_colours = [
+        HeartColor::Heart01,
+        HeartColor::Heart02,
+        HeartColor::Heart03,
+        HeartColor::Heart04,
+        HeartColor::Heart05,
+        HeartColor::Heart06,
+    ];
+
+    assert!(
+        card_matches_group_str(&game.db, live, Some("Aqours")),
+        "fixture must be Aqours so only the colour clause can reject it"
+    );
+    assert_eq!(
+        need_colour_sum(&game, live, &counted),
+        2,
+        "precondition: only two printed colours per copy"
+    );
+    assert_eq!(
+        need_colour_sum(&game, live, &all_colours),
+        4,
+        "precondition: h06 doubles the all-colour total"
+    );
+
+    game.state.player1.stage.stage = [-1, riko, -1];
+    for _ in 0..3 {
+        game.state.player1.live_card_zone.cards.push(live);
+    }
+    fill_decks(&mut game, filler);
+
+    trigger_ability(&mut game, riko, "ライブ開始時");
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(riko, HeartColor::All),
+        0,
+        "h02+h04+h05 total is 6; h06 must not be folded into the printed sum"
     );
 }
 

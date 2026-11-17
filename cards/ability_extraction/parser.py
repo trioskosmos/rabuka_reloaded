@@ -16835,8 +16835,31 @@ def _fix_bp8_sunny_day_different_name(ability, eff, t):
             node.pop("group_names", None)
 
 
+def _fix_collective_heart_color_presence(ability, eff, t):
+    """「heart02、heart04、heart05を持つ …カードがそれぞれある場合」 is collective.
+
+    The three colours are existence clauses over the named set of cards: one
+    revealed Aqours member may carry all three, or three different members may
+    carry one each. Plain `heart_colors` on a `location_condition` means ANY
+    matching card, which silently accepted a two-of-three reveal for
+    PL!S-bp7-022-L. Mark the collective reading; `require_all_heart_colors`
+    would be wrong here because it is a per-card filter used by select legs.
+    """
+    cond = eff.get("condition")
+    if not isinstance(cond, dict) or cond.get("type") != "location_condition":
+        return
+    colors = cond.get("heart_colors") or []
+    if len(colors) < 2:
+        return
+    ct = cond.get("text") or t or ""
+    if "それぞれある場合" not in ct and "それぞれある" not in ct:
+        return
+    cond["all_heart_colors_present"] = True
+
+
 _CORPUS_FIXES = (
     _fix_leaked_condition_heart_colors,
+    _fix_collective_heart_color_presence,
     _fix_cost_card_property,
     _fix_primary_effect_trailing_period,
     _fix_conditional_on_result_pass,

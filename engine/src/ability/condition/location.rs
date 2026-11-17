@@ -963,6 +963,33 @@ impl<'a> ConditionContext<'a> {
                 .and_then(|g| g.first().map(|s| s.as_str()))
         });
 
+        // 「heart02、heart04、heart05を持つ …メンバーカードがそれぞれある場合」
+        // asks for one matching card PER colour, not one card holding every
+        // colour and not one card holding any colour. The parser marks this
+        // reading with `all_heart_colors_present`; the ordinary scan below
+        // would answer `any(card matches ANY colour)`, which let a two-of-three
+        // reveal satisfy PL!S-bp7-022-L 恋になりたいAQUARIUM.
+        if condition.get_all_heart_colors_present().unwrap_or(false) {
+            let colors = condition.get_heart_colors().unwrap_or(&[]);
+            if colors.is_empty() {
+                return true;
+            }
+            let mut collective_filter = condition.filter_subset();
+            collective_filter.card_type = condition.get_card_type().map(|ct| ct.as_str());
+            collective_filter.group = effective_group;
+            return colors.iter().all(|color| {
+                cards.iter().any(|&id| {
+                    id != -1
+                        && collective_filter.matches(card_db, id, true)
+                        && util::card_matches_heart_colors(
+                            card_db,
+                            id,
+                            core::slice::from_ref(color),
+                        )
+                })
+            });
+        }
+
         // Hoisted above the scan: the operator and threshold decide whether the
         // scan can stop at the first match (see `monotone_exists` below). Both
         // are pure functions of `condition`.

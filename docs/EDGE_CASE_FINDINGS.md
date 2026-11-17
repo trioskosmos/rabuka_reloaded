@@ -124,7 +124,7 @@ her → expect 0.
 implementation that drops the "own must be 0" clause passes everything. Fix: put a live in
 **both** success zones → own fails, opponent passes → expect 0 blades.
 
-**G4. `PL!S-bp6-002-SEC` 桜内梨子 — two blind spots, both need care.**
+**FIXED (wave 15). G4. `PL!S-bp6-002-SEC` 桜内梨子 — two blind spots, both need care.**
 「『Aqours』のみ**で**、**かつ**それらの必要ハートに含まれるheart02とheart04とheart05の**合計**が
 12以上」. (i) The non-Aqours negative also fails the sum (3 < 12), proving nothing about the
 group. (ii) Every positive fixture's `need_heart` is *entirely* 02/04/05, so "sum only these
@@ -132,10 +132,21 @@ three colours" is indistinguishable from "sum all need_hearts". Fixes: a 虹ヶ�
 02/05 beside two Aqours 02/04/05 cards reaching 13; and 3× an Aqours live whose non-02/04/05
 hearts push the all-heart total over 12 while the 02/04/05 total stays at 6.
 
-**G5. `PL!N-bp7-024-N` 鐘嵐珠 — 「3人いる場合」 and 「自分のステージ」 both unproven, positive uses `> 0`.**
+Wave 15 close: the named 虹ヶ咲 7-in-02/05 fixture does not exist, so the group clause was
+isolated instead with `PL!HS-bp1-021-L` + `PL!HS-bp5-019-L` (target sum 14, both non-Aqours).
+The colour clause was isolated with 3× `PL!S-bp5-022-L` (h02/h04/h05 sum 6; h06 makes the
+all-colour sum 12). Both expect 0 and pass; a dropped group filter or an all-colour sum fails
+one of them.
+
+**FIXED before wave 15 (stale note; verified). G5. `PL!N-bp7-024-N` 鐘嵐珠 — 「3人いる場合」 and 「自分のステージ」 both unproven, positive uses `> 0`.**
 The positive is `> 0` (a double grant passes) and the negative leaves the opponent's stage
 **empty**, so an implementation counting *both* players' R3BIRTH members passes both. Fix: 2
 R3BIRTH on p1 + 1 on p2 → expect 0; and 4 on p1 → expect 0 (the print says 3人, exact).
+
+Wave 15 close: the test file already pins the exact `gain_resource { count: 1 }` amount, the
+fixtures' `unit: "R3BIRTH"`, and the own-stage clause with 2 R3BIRTH on p1 + 1 on p2 → 0. The
+"4 on p1 → 0" half was retracted earlier: the comprehensive rules make a printed count a
+floor, not an equality, so a 4-member board must fire. No code change was needed.
 
 **FIXED (wave 13). G6. `PL!S-bp6-010-N` 高海千歌 — heart02 sum ≥ 4 staged at 4 and 0 only.**
 Fix: `PL!S-PR-023-PR` (need heart02 = 2) → expect 0.
@@ -221,13 +232,22 @@ only checked in the sibling `_q130_edges_test.rs`. Fix: unconditional `expect`, 
 Tests produce 6, 7, 7, 9 — so `>= 8` passes the whole file. Fix: two distinct CatChu! names
 (`PL!SP-bp1-012-N` + `PL!SP-bp1-015-N`) → need heart02 == 8 **and** no score.
 
-**C8. `PL!S-bp6-005-R` 渡辺曜 — a test named for a positive it never asserts, with a multi-axis negative.**
+**FIXED (wave 15). C8. `PL!S-bp6-005-R` 渡辺曜 — a test named for a positive it never asserts, with a multi-axis negative.**
 `you_q124_blade_heart_excluded_base_heart_included` stages a qualifying card but asserts only
 that the blade-heart card is absent. The negative (`PL!SP-sd1-001-SD`) is missing heart04 **and**
 heart05, so it cannot detect a bug folding `b_heartXX` into the colour filter. Also
 `you_q124_two_plays_both_reject_blade_hearts` is named "two plays" and performs one. Fix:
 `PL!S-sd1-003-SD` has heart02:1, heart04:2, heart05:1 — two colours at the exact minimum of 1,
 so it also catches a `>=2` mis-parse of すべて持つ.
+
+Wave 15 close: the strong assertions already live in
+`all_or_any_three_heart_member_filter_look_test.rs`, not the older `look_seven_*` file named in
+the handover; that stale filename made the row look open. Added two real-play cases:
+`PL!S-sd1-003-SD` is offered at 1/2/1, proving すべて持つ means ≥1 per colour, and
+`PL!S-bp7-003-P` (heart05 base + b_heart04 blade) is rejected, proving blade hearts do not
+complete the base-heart filter. No corpus card has two target base hearts plus the missing
+third as a blade heart, so that exact fold-in shape cannot be staged from real data; the
+`require_all_heart_colors` wire flag is already asserted by the candidate sets.
 
 **C9. `while has_pending_choice() { … select_indices(&[0]) }` drain loops answer every prompt
 with index 0. A mistyped prompt is silently "accepted" and an optional prompt is answered as if
@@ -308,11 +328,18 @@ first. Now one `assert_eq!(score_mod, 1)`. 3/3 pass.
 The fixture moves a SaintSnow member, so a per-member reading giving 4 was in reach and passed.
 The file's two negatives already used `== 0`; the positive now matches. 3/3 pass.
 
-**S7. `PL!S-bp7-022-L` 恋になりたいAQUARIUM — three independent colour clauses tested with one card holding all three.**
+**FIXED (wave 15). S7. `PL!S-bp7-022-L` 恋になりたいAQUARIUM — three independent colour clauses tested with one card holding all three.**
 No fixture has two-of-three-but-not-the-third, and none splits the three colours across two
 members, so an implementation requiring one card to hold all three passes. Fix: `PL!S-PR-015-PR`
 (h02,h04, no h05) + `PL!S-sd1-011-SD` (h05 only) → all three across two members → +1; and the
 same pair missing h02 → +0.
+
+Wave 15 close: this was a REAL defect. `location_condition` with three `heart_colors` was
+evaluated as "one card matching ANY colour", so a two-of-three reveal would have scored +1.
+Parser now emits `all_heart_colors_present: true` for 「…がそれぞれある場合」 and the location
+evaluator requires at least one matching card per colour (colours may be split across cards).
+Behavioural tests: `PL!S-PR-015-PR` + `PL!S-sd1-011-SD` → +1; the same first card alone
+(h02/h04, no h05) → 0; original all-in-one and non-Aqours cases still pass.
 
 **S8. `PL!SP-bp4-026-L` Wish Song — the group clause AND the distinctness each never bound. FIXED.**
 「名前が異なる『Liella!』のメンバーカードが**5枚以上**ある場合、このカードのスコアを＋１する。」

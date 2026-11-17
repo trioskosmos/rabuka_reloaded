@@ -559,6 +559,13 @@ pub struct ConditionCommon {
     /// 「そのメンバーカードが持つハートの色が…すべて含まれる場合」 — the
     /// moved member's colour set must be a subset of the stage members' set.
     pub all_moved_heart_colors_included: Option<bool>,
+    /// 「heart02、heart04、heart05を持つメンバーカードがそれぞれある場合」 —
+    /// EACH named colour must be present on at least one matching card in the
+    /// clause's zone. Colours may be split across cards; this is deliberately
+    /// distinct from `require_all_heart_colors`, which is a per-card AND used
+    /// by select filters. PL!S-bp7-022-L 恋になりたいAQUARIUM.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub all_heart_colors_present: Option<bool>,
     pub cache: Option<bool>,
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub card_property: Option<CardProperty>,
@@ -1623,6 +1630,10 @@ impl Condition {
     pub fn get_all_moved_heart_colors_included(&self) -> Option<bool> {
         self.common()
             .and_then(|c| c.all_moved_heart_colors_included)
+    }
+
+    pub fn get_all_heart_colors_present(&self) -> Option<bool> {
+        self.common().and_then(|c| c.all_heart_colors_present)
     }
 
     pub fn get_check_self(&self) -> Option<bool> {

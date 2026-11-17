@@ -11,7 +11,7 @@ Single source of truth for **what has and has not been worked on in BP08**.
   24 vanilla — plus the energy cards (§3.1/§3.2 were reconciled in wave 7,
   again after wave 9, again after wave 10, again after wave 11, and again after
   wave 12; waves 5 and 6 added rows to §2.1b without moving them out of §3.2;
-  waves 13 and 14 added no new print group, only sensitivity).
+  waves 13, 14 and 15 added no new print group, only sensitivity).
 * Source of truth for card text: `cards/cards.json`.
   Generated artifacts (`cards/abilities.json`, bytecode, `*_decoder_gen.rs`,
   `docs/ABILITY_MATRIX.md`, `engine/tests/TEST_INVENTORY.*`) are **generated** —
@@ -29,10 +29,10 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4803 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4809 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
-| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, ~4810 tests, 649 baselined drain loops |
+| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, ~4816 tests, 649 baselined drain loops |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0`; `untested: 0 / 936` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
 
@@ -394,6 +394,30 @@ number of energy cards, so the grant staying at 2 was correct. The revised
 fixture truncates the zone to seven cards and sets the active count to seven,
 matching the sibling boundary test.
 
+### 2.1k Wave 15 — group/colour isolation and a real collective-colour defect
+
+Wave 15 again added no print group. Two rows were genuinely stale (G5, C8's
+filename), two were open isolation gaps (G4), and one was a real defect (S7):
+`location_condition` carrying three `heart_colors` answered "one card matches
+ANY colour", while 恋になりたいAQUARIUM prints 「heart02、heart04、heart05を
+持つ …メンバーカードが**それぞれ**ある場合」. The old positive revealed one
+member holding all three, so both readings passed.
+
+| Finding | Printed clause isolated | New case | Result |
+|---|---|---|---|
+| G4 | 『Aqours』のみ + h02/h04/h05 合計12以上 | Two non-Aqours lives with target sum 14; 3× `PL!S-bp5-022-L` with h02/h04/h05 sum 6 but all-colour sum 12 | 0 all-hearts in both — a dropped group filter or an all-colour sum fails one case |
+| C8 | 「すべて持つ」 + base-heart-only filter | `PL!S-sd1-003-SD` at 1/2/1; `PL!S-bp7-003-P` with h05 base + b_heart04 blade | The first is offered; the second is not — ≥1 per colour, blade hearts excluded |
+| S7 | 「それぞれある」 across independent cards | `PL!S-PR-015-PR` (h02+h04) + `PL!S-sd1-011-SD` (h05); same first card alone | +1 split across two members; 0 with only two colours |
+| G5 | Own-stage count, exact grant | Existing file already pinned `count: 1`, `unit: R3BIRTH`, and 2-on-p1 + 1-on-p2 → 0 | Stale row; the "4 ⇒ 0" half was retracted because printed counts are floors |
+
+The S7 fix is end-to-end. `ConditionCommon.all_heart_colors_present` is a new
+wire flag, emitted by `_fix_collective_heart_color_presence` for 「それぞれある
+場合」; `evaluate_location_condition` requires at least one group/type-filtered
+card per named colour, and colours may be split across different cards. It is
+deliberately **not** `require_all_heart_colors`, which stays a per-card AND for
+select filters. `cards/abilities.json` and both decoders were regenerated; the
+parser validation reports 0 issues and the freshness gates are clean.
+
 ### 2.2 Parser-wide fixes (not card-specific)
 
 | Area | Change |
@@ -425,6 +449,7 @@ matching the sibling boundary test.
 | `_fix_bp8_sunny_day_different_name` (wave 11) | Replaces `distinct: card_name` with `exclude_by_name_source: "selected"` + `target_from_selection: true` for 「そのメンバーと名前の異なるメンバー1人につき」 (`PL!-bp8-024-L`). |
 | Wave-12 final four | `_fix_bp8_nico_superlative` emits selected-member heart/cost superlatives (`PL!-bp8-025-L`); `_fix_bp8_setsuna_chosen_colour_absence` emits `no_heart_color_from_choice` in the nested group/count condition (`PL!N-bp8-019-N`); `_fix_bp8_solitude_rain_recolour` replaces the empty `conditional_on_result.primary_effect` with `sequential[select, transform_heart_colors, gated modify_score]` and a `changed_hearts_from_recolour` condition (`PL!N-bp8-026-L`); `_fix_bp8_dress_code_intersection` emits the heart-colour intersection unit and `all_included` gate (`PL!N-bp8-028-L`). `transform_heart_colors` was added to the action whitelist. |
 | `conditional_alt` semantic rule (wave 12) | The rule accepted top-level `condition.operator` as proof of a negation but did not walk nested sequential legs, so 優木せつ菜's `no_heart_color_from_choice` inside a compound condition was reported as a phantom `conditional_alternative` regression. The predicate now also recognises nested `no_heart_color_from_choice` / `conditional_negation` — no encoding was weakened or rewritten to silence the gate. |
+| `_fix_collective_heart_color_presence` (wave 15) | 「heart02、heart04、heart05を持つ …メンバーカードがそれぞれある場合」 is a collective existence clause over the matching set, not a per-card AND and not an ANY-colour filter. Emits `all_heart_colors_present: true` on the `location_condition`; regenerated `abilities.json`, bytecode and both decoders. This fixed a real wrong score for 恋になりたいAQUARIUM (FINDINGS `COL`). |
 
 ### 2.3 Engine-wide fixes (shared by many cards)
 
@@ -465,6 +490,8 @@ matching the sibling boundary test.
 | `ability/effects/heart.rs::execute_transform_heart_colors` (wave 12) | Source-selective recolour: subtract each source colour's current count, add their sum to the destination, and record the amount actually moved for 「これにより5つ以上…」. Modelled as additive heart modifiers so the printed live-end expiry reverts it through the existing pipeline. |
 | `ability/util.rs::moved_member_included_colours` (wave 12) | Returns `(all_included, included_count)` for the moved member's printed heart colours against the union of the target stage's printed colours. Drives both Dress Code's 「すべて含まれる場合」 gate and its per-colour required-heart reduction; an empty source set returns false. |
 | `ability/describe/effect.rs` (wave 12) | EN/JA templates for `transform_heart_colors`; without them the describe-parity gate saw both languages falling back to the raw Japanese node text. |
+| `ability/condition/location.rs::evaluate_location_condition` (wave 15) | New `all_heart_colors_present` branch: every named colour must have at least one card in the clause's zone that passes the printed card type/group filter. Colours may come from different cards. This is stricter than the old ANY-colour count and deliberately separate from `require_all_heart_colors`; closes FINDINGS `COL`. |
+| `core/card/condition.rs::ConditionCommon` (wave 15) | Added the `Option<bool> all_heart_colors_present` wire field and `get_all_heart_colors_present()`; the generated condition decoder gained the matching arm during the full refresh. |
 
 ---
 
@@ -735,10 +762,10 @@ refresh.py --check       →  PASS build provenance / parser round-trip /
                             card art parity        →  clean
 test_inventory.py --check --check-json
                          →  PASS; 1093/1093 abilities referenced
-                            (0 untested), 900 cards, ~4810 parsed tests,
+                            (0 untested), 900 cards, ~4816 parsed tests,
                             649 baselined drain loops
 cargo test --test run_all
-                         →  4803 passed; 0 failed; 0 ignored;
+                         →  4809 passed; 0 failed; 0 ignored;
                             0 measured; 0 filtered out
 pipeline_report.py       →  semantic issues: 0 across 0 rules;
                             custom/do_nothing: 0;
@@ -751,7 +778,7 @@ produced by the Python 3.14 build at
 `C:/Users/trios/AppData/Local/Python/pythoncore-3.14-64/python.exe`; the default
 3.13 reports a spurious build-provenance drift.
 
-`~4810` is `test_inventory.py`'s parsed test-function estimate; **4803** is the
+`~4816` is `test_inventory.py`'s parsed test-function estimate; **4809** is the
 number of tests actually executed by the Rust suite. They are different metrics
 and are both intentional.
 

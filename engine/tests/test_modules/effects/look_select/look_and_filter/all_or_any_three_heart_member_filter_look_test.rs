@@ -1,6 +1,7 @@
 use crate::helpers::*;
 use crate::test_modules::support::ability_trigger_and_deck_setup::*;
 use rabuka_engine::ability::types::Choice;
+use rabuka_engine::card::HeartColor;
 use rabuka_engine::zones::MemberArea;
 
 /// 渡辺 曜 bp6-005-R: 登場 look at the top 2 cards of your deck, then you MAY
@@ -82,6 +83,62 @@ fn all_three_required_hearts_member_is_added_to_hand() {
         g.state.player1.main_deck.cards.len(),
         38,
         "exactly the two looked-at cards leave the deck"
+    );
+}
+
+/// すべて持つ means >=1 of each, not >=2. PL!S-sd1-003-SD carries
+/// heart02:1, heart04:2, heart05:1, so a `>=2` misparse of every colour would
+/// wrongly reject the only legal card.
+#[test]
+fn one_each_of_the_three_required_hearts_is_enough() {
+    let db = load_real_database();
+    let mut g = TestGame::new(db);
+    let qualifying = g.id("PL!S-sd1-003-SD");
+    let filler = g.id("PL!-sd1-010-SD");
+
+    let card = g.db.get_card(qualifying).unwrap();
+    let base = &card.base_heart.as_ref().unwrap().hearts;
+    assert_eq!(base.get(&HeartColor::Heart02), Some(&1));
+    assert_eq!(base.get(&HeartColor::Heart05), Some(&1));
+
+    play_watanabe_looking_at(&mut g, &[qualifying, filler]);
+    assert_looked_at_offer(&g, &[0]);
+    g.select_indices(&[0]);
+
+    assert_eq!(
+        g.state.player1.hand.cards.as_slice(),
+        &[qualifying],
+        "one heart02 and one heart05 satisfy すべて持つ"
+    );
+}
+
+/// A blade heart is not a base heart. This fixture has heart05 only and a
+/// b_heart04 blade heart; folding blade hearts into the colour filter would
+/// make it look like heart04+heart05 and offer a card the print excludes.
+#[test]
+fn blade_heart_does_not_complete_the_three_base_heart_filter() {
+    let db = load_real_database();
+    let mut g = TestGame::new(db);
+    let qualifying = g.id("PL!S-sd1-001-SD");
+    let blade_only_for_h04 = g.id("PL!S-bp7-003-P");
+
+    let card = g.db.get_card(blade_only_for_h04).unwrap();
+    let base = &card.base_heart.as_ref().unwrap().hearts;
+    assert!(!base.contains_key(&HeartColor::Heart04));
+    assert!(base.contains_key(&HeartColor::Heart05));
+    assert!(card
+        .blade_heart
+        .as_ref()
+        .is_some_and(|bh| bh.hearts.contains_key(&HeartColor::Heart04)));
+
+    play_watanabe_looking_at(&mut g, &[qualifying, blade_only_for_h04]);
+    assert_looked_at_offer(&g, &[0]);
+    g.select_indices(&[0]);
+
+    assert_eq!(
+        g.state.player1.hand.cards.as_slice(),
+        &[qualifying],
+        "the blade heart must not stand in for a missing base heart04"
     );
 }
 

@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-17T17:28:15.463504+00:00",
+  "generated_at": "2026-11-17T17:40:16.210708+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1086,
-  "n_tests": 4810,
+  "n_tests": 4816,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -552,7 +552,7 @@
         },
         {
           "file": "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
-          "test": "PL!S-bp6-005-R",
+          "test": "PL!S-bp6-005-R,PL!S-sd1-003-SD",
           "line": 1,
           "detail": ""
         },
@@ -1223,7 +1223,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4810,
+  "n_test_fns_parsed": 4816,
   "abilities": [
     {
       "idx": 0,
@@ -11189,8 +11189,10 @@
         "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "azalea_mulligan_keeps_engine_plus_live_opening",
         "azalea_mulligan_redraws_openings_without_engine_pieces",
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
         "no_all_three_heart_match_offers_no_prompt_and_sends_both_looked_at_members_to_waitroom",
+        "one_each_of_the_three_required_hearts_is_enough",
         "one_of_three_required_hearts_member_is_discarded",
         "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
         "two_matching_copies_select_exact_physical_instance",
@@ -11205,7 +11207,7 @@
         "you_select_3_then_ends",
         "you_taking_one_of_seven_discards_the_remaining_six"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 22,
       "direct_tests": [
         "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
@@ -12231,6 +12233,7 @@
       ],
       "covering_tests": [
         "determination_cascade_p1_failure_relocation_p2_success",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
         "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
         "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
         "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
@@ -12238,6 +12241,7 @@
         "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
         "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
         "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "live_discard_deck_move_second_trigger_offers_no_choice_q252",
         "live_discard_mixed_groups_returns_only_aqours_card_to_top_q252",
         "live_discard_mixed_types_returns_live_to_bottom_and_keeps_member_q252",
@@ -12257,13 +12261,12 @@
         "own_live_zone_discard_optional_deck_e2e_heart_success_no_trigger",
         "own_live_zone_discard_optional_deck_empty_moved_cards_no_trigger",
         "own_live_zone_discard_optional_deck_live_card_only_in_zone_no_discard_no_effect",
-        "own_live_zone_discard_optional_deck_mixed_batch_filters_correctly",
-        "own_live_zone_discard_optional_deck_no_live_cards_anywhere_no_trigger",
-        "own_live_zone_discard_optional_deck_non_aq_live_alone_no_trigger"
+        "own_live_zone_discard_optional_deck_mixed_batch_filters_correctly"
       ],
-      "covering_test_count": 51,
+      "covering_test_count": 53,
       "direct_tests": [
         "determination_cascade_p1_failure_relocation_p2_success",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
         "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
         "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
         "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
@@ -12271,6 +12274,7 @@
         "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
         "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
         "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "live_discard_deck_move_second_trigger_offers_no_choice_q252",
         "live_discard_mixed_groups_returns_only_aqours_card_to_top_q252",
         "live_discard_mixed_types_returns_live_to_bottom_and_keeps_member_q252",
@@ -12290,11 +12294,9 @@
         "own_live_zone_discard_optional_deck_mixed_batch_filters_correctly",
         "own_live_zone_discard_optional_deck_no_live_cards_anywhere_no_trigger",
         "own_live_zone_discard_optional_deck_non_aq_live_alone_no_trigger",
-        "own_live_zone_discard_optional_deck_null_moved_cards_no_trigger",
-        "own_live_zone_discard_optional_deck_optional_skip_does_not_consume_turn_limit",
-        "own_live_zone_discard_optional_deck_single_card_deck_bottom_exact_identity"
+        "own_live_zone_discard_optional_deck_null_moved_cards_no_trigger"
       ],
-      "direct_test_count": 44,
+      "direct_test_count": 46,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -12334,6 +12336,7 @@
       ],
       "covering_tests": [
         "determination_cascade_p1_failure_relocation_p2_success",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
         "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
         "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
         "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
@@ -12341,6 +12344,7 @@
         "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
         "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
         "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "live_discard_deck_move_second_trigger_offers_no_choice_q252",
         "live_discard_mixed_groups_returns_only_aqours_card_to_top_q252",
         "live_discard_mixed_types_returns_live_to_bottom_and_keeps_member_q252",
@@ -12360,13 +12364,12 @@
         "own_live_zone_discard_optional_deck_e2e_heart_success_no_trigger",
         "own_live_zone_discard_optional_deck_empty_moved_cards_no_trigger",
         "own_live_zone_discard_optional_deck_live_card_only_in_zone_no_discard_no_effect",
-        "own_live_zone_discard_optional_deck_mixed_batch_filters_correctly",
-        "own_live_zone_discard_optional_deck_no_live_cards_anywhere_no_trigger",
-        "own_live_zone_discard_optional_deck_non_aq_live_alone_no_trigger"
+        "own_live_zone_discard_optional_deck_mixed_batch_filters_correctly"
       ],
-      "covering_test_count": 51,
+      "covering_test_count": 53,
       "direct_tests": [
         "determination_cascade_p1_failure_relocation_p2_success",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
         "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
         "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
         "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
@@ -12374,6 +12377,7 @@
         "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
         "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
         "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "live_discard_deck_move_second_trigger_offers_no_choice_q252",
         "live_discard_mixed_groups_returns_only_aqours_card_to_top_q252",
         "live_discard_mixed_types_returns_live_to_bottom_and_keeps_member_q252",
@@ -12393,11 +12397,9 @@
         "own_live_zone_discard_optional_deck_mixed_batch_filters_correctly",
         "own_live_zone_discard_optional_deck_no_live_cards_anywhere_no_trigger",
         "own_live_zone_discard_optional_deck_non_aq_live_alone_no_trigger",
-        "own_live_zone_discard_optional_deck_null_moved_cards_no_trigger",
-        "own_live_zone_discard_optional_deck_optional_skip_does_not_consume_turn_limit",
-        "own_live_zone_discard_optional_deck_single_card_deck_bottom_exact_identity"
+        "own_live_zone_discard_optional_deck_null_moved_cards_no_trigger"
       ],
-      "direct_test_count": 44,
+      "direct_test_count": 46,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12687,9 +12689,12 @@
         "engine/tests/test_modules/effects/compound/condition_and_effect/debut_choose_low_blade_group_wait_immunity_or_position_change_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/q274_wait_immune_member_still_selectable_pl_s_bp7_003_r_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/hanamaru_live_start_blade_per_card_this_step_placed_pl_s_bp7_007_p_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
         "engine/tests/test_modules/support/bp7_wait_immunity_helpers.rs"
       ],
       "covering_tests": [
+        "all_three_required_hearts_member_is_added_to_hand",
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "blades_count_the_cards_this_step_placed_not_the_hand",
         "debut_wait_immunity_blocks_opponent_debut_cost_limit_wait",
         "debut_wait_immunity_blocks_opponent_under_energy_blade_limit_wait",
@@ -12697,6 +12702,7 @@
         "debut_wait_immunity_immunity_does_not_block_self_wait",
         "debut_wait_immunity_option1_records_protection_on_own_member",
         "debut_wait_immunity_option2_no_protection",
+        "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
         "forced_self_wait_q275_forced_wait_excludes_immune_and_waits_non_immune",
         "forced_self_wait_q275_immunity_excludes_only_the_immune_member",
         "forced_self_wait_q275_single_legal_target_auto_resolves_no_prompt",
@@ -12708,15 +12714,19 @@
         "mari_bottom_suimire_stays_in_waitroom",
         "mari_does_not_grab_other_discard_match",
         "mari_skip_optional_discard_moves_nothing",
+        "no_all_three_heart_match_offers_no_prompt_and_sends_both_looked_at_members_to_waitroom",
         "nothing_placeable_earns_nothing_despite_a_full_hand",
+        "one_each_of_the_three_required_hearts_is_enough",
+        "one_of_three_required_hearts_member_is_discarded",
+        "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
         "q274_immune_target_still_offered_and_not_waited",
         "q274_immunity_uses_printed_blade_not_current_blade",
         "q274_non_immune_pick_is_still_waited",
-        "q274_without_immunity_the_member_is_waited",
-        "the_placed_cards_go_under_the_deck_in_the_chosen_order"
+        "q274_without_immunity_the_member_is_waited"
       ],
-      "covering_test_count": 24,
+      "covering_test_count": 33,
       "direct_tests": [
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "blades_count_the_cards_this_step_placed_not_the_hand",
         "debut_wait_immunity_choose_options_are_bilingual",
         "forced_self_wait_q275_without_immunity_immune_member_is_offered_and_waited",
@@ -12727,7 +12737,7 @@
         "q274_without_immunity_the_member_is_waited",
         "the_placed_cards_go_under_the_deck_in_the_chosen_order"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12763,9 +12773,12 @@
         "engine/tests/test_modules/effects/compound/condition_and_effect/debut_choose_low_blade_group_wait_immunity_or_position_change_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/q274_wait_immune_member_still_selectable_pl_s_bp7_003_r_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/hanamaru_live_start_blade_per_card_this_step_placed_pl_s_bp7_007_p_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
         "engine/tests/test_modules/support/bp7_wait_immunity_helpers.rs"
       ],
       "covering_tests": [
+        "all_three_required_hearts_member_is_added_to_hand",
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "blades_count_the_cards_this_step_placed_not_the_hand",
         "debut_wait_immunity_blocks_opponent_debut_cost_limit_wait",
         "debut_wait_immunity_blocks_opponent_under_energy_blade_limit_wait",
@@ -12773,6 +12786,7 @@
         "debut_wait_immunity_immunity_does_not_block_self_wait",
         "debut_wait_immunity_option1_records_protection_on_own_member",
         "debut_wait_immunity_option2_no_protection",
+        "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
         "forced_self_wait_q275_forced_wait_excludes_immune_and_waits_non_immune",
         "forced_self_wait_q275_immunity_excludes_only_the_immune_member",
         "forced_self_wait_q275_single_legal_target_auto_resolves_no_prompt",
@@ -12784,15 +12798,19 @@
         "mari_bottom_suimire_stays_in_waitroom",
         "mari_does_not_grab_other_discard_match",
         "mari_skip_optional_discard_moves_nothing",
+        "no_all_three_heart_match_offers_no_prompt_and_sends_both_looked_at_members_to_waitroom",
         "nothing_placeable_earns_nothing_despite_a_full_hand",
+        "one_each_of_the_three_required_hearts_is_enough",
+        "one_of_three_required_hearts_member_is_discarded",
+        "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
         "q274_immune_target_still_offered_and_not_waited",
         "q274_immunity_uses_printed_blade_not_current_blade",
         "q274_non_immune_pick_is_still_waited",
-        "q274_without_immunity_the_member_is_waited",
-        "the_placed_cards_go_under_the_deck_in_the_chosen_order"
+        "q274_without_immunity_the_member_is_waited"
       ],
-      "covering_test_count": 24,
+      "covering_test_count": 33,
       "direct_tests": [
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "blades_count_the_cards_this_step_placed_not_the_hand",
         "debut_wait_immunity_choose_options_are_bilingual",
         "forced_self_wait_q275_without_immunity_immune_member_is_offered_and_waited",
@@ -12803,7 +12821,7 @@
         "q274_without_immunity_the_member_is_waited",
         "the_placed_cards_go_under_the_deck_in_the_chosen_order"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -38043,23 +38061,27 @@
       ],
       "covering_tests": [
         "all_three_required_hearts_member_is_added_to_hand",
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
         "no_all_three_heart_match_offers_no_prompt_and_sends_both_looked_at_members_to_waitroom",
+        "one_each_of_the_three_required_hearts_is_enough",
         "one_of_three_required_hearts_member_is_discarded",
         "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
         "two_matching_copies_select_exact_physical_instance",
         "two_of_three_required_hearts_member_is_discarded"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 9,
       "direct_tests": [
         "all_three_required_hearts_member_is_added_to_hand",
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
         "no_all_three_heart_match_offers_no_prompt_and_sends_both_looked_at_members_to_waitroom",
+        "one_each_of_the_three_required_hearts_is_enough",
         "one_of_three_required_hearts_member_is_discarded",
         "two_matching_copies_select_exact_physical_instance",
         "two_of_three_required_hearts_member_is_discarded"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -38883,6 +38905,8 @@
       "covering_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
+        "aquarium_live_success_three_colours_split_across_two_members_scores_plus_one",
+        "aquarium_live_success_two_of_three_colours_do_not_score",
         "bottom_yell_source_in_success_zone_applies",
         "bottom_yell_source_leaves_zone_reverts_to_top",
         "bottom_yell_source_yell_from_bottom",
@@ -38905,10 +38929,12 @@
         "sampling_matches_without_replacement_probability",
         "wrong_color_total_approximation_and_joint_allocation"
       ],
-      "covering_test_count": 23,
+      "covering_test_count": 25,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
+        "aquarium_live_success_three_colours_split_across_two_members_scores_plus_one",
+        "aquarium_live_success_two_of_three_colours_do_not_score",
         "bottom_yell_source_in_success_zone_applies",
         "bottom_yell_source_leaves_zone_reverts_to_top",
         "bottom_yell_source_yell_from_bottom_short_deck",
@@ -38920,7 +38946,7 @@
         "opponent_yell_source_modifier_does_not_change_own_yell",
         "real_double_grey_icon_uses_engine_conversion"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -38957,6 +38983,8 @@
       "covering_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
+        "aquarium_live_success_three_colours_split_across_two_members_scores_plus_one",
+        "aquarium_live_success_two_of_three_colours_do_not_score",
         "bottom_yell_source_in_success_zone_applies",
         "bottom_yell_source_leaves_zone_reverts_to_top",
         "bottom_yell_source_yell_from_bottom",
@@ -38979,10 +39007,12 @@
         "sampling_matches_without_replacement_probability",
         "wrong_color_total_approximation_and_joint_allocation"
       ],
-      "covering_test_count": 23,
+      "covering_test_count": 25,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
+        "aquarium_live_success_three_colours_split_across_two_members_scores_plus_one",
+        "aquarium_live_success_two_of_three_colours_do_not_score",
         "bottom_yell_source_in_success_zone_applies",
         "bottom_yell_source_leaves_zone_reverts_to_top",
         "bottom_yell_source_yell_from_bottom_short_deck",
@@ -38994,7 +39024,7 @@
         "opponent_yell_source_modifier_does_not_change_own_yell",
         "real_double_grey_icon_uses_engine_conversion"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -51415,6 +51445,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_group_only_required_hearts_twelve_gain_two_all_hearts_test.rs",
         "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs"
       ],
@@ -51428,6 +51459,15 @@
         "ddd_option_a_retrieves_any_member_from_waitroom",
         "ddd_option_b_requires_two_cards_in_live_zone",
         "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
+        "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
+        "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
+        "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
+        "group_only_required_hearts_twelve_live_start_non_aq_present_all_members_fails",
+        "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
+        "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
+        "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "kanan_cannot_mill_itself",
         "kanan_mill_then_debut_exact_cost_plus_two_same_area",
         "kanan_no_matching_cost_only_the_mill_happens",
@@ -51439,16 +51479,16 @@
         "kokoro_copy_ignores_reference_cost_lowered_by_other_ability",
         "kokoro_decline_leaves_everything_untouched",
         "kokoro_high_member_sets_cost_and_grants_heart05",
-        "kokoro_no_dollchestra_in_hand_no_gate",
-        "kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised"
+        "kokoro_no_dollchestra_in_hand_no_gate"
       ],
-      "covering_test_count": 22,
+      "covering_test_count": 35,
       "direct_tests": [
         "aoku_haruka_live_start_no_score_when_aurora_missing",
         "aoku_haruka_live_start_scores_with_aurora_in_discard",
-        "ddd_option_b_with_two_live_cards_fetches_hasunosora_live"
+        "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -52579,6 +52619,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/required_hearts/hanamusubi_required_hearts_exclude_self_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_group_only_required_hearts_twelve_gain_two_all_hearts_test.rs",
         "engine/tests/test_modules/jidou/discard_watch/live_start_heart_requirement_reduction_counts_live_slot_cards_only_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs",
         "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
@@ -52615,9 +52656,10 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 217,
+      "covering_test_count": 230,
       "direct_tests": [
         "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "hanamusubi_alone_no_reduction",
         "hanamusubi_reduces_only_heart04_not_heart0",
         "hanamusubi_with_non_renosora_no_reduction",
@@ -52630,7 +52672,7 @@
         "two_hanamusubi_each_reduces_2",
         "two_hanamusubi_one_filler_each_reduces_2"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -56874,6 +56916,8 @@
         "activation_under_energy_cost_removes_one_energy_from_zone",
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
+        "aquarium_live_success_three_colours_split_across_two_members_scores_plus_one",
+        "aquarium_live_success_two_of_three_colours_do_not_score",
         "awakening_move_1_of_2",
         "awakening_move_all_energy",
         "awakening_no_energy_nothing_happens",
@@ -56894,11 +56938,9 @@
         "kasumi_rule_4553_under_cards_follow_position_change",
         "live_start_no_under_material_ignores_same_name_in_hand_and_grants_no_heart_or_cost",
         "live_start_three_under_members_grant_three_heart05",
-        "live_start_with_under_energy_grants_one_heart01",
-        "live_start_without_under_energy_grants_no_heart01",
-        "member_with_under_energy_moving_to_hand_recycles_energy"
+        "live_start_with_under_energy_grants_one_heart01"
       ],
-      "covering_test_count": 58,
+      "covering_test_count": 60,
       "direct_tests": [
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -56962,6 +57004,8 @@
         "activation_under_energy_cost_removes_one_energy_from_zone",
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
+        "aquarium_live_success_three_colours_split_across_two_members_scores_plus_one",
+        "aquarium_live_success_two_of_three_colours_do_not_score",
         "awakening_move_1_of_2",
         "awakening_move_all_energy",
         "awakening_no_energy_nothing_happens",
@@ -56982,11 +57026,9 @@
         "kasumi_rule_4553_under_cards_follow_position_change",
         "live_start_no_under_material_ignores_same_name_in_hand_and_grants_no_heart_or_cost",
         "live_start_three_under_members_grant_three_heart05",
-        "live_start_with_under_energy_grants_one_heart01",
-        "live_start_without_under_energy_grants_no_heart01",
-        "member_with_under_energy_moving_to_hand_recycles_energy"
+        "live_start_with_under_energy_grants_one_heart01"
       ],
-      "covering_test_count": 58,
+      "covering_test_count": 60,
       "direct_tests": [
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -62212,6 +62254,7 @@
         "exist_no_blade_heart_rejects_a_cost_below_the_bound",
         "exist_no_blade_heart_rejects_a_group_member_with_a_blade_heart",
         "exist_no_blade_heart_rejects_an_all_blade_heart_reveal",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
         "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
         "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
         "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
@@ -62219,14 +62262,13 @@
         "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
         "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
         "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "heart_pipeline_ordering_copy_multiplier_override_additive_agrees",
         "heart_pipeline_three_entries_agree_with_copy_multiplier_override",
         "issue2_kanan_discard_1_gain_1",
-        "issue2_kanan_discard_2_gain_2_exact_aqours_lives",
-        "issue2_kanan_skip_cost_empty_live_gain",
-        "issue3_ayumu_compound_both_conditions_met"
+        "issue2_kanan_discard_2_gain_2_exact_aqours_lives"
       ],
-      "covering_test_count": 80,
+      "covering_test_count": 82,
       "direct_tests": [
         "accepted_optional_replacement_executes_alternate_and_suppresses_original",
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
@@ -62890,6 +62932,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_group_only_required_hearts_twelve_gain_two_all_hearts_test.rs",
         "engine/tests/test_modules/effects/position/area_move/self_control_position_change_test.rs",
         "engine/tests/test_modules/jidou/movement/live_start_waitroom_to_deck_top/live_start_stage_cost_ten_places_waitroom_lives_on_deck_top_test.rs"
       ],
@@ -62898,23 +62941,37 @@
         "cost_at_least_20_fires",
         "cost_below_20_does_not_fire",
         "fewer_than_4_available",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
+        "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
+        "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
+        "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
+        "group_only_required_hearts_twelve_live_start_non_aq_present_all_members_fails",
+        "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
+        "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
+        "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "happy_path_moves_up_to_4_cards",
+        "live_start_required_hearts_gain_parses_as_all_heart_resource",
         "no_aqours_does_not_fire",
         "no_matching_live_in_discard_skips",
         "no_saint_snow_does_not_fire",
         "only_selects_matching_live_cards",
         "optional_can_skip",
         "position_change_triggered_grant_blade_to_moved_members",
+        "required_hearts_exact_twelve_gain_two_all_hearts",
+        "required_hearts_nine_grants_no_all_hearts",
+        "required_hearts_twelve_gain_two_all_hearts_expires_at_live_end",
         "seira_area_move_wait_blocked_by_immunity"
       ],
-      "covering_test_count": 12,
+      "covering_test_count": 25,
       "direct_tests": [
         "can_select_2_of_4_available",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
         "happy_path_moves_up_to_4_cards",
         "only_selects_matching_live_cards",
         "position_change_triggered_grant_blade_to_moved_members"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -62941,6 +62998,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_group_only_required_hearts_twelve_gain_two_all_hearts_test.rs",
         "engine/tests/test_modules/effects/position/area_move/self_control_position_change_test.rs",
         "engine/tests/test_modules/jidou/movement/live_start_waitroom_to_deck_top/live_start_stage_cost_ten_places_waitroom_lives_on_deck_top_test.rs"
       ],
@@ -62949,23 +63007,37 @@
         "cost_at_least_20_fires",
         "cost_below_20_does_not_fire",
         "fewer_than_4_available",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
+        "group_only_required_hearts_twelve_live_start_aggregate_below_threshold_no_hearts",
+        "group_only_required_hearts_twelve_live_start_empty_zone_no_hearts",
+        "group_only_required_hearts_twelve_live_start_mix_fills_3_slots_passes",
+        "group_only_required_hearts_twelve_live_start_non_aq_present_all_members_fails",
+        "group_only_required_hearts_twelve_live_start_single_live_exact_modifier",
+        "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes",
+        "group_only_required_hearts_twelve_live_start_total_twenty_four_exact_modifier",
+        "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "happy_path_moves_up_to_4_cards",
+        "live_start_required_hearts_gain_parses_as_all_heart_resource",
         "no_aqours_does_not_fire",
         "no_matching_live_in_discard_skips",
         "no_saint_snow_does_not_fire",
         "only_selects_matching_live_cards",
         "optional_can_skip",
         "position_change_triggered_grant_blade_to_moved_members",
+        "required_hearts_exact_twelve_gain_two_all_hearts",
+        "required_hearts_nine_grants_no_all_hearts",
+        "required_hearts_twelve_gain_two_all_hearts_expires_at_live_end",
         "seira_area_move_wait_blocked_by_immunity"
       ],
-      "covering_test_count": 12,
+      "covering_test_count": 25,
       "direct_tests": [
         "can_select_2_of_4_available",
+        "group_only_required_hearts_twelve_ignores_non_requested_need_hearts",
         "happy_path_moves_up_to_4_cards",
         "only_selects_matching_live_cards",
         "position_change_triggered_grant_blade_to_moved_members"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65144,7 +65216,10 @@
         "all_three_required_hearts_member_is_added_to_hand",
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
+        "aquarium_live_success_three_colours_split_across_two_members_scores_plus_one",
+        "aquarium_live_success_two_of_three_colours_do_not_score",
         "baton_touch_cleared_between_actions",
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r",
         "both_sides_cost13_still_only_two_blades",
         "bottom_yell_source_in_success_zone_applies",
@@ -65164,17 +65239,15 @@
         "cl1_013_blade_heart_less_member_goes_under_the_deck",
         "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05",
-        "cl1_013_two_placed_cards_grant_two_heart05_to_one_member",
-        "condition_loss_removes_delayed_registration_and_restoring_stage_registers_once",
-        "cost12_below_threshold_no_trigger",
-        "cost13_exact_boundary_triggers"
+        "cl1_013_two_placed_cards_grant_two_heart05_to_one_member"
       ],
-      "covering_test_count": 359,
+      "covering_test_count": 363,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "a_revealed_member_card_is_not_counted",
         "all_three_required_hearts_member_is_added_to_hand",
         "aquarium_live_success_aqours_hearts_score_plus_one",
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "bottom_yell_source_in_success_zone_applies",
         "bottom_yell_source_leaves_zone_reverts_to_top",
         "bottom_yell_source_yell_from_bottom_two_yells",
@@ -65199,10 +65272,9 @@
         "himeno_bp5_same_group_cost_auto_skips_when_only_no_group_cards",
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_pb1_010_r_empty_hand_skips_discard_and_other_member_blades",
-        "honoka_pb1_010_r_paid_discard_grants_other_members_one_blade_each",
-        "hs_pr_028_pr_live_success_boosted_waitroom_non_member_does_not_draw"
+        "honoka_pb1_010_r_paid_discard_grants_other_members_one_blade_each"
       ],
-      "direct_test_count": 153,
+      "direct_test_count": 154,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -65311,6 +65383,7 @@
         "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs",
         "engine/tests/test_modules/effects/energy/place/start_true_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/all_stage_heart_colors_blades_shizuku_bp5_015_n_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/look_seven_select_three_heart_member_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_collective_stage_hearts_q224_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/turn_limited_yell_second_activation_blocked_test.rs",
@@ -65330,6 +65403,7 @@
       "covering_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_heart_expires_at_live_end",
+        "all_three_required_hearts_member_is_added_to_hand",
         "already_has_all_heart_no_double_grant",
         "any_card_fails_hearts_all_fail",
         "baad_cage_cost_limit_no_match",
@@ -65338,6 +65412,7 @@
         "baad_cage_cost_limit_two_hasunosora_members_grants_score",
         "baad_cage_counts_two_physical_instances_of_same_hasunosora_member",
         "baad_cage_three_members_score_still_one",
+        "blade_heart_does_not_complete_the_three_base_heart_filter",
         "both_players_have_live_cards",
         "both_players_live_score_compared",
         "cutie_panther_live_start_reduce_hearts",
@@ -65346,6 +65421,7 @@
         "daydream_mermaid_choice_selects_recover",
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both",
+        "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
         "kaguya_live_success_cheer_recover",
         "kaguya_live_success_recover",
         "kanan_live_success_timing",
@@ -65354,12 +65430,9 @@
         "live_start_another_member",
         "live_start_cost_free_still_triggers",
         "live_start_grants_all_heart",
-        "live_success_each_time_draws_card",
-        "love_u_q192_live_success_all_blade_score_up",
-        "love_u_q192_recolored_all_blade_does_not_score",
-        "member_without_live_start_no_trigger"
+        "live_success_each_time_draws_card"
       ],
-      "covering_test_count": 112,
+      "covering_test_count": 121,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "any_card_fails_hearts_all_fail",
@@ -65373,6 +65446,7 @@
         "nandodatte_yakusoku_pl_s_bp7_019_l_places_two_aqours_cards_under_deck",
         "no_live_card_no_yell_no_success",
         "no_yell_no_heart_for_both_watchers",
+        "one_each_of_the_three_required_hearts_is_enough",
         "pl_s_bp5_004_r_blade_option_selects_one_other_aqours_member",
         "pl_s_bp7_023_l_return_energy_opponent_one_ahead_grants_one_score",
         "pl_s_bp7_023_l_return_energy_opponent_two_ahead_grants_two_score",
@@ -65389,10 +65463,9 @@
         "smile_q224_five_icons_with_three_types_does_not_score",
         "smile_q224_live_success_score_plus_1",
         "start_true_dreams_q66_opponent_no_card_score_higher",
-        "sumire_real_yell_grants_exactly_one_heart06",
-        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live"
+        "sumire_real_yell_grants_exactly_one_heart06"
       ],
-      "direct_test_count": 46,
+      "direct_test_count": 47,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65740,7 +65813,7 @@
         "cl1_007_expiry_returns_the_yell_to_the_deck_top",
         "cl1_007_paid_cost_yells_from_the_deck_bottom"
       ],
-      "covering_test_count": 86,
+      "covering_test_count": 88,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "ab1_group_bearing_live_card_can_move",
@@ -69129,7 +69202,7 @@
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q174_no_heart04_surplus_ability_does_not_fire"
       ],
-      "covering_test_count": 344,
+      "covering_test_count": 346,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "ab0_only_energy_under_counts",
