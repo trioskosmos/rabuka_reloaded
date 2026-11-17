@@ -216,13 +216,31 @@ impl AbilityResolver {
             ActionType::ChoiceCondition => Ok(()),
             ActionType::MoveCards => {
                 let count = cost.count.unwrap_or(1) as usize;
-let source = cost.source_str().unwrap_or("");
+                let source = cost.source_str().unwrap_or("");
                 let target_str = cost.target.as_deref().unwrap_or("self");
                 let player = gs.resolve_target_player(target_str);
+                // `source: "discard"` decodes to Zone::Discard, not
+                // Zone::Waitroom. Both name the 控え室. Leaving Discard out
+                // made every mandatory discard-sourced cost skip the upfront
+                // check: PL!-bp8-004-P's exact 2-card cost was accepted at
+                // activation time and only refused later inside the ability
+                // queue, so `try_activate_ability` reported Ok while nothing
+                // happened (FINDINGS W10-DCV).
                 if !matches!(
                     Zone::from_str(source),
-                    Some(Zone::Hand | Zone::Stage | Zone::Waitroom | Zone::Energy)
+                    Some(
+                        Zone::Hand
+                            | Zone::Stage
+                            | Zone::Waitroom
+                            | Zone::Discard
+                            | Zone::Energy
+                    )
                 ) {
+                    log::debug!(
+                        "[COST_VALIDATE] source={} count={} skipped=true reason=zone_not_validated",
+                        source,
+                        count
+                    );
                     return Ok(());
                 }
                 // Filter-aware: "discard a Liella! card" is unpayable when
@@ -230,6 +248,15 @@ let source = cost.source_str().unwrap_or("");
                 let filter = cost.filter_subset();
                 let available =
                     util::count_in_zone(player, source, &filter, &gs.card_database) as usize;
+                let verdict = if available < count { "unpayable" } else { "payable" };
+                log::debug!(
+                    "[COST_VALIDATE] source={} count={} available={} filtered={} verdict={}",
+                    source,
+                    count,
+                    available,
+                    filter.has_filter(),
+                    verdict
+                );
                 // Rule 9.4.2.3 / Q56: Costs must be paid in full.
                 // If even one sub-cost cannot be fully paid, the entire
                 // cost is impossible and the ability cannot be activated.

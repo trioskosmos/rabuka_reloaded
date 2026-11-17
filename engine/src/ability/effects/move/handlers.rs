@@ -629,6 +629,24 @@ pub fn execute_selected_cards_from_zone(
             _ => return Err(format!("Unknown zone: {}", zone)),
         }
 
+        // A move whose source selection was deferred to a choice recorded
+        // `last_move_moved_any = Some(false)` back in `execute_move_cards`,
+        // because `taken` was empty when the prompt was raised. The commit
+        // happens HERE, once the player answers, so upgrade the flag now.
+        // Without this, a following 「…したとき」 leg (e.g. the score payoff of
+        // PL!HS-bp8-017-L after its hand→控え室 choice) is skipped by
+        // `gate_sequential_consequence` even though the card really moved.
+        // Only ever upgrade false→true: every early-return above is either a
+        // rejection or another pending prompt, and those must keep the "no
+        // move" verdict they already have.
+        if !moved.is_empty() {
+            self.carried.last_move_moved_any = Some(true);
+            log::debug!(
+                "[MOVE_CHOICE_COMMIT] moved={} cards, last_move_moved_any -> true",
+                moved.len()
+            );
+        }
+
         for cid in &moved {
             gs.mods.clear_all_for_card(*cid);
             if !self.selection.cards.contains(cid) {

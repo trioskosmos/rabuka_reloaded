@@ -79,6 +79,7 @@ use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::card::{BladeColor, HeartColor};
 use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::turn::TurnEngine;
 use rabuka_engine::zones::MemberArea;
 
 const KOTON: &str = "PL!HS-bp8-005-P"; // cost 0, ab#0: cannot_play gate
@@ -4694,5 +4695,1337 @@ fn hime_bp8_014_leaving_the_stage_discards_exactly_two() {
         game.state.player1.waitroom.cards.len(),
         wait0 + 3,
         "herself + the two discards reached the 控え室"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Wave 10 — first the print groups whose parsed trees and engine handlers are
+// already present. Every test below drives the actual card and asserts the
+// printed outcome; none of them reads a pipeline artifact.
+// ---------------------------------------------------------------------------
+
+/// Answer a cost-shaped 「…置いてもよい」 gate. `pay = false` declines.
+fn w10_answer_optional_gate(game: &mut TestGame, pay: bool) {
+    match game.get_pending_choice() {
+        Choice::SelectTarget { target, .. } => assert_eq!(
+            target.as_str(),
+            "pay_optional_cost:skip_optional_cost",
+            "an optional cost must ASK before moving any cards"
+        ),
+        other => panic!("expected the optional pay/skip gate, got {other:?}"),
+    }
+    game.select_choice_option(if pay { 1 } else { 0 });
+}
+
+/// Strictly answer the mandatory card choices and the 「好きな順番で」 order
+/// prompt raised by a movement cost/effect. An empty `selection` is the
+/// explicit decline of a `max: true` offer. Returns whether an order prompt was
+/// seen, so printed any-order clauses can pin that question too.
+fn w10_answer_move_prompts(
+    game: &mut TestGame,
+    expected_zone: &str,
+    expected_count: usize,
+    selection: &[usize],
+) -> bool {
+    let mut saw_order = false;
+    let mut answered = 0usize;
+    loop {
+        if !game.has_pending_choice() {
+            break;
+        }
+        answered += 1;
+        assert!(
+            answered < 20,
+            "runaway movement prompts; stuck at {}",
+            game.pending_choice_summary()
+        );
+        match game.get_pending_choice() {
+            Choice::SelectCard { zone, count, .. } => {
+                assert_eq!(
+                    zone.as_str(),
+                    expected_zone,
+                    "the printed source zone must be {expected_zone}"
+                );
+                assert_eq!(
+                    *count, expected_count,
+                    "the prompt must ask for exactly {expected_count} card(s)"
+                );
+                game.select_indices(selection);
+            }
+            Choice::SelectTarget { target, .. } => {
+                assert_eq!(
+                    target.as_str(),
+                    "order",
+                    "the only target prompt a deck-bottom move may raise is the placement order"
+                );
+                saw_order = true;
+                let order: Vec<usize> = (0..selection.len()).collect();
+                game.select_indices(&order);
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected prompt while moving cards: {other:?}"),
+        }
+    }
+    saw_order
+}
+
+/// Hand-sourced optional costs are offered as a SKIPPABLE filtered card
+/// selection, not as a separate pay/skip target. `PL!N-bp8-023-N` prints
+/// 「手札の『虹ヶ咲』のカードを1枚控え室に置いてもよい」, so the prompt itself
+/// must carry the group bound and `allow_skip: true`.
+fn w10_answer_optional_hand_cost(game: &mut TestGame, pay: bool) {
+    match game.get_pending_choice() {
+        Choice::SelectCard {
+            zone,
+            count,
+            allow_skip,
+            group,
+            ..
+        } => {
+            assert_eq!(zone.as_str(), "hand", "the optional cost is paid from the hand");
+            assert_eq!(*count, 1, "「カードを1枚」");
+            assert!(
+                *allow_skip,
+                "「置いてもよい」 must be skippable at the card prompt"
+            );
+            assert_eq!(
+                group.as_deref(),
+                Some("虹ヶ咲"),
+                "the hand cost must stay group-filtered"
+            );
+            if pay {
+                game.select_indices(&[0]);
+            } else {
+                game.select_indices(&[]);
+            }
+        }
+        other => panic!("expected the skippable hand-cost prompt, got {other:?}"),
+    }
+    game.drain_choices_strict(&["SelectAutoAbility"], &[0]);
+}
+
+/// Answer the one-at-a-time prompt chain used by a `max: true` movement. The
+/// first prompt offers `max_count`; after a short selection the engine asks
+/// for the remainder and an empty answer finishes the effect. Selecting the
+/// full `max_count` must produce no follow-up card prompt.
+fn w10_answer_up_to_move_prompts(
+    game: &mut TestGame,
+    expected_zone: &str,
+    max_count: usize,
+    first_selection: &[usize],
+) -> bool {
+    let decline_remainder = first_selection.len() < max_count;
+    let mut saw_order = false;
+    let mut first_prompt = true;
+    let mut last_selection_len = 0usize;
+    let mut answered = 0usize;
+    loop {
+        if !game.has_pending_choice() {
+            break;
+        }
+        answered += 1;
+        assert!(
+            answered < 20,
+            "runaway up-to prompts; stuck at {}",
+            game.pending_choice_summary()
+        );
+        match game.get_pending_choice() {
+            Choice::SelectCard {
+                zone,
+                count,
+                allow_skip,
+                ..
+            } => {
+                assert_eq!(
+                    zone.as_str(),
+                    expected_zone,
+                    "the printed source zone must be {expected_zone}"
+                );
+                assert!(*allow_skip, "「2枚まで」 must be skippable");
+                if first_prompt {
+                    assert_eq!(*count, max_count, "the initial offer is for the full maximum");
+                    last_selection_len = first_selection.len();
+                    game.select_indices(first_selection);
+                    first_prompt = false;
+                } else {
+                    assert!(
+                        *count <= max_count && *count > 0,
+                        "follow-up prompts only ask for the unchosen remainder"
+                    );
+                    assert!(
+                        decline_remainder,
+                        "selecting the full maximum must not produce another card prompt"
+                    );
+                    last_selection_len = 0;
+                    game.select_indices(&[]);
+                }
+            }
+            Choice::SelectTarget { target, .. } => {
+                assert_eq!(
+                    target.as_str(),
+                    "order",
+                    "the only target prompt a deck-bottom move may raise is the placement order"
+                );
+                saw_order = true;
+                let order: Vec<usize> = (0..last_selection_len).collect();
+                game.select_indices(&order);
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected prompt while moving up-to cards: {other:?}"),
+        }
+    }
+    saw_order
+}
+
+// ---------------------------------------------------------------------------
+// Section 43 — PL!N-bp8-014-N 中須かすみ
+//
+// ライブ開始時: 控え室にあるブレードハートを持たないメンバーカードを1枚デッキの
+// 一番下に置いてもよい：ライブ終了時まで、ブレード×2を得る。
+// ---------------------------------------------------------------------------
+
+const W10_KASUMI: &str = "PL!N-bp8-014-N";
+
+fn w10_kasumi_board(discard: &[&str]) -> (TestGame, i16, Vec<i16>) {
+    let mut game = setup();
+    let kasumi = game.id(W10_KASUMI);
+    game.assert_card_identity(kasumi, W10_KASUMI);
+    game.add_to_stage(MemberArea::Center, kasumi);
+    let mut ids = Vec::new();
+    for no in discard {
+        let id = game.new_id(no);
+        game.add_to_discard(id);
+        ids.push(id);
+    }
+    (game, kasumi, ids)
+}
+
+#[test]
+fn kasumi_bp8_014_paying_the_waitroom_cost_grants_two_blades() {
+    let (mut game, kasumi, ids) =
+        w10_kasumi_board(&[W7_NIJI_BLADELESS, W7_NIJI_WITH_BLADE]);
+    let deck0 = game.state.player1.main_deck.cards.len();
+
+    fire_live_start(&mut game, kasumi);
+    w10_answer_optional_gate(&mut game, true);
+    w10_answer_move_prompts(&mut game, "discard", 1, &[0]);
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(kasumi),
+        2,
+        "「ブレードを2つ得る」 only after the optional cost is paid"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.contains(&ids[0]),
+        "the bladeless member really reaches the deck bottom"
+    );
+    assert!(
+        !game.state.player1.waitroom.cards.contains(&ids[0]),
+        "and leaves the 控え室"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&ids[1]),
+        "「ブレードハートを持たない」 excludes the printed b_heart05 member"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck0 + 1,
+        "exactly one cost card is bottom-decked"
+    );
+}
+
+#[test]
+fn kasumi_bp8_014_declining_the_cost_grants_no_blades() {
+    let (mut game, kasumi, ids) =
+        w10_kasumi_board(&[W7_NIJI_BLADELESS, W7_NIJI_WITH_BLADE]);
+    let deck0 = game.state.player1.main_deck.cards.len();
+
+    fire_live_start(&mut game, kasumi);
+    w10_answer_optional_gate(&mut game, false);
+    w10_answer_move_prompts(&mut game, "discard", 1, &[]);
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(kasumi),
+        0,
+        "no payment, no blades"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck0,
+        "declining must not move a card"
+    );
+    assert!(
+        ids.iter()
+            .all(|id| game.state.player1.waitroom.cards.contains(id)),
+        "both discard cards stay put on decline"
+    );
+}
+
+#[test]
+fn kasumi_bp8_014_a_blade_heart_member_cannot_pay_the_cost() {
+    let (mut game, kasumi, ids) = w10_kasumi_board(&[W7_NIJI_WITH_BLADE]);
+    let deck0 = game.state.player1.main_deck.cards.len();
+
+    fire_live_start(&mut game, kasumi);
+
+    assert!(
+        !game.has_pending_choice(),
+        "no legal cost card means the offer is skipped outright, got {}",
+        game.pending_choice_summary()
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(kasumi),
+        0,
+        "the reward is gated on an unpayable cost"
+    );
+    assert!(game.state.player1.waitroom.cards.contains(&ids[0]));
+    assert_eq!(game.state.player1.main_deck.cards.len(), deck0);
+}
+
+// ---------------------------------------------------------------------------
+// Section 44 — PL!N-bp8-023-N ミア・テイラー
+//
+// ライブ開始時: 手札の『虹ヶ咲』のカードを1枚控え室に置いてもよい：
+// ライブ終了時まで、heart03を1つ得る。
+// ---------------------------------------------------------------------------
+
+const W10_MIA: &str = "PL!N-bp8-023-N";
+
+fn w10_mia_board(hand: &[&str]) -> (TestGame, i16, Vec<i16>) {
+    let mut game = setup();
+    let mia = game.id(W10_MIA);
+    game.assert_card_identity(mia, W10_MIA);
+    game.add_to_stage(MemberArea::Center, mia);
+    let mut ids = Vec::new();
+    for no in hand {
+        let id = game.new_id(no);
+        game.add_to_hand(id);
+        ids.push(id);
+    }
+    (game, mia, ids)
+}
+
+#[test]
+fn mia_bp8_023_paying_with_a_nijigasaki_card_grants_heart03() {
+    let (mut game, mia, ids) = w10_mia_board(&[W7_NIJI_BLADELESS, FILLER]);
+    game.assert_card_in_group(ids[0], "虹ヶ咲", "the legal hand cost");
+
+    fire_live_start(&mut game, mia);
+    w10_answer_optional_hand_cost(&mut game, true);
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(mia, HeartColor::Heart03),
+        1,
+        "「heart03を1つ得る」 after paying the optional hand cost"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&ids[0]),
+        "the 『虹ヶ咲』 card really reaches the 控え室"
+    );
+    assert!(
+        game.state.player1.hand.cards.contains(&ids[1]),
+        "the non-虹ヶ咲 hand card is not a legal cost and stays in hand"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        1,
+        "exactly one hand card was discarded"
+    );
+}
+
+#[test]
+fn mia_bp8_023_declining_the_cost_grants_no_heart() {
+    let (mut game, mia, ids) = w10_mia_board(&[W7_NIJI_BLADELESS, FILLER]);
+
+    fire_live_start(&mut game, mia);
+    w10_answer_optional_hand_cost(&mut game, false);
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(mia, HeartColor::Heart03),
+        0,
+        "no payment, no heart"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.to_vec(),
+        ids,
+        "declining leaves the whole hand untouched"
+    );
+}
+
+#[test]
+fn mia_bp8_023_the_cost_card_must_belong_to_nijigasaki() {
+    let (mut game, mia, ids) = w10_mia_board(&[FILLER]);
+    assert!(
+        !rabuka_engine::ability::util::card_matches_group_str(
+            &game.db,
+            ids[0],
+            Some("虹ヶ咲")
+        ),
+        "FILLER is μ's, so this board really has no legal cost card"
+    );
+
+    fire_live_start(&mut game, mia);
+
+    assert!(
+        !game.has_pending_choice(),
+        "the offer is skipped when the hand holds no 『虹ヶ咲』 card, got {}",
+        game.pending_choice_summary()
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(mia, HeartColor::Heart03),
+        0,
+        "a non-虹ヶ咲 card cannot pay for the reward"
+    );
+    assert!(game.state.player1.hand.cards.contains(&ids[0]));
+}
+
+// ---------------------------------------------------------------------------
+// Section 45 — PL!N-bp8-022-N 三船栞子
+//
+// 常時: 自分のステージにいるほかの『虹ヶ咲』のメンバー1人につき、ブレードを得る。
+// ---------------------------------------------------------------------------
+
+const W10_SHIORIKO: &str = "PL!N-bp8-022-N";
+
+fn w10_shioriko_board(others: &[&str], opponent_niji: bool) -> (TestGame, i16, Vec<i16>) {
+    let mut game = setup();
+    let shioriko = game.id(W10_SHIORIKO);
+    game.assert_card_identity(shioriko, W10_SHIORIKO);
+    game.add_to_stage(MemberArea::Center, shioriko);
+    let mut ids = Vec::new();
+    for (i, no) in others.iter().enumerate() {
+        let id = game.new_id(no);
+        let area = if i == 0 {
+            MemberArea::LeftSide
+        } else {
+            MemberArea::RightSide
+        };
+        game.add_to_stage(area, id);
+        ids.push(id);
+    }
+    if opponent_niji {
+        let opp = game.new_id(W7_NIJI_BLADELESS_2);
+        game.state.player2.stage.stage[0] = opp;
+    }
+    game.state.recalculate_constants();
+    (game, shioriko, ids)
+}
+
+#[test]
+fn shioriko_bp8_022_gains_one_blade_per_other_nijigasaki_member() {
+    let (game, shioriko, _) = w10_shioriko_board(
+        &[W7_NIJI_BLADELESS, W7_NIJI_BLADELESS_2],
+        false,
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(shioriko),
+        2,
+        "two other 『虹ヶ咲』 members grant exactly two blades"
+    );
+}
+
+#[test]
+fn shioriko_bp8_022_excludes_self_other_groups_and_the_opponent() {
+    let (game, shioriko, ids) =
+        w10_shioriko_board(&[W7_NIJI_BLADELESS, FILLER], true);
+    assert!(
+        !rabuka_engine::ability::util::card_matches_group_str(
+            &game.db,
+            ids[1],
+            Some("虹ヶ咲")
+        ),
+        "FILLER is μ's, outside the printed group"
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(shioriko),
+        1,
+        "only the one other 『虹ヶ咲』 member on the OWN stage counts; self, \
+         the μ's member and an opponent 虹ヶ咲 member are all excluded"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Section 46 — PL!-bp8-004-P 園田海未
+//
+// 起動/ターン1回: 控え室のブレードハートを持たない『μ's』メンバー2枚を
+// 好きな順番でデッキの下に置く：ライブ終了時まで、このメンバーのコストを＋２。
+// ---------------------------------------------------------------------------
+
+const W10_UMI: &str = "PL!-bp8-004-P";
+
+fn w10_umi_board(discard: &[&str]) -> (TestGame, i16, Vec<i16>) {
+    let mut game = setup();
+    let umi = game.id(W10_UMI);
+    game.assert_card_identity(umi, W10_UMI);
+    game.add_to_stage(MemberArea::Center, umi);
+    let mut ids = Vec::new();
+    for no in discard {
+        let id = game.new_id(no);
+        game.add_to_discard(id);
+        ids.push(id);
+    }
+    (game, umi, ids)
+}
+
+#[test]
+fn umi_bp8_004_bottomdecks_two_and_gains_two_cost() {
+    let (mut game, umi, ids) =
+        w10_umi_board(&[W9_MUS_NO_BLADE, W9_MUS_NO_BLADE]);
+    let deck0 = game.state.player1.main_deck.cards.len();
+
+    game.activate_ability(umi);
+    let saw_order = w10_answer_move_prompts(&mut game, "discard", 2, &[0, 1]);
+
+    assert!(
+        saw_order,
+        "「好きな順番でデッキの下に置く」 must ask for the placement order"
+    );
+    assert_eq!(
+        game.state.mods.get_cost_modifier(umi),
+        2,
+        "「このメンバーのコストを＋２する」"
+    );
+    assert!(
+        ids.iter()
+            .all(|id| game.state.player1.main_deck.cards.contains(id)),
+        "both cost cards reach the deck bottom"
+    );
+    assert!(
+        ids.iter()
+            .all(|id| !game.state.player1.waitroom.cards.contains(id)),
+        "and neither stays in the 控え室"
+    );
+    assert_eq!(game.state.player1.main_deck.cards.len(), deck0 + 2);
+}
+
+#[test]
+fn umi_bp8_004_a_blade_heart_member_is_not_a_legal_cost() {
+    let (mut game, umi, ids) = w10_umi_board(&[W9_MUS_NO_BLADE, W9_MUS_BLADE]);
+    let deck0 = game.state.player1.main_deck.cards.len();
+
+    let err = game
+        .try_activate_ability(umi)
+        .expect_err("exactly two bladeless 『μ's』 members are required");
+    assert!(!err.is_empty(), "the refusal carries a reason");
+    assert!(
+        !game.has_pending_choice(),
+        "an unpayable exact cost must not offer a shortfall selection, got {}",
+        game.pending_choice_summary()
+    );
+    assert_eq!(
+        game.state.mods.get_cost_modifier(umi),
+        0,
+        "the +2 is gated on the full cost"
+    );
+    assert!(
+        ids.iter()
+            .all(|id| game.state.player1.waitroom.cards.contains(id)),
+        "a refused activation leaves both discard cards alone"
+    );
+    assert_eq!(game.state.player1.main_deck.cards.len(), deck0);
+}
+
+// ---------------------------------------------------------------------------
+// Section 47 — PL!-bp8-010-N 高坂穂乃果
+//
+// 起動/ターン1回: このメンバーをウェイトにする：自分の控え室のカードを
+// 2枚まで好きな順番でデッキの下に置く。
+// ---------------------------------------------------------------------------
+
+const W10_HONOKA: &str = "PL!-bp8-010-N";
+
+fn w10_honoka_activate(selection: &[usize]) -> (TestGame, i16, Vec<i16>, usize, bool) {
+    let mut game = setup();
+    let honoka = game.id(W10_HONOKA);
+    game.assert_card_identity(honoka, W10_HONOKA);
+    game.add_to_stage(MemberArea::Center, honoka);
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        let id = game.new_id(FILLER);
+        game.add_to_discard(id);
+        ids.push(id);
+    }
+    let deck0 = game.state.player1.main_deck.cards.len();
+
+    game.activate_ability(honoka);
+    let saw_order = w10_answer_up_to_move_prompts(&mut game, "discard", 2, selection);
+    (game, honoka, ids, deck0, saw_order)
+}
+
+#[test]
+fn honoka_bp8_010_waits_and_bottomdecks_two_in_any_order() {
+    let (game, honoka, ids, deck0, saw_order) = w10_honoka_activate(&[0, 1]);
+
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(honoka),
+        Some("wait"),
+        "「このメンバーをウェイトにする」"
+    );
+    assert!(saw_order, "「好きな順番で」 must ask for the deck order");
+    assert!(
+        game.state.player1.main_deck.cards.contains(&ids[0])
+            && game.state.player1.main_deck.cards.contains(&ids[1]),
+        "the two chosen cards reach the deck bottom"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&ids[2]),
+        "the third discard card is untouched"
+    );
+    assert_eq!(game.state.player1.main_deck.cards.len(), deck0 + 2);
+}
+
+#[test]
+fn honoka_bp8_010_two_at_most_allows_exactly_one() {
+    let (game, honoka, ids, deck0, _) = w10_honoka_activate(&[0]);
+
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(honoka),
+        Some("wait"),
+        "the self-wait cost is paid even when the effect takes only one card"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.contains(&ids[0]),
+        "「2枚まで」 permits choosing one"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&ids[1])
+            && game.state.player1.waitroom.cards.contains(&ids[2]),
+        "the other two discard cards stay put"
+    );
+    assert_eq!(game.state.player1.main_deck.cards.len(), deck0 + 1);
+}
+
+#[test]
+fn honoka_bp8_010_two_at_most_allows_zero() {
+    let (game, honoka, ids, deck0, _) = w10_honoka_activate(&[]);
+
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(honoka),
+        Some("wait"),
+        "the cost still waits the member if the effect is declined"
+    );
+    assert!(
+        ids.iter()
+            .all(|id| game.state.player1.waitroom.cards.contains(id)),
+        "choosing zero cards leaves all three in the 控え室"
+    );
+    assert_eq!(game.state.player1.main_deck.cards.len(), deck0);
+}
+
+// ---------------------------------------------------------------------------
+// Section 48 — PL!N-bp8-009-P 天王寺璃奈 ab#0
+//
+// 起動/ターン1回: 手札を1枚デッキの一番下に置く：カードを2枚引く。
+// ab#1 is deliberately NOT pinned here: its current parsed tree still has a
+// separate encoding gap and must not be frozen by a test.
+// ---------------------------------------------------------------------------
+
+const W10_RINA_START: &str = "PL!N-bp8-009-P";
+
+fn w10_rina_start_board() -> (TestGame, i16, i16) {
+    let mut game = setup();
+    let rina = game.id(W10_RINA_START);
+    game.assert_card_identity(rina, W10_RINA_START);
+    game.add_to_stage(MemberArea::Center, rina);
+    let fodder = game.new_id(FILLER);
+    game.add_to_hand(fodder);
+    (game, rina, fodder)
+}
+
+#[test]
+fn rina_bp8_009_start_bottomdecks_one_and_draws_two() {
+    let (mut game, rina, fodder) = w10_rina_start_board();
+    let deck0 = game.state.player1.main_deck.cards.len();
+    let hand0 = game.state.player1.hand.cards.len();
+
+    game.try_activate_ability_index(rina, 0)
+        .expect("the 起動 ability is ab#0 and must be activatable");
+    w10_answer_move_prompts(&mut game, "hand", 1, &[0]);
+
+    assert_eq!(
+        game.state.player1.main_deck.cards.last().copied(),
+        Some(fodder),
+        "「手札を1枚デッキの一番下に置く」"
+    );
+    assert!(
+        !game.state.player1.hand.cards.contains(&fodder),
+        "the cost card leaves the hand"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        hand0 + 1,
+        "-1 cost +2 drawn = exactly one extra hand card"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck0 - 1,
+        "+1 bottom-decked -2 drawn = exactly one fewer deck card"
+    );
+}
+
+#[test]
+fn rina_bp8_009_start_is_limited_to_once_per_turn() {
+    let (mut game, rina, _) = w10_rina_start_board();
+    game.try_activate_ability_index(rina, 0)
+        .expect("first 起動 activation");
+    w10_answer_move_prompts(&mut game, "hand", 1, &[0]);
+
+    let err = game
+        .try_activate_ability_index(rina, 0)
+        .expect_err("「ターン1回」 forbids a second activation this turn");
+    assert!(!err.is_empty(), "the refusal carries a reason");
+}
+
+// ---------------------------------------------------------------------------
+// Section 49 — PL!HS-bp8-022-L トモダチになれる場所 ab#1
+//
+// ライブ成功時: 自分の控え室から『蓮ノ空』のライブカードを1枚手札に加える。
+// ab#0 has a separate parser gap and is handled with the other 蓮ノ空 lives.
+// ---------------------------------------------------------------------------
+
+const W10_TOMODACHI: &str = "PL!HS-bp8-022-L";
+
+fn w10_tomodachi_live_success(discard: &[&str]) -> (TestGame, i16, Vec<i16>) {
+    let mut game = setup();
+    let live = game.id(W10_TOMODACHI);
+    game.assert_card_identity(live, W10_TOMODACHI);
+    game.state.player1.live_card_zone.cards.push(live);
+    let mut ids = Vec::new();
+    for no in discard {
+        let id = game.new_id(no);
+        game.add_to_discard(id);
+        ids.push(id);
+    }
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    (game, live, ids)
+}
+
+#[test]
+fn tomodachi_bp8_022_live_success_recovers_only_a_hasunosora_live() {
+    let (mut game, _, ids) = w10_tomodachi_live_success(&[
+        W7_MUS_LIVE,
+        W7_HASU_LIVE_3,
+        W7_MUS_MEMBER,
+    ]);
+    w10_answer_move_prompts(&mut game, "discard", 1, &[0]);
+
+    assert!(
+        game.state.player1.hand.cards.contains(&ids[1]),
+        "the 『蓮ノ空』 live card reaches the hand"
+    );
+    assert!(
+        !game.state.player1.waitroom.cards.contains(&ids[1]),
+        "and leaves the 控え室"
+    );
+    assert!(
+        !game.state.player1.hand.cards.contains(&ids[0])
+            && game.state.player1.waitroom.cards.contains(&ids[0]),
+        "a μ's live is outside the printed group"
+    );
+    assert!(
+        !game.state.player1.hand.cards.contains(&ids[2])
+            && game.state.player1.waitroom.cards.contains(&ids[2]),
+        "「ライブカード」 excludes a member card"
+    );
+}
+
+#[test]
+fn tomodachi_bp8_022_live_success_recovers_nothing_without_a_hasunosora_live() {
+    let (game, live, ids) =
+        w10_tomodachi_live_success(&[W7_MUS_LIVE, W7_MUS_MEMBER]);
+    let _ = live;
+
+    assert!(
+        !game.has_pending_choice(),
+        "no legal live card means no recovery prompt, got {}",
+        game.pending_choice_summary()
+    );
+    assert!(
+        ids.iter()
+            .all(|id| !game.state.player1.hand.cards.contains(id)),
+        "neither the wrong-group live nor the member card reaches the hand"
+    );
+    assert!(
+        ids.iter()
+            .all(|id| game.state.player1.waitroom.cards.contains(id)),
+        "both discard cards stay put"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Wave 10 — the four parser-blocked 蓮ノ空 lives. All four now have real
+// encodings, so every test below drives the printed card and asserts the
+// printed outcome through observable game state (zones, scores, hearts,
+// draws and queues). None of them reads a pipeline artifact.
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Section 50 — PL!HS-bp8-017-L Bloom the smile, Bloom the dream!
+//
+// ライブ開始時: 自分のライブカード置き場にカードが2枚以上あり、かつ『蓮ノ空』
+// のみの場合、このカードを手札に戻し、手札を1枚控え室に置く。そうしたとき、
+// 自分のライブカード置き場にあるカード1枚のスコアを＋１し、必要ハートを
+// heart00 x2 増やす。
+// ---------------------------------------------------------------------------
+
+const W10_BLOOM: &str = "PL!HS-bp8-017-L";
+
+fn w10_bloom_board(others: &[&str], hand: &[&str]) -> (TestGame, i16, Vec<i16>, Vec<i16>) {
+    let mut game = setup();
+    let live = game.id(W10_BLOOM);
+    game.assert_card_identity(live, W10_BLOOM);
+    game.state.player1.live_card_zone.cards.push(live);
+    let mut live_ids = Vec::new();
+    for no in others {
+        let id = game.new_id(no);
+        game.state.player1.live_card_zone.cards.push(id);
+        live_ids.push(id);
+    }
+    let mut hand_ids = Vec::new();
+    for no in hand {
+        let id = game.new_id(no);
+        game.add_to_hand(id);
+        hand_ids.push(id);
+    }
+    (game, live, live_ids, hand_ids)
+}
+
+/// Strictly answer 017-L's printed chain: exactly one hand card goes to the
+/// 控え室, and (when offered) exactly one live card is picked for the +1.
+/// A prompt from any other zone is a real regression, not something to drain.
+fn w10_bloom_answer(game: &mut TestGame) {
+    let mut answered = 0usize;
+    let mut saw_hand_discard = false;
+    loop {
+        let Some(choice) = game.state.get_pending_choice().cloned() else {
+            break;
+        };
+        answered += 1;
+        assert!(
+            answered <= 20,
+            "runaway 017-L prompts: {}",
+            game.pending_choice_summary()
+        );
+        match choice {
+            Choice::SelectCard { ref zone, count, .. } => {
+                let z = zone.as_str();
+                let c = count;
+                match z {
+                    "hand" => {
+                        assert_eq!(c, 1, "「手札を1枚控え室に置く」");
+                        saw_hand_discard = true;
+                        game.select_indices(&[0]);
+                    }
+                    "live_card_zone" | "live" | "live_zone" => {
+                        assert_eq!(c, 1, "「ライブカード置き場にあるカード1枚のスコア」");
+                        game.select_indices(&[0]);
+                    }
+                    other => panic!(
+                        "017-L asked for {c} card(s) from {other}; {}",
+                        game.pending_choice_summary()
+                    ),
+                }
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[0]),
+            other => panic!(
+                "unexpected 017-L prompt: {other:?}; {}",
+                game.pending_choice_summary()
+            ),
+        }
+    }
+    assert!(
+        saw_hand_discard,
+        "017-L must ASK which hand card goes to the 控え室; {}",
+        game.pending_choice_summary()
+    );
+}
+
+#[test]
+fn bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off() {
+    let (mut game, live, live_ids, hand_ids) =
+        w10_bloom_board(&[W7_HASU_LIVE_3], &[FILLER, FILLER]);
+    let hand0 = game.state.player1.hand.cards.len();
+
+    fire_live_start(&mut game, live);
+    w10_bloom_answer(&mut game);
+
+    assert!(
+        !game.state.player1.live_card_zone.cards.contains(&live),
+        "「このカードを手札に戻し」 — the live leaves the ライブカード置き場"
+    );
+    assert!(
+        game.state.player1.hand.cards.contains(&live),
+        "and actually arrives in hand"
+    );
+    assert_eq!(
+        game.state.player1.waitroom.cards.len(),
+        1,
+        "「手札を1枚控え室に置く」 — exactly one hand card is discarded"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        hand0,
+        "+1 returned live -1 discarded hand card = unchanged hand size"
+    );
+    assert!(
+        hand_ids.iter().any(|id| game.state.player1.waitroom.cards.contains(id))
+            || game.state.player1.waitroom.cards.contains(&live),
+        "the discarded card came from the hand"
+    );
+    assert_eq!(
+        game.state.mods.get_score_modifier(live_ids[0]),
+        1,
+        "「カード1枚のスコアを＋１」 lands on a live card still in the zone"
+    );
+    assert_eq!(
+        game.state.mods.get_need_heart_modifier(live_ids[0], HeartColor::Heart00),
+        2,
+        "「必要ハートをheart00 x2 増やす」"
+    );
+    assert_eq!(
+        game.state.mods.get_need_heart_modifier(live, HeartColor::Heart00),
+        0,
+        "the returned live is out of the live zone, so it no longer needs the hearts"
+    );
+}
+
+#[test]
+fn bloom_bp8_017_does_nothing_with_only_one_live_card() {
+    let (mut game, live, _, hand_ids) = w10_bloom_board(&[], &[FILLER, FILLER]);
+
+    fire_live_start(&mut game, live);
+
+    assert!(
+        !game.has_pending_choice(),
+        "「カードが2枚以上」 fails, so no prompt: {}",
+        game.pending_choice_summary()
+    );
+    assert!(game.state.player1.live_card_zone.cards.contains(&live));
+    assert!(game.state.player1.hand.cards.iter().all(|id| hand_ids.contains(id)));
+    assert!(game.state.player1.waitroom.cards.is_empty());
+}
+
+#[test]
+fn bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present() {
+    let (mut game, live, live_ids, hand_ids) =
+        w10_bloom_board(&[W7_MUS_LIVE], &[FILLER, FILLER]);
+
+    fire_live_start(&mut game, live);
+
+    assert!(
+        !game.has_pending_choice(),
+        "「『蓮ノ空』のみ」 fails, so no prompt: {}",
+        game.pending_choice_summary()
+    );
+    assert!(game.state.player1.live_card_zone.cards.contains(&live));
+    assert!(game.state.player1.live_card_zone.cards.contains(&live_ids[0]));
+    assert!(game.state.player1.waitroom.cards.is_empty());
+    assert_eq!(game.state.mods.get_score_modifier(live_ids[0]), 0);
+    assert_eq!(
+        game.state.mods.get_need_heart_modifier(live_ids[0], HeartColor::Heart00),
+        0
+    );
+    assert!(game.state.player1.hand.cards.iter().all(|id| hand_ids.contains(id)));
+}
+
+// ---------------------------------------------------------------------------
+// Section 51 — PL!HS-bp8-018-L Holiday∞Holiday
+//
+// 自動/ターン1回: エールによって公開された自分のカードが、自分のカードの効果に
+// よっていずれかの領域に移動したとき、このカードのスコアを＋１する。
+// ---------------------------------------------------------------------------
+
+const W10_HOLIDAY: &str = "PL!HS-bp8-018-L";
+
+fn w10_holiday_board() -> (TestGame, i16) {
+    let mut game = setup();
+    let live = game.id(W10_HOLIDAY);
+    game.assert_card_identity(live, W10_HOLIDAY);
+    game.state.player1.live_card_zone.cards.push(live);
+    (game, live)
+}
+
+/// Fire the real TAS scan after recording one structured movement event.
+/// `revealed` toggles whether the moved card was yell-revealed, `own` whether
+/// the cause was this player's card effect, `area` whether the zone changed.
+fn w10_holiday_fire(game: &mut TestGame, live: i16, moved: i16, revealed: bool, own: bool, area: bool) {
+    if revealed {
+        game.state.revealed_cards.push(moved);
+    }
+    let pid = game.state.player1.id.clone();
+    let cause = if own { pid.clone() } else { game.state.player2.id.clone() };
+    let (src, dst) = if area { ("deck", "discard") } else { ("stage", "stage") };
+    game.state
+        .push_movement_event(moved, src, dst, Some(live), cause.as_str(), true);
+    TurnEngine::trigger_auto_abilities_for_player(&mut game.state, &pid);
+    game.state.process_pending_auto_abilities(&pid);
+}
+
+#[test]
+fn holiday_bp8_018_scores_when_a_yell_revealed_card_moves_by_own_effect() {
+    let (mut game, live) = w10_holiday_board();
+    let moved = game.new_id(FILLER);
+    w10_holiday_fire(&mut game, live, moved, true, true, true);
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        1,
+        "「このカードのスコアを＋１する」"
+    );
+}
+
+#[test]
+fn holiday_bp8_018_ignores_a_card_that_was_never_yell_revealed() {
+    let (mut game, live) = w10_holiday_board();
+    let moved = game.new_id(FILLER);
+    w10_holiday_fire(&mut game, live, moved, false, true, true);
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        0,
+        "a non-revealed card moving is not the printed event"
+    );
+}
+
+#[test]
+fn holiday_bp8_018_ignores_an_opponent_caused_move() {
+    let (mut game, live) = w10_holiday_board();
+    let moved = game.new_id(FILLER);
+    w10_holiday_fire(&mut game, live, moved, true, false, true);
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        0,
+        "「自分のカードの効果によって」 excludes opponent-caused movement"
+    );
+}
+
+#[test]
+fn holiday_bp8_018_ignores_a_same_zone_position_change() {
+    let (mut game, live) = w10_holiday_board();
+    let moved = game.new_id(FILLER);
+    w10_holiday_fire(&mut game, live, moved, true, true, false);
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        0,
+        "「いずれかの領域に移動」 requires a real zone transition"
+    );
+}
+
+#[test]
+fn holiday_bp8_018_scores_only_once_per_turn() {
+    let (mut game, live) = w10_holiday_board();
+    let moved = game.new_id(FILLER);
+    game.state.revealed_cards.push(moved);
+    let pid = game.state.player1.id.clone();
+    game.state
+        .push_movement_event(moved, "deck", "discard", Some(live), pid.as_str(), true);
+    TurnEngine::trigger_auto_abilities_for_player(&mut game.state, &pid);
+    game.state.process_pending_auto_abilities(&pid);
+    let second = game.new_id(FILLER);
+    game.state.revealed_cards.push(second);
+    game.state
+        .push_movement_event(second, "deck", "discard", Some(live), pid.as_str(), true);
+    TurnEngine::trigger_auto_abilities_for_player(&mut game.state, &pid);
+    game.state.process_pending_auto_abilities(&pid);
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        1,
+        "「ターン1回」 — a second qualifying move does not score again"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Section 52 — PL!HS-bp8-021-L みらくりえーしょん
+//
+// ライブ開始時: 自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に
+// 戻してもよい。そうしたとき、自分の手札から、これにより手札に戻したメンバーと
+// 同じコストを持つ『みらくらぱーく！』のメンバーカード1枚を、自分のステージの
+// メンバーのいないエリアに登場させる。これにより登場したメンバーの登場能力は
+// 発動しない。
+// ---------------------------------------------------------------------------
+
+const W10_MIRAKURI: &str = "PL!HS-bp8-021-L";
+/// cost 13, みらくらぱーく！, 登場: 「カードを1枚引く」 — an unmistakable
+/// debut side effect for the suppression assertion.
+const W10_MIRA_COST13: &str = "PL!HS-bp5-011-N";
+/// cost 4, みらくらぱーく！ — the wrong-cost decoy.
+const W10_MIRA_COST4: &str = "PL!HS-bp8-006-P";
+
+fn w10_mirakuri_board(hand: &[&str]) -> (TestGame, i16, i16, Vec<i16>) {
+    let mut game = setup();
+    let live = game.id(W10_MIRAKURI);
+    game.assert_card_identity(live, W10_MIRAKURI);
+    game.state.player1.live_card_zone.cards.push(live);
+    let stage_member = game.new_id(W10_MIRA_COST13);
+    game.state.player1.stage.stage = [stage_member, -1, -1];
+    let mut hand_ids = Vec::new();
+    for no in hand {
+        let id = game.new_id(no);
+        game.add_to_hand(id);
+        hand_ids.push(id);
+    }
+    (game, live, stage_member, hand_ids)
+}
+
+/// Answer the 「選んでもよい」 Pay/Skip gate. Returns whether it was offered.
+fn w10_answer_conditional_optional(game: &mut TestGame, accept: bool) {
+    match game.get_pending_choice() {
+        Choice::SelectTarget { target, options, .. } => {
+            assert_eq!(
+                target.as_str(),
+                "conditional_optional",
+                "「〜してもよい」 is a real Pay/Skip gate, got {}",
+                game.pending_choice_summary()
+            );
+            assert_eq!(
+                options.as_ref().map(|o| o.len()),
+                Some(2),
+                "the gate is exactly Skip / Pay"
+            );
+        }
+        other => panic!("expected the may-return gate, got {other:?}"),
+    }
+    game.select_choice_option(if accept { 1 } else { 0 });
+}
+
+/// Strictly answer the accepted branch: one stage member returns, then one
+/// same-cost hand member deploys into an empty area.
+fn w10_mirakuri_answer(game: &mut TestGame) {
+    let mut answered = 0usize;
+    loop {
+        let Some(choice) = game.state.get_pending_choice().cloned() else {
+            break;
+        };
+        answered += 1;
+        assert!(
+            answered <= 20,
+            "runaway 021-L prompts: {}",
+            game.pending_choice_summary()
+        );
+        match choice {
+            Choice::SelectCard { ref zone, count, .. } => {
+                let z = zone.as_str();
+                assert_eq!(count, 1, "the printed count is one member");
+                assert!(
+                    z == "stage" || z == "hand",
+                    "021-L only selects from the stage or the hand, got {z}; {}",
+                    game.pending_choice_summary()
+                );
+                game.select_indices(&[0]);
+            }
+            Choice::SelectPosition { .. } => game.select_option(0),
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[0]),
+            other => panic!(
+                "unexpected 021-L prompt: {other:?}; {}",
+                game.pending_choice_summary()
+            ),
+        }
+    }
+}
+
+#[test]
+fn mirakuri_bp8_021_deploys_a_same_cost_member_and_suppresses_its_debut() {
+    let (mut game, live, stage_member, hand_ids) =
+        w10_mirakuri_board(&[W10_MIRA_COST13, W10_MIRA_COST4]);
+    let deck0 = game.state.player1.main_deck.cards.len();
+
+    fire_live_start(&mut game, live);
+    w10_answer_conditional_optional(&mut game, true);
+    w10_mirakuri_answer(&mut game);
+
+    assert!(
+        game.state.player1.hand.cards.contains(&stage_member),
+        "「メンバー1人を手札に戻す」"
+    );
+    let deployed: Vec<i16> = game
+        .state
+        .player1
+        .stage
+        .stage
+        .iter()
+        .copied()
+        .filter(|&c| c != -1)
+        .collect();
+    assert_eq!(deployed.len(), 1, "exactly one member sits on the stage");
+    assert!(
+        deployed[0] == stage_member || deployed[0] == hand_ids[0],
+        "the deployed member has the SAME cost as the returned member"
+    );
+    assert_eq!(
+        game.db.get_card(deployed[0]).and_then(|c| c.cost),
+        Some(13),
+        "a cost-13 member was deployed, not the cost-4 decoy"
+    );
+    assert!(
+        game.state.player1.hand.cards.contains(&hand_ids[1]),
+        "the cost-4 みらくらぱーく！ member is not a legal same-cost deploy"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck0,
+        "「登場能力は発動しない」 — the deployed member's 登場 draw never ran"
+    );
+}
+
+#[test]
+fn mirakuri_bp8_021_declining_returns_nothing() {
+    let (mut game, live, stage_member, hand_ids) =
+        w10_mirakuri_board(&[W10_MIRA_COST13, W10_MIRA_COST4]);
+    let deck0 = game.state.player1.main_deck.cards.len();
+
+    fire_live_start(&mut game, live);
+    w10_answer_conditional_optional(&mut game, false);
+
+    assert!(!game.has_pending_choice(), "declining ends the ability");
+    assert_eq!(game.state.player1.stage.stage[0], stage_member);
+    assert!(!game.state.player1.hand.cards.contains(&stage_member));
+    assert!(hand_ids.iter().all(|id| game.state.player1.hand.cards.contains(id)));
+    assert_eq!(game.state.player1.main_deck.cards.len(), deck0);
+}
+
+#[test]
+fn mirakuri_bp8_021_never_deploys_a_different_cost_member() {
+    // A cost-4 stage member may only be replaced by another cost-4 member.
+    let mut game = setup();
+    let live = game.id(W10_MIRAKURI);
+    game.state.player1.live_card_zone.cards.push(live);
+    let stage_member = game.new_id(W10_MIRA_COST4);
+    game.state.player1.stage.stage = [stage_member, -1, -1];
+    let wrong_cost = game.new_id(W10_MIRA_COST13);
+    game.add_to_hand(wrong_cost);
+    let right_cost = game.new_id(W10_MIRA_COST4);
+    game.add_to_hand(right_cost);
+
+    fire_live_start(&mut game, live);
+    w10_answer_conditional_optional(&mut game, true);
+    w10_mirakuri_answer(&mut game);
+
+    let deployed: Vec<i16> = game
+        .state
+        .player1
+        .stage
+        .stage
+        .iter()
+        .copied()
+        .filter(|&c| c != -1)
+        .collect();
+    assert_eq!(deployed.len(), 1, "exactly one member was deployed");
+    assert_eq!(
+        game.db.get_card(deployed[0]).and_then(|c| c.cost),
+        Some(4),
+        "「同じコスト」 — the cost-13 card is excluded"
+    );
+    assert!(
+        game.state.player1.hand.cards.contains(&wrong_cost),
+        "the cost-13 みらくらぱーく！ member stays in hand"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Section 53 — PL!HS-bp8-022-L トモダチになれる場所 ab#0
+//
+// ライブ開始時: 自分は、相手がカードを1枚引くことを選んでもよい。そうしたとき、
+// ライブ終了時まで、自分のステージにいるコスト10以上の『みらくらぱーく！』の
+// メンバー1人は、heart01を得る。
+// ---------------------------------------------------------------------------
+
+/// cost 10, みらくらぱーく！ — exactly at the 「コスト10以上」 bound.
+const W10_MIRA_COST10: &str = "PL!HS-bp8-003-P";
+
+fn w10_tomodachi_start_board(stage_card: &str) -> (TestGame, i16, i16) {
+    let mut game = setup();
+    let live = game.id(W10_TOMODACHI);
+    game.assert_card_identity(live, W10_TOMODACHI);
+    game.state.player1.live_card_zone.cards.push(live);
+    let member = game.new_id(stage_card);
+    game.state.player1.stage.stage = [member, -1, -1];
+    (game, live, member)
+}
+
+/// Answer any prompts the heart grant raises; the opponent draw is not a
+/// choice, it either happened or it did not.
+fn w10_tomodachi_answer(game: &mut TestGame) {
+    let mut answered = 0usize;
+    loop {
+        let Some(choice) = game.state.get_pending_choice().cloned() else {
+            break;
+        };
+        answered += 1;
+        assert!(
+            answered <= 20,
+            "runaway 022-L prompts: {}",
+            game.pending_choice_summary()
+        );
+        match choice {
+            Choice::SelectCard { ref zone, .. } => {
+                assert_eq!(
+                    zone.as_str(),
+                    "stage",
+                    "the heart grant targets a stage member"
+                );
+                game.select_indices(&[0]);
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[0]),
+            other => panic!(
+                "unexpected 022-L prompt: {other:?}; {}",
+                game.pending_choice_summary()
+            ),
+        }
+    }
+}
+
+#[test]
+fn tomodachi_bp8_022_accepting_draws_for_the_opponent_and_grants_heart01() {
+    let (mut game, live, member) = w10_tomodachi_start_board(W10_MIRA_COST10);
+    let p2_hand0 = game.state.player2.hand.cards.len();
+
+    fire_live_start(&mut game, live);
+    w10_answer_conditional_optional(&mut game, true);
+    w10_tomodachi_answer(&mut game);
+
+    assert_eq!(
+        game.state.player2.hand.cards.len(),
+        p2_hand0 + 1,
+        "「相手がカードを1枚引く」 — the opponent really draws"
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(member, HeartColor::Heart01),
+        1,
+        "「heart01を得る」 on the cost-10 みらくらぱーく！ member"
+    );
+}
+
+#[test]
+fn tomodachi_bp8_022_declining_draws_nothing_and_grants_no_heart() {
+    let (mut game, live, member) = w10_tomodachi_start_board(W10_MIRA_COST10);
+    let p2_hand0 = game.state.player2.hand.cards.len();
+
+    fire_live_start(&mut game, live);
+    w10_answer_conditional_optional(&mut game, false);
+
+    assert!(!game.has_pending_choice(), "declining ends the ability");
+    assert_eq!(game.state.player2.hand.cards.len(), p2_hand0);
+    assert_eq!(
+        game.state.mods.get_heart_modifier(member, HeartColor::Heart01),
+        0
+    );
+}
+
+#[test]
+fn tomodachi_bp8_022_accepting_still_draws_with_no_qualifying_member() {
+    let (mut game, live, member) = w10_tomodachi_start_board(W10_MIRA_COST4);
+    let p2_hand0 = game.state.player2.hand.cards.len();
+
+    fire_live_start(&mut game, live);
+    w10_answer_conditional_optional(&mut game, true);
+    w10_tomodachi_answer(&mut game);
+
+    assert_eq!(
+        game.state.player2.hand.cards.len(),
+        p2_hand0 + 1,
+        "the opponent draw is the player's choice, not a reward gated on a target"
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(member, HeartColor::Heart01),
+        0,
+        "「コスト10以上」 rejects a cost-4 member"
     );
 }

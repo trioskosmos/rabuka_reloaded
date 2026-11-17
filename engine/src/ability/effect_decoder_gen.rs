@@ -218,6 +218,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "source_position" => { ek.source_position = bc.read_arc_str_value(); Some(true) }
             "state" => { ek.state = bc.read_effect_state_value(); Some(true) }
             "state_change" => { ek.state_change = bc.read_effect_state_value(); Some(true) }
+            "suppress_debut_ability" => { ek.suppress_debut_ability = bc.read_bool_value(); Some(true) }
             "suppressed_trigger" => { ek.suppressed_trigger = bc.read_arc_str_value(); Some(true) }
             "target_count" => { ek.target_count = bc.read_u8_value(); Some(true) }
             "target_from_selection" => { ek.target_from_selection = bc.read_bool_value(); Some(true) }
@@ -394,6 +395,7 @@ pub(crate) struct EffectFilterLocals {
     pub source_position: Option<ArcStr>,
     pub state: Option<Box<EffectState>>,
     pub state_change: Option<Box<EffectState>>,
+    pub suppress_debut_ability: Option<bool>,
     pub suppressed_trigger: Option<ArcStr>,
     pub target: Option<ArcStr>,
     pub target_count: Option<u8>,
@@ -498,6 +500,7 @@ fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
         original_operator: ek.original_operator,
         quoted_text: ek.quoted_text.clone(),
         allow_occupied_stage: ek.allow_occupied_stage,
+        suppress_debut_ability: ek.suppress_debut_ability,
         state_change: ek.state_change.clone(),
         exclude_position: ek.exclude_position.clone(),
         duration: ek.duration.clone(),

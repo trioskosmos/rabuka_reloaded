@@ -5007,6 +5007,53 @@ _CONDITION_DISPATCH_ORDER.insert(
     ),
 )
 
+
+def _try_yell_revealed_area_move(text):
+    """PL!HS-bp8-018-L Holiday∞Holiday.
+
+    > エールによって公開された自分のカードが、自分のカードの効果によって
+    > いずれかの領域に移動したとき、このカードのスコアを＋１する。
+
+    `_try_movement` emits `movement: "position_change"` and relies on
+    `position_change_events` — an evaluator that never reads `location`, so
+    ANY stage reposition armed this live and a yell-revealed card genuinely
+    moving to another zone never did. Emit the `"moves"` token instead (already
+    registered as event-based in `condition_is_event_based`) and keep
+    `location: "revealed_cards"` as the discriminator; the engine's new
+    `evaluate_revealed_card_moved` branch matches the moved card against the
+    yell-reveal buffers and requires a self-caused, effect-only movement.
+    """
+    if "エールによって公開された自分のカードが" not in text:
+        return None
+    if "自分のカードの効果によって" not in text:
+        return None
+    if "いずれかの領域に移動したとき" not in text:
+        return None
+    return {
+        "type": "movement_condition",
+        "text": text,
+        "trigger_event": {
+            "type": "area_move",
+            "tense": "past",
+            "self_effect_only": True,
+            "watches_area_move": True,
+        },
+        "movement": "moves",
+        "target": "self",
+        "location": "revealed_cards",
+    }
+
+
+# Must beat `_try_movement` (tier 5): that handler keys off 「移動したとき」
+# and would otherwise replace `movement` with the position-change token.
+_CONDITION_DISPATCH_ORDER.insert(
+    0,
+    (
+        "yell_revealed_area_move",
+        ConditionPattern(handler=_try_yell_revealed_area_move),
+    ),
+)
+
 # The one place conditions are registered. Registration index IS the priority.
 _condition_registry = PriorityRegistry("condition_rules")
 for _ci, (_name, _rule) in enumerate(_CONDITION_DISPATCH_ORDER):
@@ -12053,6 +12100,187 @@ def _try_bp8_sacrifice_then_return(text):
     )
 
 
+# ----------------------------------------------------------------------
+# ver.1.09 / BP08 wave 10 — the 蓮ノ空 lives whose printed clauses the
+# generic rules could not express. Each handler is anchored to an exact
+# phrase; none of them touches a shared rule, so the ~1,093 already-shipped
+# unique abilities keep their encodings.
+# ----------------------------------------------------------------------
+def _try_bp8_live_return_then_discard_then_score(text):
+    """PL!HS-bp8-017-L Bloom the smile, Bloom the dream!
+
+    > 自分のライブカード置き場にカードが2枚以上あり、かつ『蓮ノ空』のみの場合、
+    > このカードを手札に戻し、手札を1枚控え室に置く。そうしたとき、
+    > 自分のライブカード置き場にあるカード1枚のスコアを＋１し、
+    > 必要ハートを heart00 x2 増やす。
+
+    「このカードを手札に戻し」 has no standalone rule at all, so the generic
+    `_try_conditional` recursively demoted the two printed moves to a bogus
+    `comparison_condition` and kept only the score/hearts payoff — meaning the
+    live card never left the live zone, no hand card was discarded, and the
+    payoff was free. Cheer Mode (PL!N-bp7-030-L ab#1) already ships the exact
+    wire shape for live_card_zone→hand followed by hand→discard; reuse it
+    verbatim and gate the payoff behind `sequential.conditional`, the same
+    「そうしたとき」 route the other BP08 two-step handlers take.
+    """
+    if "このカードを手札に戻し、手札を1枚控え室に置く" not in text:
+        return None
+    if "ライブカード置き場にカードが2枚以上" not in text:
+        return None
+    cond_text, sep, rest = text.partition("場合、")
+    if not sep or not cond_text or not rest:
+        return None
+    first, sep2, payoff_text = rest.partition("。そうしたとき、")
+    if not sep2 or not first or not payoff_text:
+        return None
+    # `partition("場合、")` eats both characters of the marker; put `場合` back
+    # so `parse_condition` still sees 「のみの場合」 and emits `all_members`.
+    cond = parse_condition(cond_text.strip() + "場合")
+    if not isinstance(cond, dict) or cond.get("type") != "compound":
+        return None
+    # `_try_conditional` hoisted these onto the group leg and the parent; keep
+    # them so the 「『蓮ノ空』のみ」 gate still watches the LIVE zone, not the stage.
+    for sub in cond.get("conditions", []):
+        if sub.get("type") == "group_condition":
+            sub.setdefault("location", "live_card_zone")
+            sub.setdefault("target", "self")
+    cond.setdefault("group_names", ["蓮ノ空"])
+    payoff = parse_effect(payoff_text.strip())
+    if not isinstance(payoff, dict) or payoff.get("action") != "sequential":
+        return None
+    # The two heart0 icons ARE the printed value. The tree post-pass derives it
+    # from the parent text, but pin it here too so this node is correct on its own.
+    for leg in payoff.get("actions", []):
+        if leg.get("action") == "modify_required_hearts":
+            leg.setdefault("value", 2)
+    return make_sequential(
+        {"text": text, "condition": cond},
+        [
+            {
+                "text": "このカードを手札に戻し",
+                "source": "live_card_zone",
+                "destination": "hand",
+                "card_type": "live_card",
+                "action": "move_cards",
+                "self_target": True,
+                "count": 1,
+            },
+            {
+                "text": "手札を1枚控え室に置く",
+                "source": "hand",
+                "destination": "discard",
+                "count": 1,
+                "action": "move_cards",
+                "card_type": "card",
+            },
+            payoff,
+        ],
+        extras={"conditional": True},
+    )
+
+
+def _try_bp8_opponent_draw_choice(text):
+    """PL!HS-bp8-022-L トモダチになれる場所 ab#0.
+
+    > 自分は、相手がカードを1枚引くことを選んでもよい。そうしたとき、
+    > ライブ終了時まで、自分のステージにいるコスト10以上の『みらくらぱーく！』
+    > のメンバー1人は、heart01を得る。
+
+    The generic parse invented a `comparison_condition {count:1, operator:">="}`
+    and dropped the opponent draw entirely, so the heart was free. 「選んでもよい」
+    is a real Pay/Skip choice, so use the `conditional_on_optional` container
+    (the Like a Treasure / PL!N-bp7-031-L shape) with the committed draw as the
+    first step of the accepted branch. The opponent-draw wire is copied from
+    HOT PASSION!! (PL!SP-bp5-027-L).
+    """
+    if "相手がカードを1枚引くことを選んでもよい" not in text:
+        return None
+    split = _split_optional_offer(text)
+    if split is None:
+        return None
+    opt_text, cons_text = split
+    if not cons_text:
+        return None
+    consequence = parse_effect(cons_text)
+    if not isinstance(consequence, dict) or consequence.get("action") != "gain_resource":
+        return None
+    draw = {
+        "text": opt_text,
+        "count": 1,
+        "action": "draw_card",
+        "source": "deck",
+        "destination": "hand",
+        "target": "opponent",
+        "action_by": "opponent",
+        "optional": True,
+    }
+    return make_conditional_on_optional(text, draw, _on_accept(draw, consequence))
+
+
+def _try_bp8_return_member_deploy_same_cost(text):
+    """PL!HS-bp8-021-L みらくりえーしょん.
+
+    > 自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。
+    > そうしたとき、自分の手札から、これにより手札に戻したメンバーと同じコストを
+    > 持つ『みらくらぱーく！』のメンバーカード1枚を、自分のステージのメンバーの
+    > いないエリアに登場させる。これにより登場したメンバーの登場能力は発動しない。
+
+    The generic parse turned the optional return into a `group_condition`, read
+    「登場させる」 as a hand→hand no-op, and left the debut ban as a leg that only
+    logged. Three printed facts are restored: the may-return choice, the SAME
+    cost as the returned member (津島善子's `cost_reference: previous_moved_card`
+    + `=`, with offset 0), and the empty-area deployment. The debut ban rides on
+    the container as `suppress_debut_ability`, which `fire_debut_side_effects`
+    reads before enqueuing the placed member's 登場 abilities.
+    """
+    if "手札に戻してもよい" not in text or "同じコストを持つ" not in text:
+        return None
+    if "メンバーのいないエリアに登場させる" not in text:
+        return None
+    split = _split_optional_offer(text)
+    if split is None:
+        return None
+    opt_text, cons_text = split
+    deploy_text, sep, suppress_text = cons_text.partition("。これにより登場した")
+    if not sep or not deploy_text:
+        return None
+    groups = re.findall(r"『([^』]+)』", opt_text)
+    if not groups:
+        return None
+    return_move = {
+        "text": opt_text,
+        "source": "stage",
+        "destination": "hand",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "self",
+        "group_names": groups,
+        "optional": True,
+        "action": "move_cards",
+    }
+    deploy = {
+        "text": deploy_text.strip().rstrip("。"),
+        "source": "hand",
+        "destination": "empty_area",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "self",
+        "group_names": groups,
+        "action": "move_cards",
+        "cost_reference": "previous_moved_card",
+        "cost_offset": 0,
+        "cost_limit_operator": "=",
+    }
+    suppress = parse_action("これにより登場した" + suppress_text)
+    if not isinstance(suppress, dict) or suppress.get("action") != "suppress_ability_trigger":
+        return None
+    suppress["group_names"] = groups
+    on_accept = make_sequential({}, [_committed(return_move), deploy, suppress])
+    return make_conditional_on_optional(
+        text, return_move, on_accept, suppress_debut_ability=True
+    )
+
+
 _EFFECT_DISPATCH_ORDER = [
     # Most specific: play-time costs must beat the generic cost/effect
     # handlers, which would otherwise mis-type 「プレイに際し…」.
@@ -12079,6 +12307,13 @@ _EFFECT_DISPATCH_ORDER = [
     # condition. Must precede `_try_two_step_zone_move`, which claims every
     # 「Aする。そうしたとき、Bする」 sentence and would keep only the return.
     EffectPattern(action="custom", handler=_try_bp8_sacrifice_then_return),
+    # ver.1.09 wave 10: the four parser-blocked 蓮ノ空 lives. All three effect
+    # handlers must precede `_try_conditional` (p=57), `_try_shi_sequential`
+    # (p=53) and `_try_implicit_sequential` (p=56), which would otherwise drop
+    # the printed legs. Guards are exact printed phrases, so narrowest-first.
+    EffectPattern(action="custom", handler=_try_bp8_live_return_then_discard_then_score),
+    EffectPattern(action="custom", handler=_try_bp8_opponent_draw_choice),
+    EffectPattern(action="custom", handler=_try_bp8_return_member_deploy_same_cost),
     # Ahead of every move handler: it owns a TWO-leg sentence the single-move
     # rules would otherwise claim, keeping the second leg and losing the first.
     EffectPattern(action="custom", handler=_try_two_step_zone_move),

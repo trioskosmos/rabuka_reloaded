@@ -89,6 +89,9 @@ test's own fixture. Read them before re-opening anything.
 | **NPU** | `PL!N-bp8-025-L` 虹色Passions！ — 「自分のステージにいるエネルギーカードが下にある『虹ヶ咲』のメンバー1人につき、カードを1枚引く」. The UNIT is a **member that holds an energy card under it** — not a member, and not an energy card. It parsed as `per_unit_type: "member"` **plus** `card_type: "energy_card"`, and both halves were wrong in opposite directions: `member` counts every staged member and ignores the stack, while `card_type` is read by the draw path as a filter on the cards **being drawn**, so the effect would have drawn only energy cards. A second, independent drop surfaced only once the unit existed: `group_names` never reached the multiplier, so a Liella! member with an energy under it still drew a card (measured `left: 1, right: 0`). | `cards/ability_extraction/parser.py` `_fix_member_with_energy_under_per_unit`; `engine/src/ability/util.rs` `calculate_per_unit_multiplier`; `engine/src/ability/effects/deck.rs` call site | **FIXED (2026-11-12)** — new `per_unit_type: "member_with_energy_under"` walks `stage.under_cards` by stage slot and admits a slot only when something under it `is_energy()`; the parser retypes the clause and **drops** the `card_type` (it was the unit's filter, never the drawn card's); the multiplier now takes `card_db` and `group_names`, and applies the group to this unit only — the bare `member` arm is left alone because 29 other cards rely on their group being filtered elsewhere. 6 tests in `ver109_bp08_test.rs` §28, including the empty-stack and member-card-under cases that separate "has something under it" from "holds an ENERGY card". | `docs/BP08_STATUS.md` §2.1b |
 | **OSO** | The whole optional offer 「このカードをデッキの一番下に置いてもよい。そうしたとき、…」 was **absent** from two ver.1.09 BP08 ability groups. `PL!-bp8-002-P / -R` 絢瀬絵里 and `PL!-bp8-005-P / -P＋ / -R＋ / -SEC` 星空 凛 ab#0 encoded only the consequence, so the opponent wait / heart03 live recovery plus hand discard fired for free and the self-card never reached the deck bottom. `extract_card_abilities.py --validate-only`, `refresh.py --check` and `pipeline_report.py` were all clean while the printed clause was missing — a known-action vocabulary check cannot see a dropped branch. | `cards/ability_extraction/parser.py` structural rules; `cards/abilities.json`; `engine/src/ability/abilities_gen.rs`; `engine/tests/test_modules/rules/ver109_bp08_test.rs` §§38–39 | **FIXED (2026-11-13)** — new narrow `_try_self_to_deck_bottom_optional` matches `_SELF_TO_DECK_BOTTOM_OFFER_RE`, splits the offer with `_split_optional_offer`, and emits `conditional_on_optional` where the optional leg is `move_cards { source: discard, destination: deck_bottom, self_cost: true }` and `_on_accept` repeats that paid move before the parsed consequence. Registered before `_try_discard_hand_recover_self_optional` in `_STRUCTURAL_EFFECT_RULES`. Corpus diff is exactly the two ability groups / six prints. Six tests pin pay, decline, the 4-heart bound, the heart03 filter, and the mandatory hand discard; full suite 4722 passed. | `docs/BP08_STATUS.md` §2.1e |
 | **OZC** | Optional costs sourced from the 控え室 had **two** engine holes. `gate_optional_stage_cost` admitted only `Zone::Stage`, so `PL!-bp8-014-N` 星空 凛's 「控え室の…メンバーカード2枚を好きな順番でデッキの下に置いてもよい：カードを1枚引く」 never offered pay/skip. Once the gate was widened, the accept path still ran only stage and energy moves: answering “pay” left both members in the waitroom while the gated draw fired. Older Q164 / Rina tests concealed the shape by assuming the printed optional cost was forced. | `engine/src/ability/cost/handlers.rs`; `engine/tests/test_modules/rules/ver109_bp08_test.rs` §41; Q164 and Rina parser-e2e tests | **FIXED (2026-11-13)** — `gate_optional_zone_cost` now accepts `Zone::Stage` and `Zone::Discard`, counts candidates through `cost.filter_subset()`, and traces `[OPT_ZONE_COST_GATE] zone=Discard count=2 matching=2 source=discard dest=Some("deck_bottom")`. `handle_optional_cost_payment` gained `from_discard` and calls `accept_optional_move_cost`, so acceptance moves the cards and raises the existing `order` prompt for 「好きな順番で」. Four §41 tests pin gate, pay, decline and the bladeless μ's filter. Six legacy forced-payment tests were rewritten as strict gate+order chains; unexpected prompts now panic. Four drain loops were removed and the baseline regenerated to 289 files / 649 sites. Full suite 4722 passed; all freshness/ratchet gates clean. | `docs/BP08_STATUS.md` §2.1e; DZ2 and DZ3 above |
+| **DCV** | Mandatory costs sourced from the 控え室 were **not validated up front**. `validate_leaf_cost_for` whitelisted `Hand`, `Stage`, `Waitroom` and `Energy` but omitted `Discard`, so `try_activate_ability` returned `Ok(())` for an unpayable exact discard cost and the refusal happened later inside the resolver, invisible to callers. A legacy `LL-bp3-001-R+` joint-cost test asserted that silent success as its expected value. | `engine/src/ability/cost/handlers.rs`; `engine/tests/test_modules/effects/conditional/joint/joint_six_discard_mixed_name_cost_test.rs` | **FIXED (2026-11-15)** — `Zone::Discard` added to the validated source whitelist, with permanent `[COST_VALIDATE]` tracing. The legacy test now calls `try_activate_ability(...).expect_err(...)` and asserts the error names `discard` and `need 6`. Full suite 4753 passed. | `docs/BP08_STATUS.md` §2.1f |
+| **W10L** | All four remaining 蓮ノ空 lives had printed clauses that were **absent or mis-encoded**, not merely untested. 017-L lost its whole 「このカードを手札に戻し、手札を1枚控え室に置く」 first half; 018-L's エール公開 card AREA move became `position_change` over `revealed_cards` (an evaluator that ignores `location`, so any position change scored); 021-L's optional return was missing, its deploy was `hand → hand`, the same-cost bound had no wire field and 「登場能力は発動しない」 had no representation; 022-L ab#0's opponent draw became a meaningless `comparison_condition`. All vocabulary/freshness gates were clean. | `cards/ability_extraction/parser.py`; `engine/src/core/card/effect.rs`; `engine/src/ability/effects/move/mod.rs`; `engine/src/ability/condition/movement.rs`; `ver109_bp08_test.rs` §§50–53 | **FIXED (2026-11-15)** — four narrow handlers anchored to the printed clauses, registered narrowest-first; new `suppress_debut_ability` `Option<bool>` wire field plus a `fire_debut_side_effects` branch; new `evaluate_revealed_card_moved` combining the four reveal buffers and requiring an own `effect_only` cross-zone `MovementEvent` in the current batch. Regeneration changed **exactly 4 of 1093** ability records; `EffectFilter: 161 fields` and every key recognised by the decoder. 14 behavioural tests pin the positive and negative paths. | `docs/BP08_STATUS.md` §2.1f |
+| **CMC** | A choice-delayed move never upgraded its 「…したとき」 flag. `execute_move_cards` records `last_move_moved_any = Some(false)` when it raises a selection prompt (its `taken` list is still empty); the commit happens later in `execute_selected_cards_from_zone`, which never updated the flag. 017-L's hand→控え室 move really moved a card, yet the payoff `sequential` still saw `Some(false)` and `gate_sequential_consequence` skipped its `ModifyScore` leg. Measured trace: `[SEQUENCE] … action=modify_score skipped: preceding move moved no cards` immediately after `[MOVE_COMMITTED] … from hand to the waiting room`. | `engine/src/ability/effects/move/handlers.rs`; `engine/src/ability/compound/consequence.rs`; `ver109_bp08_test.rs` §50 | **FIXED (2026-11-15)** — the choice-commit path upgrades `carried.last_move_moved_any` to `Some(true)` (with `[MOVE_CHOICE_COMMIT]` tracing) only when cards actually moved; rejections and further prompts keep their existing no-move verdict. Shared fix, not a card special case. Full suite 4753 passed with the score payoff asserted at exactly +1. | `docs/BP08_STATUS.md` §2.1f |
 
 ---
 
@@ -215,6 +218,131 @@ asks only for `order`; any unexpected prompt now panics. Four drain loops
 disappeared, so `--update-drain-loop-baseline` re-recorded 289 files / 649
 sites. Full suite: 4722 passed; `refresh.py --check`,
 `test_inventory.py --check --check-json` and `pipeline_report.py` clean.
+
+### DCV — an unpayable discard cost passed upfront validation (FIXED 2026-11-15)
+
+`validate_leaf_cost_for` only checked source zones it could count cheaply:
+
+```rust
+if !matches!(
+    Zone::from_str(source),
+    Some(Zone::Hand | Zone::Stage | Zone::Waitroom | Zone::Discard | Zone::Energy)
+) { ... return Ok(()); }
+```
+
+Before wave 10 `Zone::Discard` was not in that list. An exact six-card
+discard cost returned `Ok(())` from `try_activate_ability` and was refused
+later, inside the ability queue — so a caller could not tell "accepted" from
+"will fail". The legacy `LL-bp3-001-R+` joint-cost test had encoded that
+silent success as its expected value. Adding the zone and permanent
+`[COST_VALIDATE]` tracing surfaced the real refusal; the test now asserts it:
+
+```rust
+let err = game
+    .try_activate_ability(joint)
+    .expect_err("the exact six-card discard cost is unpayable");
+assert!(err.contains("discard") && err.contains("need 6"), ...);
+```
+
+### W10L — four 蓮ノ空 lives with dropped printed branches (FIXED 2026-11-15)
+
+The four cards were listed as "parser-blocked" in §3.3 after wave 8. Each
+measurement held, but two status claims were overstated and mattered for the
+fix: 017-L's live→hand plus hand→控え室 shape already existed on
+`PL!N-bp7-030-L` (Cheer Mode), and 022-L ab#0's opponent draw already existed
+on `PL!SP-bp5-027-L`. So no new engine *action* was needed for those legs.
+`PL!S-bp3-006-P` supplied `cost_reference: "previous_moved_card"` with
+`cost_offset` / `cost_limit_operator`, and `PL!S-bp7-007-P` supplied
+`destination: "empty_area"`.
+
+Four narrow handlers were registered in `parser.py`. The two that needed new
+engine surface are:
+
+```python
+return make_conditional_on_optional(
+    text, return_move, on_accept, suppress_debut_ability=True
+)
+```
+
+021-L's suppression is a property of the WHOLE ability, not of one leg: the
+deploy happens inside a nested `conditional_action`, so
+`fire_debut_side_effects` reads `suppress_debut_ability` off the queue entry's
+top-level effect before enqueuing the placed member's own 登場 abilities.
+Appearance tracking, `debut_count_this_turn` and the "when an ally debuts"
+cascade are preserved.
+
+```python
+return {
+    "type": "movement_condition",
+    "text": text,
+    "trigger_event": {
+        "type": "area_move", "tense": "past",
+        "self_effect_only": True, "watches_area_move": True,
+    },
+    "movement": "moves",
+    "target": "self",
+    "location": "revealed_cards",
+}
+```
+
+018-L's condition is registered at the FRONT of `_CONDITION_DISPATCH_ORDER` so
+the generic `position_change` rule cannot swallow it. The new
+`evaluate_revealed_card_moved` unions `initial_yell_revealed_cards`,
+`re_yell_revealed_cards`, `revealed_cards` and the acting player's cheer
+reveals, then requires a `MovementEvent` that is `effect_only`, changes zone,
+is in the current batch and has `cause_player_id == player.id`. Negative tests
+pin all four exclusions (never revealed, opponent-caused, same-zone move,
+second trigger this turn).
+
+Regeneration changed exactly **4 of 1093** ability records — corpus diff
+measured record-by-record against `HEAD`. `effect_decoder_gen.rs` gained
+`suppress_debut_ability` (`EffectFilter: 161 fields`) and validation reported
+"Every ability/effect/condition key is recognised by the Rust decoder."
+
+### CMC — the choice-delayed move left the 「そうしたとき」 flag false (FIXED 2026-11-15)
+
+`PL!HS-bp8-017-L` prints a live→hand return, then a hand→控え室 discard, then
+「そうしたとき」 a score and required-heart payoff. The first move auto-picks;
+the second must ask which hand card to discard. `prompt_card_selection` sets a
+pending choice and returns `Ok(None)`, so `execute_move_cards` reaches:
+
+```rust
+self.carried.last_move_moved_any = Some(!moved_cards.is_empty());
+```
+
+with an **empty** `moved_cards` — recording `Some(false)` at prompt time. The
+card is actually moved later in `execute_selected_cards_from_zone`, which never
+touched the flag. The measured filtered trace after the parser fix:
+
+```text
+[SELECTION_RESULT] available=3 matching=[0, 1, 2] requested=1 ... outcome=Ok(Prompt)
+[SEQUENCE] ... step=2 action=move_cards result=ok pending=true
+[MOVE_COMMITTED] p1: 高坂 穂乃果 [PL!-sd1-010-SD] (id=8513) from hand to the waiting room
+[SEQUENCE] ... action=sequential steps=2 ... actions=[ModifyScore, ModifyRequiredHearts]
+[SEQUENCE] ... action=modify_score skipped: preceding move moved no cards
+[MOD_REQ_HEARTS] op=increase value=2 colors=["heart00"] ... candidates=[11412]
+```
+
+`ModifyRequiredHearts` still ran, proving the payoff `sequential` was reached
+and only its score leg was wrongly gated. The fix is at the commit site, so it
+covers every choice-delayed move rather than special-casing this card:
+
+```rust
+// Only ever upgrade false->true: every early-return above is either a
+// rejection or another pending prompt, and those must keep the "no
+// move" verdict they already have.
+if !moved.is_empty() {
+    self.carried.last_move_moved_any = Some(true);
+    log::debug!("[MOVE_CHOICE_COMMIT] moved={} cards ...", moved.len());
+}
+```
+
+Three new test helpers initially used `while ...has_pending_choice()` and the
+drain-loop ratchet correctly failed with 3 sites against a baseline of 0.
+They were rewritten as strict `loop { let Some(choice) = ... else break }`
+chains with per-type arms, loud fallbacks and a `saw_hand_discard` assertion.
+`DRAIN_LOOP_BASELINE.json` was NOT regenerated: it stays at 289 files / 649
+sites with `ver109_bp08_test.rs` at zero. Full suite: 4753 passed.
 
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to

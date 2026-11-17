@@ -698,6 +698,67 @@ impl<'a> ConditionContext<'a> {
             true
     }
 
+    /// 「エールによって公開された自分のカードが、自分のカードの効果によって
+    /// いずれかの領域に移動したとき」 (PL!HS-bp8-018-L Holiday∞Holiday).
+    ///
+    /// The subject is a card revealed by THIS player's yell, not the live card
+    /// carrying the ability, and the cause must be one of this player's CARD
+    /// EFFECTS (`effect_only`). Require a real zone transition (source != dest)
+    /// so a stage reposition with no area change cannot arm it. The batch
+    /// guard keeps stale turn-scoped events from matching a later turn.
+    fn evaluate_revealed_card_moved(&self, player: &crate::player::Player) -> bool {
+        let gs = self.game_state;
+        let mut revealed: SmallVec<[i16; 12]> = SmallVec::new();
+        revealed.extend(gs.initial_yell_revealed_cards.iter().copied());
+        revealed.extend(gs.re_yell_revealed_cards.iter().copied());
+        revealed.extend(gs.revealed_cards.iter().copied());
+        if player.id == gs.player1.id {
+            revealed.extend(gs.player1_cheer_revealed_cards.iter().copied());
+        } else {
+            revealed.extend(gs.player2_cheer_revealed_cards.iter().copied());
+        }
+        if revealed.is_empty() {
+            return false;
+        }
+        let in_current_batch = |cid: i16| {
+            self.moved_cards.contains(&cid)
+                || gs
+                    .recently_moved_cards
+                    .as_ref()
+                    .is_some_and(|v| v.contains(&cid))
+                || gs
+                    .entry_trigger_moved_cards()
+                    .is_some_and(|v| v.contains(&cid))
+        };
+        let matches = |m: &crate::types::MovementEvent| {
+            m.effect_only
+                && m.source_zone != m.dest_zone
+                && revealed.contains(&m.moved_card_id)
+                && m.cause_player_id == player.id.as_str()
+                && in_current_batch(m.moved_card_id)
+        };
+        // Pre-enqueue scans have no current entry; post-enqueue the durable
+        // snapshot is the surviving evidence (the live batch may be cleared).
+        let snapshot = gs
+            .ability_queue
+            .current_entry()
+            .map(|e| e.snapshot_movements.iter().any(|m| matches(m)))
+            .unwrap_or(false);
+        let batch = gs.batch_movements.iter().any(|m| matches(m));
+        let turn = gs.turn_area_movements.iter().any(|m| matches(m));
+        let verdict = snapshot || batch || turn;
+        log::debug!(
+            "[REVEALED_MOVE] player={} revealed={:?} snapshot={} batch={} turn={} verdict={}",
+            player.id.as_str(),
+            revealed,
+            snapshot,
+            batch,
+            turn,
+            verdict
+        );
+        verdict
+    }
+
     pub(crate) fn evaluate_movement_condition(&self, condition: &Condition) -> bool {
         let movement = condition.get_movement().unwrap_or("");
         let te = condition.get_trigger_event();
@@ -762,6 +823,15 @@ impl<'a> ConditionContext<'a> {
                 player,
             ),
             "moves" => {
+                // PL!HS-bp8-018-L Holiday∞Holiday watches the YELL-REVEALED
+                // cards, not this live card. The generic `this_card_moved` path
+                // below cannot express that (it requires the activating card to
+                // be the one that moved), so take the dedicated branch first.
+                // `location: "revealed_cards"` is unique to this condition in
+                // the corpus, so no other watcher changes behaviour.
+                if location == "revealed_cards" {
+                    return self.evaluate_revealed_card_moved(player);
+                }
                 let self_effect_only = condition
                     .get_self_effect_only()
                     .or_else(|| te.and_then(|t| t.self_effect_only));

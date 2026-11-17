@@ -457,6 +457,12 @@ pub struct EffectFilter {
     pub original_operator: Option<Operator>,
     pub quoted_text: Option<Box<QuotedText>>,
     pub allow_occupied_stage: Option<bool>,
+    /// 「これにより登場したメンバーの登場能力は発動しない」 (PL!HS-bp8-021-L).
+    /// A property of the whole ability, not of one leg: the deploy happens in a
+    /// nested `conditional_action`, so `fire_debut_side_effects` reads it off the
+    /// queue entry's top-level effect before enqueuing the placed card's 登場
+    /// abilities. A per-leg flag would be invisible at that point.
+    pub suppress_debut_ability: Option<bool>,
     pub state_change: Option<Box<EffectState>>,
     pub exclude_position: Option<ArcStr>,
     pub duration: Option<ArcStr>,
@@ -934,6 +940,7 @@ impl AbilityEffect {
                 alternative_count_type: str_field!("alternative_count_type"),
                 blind: bool_field!("blind"),
                 allow_occupied_stage: bool_field!("allow_occupied_stage"),
+                suppress_debut_ability: bool_field!("suppress_debut_ability"),
                 state_change: obj
                     .get("state_change")
                     .and_then(|v| v.as_str())
@@ -1146,6 +1153,7 @@ impl AbilityEffect {
     filter_bool_getter!(all_regions_any, all_regions);
 
     filter_bool_getter!(allow_occupied_stage_any, allow_occupied_stage);
+    filter_bool_getter!(suppress_debut_ability_any, suppress_debut_ability);
 
     filter_str_getter!(alternative_count_type_any, alternative_count_type);
 

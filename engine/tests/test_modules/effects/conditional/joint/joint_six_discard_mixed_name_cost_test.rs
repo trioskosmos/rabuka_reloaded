@@ -29,10 +29,18 @@ fn joint_cost_requires_six_cards() {
             .push(game.id("PL!-sd1-010-SD"));
     }
 
-    game.activate_ability(joint);
+    // With < 6 cards the mandatory discard cost is refused BEFORE the ability
+    // is queued. `try_activate_ability` must surface that refusal; the old
+    // `activate_ability` call silently succeeded because discard-sourced costs
+    // were missing from upfront validation (FINDINGS W10-DCV).
+    let err = game
+        .try_activate_ability(joint)
+        .expect_err("the exact six-card discard cost is unpayable");
+    assert!(
+        err.contains("discard") && err.contains("need 6"),
+        "the refusal names the unpayable discard cost, got: {err}"
+    );
 
-    // With < 6 cards, cost validation fails (no matching_indices can't find 6),
-    // and no pending choice is created
     assert!(
         !game.has_pending_choice(),
         "No choice prompt with < 6 matching cards"

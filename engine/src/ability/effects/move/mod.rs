@@ -869,7 +869,28 @@ if util::distinct_should_dedupe(distinct) {
             player.debut_count_this_turn += 1;
         }
 
+        // PL!HS-bp8-021-L みらくりえーしょん: 「これにより登場したメンバーの
+        // 登場能力は発動しない」. The ban belongs to the ABILITY, so it rides on
+        // the queue entry's top-level effect (a `conditional_on_optional`) rather
+        // than on the nested deploy leg. Read it here, before any debut ability
+        // is enqueued: the printed clause suppresses the placed member's own
+        // 登場 abilities, while appearance tracking, debut_count and the
+        // "when an ally debuts" cascade still happen.
+        let suppress_debut = gs
+            .ability_queue
+            .current_entry()
+            .and_then(|e| e.ability.effect.as_ref())
+            .and_then(|ef| ef.suppress_debut_ability_any())
+            .unwrap_or(false);
+
         for ability_id in debut_ids {
+            if suppress_debut {
+                log::debug!(
+                    "[DEBUT_CHAIN] {card_no} (id={card_id}) debut ability suppressed by \
+                     the printed 登場能力は発動しない clause: {ability_id}"
+                );
+                continue;
+            }
             log::debug!(
                 "[DEBUT_CHAIN] enqueueing debut of {card_no} (id={card_id}, \
                  controller={player_id}): {ability_id}"

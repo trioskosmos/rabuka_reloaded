@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-12T21:50:04.310857",
+  "generated_at": "2026-11-15T17:13:09.206489",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "c5eea2ef",
+  "engine_commit": "c1cdfeed",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -17415,24 +17415,48 @@
         "action": "sequential",
         "actions": [
           {
-            "text": "自分のライブカード置き場にあるカード1枚のスコアを+1し",
-            "count": 1,
+            "text": "このカードを手札に戻し",
+            "source": "live_card_zone",
+            "destination": "hand",
             "card_type": "live_card",
-            "target": "self",
-            "action": "modify_score",
-            "value": 1,
-            "operation": "add"
+            "action": "move_cards",
+            "self_target": true,
+            "count": 1
           },
           {
-            "text": "必要ハートを{{heart_00.png|heart0}}{{heart_00.png|heart0}}増やす",
-            "action": "modify_required_hearts",
-            "heart_colors": [
-              "heart00"
-            ],
-            "operation": "increase",
-            "value": 2
+            "text": "手札を1枚控え室に置く",
+            "source": "hand",
+            "destination": "discard",
+            "count": 1,
+            "action": "move_cards",
+            "card_type": "card"
+          },
+          {
+            "text": "自分のライブカード置き場にあるカード1枚のスコアを+1し、必要ハートを{{heart_00.png|heart0}}{{heart_00.png|heart0}}増やす",
+            "action": "sequential",
+            "actions": [
+              {
+                "text": "自分のライブカード置き場にあるカード1枚のスコアを+1し",
+                "count": 1,
+                "card_type": "live_card",
+                "target": "self",
+                "action": "modify_score",
+                "value": 1,
+                "operation": "add"
+              },
+              {
+                "text": "必要ハートを{{heart_00.png|heart0}}{{heart_00.png|heart0}}増やす",
+                "action": "modify_required_hearts",
+                "heart_colors": [
+                  "heart00"
+                ],
+                "operation": "increase",
+                "value": 2
+              }
+            ]
           }
         ],
+        "conditional": true,
         "heart_colors": [
           "heart00"
         ]
@@ -17461,7 +17485,7 @@
             "self_effect_only": true,
             "watches_area_move": true
           },
-          "movement": "position_change",
+          "movement": "moves",
           "target": "self",
           "location": "revealed_cards"
         },
@@ -17485,45 +17509,65 @@
       "cost": null,
       "effect": {
         "text": "自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。そうしたとき、自分の手札から、これにより手札に戻したメンバーと同じコストを持つ『みらくらぱーく！』のメンバーカード1枚を、自分のステージのメンバーのいないエリアに登場させる。これにより登場したメンバーの{{toujyou.png|登場}}能力は発動しない",
-        "condition": {
-          "text": "自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。そうしたとき",
+        "action": "conditional_on_optional",
+        "optional_action": {
+          "text": "自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。",
+          "source": "stage",
+          "destination": "hand",
+          "count": 1,
+          "card_type": "member_card",
+          "target": "self",
           "group_names": [
             "みらくらぱーく！"
           ],
-          "target": "self",
-          "location": "hand",
-          "locations": [
-            "hand",
-            "stage"
-          ],
-          "card_type": "member_card",
-          "count": 1,
-          "type": "group_condition"
+          "action": "move_cards"
         },
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "自分の手札から、これにより手札に戻したメンバーと同じコストを持つ『みらくらぱーく！』のメンバーカード1枚を、自分のステージのメンバーのいないエリアに登場させる",
-            "source": "hand",
-            "destination": "hand",
-            "count": 1,
-            "card_type": "member_card",
-            "target": "self",
-            "group_names": [
-              "みらくらぱーく！"
-            ],
-            "action": "move_cards"
-          },
-          {
-            "text": "これにより登場したメンバーの{{toujyou.png|登場}}能力は発動しない",
-            "card_type": "member_card",
-            "action": "suppress_ability_trigger",
-            "suppressed_trigger": "toujyou",
-            "group_names": [
-              "みらくらぱーく！"
-            ]
-          }
-        ],
+        "conditional_action": {
+          "action": "sequential",
+          "actions": [
+            {
+              "text": "自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。",
+              "source": "stage",
+              "destination": "hand",
+              "count": 1,
+              "card_type": "member_card",
+              "target": "self",
+              "group_names": [
+                "みらくらぱーく！"
+              ],
+              "action": "move_cards"
+            },
+            {
+              "text": "自分の手札から、これにより手札に戻したメンバーと同じコストを持つ『みらくらぱーく！』のメンバーカード1枚を、自分のステージのメンバーのいないエリアに登場させる",
+              "source": "hand",
+              "destination": "empty_area",
+              "count": 1,
+              "card_type": "member_card",
+              "target": "self",
+              "group_names": [
+                "みらくらぱーく！"
+              ],
+              "action": "move_cards",
+              "cost_reference": "previous_moved_card",
+              "cost_offset": 0,
+              "cost_limit_operator": "="
+            },
+            {
+              "text": "これにより登場したメンバーの{{toujyou.png|登場}}能力は発動しない",
+              "card_type": "member_card",
+              "action": "suppress_ability_trigger",
+              "suppressed_trigger": "toujyou",
+              "group_names": [
+                "みらくらぱーく！"
+              ]
+            }
+          ],
+          "text": "自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。そうしたとき、自分の手札から、これにより手札に戻したメンバーと同じコストを持つ『みらくらぱーく！』のメンバーカード1枚を、自分のステージのメンバーのいないエリアに登場させる。これにより登場したメンバーの{{toujyou.png|登場}}能力は発動しない",
+          "group_names": [
+            "みらくらぱーく！"
+          ]
+        },
+        "suppress_debut_ability": true,
         "group_names": [
           "みらくらぱーく！"
         ]
@@ -34037,28 +34081,58 @@
       "cost": null,
       "effect": {
         "text": "自分は、相手がカードを1枚引くことを選んでもよい。そうしたとき、ライブ終了時まで、自分のステージにいるコスト10以上の『みらくらぱーく！』のメンバー1人は、{{heart_01.png|heart01}}を得る",
-        "condition": {
-          "text": "自分は、相手がカードを1枚引くことを選んでもよい。そうしたとき",
+        "action": "conditional_on_optional",
+        "optional_action": {
+          "text": "自分は、相手がカードを1枚引くことを選んでもよい。",
           "count": 1,
-          "operator": ">=",
-          "target": "self",
-          "type": "comparison_condition"
+          "action": "draw_card",
+          "source": "deck",
+          "destination": "hand",
+          "target": "opponent",
+          "action_by": "opponent"
         },
-        "cost_limit": 10,
-        "cost_limit_operator": ">=",
-        "count": 1,
-        "card_type": "member_card",
-        "target": "self",
+        "conditional_action": {
+          "action": "sequential",
+          "actions": [
+            {
+              "text": "自分は、相手がカードを1枚引くことを選んでもよい。",
+              "count": 1,
+              "action": "draw_card",
+              "source": "deck",
+              "destination": "hand",
+              "target": "opponent",
+              "action_by": "opponent"
+            },
+            {
+              "text": "自分のステージにいるコスト10以上の『みらくらぱーく！』のメンバー1人は、{{heart_01.png|heart01}}を得る",
+              "duration": "live_end",
+              "cost_limit": 10,
+              "cost_limit_operator": ">=",
+              "count": 1,
+              "card_type": "member_card",
+              "target": "self",
+              "group_names": [
+                "みらくらぱーく！"
+              ],
+              "target_count": 1,
+              "action": "gain_resource",
+              "resource": "heart",
+              "heart_colors": [
+                "heart01"
+              ]
+            }
+          ],
+          "text": "自分は、相手がカードを1枚引くことを選んでもよい。そうしたとき、ライブ終了時まで、自分のステージにいるコスト10以上の『みらくらぱーく！』のメンバー1人は、{{heart_01.png|heart01}}を得る",
+          "group_names": [
+            "みらくらぱーく！"
+          ]
+        },
         "group_names": [
           "みらくらぱーく！"
         ],
-        "target_count": 1,
-        "action": "gain_resource",
-        "resource": "heart",
         "heart_colors": [
           "heart01"
-        ],
-        "duration": "live_end"
+        ]
       }
     },
     {

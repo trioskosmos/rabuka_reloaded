@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-12T13:39:58.676627+00:00",
+  "generated_at": "2026-11-15T06:41:00.700759+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,21 +8,21 @@
     "unique_abilities": 1093
   },
   "n_files": 1084,
-  "n_tests": 4729,
+  "n_tests": 4760,
   "total_cards": 900,
-  "covered_cards": 876,
-  "abilities_on_covered": 1064,
+  "covered_cards": 887,
+  "abilities_on_covered": 1078,
   "trigger_counts": {
     "起動": [
-      111,
+      114,
       117
     ],
     "登場": [
-      294,
+      296,
       298
     ],
     "ライブ開始時": [
-      304,
+      309,
       317
     ],
     "(none)": [
@@ -30,34 +30,34 @@
       2
     ],
     "常時": [
-      139,
+      141,
       141
     ],
     "ライブ成功時": [
-      139,
+      140,
       141
     ],
     "自動": [
-      92,
+      93,
       94
     ]
   },
   "action_counts": {
     "move_cards": [
-      162,
+      165,
       167
     ],
     "look_and_select": [
-      80,
+      81,
       83
     ],
     "gain_resource": [
-      180,
-      185
+      184,
+      184
     ],
     "sequential": [
       254,
-      264
+      263
     ],
     "unknown": [
       2,
@@ -68,7 +68,7 @@
       1
     ],
     "draw_card": [
-      50,
+      51,
       51
     ],
     "change_state": [
@@ -80,7 +80,7 @@
       19
     ],
     "modify_score": [
-      80,
+      81,
       81
     ],
     "conditional_alternative": [
@@ -96,15 +96,15 @@
       14
     ],
     "conditional_on_optional": [
-      11,
-      11
+      13,
+      13
     ],
     "set_blade_type": [
       3,
       3
     ],
     "modify_cost": [
-      18,
+      19,
       19
     ],
     "restriction": [
@@ -156,7 +156,7 @@
       1
     ],
     "discard_until_count": [
-      0,
+      1,
       1
     ],
     "choose_target_player": [
@@ -194,31 +194,31 @@
   },
   "cond_counts": {
     "none": [
-      625,
-      647
+      636,
+      649
     ],
     "location_condition": [
-      80,
+      81,
       83
     ],
     "comparison_condition": [
-      62,
-      64
+      63,
+      63
     ],
     "ability_filter_condition": [
       2,
       2
     ],
     "group_condition": [
-      51,
-      51
+      50,
+      50
     ],
     "card_count_condition": [
       101,
       101
     ],
     "compound": [
-      40,
+      41,
       41
     ],
     "appearance_condition": [
@@ -250,7 +250,7 @@
       1
     ],
     "movement:area_move": [
-      14,
+      15,
       15
     ],
     "state_change_condition": [
@@ -312,7 +312,7 @@
       68
     ],
     "bp8": [
-      66,
+      80,
       95
     ],
     "bp5": [
@@ -337,8 +337,8 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 942,
-    "none": 29,
+    "L2+choice": 956,
+    "none": 15,
     "L2": 102,
     "L1+choice": 19,
     "L1": 1
@@ -425,11 +425,7 @@
   "specific_requirements": {
     "total": 167,
     "thin_idxs": [
-      124,
-      310,
-      410,
       482,
-      710,
       907
     ]
   },
@@ -472,7 +468,7 @@
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "maki_activation_is_gated_on_being_in_the_discard",
-          "line": 3127,
+          "line": 3128,
           "detail": ""
         }
       ]
@@ -861,7 +857,7 @@
       "rows": []
     },
     "similar_cards": {
-      "count": 28,
+      "count": 52,
       "rows": [
         {
           "file": "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_boosted_miraku_draws_and_reduces_need_heart_pl_hs_pb1_029_l_test.rs",
@@ -1030,12 +1026,7 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!N-bp4-009-R, PL!N-pb1-009-R"
-        }
-      ]
-    },
-    "unpinned_similar_cards": {
-      "count": 22,
-      "rows": [
+        },
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "<file>",
@@ -1064,7 +1055,7 @@
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "<file>",
           "line": 1,
-          "detail": "PL!-bp5-010-N, PL!-bp6-010-N"
+          "detail": "PL!-bp5-010-N, PL!-bp6-010-N, PL!-bp8-010-N"
         },
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1112,7 +1103,7 @@
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "<file>",
           "line": 1,
-          "detail": "PL!HS-bp1-022-L, PL!HS-bp5-022-L"
+          "detail": "PL!HS-bp1-022-L, PL!HS-bp5-022-L, PL!HS-bp8-022-L"
         },
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1137,6 +1128,12 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!HS-bp5-010-N, PL!HS-bp8-010-N"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!HS-bp5-011-N, PL!HS-bp8-011-N"
         },
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
@@ -1167,8 +1164,18 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!N-bp1-016-N, PL!N-bp8-016-N"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!N-bp1-023-N, PL!N-bp8-023-N"
         }
       ]
+    },
+    "unpinned_similar_cards": {
+      "count": 0,
+      "rows": []
     },
     "duplicate_stage_id": {
       "count": 0,
@@ -1208,7 +1215,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4729,
+  "n_test_fns_parsed": 4760,
   "abilities": [
     {
       "idx": 0,
@@ -1547,7 +1554,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 605,
+      "covering_test_count": 636,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1709,7 +1716,7 @@
         "awakening_move_1_of_2",
         "awakening_move_all_energy"
       ],
-      "covering_test_count": 531,
+      "covering_test_count": 562,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -2359,6 +2366,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "both_players_have_live_cards",
         "both_players_live_score_compared",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
@@ -2369,12 +2379,9 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "daydream_mermaid_no_niji_in_success_pick_one",
-        "daydream_mermaid_q191_niji_in_success_pick_both",
-        "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom"
+        "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "covering_test_count": 228,
+      "covering_test_count": 259,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
@@ -2453,6 +2460,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -2462,12 +2472,9 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "cost_per_card_is_independent_of_hand_size",
-        "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_both_waitrooms_member_restore_shrinks_own_waitroom"
       ],
-      "covering_test_count": 220,
+      "covering_test_count": 251,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -2562,10 +2569,10 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
-        "both_retrieval_arms_own_dive_not_opponents",
-        "cannot_play_gate_reopens_when_dollchestra_leaves"
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 239,
+      "covering_test_count": 270,
       "direct_tests": [
         "ab0_places_dive_ab1_grants_blade",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -2573,6 +2580,9 @@
         "full_chain_setsuna_debut_retrieval",
         "hanabiko_replaced_by_new_card_on_same_position_triggers",
         "hanaho_offers_only_members_of_cost_nine_or_less",
+        "kasumi_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
+        "kasumi_bp8_014_declining_the_cost_grants_no_blades",
+        "kasumi_bp8_014_paying_the_waitroom_cost_grants_two_blades",
         "like_a_treasure_niji_member_not_added",
         "live_start_optional_energy_gains_chosen_heart",
         "niji_bp5_partner_with_blade_heart_nothing_fires",
@@ -2588,7 +2598,7 @@
         "vivid_world_missing_heart_color",
         "wrong_target_retrieval_does_not_arm_dive"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2718,6 +2728,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "butterfly_wing_suppression_survives_repeated_constant_scans",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -2726,12 +2739,9 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
-        "chika_q218_no_ability_cost_reduced",
-        "circle_of_love_counts_only_heart02_surplus",
-        "circle_of_love_score_increase_is_capped_at_plus_three",
-        "circle_of_love_scores_before_losing_all_surplus_hearts"
+        "chika_q218_no_ability_cost_reduced"
       ],
-      "covering_test_count": 231,
+      "covering_test_count": 262,
       "direct_tests": [
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "every_canonical_group_name_resolves_as_a_filter",
@@ -3434,18 +3444,18 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
-        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
-        "cost_ten_or_twenty_reveal_reveal_cost10_places_under"
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 207,
+      "covering_test_count": 238,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -3454,6 +3464,9 @@
         "hanaho_offers_only_members_of_cost_nine_or_less",
         "kanata_no_eligible_among_looked_discards_all",
         "kanata_takes_eligible_no_blade_member_to_hand",
+        "kasumi_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
+        "kasumi_bp8_014_declining_the_cost_grants_no_blades",
+        "kasumi_bp8_014_paying_the_waitroom_cost_grants_two_blades",
         "live_start_optional_energy_gains_chosen_heart",
         "niji_bp5_partner_with_blade_heart_nothing_fires",
         "only_the_in_bound_member_is_affected",
@@ -3468,7 +3481,7 @@
         "vivid_world_live_phase_blade_and_success",
         "vivid_world_missing_heart_color"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -4004,17 +4017,17 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
-        "circle_of_love_scores_nothing_without_surplus",
-        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom"
+        "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 189,
+      "covering_test_count": 220,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4087,17 +4100,17 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
-        "circle_of_love_scores_nothing_without_surplus",
-        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom"
+        "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 189,
+      "covering_test_count": 220,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4809,7 +4822,7 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card"
       ],
-      "covering_test_count": 232,
+      "covering_test_count": 263,
       "direct_tests": [
         "audit_perf_review_dump",
         "audit_perf_review_shows_considered_abilities",
@@ -4842,7 +4855,7 @@
         "live_success_resolution_score_unmoved_resolver_scores_nothing",
         "matching_group_discard_look_four_increases_hand"
       ],
-      "direct_test_count": 37,
+      "direct_test_count": 39,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -4916,7 +4929,7 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card"
       ],
-      "covering_test_count": 232,
+      "covering_test_count": 263,
       "direct_tests": [
         "audit_perf_review_dump",
         "audit_perf_review_shows_considered_abilities",
@@ -4949,7 +4962,7 @@
         "live_success_resolution_score_unmoved_resolver_scores_nothing",
         "matching_group_discard_look_four_increases_hand"
       ],
-      "direct_test_count": 37,
+      "direct_test_count": 39,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5277,6 +5290,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -5288,12 +5304,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "start_ability_is_rejected_without_a_hand_card_to_discard"
       ],
@@ -5345,6 +5358,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -5356,12 +5372,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "start_ability_is_rejected_without_a_hand_card_to_discard"
       ],
@@ -5413,6 +5426,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -5424,12 +5440,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "rin_bp8_005_a_live_without_heart03_is_not_recoverable",
@@ -5488,6 +5501,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -5499,12 +5515,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "rin_bp8_005_a_live_without_heart03_is_not_recoverable",
@@ -5561,6 +5574,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -5572,12 +5588,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -5627,6 +5640,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -5638,12 +5654,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -6962,6 +6975,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "bp5006_aqours_variant",
         "bp5009_nijigasaki_variant",
         "bp5010_liella_variant",
@@ -6970,12 +6986,9 @@
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
-        "circle_of_love_scores_nothing_without_surplus",
-        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom"
+        "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 186,
+      "covering_test_count": 217,
       "direct_tests": [
         "izumi_bp5_look_no_eligible_auto_discards",
         "izumi_bp5_look_with_eligible_hasu_selects",
@@ -7473,6 +7486,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -7484,12 +7500,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -7539,6 +7552,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -7550,12 +7566,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -7605,6 +7618,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -7616,12 +7632,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7677,6 +7690,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -7688,12 +7704,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7749,6 +7762,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -7760,12 +7776,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -7821,6 +7834,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -7832,12 +7848,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -7902,6 +7915,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -7911,12 +7927,9 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "cost_per_card_is_independent_of_hand_size",
-        "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_both_waitrooms_member_restore_shrinks_own_waitroom"
       ],
-      "covering_test_count": 220,
+      "covering_test_count": 251,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -10527,6 +10540,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -10538,12 +10554,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10596,6 +10609,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -10607,12 +10623,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10731,6 +10744,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -10742,12 +10758,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10801,6 +10814,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -10812,12 +10828,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10871,6 +10884,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -10882,12 +10898,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -10917,14 +10930,47 @@
         "PL!N-bp8-009-SEC"
       ],
       "base": "PL!N-bp8-009",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -10950,14 +10996,47 @@
         "PL!N-bp8-009-SEC"
       ],
       "base": "PL!N-bp8-009",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -15442,9 +15521,9 @@
         "bella_q174_no_heart04_surplus_ability_does_not_fire",
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
-        "cannot_play_gate_reopens_when_dollchestra_leaves"
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present"
       ],
-      "covering_test_count": 269,
+      "covering_test_count": 300,
       "direct_tests": [
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
@@ -15555,6 +15634,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -15566,12 +15648,9 @@
         "compound_dododo_no_hasunosora_fails",
         "compound_dododo_tied_score_with_hasunosora_fails",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 221,
+      "covering_test_count": 252,
       "direct_tests": [
         "only_lives_whose_printed_score_is_four_or_less_lose_a_heart",
         "opponent_zone_alone_crosses_the_threshold",
@@ -16568,7 +16647,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1119,
+      "covering_test_count": 1150,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -16664,6 +16743,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "center_cost_below_left_grants_no_heart",
@@ -16672,12 +16754,9 @@
         "center_highest_among_three_different_costs",
         "center_highest_between_two_members_grants_heart03",
         "center_highest_cost_gains_heart",
-        "center_highest_two_members_only",
-        "center_highest_with_lone_left_self_grants_heart03",
-        "center_highest_with_low_sides_grants_heart03",
-        "center_highest_with_right_member_grants_heart03"
+        "center_highest_two_members_only"
       ],
-      "covering_test_count": 251,
+      "covering_test_count": 282,
       "direct_tests": [
         "baton_touch_activates_energy",
         "center_has_highest_cost_gains_heart03",
@@ -22062,6 +22141,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -22073,12 +22155,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 181,
+      "covering_test_count": 212,
       "direct_tests": [
         "success_zone_reference_bonus_changes_a_real_score_threshold",
         "success_zone_score_six_stage_cost_above_threshold_has_cost_mod",
@@ -23526,6 +23605,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -23537,12 +23619,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23590,6 +23669,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -23601,12 +23683,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "eri_bp8_002_declining_the_offer_waits_nobody",
         "eri_bp8_002_five_printed_hearts_is_not_waited",
@@ -23634,14 +23713,47 @@
         "PL!-bp8-004-R"
       ],
       "base": "PL!-bp8-004",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23689,6 +23801,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -23700,12 +23815,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "maki_activation_is_gated_on_being_in_the_discard"
       ],
@@ -23755,6 +23867,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -23766,12 +23881,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23819,6 +23931,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -23830,12 +23945,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -23883,6 +23995,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -23894,12 +24009,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live"
       ],
@@ -23949,6 +24061,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -23960,12 +24075,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant"
       ],
@@ -24015,6 +24127,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -24026,12 +24141,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant"
       ],
@@ -28234,6 +28346,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -28244,12 +28359,9 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 182,
+      "covering_test_count": 213,
       "direct_tests": [
         "izumi_boundary_is_three_not_four",
         "ladybug_q114_both_members_on_stage_reduces_hearts",
@@ -28360,19 +28472,50 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/draw/flat/debut_one_pl_hs_bp5_011_n_test.rs",
-        "engine/tests/test_modules/jidou/debut_watch/bare_draw_and_zone_disjunction_test.rs"
+        "engine/tests/test_modules/jidou/debut_watch/bare_draw_and_zone_disjunction_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
-        "pl_hs_bp5_011_n_debut_draws_one_card",
-        "rurino_draws_one_card_and_draws_nothing_from_an_empty_deck",
-        "sumire_draws_when_either_zone_condition_alone_holds"
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 203,
       "direct_tests": [
+        "mirakuri_bp8_021_declining_returns_nothing",
+        "mirakuri_bp8_021_deploys_a_same_cost_member_and_suppresses_its_debut",
+        "mirakuri_bp8_021_never_deploys_a_different_cost_member",
         "pl_hs_bp5_011_n_debut_draws_one_card",
         "rurino_draws_one_card_and_draws_nothing_from_an_empty_deck"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -28646,6 +28789,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -28657,12 +28803,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 176,
+      "covering_test_count": 207,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -28718,6 +28861,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -28729,12 +28875,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 176,
+      "covering_test_count": 207,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -28800,18 +28943,18 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
-        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another"
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 214,
+      "covering_test_count": 245,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "edel_note_debut_wait_same_copy_second_trigger_offers_no_choice_q250",
@@ -28990,6 +29133,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -29001,12 +29147,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29054,6 +29197,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -29065,12 +29211,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29120,6 +29263,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -29131,12 +29277,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29184,6 +29327,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -29195,12 +29341,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29224,16 +29367,52 @@
         "PL!HS-bp8-003-R"
       ],
       "base": "PL!HS-bp8-003",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
+      "direct_tests": [
+        "tomodachi_bp8_022_accepting_draws_for_the_opponent_and_grants_heart01",
+        "tomodachi_bp8_022_declining_draws_nothing_and_grants_no_heart"
+      ],
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29255,16 +29434,52 @@
         "PL!HS-bp8-003-R"
       ],
       "base": "PL!HS-bp8-003",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
+      "direct_tests": [
+        "tomodachi_bp8_022_accepting_draws_for_the_opponent_and_grants_heart01",
+        "tomodachi_bp8_022_declining_draws_nothing_and_grants_no_heart"
+      ],
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29310,6 +29525,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -29321,12 +29539,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -29378,6 +29593,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -29389,12 +29607,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -29424,16 +29639,54 @@
         "PL!HS-bp8-006-R"
       ],
       "base": "PL!HS-bp8-006",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
+      "direct_tests": [
+        "mirakuri_bp8_021_declining_returns_nothing",
+        "mirakuri_bp8_021_deploys_a_same_cost_member_and_suppresses_its_debut",
+        "mirakuri_bp8_021_never_deploys_a_different_cost_member",
+        "tomodachi_bp8_022_accepting_still_draws_with_no_qualifying_member"
+      ],
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29455,14 +29708,47 @@
         "PL!HS-bp8-017-SECL"
       ],
       "base": "PL!HS-bp8-017",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29486,14 +29772,47 @@
         "PL!HS-bp8-018-SECL"
       ],
       "base": "PL!HS-bp8-018",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29509,8 +29828,8 @@
       "trigger_list": [
         "ライブ開始時"
       ],
-      "action": "sequential",
-      "condition": "group_condition",
+      "action": "conditional_on_optional",
+      "condition": "none",
       "set": "bp8",
       "cards": [
         "PL!HS-bp8-021-L",
@@ -29541,6 +29860,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -29552,18 +29874,16 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
+        "mirakuri_bp8_021_never_deploys_a_different_cost_member",
         "rurino_does_not_trigger_when_the_replaced_member_costs_more",
         "rurino_recovers_a_miracle_park_live_after_a_cheaper_baton_touch",
         "rurino_recovers_only_a_miracle_park_live"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33504,6 +33824,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -33515,12 +33838,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "the_sibling_discard_self_cost_also_reaches_the_deck_bottom"
       ],
@@ -33570,6 +33890,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -33581,12 +33904,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33727,6 +34047,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -33738,12 +34061,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -33855,6 +34175,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -33866,12 +34189,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "ranju_bp8_012_live_success_draws_exactly_one"
       ],
@@ -33921,6 +34241,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -33932,12 +34255,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -34016,6 +34336,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -34027,12 +34350,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45715,6 +46035,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -45726,12 +46049,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45778,6 +46098,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -45789,12 +46112,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -45861,10 +46181,10 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
         "blade_pipeline_unified_set_plus_additive",
-        "cannot_play_gate_reopens_when_dollchestra_leaves",
-        "cannot_play_without_dollchestra_on_stage"
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 268,
+      "covering_test_count": 299,
       "direct_tests": [
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
@@ -45932,6 +46252,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -45939,12 +46262,9 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
       ],
-      "covering_test_count": 176,
+      "covering_test_count": 207,
       "direct_tests": [
         "an_unspaced_card_matches_the_spaced_group_name",
         "pl_pr_004_pr_does_not_recover_live_below_three_heart01",
@@ -46020,7 +46340,7 @@
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names"
       ],
-      "covering_test_count": 265,
+      "covering_test_count": 296,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
@@ -46095,18 +46415,18 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
-        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another"
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 183,
+      "covering_test_count": 214,
       "direct_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
@@ -46119,9 +46439,10 @@
         "pl_pr_017_pr_activation_empty_success_zone_recovers_live_without_energy_activation",
         "pl_pr_017_pr_activation_recovers_mus_live_and_activates_two_energy_at_nine_score",
         "rin_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
-        "the_cost_qualified_bibi_must_be_in_the_centre_not_the_reveal"
+        "the_cost_qualified_bibi_must_be_in_the_centre_not_the_reveal",
+        "umi_bp8_004_a_blade_heart_member_is_not_a_legal_cost"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -46167,6 +46488,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "both_named_members_reactivate_maki",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -46178,12 +46502,9 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 174,
+      "covering_test_count": 205,
       "direct_tests": [
         "the_lock_is_cost_bounded_and_covers_both_stages"
       ],
@@ -46592,6 +46913,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -46603,12 +46927,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 173,
+      "covering_test_count": 204,
       "direct_tests": [
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
@@ -46842,6 +47163,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -46853,12 +47177,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 171,
+      "covering_test_count": 202,
       "direct_tests": [
         "a_waited_member_with_another_name_is_not_activated",
         "pl_bp6_010_n_cost_limit_wait_blocked_by_wait_immunity",
@@ -47559,14 +47880,47 @@
         "PL!-bp8-010-N"
       ],
       "base": "PL!-bp8-010",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47613,6 +47967,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -47624,12 +47981,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47676,6 +48030,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -47687,12 +48044,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47739,6 +48093,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -47750,12 +48107,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "no_reference_bonus_without_the_member_on_stage",
         "success_zone_reference_bonus_changes_a_real_score_threshold",
@@ -47806,6 +48160,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -47817,12 +48174,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "rin_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
         "rin_bp8_014_declining_skips_the_draw",
@@ -47907,6 +48261,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -47916,12 +48273,9 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 171,
+      "covering_test_count": 202,
       "direct_tests": [
         "hanaho_cannot_take_a_live_card_from_the_discard",
         "start_ability_cannot_be_used_twice_in_one_turn",
@@ -47973,6 +48327,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -47984,12 +48341,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -48036,6 +48390,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -48047,12 +48404,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -50751,6 +51105,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -50759,12 +51116,9 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 182,
+      "covering_test_count": 213,
       "direct_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "awake_q36_10_plus_hasetsu_cheers_score_plus_1",
@@ -51384,6 +51738,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -51394,12 +51751,9 @@
         "cl1002_accept_energy_retrieves_dollchestra",
         "cl1002_decline_stays_in_waitroom",
         "cl1008_self_to_waitroom_retrieves_hasunosora",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
       ],
-      "covering_test_count": 193,
+      "covering_test_count": 224,
       "direct_tests": [
         "cl1002_accept_energy_retrieves_dollchestra",
         "cl1002_decline_stays_in_waitroom",
@@ -51857,18 +52211,18 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
-        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another"
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 186,
+      "covering_test_count": 217,
       "direct_tests": [
         "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "hanamusubi_alone_no_reduction",
@@ -52031,6 +52385,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -52042,12 +52399,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "declined_energy_preserves_energy_stage_and_requirement_743",
-        "deploy_filter_excludes_cost_five_and_wrong_group_743",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card"
+        "deploy_filter_excludes_cost_five_and_wrong_group_743"
       ],
-      "covering_test_count": 176,
+      "covering_test_count": 207,
       "direct_tests": [
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
         "edel_scales_with_every_edel_note_card",
@@ -53076,6 +53430,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53087,12 +53444,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53139,6 +53493,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53150,12 +53507,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53202,6 +53556,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53213,12 +53570,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53265,6 +53619,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53276,12 +53633,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53328,6 +53682,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53339,12 +53696,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53391,6 +53745,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53402,12 +53759,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "hime_bp8_014_debut_draws_only_with_another_ren_member",
         "hime_bp8_014_leaving_the_stage_discards_exactly_two"
@@ -53457,6 +53811,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53468,12 +53825,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "hime_bp8_014_debut_draws_only_with_another_ren_member",
         "hime_bp8_014_leaving_the_stage_discards_exactly_two"
@@ -53525,6 +53879,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53536,12 +53893,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53588,6 +53942,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53599,12 +53956,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53651,6 +54005,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53662,12 +54019,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53714,6 +54068,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53725,12 +54082,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -53779,6 +54133,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53790,12 +54147,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -53813,21 +54167,54 @@
       "trigger_list": [
         "ライブ開始時"
       ],
-      "action": "gain_resource",
-      "condition": "comparison_condition",
+      "action": "conditional_on_optional",
+      "condition": "none",
       "set": "bp8",
       "cards": [
         "PL!HS-bp8-022-L"
       ],
       "base": "PL!HS-bp8-022",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53850,14 +54237,47 @@
         "PL!HS-bp8-022-L"
       ],
       "base": "PL!HS-bp8-022",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -53904,6 +54324,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -53915,12 +54338,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -58876,14 +59296,47 @@
         "PL!N-bp8-014-N"
       ],
       "base": "PL!N-bp8-014",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -58930,6 +59383,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -58941,12 +59397,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "karin_bp8_016_blade_three_is_not_waited",
         "karin_bp8_016_debut_waits_a_blade_two_member"
@@ -59062,14 +59515,47 @@
         "PL!N-bp8-022-N"
       ],
       "base": "PL!N-bp8-022",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -59092,14 +59578,47 @@
         "PL!N-bp8-023-N"
       ],
       "base": "PL!N-bp8-023",
-      "covered": false,
-      "depth": "none",
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
+      ],
+      "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another",
+        "edel_adds_three_hearts_of_each_printed_colour_per_card",
+        "edel_scales_with_every_edel_note_card"
+      ],
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -59146,6 +59665,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -59157,12 +59679,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [
         "option_two_does_nothing_without_a_nijigasaki_member_on_stage"
       ],
@@ -59241,6 +59760,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -59252,12 +59774,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -59304,6 +59823,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -59315,12 +59837,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -59369,6 +59888,9 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -59380,12 +59902,9 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card",
-        "edel_scores_nothing_without_an_edel_note_card",
-        "edel_scores_three_per_edel_note_card",
-        "energy_deck_cost_add_is_per_player"
+        "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 169,
+      "covering_test_count": 200,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -68162,15 +68681,15 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "cards_stacked_under_a_member_are_not_counted",
-        "chisato_movement_triggers_with_both_flags",
-        "chisato_no_trigger_without_position_change_flag",
-        "circle_of_love_counts_only_heart02_surplus",
-        "circle_of_love_score_increase_is_capped_at_plus_three"
+        "chisato_movement_triggers_with_both_flags"
       ],
-      "covering_test_count": 290,
+      "covering_test_count": 321,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not",
