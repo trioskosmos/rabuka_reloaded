@@ -494,12 +494,16 @@ and the expectation is **0**. Both fixtures' series are asserted from card data 
 printing cannot move a card into サンシャイン and invert the test. Passes — the engine enforces
 the gate correctly.
 
-**S10. `PL!HS-bp1-022-L` AWOKE — 「10枚以上」 staged at 2 and ~9, never at 10 or 9.**
-Fix: a deck of exactly 10 `PL!HS-PR-020-PR`, and of 9.
+**FIXED (wave 18). S10. `PL!HS-bp1-022-L` AWOKE — 「10枚以上」 staged at 2 and ~9, never at 10 or 9.**
+`awake_exactly_ten_revealed_hasetsu_members_score_plus_one` (two 5-blade members) and
+`awake_only_nine_revealed_hasetsu_members_score_nothing` (5+2+2) pin the reveal count from
+`initial_yell_revealed_cards` at exactly 10 and 9, then assert the final live score delta is
++1 / 0. `>= 9` and `> 10` readings are both excluded now.
 
-**S11. `PL!S-bp5-008-R` — 「相手の余剰ハートが2つ以上」 staged at 7, 2 and 0; never 1.**
-So `> 1` mis-parsed as `>= 1` passes, and so does the reverse. Fix: a live needing exactly one
-less than the stage provides.
+**FIXED (wave 18). S11. `PL!S-bp5-008-R` — 「相手の余剰ハートが2つ以上」 staged at 7, 2 and 0; never 1.**
+`opponent_surplus_exactly_one_grants_no_live_total_bonus_pl_s_bp5_008_r` stages the existing
+seven-heart member against `PL!HS-bp1-020-L` (need any six hearts) so the surplus is exactly
+one → no `p1_constant_total_score_bonus`. The 7−5=2 grant and the 7−7=0 refusal are unchanged.
 
 **S12. `PL!SP-pb2-050-L` Jellyfish — the decline path DESTROYS members. REAL DEFECT — FIXED.**
 

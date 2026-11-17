@@ -51,6 +51,29 @@ fn opponent_surplus_exactly_two_grants_live_total_bonus_pl_s_bp5_008_r() {
     );
 }
 
+/// 「相手の余剰ハートが2つ以上」 — the sharp negative between surplus 2
+/// (which grants +1) and surplus 0 (which does not). A live needing any six
+/// hearts against this seven-heart member leaves exactly one surplus heart.
+#[test]
+fn opponent_surplus_exactly_one_grants_no_live_total_bonus_pl_s_bp5_008_r() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let mari = game.id("PL!S-bp5-008-R");
+    game.add_to_stage(MemberArea::Center, mari);
+
+    let opp_member = game.new_id("PL!S-sd1-001-SD"); // 3+2+2 = 7 hearts
+    game.state.player2.stage.stage[0] = opp_member;
+    let need6_live = game.id("PL!HS-bp1-020-L"); // heart0: 6 (any colour)
+    game.state.player2.live_card_zone.cards.push(need6_live);
+
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus, 0,
+        "surplus exactly 1 (7 hearts - 6 needed) is below the printed 2つ以上"
+    );
+}
+
 #[test]
 fn opponent_hearts_fully_consumed_by_need_grant_no_live_total_bonus_pl_s_bp5_008_r() {
     let db = load_real_database();
