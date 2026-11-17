@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-17T17:40:16.210708+00:00",
+  "generated_at": "2026-11-17T18:54:18.277421+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1086,
-  "n_tests": 4816,
+  "n_tests": 4820,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -482,11 +482,17 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 60,
+      "count": 61,
       "rows": [
         {
           "file": "engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs",
           "test": "PL!S-sd1-003-SD",
+          "line": 1,
+          "detail": ""
+        },
+        {
+          "file": "engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs",
+          "test": "PL!HS-sd1-002-SD",
           "line": 1,
           "detail": ""
         },
@@ -1223,7 +1229,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4816,
+  "n_test_fns_parsed": 4820,
   "abilities": [
     {
       "idx": 0,
@@ -2580,7 +2586,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 270,
+      "covering_test_count": 272,
       "direct_tests": [
         "ab0_places_dive_ab1_grants_blade",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -3508,7 +3514,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 238,
+      "covering_test_count": 240,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -11197,9 +11203,11 @@
         "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
         "two_matching_copies_select_exact_physical_instance",
         "two_of_three_required_hearts_member_is_discarded",
+        "you_ability_declining_the_seven_card_look_takes_nothing",
         "you_ability_ends_and_discard_only_grows_at_end",
         "you_ability_select_1_card",
         "you_ability_select_multiple_cards",
+        "you_ability_three_pick_cap_excludes_a_fourth_eligible_card",
         "you_ability_user_scenario_select_one_card",
         "you_q124_blade_heart_excluded_base_heart_included",
         "you_q124_two_plays_both_reject_blade_hearts",
@@ -11207,13 +11215,15 @@
         "you_select_3_then_ends",
         "you_taking_one_of_seven_discards_the_remaining_six"
       ],
-      "covering_test_count": 22,
+      "covering_test_count": 24,
       "direct_tests": [
         "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
+        "you_ability_declining_the_seven_card_look_takes_nothing",
         "you_ability_ends_and_discard_only_grows_at_end",
         "you_ability_select_1_card",
         "you_ability_select_multiple_cards",
+        "you_ability_three_pick_cap_excludes_a_fourth_eligible_card",
         "you_ability_user_scenario_select_one_card",
         "you_q124_blade_heart_excluded_base_heart_included",
         "you_q124_two_plays_both_reject_blade_hearts",
@@ -11221,7 +11231,7 @@
         "you_select_3_then_ends",
         "you_taking_one_of_seven_discards_the_remaining_six"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -15008,6 +15018,8 @@
         "chika_constant_blade_counts_only_under",
         "chika_constant_blade_per_member_under",
         "chika_constant_blade_zero_under",
+        "cost_eleven_member_is_not_a_valid_reveal",
+        "cost_nine_member_is_not_a_valid_reveal",
         "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
         "cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws",
@@ -15019,7 +15031,7 @@
         "shizuku_live_start_blade_zero_under",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 18,
       "direct_tests": [
         "chika_constant_blade_counts_only_under",
         "chika_constant_blade_per_member_under",
@@ -15067,6 +15079,8 @@
         "chika_constant_blade_counts_only_under",
         "chika_constant_blade_per_member_under",
         "chika_constant_blade_zero_under",
+        "cost_eleven_member_is_not_a_valid_reveal",
+        "cost_nine_member_is_not_a_valid_reveal",
         "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
         "cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws",
@@ -15078,7 +15092,7 @@
         "shizuku_live_start_blade_zero_under",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 18,
       "direct_tests": [
         "chika_constant_blade_counts_only_under",
         "chika_constant_blade_per_member_under",
@@ -15126,6 +15140,8 @@
         "chika_constant_blade_counts_only_under",
         "chika_constant_blade_per_member_under",
         "chika_constant_blade_zero_under",
+        "cost_eleven_member_is_not_a_valid_reveal",
+        "cost_nine_member_is_not_a_valid_reveal",
         "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
         "cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws",
@@ -15137,7 +15153,7 @@
         "shizuku_live_start_blade_zero_under",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 18,
       "direct_tests": [
         "chika_constant_blade_counts_only_under",
         "chika_constant_blade_per_member_under",
@@ -43594,6 +43610,8 @@
         "bp5026_total_above_threshold_scores_plus_one",
         "bp5026_total_below_threshold_no_bonus",
         "bp5026_total_of_exactly_eleven_is_the_inclusive_bound",
+        "cost_eleven_member_is_not_a_valid_reveal",
+        "cost_nine_member_is_not_a_valid_reveal",
         "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
         "cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws",
@@ -43614,7 +43632,7 @@
         "the_offered_gained_activation_executes_its_own_copied_effect",
         "two_eligible_sources_register_one_copy_each_and_no_more"
       ],
-      "covering_test_count": 24,
+      "covering_test_count": 26,
       "direct_tests": [
         "bp5026_nine_liella_hearts_is_below_the_bound",
         "bp5026_total_above_threshold_scores_plus_one",
@@ -43669,6 +43687,8 @@
         "bp5026_total_above_threshold_scores_plus_one",
         "bp5026_total_below_threshold_no_bonus",
         "bp5026_total_of_exactly_eleven_is_the_inclusive_bound",
+        "cost_eleven_member_is_not_a_valid_reveal",
+        "cost_nine_member_is_not_a_valid_reveal",
         "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
         "cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws",
@@ -43689,7 +43709,7 @@
         "the_offered_gained_activation_executes_its_own_copied_effect",
         "two_eligible_sources_register_one_copy_each_and_no_more"
       ],
-      "covering_test_count": 24,
+      "covering_test_count": 26,
       "direct_tests": [
         "bp5026_nine_liella_hearts_is_below_the_bound",
         "bp5026_total_above_threshold_scores_plus_one",
@@ -55822,6 +55842,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_convert_selected_member_heart_color_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
@@ -55849,6 +55870,11 @@
         "baton_touch_hanaho_auto_ability_triggers",
         "baton_touch_moves_replaced_member_to_waitroom",
         "card_count_condition_baton_touch_filter",
+        "cost_eleven_member_is_not_a_valid_reveal",
+        "cost_nine_member_is_not_a_valid_reveal",
+        "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
+        "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
+        "cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws",
         "edelnote_appearance_waits_opponent",
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
@@ -55861,14 +55887,9 @@
         "hana_001_non_matching_ally_no_trigger",
         "hana_001_play_ally_shows_choice",
         "hana_001_self_play_no_trigger",
-        "hana_009_center_ally_appears_gains_blade",
-        "hana_009_not_center_no_trigger",
-        "hana_009_p_plus_q245_self_deploy_to_center_triggers_each_time",
-        "hana_009_play_ally_triggers_blade",
-        "hana_009_q245_self_deploy_non_center_no_trigger",
-        "hana_009_q245_self_deploy_to_center_triggers_each_time"
+        "hana_009_center_ally_appears_gains_blade"
       ],
-      "covering_test_count": 73,
+      "covering_test_count": 78,
       "direct_tests": [
         "awake_q36_low_cheers_no_score",
         "baton_touch_activates_energy",
@@ -55877,6 +55898,7 @@
         "baton_touch_count_per_player",
         "baton_touch_does_not_lock_all_full_lanes",
         "baton_touch_hanaho_auto_ability_triggers",
+        "cost_nine_member_is_not_a_valid_reveal",
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
@@ -55898,10 +55920,9 @@
         "opponent_baton_touch_discard_does_not_trigger",
         "pl_hs_bp5_021_l_heart01_conversion_preserves_exact_total",
         "pl_hs_bp5_021_l_multiple_hasunosora_members_only_selected_converted",
-        "proof_cost_total_of_exactly_twenty_triggers_the_look",
-        "proof_threshold_table_across_seven_totals"
+        "proof_cost_total_of_exactly_twenty_triggers_the_look"
       ],
-      "direct_test_count": 34,
+      "direct_test_count": 35,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -55928,6 +55949,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/ladybug_stage_cost_comparison_required_hearts_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/optional_discard_two_split_group_recovery_ginko_test.rs",
@@ -55936,6 +55958,11 @@
       ],
       "covering_tests": [
         "baton_touch_cleared_between_actions",
+        "cost_eleven_member_is_not_a_valid_reveal",
+        "cost_nine_member_is_not_a_valid_reveal",
+        "cost_ten_or_twenty_reveal_low_cost_hand_not_selectable",
+        "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
+        "cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws",
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
@@ -55959,13 +55986,11 @@
         "live_start_three_distinct_group_members_add_six_score",
         "serasu_double_trigger_regression",
         "serasu_edelnote_appears_fires_once",
-        "serasu_edelnote_appears_with_non_edelnote_on_stage",
-        "serasu_on_stage_non_edelnote_appears_no_trigger",
-        "serasu_played_to_stage_triggers_self",
-        "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
+        "serasu_edelnote_appears_with_non_edelnote_on_stage"
       ],
-      "covering_test_count": 28,
+      "covering_test_count": 33,
       "direct_tests": [
+        "cost_eleven_member_is_not_a_valid_reveal",
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
@@ -55980,7 +56005,7 @@
         "serasu_on_stage_non_edelnote_appears_no_trigger",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65241,7 +65266,7 @@
         "cl1_013_two_placed_cards_grant_two_heart05",
         "cl1_013_two_placed_cards_grant_two_heart05_to_one_member"
       ],
-      "covering_test_count": 363,
+      "covering_test_count": 365,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "a_revealed_member_card_is_not_counted",
@@ -65274,7 +65299,7 @@
         "honoka_pb1_010_r_empty_hand_skips_discard_and_other_member_blades",
         "honoka_pb1_010_r_paid_discard_grants_other_members_one_blade_each"
       ],
-      "direct_test_count": 154,
+      "direct_test_count": 156,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -65326,9 +65351,11 @@
         "rin_multiple_plain_lives_still_grants",
         "s_sd1_022_live_start_grants_blades_only_to_aqours_stage_members",
         "the_grant_is_scoped_to_the_live_card_not_to_any_card_printing_the_text",
+        "you_ability_declining_the_seven_card_look_takes_nothing",
         "you_ability_ends_and_discard_only_grows_at_end",
         "you_ability_select_1_card",
         "you_ability_select_multiple_cards",
+        "you_ability_three_pick_cap_excludes_a_fourth_eligible_card",
         "you_ability_user_scenario_select_one_card",
         "you_q124_blade_heart_excluded_base_heart_included",
         "you_q124_two_plays_both_reject_blade_hearts",
@@ -65336,7 +65363,7 @@
         "you_select_3_then_ends",
         "you_taking_one_of_seven_discards_the_remaining_six"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 28,
       "direct_tests": [
         "cl1_013_two_placed_cards_grant_two_heart05_to_one_member",
         "pl_s_bp5_004_r_blade_option_selects_one_other_aqours_member",
@@ -65432,7 +65459,7 @@
         "live_start_grants_all_heart",
         "live_success_each_time_draws_card"
       ],
-      "covering_test_count": 121,
+      "covering_test_count": 123,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "any_card_fails_hearts_all_fail",
@@ -69202,7 +69229,7 @@
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q174_no_heart04_surplus_ability_does_not_fire"
       ],
-      "covering_test_count": 346,
+      "covering_test_count": 348,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "ab0_only_energy_under_counts",

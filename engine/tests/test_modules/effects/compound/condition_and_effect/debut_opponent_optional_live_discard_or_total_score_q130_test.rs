@@ -42,15 +42,15 @@ fn debut_opponent_live_discard_q130_decline_preserves_opponent_hand() {
     game.select_indices(&[]);
 
     // conditional_on_optional auto-resolves with chose_yes=false + negation=true
-    let entry = game.state.ability_queue.current_entry();
-    if let Some(e) = entry {
-        assert_eq!(
-            e.optional_cost_result,
-            Some(false),
-            "optional_cost_result should be Some(false) for skip"
-        );
-    }
+    // The conditional_on_optional entry is popped when the answer resolves, so
+    // `current_entry()` is None here. Assert the observable branch instead of a
+    // dead `if let Some(entry)`: the score below is what 「そうしなかった場合」 grants.
     assert!(!game.has_pending_choice(), "Ability should resolve cleanly");
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        1,
+        "そうしなかった場合 — declining the discard grants the printed +1 total score"
+    );
     assert!(game.state.player1.stage.stage.contains(&riko));
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -101,15 +101,14 @@ fn debut_opponent_live_discard_q130_accept_moves_live_to_waitroom() {
     game.select_indices(&[0]);
 
     // conditional_on_optional auto-resolves with chose_yes=true + negation=true → do_nothing
-    let entry = game.state.ability_queue.current_entry();
-    if let Some(e) = entry {
-        assert_eq!(
-            e.optional_cost_result,
-            Some(true),
-            "optional_cost_result should be Some(true) for paid"
-        );
-    }
+    // The entry is popped on resolution, so its `optional_cost_result` cannot be
+    // read here; the score and the waitroom below are the observable verdict.
     assert!(!game.has_pending_choice(), "Ability should resolve cleanly");
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        0,
+        "a discarded live card withholds the printed +1 total score"
+    );
     assert_eq!(
         game.state.player2.hand.cards.len(),
         1,

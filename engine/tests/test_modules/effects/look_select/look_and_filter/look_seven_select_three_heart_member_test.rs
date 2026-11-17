@@ -389,3 +389,107 @@ fn you_select_3_then_ends() {
     assert!(game.state.player1.hand.cards.contains(&q2), "Q2 in hand");
     assert!(game.state.player1.hand.cards.contains(&q3), "Q3 in hand");
 }
+
+/// 「3枚まで」 has to exclude a FOURTH eligible card. The older max tests staged
+/// exactly three qualifying cards, so unlimited selection passed. Here the look
+/// sees four eligible members; taking three must leave the fourth in the
+/// waitroom, not in hand.
+#[test]
+fn you_ability_three_pick_cap_excludes_a_fourth_eligible_card() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let you = game.id("PL!S-bp2-005-R\u{ff0b}");
+    let filler = game.id("PL!-sd1-010-SD");
+    let q1 = game.id("PL!S-sd1-001-SD");
+    let q2 = game.new_id("PL!S-sd1-001-SD");
+    let q3 = game.new_id("PL!S-sd1-001-SD");
+    let q4 = game.new_id("PL!S-sd1-001-SD");
+    assert_ne!(q1, q2, "each physical copy must have its own id");
+
+    game.state.player1.hand.cards.push(you);
+    game.state.player1.hand.cards.push(filler);
+    game.state.player1.main_deck.cards.extend(vec![q1, q2, q3, q4, filler, filler, filler]);
+    while game.state.player1.main_deck.cards.len() < 40 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    let waitroom_before = game.state.player1.waitroom.cards.len();
+    game.give_energy(13);
+    game.state.player1.stage.stage[0] = -1;
+    game.play_to_stage(you, MemberArea::LeftSide);
+
+    assert_eq!(game.pending_choice_type().as_deref(), Some("SelectCard"));
+    game.select_indices(&[0]); // pay the optional hand-discard cost
+    for pick in 0..3 {
+        assert_eq!(
+            game.pending_choice_type().as_deref(),
+            Some("SelectCard"),
+            "pick {pick} of the printed 3枚まで must be offered"
+        );
+        game.select_indices(&[0]);
+    }
+    assert!(
+        !game.has_pending_choice(),
+        "reaching the cap of three must finalize without a fourth prompt"
+    );
+
+    for taken in [q1, q2, q3] {
+        assert!(
+            game.state.player1.hand.cards.contains(&taken),
+            "each of the three picked copies reaches hand"
+        );
+    }
+    assert!(
+        !game.state.player1.hand.cards.contains(&q4),
+        "3枚まで excludes the fourth eligible card"
+    );
+    assert_eq!(
+        game.state.player1.waitroom.cards.len() - waitroom_before,
+        5,
+        "1 optional cost + the four looked-at cards that were not taken; \
+         the three picked cards go straight to hand"
+    );
+    assert!(game.state.looked_at_cards.is_empty());
+}
+
+/// The print says 「加えてもよい」. Every legacy max test pays the cost and
+/// takes; this one pays the cost but declines the look, so a build that made
+/// taking mandatory cannot pass.
+#[test]
+fn you_ability_declining_the_seven_card_look_takes_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let you = game.id("PL!S-bp2-005-R\u{ff0b}");
+    let filler = game.id("PL!-sd1-010-SD");
+    let q1 = game.id("PL!S-sd1-001-SD");
+    let q2 = game.new_id("PL!S-sd1-001-SD");
+
+    game.state.player1.hand.cards.push(you);
+    game.state.player1.hand.cards.push(filler);
+    game.state.player1.main_deck.cards.extend(vec![q1, q2, filler, filler, filler, filler, filler]);
+    while game.state.player1.main_deck.cards.len() < 40 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    let waitroom_before = game.state.player1.waitroom.cards.len();
+    game.give_energy(13);
+    game.state.player1.stage.stage[0] = -1;
+    game.play_to_stage(you, MemberArea::LeftSide);
+
+    assert_eq!(game.pending_choice_type().as_deref(), Some("SelectCard"));
+    game.select_indices(&[0]); // pay the optional hand-discard cost
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "the look's take must itself be optional and ask"
+    );
+    game.select_indices(&[]); // decline
+
+    assert!(!game.has_pending_choice());
+    assert!(!game.state.player1.hand.cards.contains(&q1));
+    assert!(!game.state.player1.hand.cards.contains(&q2));
+    assert_eq!(
+        game.state.player1.waitroom.cards.len() - waitroom_before,
+        8,
+        "declining the take still mills the seven looked-at cards"
+    );
+    assert!(game.state.looked_at_cards.is_empty());
+}

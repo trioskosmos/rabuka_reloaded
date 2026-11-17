@@ -195,38 +195,58 @@ Options 0 and 2 are exercised, 1 never, so a dropped or duplicated middle entry 
 
 ---
 
-## OPEN — `effects/compound`, `effects/choice`, `effects/look_select`, `effects/cost`
+## CLOSED — `effects/compound`, `effects/choice`, `effects/look_select`, `effects/cost`
 
-**C1. `PL!HS-bp6-029-L` Proof — 「コストが合計20以上」 never staged at 20 or 19.**
-Tested at 9, 22, 28, 30 — so `>=18` through `>=21` and `>20` all pass. (`>=30` *is* pinned at
-30/28.) Fix: 9+9+2 = exactly 20 → look fires; 13+4+2 = 19 → does not.
+No open weak-assertion rows remain in this section. C9 and C10 below are permanent
+test-shape ratchets (baselined, may only decrease), not outstanding defects.
 
-**C2. `PL!HS-bp6-029-L` — a group filter the print does not have, and a test that asserts only the other half.**
-The comment claims the look is 『蓮ノ空』-filtered; the print has no such clause. Both
-`issue12_…_20plus` and `…_30plus` assert **only** the need-heart modifier, never the look
-itself, so the 20以上→look-2/take-1 behaviour the names promise is unasserted.
+**FIXED (wave 16). C1. `PL!HS-bp6-029-L` Proof — 「コストが合計20以上」 never staged at 20 or 19.**
+Was tested at 9, 22, 28, 30 — so `>=18` through `>=21` and `>20` all pass. (`>=30` *is* pinned at
+30/28.) Now `proof_cost_total_of_exactly_twenty_triggers_the_look` (9+9+2) and
+`proof_cost_total_of_nineteen_does_not_trigger_the_look` (13+4+2) bracket the bound, and
+`proof_threshold_table_across_seven_totals` asserts six/no-look and 21/27/look. Every fixture
+re-reads the costs from `cards.json`, and the observable is the look's own `SelectCard` prompt
+after the stage's auto abilities are declined — not hand contents (the LiveStart draw also
+writes there) and not `looked_at_cards` (answering empties it).
 
-**C3. `PL!S-bp2-005-R＋` 渡辺曜 — 「3枚まで」 indistinguishable from unlimited.**
-Every "max" test stages exactly three qualifying cards, so the cap never excludes a 4th. And
-all six tests **pay** the optional cost; **none declines**.
+**FIXED (wave 16). C2. `PL!HS-bp6-029-L` — a group filter the print does not have, and a test that asserted only the other half.**
+The stale 『蓮ノ空』-filter claim is gone from `cost_tier_remainder_to_deck_top_routing_test.rs`.
+The 20-tier look is now asserted by the exact-20 test (both looked-at cards offered, option
+count 2) and by the seven-total table; the exact-19 test asserts no `SelectCard` and an empty
+`looked_at`. `issue12_proof_look_and_select_cost_30plus` still pins heart00 −2 at 30.
 
-**C4. `PL!SP-bp7-003-R＋` 嵐千砂都 — 「コストが10か20」 probed only at 4/10/20, and the two-card premise is false.**
-`game.id(COST20)` is called twice rather than `new_id`, so one physical instance is pushed
-twice. `filtered_indices` is **never asserted**, and `select_indices(&[0])` is valid under *any*
-filter — so the positive test passes against a completely unfiltered hand prompt. Fix:
-`new_id` for the second copy, assert `filtered_indices` explicitly, and add cost-9
-(`PL!HS-sd1-001-SD`) and cost-11 (`PL!HS-sd1-002-SD`) rejects.
+**FIXED (wave 16). C3. `PL!S-bp2-005-R＋` 渡辺曜 — 「3枚まで」 indistinguishable from unlimited.**
+The old max tests staged exactly three qualifying cards, and all six paid the optional cost.
+`you_ability_three_pick_cap_excludes_a_fourth_eligible_card` now stages four distinct physical
+copies, takes three and asserts the fourth never reaches hand (waitroom delta 5: one cost +
+four unlooked cards). `you_ability_declining_the_seven_card_look_takes_nothing` pays the cost,
+declines the take with `select_indices(&[])`, and asserts nothing is taken while the seven
+looked-at cards still mill to the waitroom.
 
-**C5. `PL!-pb2-012-P＋` 南ことり — the optional WAIT is never executed.**
-Six tests read only `get_cost_modifier`. The card is never played, so nothing is ever waited
-and `してもよい` is never declined. A model that pays −2 while waiting nobody is fully green.
+**FIXED (wave 16). C4. `PL!SP-bp7-003-R＋` 嵐千砂都 — 「コストが10か20」 probed only at 4/10/20, and the two-card premise was false.**
+The second cost-20 fixture uses `new_id` now, so the choice really has two physical copies.
+`assert_hand_reveal_candidates` pins both the wire filter (`cost_values == [10, 20]`, no
+`cost_limit`/`cost_total`) and the actual offered card ids — this card's `SelectCard` carries
+`cost_values`, not `filtered_indices`, and the action generator omits ineligible cards from
+the prompt, so `select_indices(&[0])` alone was not evidence of a filter. Cost 9
+(`PL!HS-sd1-001-SD`) and cost 11 (`PL!HS-sd1-002-SD`) now assert no hand prompt, no reveal,
+no draw and nothing placed under the center.
 
-**C6. `PL!S-pb1-002-R` 桜内梨子 — dead `if let` assertions and no score assertion at all.**
-`if let Some(e) = ability_queue.current_entry() { assert… }` runs *after* the choice is
-answered; if the entry has been popped the assertion silently vanishes. And despite the header
-quoting 「ライブの合計スコアを＋1する」, the file contains **no score assertion** — the score is
-only checked in the sibling `_q130_edges_test.rs`. Fix: unconditional `expect`, plus
-`p1_constant_total_score_bonus == 1` on decline and `0` on accept.
+**FIXED before wave 16 (stale note; verified). C5. `PL!-pb2-012-P＋` 南ことり — the optional WAIT was never executed in this file.**
+The six `get_cost_modifier`-only tests are deliberate gate/PLT checks: their header now says so.
+The real play is in `pb2_play_time_wait_payment_pl_pb2_012_test.rs`: paying two waits spends 11
+of 11 energy and waits both members, declining spends the printed 13 and waits nobody, 11
+energy without the discount is refused, and the payment prompt offers only the two eligible
+Printemps slots.
+
+**FIXED (wave 16). C6. `PL!S-pb1-002-R` 桜内梨子 — dead `if let` assertions and no score assertion in the same file.**
+The two post-answer `if let Some(e) = …current_entry()` blocks in
+`debut_opponent_optional_live_discard_or_total_score_q130_test.rs` are gone: the entry is
+**popped** on resolution (`expect` was measured to panic in both tests), so no queue read can
+observe `optional_cost_result` at that point. Each case now asserts the printed
+`ライブの合計スコアを＋1` directly (`p1_constant_total_score_bonus == 1` on decline, `0` on
+accept) alongside the hand/waitroom verdict. `…_edges_test.rs` independently pins the same
+score on all four branch outcomes.
 
 **FIXED before wave 13 (stale note; verified). C7. `PL!SP-pb2-048-L` ディストーション — heart02 = 8, one below the gate, never staged.**
 Tests produce 6, 7, 7, 9 — so `>= 8` passes the whole file. Fix: two distinct CatChu! names
