@@ -92,6 +92,10 @@ test's own fixture. Read them before re-opening anything.
 | **DCV** | Mandatory costs sourced from the 控え室 were **not validated up front**. `validate_leaf_cost_for` whitelisted `Hand`, `Stage`, `Waitroom` and `Energy` but omitted `Discard`, so `try_activate_ability` returned `Ok(())` for an unpayable exact discard cost and the refusal happened later inside the resolver, invisible to callers. A legacy `LL-bp3-001-R+` joint-cost test asserted that silent success as its expected value. | `engine/src/ability/cost/handlers.rs`; `engine/tests/test_modules/effects/conditional/joint/joint_six_discard_mixed_name_cost_test.rs` | **FIXED (2026-11-15)** — `Zone::Discard` added to the validated source whitelist, with permanent `[COST_VALIDATE]` tracing. The legacy test now calls `try_activate_ability(...).expect_err(...)` and asserts the error names `discard` and `need 6`. Full suite 4753 passed. | `docs/BP08_STATUS.md` §2.1f |
 | **W10L** | All four remaining 蓮ノ空 lives had printed clauses that were **absent or mis-encoded**, not merely untested. 017-L lost its whole 「このカードを手札に戻し、手札を1枚控え室に置く」 first half; 018-L's エール公開 card AREA move became `position_change` over `revealed_cards` (an evaluator that ignores `location`, so any position change scored); 021-L's optional return was missing, its deploy was `hand → hand`, the same-cost bound had no wire field and 「登場能力は発動しない」 had no representation; 022-L ab#0's opponent draw became a meaningless `comparison_condition`. All vocabulary/freshness gates were clean. | `cards/ability_extraction/parser.py`; `engine/src/core/card/effect.rs`; `engine/src/ability/effects/move/mod.rs`; `engine/src/ability/condition/movement.rs`; `ver109_bp08_test.rs` §§50–53 | **FIXED (2026-11-15)** — four narrow handlers anchored to the printed clauses, registered narrowest-first; new `suppress_debut_ability` `Option<bool>` wire field plus a `fire_debut_side_effects` branch; new `evaluate_revealed_card_moved` combining the four reveal buffers and requiring an own `effect_only` cross-zone `MovementEvent` in the current batch. Regeneration changed **exactly 4 of 1093** ability records; `EffectFilter: 161 fields` and every key recognised by the decoder. 14 behavioural tests pin the positive and negative paths. | `docs/BP08_STATUS.md` §2.1f |
 | **CMC** | A choice-delayed move never upgraded its 「…したとき」 flag. `execute_move_cards` records `last_move_moved_any = Some(false)` when it raises a selection prompt (its `taken` list is still empty); the commit happens later in `execute_selected_cards_from_zone`, which never updated the flag. 017-L's hand→控え室 move really moved a card, yet the payoff `sequential` still saw `Some(false)` and `gate_sequential_consequence` skipped its `ModifyScore` leg. Measured trace: `[SEQUENCE] … action=modify_score skipped: preceding move moved no cards` immediately after `[MOVE_COMMITTED] … from hand to the waiting room`. | `engine/src/ability/effects/move/handlers.rs`; `engine/src/ability/compound/consequence.rs`; `ver109_bp08_test.rs` §50 | **FIXED (2026-11-15)** — the choice-commit path upgrades `carried.last_move_moved_any` to `Some(true)` (with `[MOVE_CHOICE_COMMIT]` tracing) only when cards actually moved; rejections and further prompts keep their existing no-move verdict. Shared fix, not a card special case. Full suite 4753 passed with the score payoff asserted at exactly +1. | `docs/BP08_STATUS.md` §2.1f |
+| **W11P** | Six of the last twelve unpinned BP08 print groups were **mis-encoded while every freshness gate was clean**. 瑠璃乃 ab#1's 「その差」 was the success-pile difference instead of the hand shortfall; 花陽 017-N's fused `look_action` moved the five **looked-at** cards to the deck bottom (leaving the select an empty pool) instead of the revealed cost card; せつ菜 007-P's 「自分のステージにいる」 became a `location` that overrode the printed `member_with_energy_under` unit; 姫芽 006-P's 「以下から1つを選ぶ」 merged both options into one `look_and_select` with a stray `heart_colors`; 璃奈 009-P ab#1 collapsed two legs into one and left the optional deck-bottom cost with **no `count`** (so accepting it milled 0 cards and the 「これにより…」 gate could never open); SUNNY DAY SONG's 「そのメンバーと名前の異なる」 was `distinct: card_name`, which deduped the **opponent** and left the blades on the opponent's side. | `cards/ability_extraction/parser.py`; `ver109_bp08_wave11_test.rs` | **FIXED (2026-11-17)** — six narrow handlers anchored to the exact printed clauses (`_fix_bp8_hand_shortfall_blades`, `_fix_bp8_reveal_to_bottom_then_look`, `_fix_bp8_energy_under_gain_not_location`, `_fix_bp8_hime_two_options`, `_fix_bp8_rina_live_start_two_legs`, `_fix_bp8_sunny_day_different_name`), each reusing an existing wire shape. Regeneration changed **exactly 6 of 1093** ability records (13 print numbers, all art/rarity variants). 19 behavioural tests, including both directions of every printed bound. | `docs/BP08_STATUS.md` §2.1g |
+| **W11R** | A **self-referential reveal cost** was unpayable and was charged too late. 「このカードを手札から公開する」 encodes as `ActionType::Reveal` + `self_cost: true` with no explicit `count`; the reveal-cost handler only ran the generic hand filter (type/group/cost), found no candidate for the printed clause, and aborted the whole ability with `No cards to reveal`. Even with that fixed, hand activation had already moved the card to the 控え室 before cost resolution, because the deferral predicate `cost_has_hand_self_move` only recognised `MoveCards`. | `engine/src/ability/cost/handlers.rs`; `engine/src/turn/actions/mod.rs`; `PL!N-bp8-008-P` | **FIXED (2026-11-17)** — the reveal handler resolves `gs.current_ability_source_card_id()` when `self_cost` is set and forces `count = 1`; `cost_has_hand_self_move` became `cost_has_hand_self_action` and covers `ActionType::Reveal`. Test `emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent` asserts the card reaches the deck bottom **and** the cost≤2 opponent member is waited. | `docs/BP08_STATUS.md` §2.1g |
+| **W11E** | Two shared resolution gaps behind the same clause family. (a) An **optional deck-bottom cost** was offered but never executed: `gate_optional_zone_cost` accepted `Stage` and `Discard` only, so 「デッキの一番下のカードを控え室に置いてもよい」 asked, then moved nothing — and with no `count` on the parsed cost the move was a zero-card no-op even when routed. (b) **`member_with_energy_under` was draw-only**: the gain-resource path had no multiplier arm, so the heart count fell through to a plain stage tally, and no recipient filter, so the single heart landed on whichever group member was first on stage. | `engine/src/ability/cost/handlers.rs`; `engine/src/ability/effects/resource.rs`; `PL!N-bp8-009-P` ab#1, `PL!N-bp8-007-P` | **FIXED (2026-11-17)** — `Zone::DeckBottom` added to the optional-cost gate with `[OPT_ZONE_COST_GATE]` tracing, and the parser stamps `cost["count"] = 1`; the gain path gained the `member_with_energy_under` multiplier arm plus a stage-slot/`under_cards` recipient filter. Pinned by `rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live` (+ negative control) and both `setsuna_bp8_007_*` tests. | `docs/BP08_STATUS.md` §2.1g |
+| **W11S** | 「そのメンバーと名前の異なる」 had no resolvable source, and a **moved** selection still received resources. `exclude_by_name_source` understood only `preceding_moved` and `activating_card`; SUNNY DAY SONG's comparison target is the member chosen earlier in the same ability, so the field was absent and the blades went to the opponent's members. Separately, a raw `select` stayed the heart-recipient set even after a prior step moved those cards to the deck, so 朝香果林's 「そのハートを1つ得る」 was granted to a deck card instead of the activating member. | `engine/src/ability/util.rs`; `engine/src/ability/effects/resource.rs`; `PL!-bp8-024-L`, `PL!N-bp8-004-P` | **FIXED (2026-11-17)** — new `resolve_excluded_names_with_selection` adds the `"selected"` source (`resolve_excluded_names` stays as a wrapper for the three callers without a selection); the recipient guard now rejects a selection containing a card in `selection.moved_cards` that is no longer in the stage / live-card / success zones. A plain select never records `moved_cards`, so 三船栞子's live-card pick remains a valid recipient — verified by the pre-existing Mifune test. | `docs/BP08_STATUS.md` §2.1g |
 
 ---
 
@@ -343,6 +347,79 @@ They were rewritten as strict `loop { let Some(choice) = ... else break }`
 chains with per-type arms, loud fallbacks and a `saw_hand_discard` assertion.
 `DRAIN_LOOP_BASELINE.json` was NOT regenerated: it stays at 289 files / 649
 sites with `ver109_bp08_test.rs` at zero. Full suite: 4753 passed.
+
+### W11 — six wrong BP08 encodings and five shared resolution gaps (FIXED 2026-11-17)
+
+The last sixteen BP08 print groups were audited against `cards/cards.json`. Twelve
+are now pinned; six of those had a **wrong encoding** while `refresh.py --check`,
+`pipeline_report.py` and the parser validator were all clean — the same pattern
+as waves 4, 9 and 10, and the reason §3 of `BP08_STATUS.md` refuses to treat a
+clean dashboard as proof.
+
+Two measured traces were the decisive evidence.
+
+**The deck-bottom cost moved nothing.** `PL!N-bp8-009-P` ab#1 printed a cost the
+parser had given no `count`. `execute_move_cards` reads an absent count as zero:
+
+```text
+[DECK_BOTTOM_MOVE] count=0 source="deck_bottom" dest="discard" optional=Some(false)
+[PRECEDING_MOVED] ... actual=0 ... -> false
+```
+
+so the 「これにより控え室に置いたカードがライブカードの場合」 gate could never
+open, no matter how the player answered. The handler now stamps `count: 1`, and
+`gate_optional_zone_cost` accepts `Zone::DeckBottom` so the accepted gate really
+mills the bottom card.
+
+**The self-reveal cost aborted the ability.** `PL!N-bp8-008-P` prints
+「このカードを手札から公開する」. The reveal-cost handler filtered the hand by
+type/group/cost and ignored `self_cost`, so the candidate list was empty:
+
+```text
+[ABILITY_RESOLUTION] card=Some(17642) ability=0 error=No cards to reveal
+```
+
+Fixing that alone was not enough: hand activation had already discarded the card
+to the 控え室, because `cost_has_hand_self_move` only recognised `MoveCards`. The
+predicate is now `cost_has_hand_self_action` and also covers `ActionType::Reveal`;
+the reveal handler resolves the activating card directly.
+
+**The energy-under heart landed on the wrong member.** `PL!N-bp8-007-P` counts
+「エネルギーカードが下にある『虹ヶ咲』のメンバー1人につき」. The parser emitted
+`per_unit_type: member_with_energy_under` **plus** `location: stage`, and
+`calculate_gain_multiplier` prefers `location`, so the count became "every staged
+member". With only the count fixed, the measured heart still landed on the first
+staged member (`[1,0,0]` where the fixture expected `[0,1,0]`): the gain path had
+no `member_with_energy_under` arm and never filtered recipients. Both halves now
+use the printed unit.
+
+**A moved selection kept receiving resources.** `PL!N-bp8-004-P` ab#1 reveals a
+member and puts it on the deck top, then grants 「そのハートを1つ得る」. The
+revealed card stayed in `selected_for_current`, so the heart was applied to a card
+that was already in the deck. The guard keys on `selection.moved_cards`, not on
+zone presence, because 三船栞子's live-card pick is removed from the live zone
+into selection limbo *without* being moved — a zone test misclassified it, and
+the pre-existing Mifune test caught that regression immediately.
+
+**SUNNY DAY SONG had no comparison target.** 「そのメンバーと名前の異なる」 was
+encoded as `distinct: card_name`, which deduped the **opponent's** members and
+left the blades on the opponent's side. `exclude_by_name_source` gained a
+`"selected"` source resolved from the resolver's current selection; the effect
+node now also carries `target_from_selection: true`.
+
+Corpus diff after regeneration: **exactly six ability records** (13 print
+numbers) out of 1093. `DRAIN_LOOP_BASELINE.json` was not touched — every new
+prompt chain is a strict `loop { if !has_pending_choice() { break } … }` dispatch
+with a loud `panic!` fallback, and the file contributes zero drain loops. Full
+suite: **4772 passed, 0 failed**; coverage is now 72 covered / 4 uncovered / 24
+vanilla.
+
+Two failures in the first run were **fixtures, not behaviour**, and are recorded
+here so they are not mistaken for engine defects: the looked-at prompt is already
+filtered, so the answer is option `0` rather than the card's absolute index in
+`looked_at_cards`; and `TestGame::new_id` falls back to the shared template id
+once one card number's copy pool is exhausted, which made eight opponent hand
+cards share a single id and turned a "discard 2" into a discard of 8.
 
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to

@@ -2331,6 +2331,10 @@ impl<'a> CardFilter<'a> {
 ///   「このメンバーと名前の異なる」 (米女メイ PL!SP-pb2-018-R / -P＋, rulings
 ///   Q281/Q282): the printed comparison target is THIS member, so every stage
 ///   card sharing the source's name drops out while other copies stay in.
+/// * `"selected"` — the member picked by an earlier step of this ability
+///   (「そのメンバーと名前の異なる」 on SUNNY DAY SONG PL!-bp8-024-L). The
+///   printed comparison target is the selected member, not the activating
+///   card, so callers with a resolver selection pass it in explicitly.
 ///
 /// Callers apply the result through `CardFilter::exclude_names`, which
 /// compares names ignoring whitespace. An empty vec means "set nothing".
@@ -2338,6 +2342,18 @@ pub fn resolve_excluded_names(
     gs: &crate::game_state::GameState,
     effect: &AbilityEffect,
     preceding_moved: &[i16],
+) -> Vec<String> {
+    resolve_excluded_names_with_selection(gs, effect, preceding_moved, &[])
+}
+
+/// Same as [`resolve_excluded_names`], with the resolver's current selection
+/// available for the `"selected"` source. Kept as a separate entry point so
+/// the three existing callers without a selection stay unchanged.
+pub fn resolve_excluded_names_with_selection(
+    gs: &crate::game_state::GameState,
+    effect: &AbilityEffect,
+    preceding_moved: &[i16],
+    selected: &[i16],
 ) -> Vec<String> {
     match effect.exclude_by_name_source_any() {
         Some("preceding_moved") => preceding_moved
@@ -2350,6 +2366,14 @@ pub fn resolve_excluded_names(
             .map(|c| c.name.to_string())
             .into_iter()
             .collect(),
+        Some("selected") => {
+            let names: Vec<String> = selected
+                .iter()
+                .filter_map(|&cid| gs.card_database.get_card(cid).map(|c| c.name.to_string()))
+                .collect();
+            log::debug!("[EXCLUDE_NAMES] selected source names={:?}", names);
+            names
+        }
         other => {
             if other.is_some() {
                 log::warn!(

@@ -793,6 +793,17 @@ impl AbilityResolver {
         } else {
             gs.player1.id.clone()
         };
+        log::debug!(
+            "[DECK_BOTTOM_MOVE] count={} source={:?} dest={:?} optional={:?} deck_len={}",
+            count,
+            c.source_str,
+            c.destination,
+            c.effect.optional,
+            gs.resolve_target_player(c.effect.target.as_deref().unwrap_or("self"))
+                .main_deck
+                .cards
+                .len()
+        );
         let track_depletion = matches!(
             Zone::from_str(c.destination),
             Some(Zone::Discard | Zone::Waitroom)

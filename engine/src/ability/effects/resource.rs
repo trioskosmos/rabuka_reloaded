@@ -493,7 +493,31 @@ pub(crate) fn execute_gain_surplus_heart(
         // different set of cards and is what this used to do, which is why
         // PL!-pb2-010-P＋ always granted nothing. The counted set is the
         // activation history, filtered to the same zone and group.
-        let mut matching_count = if effect.activated_this_turn_any() == Some(true) {
+        let mut matching_count = if matches!(
+            effective_per_unit_type,
+            Some("member_with_energy_under") | Some("energy_under_member")
+        ) {
+            // 「エネルギーカードが下にある…メンバー1人につき」 — the unit is a
+            // MEMBER HOLDING an energy card, not the energy and not every staged
+            // member. The counter already lives in `calculate_per_unit_multiplier`
+            // (shared with the draw path); without this arm a heart gain silently
+            // fell through to the generic zone tally (PL!N-bp8-007-P).
+            let n = util::calculate_per_unit_multiplier(
+                per_unit,
+                effective_per_unit_type,
+                player,
+                &card_db,
+                orientation_modifiers,
+                effect.state_any(),
+                effect.group_names_any().map(|g| g.as_slice()),
+            );
+            log::debug!(
+                "[GAIN_MULT] member_with_energy_under -> {} (group={:?})",
+                n,
+                effect.group_names_any()
+            );
+            n
+        } else if effect.activated_this_turn_any() == Some(true) {
             let card_db = self.card_db();
             gs.cards_activated_this_turn
                 .iter()
@@ -1676,8 +1700,12 @@ pub(crate) fn execute_gain_surplus_heart(
         // Resolved by the shared helper so `exclude_by_name_source` values this
         // path does not special-case ("activating_card", from
         // 「このメンバーと名前の異なる」) are still honoured rather than dropped.
-        let exclude_names: Vec<String> =
-            util::resolve_excluded_names(gs, effect, preceding_moved.as_deref().unwrap_or(&[]));
+        let exclude_names: Vec<String> = util::resolve_excluded_names_with_selection(
+            gs,
+            effect,
+            preceding_moved.as_deref().unwrap_or(&[]),
+            &selected_for_current,
+        );
         if !exclude_names.is_empty() {
             filter.exclude_names = Some(&exclude_names);
         }
@@ -1740,6 +1768,39 @@ pub(crate) fn execute_gain_surplus_heart(
             );
         }
 
+        // A raw selection stops being a valid RECIPIENT set once an earlier
+        // step has actually MOVED those cards out of every grantable zone.
+        // That happened in PL!N-bp8-004-P 朝香果林: the revealed member was
+        // topdecked, yet the following bare 「そのハートを1つ得る」 still
+        // handed the heart to that deck card instead of the activating member.
+        // A plain select (三船栞子's live-card pick) removes its card into
+        // selection limbo but never records it in `moved_cards`, so it stays
+        // a legitimate recipient here.
+        let selection_targets_are_valid_recipients = {
+            let player = gs.resolve_target_player(target);
+            let stage_ids: Vec<i16> = player
+                .stage
+                .stage
+                .iter()
+                .copied()
+                .filter(|&cid| cid != -1)
+                .collect();
+            let still_grantable = |cid: i16| {
+                stage_ids.contains(&cid)
+                    || player.live_card_zone.cards.contains(&cid)
+                    || player.success_live_card_zone.cards.contains(&cid)
+            };
+            !selected_for_current.is_empty()
+                && !selected_for_current.iter().any(|&cid| {
+                    self.selection.moved_cards.contains(&cid) && !still_grantable(cid)
+                })
+        };
+        log::debug!(
+            "[SELECTION_TARGETS] selected={:?} valid_recipients={}",
+            selected_for_current,
+            selection_targets_are_valid_recipients
+        );
+
         let player = gs.resolve_target_player_mut(target);
 
         let has_selection_filter =
@@ -1794,7 +1855,8 @@ pub(crate) fn execute_gain_surplus_heart(
         let use_raw = !all_selected.is_empty()
             && !has_selection_filter
             && effect.distinct_any().is_none()
-            && !selection_is_count_source;
+            && !selection_is_count_source
+            && selection_targets_are_valid_recipients;
         let mut all_candidates: SmallVec<[i16; 8]> = if use_raw {
             all_selected.iter().copied().collect()
         } else if has_blade_filter || is_all {
@@ -1886,6 +1948,7 @@ pub(crate) fn execute_gain_surplus_heart(
             } else if !selected_for_current.is_empty()
                 && effect.distinct_any().is_none()
                 && !selection_is_count_source
+                && selection_targets_are_valid_recipients
             {
                 // Same reasoning as `use_raw` above: when the selection only supplies
                 // the COUNT, the recipients are resolved from the effect's own
@@ -1927,6 +1990,7 @@ pub(crate) fn execute_gain_surplus_heart(
             let mut h = if !selection_is_count_source
                 && !selected_for_current.is_empty()
                 && effect.distinct_any().is_none()
+                && selection_targets_are_valid_recipients
             {
                 selected_for_current.to_vec()
             } else if !selected_for_current.is_empty()
@@ -1971,6 +2035,32 @@ pub(crate) fn execute_gain_surplus_heart(
             vec![]
         };
         heart_targets = position_limited_targets(player, effect_position.as_deref(), &heart_targets);
+
+        // 「エネルギーカードが下にある…メンバー1人につき、選んだハートを1つ得る」
+        // (PL!N-bp8-007-P): the recipients are the SAME members the printed unit
+        // counts. Without this filter the group filter alone admitted every
+        // staged 虹ヶ咲 member and the single counted heart landed on whichever
+        // one happened to be first on the stage.
+        if matches!(
+            per_unit_type_str,
+            Some("member_with_energy_under") | Some("energy_under_member")
+        ) {
+            heart_targets.retain(|cid| {
+                player
+                    .stage
+                    .stage
+                    .iter()
+                    .position(|&id| id == *cid)
+                    .is_some_and(|slot| {
+                        player.stage.under_cards.get(slot).is_some_and(|under| {
+                            under
+                                .iter()
+                                .any(|&u| card_db.get_card(u).is_some_and(|c| c.is_energy()))
+                        })
+                    })
+            });
+            log::debug!("[HEART_TARGET] energy-under recipients={:?}", heart_targets);
+        }
 
         // "ブレードをNつ以上持つ" (no 元々) — heart targets are resolved via
         // a SEPARATE matching_ids_filtered call, so apply the current-blade

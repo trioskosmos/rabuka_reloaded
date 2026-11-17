@@ -11,4 +11,5 @@ pub mod scoring;
 pub mod targeting;
 pub mod trigger_paths;
 pub mod ver109_bp08_test;
+pub mod ver109_bp08_wave11_test;
 pub mod zones;

@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-15T17:13:09.206489",
+  "generated_at": "2026-11-17T13:31:32.466284",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "c1cdfeed",
+  "engine_commit": "43048f64",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -5529,27 +5529,45 @@
         "source": "deck_bottom",
         "destination": "discard",
         "optional": true,
+        "count": 1,
         "action": "move_cards"
       },
       "effect": {
-        "text": "これにより控え室に置いたカードがライブカードの場合、自分のライブカード置き場にあるスコア2以下の『虹ヶ咲』のライブカード1枚をデッキの一番上に置く。そうしたとき、自分の控え室からライブカード1枚を表向きでライブカード置き場に置く",
-        "condition": {
-          "text": "これにより控え室に置いたカードがライブカードの場合",
-          "location": "discard",
-          "card_type": "live_card",
-          "type": "location_condition",
-          "target": "self"
-        },
-        "source": "discard",
-        "destination": "live_card_zone",
-        "count": 1,
-        "card_type": "live_card",
-        "target": "self",
-        "action": "move_cards",
-        "cost_limit": 2,
-        "cost_limit_operator": "<=",
-        "group_names": [
-          "虹ヶ咲"
+        "action": "sequential",
+        "text": "これにより控え室に置いたカードがライブカードの場合、ライブカード置き場のライブカードをデッキの上に置く。そうしたとき、控え室のライブカードをライブカード置き場に置く",
+        "actions": [
+          {
+            "action": "move_cards",
+            "text": "自分のライブカード置き場にあるスコア2以下の『虹ヶ咲』のライブカード1枚をデッキの一番上に置く",
+            "source": "live_card_zone",
+            "destination": "deck_top",
+            "count": 1,
+            "card_type": "live_card",
+            "target": "self",
+            "cost_limit": 2,
+            "cost_limit_operator": "<=",
+            "group_names": [
+              "虹ヶ咲"
+            ],
+            "condition": {
+              "type": "card_count_condition",
+              "card_type": "live_card",
+              "count": 1,
+              "operator": ">=",
+              "source": "preceding_moved",
+              "text": "これにより控え室に置いたカードがライブカードの場合"
+            }
+          },
+          {
+            "action": "move_cards",
+            "text": "そうしたとき、自分の控え室からライブカード1枚を表向きでライブカード置き場に置く",
+            "source": "discard",
+            "destination": "live_card_zone",
+            "count": 1,
+            "card_type": "live_card",
+            "target": "self",
+            "conditional": true
+          }
         ]
       }
     },
@@ -13506,13 +13524,11 @@
             "per_unit_count": 1,
             "per_unit_type": "member",
             "card_type": "member_card",
-            "distinct": "card_name",
             "location": "stage",
             "target": "opponent",
             "duration": "live_end",
-            "group_names": [
-              "μ's"
-            ]
+            "exclude_by_name_source": "selected",
+            "target_from_selection": true
           }
         ],
         "distinct": "card_name",
@@ -17245,8 +17261,9 @@
         "conditional": true,
         "dynamic_count": {
           "type": "dynamic_count",
-          "reference": "success_pile_count_difference",
-          "mode": "equals"
+          "reference": "hand_size_below_base",
+          "mode": "equals",
+          "base_reference": "7"
         },
         "action": "gain_resource",
         "resource": "blade",
@@ -17342,28 +17359,53 @@
         "action": "move_cards"
       },
       "effect": {
-        "text": "以下から1つを選ぶ。\n・{{heart_01.png|heart01}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}か{{heart_06.png|heart06}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る。\n・自分のデッキの上からカードを3枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く",
-        "action": "look_and_select",
-        "look_action": {
-          "text": "・自分のデッキの上からカードを3枚見る。",
-          "source": "deck_top",
-          "count": 3,
-          "target": "self",
-          "action": "look_at"
-        },
-        "select_action": {
-          "action": "select_cards",
-          "discard_remaining": true,
-          "text": "好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く",
-          "destination": "deck_top",
-          "placement_order": "any_order",
-          "any_number": true
-        },
-        "heart_colors": [
-          "heart01",
-          "heart04",
-          "heart05",
-          "heart06"
+        "action": "choice",
+        "count": 1,
+        "text": "以下から1つを選ぶ",
+        "options": [
+          {
+            "action": "sequential",
+            "text": "heart01かheart04かheart05かheart06のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る",
+            "actions": [
+              {
+                "action": "select",
+                "count": 1,
+                "heart_colors": [
+                  "heart01",
+                  "heart04",
+                  "heart05",
+                  "heart06"
+                ],
+                "text": "heart01かheart04かheart05かheart06のうち、1つを選ぶ"
+              },
+              {
+                "action": "gain_resource",
+                "resource": "heart",
+                "count": 1,
+                "duration": "live_end",
+                "text": "ライブ終了時まで、選んだハートを1つ得る"
+              }
+            ]
+          },
+          {
+            "text": "以下から1つを選ぶ。\n・{{heart_01.png|heart01}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}か{{heart_06.png|heart06}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る。\n・自分のデッキの上からカードを3枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く",
+            "action": "look_and_select",
+            "look_action": {
+              "text": "・自分のデッキの上からカードを3枚見る。",
+              "source": "deck_top",
+              "count": 3,
+              "target": "self",
+              "action": "look_at"
+            },
+            "select_action": {
+              "action": "select_cards",
+              "discard_remaining": true,
+              "text": "好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く",
+              "destination": "deck_top",
+              "placement_order": "any_order",
+              "any_number": true
+            }
+          }
         ]
       }
     },
@@ -20522,7 +20564,6 @@
             "group_names": [
               "虹ヶ咲"
             ],
-            "location": "stage",
             "target": "self",
             "duration": "live_end"
           }
@@ -29869,32 +29910,43 @@
         "action": "reveal"
       },
       "effect": {
-        "text": "これにより公開したカードを自分のデッキの一番下に置く。その後、自分のデッキの上からカードを5枚見る。その中から『μ's』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
-        "action": "look_and_select",
-        "look_action": {
-          "text": "これにより公開したカードを自分のデッキの一番下に置く。その後、自分のデッキの上からカードを5枚見る。",
-          "source": "deck_top",
-          "count": 5,
-          "destination": "deck_bottom",
-          "target": "self",
-          "action": "move_cards",
-          "card_type": "card"
-        },
-        "select_action": {
-          "action": "select_cards",
-          "destination": "hand",
-          "discard_remaining": true,
-          "reveal": true,
-          "count": 1,
-          "optional": true,
-          "text": "これにより公開したカードを自分のデッキの一番下に置く。その後、自分のデッキの上からカードを5枚見る。その中から『μ's』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
-          "group_names": [
-            "μ's"
-          ]
-        },
-        "optional": true,
-        "group_names": [
-          "μ's"
+        "action": "sequential",
+        "text": "これにより公開したカードをデッキの一番下に置く。その後、自分のデッキの上からカードを5枚見る",
+        "actions": [
+          {
+            "action": "move_cards",
+            "source": "selected_cards",
+            "destination": "deck_bottom",
+            "count": 1,
+            "card_type": "card",
+            "text": "これにより公開したカードを自分のデッキの一番下に置く"
+          },
+          {
+            "action": "look_and_select",
+            "look_action": {
+              "action": "look_at",
+              "source": "deck_top",
+              "count": 5,
+              "target": "self",
+              "text": "自分のデッキの上からカードを5枚見る"
+            },
+            "select_action": {
+              "action": "select_cards",
+              "destination": "hand",
+              "discard_remaining": true,
+              "reveal": true,
+              "count": 1,
+              "optional": true,
+              "text": "これにより公開したカードを自分のデッキの一番下に置く。その後、自分のデッキの上からカードを5枚見る。その中から『μ's』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+              "group_names": [
+                "μ's"
+              ]
+            },
+            "optional": true,
+            "group_names": [
+              "μ's"
+            ]
+          }
         ]
       }
     },

@@ -1354,43 +1354,65 @@ impl AbilityResolver {
                 let source = cost.source_str().unwrap_or(Zone::Hand.to_str());
                 let target = cost.target.as_deref().unwrap_or("self");
                 let card_type = cost.card_type_any().map(|s| s.to_string());
+                // 「このカードを手札から公開する」 names the activating card
+                // itself. The encoder carries that as `self_cost`, not an
+                // explicit `count`, so the generic hand filter below saw no
+                // candidates and rejected the whole ability with
+                // "No cards to reveal" (PL!N-bp8-008-P エマ・ヴェルデ).
+                let self_reveal = cost.self_cost_any().unwrap_or(false);
+                let self_card = gs.current_ability_source_card_id();
 
                 let mut card_ids: Vec<i16> = {
                     let player = gs.resolve_target_player(target);
-                    let card_db = &gs.card_database;
-                    match Zone::from_str(source) {
-                        Some(Zone::Hand) => player
-                            .hand
-                            .cards
-                            .iter()
-                            .filter(|&&id| {
-                                util::card_matches_type(card_db, id, card_type.as_deref())
-                                    && match cost.cost_values_any() {
-                                        Some(vals) if !vals.is_empty() => card_db
-                                            .get_card(id)
-                                            .and_then(|c| c.cost.or(c.score))
-                                            .is_some_and(|v| vals.contains(&v)),
-                                        _ => true,
-                                    }
-                                    // Group filter (e.g. 『Aqours』のカード): without
-                                    // it every hand card was reveal-eligible.
-                                    && match cost.group_names_any().as_ref() {
-                                        Some(groups) if !groups.is_empty() => groups.iter().any(
+                    if self_reveal {
+                        self_card
+                            .filter(|&cid| player.hand.cards.contains(&cid))
+                            .into_iter()
+                            .collect()
+                    } else {
+                        let card_db = &gs.card_database;
+                        match Zone::from_str(source) {
+                            Some(Zone::Hand) => player
+                                .hand
+                                .cards
+                                .iter()
+                                .filter(|&&id| {
+                                    util::card_matches_type(card_db, id, card_type.as_deref())
+                                        && match cost.cost_values_any() {
+                                            Some(vals) if !vals.is_empty() => card_db
+                                                .get_card(id)
+                                                .and_then(|c| c.cost.or(c.score))
+                                                .is_some_and(|v| vals.contains(&v)),
+                                            _ => true,
+                                        }
+                                        // Group filter (e.g. 『Aqours』のカード): without
+                                        // it every hand card was reveal-eligible.
+                                        && match cost.group_names_any().as_ref() {
+                                            Some(groups) if !groups.is_empty() => groups.iter().any(
 |g| {
     util::card_matches_group_str(
         card_db, id, Some(g.as_str()),
     )
 },
-                                        ),
-                                        _ => true,
-                                    }
-                            })
-                            .copied()
-                            .collect(),
-                        _ => vec![],
+                                            ),
+                                            _ => true,
+                                        }
+                                })
+                                .copied()
+                                .collect(),
+                            _ => vec![],
+                        }
                     }
                 };
 
+                log::debug!(
+                    "[REVEAL_COST_SELF] self_reveal={} source_card={:?} activating={:?} hand={:?} candidates={:?}",
+                    self_reveal,
+                    self_card,
+                    gs.activating_card,
+                    gs.resolve_target_player(target).hand.cards,
+                    card_ids
+                );
                 if card_ids.is_empty() {
                     return Err("No cards to reveal".to_string());
                 }
@@ -1400,11 +1422,16 @@ impl AbilityResolver {
                 card_ids.sort();
                 card_ids.dedup();
 
-                let has_explicit_count = cost.count.is_some();
-                let explicit_count = cost.count.unwrap_or(1) as usize;
+                let has_explicit_count = self_reveal || cost.count.is_some();
+                let explicit_count = if self_reveal {
+                    1
+                } else {
+                    cost.count.unwrap_or(1) as usize
+                };
                 log::debug!(
-                    "[REVEAL_COST] card_ids={:?} has_explicit_count={} explicit_count={} group={:?} card_type={:?}",
+                    "[REVEAL_COST] card_ids={:?} self_reveal={} has_explicit_count={} explicit_count={} group={:?} card_type={:?}",
                     card_ids,
+                    self_reveal,
                     has_explicit_count,
                     explicit_count,
                     cost.group_names_any(),
@@ -1754,9 +1781,19 @@ impl AbilityResolver {
                 // draw fires, and the two cards stay in the 控え室 — the cost was
                 // charged in name only. Same set as the gate: stage | discard.
                 let from_discard = source == Some(Zone::Discard);
+                // 「デッキの一番下のカードを控え室に置いてもよい」 (PL!N-bp8-009-P
+                // ab#1): accepting the gate must actually mill the bottom card,
+                // or the following 「これにより控え室に置いたカードが…」 reads an
+                // empty `preceding_moved` and the whole payoff is skipped.
+                let from_deck_bottom = source == Some(Zone::DeckBottom);
                 let energy_to_deck =
                     source == Some(Zone::Energy) && cost.destination_any() == Some("energy_deck");
-                if from_stage || from_discard || energy_to_deck {
+                if from_stage || from_discard || from_deck_bottom || energy_to_deck {
+                    log::debug!(
+                        "[OPT_ZONE_COST_GATE] accepted source={:?} dest={:?} cost_paid via accept_optional_move_cost",
+                        source,
+                        cost.destination_any()
+                    );
                     return self.accept_optional_move_cost(gs, &cost);
                 }
             }

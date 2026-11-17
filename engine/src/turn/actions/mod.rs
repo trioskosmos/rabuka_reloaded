@@ -349,15 +349,20 @@ impl super::TurnEngine {
             .unwrap_or(Zone::Stage)
     }
 
-    fn cost_has_hand_self_move(cost: &crate::card::AbilityEffect) -> bool {
+    fn cost_has_hand_self_action(cost: &crate::card::AbilityEffect) -> bool {
         match cost.action {
-            ActionType::MoveCards => {
+            ActionType::MoveCards | ActionType::Reveal => {
+                // 「このカードを手札から控え室に置く」 AND
+                // 「このカードを手札から公開する」 both name the activating
+                // card itself. The latter is a reveal, not a zone move, but
+                // it must defer the generic hand-activation discard just the
+                // same (PL!N-bp8-008-P エマ・ヴェルデ).
                 cost.source_zone() == Some(Zone::Hand) && cost.self_cost_any().unwrap_or(false)
             }
             ActionType::SequentialCost => cost.actions().is_some_and(|actions| {
                 actions
                     .iter()
-                    .any(|action| Self::cost_has_hand_self_move(action.as_ref()))
+                    .any(|action| Self::cost_has_hand_self_action(action.as_ref()))
             }),
             _ => false,
         }
@@ -567,7 +572,7 @@ impl super::TurnEngine {
         let hand_self_cost = ability
             .cost
             .as_ref()
-            .is_some_and(|cost| Self::cost_has_hand_self_move(&cost.0));
+            .is_some_and(|cost| Self::cost_has_hand_self_action(&cost.0));
         if loc == Zone::Hand && !hand_self_cost {
             let player = game_state.active_player_mut();
             player.hand.cards.retain(|id| *id != card_id);

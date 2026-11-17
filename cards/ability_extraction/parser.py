@@ -16381,6 +16381,252 @@ def _fix_member_with_energy_under_per_unit(ability, eff, t):
     visit(eff)
 
 
+# ---------------------------------------------------------------------------
+# Wave 11 — printed clauses whose generic encoding is plausible but wrong.
+# Every handler is anchored to its exact printed text and registered narrowest
+# first; none of them invents a new wire type (see BP08_STATUS.md §2.1g).
+# ---------------------------------------------------------------------------
+
+
+def _fix_bp8_hand_shortfall_blades(ability, eff, t):
+    """大沢瑠璃乃: 「手札が7枚より少ないかぎり、その差に等しい数」のブレード.
+
+    ``_mark_success_pile_difference`` retags EVERY 「その差」 on a blade gain
+    as the SUCCESS-PILE count difference. Here the printed 差 is the HAND
+    shortfall against 7; the engine already has ``hand_size_below_base``
+    (base_reference holds the threshold), so restore that reference.
+    """
+    text = t or ""
+    if "手札が7枚より少ない" not in text or "その差に等しい数" not in text:
+        return
+
+    def visit(node):
+        if isinstance(node, dict):
+            dc = node.get("dynamic_count")
+            if isinstance(dc, dict):
+                dc["reference"] = "hand_size_below_base"
+                dc["base_reference"] = "7"
+                dc.pop("count", None)
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for item in node:
+                visit(item)
+
+    visit(eff)
+
+
+def _fix_bp8_reveal_to_bottom_then_look(ability, eff, t):
+    """小泉花陽: the revealed COST card goes to the deck bottom, then look 5.
+
+    The generic rule fused 「これにより公開したカードを…一番下に置く」 into
+    the look_action as ``move_cards { deck_top → deck_bottom }``. The engine
+    expands look_and_select into its look_action + select_action steps, so
+    those five looked-at cards were physically reordered and the select saw
+    an empty ``looked_at`` pool. Split into an explicit ``selected_cards →
+    deck_bottom`` move followed by a plain ``look_at`` + the shipped select.
+    """
+    text = t or ""
+    if "これにより公開したカードを自分のデッキの一番下に置く" not in text:
+        return
+    if "5枚見る" not in text or not isinstance(eff, dict):
+        return
+    if eff.get("action") != "look_and_select":
+        return
+    look_action = eff.get("look_action") or {}
+    if look_action.get("action") != "move_cards" or look_action.get("source") != "deck_top":
+        return
+    select_action = eff.get("select_action")
+    if not isinstance(select_action, dict):
+        return
+    look_n = look_action.get("count", 5)
+    move = {
+        "action": "move_cards",
+        "source": "selected_cards",
+        "destination": "deck_bottom",
+        "count": 1,
+        "card_type": "card",
+        "text": "これにより公開したカードを自分のデッキの一番下に置く",
+    }
+    look = {
+        "action": "look_at",
+        "source": "deck_top",
+        "count": look_n,
+        "target": "self",
+        "text": f"自分のデッキの上からカードを{look_n}枚見る",
+    }
+    tail = {
+        k: v
+        for k, v in eff.items()
+        if k not in ("action", "text", "look_action", "select_action")
+    }
+    follow = {"action": "look_and_select", "look_action": look, "select_action": select_action}
+    follow.update(tail)
+    eff.clear()
+    eff["action"] = "sequential"
+    eff["text"] = "これにより公開したカードをデッキの一番下に置く。その後、自分のデッキの上からカードを5枚見る"
+    eff["actions"] = [move, follow]
+
+
+def _fix_bp8_energy_under_gain_not_location(ability, eff, t):
+    """優木せつ菜: 「選んだハートを…エネルギーカードが下にある…1人につき」.
+
+    ``calculate_gain_multiplier`` prefers ``location`` over ``per_unit_type``;
+    the clause's 「自分のステージにいる」 therefore replaced the correct
+    ``member_with_energy_under`` unit with a plain stage-member tally. Drop
+    the misleading location on that one gain so the printed unit is used.
+    """
+    text = t or ""
+    if "エネルギーカードが下にある" not in text or "選んだハート" not in text:
+        return
+
+    def visit(node):
+        if isinstance(node, dict):
+            if (
+                node.get("action") == "gain_resource"
+                and node.get("per_unit_type") == "member_with_energy_under"
+            ):
+                node.pop("location", None)
+            for value in node.values():
+                visit(value)
+        elif isinstance(node, list):
+            for item in node:
+                visit(item)
+
+    visit(eff)
+
+
+def _fix_bp8_hime_two_options(ability, eff, t):
+    """安養寺姫芽: 「以下から1つを選ぶ」 has two mutually exclusive options.
+
+    The generic parse merged the heart-pick into the look-and-reorder leg as
+    a stray ``heart_colors`` list, so the player never chose and both halves
+    ran at once. Emit the shipped ``choice`` wire: a select→gain option and
+    the original look_and_select option.
+    """
+    text = t or ""
+    if "以下から1つを選ぶ" not in text or "好きな枚数を好きな順番でデッキの上に置き" not in text:
+        return
+    if not isinstance(eff, dict) or eff.get("action") != "look_and_select":
+        return
+    heart_colors = eff.get("heart_colors") or []
+    if set(heart_colors) != {"heart01", "heart04", "heart05", "heart06"}:
+        return
+    heart_option = {
+        "action": "sequential",
+        "text": "heart01かheart04かheart05かheart06のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る",
+        "actions": [
+            {
+                "action": "select",
+                "count": 1,
+                "heart_colors": heart_colors,
+                "text": "heart01かheart04かheart05かheart06のうち、1つを選ぶ",
+            },
+            {
+                "action": "gain_resource",
+                "resource": "heart",
+                "count": 1,
+                "duration": "live_end",
+                "text": "ライブ終了時まで、選んだハートを1つ得る",
+            },
+        ],
+    }
+    look_option = {k: v for k, v in eff.items() if k != "heart_colors"}
+    eff.clear()
+    eff["action"] = "choice"
+    eff["count"] = 1
+    eff["text"] = "以下から1つを選ぶ"
+    eff["options"] = [heart_option, look_option]
+
+
+def _fix_bp8_rina_live_start_two_legs(ability, eff, t):
+    """天王寺璃奈: 「これにより…ライブカードの場合」 gates leg 1, then leg 2.
+
+    The generic parse kept only ONE move (discard → live zone) with a
+    discard-wide ``location_condition``. The printed text needs: check the
+    card MOVED BY THE COST, move a score≤2 虹ヶ咲 live from the LIVE zone to
+    the deck top, and only 「そうしたとき」 put a discard live face-up into
+    the live zone. All three shapes already exist in the corpus.
+    """
+    text = t or ""
+    if "デッキの一番下のカードを控え室に置いてもよい" not in text:
+        return
+    if "ライブカード1枚をデッキの一番上に置く" not in text:
+        return
+    if not isinstance(eff, dict) or eff.get("action") != "move_cards":
+        return
+    cond = eff.get("condition") or {}
+    if cond.get("type") != "location_condition":
+        return
+    first = {
+        "action": "move_cards",
+        "text": "自分のライブカード置き場にあるスコア2以下の『虹ヶ咲』のライブカード1枚をデッキの一番上に置く",
+        "source": "live_card_zone",
+        "destination": "deck_top",
+        "count": 1,
+        "card_type": "live_card",
+        "target": "self",
+        "cost_limit": 2,
+        "cost_limit_operator": "<=",
+        "group_names": ["虹ヶ咲"],
+        "condition": {
+            "type": "card_count_condition",
+            "card_type": "live_card",
+            "count": 1,
+            "operator": ">=",
+            "source": "preceding_moved",
+            "text": "これにより控え室に置いたカードがライブカードの場合",
+        },
+    }
+    second = {
+        "action": "move_cards",
+        "text": "そうしたとき、自分の控え室からライブカード1枚を表向きでライブカード置き場に置く",
+        "source": "discard",
+        "destination": "live_card_zone",
+        "count": 1,
+        "card_type": "live_card",
+        "target": "self",
+        "conditional": True,
+    }
+    # 「デッキの一番下のカードを…置いてもよい」 is singular. The generic cost
+    # parse emitted no `count`, and `execute_move_cards` treats an absent count
+    # as ZERO, so accepting the gate charged nothing and the 「これにより…」
+    # check saw an empty preceding_moved set.
+    cost = ability.get("cost")
+    if isinstance(cost, dict) and cost.get("source") == "deck_bottom":
+        cost["count"] = 1
+    eff.clear()
+    eff["action"] = "sequential"
+    eff["text"] = "これにより控え室に置いたカードがライブカードの場合、ライブカード置き場のライブカードをデッキの上に置く。そうしたとき、控え室のライブカードをライブカード置き場に置く"
+    eff["actions"] = [first, second]
+
+
+def _fix_bp8_sunny_day_different_name(ability, eff, t):
+    """SUNNY DAY SONG: 「そのメンバーと名前の異なる」 is not ``distinct``.
+
+    ``distinct: card_name`` dedupes the OPPONENT's members and leaves the
+    blades on the opponent's side. The printed recipient is the SELECTED
+    member; the exclusion is the selected member's NAME. Both fields already
+    exist on the wire (``target_from_selection`` / ``exclude_by_name_source``).
+    """
+    text = t or ""
+    if "そのメンバーと名前の異なるメンバー1人につき" not in text:
+        return
+    if not isinstance(eff, dict) or eff.get("action") != "sequential":
+        return
+    for node in eff.get("actions") or []:
+        if (
+            isinstance(node, dict)
+            and node.get("action") == "gain_resource"
+            and node.get("resource") == "blade"
+            and node.get("per_unit")
+        ):
+            node["exclude_by_name_source"] = "selected"
+            node["target_from_selection"] = True
+            node.pop("distinct", None)
+            node.pop("group_names", None)
+
+
 _CORPUS_FIXES = (
     _fix_leaked_condition_heart_colors,
     _fix_cost_card_property,
@@ -16401,6 +16647,12 @@ _CORPUS_FIXES = (
     _fix_cost_waited_delayed_restriction,
     _fix_single_member_cost_pick_without_target,
     _fix_member_with_energy_under_per_unit,
+    _fix_bp8_hand_shortfall_blades,
+    _fix_bp8_reveal_to_bottom_then_look,
+    _fix_bp8_energy_under_gain_not_location,
+    _fix_bp8_hime_two_options,
+    _fix_bp8_rina_live_start_two_legs,
+    _fix_bp8_sunny_day_different_name,
 )
 
 

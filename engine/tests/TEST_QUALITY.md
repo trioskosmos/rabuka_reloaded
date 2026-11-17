@@ -58,7 +58,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (59)
+## drain_zero_may_decline (60)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD IS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the two read to check are both exemplars that state the prompt before answering and pair every absence with a positive twin. Read a row as 'spend five minutes here', not as 49 problems_
 
@@ -123,6 +123,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs` | `PL!HS-sd1-002-SD` | 1 |  |
 | `engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs` | `PL!N-sd1-001-SD` | 1 |  |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `LL-bp8-001-R＋,PL!-bp8-021-L,PL!HS-bp5-008-P` | 1 |  |
+| `engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs` | `PL!N-bp8-006-P` | 1 |  |
 
 ## placeholder (0)
 
@@ -142,7 +143,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 
 None.
 
-## similar_cards (52)
+## similar_cards (53)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -200,6 +201,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-003-P, PL!N-bp8-003-P |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-016-N, PL!N-bp8-016-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-023-N, PL!N-bp8-023-N |
+| `engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs` | `<file>` | 1 | PL!N-bp1-018-N, PL!N-bp8-018-N |
 
 ## unpinned_similar_cards (0)
 
