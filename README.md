@@ -192,6 +192,7 @@ cargo bench                         # Criterion benchmarks
 
 | Document | Description |
 |----------|-------------|
+| [docs/README.md](docs/README.md) | **Start here for docs.** Index of canonical, generated, historical, and archived documents |
 | [engine/PORTS.md](engine/PORTS.md) | 450-line console port feasibility analysis for 15+ consoles |
 | [platforms/gba/output/GBA_PORT_NOTES.md](platforms/gba/output/GBA_PORT_NOTES.md) | GBA port build/toolchain + object-text rendering + VRAM crash fix |
 | [engine/3DS_CROSS_COMPILE_GUIDE.md](engine/3DS_CROSS_COMPILE_GUIDE.md) | 3DS porting guide, plan, and progress |

@@ -1,5 +1,9 @@
 # Parser + Engine: The Rewrite
 
+> **Status: historical plan snapshot (2026-09-29).** This is a proposal record,
+> not a current-state report. Current implementation status lives in
+> [FINDINGS.md](FINDINGS.md); do not treat the tables below as live backlog.
+
 This document specifies **replacements, not verifications.** It says what each
 subsystem becomes. It does not argue about whether the new version is safe —
 the 3,000+ tests answer that, and they are the only gate.

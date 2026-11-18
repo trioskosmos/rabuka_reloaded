@@ -1,5 +1,10 @@
 # v8 improvement log
 
+> **Status: engineering log / dated snapshot.** Retractions and dead ends are
+> kept as evidence, not recommendations. Current doctrine is
+> [BOT_STRATEGY.md](BOT_STRATEGY.md); current engine-defect status is
+> [FINDINGS.md](FINDINGS.md).
+
 What was actually done to v8, what it bought, and what it did not. Every number
 here is a measurement; every claim that did not survive measurement is recorded
 as a dead end rather than deleted, because "we already tried that" is the most
@@ -1414,7 +1419,7 @@ probability that the *whole set* is satisfied. So a three-life set is modelled a
 "one success, with lower probability than one good life", which is why the live
 set never commits more than one card.
 
-That premise was wrong, and §27.4 is where it was caught. The engine does **not**
+That premise was wrong, and ï¿½27.4 is where it was caught. The engine does **not**
 check and move the zone per card: rule 8.3.16 / Q35 is all-or-nothing, so a set
 containing one unsatisfied card places **nothing** and every card in the zone goes
 to the waitroom (`determine_winners` requires `lives.iter().all(|l| l.passed)`;
@@ -3271,8 +3276,8 @@ ported and gated off by default.
 | `V7_PRESENCE=1` occ=20 | 662-538 | 161 / 139 | 0.225 | **-1.83pp** |
 
 Null-to-negative, and **worse at a higher weight** - the shape of a real effect
-pointing the wrong way rather than noise. The motivation was sound (˜17.3
-measured `coverage` as a threshold where a gradient was wanted; ˜15.2-A found no
+pointing the wrong way rather than noise. The motivation was sound (ï¿½ï¿½17.3
+measured `coverage` as a threshold where a gradient was wanted; ï¿½ï¿½15.2-A found no
 presence term at all), but this leaf already prices `stage_cost` and
 `active_blades`, so occupancy is counted, and counting it twice costs more than it
 adds. Hearthstone is won on damage; this game on placements. **The shape did not
@@ -3309,7 +3314,7 @@ head-shape reference.
 
 ## 25. The opponent terms are provably dead code - measured, not argued
 
-˜15.2-A flagged that the Main leaf "prices four things about the opponent".
+ï¿½ï¿½15.2-A flagged that the Main leaf "prices four things about the opponent".
 Two of those four turned out to be structurally incapable of affecting a single
 decision.
 
@@ -3345,7 +3350,7 @@ within noise of nothing. Three terms carrying a combined weight of 24 units
 in a leaf where `coverage` carries 60 - and deleting them costs nothing
 measurable.
 
-The 68 discordant games (vs 20 for the `score_dist` fix in ˜23.3) are not zero,
+The 68 discordant games (vs 20 for the `score_dist` fix in ï¿½ï¿½23.3) are not zero,
 so the terms are *nearly* dead rather than perfectly dead. The residual is the
 one path where `evaluate` sees the opponent move: the choice-handling branches
 (`opponent-choice`, `choice-budget`) recurse across turns, so a small amount of
@@ -3363,7 +3368,7 @@ the opponent has no counterpart at all. `V7_OPP_COVERAGE` adds one:
 | same, weights 10 / 30 / ?20 | 681-519 | 7 / 4 | 0.549 | identical |
 
 **Identical records at four different weights** - the signature of a term that
-cancels in the argmax, exactly as ˜25.1 predicts. The asymmetry is real (our
+cancels in the argmax, exactly as ï¿½ï¿½25.1 predicts. The asymmetry is real (our
 coverage is weighted, theirs is absent) but *fixing* it is impossible in a
 single-turn search, for the same structural reason.
 
@@ -3375,8 +3380,8 @@ and that zeroing all seven together costs 14 points. That remains true of the
 redundant with nothing - they are arithmetic that never reaches the decision.
 
 This is the fourth structural finding in this document that a null result
-exposed and reading the code did not (˜13.2's missing
-`process_pending_auto_abilities`, ˜23.3's uncorrectable `score_dist`, ˜24.2's
+exposed and reading the code did not (ï¿½ï¿½13.2's missing
+`process_pending_auto_abilities`, ï¿½ï¿½23.3's uncorrectable `score_dist`, ï¿½ï¿½24.2's
 unreachable terminal short-circuit, and now this). The pattern is consistent
 enough to state as a rule for this codebase: **a term in this leaf that does not
 depend on a quantity the search can move is decorative, and the weights make it
@@ -3396,7 +3401,7 @@ individual games rather than bucket summaries. Immediately a single losing game
 ```text
 t1  NO-CONTEST   P1 set[]                  P2 set[]
 t2  P2-WINS      P1 set[]                  P2 set[Special Color:2pt] 3/7 -> succ 1
-t3  P2-WINS      P1 set[n‚Ü‚è‚ÍŒN‚Ì‹ó] 4/5   P2 set[Aspire:4pt]     6/8 -> succ 2
+t3  P2-WINS      P1 set[ï¿½nï¿½Ü‚ï¿½ÍŒNï¿½Ì‹ï¿½] 4/5   P2 set[Aspire:4pt]     6/8 -> succ 2
 t4  P2-WINS      P1 set[Special Color]  6/7   P2 set[Aspire:4pt]     8/11 -> succ 3
 ```
 
@@ -3417,13 +3422,13 @@ Per card, on the checks v9 actually committed:
 
 | card | n | requirement | **actual yield** | **short by** | placed |
 |---|---|---|---|---|---|
-| `n‚Ü‚è‚ÍŒN‚Ì‹ó` | 49 | 3.5 | 2.6 | **0.9** | 80% |
+| `ï¿½nï¿½Ü‚ï¿½ÍŒNï¿½Ì‹ï¿½` | 49 | 3.5 | 2.6 | **0.9** | 80% |
 | `Special Color` | 51 | 7.8 | 5.9 | **1.9** | 65% |
 | `Aspire` | 45 | 9.2 | 6.8 | **2.4** | 76% |
 
 The deficit scales with the requirement: 0.9 short on a 3-icon card, 2.4 short on
 a 9-icon card. That is a systematic yield shortfall, not bad luck - a bot that
-passed its checks 91-100% of the time (˜14.1) is not seeing this, because the
+passed its checks 91-100% of the time (ï¿½ï¿½14.1) is not seeing this, because the
 model does not model the thing that is actually short.
 
 ### 26.2 The cause: yield is computed from a deck-wide average, against a 3-member ceiling
@@ -3461,12 +3466,12 @@ from a quantity that is not what the rules use.
 
 ### 26.3 Why this survived nineteen interventions
 
-Every ˜12-˜25 experiment changed a **weight, a cap, or a prior**. This is a
+Every ï¿½ï¿½12-ï¿½ï¿½25 experiment changed a **weight, a cap, or a prior**. This is a
 different class of defect: the leaf's `blades` term (weight 6.0) rewards having
 more active members, and it correctly gets v9 to fill its board. But *filling the
 board* is not the goal - **covering the requirement with the icons on it** is,
 and no term in the leaf measures that. `coverage` (weight 60) does measure
-whether the board covers a held life's requirement - and ˜17.3 established it is
+whether the board covers a held life's requirement - and ï¿½ï¿½17.3 established it is
 a **binary threshold over the whole requirement**, so a board that covers 6 of 7
 icons scores exactly the same as one covering 0 of 7.
 
@@ -3477,9 +3482,9 @@ threshold will happily sit at 6.8 yield against a 7.8 requirement, because
 6.8 and 5.9 both read as "not covered" and neither is better.
 
 **That is the first genuinely new causal story this audit has produced**, and it
-is consistent with everything that came before: ˜13-˜17 found the live set
+is consistent with everything that came before: ï¿½ï¿½13-ï¿½ï¿½17 found the live set
 impossible to improve because the quantity it optimises (`p_pass`) is computed
-from a yield model that does not match the rules; ˜22-˜23 found every calibration
+from a yield model that does not match the rules; ï¿½ï¿½22-ï¿½ï¿½23 found every calibration
 fix inert because the same averaging sits underneath.
 
 ### 26.4 What follows from it, concretely

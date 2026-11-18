@@ -1,5 +1,10 @@
 # v8: full context and next methods
 
+> **Status: handoff snapshot (2026-09-27).** The ranked methods below are the
+> state of play at that date, not a current task list. Current doctrine is
+> [BOT_STRATEGY.md](BOT_STRATEGY.md); measured outcomes are in
+> [V8_IMPROVEMENT_LOG.md](V8_IMPROVEMENT_LOG.md).
+
 Handoff for continuing the v8 work. Written 2026-09-27.
 
 Companion documents: [`V8_IMPROVEMENT_LOG.md`](V8_IMPROVEMENT_LOG.md) is the

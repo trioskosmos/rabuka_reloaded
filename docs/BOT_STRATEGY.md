@@ -1,5 +1,9 @@
 # Bot Strategy & Winning Tree — Loveca (Love Live! Series Official Card Game)
 
+> **Status: design doctrine with dated fixture counts.** Card totals and
+> benchmark figures below are snapshots from the dates stated in each section;
+> canonical engine-defect status is [FINDINGS.md](FINDINGS.md).
+
 Merged specification: play research and the executable decision tree are
 maintained in this document. Ground truth: official rules ver 1.02
 (`engine/rules/rules.txt`), card database (`cards/cards.json`, 2526 cards), and
