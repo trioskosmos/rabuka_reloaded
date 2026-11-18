@@ -299,7 +299,17 @@ pub fn execute_draw(
                             effect.group_names_any().map(|g| g.as_slice()),
                         )
                     };
-                multiplier * per_unit_count
+                if Some("energy") == per_unit_type {
+                    // 「自分のエネルギー6枚につき、カードを1枚引く」
+                    // (PL!SP-sd1-001-SD): `per_unit_count` is the group size,
+                    // not a multiplier. The parser now names the counted
+                    // reservoir `energy`, so divide the energy tally by 6
+                    // (floor): 5→0, 6→1, 7→1, 12→2. Counting `card` here
+                    // measured the hand instead and drew 0 with an empty hand.
+                    multiplier / per_unit_count.max(1)
+                } else {
+                    multiplier * per_unit_count
+                }
             };
             count * matching_count
         } else {

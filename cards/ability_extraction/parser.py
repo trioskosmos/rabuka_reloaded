@@ -7466,6 +7466,19 @@ def _per_unit_count_type(result, text, per_text):
                     result["per_unit_type"] = t
                     break
 
+    # 「自分のエネルギー6枚につき」 names the ENERGY ZONE as the counted
+    # reservoir; the number is the GROUP SIZE (a divisor), not a multiplier on
+    # the energy tally. Without this, 「カード」 in the effect half of the
+    # clause wins the keyword loop above and the engine counts HAND cards,
+    # multiplied by 6 — PL!SP-sd1-001-SD then drew 0 with an empty hand no
+    # matter how much energy it had (S15).
+    energy_group = re.search(
+        r"自分のエネルギー\s*([0-9０-９]+)\s*枚(?:につき|ごとに)", text
+    )
+    if energy_group:
+        result["per_unit_count"] = as_int(energy_group.group(1))
+        result["per_unit_type"] = "energy"
+
     # "控え室に置いた" (active) / "控え室に置かれた" (passive) = placed in waitroom → count in discard
     if "控え室に置" in per_text:
         result["per_unit_type"] = "discard"

@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-18T04:39:27.770016",
+  "generated_at": "2026-11-18T20:16:42.881000",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "89245c73",
+  "engine_commit": "11603835",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -45309,7 +45309,7 @@
         "destination": "hand",
         "per_unit": true,
         "per_unit_count": 6,
-        "per_unit_type": "card",
+        "per_unit_type": "energy",
         "target": "self"
       }
     },

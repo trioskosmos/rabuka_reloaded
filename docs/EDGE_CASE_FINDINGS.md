@@ -617,25 +617,37 @@ card (removed by the D2 fix, one of the five it applied to), and the rationale c
 text, whose 「自分のステージにいるメンバー」 includes the live. Replaced with the real reason and
 a pointer to the test that pins the activator's own area being offered.
 
-**S13. `PL!SP-pb2-022-R` — a two-condition effect whose negative fails both conditions at once.**
+**VERIFIED (2026-11-18). S13. `PL!SP-pb2-022-R` — a two-condition effect whose negative fails both conditions at once.**
 「『5yncri5e!』のメンバーがセンターエリアに移動したとき」 — the negative moves a μ's member to
 centre *and* moves the only 5yncri5e! member off centre, so a group-filter bug and a
 centre-filter bug produce the same result. Fix: move the 5yncri5e! member off centre while the
-μ's member is nowhere near centre.
+μ's member is nowhere near centre. Both isolation negatives now exist in
+`center_area_syncrise_member_constant_blade_gain_test.rs` (`non_syncrise_member_moves_to_center_no_trigger`,
+`syncrise_member_moves_to_non_center_no_trigger`); no engine change was needed.
 
-**S14. `position_change_multi_test.rs` — two files hold opposite `exclude_self` assumptions, untested against each other.**
+**VERIFIED (2026-11-18). S14. `position_change_multi_test.rs` — two files hold opposite `exclude_self` assumptions, untested against each other.**
 `PL!HS-bp2-006-R` is commented as "source card's position is not excluded when
 `exclude_self = false`", while the same file's own 澁谷かのん test asserts the opposite convention
 for a card printing the **same** それぞれ shape. Neither runs the self-offering case for
 `PL!HS-bp2-006-R`, so the contradiction is untested. This is the D2 territory from
-`PARSER_CONSOLIDATION_SWEEP.md` seen from the test side.
+`PARSER_CONSOLIDATION_SWEEP.md` seen from the test side. `position_change_no_other_members` now
+pins the `exclude_self = false` reading (center offered), and
+`kanono_formation_change_keeps_one_member_per_area_and_may_move_itself` pins the D2 reading;
+they agree with each card's parse, so no engine change was needed.
 
-**S15. `live_start_group_member_four_heart_score_test.rs` fixture comments are ambiguous.**
+**FIXED (2026-11-18). S15. `live_start_group_member_four_heart_score_test.rs` fixture comments are ambiguous.**
 They read "hearts=4 (2+2)" and "hearts=3 (1+2)", which reads as implying heart03 on both cards.
 `cards.json` gives `PL!SP-sd1-001-SD` = heart02:2 + heart06:2 and `PL!SP-sd1-002-SD` =
 heart02:1 + heart06:2 — the **totals** are right, so the boundary is genuinely exercised, but
-the comment is not a reliable spec. `PL!SP-sd1-001-SD` also has an untested 登場 clause
-「自分のエネルギー6枚につき、カードを1枚引く」.
+the comment is not a reliable spec. Comments now name the printed heart colours and totals.
+
+`PL!SP-sd1-001-SD` also had an untested 登場 clause 「自分のエネルギー6枚につき、カードを1枚引く」.
+Measured before the fix: the parser emitted `per_unit_type: "card"` / `per_unit_count: 6`, so
+`execute_draw` counted **hand** cards and multiplied by 6 — 0 draws at 5/6/7/12 energy with an
+empty hand. The parser now names the counted reservoir `energy` and the executor divides the
+energy tally by the printed group size (`floor(energy / 6)`), matching the print and the UI
+translation. Four tests in `kanon_sd1_debut_draw_per_six_energy_test.rs` pin 5→0, 6→1, 7→1 and
+12→2 using deck depletion as the observable. Full engine suite: 4822 passed, 0 failed.
 
 ---
 

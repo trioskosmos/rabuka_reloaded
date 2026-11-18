@@ -15,13 +15,17 @@ fn finish_live_setup(game: &mut TestGame) {
 
 /// 絶対的LOVER (PL!SP-pb2-045-L): LiveStart → score +1 per Liella! member
 /// with 4+ total hearts. One member has 4 hearts (qualifies), one has 3 (doesn't).
+/// Hearts are printed colours, from `cards/cards.json` — never read "(2+2)" as if it
+/// named heart03:
+///   PL!SP-sd1-001-SD 澁谷かのん = heart02:2 + heart06:2 → total 4 (qualifies)
+///   PL!SP-sd1-002-SD 唐可可     = heart02:1 + heart06:2 → total 3 (does not)
 #[test]
 fn zettai_lover_heart4_member_gets_score_one_heart3_does_not() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let lover = game.id("PL!SP-pb2-045-L");
-    let kanon = game.id("PL!SP-sd1-001-SD"); // 澁谷かのん, hearts=4 (2+2) → qualifies
-    let keke = game.id("PL!SP-sd1-002-SD"); // 唐可可, hearts=3 (1+2) → doesn't qualify
+    let kanon = game.id("PL!SP-sd1-001-SD"); // 澁谷かのん, heart02:2 + heart06:2 = 4 → qualifies
+    let keke = game.id("PL!SP-sd1-002-SD"); // 唐可可, heart02:1 + heart06:2 = 3 → does not
     let filler = game.id("PL!-sd1-010-SD");
 
     // Stage: Kanon (4 hearts) at center, Keke (3 hearts) at left
@@ -67,7 +71,7 @@ fn zettai_lover_no_member_meets_heart_threshold() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let lover = game.id("PL!SP-pb2-045-L");
-    let keke = game.id("PL!SP-sd1-002-SD"); // hearts=3 → <4
+    let keke = game.id("PL!SP-sd1-002-SD"); // heart02:1 + heart06:2 = 3 → <4
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [-1, keke, -1];
@@ -99,7 +103,7 @@ fn zettai_lover_non_liella_high_heart_not_counted() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let lover = game.id("PL!SP-pb2-045-L");
-    let kanon = game.id("PL!SP-sd1-001-SD"); // Liella!, hearts=4 → qualifies
+    let kanon = game.id("PL!SP-sd1-001-SD"); // Liella!, heart02:2 + heart06:2 = 4 → qualifies
     let honoka = game.id("PL!-sd1-010-SD"); // μ's (Printemps), hearts=5+ → NOT Liella!
     let filler = game.id("PL!-sd1-013-SD");
 
