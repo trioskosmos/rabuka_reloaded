@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-17T19:07:33.863679+00:00",
+  "generated_at": "2026-11-18T09:40:43.879788+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1086,
-  "n_tests": 4825,
+  "n_files": 1087,
+  "n_tests": 4829,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1229,7 +1229,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4825,
+  "n_test_fns_parsed": 4829,
   "abilities": [
     {
       "idx": 0,
@@ -69189,6 +69189,7 @@
         "engine/tests/test_modules/effects/conditional/zone_source/discard_placed_group_live_or_blade_condition_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/wonder_zone_center_heart03_required_hearts_test.rs",
         "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs",
+        "engine/tests/test_modules/effects/draw/flat/kanon_sd1_debut_draw_per_six_energy_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/hanamaru_live_start_blade_per_card_this_step_placed_pl_s_bp7_007_p_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/bp7_under_member_per_unit_blade_test.rs",
@@ -69244,7 +69245,7 @@
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q174_no_heart04_surplus_ability_does_not_fire"
       ],
-      "covering_test_count": 348,
+      "covering_test_count": 352,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "ab0_only_energy_under_counts",
@@ -69277,7 +69278,7 @@
         "hazuki_ren_bp5_005_preexisting_liella_in_discard_does_not_count_toward_the_blades",
         "hazuki_ren_bp5_005_the_opponents_discard_is_never_a_recovery_pool"
       ],
-      "direct_test_count": 82,
+      "direct_test_count": 86,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
