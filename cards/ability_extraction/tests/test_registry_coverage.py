@@ -163,6 +163,22 @@ def test_parse_ability_no_crash():
     assert not crashes, f"parse_ability crashed on {len(crashes)} abilities: {crashes[:5]}"
 
 
+def test_own_energy_group_clause_names_energy_not_card():
+    """「自分のエネルギーN枚につき」 is a reservoir, not a hand-card count.
+
+    The generic 「N枚」 counter emits the printed noun 枚, which later
+    normalises to `card` (Hand). PL!SP-sd1-001-SD then drew `hand * 6` cards
+    instead of `energy / 6`. Keep the parse shape pinned here so a
+    future regeneration cannot silently reintroduce it.
+    """
+    effect = parse_ability("自分のエネルギー6枚につき、カードを1枚引く")["effect"]
+    assert effect["action"] == "draw_card"
+    assert effect["count"] == 1
+    assert effect["per_unit"] is True
+    assert effect["per_unit_type"] == "energy"
+    assert effect["per_unit_count"] == 6
+
+
 if __name__ == "__main__":
     from _runner import run_module
 

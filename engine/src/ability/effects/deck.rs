@@ -21,6 +21,25 @@ use alloc::{
     vec::Vec,
 };
 
+/// Apply the printed 「N枚につき」 count to a measured base.
+///
+/// Most per-unit draw clauses name the unit itself (「メンバー1人につき」), so N
+/// multiplies the tally. Two name a reservoir in whole groups: `discard`
+/// (「控え室に置かれたカード2枚につき」) and `energy`
+/// (「自分のエネルギー6枚につき」, PL!SP-sd1-001-SD). There N is a group size
+/// and divides the tally. Keeping both readings in one place makes it harder
+/// for a new reservoir to silently inherit the wrong arithmetic.
+fn scale_per_unit_draw_count(
+    base: u8,
+    per_unit_count: u8,
+    per_unit_type: Option<&str>,
+) -> u8 {
+    match per_unit_type {
+        Some("discard") | Some("energy") => base / per_unit_count.max(1),
+        _ => base.saturating_mul(per_unit_count),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_cards_for_player(
     player: &mut crate::player::Player,
@@ -250,7 +269,7 @@ pub fn execute_draw(
         let destination_before = util::get_zone_card_count(player, destination);
 
         let final_count = if per_unit {
-            let matching_count = if Some("discard") == per_unit_type {
+            let draw_units = if Some("discard") == per_unit_type {
                 let filter = util::CardFilter::from_effect(effect);
                 let tracked = recently_moved_snapshot
                     .as_ref()
@@ -261,7 +280,7 @@ pub fn execute_draw(
                     &card_db,
                     &filter,
                 );
-                discard_count / per_unit_count.max(1)
+                scale_per_unit_draw_count(discard_count, per_unit_count, per_unit_type)
             } else {
                 // per_unit_source="this_cost_waited" (parsed from
                 // 「これにより…ウェイト状態にしたメンバー1人につき」): the draw is
@@ -299,19 +318,9 @@ pub fn execute_draw(
                             effect.group_names_any().map(|g| g.as_slice()),
                         )
                     };
-                if Some("energy") == per_unit_type {
-                    // 「自分のエネルギー6枚につき、カードを1枚引く」
-                    // (PL!SP-sd1-001-SD): `per_unit_count` is the group size,
-                    // not a multiplier. The parser now names the counted
-                    // reservoir `energy`, so divide the energy tally by 6
-                    // (floor): 5→0, 6→1, 7→1, 12→2. Counting `card` here
-                    // measured the hand instead and drew 0 with an empty hand.
-                    multiplier / per_unit_count.max(1)
-                } else {
-                    multiplier * per_unit_count
-                }
+                scale_per_unit_draw_count(multiplier, per_unit_count, per_unit_type)
             };
-            count * matching_count
+            count.saturating_mul(draw_units)
         } else {
             count
         };

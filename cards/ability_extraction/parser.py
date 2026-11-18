@@ -7432,52 +7432,52 @@ def _per_unit_gate(result, per_text):
 
 def _per_unit_count_type(result, text, per_text):
     """Resolve per_unit_count / per_unit_type from reference + full text."""
-    pm = re.search(r"(\d+)(人|枚|つ)(につき|ごとに)", text)
-    if pm:
-        result["per_unit_count"] = as_int(pm.group(1))
-        result["per_unit_type"] = pm.group(2)
-        if "ライブ中のカード" in text or "ライブ中のライブカード" in text:
-            result["per_unit_type"] = "live_card_zone"
-    else:
-        # Handle "コストNにつき" (cost-based scaling without explicit counter unit)
-        cm = re.search(r"コスト(\d+)(につき|ごとに)", text)
-        if cm:
-            result["per_unit_count"] = as_int(cm.group(1))
-            result["per_unit_type"] = "cost"
-        else:
-            # Ownership: the keyword loop below is a FALLBACK for clauses whose
-            # unit is an unqualified noun (「メンバー1人につき」…). 「このメンバーの
-            # コスト5につき」 already resolved to `cost` above; running the loop
-            # anyway let 「メンバー」 (first keyword) overwrite it with `member`,
-            # which made the engine count stage members instead of the host's
-            # cost (PL!HS-bp8-002-P 村野さやか). The numeric コストN reading is
-            # strictly more specific than any bare keyword, so it wins.
-            for kw, t in [
-                ("メンバー", "member"),
-                ("人", "member"),
-                ("カード", "card"),
-                ("枚", "card"),
-                ("ブレード", "blade"),
-                ("ハート", "heart"),
-                ("スコア", "score"),
-                ("コスト", "cost"),
-            ]:
-                if kw in per_text:
-                    result["per_unit_type"] = t
-                    break
-
-    # 「自分のエネルギー6枚につき」 names the ENERGY ZONE as the counted
-    # reservoir; the number is the GROUP SIZE (a divisor), not a multiplier on
-    # the energy tally. Without this, 「カード」 in the effect half of the
-    # clause wins the keyword loop above and the engine counts HAND cards,
-    # multiplied by 6 — PL!SP-sd1-001-SD then drew 0 with an empty hand no
-    # matter how much energy it had (S15).
+    # Plain 「自分のエネルギーN枚につき」 names the ENERGY ZONE as the counted
+    # reservoir; N is the GROUP SIZE (a divisor), not a multiplier on the tally.
+    # This owns the branch BEFORE the generic 「N枚」 counter below: that counter
+    # only records the printed noun 枚, which `_normalize_wire_enums` later maps
+    # to `card` (Hand), and the engine would then multiply by N. PL!SP-sd1-001-SD
+    # drew 0 at every energy count with an empty hand under that reading (S15).
     energy_group = re.search(
         r"自分のエネルギー\s*([0-9０-９]+)\s*枚(?:につき|ごとに)", text
     )
     if energy_group:
         result["per_unit_count"] = as_int(energy_group.group(1))
         result["per_unit_type"] = "energy"
+    else:
+        pm = re.search(r"(\d+)(人|枚|つ)(につき|ごとに)", text)
+        if pm:
+            result["per_unit_count"] = as_int(pm.group(1))
+            result["per_unit_type"] = pm.group(2)
+            if "ライブ中のカード" in text or "ライブ中のライブカード" in text:
+                result["per_unit_type"] = "live_card_zone"
+        else:
+            # Handle "コストNにつき" (cost-based scaling without explicit counter unit)
+            cm = re.search(r"コスト(\d+)(につき|ごとに)", text)
+            if cm:
+                result["per_unit_count"] = as_int(cm.group(1))
+                result["per_unit_type"] = "cost"
+            else:
+                # Ownership: the keyword loop below is a FALLBACK for clauses whose
+                # unit is an unqualified noun (「メンバー1人につき」…). 「このメンバーの
+                # コスト5につき」 already resolved to `cost` above; running the loop
+                # anyway let 「メンバー」 (first keyword) overwrite it with `member`,
+                # which made the engine count stage members instead of the host's
+                # cost (PL!HS-bp8-002-P 村野さやか). The numeric コストN reading is
+                # strictly more specific than any bare keyword, so it wins.
+                for kw, t in [
+                    ("メンバー", "member"),
+                    ("人", "member"),
+                    ("カード", "card"),
+                    ("枚", "card"),
+                    ("ブレード", "blade"),
+                    ("ハート", "heart"),
+                    ("スコア", "score"),
+                    ("コスト", "cost"),
+                ]:
+                    if kw in per_text:
+                        result["per_unit_type"] = t
+                        break
 
     # "控え室に置いた" (active) / "控え室に置かれた" (passive) = placed in waitroom → count in discard
     if "控え室に置" in per_text:
