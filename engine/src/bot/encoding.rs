@@ -1,6 +1,6 @@
 use super::observation::PublicObservation;
 use crate::core::constants::CountCast;
-use crate::game_setup::Action;
+use crate::game_setup::{Action, ActionType};
 
 pub const CARD_EMBED_DIM: usize = 128;
 pub const ZONE_EMBED_DIM: usize = 16;
@@ -25,7 +25,7 @@ pub const BELIEF_FEATURES: usize = 10;
 /// with an annealed dropout mask, and the EXPORTED schema never includes it
 /// (the Rust net's state_dim below stays oracle-free).
 pub const ORACLE_DIM: usize = CARD_EMBED_DIM + 4;
-pub const SCHEMA_VERSION: f32 = 8.0;
+pub const SCHEMA_VERSION: f32 = 9.0;
 pub const ACTION_ENC_DIM: usize = ACTION_TYPE_EMBED_DIM
     + CARD_EMBED_DIM
     + ZONE_EMBED_DIM
@@ -246,13 +246,12 @@ pub struct ActionEncoding {
     // narrowing safe: the guard maps absent to 0.0 BEFORE the divide, so the
     // feature value is identical in both widths.
     //
-    // `choice_option` deliberately stays `u16`. Unlike `card_index` it is
-    // pushed into the feature vector UNGUARDED, so its absent case feeds
-    // `u16::MAX / 16.0` ≁E4095.9 into the network. Narrowing it to `u8` would
-    // silently change that to `255 / 16.0` ≁E15.9 for every action with no
-    // choice option  Ea change to what the model is being asked, not a change
-    // to how the number is stored. If that ever needs to change it is a
-    // re-tuning decision, not a width decision.
+    // `choice_option` uses `u16::MAX` as its "absent" sentinel. `encode()`
+    // guards `u16::MAX -> 0.0` (matching `card_index` and `final_cost`) and
+    // sets the `has_choice_option` presence bit in the second position slot so
+    // `choice_option == 0` stays distinct from absent. Schema v8 pushed
+    // `u16::MAX / 16.0` (4095.9) unguarded, which crushed Pass/Confirm/
+    // UseAbility/ChoiceSkip/ChoicePosition by ~600 logits against card actions.
     pub choice_option: u16,
     pub flags: u8,
     pub final_cost: u8,
@@ -298,7 +297,33 @@ impl ActionEncoding {
             })
             .unwrap_or(target.position);
         let raw_card_id = params.and_then(|p| p.card_id);
-        let target_visible = raw_card_id.is_some_and(|card_id| card_visible_to_observer(obs, card_id));
+        // OPTION-STYLE ACTIONS CARRY THEIR INDEX IN `card_id`.
+        //
+        // `make_choice_pair` (Yes/No), `choice_option_actions` (rule 12-1's
+        // Stop/Continue, self/opponent, apply/don't-apply) and
+        // `make_pay_skip_pair` all build their alternatives by stamping the
+        // option's POSITION into `card_id` — the "card" is a label, not a
+        // card — and none of them set `card_index`. `choice_option` below used
+        // to be read from `card_index` alone, so every option in every one of
+        // those prompts encoded as `65535` and every alternative produced a
+        // BYTE-IDENTICAL action row.
+        //
+        // The consequence is not cosmetic: the policy cannot tell "Stop" from
+        // "Continue", so the Rule 12-1 loop prompt is a permanent 50/50 and
+        // half the self-play games end in a turn-1 draw — measured, 60/60
+        // draws, mean reward -0.5, and no PPO update ever changes it. The same
+        // blindness applied to every yes/no ability cost and every enumerated
+        // option list in the game.
+        let is_option_action = matches!(
+            action.action_type,
+            ActionType::ChoiceOption | ActionType::ChoiceDecision | ActionType::ChoiceSkip
+        );
+        let option_index = is_option_action
+            .then(|| params.and_then(|p| p.card_id))
+            .flatten()
+            .and_then(|id| usize::try_from(id).ok());
+        let target_visible = !is_option_action
+            && raw_card_id.is_some_and(|card_id| card_visible_to_observer(obs, card_id));
         let mut flags = 0u8;
         if action.selected.unwrap_or(false) {
             flags |= 1;
@@ -323,6 +348,7 @@ impl ActionEncoding {
                 .u8_count(),
             choice_option: params
                 .and_then(|p| p.card_index)
+                .or(option_index)
                 .unwrap_or(usize::MAX)
                 .u16_count(),
             flags,
@@ -368,11 +394,18 @@ impl ActionEncoding {
         let zbase = zid * ZONE_EMBED_DIM;
         v.extend_from_slice(&zone_embed[zbase..zbase + ZONE_EMBED_DIM]);
         v.push((self.position as f32) / 3.0);
-        v.push(0.0);
+        // Presence bit for `choice_option` (repurposed from zero padding so
+        // `ACTION_ENC_DIM` is unchanged while option 0 stays distinct from
+        // absent).
+        v.push(if self.choice_option == u16::MAX { 0.0 } else { 1.0 });
         v.push(0.0);
         v.push(0.0);
         v.push(self.ability_index as f32 / 8.0);
-        v.push(self.choice_option as f32 / 16.0);
+        v.push(if self.choice_option == u16::MAX {
+            0.0
+        } else {
+            self.choice_option as f32 / 16.0
+        });
         // Guarded, so the `u8` width is invisible in the feature value: an
         // absent index contributes 0.0 here, and a present one is a hand
         // position that was always inside a byte.

@@ -21,6 +21,7 @@ pub mod strategy_v8;
 pub mod v8_live;
 mod v8_main;
 pub mod v8_model;
+pub mod v10_live_solver;
 pub mod strategy_azalea;
 pub mod search_bot;
 pub mod registry;

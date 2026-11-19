@@ -72,6 +72,13 @@ pub enum BotKind {
     /// "ISMCTS doesn't do anything" was literally true. See
     /// `docs/BOT_LADDER.md` for its measured record.
     V9,
+    /// **Ladder candidate.** v8's Main and mulligan with the live set re-scored
+    /// by an exact multivariate-hypergeometric own-pass DP instead of v8's
+    /// 192-sample estimate. Everything else is v8, so `v10 vs v8` is a
+    /// single-variable measurement. See `bot/v10_live_solver.rs`.
+    ///
+    /// Measured 2026-11-19: 54.2% vs v7, 49.7% vs v8. Did not clear the gate.
+    V10,
     /// AZALEA deck specialist. CLI name `azalea`.
     Azalea,
     /// ## EVALUATION TOOL — CHEATS. NOT A LEGAL BOT.
@@ -110,6 +117,7 @@ impl BotKind {
         "v8",
         "v8cg",
         "v9",
+        "v10",
         "azalea",
         "vbr",
         "neural",
@@ -131,6 +139,7 @@ impl BotKind {
             "v8" => BotKind::V8,
             "v8cg" => BotKind::V8Commit,
             "v9" => BotKind::V9,
+            "v10" => BotKind::V10,
             "azalea" => BotKind::Azalea,
             "vbr" => BotKind::Vbr,
             "neural" => BotKind::Neural,
@@ -153,6 +162,7 @@ impl BotKind {
             BotKind::V8 => "v8",
             BotKind::V8Commit => "v8cg",
             BotKind::V9 => "v9",
+            BotKind::V10 => "v10",
             BotKind::Azalea => "azalea",
             BotKind::Vbr => "vbr",
             BotKind::Neural => "neural",
@@ -230,7 +240,7 @@ impl BotKind {
             // Main) and cheats in the live set and nowhere else, so an arena
             // measurement against it stays a statement about the Main phase
             // of whoever it faces.
-            BotKind::V8 | BotKind::V8Commit | BotKind::Vbr => {
+            BotKind::V8 | BotKind::V8Commit | BotKind::Vbr | BotKind::V10 => {
                 strategy_v8::choose_action(gs, actions, me)
             }
             BotKind::V9 => super::search_bot::choose_action(gs, actions, me),
@@ -282,6 +292,9 @@ impl BotKind {
             // The candidate: same bot, live set solved as the commitment
             // subgame's equilibrium. Single variable against `v8`.
             BotKind::V8Commit => super::v8_live::choose_live_set_v8_commit(gs, actions, db, 1.0),
+            // The v10 candidate: same candidates and opponent model, exact
+            // own-pass DP. Single variable against `v8`.
+            BotKind::V10 => super::v10_live_solver::choose_live_set(gs, actions, db),
             // EVALUATION ONLY — `vbr` reads the opponent's real board, hand
             // and committed zone. A best response must see what it responds
             // to; that is also exactly why it must never ship into a real
@@ -336,7 +349,7 @@ impl BotKind {
             // only, so its measurement is not confounded by the mulligan.
             // `Vbr`'s doc says "v8's Main and mulligan", and v8's mulligan
             // IS v7's — spelling that out here keeps the dispatch honest.
-            BotKind::V8 | BotKind::V8Commit | BotKind::V9 | BotKind::Vbr => {
+            BotKind::V8 | BotKind::V8Commit | BotKind::V9 | BotKind::Vbr | BotKind::V10 => {
                 strategy_v8::choose_mulligan(gs, actions, db)
             }
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {

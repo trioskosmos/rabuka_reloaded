@@ -1358,6 +1358,37 @@ fn choose_policy_action(
     } else {
         kind
     };
+    // SETUP PHASES BELONG TO THE STRATEGY, NOT TO THE POLICY.
+    //
+    // The comment below argues the net should own mulligan and live-set. It is
+    // measurably wrong: an untrained (or lightly trained) policy cannot
+    // complete the live-set phase — it re-selects the same Live, the state hash
+    // repeats, Rule 12-1 fires, and the game ends 0-0 at TURN 1. Measured in
+    // this very binary: `neural v7 --games 40` scored 0-0 with 40 draws and
+    // "avg turns/game 1.0" for both seats, on both a fresh and a trained
+    // policy — every historical neural-vs-v7 gate number in this project is
+    // that collapse, not a strength result.
+    //
+    // The collector has the same rule (see ppo_collect's `structural`), and
+    // with it the net's games run 4-10 turns with real 3-2 results. The net
+    // still owns every Main-phase decision, which is where the game is played.
+    // `NEURAL_SETUP=1` restores the old behaviour for an ablation.
+    let net_setup = std::env::var_os("NEURAL_SETUP").is_some_and(|v| v != "0");
+    if kind == BotKind::Neural && !net_setup {
+        match policy_route(gs) {
+            PolicyRoute::Mulligan => {
+                return policy_call(|| {
+                    setup_kind.choose_mulligan(gs, actions, &gs.card_database)
+                })
+            }
+            PolicyRoute::LiveSet => {
+                return policy_call(|| {
+                    setup_kind.choose_live_set(gs, actions, &gs.card_database, v2_policy, plan)
+                })
+            }
+            PolicyRoute::Action => {}
+        }
+    }
     // obs v2 / schema v8: the Neural bot owns EVERY routed phase - Main,
     // mulligan AND live set (previously mulligan/live-set fell through to the
     // v7 heuristics, so the net never made the card-economy decisions that
@@ -1386,14 +1417,27 @@ fn choose_policy_action(
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
             .unwrap_or(0);
+        let is_deselect = |a: &game_setup::Action| {
+            matches!(
+                a.action_type,
+                game_setup::ActionType::SelectMulligan | game_setup::ActionType::SelectLiveCard
+            ) && a.selected == Some(true)
+        };
+        let admissible: Vec<usize> = (0..actions.len())
+            .filter(|&i| !is_deselect(&actions[i]))
+            .collect();
+        let candidates = if admissible.is_empty() {
+            (0..actions.len()).collect::<Vec<_>>()
+        } else {
+            admissible
+        };
         if epsilon > 0 && rng.range(10_000) < epsilon {
-            return actions[rng.range(actions.len())].clone();
+            return actions[candidates[rng.range(candidates.len())]].clone();
         }
-        let index = logits
+        let index = candidates
             .iter()
-            .enumerate()
-            .max_by(|(_, left), (_, right)| left.total_cmp(right))
-            .map(|(index, _)| index)
+            .copied()
+            .max_by(|&left, &right| logits[left].total_cmp(&logits[right]))
             .unwrap_or(0);
 
         // `NEURAL_PASS_GUARD`: delegate the "stop developing" decision to the

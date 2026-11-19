@@ -482,7 +482,7 @@ fn turn_order_cost(outcome: &CheckOutcome, w: f64) -> f64 {
 ///
 /// `V8_LIFE_BURN=stationary` restores `p * (1 - p)`, so the comparison against
 /// the old behaviour stays re-runnable.
-fn life_resale_value() -> f64 {
+pub(crate) fn life_resale_value() -> f64 {
     match std::env::var("V8_LIFE_RESALE")
         .ok()
         .and_then(|v| v.parse::<f64>().ok())
@@ -1887,6 +1887,39 @@ pub(crate) fn score_candidates(
         );
     }
     (candidates, opp)
+}
+
+/// The best live set a position supports, and the opponent model it was priced
+/// against.
+///
+/// **Read-only.** Nothing in the shipped path calls this; it exists so an
+/// offline tool can report the check a position implies in this module's own
+/// currency instead of re-deriving it. Re-deriving is how the last two
+/// evaluator experiments drifted: a reimplementation of `p_pass` that is 0.02
+/// off the chooser is not a smaller version of the chooser, it is a different
+/// bot with the same name.
+///
+/// "Best" is `better()` — the same argmax `choose_live_set_v8_inner` takes —
+/// over the non-empty candidates, so the reported check is exactly the one the
+/// live-set phase would commit to. `omniscient` switches to
+/// `OppModel::omniscient` (the `vbr` best-response, which reads the opponent's
+/// real hand); it cheats by design and is for evaluation only.
+pub fn best_live_candidate(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    omniscient: bool,
+) -> Option<(Candidate, OppModel)> {
+    let cfg = LiveCfg {
+        omniscient,
+        ..LiveCfg::default()
+    };
+    let (candidates, opp) = score_candidates(gs, me, db, cfg);
+    let best = candidates
+        .into_iter()
+        .filter(|c| !c.lives.is_empty())
+        .reduce(|a, b| if better(&b, &a) { b } else { a })?;
+    Some((best, opp))
 }
 
 pub fn choose_live_set_v8(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {

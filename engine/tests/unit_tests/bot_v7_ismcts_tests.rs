@@ -8,6 +8,7 @@ use rabuka_engine::game_state::*;
 
 
 use rabuka_engine::bot::v7_ismcts::*;
+use rabuka_engine::bot::v7_ismcts;
 
 
         fn db_real() -> rabuka_engine::Arc<CardDatabase> {
@@ -311,4 +312,146 @@ use rabuka_engine::bot::v7_ismcts::*;
         let k0 = 8.0;
         let blended = (sums[0] + k0 * prior[0]) / (f64::from(counts[0]) + k0);
         assert!(blended < 0.0, "one good rollout must not overturn a bad prior");
+    }
+
+    // ── RolloutPolicy::NetLeaf ─────────────────────────────────────────────
+    //
+    // The AlphaZero split: search the near future, let the value head price
+    // the rest. These pin the three properties the arm must have before any
+    // number from it means anything — the leaf reads the position, it is
+    // bounded like every other leaf, and with no net it degrades to the v7
+    // leaf instead of to noise.
+
+    fn net_leaf_config() -> Config {
+        let mut cfg = Config::from_env();
+        cfg.enabled = true;
+        cfg.rollout = RolloutPolicy::NetLeaf;
+        cfg.worlds = 2;
+        cfg.sims = 2;
+        cfg.visits = 8;
+        cfg.jobs = 1;
+        cfg
+    }
+
+    /// Static scores shaped like a real v7 decision: `Pass` at exactly 0.0 as
+    /// the baseline, every other action strictly positive and strictly
+    /// ordered. Anything else trips the promote-only gate before the leaf is
+    /// ever consulted, and the test would be measuring the gate.
+    fn ordered_scores(actions: &[Action]) -> Vec<(f64, String)> {
+        let count = actions.len();
+        actions
+            .iter()
+            .enumerate()
+            .map(|(index, action)| {
+                let score = if action.action_type == ActionType::Pass {
+                    0.0
+                } else {
+                    (count - index) as f64
+                };
+                (score, "t".into())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn net_leaf_value_is_bounded_and_reads_the_position() {
+        let (mut gs, _actions, db) = choice_fixture();
+        let mut net = rabuka_engine::bot::PolicyNet::new();
+        net.init_random(0x5EED_1234);
+
+        let before = net_leaf_value_with(Some(&net), &gs, 0)
+            .expect("a live position must have a net leaf value");
+        assert!(
+            before.is_finite() && (-1.0..=1.0).contains(&before),
+            "the leaf must be in [-1, 1] like every other leaf here, got {before}"
+        );
+
+        // Place a success-zone card for seat 0. The leaf must respond: a value
+        // head that returns the same number for every position is the exact
+        // failure mode this arm exists to avoid (search on a constant eval is
+        // a wasted budget, not a search).
+        let life = db
+            .get_card_id("PL!SP-bp1-005-R")
+            .expect("fixture card exists");
+        gs.player1.success_live_card_zone.cards.push(life);
+        let after = net_leaf_value_with(Some(&net), &gs, 0)
+            .expect("a live position must have a net leaf value");
+        assert_ne!(
+            before, after,
+            "the leaf value must depend on the board, not just the biases"
+        );
+    }
+
+    #[test]
+    fn net_leaf_value_declines_a_finished_game() {
+        let (mut gs, _actions, _db) = choice_fixture();
+        let mut net = rabuka_engine::bot::PolicyNet::new();
+        net.init_random(0x5EED_1234);
+        gs.game_result = GameResult::FirstAttackerWins;
+        assert!(
+            net_leaf_value_with(Some(&net), &gs, 0).is_none(),
+            "a terminal position is already exact; the net must not overwrite it"
+        );
+    }
+
+    #[test]
+    fn net_leaf_without_a_checkpoint_falls_back_to_the_v7_leaf() {
+        // No net -> the arm must still run and still return a ranking. The
+        // fallback is v7's own leaf, which is the behaviour v9 already has, so
+        // a missing checkpoint costs the experiment rather than the policy.
+        let (gs, actions, _db) = choice_fixture();
+        let scores = ordered_scores(&actions);
+        let refined = search_with_net(&gs, &actions, 0, &scores, &net_leaf_config(), None)
+            .expect("NetLeaf without a checkpoint must still search");
+        assert_eq!(refined.len(), scores.len());
+        assert!(
+            refined.iter().all(|(score, _)| score.is_finite()),
+            "every candidate must come back with a finite price"
+        );
+    }
+
+    #[test]
+    fn a_constant_leaf_leaves_the_static_prior_in_charge() {
+        // A zero-weight net reads `tanh(0) = 0` at every leaf, i.e. a value
+        // function with nothing to say. With `k0` pseudo-visits of the prior
+        // the blend is then monotone in the prior, so the ranking the search
+        // returns must be the ranking v7 already had: an uninformative eval
+        // must not be able to overturn a confident static score.
+        let (gs, actions, _db) = choice_fixture();
+        let net = rabuka_engine::bot::PolicyNet::new();
+        let scores = ordered_scores(&actions);
+        let refined =
+            search_with_net(&gs, &actions, 0, &scores, &net_leaf_config(), Some(&net))
+                .expect("the search must still run");
+
+        let best_static = (0..scores.len())
+            .max_by(|&left, &right| scores[left].0.total_cmp(&scores[right].0))
+            .unwrap();
+        let best_refined = (0..refined.len())
+            .max_by(|&left, &right| refined[left].0.total_cmp(&refined[right].0))
+            .unwrap();
+        assert_eq!(
+            best_static, best_refined,
+            "a constant leaf moved the pick off v7's own choice"
+        );
+    }
+
+    #[test]
+    fn net_leaf_is_opt_in_and_keeps_the_v6_development_half() {
+        // The arm exists to isolate ONE variable — the leaf — so the sampled
+        // game must be played by exactly the policy `RolloutPolicy::V6` uses.
+        // If this ever diverges, `v9` vs `V9_ROLLOUT=netleaf` stops being a
+        // comparison of leaves.
+        let unset = std::env::var("V9_ROLLOUT");
+        assert!(
+            !matches!(unset.as_deref(), Ok("netleaf")),
+            "this test assumes V9_ROLLOUT is unset; got {unset:?}"
+        );
+        let (gs, actions, _db) = choice_fixture();
+        let v6 = v7_ismcts::rollout_action(&gs, &actions, 0, false, RolloutPolicy::V6);
+        let net = v7_ismcts::rollout_action(&gs, &actions, 0, false, RolloutPolicy::NetLeaf);
+        assert_eq!(
+            v6.action_type, net.action_type,
+            "NetLeaf must develop with the same policy as V6"
+        );
     }

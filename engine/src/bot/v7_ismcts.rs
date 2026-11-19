@@ -116,6 +116,7 @@
 //! the finding worth keeping.
 
 use crate::bot::determinization::DeterminizationSampler;
+use crate::bot::neural::PolicyNet;
 use crate::bot::observation::PublicObservation;
 use crate::core::constants::CountCast;
 use crate::bot::strategy_v4::lives_in_hand;
@@ -220,6 +221,31 @@ pub enum RolloutPolicy {
     /// per decision) and exists to answer whether the residual wash of `V8Live`
     /// is the development half still speaking v6.
     V7Main,
+    /// Score the leaf at the same horizon as every other arm, but with the
+    /// trained value head (`PolicyNet::evaluate_state_value`) instead of v7's
+    /// eval. Same position, same rollout, different model — that is the whole
+    /// variable, and it is the AlphaZero split: the policy supplies priors, the
+    /// value supplies the leaf, the search does the work.
+    ///
+    /// The development half stays v6, identical to `V6`, so `v9` vs
+    /// `V9_ROLLOUT=netleaf` is a one-variable comparison of the leaf alone.
+    ///
+    /// Requires `V9_NET` (or `V7_ISMCTS_NET`) to point at a weights file. With
+    /// no file, no net, or a non-finite value, the arm falls back to the v7
+    /// leaf — a missing checkpoint degrades to the previous behaviour rather
+    /// than to noise.
+    ///
+    /// **Measured: this arm LOSES to the v7 leaf.** 47.3% vs v7 and 42.7% vs
+    /// v8, against 53.3% / 48.1% for the v7 leaf, paired, both seats, seeds
+    /// 11/23/31, n = 2400 per pairing. The value head is sound on its own
+    /// distribution (AUC 0.763, `tools/value_probe.py`) — but it was fitted to
+    /// the returns of a policy that reaches 21.5% against v7, so it answers
+    /// "good for a player who will play like the net", and the leaf asks about
+    /// a player who will play like v6. A value function is a property of its
+    /// policy. Kept opt-in for the retry: fit the head on v8-vs-v6 positions
+    /// and re-run the same gate. See `ai_design/bot_v10_structured_selfplay.md`
+    /// §10.
+    NetLeaf,
 }
 
 pub(crate) fn env_usize(name: &str, default: usize) -> usize {
@@ -242,16 +268,34 @@ pub(crate) fn env_f64(name: &str, default: f64) -> f64 {
 ///
 /// Unlike `env_f64` this must accept **0.0** (which disables the gate, for
 /// reproducing the pre-fix behaviour) and rejects only non-finite or negative
-/// values. Default 0.25 leaf units: a quarter of one good deploy, chosen
-/// because the observed override population sat below it — the whole point is
-/// to refuse the near-ties that z could not.
-pub(crate) fn v7_env_min_gain() -> f64 {
-    std::env::var("V7_ISMCTS_MINGAIN")
+/// values. The default is passed in because the gate is expressed in LEAF
+/// UNITS and the leaves do not share a scale; see `NET_LEAF_MIN_GAIN`.
+pub(crate) fn env_min_gain(name: &str, default: f64) -> f64 {
+    std::env::var(name)
         .ok()
         .and_then(|value| value.parse().ok())
         .filter(|value: &f64| value.is_finite() && *value >= 0.0)
-        .unwrap_or(0.25)
+        .unwrap_or(default)
 }
+
+/// Default gate for the v7 leaf: a quarter of one good deploy. Measured — the
+/// override population sat below it, and the whole point is to refuse the
+/// near-ties that z alone could not.
+pub(crate) const V7_LEAF_MIN_GAIN: f64 = 0.25;
+
+/// Default gate for `RolloutPolicy::NetLeaf`, in the VALUE HEAD's units.
+///
+/// The v7 leaf pays 1000 for a placement, so its unit is ~1/1000 of a life and
+/// 0.25 is a quarter of one. The net emits `tanh`, so a placement is not worth
+/// 1.0 and the same threshold is not the same bar: measured over 38 overrides
+/// in 10 games (`V9_MINGAIN=0`, seed 11), the paired gain distribution under
+/// `NetLeaf` is min 0.006 / p25 0.036 / median 0.068 / p75 0.092 / max 0.296.
+///
+/// Reusing 0.25 here is what made the first `NetLeaf` measurement inert — 0
+/// overrides in 81 decisions, i.e. the search never spoke and v9 stayed
+/// byte-identical to v8. 0.07 sits at that distribution's median: the gate
+/// refuses the bottom half of the challengers and lets the top half through.
+pub(crate) const NET_LEAF_MIN_GAIN: f64 = 0.07;
 
 #[cfg(not(feature = "no_std"))]
 pub(crate) fn default_jobs() -> usize {
@@ -289,6 +333,13 @@ impl Config {
         };
         let worlds = env_usize("V7_ISMCTS_WORLDS", 3);
         let sims = env_usize("V7_ISMCTS_SIMS", 5);
+        let rollout = match std::env::var("V7_ISMCTS_ROLLOUT").as_deref() {
+            Ok("v6") => RolloutPolicy::V6,
+            Ok("v8live") => RolloutPolicy::V8Live,
+            Ok("v7main") => RolloutPolicy::V7Main,
+            Ok("netleaf") => RolloutPolicy::NetLeaf,
+            _ => RolloutPolicy::V7Weights,
+        };
         Self {
             enabled,
             worlds,
@@ -316,18 +367,18 @@ impl Config {
             // budget — the point is to concentrate overrides where they are
             // real, not to force one every move.
             min_z: env_f64("V7_ISMCTS_MINZ", 1.0),
-            min_gain: v7_env_min_gain(),
-            // The rollout policy is the one dimension this module does not
-            // have a measurement for, so it stays at the configuration every
-            // number in this file was taken under unless asked for otherwise.
-            // `V7_ISMCTS_ROLLOUT=v6` switches the sampled games over to the
-            // v6 heuristic — the `search_bot` (v9) arm.
-            rollout: match std::env::var("V7_ISMCTS_ROLLOUT").as_deref() {
-                Ok("v6") => RolloutPolicy::V6,
-                Ok("v8live") => RolloutPolicy::V8Live,
-                Ok("v7main") => RolloutPolicy::V7Main,
-                _ => RolloutPolicy::V7Weights,
-            },
+            // The gate is in leaf units and the two leaves do not share a
+            // scale, so the default follows the leaf. Using the v7 default for
+            // `NetLeaf` is what made its first measurement inert (0 overrides
+            // in 81 decisions); see `NET_LEAF_MIN_GAIN`.
+            min_gain: env_min_gain(
+                "V7_ISMCTS_MINGAIN",
+                match rollout {
+                    RolloutPolicy::NetLeaf => NET_LEAF_MIN_GAIN,
+                    _ => V7_LEAF_MIN_GAIN,
+                },
+            ),
+            rollout,
         }
     }
 }
@@ -706,7 +757,11 @@ fn executed_score(
 /// defined to estimate. Grading a move by v7's own `value()` keeps the rollout
 /// consistent with the prior it is refining. `RolloutPolicy::V6` hands every
 /// decision to the v6 heuristic instead — same shape, different policy.
-fn rollout_action(
+///
+/// Public so a test can pin "which policy plays the sampled game" directly:
+/// `NetLeaf` must develop with exactly the same policy as `V6`, or the arm
+/// stops isolating the leaf as the one variable it changed.
+pub fn rollout_action(
     gs: &GameState,
     actions: &[Action],
     me: u8,
@@ -729,7 +784,10 @@ fn rollout_action(
     // covers every phase the rollouts walk through. The short-circuits above
     // stay ahead of it: a single legal action is not a decision, and the
     // RPS / first-attacker picks are harness conventions, not strategy.
-    if rollout == RolloutPolicy::V6 || rollout == RolloutPolicy::V8Live {
+    if rollout == RolloutPolicy::V6
+        || rollout == RolloutPolicy::V8Live
+        || rollout == RolloutPolicy::NetLeaf
+    {
         return crate::bot::strategy_v6::choose_action_v6(gs, actions, me);
     }
     // `V7Main`: v8's Main IS v7's Main, so the rollout's development half uses
@@ -766,6 +824,58 @@ fn rollout_action(
     actions[best].clone()
 }
 
+/// The learned value function, loaded once per process.
+///
+/// One global rather than a field on `Config`: `Config` is `Copy` and is
+/// rebuilt per decision (the arena re-reads the environment on every tick), so
+/// owning 4.3M f32 there would re-load a 17 MB file thousands of times per
+/// game. The path comes from the environment for the same reason the rest of
+/// the search's knobs do — an ablation must be settable from the shell.
+///
+/// `None` is cached too. A missing or unloadable checkpoint is a permanent
+/// condition for the process, and retrying the open per rollout would turn a
+/// configuration mistake into a silent 10x slowdown.
+static SEARCH_NET: std::sync::OnceLock<Option<std::sync::Arc<PolicyNet>>> =
+    std::sync::OnceLock::new();
+
+fn search_net() -> Option<&'static PolicyNet> {
+    SEARCH_NET
+        .get_or_init(|| {
+            let path = std::env::var("V9_NET")
+                .or_else(|_| std::env::var("V7_ISMCTS_NET"))
+                .ok()?;
+            let mut net = PolicyNet::new();
+            match net.load_weights(&path) {
+                Ok(()) => Some(std::sync::Arc::new(net)),
+                Err(error) => {
+                    eprintln!("v7_ismcts: cannot load net at {path}: {error}");
+                    None
+                }
+            }
+        })
+        .as_deref()
+}
+
+/// Leaf value from the trained net, in [-1, 1] and in the SAME units as every
+/// other leaf here (terminal wins are ±1, the prior is `score / prior_scale`).
+///
+/// `None` means "the net has no opinion", and the caller falls back to the v7
+/// leaf: no checkpoint, a terminal position (where the exact answer is
+/// already known), or a non-finite forward pass.
+///
+/// The net is a parameter rather than a lookup so the contract is testable
+/// without the process-global loader: a test hands in its own net (or `None`)
+/// and gets a deterministic answer regardless of the environment.
+pub fn net_leaf_value_with(net: Option<&PolicyNet>, gs: &GameState, me: u8) -> Option<f64> {
+    if gs.game_result != GameResult::Ongoing {
+        return None;
+    }
+    let net = net?;
+    let obs = PublicObservation::from_state(gs, me);
+    let value = f64::from(net.evaluate_state_value(&net.encode_state(&obs)));
+    value.is_finite().then(|| value.clamp(-1.0, 1.0))
+}
+
 /// Play `root` out from `world` and return its leaf value.
 fn play_out(
     world: &GameState,
@@ -774,6 +884,7 @@ fn play_out(
     root: &Action,
     start_turn: u8,
     root_features: &v7_main::Features,
+    net: Option<&PolicyNet>,
 ) -> f64 {
     let horizon_end = start_turn.saturating_add(cfg.horizon);
     let mut sim = world.clone();
@@ -803,6 +914,7 @@ fn play_out(
     // also exactly where the next decision happens, so it is the position the
     // root action is actually being judged for.
     let mut ticks = 0usize;
+    let net_leaf = cfg.rollout == RolloutPolicy::NetLeaf;
     loop {
         crate::turn::TurnEngine::check_victory_condition(&mut sim);
         if sim.game_result != GameResult::Ongoing {
@@ -859,6 +971,11 @@ fn play_out(
         ticks += 1;
     }
     crate::turn::TurnEngine::check_victory_condition(&mut sim);
+    if net_leaf {
+        if let Some(value) = net_leaf_value_with(net, &sim, me) {
+            return value;
+        }
+    }
     if cfg.v7_leaf {
         game_value_v7(&sim, me, root_features)
     } else {
@@ -872,7 +989,7 @@ fn play_out(
 /// seats are v6 — the policy is ONE policy on both sides, which is what makes
 /// the leaf self-play value rather than a seat-specific artifact.
 fn live_set_plan(gs: &GameState, me: u8, rollout: RolloutPolicy) -> Vec<usize> {
-    if rollout == RolloutPolicy::V6 {
+    if rollout == RolloutPolicy::V6 || rollout == RolloutPolicy::NetLeaf {
         let actions = game_setup::generate_possible_actions(gs);
         if actions.is_empty() {
             return Vec::new();
@@ -941,6 +1058,7 @@ fn run_batch(
     items: &[(usize, usize, usize)],
     start_turn: u8,
     root_features: &v7_main::Features,
+    net: Option<&PolicyNet>,
 ) -> Vec<f64> {
     if items.is_empty() {
         return Vec::new();
@@ -955,6 +1073,7 @@ fn run_batch(
             &actions[action],
             start_turn,
             root_features,
+            net,
         )
     };
 
@@ -982,6 +1101,7 @@ fn run_batch(
                         &actions[action],
                         start_turn,
                         root_features,
+                        net,
                     );
                 }
             });
@@ -1021,6 +1141,23 @@ pub fn search(
     me: u8,
     scores: &[(f64, String)],
     cfg: &Config,
+) -> Option<Vec<(f64, String)>> {
+    search_with_net(gs, actions, me, scores, cfg, search_net())
+}
+
+/// `search` with the value function supplied explicitly.
+///
+/// The leaf's dependence on a checkpoint is a real input, so it is a parameter
+/// here and the process-global lookup happens once, in `search`. A test can
+/// therefore pin the leaf to a net it built itself (`Some`) or to the v7 leaf
+/// (`None`) and get the same answer on every run.
+pub fn search_with_net(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    scores: &[(f64, String)],
+    cfg: &Config,
+    net: Option<&PolicyNet>,
 ) -> Option<Vec<(f64, String)>> {
     if !cfg.enabled || actions.len() < 2 || scores.len() != actions.len() {
         return None;
@@ -1147,7 +1284,7 @@ pub fn search(
             items.push((slot, visit % worlds.len(), visit / worlds.len()));
         }
         for (value, item) in
-            run_batch(actions, &worlds, me, cfg, &items, start_turn, &root_features)
+            run_batch(actions, &worlds, me, cfg, &items, start_turn, &root_features, net)
                 .into_iter()
                 .zip(&items)
         {

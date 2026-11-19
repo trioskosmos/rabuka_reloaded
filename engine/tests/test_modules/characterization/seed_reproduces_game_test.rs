@@ -443,3 +443,36 @@ fn each_replayed_game_reaches_a_terminal_result() {
         }
     }
 }
+
+/// Diagnostic, not a strength claim: does the v10 exact-pass reprice actually
+/// change any live-set decision on real seeded games?
+///
+/// A zero here over a meaningful sample would falsify the premise of the v10
+/// seat — the exact DP would be mathematically different but behaviourally
+/// inert, and should be deleted rather than carried into an arena gate. This
+/// test prints the count; it deliberately does not assert a win rate.
+#[test]
+fn v10_changes_some_live_set_decisions_on_real_seeded_games() {
+    let card_numbers = bin_common::load_deck(DECK);
+    let games = 12usize;
+    let mut discordant = 0usize;
+    for game in 1..=games {
+        let (engine_seed, arena_seed) = game_seeds(11, u32::try_from(game).unwrap());
+        let v8 = play(&card_numbers, engine_seed, arena_seed, BotKind::V8);
+        let v10 = play(&card_numbers, engine_seed, arena_seed, BotKind::V10);
+        assert_ne!(
+            v8.result,
+            GameResult::Ongoing,
+            "v8 game {game} hit the iteration/stuck cap"
+        );
+        assert_ne!(
+            v10.result,
+            GameResult::Ongoing,
+            "v10 game {game} hit the iteration/stuck cap"
+        );
+        if v8.actions != v10.actions {
+            discordant += 1;
+        }
+    }
+    eprintln!("V10_LIVE_DISAGREEMENT games={games} discordant={discordant}");
+}

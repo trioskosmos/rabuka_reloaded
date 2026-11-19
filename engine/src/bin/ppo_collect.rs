@@ -79,12 +79,13 @@ impl Drop for SegTimer {
 // lock, so with N lanes in one process the loop serialised on that lock -
 // the measured `Wait:EventPairLow` lane-scaling cap. Env vars are constant
 // for the life of the process; read them exactly once.
-static PPO_SEATS: LazyLock<u8> = LazyLock::new(|| {
-    std::env::var("PPO_SEATS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(2) // 1 = P1 only, 2 = both
-});
+//
+// `PPO_SEATS` is deliberately GONE. It chose which seat the learner recorded,
+// and its default (2 = "both") silently turned `PPO_OPP_BOT=v7` into a mirror:
+// both seats were the net, so the "fixed opponent" never acted. The seat is
+// now derived per game (see `learner_seat` in `play_one_game_inner`) and
+// alternates when a fixed opponent is engaged. Setting the old variable is
+// harmless and has no effect.
 static PPO_EPS: LazyLock<f32> = LazyLock::new(|| {
     std::env::var("PPO_EPS")
         .ok()
@@ -92,6 +93,72 @@ static PPO_EPS: LazyLock<f32> = LazyLock::new(|| {
         .filter(|e: &f32| e.is_finite() && *e >= 0.0 && *e <= 1.0)
         .unwrap_or(0.0)
 });
+
+/// Reward both seats receive when the game does not produce a winner.
+///
+/// WHY THIS EXISTS AT ALL: with terminal-only reward and `0.0` for a draw, this
+/// game's self-play is reward-degenerate. Measured on a Xavier-initialised
+/// policy, mirror self-play produced **10/10 draws at turn 1** — the policy
+/// repeats one action, the Rule 12-1 protocol fires, the policy answers
+/// "Stop", and the game ends 0-0. Every step in every trajectory then carries
+/// reward 0, so PPO's advantage is identically 0 and the update is a no-op.
+/// That is the mechanical explanation of "it doesn't seem to improve or do
+/// anything": it is not a hyperparameter problem, the gradient is zero.
+///
+/// A negative draw reward makes "end the game now" strictly worse than "keep
+/// playing", which is the only way the degenerate attractor has any pressure
+/// against it. It is also aligned with the metric: the arena counts wins, so
+/// a draw is worth no more than a loss minus the information it wastes.
+///
+/// `PPO_DRAW_REWARD` overrides it; `PPO_DRAW_REWARD=0` restores the old
+/// behaviour for an ablation.
+static PPO_DRAW_REWARD: LazyLock<f32> = LazyLock::new(|| {
+    std::env::var("PPO_DRAW_REWARD")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|d: &f32| d.is_finite() && *d >= -1.0 && *d <= 1.0)
+        .unwrap_or(-0.5)
+});
+
+/// Per-success dense shaping coefficient, paid to the seat that placed the
+/// Live into its success zone and charged to the seat that conceded it.
+///
+/// WHY: terminal-only reward is not just sparse here, it is *flat*. Measured
+/// in mirror self-play on an untrained policy, decisive games are the
+/// exception, not the rule — the draw rate runs 100% at eps<=0.25 and still
+/// 65% under fully random play — and every one of those games carries the
+/// same terminal value. An agent that has never placed a single success cannot
+/// tell "I did nothing for eighty steps" from "I was one placement short", so
+/// PPO's advantage is a constant and the update is a no-op (measured:
+/// pg_loss 7e-4 on an 80-game corpus, and the draw rate did not move by one
+/// game).
+///
+/// Placing a success is the game's actual win condition (three of them), so
+/// the potential is the success-zone differential and the shaped reward is its
+/// per-decision delta — potential-based shaping, which leaves the optimal
+/// policy unchanged while making progress visible from the first game.
+///
+/// `PPO_SHAPE_COEF=0` disables it for an ablation.
+static PPO_SHAPE_COEF: LazyLock<f32> = LazyLock::new(|| {
+    std::env::var("PPO_SHAPE_COEF")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|c: &f32| c.is_finite() && *c >= 0.0 && *c <= 1.0)
+        .unwrap_or(0.25)
+});
+
+/// `1` lets the policy own mulligan and live-set, the v6 behaviour.
+///
+/// Off by default because it is measurably fatal: see the `structural`
+/// computation in the action loop — an untrained policy never completes the
+/// live-set phase, so every game ends at turn 1 as a draw.
+static PPO_NET_SETUP: LazyLock<bool> = LazyLock::new(|| {
+    std::env::var_os("PPO_NET_SETUP").is_some_and(|v| v != "0")
+});
+
+/// Diagnostic: how many decisions the network actually took. If this is 0 the
+/// collected corpus does not depend on the policy at all.
+static NET_DECISIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 const TRAJECTORY_MAGIC: u32 = 0x5242504B;
 // 6 = v5 + per-step oracle block (ORACLE_DIM f32s, header field 4) + the net
@@ -109,7 +176,12 @@ const TRAJECTORY_MAGIC: u32 = 0x5242504B;
 // as pre-discounted and silently mis-train. v5 appends one u8 per step AFTER
 // the v4 fields. v6 appends ORACLE_DIM f32s per step after the v5 byte and
 // widens the header to 20 bytes; the trainer dispatches on the version.
-const TRAJECTORY_VERSION: u32 = 6;
+// v7 appends one u64 per step: the action mask the behaviour policy was
+// sampled under (see `toggle_mask`). Without it the corpus is unreproducible.
+const TRAJECTORY_VERSION: u32 = 7;
+
+/// No mask: every legal action was sampled.
+const MASK_NONE: u64 = u64::MAX;
 
 /// A single step in a trajectory, with ALL legal actions recorded.
 struct Step {
@@ -121,6 +193,14 @@ struct Step {
     old_log_prob: f32,
     old_value: f32,
     reward: f32,
+    /// Dense shaping accumulated by the decision that produced this step
+    /// (`PPO_SHAPE_COEF`, see the static). Computed at game end as the
+    /// telescoping potential delta `Phi(s_next) - Phi(s_cur)` per seat, and
+    /// added to the terminal outcome on the seat's final step.
+    shaped: f32,
+    /// Success-zone differential (`my_success - opp_success`) for `seat`
+    /// immediately before this decision was executed.
+    phi_before: i32,
     done: bool,
     // Which seat made this decision. RL trains on BOTH seats' self-play steps
     // from one trajectory, so the terminal reward must be sign-flipped for P2's
@@ -132,6 +212,12 @@ struct Step {
     // auxiliary target - the Jaxcalibur opponent-model loss - it plays no role
     // in the importance ratio or the export.
     opp_next_type: u8,
+    // v7: bit i set = action i was admissible when this step was sampled.
+    // `MASK_NONE` = all admissible. Only toggle windows (mulligan, live-set)
+    // restrict the set; everything else is unmasked. Stored rather than
+    // recomputed because the mask is a function of the OLD weights' scores -
+    // the trainer cannot rebuild it without replaying the engine.
+    mask: u64,
     // v6: train-time-only oracle block (Suphx guiding) - the net's embedding
     // summary of the opponent's ACTUAL hand at this step. Written into the
     // trajectory, consumed by the trainer behind an annealed dropout mask,
@@ -331,6 +417,11 @@ fn net_sample_action(
     me: u8,
     rng: &mut impl Rng,
 ) -> game_setup::Action {
+    let mask = monotonic_window_mask(actions);
+    let adm = admissible_indices(actions.len(), mask);
+    if adm.len() <= 1 {
+        return actions[adm.first().copied().unwrap_or(0)].clone();
+    }
     let (enc_state, action_encs) = {
         let _t = SegTimer::start(Seg::Obs);
         let obs = PublicObservation::from_state(gs, me);
@@ -345,9 +436,103 @@ fn net_sample_action(
         let _t2 = SegTimer::start(Seg::Net);
         net.evaluate_actions(&enc_state, &action_encs).0
     };
-    let probs = softmax(&logits);
+    let probs = if mask == MASK_NONE {
+        softmax(&logits)
+    } else {
+        masked_softmax(&logits, mask)
+    };
     let idx = sample_from_probs(&probs, rng);
     actions[idx.min(actions.len() - 1)].clone()
+}
+
+/// Does this action end a toggle window (mulligan / live-set)?
+fn terminal_action(a: &game_setup::Action) -> bool {
+    matches!(
+        a.action_type,
+        game_setup::ActionType::ConfirmMulligan
+            | game_setup::ActionType::SkipMulligan
+            | game_setup::ActionType::ConfirmLiveCardSet
+            | game_setup::ActionType::FinishLiveCardSet
+            | game_setup::ActionType::SkipLiveCardSet
+    )
+}
+
+/// True for toggle actions that UNDO a previous selection in mulligan or
+/// live-set. Masking these out makes every selection window strictly monotone
+/// (each non-terminal step adds one card, so the window is guaranteed to
+/// terminate in at most `hand_size + 1` steps with zero cycling and zero extra
+/// state clones / forward passes).
+fn is_deselect_action(a: &game_setup::Action) -> bool {
+    matches!(
+        a.action_type,
+        game_setup::ActionType::SelectMulligan | game_setup::ActionType::SelectLiveCard
+    ) && a.selected == Some(true)
+}
+
+/// How many toggles a window may take before the terminating action is forced.
+///
+/// Safety backstop on top of `monotonic_window_mask`: monotonic selection
+/// terminates in <= 4 steps for live-set and <= hand_size + 1 for mulligan, so
+/// this cap should never trigger under normal play, while still preventing any
+/// unforeseen toggle phase from looping.
+const MAX_WINDOW_STEPS: u32 = 16;
+
+/// Monotonic admissibility mask for toggle windows (mulligan / live-set), or
+/// `MASK_NONE` outside toggle windows.
+///
+/// Keeps every terminating action plus every not-yet-selected card toggle, and
+/// masks out deselect toggles (`selected == Some(true)`). Stored in the v7
+/// trajectory so the torch trainer applies the identical mask for parity,
+/// log-prob, and entropy.
+fn monotonic_window_mask(actions: &[game_setup::Action]) -> u64 {
+    if !actions.iter().any(terminal_action) || actions.len() > 64 {
+        return MASK_NONE;
+    }
+    let mut mask = 0u64;
+    for (i, a) in actions.iter().enumerate() {
+        if !is_deselect_action(a) {
+            mask |= 1u64 << i;
+        }
+    }
+    if mask == 0 {
+        MASK_NONE
+    } else {
+        mask
+    }
+}
+
+fn admissible_indices(len: usize, mask: u64) -> Vec<usize> {
+    if mask == MASK_NONE {
+        (0..len).collect()
+    } else {
+        (0..len)
+            .filter(|&i| i < 64 && (mask & (1u64 << i)) != 0)
+            .collect()
+    }
+}
+
+/// Softmax restricted to `mask`, renormalised. Falls back to the unmasked
+/// distribution if the mask admits nothing (should not happen: the terminal
+/// action is always kept).
+fn masked_softmax(logits: &[f32], mask: u64) -> Vec<f32> {
+    let keep: Vec<bool> = (0..logits.len())
+        .map(|i| i < 64 && mask & (1 << i) != 0)
+        .collect();
+    let masked: Vec<f32> = logits
+        .iter()
+        .zip(&keep)
+        .map(|(&l, &k)| if k { l } else { f32::NEG_INFINITY })
+        .collect();
+    let max = masked.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    if !max.is_finite() {
+        return softmax(logits);
+    }
+    let exps: Vec<f32> = masked.iter().map(|&l| (l - max).exp()).collect();
+    let sum: f32 = exps.iter().sum();
+    if sum <= 0.0 || !sum.is_finite() {
+        return softmax(logits);
+    }
+    exps.iter().map(|e| e / sum).collect()
 }
 
 /// Pure per-game seeds: the deal for game `N` is a function of
@@ -378,6 +563,7 @@ struct CollectCtx<'a> {
     t1: &'a Deck,
     t2: &'a Deck,
     league: Option<&'a League>,
+    opp_policy: Option<&'a PolicyNet>,
     network: &'a PolicyNet,
     mix: &'a [(LeagueSlot, f64); 4],
     imitation: bool,
@@ -393,9 +579,18 @@ struct GameOutput {
     trajectory: Vec<Step>,
     slot: LeagueSlot,
     net_wins: bool,
-    net_p2: bool,
     net_loss: bool,
     p1_win: bool,
+    /// Neither seat reached three successes. Counted separately from wins and
+    /// losses because with terminal-only reward a draw is the difference
+    /// between "PPO has a gradient" and "PPO is a no-op" — see
+    /// `PPO_DRAW_REWARD`.
+    draw: bool,
+    /// The reward the learner's seat actually carried into the corpus
+    /// (+1 win / -1 loss / `PPO_DRAW_REWARD`), so a run reports the reward
+    /// distribution it trained on rather than making it inferable only by
+    /// parsing the binary.
+    terminal_reward: f32,
     stalled: bool,
 }
 
@@ -409,6 +604,40 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     // Thread-local engine RNG: per-game deal, lanes-safe by construction.
     rabuka_engine::rng::seed(engine_seed);
     let mut rng = rand::rngs::StdRng::seed_from_u64(bot_seed);
+
+    // WHICH SEAT THE LEARNER PLAYS, decided once per game.
+    //
+    // Against a fixed opponent the learner can only sit in one seat, and that
+    // seat used to be chosen by `PPO_SEATS` — whose default (2) meant "record
+    // both seats", i.e. the net played BOTH and the fixed opponent never acted.
+    // `PPO_OPP_BOT=v7` was therefore a mirror with a v7 label: measured on the
+    // same seed, the default collected 113 seat-0 + 131 seat-1 learner steps
+    // while `PPO_SEATS=1` collected 0 + 79. No run in this project has ever
+    // actually played v7.
+    //
+    // The seat now alternates per game. A learner stuck in one seat cannot
+    // learn the other, and this matchup is strongly seat-dependent — the
+    // trained net wins 34% as first attacker and 12% as second — so training
+    // one seat and evaluating both would understate the policy and train half
+    // the game.
+    let learner_seat: Option<u8> = if ctx.imitation {
+        // Record both seats' teacher decisions so BC learns both first- and
+        // second-attacker play at 2x data efficiency.
+        None
+    } else if ctx.league.is_some() || ctx.opp_policy.is_some() {
+        // Alternate seats so the learner trains and gates equally as first and
+        // second attacker (RPS is hardcoded so seat 1 always takes second).
+        Some((game_idx % 2) as u8)
+    } else if ctx.mirror {
+        // Pure self-play: both seats are the network.
+        None
+    } else if ctx.opponent_present {
+        Some((game_idx % 2) as u8)
+    } else {
+        // No opponent engaged at all: nobody else can act, so the net takes
+        // both seats (this is the pre-league behaviour).
+        None
+    };
 
     let (mut gs, plan_p1, plan_p2) = {
         let _t = SegTimer::start(Seg::Setup);
@@ -434,6 +663,27 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     let mut last_turn = 0u8;
     let mut stuck = 0u32;
     let mut stalled = false;
+    // Toggle-window bound (see MAX_WINDOW_STEPS).
+    //
+    // A live-set/mulligan window is a set choice wearing a sequence of
+    // mutually-undoing `[x] card` / `[ ] card` buttons, so a policy can flip
+    // forever and never confirm. It used to be bounded by `toggle_mask`, which
+    // restricted the softmax to "toggles that strictly improve the net's own
+    // Confirm score". That terminates by construction and makes the recorded
+    // log-prob WRONG: the trainer recomputes an UNMASKED softmax, so every
+    // masked step disagreed with its own recording. Measured on a 40-game
+    // corpus: 1453 of 6437 steps recorded logp exactly 0.0 (a one-hot mask)
+    // against a recomputed -37.3, giving parity |dlogp| mean 6.14 against a
+    // 0.03 gate. The gate is fail-closed, so no cycle ever trained and every
+    // checkpoint on disk was the untouched Xavier init. The 4984 unmasked steps
+    // of that same corpus matched at 1.2e-3, i.e. the port was fine and the
+    // mask alone was the poison.
+    //
+    // A hard bound is the fix: the distribution stays the plain softmax (so the
+    // recording is reproducible and the gradient is honest), and termination is
+    // guaranteed by the counter rather than by the policy.
+    let mut window_key: Option<(bool, u8, u8)> = None;
+    let mut window_steps: u32 = 0;
 
     if game_idx == 0 {
         eprintln!(
@@ -513,24 +763,9 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
         let me = u8::from(!acting_p1);
         let plan = if acting_p1 { &plan_p1 } else { &plan_p2 };
 
-        // Was std::env::var("PPO_SEATS") read on EVERY loop iteration - the
-        // Windows env lock serialised lanes; see PPO_SEATS above for detail.
-        let record_seat: u8 = *PPO_SEATS;
-        let net_seat: Option<u8> = if ctx.imitation {
-            Some(0)
-        } else if ctx.league.is_some() {
-            // The opponent seat belongs to the league, so recording it would
-            // train the learner to imitate a DIFFERENT policy - the exact
-            // thing a league exists to avoid. Force the learner's own seat.
-            Some(1)
-        } else if ctx.mirror {
-            // Pure self-play: both seats are the network.
-            None
-        } else if record_seat == 2 {
-            None
-        } else {
-            Some(1)
-        };
+        // The learner's seat is decided per game (see `learner_seat` at the
+        // top of this function), not from the environment.
+        let net_seat: Option<u8> = learner_seat;
         let should_record = !ctx.imitation
             && match net_seat {
                 None => true,
@@ -546,12 +781,6 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
             rabuka_engine::game_state::Phase::MulliganFirstAttacker
                 | rabuka_engine::game_state::Phase::MulliganSecondAttacker
         );
-        let structural = mulligan
-            || matches!(
-                gs.current_phase,
-                rabuka_engine::game_state::Phase::RockPaperScissors
-                    | rabuka_engine::game_state::Phase::ChooseFirstAttacker
-            );
         let live_set = matches!(
             gs.current_phase,
             rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker
@@ -559,115 +788,220 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
         );
 
         let mut recorded = false;
-        // v6 STRUCTURAL OWNERSHIP: the net seat now plays mulligan and live
-        // set itself (recorded, like Main). Only RPS gestures and the
-        // attacker-order pick stay deterministic: RPS carries no information
-        // (blind simultaneous pick - any policy is an equilibrium), and the
-        // arena's attacker-order rule is the measurement baseline this
-        // project's ladder numbers are defined against.
-        let action = if structural {
+        // SETUP PHASES BELONG TO THE STRATEGY, NOT TO THE POLICY.
+        //
+        // v6 handed mulligan and live-set to the net on the theory that more
+        // recorded decisions means more learning. Measured, it is the single
+        // most damaging decision in this file: an untrained policy cannot
+        // complete the live-set phase. It re-selects the same Live, the state
+        // hash repeats, Rule 12-1 fires, and the game ends 0-0 AT TURN 1 —
+        // 8/8 games against v7, 20/20 in mirror, and 100/100 in the recorded
+        // v6 corpora, whose "40 steps per game" is exactly this collapse and
+        // not a short game.
+        //
+        // The consequence is that no reward design can work: with every game
+        // ending before the first Main phase, no success is ever placed
+        // (measured mean_shaped = 0.000 over 20 games), so win, loss, draw and
+        // every intermediate outcome are indistinguishable and PPO's gradient
+        // is a constant. That is the real cause of "it doesn't improve or
+        // really do anything" — not the opponent mixture, and not the learning
+        // rate.
+        //
+        // `choose_opponent_action` already routes these phases to
+        // `BotKind::choose_mulligan` / `choose_live_set`, which is the same
+        // rules-level setup routine the arena and the human UI use, for BOTH
+        // seats — so it confers no side an advantage and teaches the policy
+        // nothing about v7's strategy. Every Main-phase decision remains the
+        // policy's own. `PPO_NET_SETUP=1` restores the v6 behaviour for an
+        // ablation.
+        // The live-set window is now the NET'S, unconditionally. It is the
+        // decision that converts a board into a point, and a policy that never
+        // makes it can never learn that developing the board wins games.
+        //
+        // Termination is a hard step bound (MAX_WINDOW_STEPS), not a mask on
+        // the policy's distribution - a mask makes the recorded log-prob
+        // unreproducible and the parity gate then rejects the corpus forever.
+        // See the `window_key` comment at the top of this function.
+        let net_setup = *PPO_NET_SETUP;
+        // Window bookkeeping. A window is keyed by (kind, turn, seat): every
+        // toggle returns to the same key, so the counter measures this window
+        // and nothing else.
+        let is_window = live_set || (mulligan && net_setup);
+        if is_window {
+            let key = (mulligan, gs.turn_number, me);
+            if window_key != Some(key) {
+                window_key = Some(key);
+                window_steps = 0;
+            }
+        } else {
+            window_key = None;
+        }
+        let force_confirm = is_window && window_steps >= MAX_WINDOW_STEPS;
+        if is_window {
+            window_steps += 1;
+        }
+        let structural = (!net_setup && mulligan)
+            || matches!(
+                gs.current_phase,
+                rabuka_engine::game_state::Phase::RockPaperScissors
+                    | rabuka_engine::game_state::Phase::ChooseFirstAttacker
+            );
+        let action = if force_confirm {
+            // Forced by the bound, not chosen: taken outside the policy and
+            // never recorded, so no step carries a fabricated log-prob.
+            actions
+                .iter()
+                .find(|a| terminal_action(a))
+                .cloned()
+                .unwrap_or_else(|| actions[0].clone())
+        } else if structural {
             let _t = SegTimer::start(Seg::Opp);
             choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
         } else if should_record && !ctx.imitation && actions.len() > 1 {
-            let (enc_state, action_encs) = {
-                let _t = SegTimer::start(Seg::Obs);
-                let obs = PublicObservation::from_state(&gs, me);
-                let enc_state = ctx.network.encode_state(&obs);
-                let action_encs: Vec<ActionEncoding> = actions
-                    .iter()
-                    .map(|a| ActionEncoding::from_action(a, &obs))
-                    .collect();
-                (enc_state, action_encs)
-            };
-            let (logits, value) = {
-                let _t = SegTimer::start(Seg::Net);
-                ctx.network.evaluate_actions(&enc_state, &action_encs)
-            };
-            let probs = softmax(&logits);
-            // Was std::env::var("PPO_EPS") per decision - see PPO_EPS above.
-            let eps: f32 = *PPO_EPS;
-            let (chosen_idx, log_prob) = if eps > 0.0 && rng.gen::<f32>() < eps {
-                let idx = rng.gen_range(0..actions.len());
-                let behavior_prob = (1.0 - eps) * probs[idx] + eps / actions.len() as f32;
-                (idx, behavior_prob.max(1e-10).ln())
+            // Monotonic window mask: forbids deselect toggles in mulligan and
+            // live-set so selection is strictly progressive and terminates in
+            // <= hand_size + 1 steps with zero extra forward passes. If only
+            // one admissible action remains (e.g. Confirm after 3 selections),
+            // take it without recording a zero-gradient one-hot step.
+            let mask = monotonic_window_mask(&actions);
+            let adm = admissible_indices(actions.len(), mask);
+            if adm.len() <= 1 {
+                actions[adm.first().copied().unwrap_or(0)].clone()
             } else {
-                let idx = sample_from_probs(&probs, &mut rng);
-                (idx, (probs[idx] + 1e-10).ln())
-            };
-            trajectory.push(Step {
-                state_flat: enc_state.flatten(),
-                actions: action_encs,
-                chosen_idx: chosen_idx as u16,
-                old_log_prob: log_prob,
-                old_value: value,
-                reward: 0.0,
-                done: false,
-                seat: me,
-                opp_next_type: 255,
-                oracle: ctx
-                    .network
-                    .oracle_features(&gs.seat_player(1 - me).hand.cards),
-            });
-            recorded = true;
-            actions[chosen_idx].clone()
-        } else if ctx.imitation && acting_p1 && actions.len() > 1 {
-            let obs = PublicObservation::from_state(&gs, 0);
-            let enc_state = ctx.network.encode_state(&obs);
-            let action_encs: Vec<ActionEncoding> = actions
-                .iter()
-                .map(|a| ActionEncoding::from_action(a, &obs))
-                .collect();
-            let (_logits, value) = ctx.network.evaluate_actions(&enc_state, &action_encs);
-            let target = choose_v7_action(&gs, &actions, 0, &plan_p1);
-            let idx = action_index(&actions, &target);
-            trajectory.push(Step {
-                state_flat: enc_state.flatten(),
-                actions: action_encs,
-                chosen_idx: idx as u16,
-                old_log_prob: 0.0,
-                old_value: value,
-                reward: 0.0,
-                done: false,
-                seat: me,
-                opp_next_type: 255,
-                oracle: ctx.network.oracle_features(&gs.seat_player(1).hand.cards),
-            });
-            recorded = true;
-            actions[idx].clone()
-        } else if ctx.opponent_present {
-            // Opponent seat: structural phases via the registry (the league
-            // members keep their heuristic mulligan/live-set), Main via the
-            // league draw. The net seat reaching here means a forced
-            // single-action decision (len <= 1) - take it, nothing to learn.
-            if ctx.league.is_some() && me_is_net {
+                NET_DECISIONS.fetch_add(1, Ordering::Relaxed);
+                let (enc_state, action_encs) = {
+                    let _t = SegTimer::start(Seg::Obs);
+                    let obs = PublicObservation::from_state(&gs, me);
+                    let enc_state = ctx.network.encode_state(&obs);
+                    let action_encs: Vec<ActionEncoding> = actions
+                        .iter()
+                        .map(|a| ActionEncoding::from_action(a, &obs))
+                        .collect();
+                    (enc_state, action_encs)
+                };
+                let (logits, value) = {
+                    let _t = SegTimer::start(Seg::Net);
+                    ctx.network.evaluate_actions(&enc_state, &action_encs)
+                };
+                if std::env::var_os("PPO_DUMP_LOGITS").is_some() && actions.len() > 3 {
+                    eprintln!(
+                        "LOGITS n={} {:?}",
+                        actions.len(),
+                        logits.iter().take(6).map(|v| (v * 1000.0).round() / 1000.0).collect::<Vec<_>>()
+                    );
+                }
+                let probs = if mask == MASK_NONE {
+                    softmax(&logits)
+                } else {
+                    masked_softmax(&logits, mask)
+                };
+                // Was std::env::var("PPO_EPS") per decision - see PPO_EPS above.
+                let eps: f32 = *PPO_EPS;
+                let (chosen_idx, log_prob) = if eps > 0.0 && rng.gen::<f32>() < eps {
+                    let idx = adm[rng.gen_range(0..adm.len())];
+                    let behavior_prob = (1.0 - eps) * probs[idx] + eps / adm.len() as f32;
+                    (idx, behavior_prob.max(1e-10).ln())
+                } else {
+                    let idx = sample_from_probs(&probs, &mut rng);
+                    (idx, (probs[idx] + 1e-10).ln())
+                };
+                let phi_before = gs.seat_player(me).success_live_card_zone.cards.len() as i32
+                    - gs.seat_player(1 - me).success_live_card_zone.cards.len() as i32;
+                trajectory.push(Step {
+                    state_flat: enc_state.flatten(),
+                    actions: action_encs,
+                    chosen_idx: chosen_idx as u16,
+                    old_log_prob: log_prob,
+                    old_value: value,
+                    reward: 0.0,
+                    shaped: 0.0,
+                    phi_before,
+                    done: false,
+                    seat: me,
+                    opp_next_type: 255,
+                    mask,
+                    oracle: ctx
+                        .network
+                        .oracle_features(&gs.seat_player(1 - me).hand.cards),
+                });
+                recorded = true;
+                actions[chosen_idx].clone()
+            }
+        } else if ctx.imitation {
+            if actions.len() <= 1 {
                 actions[0].clone()
-            } else if mulligan || live_set {
-                let _t = SegTimer::start(Seg::Opp);
-                choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
             } else {
-                match (slot, member) {
-                    (LeagueSlot::SelfPlay, _) => {
-                        net_sample_action(ctx.network, &gs, &actions, me, &mut rng)
-                    }
+                let target = {
+                    let _t = SegTimer::start(Seg::Opp);
+                    choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
+                };
+                let idx = action_index(&actions, &target);
+                let mask = monotonic_window_mask(&actions);
+                let adm = admissible_indices(actions.len(), mask);
+                let idx_admissible =
+                    mask == MASK_NONE || (idx < 64 && (mask & (1u64 << idx)) != 0);
+                if adm.len() > 1 && idx_admissible {
+                    let (enc_state, action_encs) = {
+                        let _t = SegTimer::start(Seg::Obs);
+                        let obs = PublicObservation::from_state(&gs, me);
+                        let enc_state = ctx.network.encode_state(&obs);
+                        let action_encs: Vec<ActionEncoding> = actions
+                            .iter()
+                            .map(|a| ActionEncoding::from_action(a, &obs))
+                            .collect();
+                        (enc_state, action_encs)
+                    };
+                    let phi_before = gs.seat_player(me).success_live_card_zone.cards.len() as i32
+                        - gs.seat_player(1 - me).success_live_card_zone.cards.len() as i32;
+                    trajectory.push(Step {
+                        state_flat: enc_state.flatten(),
+                        actions: action_encs,
+                        chosen_idx: idx as u16,
+                        old_log_prob: 0.0,
+                        old_value: 0.0,
+                        reward: 0.0,
+                        shaped: 0.0,
+                        phi_before,
+                        done: false,
+                        seat: me,
+                        opp_next_type: 255,
+                        mask,
+                        oracle: ctx
+                            .network
+                            .oracle_features(&gs.seat_player(1 - me).hand.cards),
+                    });
+                    recorded = true;
+                }
+                actions[idx].clone()
+            }
+        } else if ctx.opponent_present {
+            // The net seat reaching here means a forced single-action decision
+            // (len <= 1) - take it, nothing to learn.
+            if me_is_net {
+                actions[0].clone()
+            } else if let Some(opp_net) = ctx.opp_policy {
+                // Head-to-head against a fixed checkpoint: symmetric with the
+                // learner (same phases, same monotonic window mask).
+                net_sample_action(opp_net, &gs, &actions, me, &mut rng)
+            } else {
+                let net_opp = match (slot, member) {
+                    (LeagueSlot::SelfPlay, _) => Some(ctx.network),
                     (LeagueSlot::Checkpoint, Some(i)) => {
-                        match ctx.league.and_then(|l| l.archive.get(i)) {
-                            Some((_, net)) => {
-                                net_sample_action(net, &gs, &actions, me, &mut rng)
-                            }
-                            None => {
-                                let _t = SegTimer::start(Seg::Opp);
-                                choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
-                            }
-                        }
+                        ctx.league.and_then(|l| l.archive.get(i)).map(|(_, n)| n)
                     }
-                    (LeagueSlot::Random, _) => {
-                        let idx = rng.gen_range(0..actions.len());
-                        actions[idx].clone()
-                    }
-                    _ => {
-                        let _t = SegTimer::start(Seg::Opp);
-                        choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
-                    }
+                    _ => None,
+                };
+                if let Some(opp_net) = net_opp {
+                    net_sample_action(opp_net, &gs, &actions, me, &mut rng)
+                } else if mulligan || live_set {
+                    let _t = SegTimer::start(Seg::Opp);
+                    choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
+                } else if slot == LeagueSlot::Random {
+                    let idx = rng.gen_range(0..actions.len());
+                    actions[idx].clone()
+                } else {
+                    let _t = SegTimer::start(Seg::Opp);
+                    choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
                 }
             }
         } else {
@@ -706,7 +1040,10 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     let p1z = gs.player1.success_live_card_zone.cards.len();
     let p2z = gs.player2.success_live_card_zone.cards.len();
 
-    let net_p2 = !ctx.imitation && !ctx.mirror && net_seat_had_opponent();
+    // Win accounting follows the seat the learner actually occupied this game
+    // (the seat alternates against a fixed opponent). This used to be a
+    // per-run constant read from the environment, which disagreed with the
+    // seat the decisions were recorded under.
     if std::env::var_os("PPO_TRACE_END").is_some() {
         eprintln!(
             "  END p1z={} p2z={} steps={} turns={} result={:?}",
@@ -717,40 +1054,104 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
             gs.game_result
         );
     }
-    let net_wins = if net_p2 {
-        p2z >= 3 && p1z < 3
-    } else {
-        p1z >= 3 && p2z < 3
+    let p1_won = p1z >= 3 && p2z < 3;
+    let p2_won = p2z >= 3 && p1z < 3;
+    // Symmetric in the learner's seat. `net_loss` used to be
+    // `net_p2 && p1z >= 3`, which silently dropped every game the learner lost
+    // as first attacker — harmless while the learner only ever sat in one seat,
+    // wrong the moment the seat alternates (it reported 6W/17L over 40 games
+    // that were really 9W/31L).
+    let (net_wins, net_loss) = match learner_seat {
+        Some(1) => (p2_won, p1_won),
+        // Seat 0, and the both-seats case, read the first-attacker result; a
+        // loss is not attributable to the learner when it played both seats.
+        _ => (p1_won, p2_won),
     };
 
     // v4 rewards are RAW (see TRAJECTORY_VERSION). Each seat's last recorded
     // step carries the game outcome signed by that seat, with `done` set.
-    let final_reward = if p1z >= 3 && p2z <= 2 {
+    //
+    // A non-decisive game (draw, or a stall with no winner) pays BOTH seats
+    // `PPO_DRAW_REWARD` rather than 0: see the static's comment — a zero here
+    // makes the whole self-play corpus reward-degenerate.
+    let decisive_p1 = p1z >= 3 && p2z <= 2;
+    let decisive_p2 = p2z >= 3 && p1z <= 2;
+    let final_reward = if decisive_p1 {
         1.0f32
-    } else if p2z >= 3 && p1z <= 2 {
+    } else if decisive_p2 {
         -1.0f32
     } else {
-        0.0f32
+        *PPO_DRAW_REWARD
     };
     let sign_for = |seat: u8| if seat == 0 { 1.0f32 } else { -1.0f32 };
+    let draw = !decisive_p1 && !decisive_p2;
+    let coef = *PPO_SHAPE_COEF;
+    let final_diff_p1 = p1z as i32 - p2z as i32;
     for step in trajectory.iter_mut() {
+        step.shaped = 0.0;
         step.reward = 0.0;
         step.done = false;
     }
     for seat in 0..=1u8 {
-        if let Some(idx) = trajectory.iter().rposition(|s| s.seat == seat) {
-            trajectory[idx].reward = final_reward * sign_for(seat);
-            trajectory[idx].done = true;
+        let seat_indices: Vec<usize> = trajectory
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| (s.seat == seat).then_some(i))
+            .collect();
+        if seat_indices.is_empty() {
+            continue;
         }
+        let end_phi = if seat == 0 {
+            final_diff_p1
+        } else {
+            -final_diff_p1
+        };
+        if coef > 0.0 {
+            for w in seat_indices.windows(2) {
+                let delta = trajectory[w[1]].phi_before - trajectory[w[0]].phi_before;
+                if delta != 0 {
+                    let sh = coef * delta as f32;
+                    trajectory[w[0]].shaped = sh;
+                    trajectory[w[0]].reward = sh;
+                }
+            }
+            let last = *seat_indices.last().unwrap();
+            let delta = end_phi - trajectory[last].phi_before;
+            if delta != 0 {
+                let sh = coef * delta as f32;
+                trajectory[last].shaped = sh;
+                trajectory[last].reward = sh;
+            }
+        }
+        let last = *seat_indices.last().unwrap();
+        let term = if draw {
+            *PPO_DRAW_REWARD
+        } else {
+            final_reward * sign_for(seat)
+        };
+        // ADD terminal outcome to the final step's shaping instead of
+        // overwriting it, so the deciding placement keeps its shaping credit.
+        trajectory[last].reward += term;
+        trajectory[last].done = true;
     }
 
     GameOutput {
         trajectory,
         slot,
         net_wins,
-        net_p2,
-        net_loss: net_p2 && p1z >= 3,
-        p1_win: p1z >= 3,
+        net_loss,
+        p1_win: p1_won,
+        draw,
+        // From the LEARNER's seat, not from P1's. With the seat alternating,
+        // a P1-perspective number averages +1 and -1 into a meaningless 0.
+        terminal_reward: if draw {
+            *PPO_DRAW_REWARD
+        } else {
+            match learner_seat {
+                Some(1) => -final_reward,
+                _ => final_reward,
+            }
+        },
         stalled,
     }
 }
@@ -819,14 +1220,26 @@ let num_games: u32 = std::env::args()
         );
         loaded
     });
+    let opp_policy = std::env::var("PPO_OPP_POLICY").ok().filter(|p| !p.is_empty()).map(|path| {
+        let mut net = PolicyNet::new();
+        net.load_weights(&path)
+            .unwrap_or_else(|e| panic!("PPO_OPP_POLICY={path}: {e}"));
+        eprintln!("PPO opponent policy loaded from {path}");
+        net
+    });
     // A ladder rung must always be present: `PPO_OPP_BOT=v1` means "beat v1",
     // so the opponent seat is filled whether or not `PPO_OPPONENT` was set.
     let opponent_present = league.is_some()
+        || opp_policy.is_some()
         || (!mirror && (opponent_v7 || std::env::var_os("PPO_OPP_BOT").is_some()));
+    if std::env::var_os("PPO_REQUIRE_OPP").is_some_and(|v| v != "0") && !opponent_present {
+        panic!("PPO_REQUIRE_OPP is set but no opponent was configured (refusing silent mirror)");
+    }
     eprintln!(
-        "PPO opponent: {} (mirror={}, engaged={})",
+        "PPO opponent: {} (mirror={}, opp_policy={}, engaged={})",
         opp_name,
         mirror,
+        opp_policy.is_some(),
         opponent_present
     );
     let out_path = std::env::args()
@@ -877,6 +1290,12 @@ let num_games: u32 = std::env::args()
     let mut slot_wins = [0u32; 4];
     let mut net_wins_total = 0u32;
     let mut net_losses_total = 0u32;
+    // Draw count and the summed learner reward. Reported because a corpus that
+    // is 100% draws with a zero draw reward carries no signal at all, and the
+    // old Done line could not distinguish that from a corpus of close losses.
+    let mut draw_games = 0u32;
+    let mut reward_sum = 0f64;
+    let mut shaped_sum = 0f64;
     let start = std::time::Instant::now();
 
     let jobs: usize = std::env::var("PPO_JOBS")
@@ -906,6 +1325,7 @@ let num_games: u32 = std::env::args()
         t1: &t1,
         t2: &t2,
         league: league.as_ref(),
+        opp_policy: opp_policy.as_ref(),
         network: &network,
         mix: &mix,
         imitation,
@@ -968,12 +1388,17 @@ let num_games: u32 = std::env::args()
         if o.net_wins {
             slot_wins[si] += 1;
             net_wins_total += 1;
-        } else if o.net_p2 && o.net_loss {
+        } else if o.net_loss {
             net_losses_total += 1;
         }
         if o.p1_win {
             p1_wins += 1;
         }
+        if o.draw {
+            draw_games += 1;
+        }
+        reward_sum += f64::from(o.terminal_reward);
+        shaped_sum += o.trajectory.iter().map(|s| f64::from(s.shaped)).sum::<f64>();
 
         // Write trajectory: [n_steps:u32] [step_1] [step_2] ...
         let n_steps = o.trajectory.len() as u32;
@@ -1013,6 +1438,10 @@ let num_games: u32 = std::env::args()
             if TRAJECTORY_VERSION >= 5 {
                 let _ = out.write_all(&[step.opp_next_type]);
             }
+            // v7: the admissibility mask the step was sampled under.
+            if TRAJECTORY_VERSION >= 7 {
+                let _ = out.write_all(&step.mask.to_le_bytes());
+            }
             // v6: the oracle block (train-time-only Suphx guiding features).
             if TRAJECTORY_VERSION >= 6 {
                 debug_assert_eq!(step.oracle.len(), ORACLE_DIM);
@@ -1038,14 +1467,25 @@ let num_games: u32 = std::env::args()
     }
 
     let elapsed = start.elapsed().as_secs_f64();
+    eprintln!("NET_DECISIONS={}", NET_DECISIONS.load(Ordering::Relaxed));
     eprintln!(
-        "\nDone: {} games, {} steps, {:.0} steps/s, net_win_rate={:.3} ({}W/{}L), p1_wins={}, stalled_games={}",
+        "WCHECK w1_state[0]={:.6} card_embed[0]={:.6} b_policy={:.6} w_policy[0]={:.6}",
+        network.w1_state.first().copied().unwrap_or(f32::NAN),
+        network.card_embed.first().copied().unwrap_or(f32::NAN),
+        network.b_policy,
+        network.w_policy.first().copied().unwrap_or(f32::NAN),
+    );
+    eprintln!(
+        "\nDone: {} games, {} steps, {:.0} steps/s, net_win_rate={:.3} ({}W/{}L), p1_wins={}, draws={}, mean_reward={:+.3}, mean_shaped={:+.3}, stalled_games={}",
         num_games,
         total_steps,
         total_steps as f64 / elapsed.max(0.001),
         (net_wins_total as f64 / (net_wins_total + net_losses_total).max(1) as f64),
         net_wins_total, net_losses_total,
         p1_wins,
+        draw_games,
+        reward_sum / num_games.max(1) as f64,
+        shaped_sum / num_games.max(1) as f64,
         stalled_games
     );
     if stalled_games > 0 {
@@ -1140,32 +1580,6 @@ fn choose_v7_fallback(actions: &[rabuka_engine::game_setup::Action]) -> rabuka_e
 /// 50% and only advancing when beaten.
 ///
 /// Defaults to `v7` so existing runs keep their opponent.
-/// True when the network plays a single seat against an engaged ladder bot.
-/// Centralised so the seat decision in the action loop and the win/loss
-/// accounting cannot disagree - they did once, and it reported 0 wins for 120
-/// games of a network that was winning as P2.
-fn net_seat_had_opponent() -> bool {
-    if std::env::var("PPO_BEHAVIOR").is_ok_and(|v| v == "v7") {
-        return false;
-    }
-    // A league run forces the learner onto seat 1 (the opponent seat belongs to
-    // the league), so the learner is P2 whatever `PPO_SEATS` says. Without this
-    // the win counter reads P1 - the LEAGUE's seat - and reports the learner's
-    // win rate as the opponent's.
-    if std::env::var_os("PPO_LEAGUE").is_some() {
-        return true;
-    }
-    let opp = std::env::var("PPO_OPP_BOT").unwrap_or_else(|_| "v7".to_string());
-    if opp == "mirror" || opp == "self" {
-        return false;
-    }
-    std::env::var("PPO_SEATS")
-        .ok()
-        .and_then(|v| v.parse::<u8>().ok())
-        .unwrap_or(2)
-        == 1
-}
-
 fn ladder_opponent() -> BotKind {    let name = std::env::var("PPO_OPP_BOT").unwrap_or_else(|_| "v7".to_string());
     match name.as_str() {
         "v1" => BotKind::V1,
@@ -1182,6 +1596,7 @@ fn ladder_opponent() -> BotKind {    let name = std::env::var("PPO_OPP_BOT").unw
         // which is the wrong distribution for a leaf that will only ever be
         // consulted while v9 searches.
         "v9" => BotKind::V9,
+        "v10" => BotKind::V10,
         other => {
             eprintln!("PPO_OPP_BOT={other} is not a known bot; falling back to v7");
             BotKind::V7

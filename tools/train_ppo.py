@@ -17,8 +17,8 @@ because the exported weights are loaded by the Rust collector/arena):
     value   = tanh(w_value . h + b_value)
 
 where enc_i is `ActionEncoding::encode` (see encode_actions for the exact
-arithmetic, including the UNGUARDED choice_option/16.0 and the two sentinel
-guards) and the embed tables are trainable parameters.
+arithmetic, including the three sentinel guards for choice_option, card_index,
+and final_cost) and the embed tables are trainable parameters.
 
 Corpus: trajectory v4 (raw rewards; each seat's last recorded step carries
 the signed terminal outcome with done=1). GAE runs per seat within each
@@ -86,7 +86,7 @@ STATE_DIM = (
 )  # 2398
 # What the TRAINER'S trunk sees: engine state + the oracle block appended.
 TRUNK_INPUT_DIM = STATE_DIM + ORACLE_DIM
-SCHEMA_VERSION = 8.0
+SCHEMA_VERSION = 9.0
 
 TRAJECTORY_MAGIC = 0x5242504B
 TRAJECTORY_VERSION = 6
@@ -144,6 +144,11 @@ class Corpus:
         # aux head silently trains on zero targets.
         self.opp_next = []        # list of int (255 = none) -> [S]
         self.opp_next_ok = True
+        # v7: per-step admissibility mask (bit i = action i was sampled under
+        # the behaviour distribution). u64::MAX = unmasked, which is every step
+        # except toggle windows. See load_trajectories.
+        self.masks = []
+        self.mask_ok = True
         self.game_ranges = []     # [(start, end)] into the step axis
         self.n_games = 0
         self.finalized = False
@@ -171,6 +176,11 @@ class Corpus:
             )
         else:
             self.opp_next = np.full(len(self.chosen), -1, dtype=np.int64)
+        if self.mask_ok and len(self.masks) == len(self.chosen):
+            self.masks = np.asarray(self.masks, dtype=np.uint64)
+        else:
+            # Pre-v7 corpus: nothing was masked, so every action was admissible.
+            self.masks = np.full(len(self.chosen), np.uint64(2**64 - 1), np.uint64)
         self.ptr = np.zeros(len(self.fields) + 1, dtype=np.int64)
         self.ptr[1:] = np.cumsum([len(f) for f in self.fields])
         self.flat_fields = (
@@ -200,6 +210,7 @@ class Corpus:
             self.reward, self.done, self.seat = other.reward, other.done, other.seat
             self.opp_next, self.opp_next_ok = (
                 other.opp_next, other.opp_next_ok)
+            self.masks, self.mask_ok = other.masks, other.mask_ok
             self.game_ranges, self.n_games = other.game_ranges, other.n_games
             return
         offset = len(self.chosen)
@@ -214,6 +225,8 @@ class Corpus:
         self.seat.extend(other.seat)
         self.opp_next.extend(other.opp_next)
         self.opp_next_ok = self.opp_next_ok and other.opp_next_ok
+        self.masks.extend(other.masks)
+        self.mask_ok = self.mask_ok and other.mask_ok
         self.game_ranges.extend(
             (g0 + offset, g1 + offset) for g0, g1 in other.game_ranges
         )
@@ -234,6 +247,14 @@ def load_trajectories(path):
             "recollect with the v6 collector"
         )
     has_opp_next = version >= 5  # one extra u8 per step (255 = none)
+    # v7: one u64 per step - the admissibility mask the behaviour policy was
+    # sampled under. A toggle window (mulligan / live-set) restricts the action
+    # set to progress-making toggles plus the confirm, and the mask depends on
+    # the OLD weights' scores over positions this trainer never sees, so it
+    # cannot be recomputed. Without it every masked step disagrees with its own
+    # recording (measured: 1453 of 6437 steps recorded logp exactly 0.0 against
+    # a recomputed -37.3) and the parity gate rejects the corpus forever.
+    has_mask = version >= 7
     # v6: per-step oracle block (ORACLE_DIM f32s) + the widened 20-byte header.
     if version >= 6:
         oracle_dim = struct.unpack_from("<I", buf, 16)[0]
@@ -306,6 +327,9 @@ def load_trajectories(path):
                 # v5: opponent-next-action type for the aux head; 255 = none.
                 corpus.opp_next.append(buf[pos])
                 pos += 1
+            if has_mask:
+                corpus.masks.append(struct.unpack_from("<Q", buf, pos)[0])
+                pos += 8
             if version >= 6:
                 corpus.oracle.append(
                     np.frombuffer(buf, dtype="<f4", count=ORACLE_DIM, offset=pos).copy()
@@ -355,8 +379,10 @@ def compute_gae(corpus, gamma, lam):
                     # Bootstrap from this seat's next recorded step; if this
                     # is the seat's un-flagged last step (defensive - the v4
                     # collector always flags it), bootstrap from 0.
+                    # Include `corpus.reward[i]` so per-step potential-based
+                    # shaping actually enters GAE instead of being dropped.
                     next_v = V[idx[j + 1]] if j + 1 < len(idx) else 0.0
-                    delta = gamma * next_v - v
+                    delta = corpus.reward[i] + gamma * next_v - v
                     gae = delta + gamma * lam * gae
                 adv[i] = gae
                 ret[i] = gae + v
@@ -413,14 +439,15 @@ class PolicyNet(nn.Module):
         z_emb = self.zone_embed[zone.clamp(0, NUM_ZONES - 1)]
 
         zero_f = lambda t: torch.zeros_like(t, dtype=torch.float32)
+        one_f = lambda t: torch.ones_like(t, dtype=torch.float32)
         extras = torch.stack(
             [
                 pos.float() / 3.0,
-                zero_f(pos),
+                torch.where(choice == 65535, zero_f(choice), one_f(choice)),
                 zero_f(pos),
                 zero_f(pos),
                 ability.float() / 8.0,
-                choice.float() / 16.0,  # UNGUARDED in Rust (65535 -> 4095.9)
+                torch.where(choice == 65535, zero_f(choice), choice.float() / 16.0),
                 torch.where(cidx == 255, zero_f(cidx), cidx.float() / 16.0),
                 ccount.float() / 8.0,
                 (flags & 1).float(),
@@ -433,8 +460,15 @@ class PolicyNet(nn.Module):
         )
         return torch.cat([a_emb, c_emb, z_emb, extras], dim=1)
 
-    def logits_flat(self, h, step_of_action, fields):
-        """h: [B, HIDDEN]; step_of_action: [M]; fields: [M, 10]. -> [M]."""
+    def logits_flat(self, h, step_of_action, fields, masks=None):
+        """h: [B, HIDDEN]; step_of_action: [M]; fields: [M, 10]. -> [M].
+
+        `masks` is the per-action admissibility bit vector (v7 trajectories):
+        actions outside it were not part of the behaviour distribution, so they
+        must not enter the normaliser. Applying it here - before the logsumexp,
+        in both the parity pass and the update - is what makes the recorded
+        log-prob reproducible.
+        """
         q = h @ self.q_proj  # [B, 64]
         enc = self.encode_actions(fields)  # [M, 173]
         a = F.relu(h[step_of_action] + F.linear(enc, self.w1_action))
@@ -455,7 +489,15 @@ class PolicyNet(nn.Module):
             + self.v_zone[torch.where(z_ok, zone, torch.zeros_like(zone))] * z_ok.float()
             + self.v_pos[torch.where(p_ok, pos, torch.zeros_like(pos))] * p_ok.float()
         )
-        return base + pointer
+        out = base + pointer
+        if masks is not None:
+            # A large FINITE negative, not -inf: torch.where() evaluates both
+            # branches, so 0 * (-inf) in the entropy term is nan, and one nan
+            # gradient poisons every shared parameter (pg_loss, v_loss and
+            # grad_norm all came back nan on the first masked run). exp(-1e9)
+            # is exactly 0 in f32, so the distribution is identical.
+            out = out.masked_fill(~masks, -1e9)
+        return out
 
 
 # ── Opponent-next-action auxiliary head (Jaxcalibur pattern) ────────────────
@@ -551,11 +593,19 @@ def export_weights_bin(model, path):
 # ── Gather helper ───────────────────────────────────────────────────────────
 
 def gather_actions(corpus, idx):
-    """Concatenated action rows + per-action step ids for the given steps."""
+    """Concatenated action rows + per-action step ids + admissibility bits."""
+    counts = corpus.ptr[idx + 1] - corpus.ptr[idx]
     rows = np.concatenate([np.arange(corpus.ptr[i], corpus.ptr[i + 1]) for i in idx])
-    step_of_action = np.repeat(np.arange(len(idx)), corpus.ptr[idx + 1] - corpus.ptr[idx])
+    step_of_action = np.repeat(np.arange(len(idx)), counts)
     fields = torch.from_numpy(np.concatenate([corpus.step_slices[i] for i in idx]))
-    return rows, step_of_action, fields
+    # v7 mask: bit j of step i's u64 says action j was sampled under the
+    # behaviour distribution. `local` is the action's index inside its step.
+    local = np.arange(rows.size, dtype=np.uint64) - np.repeat(
+        np.cumsum(counts, dtype=np.int64) - counts, counts
+    ).astype(np.uint64)
+    bits = np.repeat(corpus.masks[idx], counts) >> local
+    allowed = torch.from_numpy((bits & np.uint64(1)).astype(np.bool_))
+    return rows, step_of_action, fields, allowed
 
 
 # ── Training ────────────────────────────────────────────────────────────────
@@ -579,9 +629,9 @@ def evaluate_logp_value(model, corpus, device, idx_all, chunk=4096):
         )
         h = model.trunk(states)
         v = model.value(h)
-        _, soa_np, fields = gather_actions(corpus, idx)
+        _, soa_np, fields, allowed = gather_actions(corpus, idx)
         soa = torch.from_numpy(soa_np).to(device)
-        logits = model.logits_flat(h, soa, fields.to(device))
+        logits = model.logits_flat(h, soa, fields.to(device), allowed.to(device))
         lse = segment_logsumexp(logits, soa, len(idx))
         counts = corpus.ptr[idx + 1] - corpus.ptr[idx]
         starts = np.zeros(len(idx), dtype=np.int64)
@@ -632,6 +682,10 @@ def train(args):
     model = model.to(device)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"loaded {args.init} ({n_params:,} params)")
+
+    if args.bc:
+        train_bc(args, model, corpus, device)
+        return
 
     # ── Parity gate ─────────────────────────────────────────────────────
     idx_all = np.arange(S)
@@ -689,6 +743,10 @@ def train(args):
 
     # ── GAE + advantage normalisation (once, over the whole batch) ──────
     adv, ret = compute_gae(corpus, args.gamma, args.lam)
+    # Clamp value targets to [-1, 1] because model.value() is tanh-bounded;
+    # with terminal ±1 plus dense shaping, unclamped returns reach ±1.25..1.75
+    # and saturate tanh.
+    ret = np.clip(ret, -1.0, 1.0)
     a_mean, a_std = float(adv.mean()), float(adv.std()) + 1e-8
     adv_n = (adv - a_mean) / a_std
     print(
@@ -751,19 +809,30 @@ def train(args):
         "pg": 0.0, "v": 0.0, "ent": 0.0, "kl": 0.0, "clip": 0.0, "gn": 0.0, "n": 0,
         "aux": 0.0, "aux_acc": 0.0, "aux_n": 0,
     }
+    metrics = None
+    if args.metrics_out:
+        parent = os.path.dirname(os.path.abspath(args.metrics_out))
+        os.makedirs(parent, exist_ok=True)
+        metrics = open(args.metrics_out, "w", encoding="utf-8")
+        metrics.write(
+            "epoch,pg_loss,v_loss,entropy,approx_kl,clipfrac,grad_norm,"
+            "aux_loss,aux_acc\n"
+        )
     epochs_run = 0
     stop = False
     for epoch in range(args.epochs):
         epochs_run = epoch + 1
+        prev = dict(stats)
         perm = torch.randperm(S, generator=gen).numpy()
         for mb_start in range(0, S, args.minibatch):
             idx = perm[mb_start:mb_start + args.minibatch]
             if len(idx) == 0:
                 continue
-            _, soa_np, fields_np = gather_actions(corpus, idx)
+            _, soa_np, fields_np, allowed_np = gather_actions(corpus, idx)
             idx_t = torch.from_numpy(idx)
             soa = torch.from_numpy(soa_np).to(device)
             fields = fields_np.to(device)
+            allowed = allowed_np.to(device)
 
             # Trunk input: engine state ++ annealed oracle block. The mask is
             # drawn per step from the SAME seeded generator as the epoch
@@ -776,7 +845,7 @@ def train(args):
             states_b = torch.cat([states_t[idx_t], oracle_b], dim=1).to(device)
 
             h = model.trunk(states_b)
-            logits = model.logits_flat(h, soa, fields)
+            logits = model.logits_flat(h, soa, fields, allowed)
             lse = segment_logsumexp(logits, soa, len(idx))
             counts = corpus.ptr[idx + 1] - corpus.ptr[idx]
             starts = np.zeros(len(idx), dtype=np.int64)
@@ -785,10 +854,18 @@ def train(args):
             arange_b = torch.arange(len(idx), device=device)
             new_logp = (logits - lse[soa])[chosen_flat]
 
-            # Per-step entropy: -sum_a p_a log p_a over the step's actions.
+            # Per-step entropy: -sum_a p_a log p_a over the step's ADMISSIBLE
+            # actions. Masked logits are -inf, so p*log p is 0*(-inf) = nan;
+            # the where() keeps the term exact instead of poisoning the batch.
             logp_flat = logits - lse[soa]
+            p_flat = logp_flat.exp()
+            ent_flat = torch.where(
+                allowed, -p_flat * logp_flat, torch.zeros_like(p_flat)
+            )
             entropy = torch.zeros(len(idx), device=device)
-            entropy = entropy.index_add(0, soa, -logp_flat.exp() * logp_flat)[arange_b]
+            entropy = entropy.index_add(0, soa, ent_flat)
+            n_allowed = torch.zeros(len(idx), device=device)
+            n_allowed = n_allowed.index_add(0, soa, allowed.float())
 
             olp = old_logp_t[idx_t].to(device)
             adv_b = adv_t[idx_t].to(device)
@@ -814,9 +891,11 @@ def train(args):
             # entropy bonus's gradient direction (this pushes toward uniform,
             # the entropy bonus merely pushes away from one-hot).
             if args.kl_uniform_weight > 0.0:
-                counts_b = counts_t[idx_t].to(device)
+                # |A_i| is the ADMISSIBLE count: a toggle window with one
+                # surviving action has no room to spread mass, so pushing it
+                # toward uniform would fight the progress mask.
                 loss = loss + args.kl_uniform_weight * (
-                    torch.log(counts_b) - entropy
+                    torch.log(n_allowed) - entropy
                 ).mean()
 
             if opp_head is not None:
@@ -849,6 +928,27 @@ def train(args):
                 stats["gn"] += float(gn)
                 stats["n"] += 1
 
+        if metrics is not None:
+            en = max(stats["n"] - prev["n"], 1)
+            an = stats["aux_n"] - prev["aux_n"]
+            aux_loss = (
+                (stats["aux"] - prev["aux"]) / an if an > 0 else float("nan")
+            )
+            aux_acc = (
+                (stats["aux_acc"] - prev["aux_acc"]) / an if an > 0 else float("nan")
+            )
+            metrics.write(
+                f"{epoch},"
+                f"{(stats['pg'] - prev['pg']) / en:.6f},"
+                f"{(stats['v'] - prev['v']) / en:.6f},"
+                f"{(stats['ent'] - prev['ent']) / en:.6f},"
+                f"{(stats['kl'] - prev['kl']) / en:.6f},"
+                f"{(stats['clip'] - prev['clip']) / en:.6f},"
+                f"{(stats['gn'] - prev['gn']) / en:.6f},"
+                f"{aux_loss:.6f},{aux_acc:.6f}\n"
+            )
+            metrics.flush()
+
         epoch_kl = stats["kl"] / max(stats["n"], 1)
         if args.target_kl > 0 and epoch_kl > 1.5 * args.target_kl:
             print(
@@ -858,6 +958,9 @@ def train(args):
             stop = True
         if stop:
             break
+
+    if metrics is not None:
+        metrics.close()
 
     n = max(stats["n"], 1)
     dt = time.time() - t0
@@ -897,7 +1000,178 @@ def train(args):
 
     nbytes = export_weights_bin(model, args.out)
     torch.save(model.state_dict(), args.out + ".pt")
-    print(f"exported {args.out} ({nbytes:,} bytes, schema v8) + {args.out}.pt")
+    print(f"exported {args.out} ({nbytes:,} bytes, schema v{int(SCHEMA_VERSION)}) + {args.out}.pt")
+
+
+def train_bc(args, model, corpus, device):
+    """Supervised behaviour-cloning warm-start from teacher demonstrations.
+
+    Trains the policy head by cross-entropy on the teacher's chosen actions
+    (under the same monotonic window mask PPO uses) and the value head by MSE
+    against discounted game returns (clamped to [-1, 1]). Splits by game so
+    holdout top-1 accuracy is an honest generalisation check, and exports the
+    best validation checkpoint.
+    """
+    S = len(corpus)
+    # Monte-Carlo discounted returns per seat within each game (lam=1, V=0).
+    ret = np.zeros(S, dtype=np.float32)
+    for g0, g1 in corpus.game_ranges:
+        for seat in (0, 1):
+            idx = [i for i in range(g0, g1) if corpus.seat[i] == seat]
+            g = 0.0
+            for i in reversed(idx):
+                g = float(corpus.reward[i]) + (0.0 if corpus.done[i] else args.gamma * g)
+                ret[i] = g
+    ret = np.clip(ret, -1.0, 1.0)
+
+    n_games = len(corpus.game_ranges)
+    n_val_games = max(1, int(round(n_games * args.bc_val_frac))) if n_games >= 4 else 0
+    val_start = n_games - n_val_games
+    train_idx = np.concatenate([
+        np.arange(g0, g1, dtype=np.int64)
+        for g0, g1 in corpus.game_ranges[:val_start]
+        if g1 > g0
+    ])
+    val_idx = (
+        np.concatenate([
+            np.arange(g0, g1, dtype=np.int64)
+            for g0, g1 in corpus.game_ranges[val_start:]
+            if g1 > g0
+        ])
+        if n_val_games > 0
+        else np.zeros(0, dtype=np.int64)
+    )
+    print(
+        f"BC warm-start: {len(train_idx)} train steps ({val_start} games), "
+        f"{len(val_idx)} val steps ({n_val_games} games), epochs={args.epochs}, lr={args.lr}"
+    )
+
+    states_t = torch.from_numpy(corpus.states)
+    ret_t = torch.from_numpy(ret)
+    opt = torch.optim.Adam(model.parameters(), lr=args.lr)
+    gen = torch.Generator().manual_seed(args.seed + 1)
+
+    def eval_split(split_idx):
+        if len(split_idx) == 0:
+            return 0.0, 0.0, 0.0, 0.0
+        model.eval()
+        tot_ce = 0.0
+        tot_ok = 0
+        tot_n = 0
+        pass_true = 0
+        pass_pred = 0
+        with torch.no_grad():
+            for st in range(0, len(split_idx), args.minibatch):
+                idx = split_idx[st:st + args.minibatch]
+                _, soa_np, fields_np, allowed_np = gather_actions(corpus, idx)
+                idx_t = torch.from_numpy(idx)
+                soa = torch.from_numpy(soa_np).to(device)
+                fields = fields_np.to(device)
+                allowed = allowed_np.to(device)
+                states_b = torch.cat(
+                    [states_t[idx_t], torch.zeros(len(idx), ORACLE_DIM)], dim=1
+                ).to(device)
+                h = model.trunk(states_b)
+                logits = model.logits_flat(h, soa, fields, allowed)
+                lse = segment_logsumexp(logits, soa, len(idx))
+                counts = corpus.ptr[idx + 1] - corpus.ptr[idx]
+                starts = np.zeros(len(idx), dtype=np.int64)
+                np.cumsum(counts[:-1], out=starts[1:])
+                chosen_flat = torch.from_numpy(starts + corpus.chosen[idx]).to(device)
+                logp = logits - lse[soa]
+                tot_ce += float((-logp[chosen_flat]).sum().item())
+                # Top-1 accuracy & Pass-rate diagnostic (atype 0 = Pass).
+                lg_cpu = logits.cpu().numpy()
+                at_cpu = fields_np[:, 0].numpy()
+                for k in range(len(idx)):
+                    a0, a1 = int(starts[k]), int(starts[k] + counts[k])
+                    pred = int(np.argmax(lg_cpu[a0:a1]))
+                    true = int(corpus.chosen[idx[k]])
+                    if pred == true:
+                        tot_ok += 1
+                    if at_cpu[a0 + true] == 0:
+                        pass_true += 1
+                    if at_cpu[a0 + pred] == 0:
+                        pass_pred += 1
+                tot_n += len(idx)
+        return (
+            tot_ce / max(tot_n, 1),
+            tot_ok / max(tot_n, 1),
+            pass_pred / max(tot_n, 1),
+            pass_true / max(tot_n, 1),
+        )
+
+    best_val_acc = -1.0
+    best_sd = None
+    t0 = time.time()
+    for epoch in range(args.epochs):
+        model.train()
+        perm = train_idx[torch.randperm(len(train_idx), generator=gen).numpy()]
+        tr_ce = 0.0
+        tr_v = 0.0
+        tr_ent = 0.0
+        nb = 0
+        for st in range(0, len(perm), args.minibatch):
+            idx = perm[st:st + args.minibatch]
+            if len(idx) == 0:
+                continue
+            _, soa_np, fields_np, allowed_np = gather_actions(corpus, idx)
+            idx_t = torch.from_numpy(idx)
+            soa = torch.from_numpy(soa_np).to(device)
+            fields = fields_np.to(device)
+            allowed = allowed_np.to(device)
+            states_b = torch.cat(
+                [states_t[idx_t], torch.zeros(len(idx), ORACLE_DIM)], dim=1
+            ).to(device)
+            h = model.trunk(states_b)
+            logits = model.logits_flat(h, soa, fields, allowed)
+            lse = segment_logsumexp(logits, soa, len(idx))
+            counts = corpus.ptr[idx + 1] - corpus.ptr[idx]
+            starts = np.zeros(len(idx), dtype=np.int64)
+            np.cumsum(counts[:-1], out=starts[1:])
+            chosen_flat = torch.from_numpy(starts + corpus.chosen[idx]).to(device)
+            logp_flat = logits - lse[soa]
+            ce = -logp_flat[chosen_flat].mean()
+            p_flat = logp_flat.exp()
+            ent_flat = torch.where(
+                allowed, -p_flat * logp_flat, torch.zeros_like(p_flat)
+            )
+            entropy = torch.zeros(len(idx), device=device).index_add(0, soa, ent_flat).mean()
+            v = model.value(h)
+            v_loss = 0.5 * ((v - ret_t[idx_t].to(device)) ** 2).mean()
+            # Mild entropy regularisation keeps the BC warm-start stochastic
+            # enough for PPO to explore immediately instead of collapsing to 1-hot.
+            loss = ce + args.vf_coef * v_loss - args.ent_coef * entropy
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), args.max_grad_norm)
+            opt.step()
+            tr_ce += float(ce.item())
+            tr_v += float(v_loss.item())
+            tr_ent += float(entropy.item())
+            nb += 1
+
+        val_ce, val_acc, p_pred, p_true = eval_split(val_idx)
+        print(
+            f"  bc epoch {epoch + 1:2d}/{args.epochs}: "
+            f"train_ce={tr_ce / max(nb, 1):.4f} v_loss={tr_v / max(nb, 1):.4f} "
+            f"ent={tr_ent / max(nb, 1):.3f} | val_ce={val_ce:.4f} val_acc={val_acc:.3f} "
+            f"(pass pred={p_pred:.1%} true={p_true:.1%})"
+        )
+        if val_acc > best_val_acc:
+            best_val_acc = val_acc
+            best_sd = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+    if best_sd is not None:
+        model.load_state_dict({k: v.to(device) for k, v in best_sd.items()})
+    print(f"BC done in {time.time() - t0:.1f}s (best val_acc={best_val_acc:.3f})")
+
+    for name, p in model.named_parameters():
+        if not torch.isfinite(p).all():
+            raise SystemExit(f"REFUSING EXPORT: {name} has non-finite values")
+    nbytes = export_weights_bin(model, args.out)
+    torch.save(model.state_dict(), args.out + ".pt")
+    print(f"exported {args.out} ({nbytes:,} bytes, schema v{int(SCHEMA_VERSION)}) + {args.out}.pt")
 
 
 def build_argparser():
@@ -910,6 +1184,11 @@ def build_argparser():
         help="schema-v7 weights to warm-start from (collector's PPO_SAVE_POLICY output)",
     )
     p.add_argument("--out", default="policy_next.bin", help="exported weights path")
+    p.add_argument(
+        "--metrics-out",
+        default=None,
+        help="optional CSV path for per-epoch pg/value/entropy/KL metrics",
+    )
     p.add_argument("--epochs", type=int, default=4)
     p.add_argument("--minibatch", type=int, default=2048)
     p.add_argument("--lr", type=float, default=3e-4)
@@ -955,6 +1234,17 @@ def build_argparser():
         default=0.01,
         help="weight of the zero-avoiding KL(policy||uniform) regularizer "
         "(Jaxcalibur pattern; 0 disables)",
+    )
+    p.add_argument(
+        "--bc",
+        action="store_true",
+        help="supervised behaviour-cloning warm-start (for PPO_BEHAVIOR=v7 corpora)",
+    )
+    p.add_argument(
+        "--bc-val-frac",
+        type=float,
+        default=0.1,
+        help="fraction of games held out for BC validation",
     )
     return p
 

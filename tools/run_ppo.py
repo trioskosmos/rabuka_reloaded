@@ -281,6 +281,8 @@ def learn(i: int, args, parts: list[Path]) -> bool:
         str(LEAGUE / "cand.bin"),
         "--out",
         str(RUN / "policy_next.bin"),
+        "--metrics-out",
+        str(LOGS / f"metrics_{i}.csv"),
         "--epochs",
         str(args.epochs),
         "--lr",

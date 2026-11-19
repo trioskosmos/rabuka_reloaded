@@ -91,6 +91,43 @@
 //! 47.8% on seed 33 — seed noise). The honest state is: the search no longer
 //! hurts, and it still does not know more than v8 at any budget tried.
 //!
+//! ## Status: `RolloutPolicy::NetLeaf` measured as a regression (2026-11-18)
+//!
+//! The one arm that was still untried was a LEARNED leaf: keep the v6 rollout
+//! and the horizon, and score the leaf with the trained value head instead of
+//! v7's `value()`. That is the AlphaZero split, and it is the answer to "look
+//! at potential game states like a chess engine would".
+//!
+//! It loses. Paired, both seats, seeds 11/23/31, n = 2400 per pairing, zero
+//! draws (`tools/netleaf_gate.sh`):
+//!
+//! | v9 leaf | vs v7 | vs v8 |
+//! | --- | --- | --- |
+//! | v7's `value()` (this file's default) | 53.3% | 48.1% |
+//! | net value head (`V9_ROLLOUT=netleaf`) | 47.3% | 42.7% |
+//!
+//! The value head itself is fine on its own distribution — `tools/value_probe.py`
+//! reads AUC 0.763 for V(s) predicting a win on `corpus_9.bin`. The problem is
+//! that `V` was fitted to the returns of a policy that reaches 21.5% against
+//! v7, so it answers "how good is this for a player who will go on to play like
+//! the net", and the leaf asks about a player who will go on to play like v6.
+//! A value function is a property of its policy; it does not transfer.
+//!
+//! Two things this measurement cost that are worth not repeating:
+//!
+//! - **`min_gain` is in leaf units and the leaves do not share a scale.** At
+//!   the v7 default of 0.25 the net leaf produced 0 overrides in 81 decisions
+//!   and the arm measured nothing. It now defaults per leaf (0.07 for the value
+//!   head, its measured override median).
+//! - **Truncating the rollout early is worse, not better.** A 16-tick cut
+//!   measured 40-45% vs v8; the longer the rollouts run, the less the net's
+//!   opinion matters. Both leaves now read the same horizon.
+//!
+//! `NetLeaf` stays as an opt-in arm (`V9_ROLLOUT=netleaf`, `V9_NET=<file>`)
+//! because the next attempt reuses it unchanged: fit the value head on
+//! positions from v8-vs-v6 games and re-run the same gate. Until that clears
+//! 53.3% vs v7, this file's default leaf stays v7's.
+//!
 //! ## Budgets
 //!
 //! Deterministic on purpose (no wall-clock cap), same as v7_ismcts: two runs
@@ -150,6 +187,12 @@ fn pass() -> Action {
 fn config() -> Config {
     let worlds = v7_ismcts::env_usize("V9_WORLDS", 3);
     let sims = v7_ismcts::env_usize("V9_SIMS", 5);
+    let rollout = match std::env::var("V9_ROLLOUT").as_deref() {
+        Ok("v8live") => RolloutPolicy::V8Live,
+        Ok("v7main") => RolloutPolicy::V7Main,
+        Ok("netleaf") => RolloutPolicy::NetLeaf,
+        _ => RolloutPolicy::V6,
+    };
     Config {
         enabled: true,
         worlds,
@@ -177,26 +220,25 @@ fn config() -> Config {
         v7_leaf: true,
         min_z: v7_ismcts::env_f64("V9_MINZ", 1.0),
         // Minimum paired gain before the search may override v8's pick, in
-        // v7 leaf units (a placement is 1000, a good deploy ~50). Without
-        // this the search promoted every near-tie on a z that exploded to
-        // infinity under common random numbers — the measured cause of the
-        // regression. Default 0.25; `V9_MINGAIN=0` restores the old
-        // behaviour for the comparison.
-        min_gain: std::env::var("V9_MINGAIN")
-            .ok()
-            .and_then(|value| value.parse().ok())
-            .filter(|value: &f64| value.is_finite() && *value >= 0.0)
-            .unwrap_or(0.25),
+        // LEAF units. Without this the search promoted every near-tie on a z
+        // that exploded to infinity under common random numbers — the measured
+        // cause of the regression. The units are the leaf's, so the default
+        // follows the leaf: 0.25 for v7's eval (a quarter of one good deploy),
+        // 0.07 for the value head (the median of its measured override
+        // population). `V9_MINGAIN` overrides either.
+        min_gain: v7_ismcts::env_min_gain(
+            "V9_MINGAIN",
+            match rollout {
+                RolloutPolicy::NetLeaf => v7_ismcts::NET_LEAF_MIN_GAIN,
+                _ => v7_ismcts::V7_LEAF_MIN_GAIN,
+            },
+        ),
         // The rollout policy. `v6` (default) plays the sampled game with the
         // v6 heuristic top to bottom; `v8live` keeps v6 for development but
         // scores the live set with v8's own outcome-model chooser, so the
         // sampled leaf is valued in the same currency the root acts on. That
         // mismatch is the diagnosed cause of the v9 regression (a bigger
         // search is monotonically worse — bias, not variance).
-        rollout: match std::env::var("V9_ROLLOUT").as_deref() {
-            Ok("v8live") => RolloutPolicy::V8Live,
-            Ok("v7main") => RolloutPolicy::V7Main,
-            _ => RolloutPolicy::V6,
-        },
+        rollout,
     }
 }
