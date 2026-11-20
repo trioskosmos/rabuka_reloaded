@@ -511,6 +511,17 @@ is used correctly on every real distinct-name effect.
   all 21 corpus abilities that set `cost_limit` also set `cost_limit_operator`, so the
   `.or(operator)` fallback is never exercised. No behavioural change was warranted.
 
+Two further duplication claims from the same survey were **rejected** after a corpus check:
+
+- **Heart-count helpers:** no card has both `base_heart` and `need_heart` (mechanical
+  check: 0 of 2872), so base-else-need, `max(base, need)` and base-OR-need coincide for
+  every real card. The base-only and need-only helpers are scoped to printed
+  「元々持つハート」 / 「必要ハート」 clauses (e.g. `PL!-pb2-006-PP`, `PL!-bp5-009-P`),
+  not interchangeable duplicates.
+- **Per-unit counters:** zero per-unit nodes in `abilities.json` set `counted_by`,
+  `characters` or `unit`. The apparent divergence is clause-scoped (draw-only `energy`,
+  filtered `discard`, score and constant wrappers), not two implementations of one rule.
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the

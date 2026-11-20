@@ -774,9 +774,10 @@ git diff --check         →  clean
 ```
 
 Note: `refresh.py --check` is interpreter-sensitive — the committed blobs were
-produced by the Python 3.14 build at
-`C:/Users/trios/AppData/Local/Python/pythoncore-3.14-64/python.exe`; the default
-3.13 reports a spurious build-provenance drift.
+compressed with plain zlib 1.3.1, which the default `python` / `python3` (3.13)
+on PATH uses. `py -3` resolves to Python 3.14 with zlib 1.3.1.zlib-ng and reports a
+spurious `build provenance` drift; do NOT recompress the committed blob just to
+make that check pass.
 
 `~4816` is `test_inventory.py`'s parsed test-function estimate; **4809** is the
 number of tests actually executed by the Rust suite. They are different metrics
