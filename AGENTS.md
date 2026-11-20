@@ -47,6 +47,13 @@
 - **Fix at source, not sink**: Don't add complex routing logic; ensure the data is present where the choice is built.
 
 ## Failure points learned (2026-09-17, test re-sort + Toubatsu incident)
+- **⛔ SAME CARD NUMBER + DIFFERENT RARITY SUFFIX = THE SAME CARD.** The trailing printing suffix
+  is NOT part of card identity: `PL!SP-sd1-026-SD` and `PL!SP-sd1-026-SRL` are one card
+  (私のSymphony), `PL!S-bp2-005-R` and `PL!S-bp2-005-R＋` are one card, etc. A behaviour is
+  covered once it is proven on the base number; do NOT add parallel tests/variants for each
+  rarity printing — that is wheel-spinning, not coverage, and it inflates the inventory for
+  zero new evidence. Conversely, do NOT claim a "gap" because a clause was checked on only one
+  rarity printing. Only a DIFFERENT base number (e.g. `bp2` vs `pb2`) is a different card.
 - **⛔ VERIFY CARD IDENTITY against `cards/cards.json` before concluding anything.** `bp2` vs `pb2` (etc.) are DIFFERENT CARDS that share character + number — e.g. `PL!SP-bp2-011-R` (debut-only) vs `PL!SP-pb2-011-R` (auto + live-start). A test staging the wrong print tests nothing it claims. When a test's behavior contradicts its card's text, read the card's ACTUAL entry (name, cost, abilities) first — do not theorize about engine internals until identity is confirmed.
 - **⛔ The `similar_cards` quality prompt is a wrong-card detector — heed it.** Confusable numbers (bp2/pb2) staged in one file mean the test may drive a different card than its header claims. When auditing such files, assert the staged card's identity (`card_no` of the played id) or fix the number.
 - **⛔ Check `git log`/status for concurrent commits when results stop making sense.** The tree can move under you mid-session (a commit landing between your green run and your red run invalidates every assumption). `git log --oneline -5` + `git status --short` BEFORE bisecting.

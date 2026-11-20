@@ -325,7 +325,7 @@ cards are *accounted for* in the waitroom rather than merely absent from hand.
 
 ---
 
-## OPEN — `effects/score`, `effects/position`, `rules`
+## CLOSED — `effects/score`, `effects/position`, `rules`
 
 **FIXED before wave 14 (stale note; verified). S1. `PL!SP-bp5-026-L` "Let's be ONE" — 「ハートの総数が11以上」 staged at 17 and 4, never 11.**
 `>= 12`, `> 11`, or summing only the first two members all pass. Fix: `PL!SP-pb2-005-R` (9)
@@ -339,9 +339,16 @@ the sharp separator. Fix: `PL!S-bp5-007-R` (5) + two `PL!S-sd1-003-SD` (heart04:
 Same test's `assert!(initial_yell_revealed_cards.len() <= 9)` is an inequality where the Q116
 text fixes 9 exactly. Fix: `PL!S-PR-014-PR` (blade 6) + `PL!HS-pb1-014-R` (blade 4) = **10** → +1.
 
-**S4. `PL!SP-sd1-026-SD/SRL` 私のSymphony — the second printed clause has no assertion at all.**
-「(エールをすべて行った後、エールで出たドロー1つにつき、カードを1枚引く。)」 is never checked for
-either variant, although `9枚以上` itself is correctly bracketed at 9 and 8.
+**CLOSED as stale (2026-11-20). S4. `PL!SP-sd1-026` 私のSymphony — the alleged "second printed clause" is not on the card.**
+The quoted 「(エールをすべて行った後、エールで出たドロー1つにつき、カードを1枚引く。)」 survives
+only in `.workbuddy-ai/tmp/cards_prev.json`, an old scrape snapshot. The 2026-10-29 corpus swap
+already recorded that the API dropped this parenthetical *reminder* text from 11 cards; the
+engine never reads `parenthetical`, so no behaviour was lost. Verified directly: both
+`source_images/PL!SP-sd1-026-SD.webp` and `-SRL.webp` print only 「ライブ開始時 自分のエネルギーが
+9枚以上ある場合、このカードのスコアを＋１する。」, and current `cards.json` matches. `9枚以上` is
+bracketed at 9 (+1) and 8 (0) in `energy_threshold_score_pl_sp_sd1_026_sd_srl_test.rs`.
+The SRL "variant" is the SAME card as SD (same base number, different rarity printing), so no
+parallel-variant test is warranted — see the card-identity rule in `AGENTS.md`. No changes made.
 
 **S5. FIXED — `PL!SP-pb2-045-L` 絶対的LOVER — two inequalities where the value is exactly 1.**
 「…メンバー1人につき、このカードのスコアを＋1」 with `assert!(>= 1)` and `assert!(<= 1)` as
