@@ -445,7 +445,7 @@ use rabuka_engine::bot::v7_ismcts;
         let unset = std::env::var("V9_ROLLOUT");
         assert!(
             !matches!(unset.as_deref(), Ok("netleaf")),
-            "this test assumes V9_ROLLOUT is unset; got {unset:?}"
+            "precondition: this test assumes V9_ROLLOUT is unset; got {unset:?}"
         );
         let (gs, actions, _db) = choice_fixture();
         let v6 = v7_ismcts::rollout_action(&gs, &actions, 0, false, RolloutPolicy::V6);

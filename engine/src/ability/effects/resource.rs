@@ -981,7 +981,7 @@ pub(crate) fn execute_gain_surplus_heart(
                             _ => None,
                         })
                         .or_else(|| {
-                            // Fallback: handle_heart_color_selection stores the color in
+                            // Fallback: conditional_on.rs records the chosen colour in
                             // prohibition_effects as "selected_heart_color:{color}" before
                             // clear_choice_meta resets conditional_choice.
                             gs.prohibition_effects

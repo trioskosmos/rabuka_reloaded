@@ -1344,6 +1344,17 @@ impl AbilityEffect {
             .map(|op| op.as_str())
     }
 
+    /// `operation` with an explicit caller-supplied default.
+    ///
+    /// The field is decoded once into [`Operation`] at load time; this helper only
+    /// chooses the fallback for an effect that omits it. Callers used to spell
+    /// `operation_any().unwrap_or("…")` independently, and the three copies could
+    /// drift silently. The default remains the STRING form because the match arms
+    /// on `operation` are unchanged — this centralises the choice, not the type.
+    pub fn operation_or(&self, default: &'static str) -> &'static str {
+        self.operation_any().unwrap_or(default)
+    }
+
     pub fn optional_any(&self) -> Option<bool> {
         self.optional.or_else(|| {
             self.kind

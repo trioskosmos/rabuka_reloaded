@@ -30,8 +30,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let operation_binding = effect.operation_any();
-        let operation = operation_binding.unwrap_or("decrease");
+        let operation = effect.operation_or("decrease");
         let mut value: u8 = effect.value_or_count(0);
         let heart_colors = effect.heart_colors_any();
         let target = effect.target_name();
@@ -308,8 +307,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) {
-        let operation_binding = effect.operation_any();
-        let operation = operation_binding.unwrap_or("increase");
+        let operation = effect.operation_or("increase");
         let value: u8 = effect.value_any().unwrap_or(0);
         let target = effect.target_name();
         let card_type = effect.card_type_any().map(|ct| ct.as_card_str());

@@ -109,7 +109,6 @@
   "engine/tests/test_modules/effects/gain/blades/under_member/live_start_distinct_under_member_blades_test.rs": 1,
   "engine/tests/test_modules/effects/gain/blades/under_member/q278_q279_joint_card_under_member_blade_test.rs": 1,
   "engine/tests/test_modules/effects/gain/blades/under_member/shizuku_under_member_heart_copy_test.rs": 1,
-  "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_energy_color_choice_heart01_test.rs": 1,
   "engine/tests/test_modules/effects/gain/hearts/constants/ten_energy_constant_heart06_threshold_boundary_test.rs": 3,
   "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_chosen_heart_area_moved_member_test.rs": 1,
   "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_convert_selected_member_heart_color_test.rs": 6,

@@ -92,8 +92,7 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_modify_cost(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let op_binding = effect.operation_any();
-        let operation = op_binding.unwrap_or("add");
+        let operation = effect.operation_or("add");
         let target = effect.target_name();
         let ct_binding = effect.card_type_any();
         let card_type = ct_binding;
@@ -231,7 +230,7 @@ impl AbilityResolver {
         }
         log::debug!(
             "[MOD_COST_ENTRY] op={:?} offset={:?} reference={:?} value={:?} ids={:?}",
-            op_binding,
+            effect.operation_any(),
             effect.cost_offset_any(),
             effect.cost_reference_any(),
             effect.value_any(),
@@ -420,8 +419,7 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_activation_cost(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let operation_binding = effect.operation_any();
-        let operation = operation_binding.unwrap_or("increase");
+        let operation = effect.operation_or("increase");
         let value: u8 = effect.value_any().unwrap_or(0);
         let target = effect.target_name();
         let duration_binding = effect.duration_any();

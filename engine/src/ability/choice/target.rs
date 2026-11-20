@@ -196,9 +196,12 @@ impl super::resolver::AbilityResolver {
             Some(super::enums::SelectTargetKind::PositionDestination) => {
                 return self.handle_position_destination(gs, selected);
             }
-            Some(super::enums::SelectTargetKind::HeartColor) => {
-                return self.handle_heart_color_selection(gs, selected);
-            }
+            // NOTE: there is no heart-colour arm here on purpose. The live picker is
+            // `Choice::SelectHeartColor`, answered through `handle_heart_selection`, which
+            // parses the chosen option string. An old `SelectTarget { target: "heart_color" }`
+            // path used a numeric index against a hardcoded 7-colour table with an
+            // off-by-one; no constructor or card encoding ever produced that target, so the
+            // handler was removed rather than kept as a latent wrong-colour trap.
             Some(super::enums::SelectTargetKind::ChoiceType) => {
                 self.clear_choice_state(gs);
                 return Ok(());
@@ -430,30 +433,6 @@ impl super::resolver::AbilityResolver {
         self.selection.moved_cards.extend(ordered);
         self.in_flight.execution_context = ExecutionContext::None;
         self.clear_choice_state_and_resume(gs)
-    }
-
-    pub(in crate::ability::choice) fn handle_heart_color_selection(
-        &mut self,
-        gs: &mut GameState,
-        selected: &str,
-    ) -> Result<(), String> {
-        const HEART_VALS: [&str; 7] = [
-            "heart00", "heart01", "heart02", "heart03", "heart04", "heart05", "heart06",
-        ];
-        let Ok(idx) = selected.parse::<usize>() else {
-            log::warn!("[HEART_COLOR_SEL] non-numeric index {:?}; rejecting selection", selected);
-            return Err(format!("invalid selection: {:?}", selected));
-        };
-        if idx < HEART_VALS.len() {
-            let color = HEART_VALS[idx];
-            gs.prohibition_effects
-                .push(format!("selected_heart_color:{}", color));
-            if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.conditional_choice = Some(ConditionalChoice::Str(color.to_string()));
-            }
-        }
-        self.clear_choice_state(gs);
-        self.resume_pending_actions(gs)
     }
 
     /// The `choice_condition` step whose options the pending prompt belongs to.

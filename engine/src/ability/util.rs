@@ -1414,16 +1414,25 @@ pub fn card_matches_heart_colors(
     if heart_colors.is_empty() {
         return true;
     }
-    let result = card_db.get_card(card_id).is_none_or(|card| {
-        heart_colors.iter().any(|color| {
-            let hc = parse_heart_color(color);
-            card.base_heart.as_ref().map_or(
-                card.need_heart
-                    .as_ref()
-                    .is_some_and(|need| need.hearts.contains_key(&hc)),
-                |base| base.hearts.contains_key(&hc),
-            )
-        })
+    // Fail CLOSED for an id absent from the database (including the -1 empty-slot
+    // sentinel): an unknown card cannot be shown to carry a printed heart, so it
+    // must not satisfy a heart-colour predicate. The old `is_none_or` accepted it,
+    // which let a stale/invalid id inflate any 「heartNNを持つ」 count.
+    let Some(card) = card_db.get_card(card_id) else {
+        log::debug!(
+            "[HEART_COLOR_MATCH] unknown card id={} -> false (fail closed)",
+            card_id
+        );
+        return false;
+    };
+    let result = heart_colors.iter().any(|color| {
+        let hc = parse_heart_color(color);
+        card.base_heart.as_ref().map_or(
+            card.need_heart
+                .as_ref()
+                .is_some_and(|need| need.hearts.contains_key(&hc)),
+            |base| base.hearts.contains_key(&hc),
+        )
     });
     result
 }
@@ -1491,16 +1500,24 @@ pub fn card_matches_all_heart_colors(
     if heart_colors.is_empty() {
         return true;
     }
-    let result = card_db.get_card(card_id).is_none_or(|card| {
-        heart_colors.iter().all(|color| {
-            let hc = parse_heart_color(color);
-            card.base_heart.as_ref().map_or(
-                card.need_heart
-                    .as_ref()
-                    .is_some_and(|need| need.hearts.contains_key(&hc)),
-                |base| base.hearts.contains_key(&hc),
-            )
-        })
+    // Fail CLOSED, matching `card_matches_heart_colors`: an id absent from the
+    // database cannot be shown to hold ALL named hearts. The old `is_none_or`
+    // accepted it, so an unknown id satisfied every require-all predicate.
+    let Some(card) = card_db.get_card(card_id) else {
+        log::debug!(
+            "[ALL_HEART_COLOR_MATCH] unknown card id={} -> false (fail closed)",
+            card_id
+        );
+        return false;
+    };
+    let result = heart_colors.iter().all(|color| {
+        let hc = parse_heart_color(color);
+        card.base_heart.as_ref().map_or(
+            card.need_heart
+                .as_ref()
+                .is_some_and(|need| need.hearts.contains_key(&hc)),
+            |base| base.hearts.contains_key(&hc),
+        )
     });
     result
 }

@@ -295,10 +295,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let operation = effect
-            .operation_any()
-            .unwrap_or("add")
-            .to_string();
+        let operation = effect.operation_or("add").to_string();
         let value: u8 = effect.value_any().unwrap_or(0);
         let target = effect.target_name().to_string();
         let duration = effect.duration_any().map(|s| s.to_string());

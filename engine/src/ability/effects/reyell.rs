@@ -243,8 +243,7 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_modify_yell_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let operation_binding = effect.operation_any();
-        let operation = operation_binding.unwrap_or("subtract");
+        let operation = effect.operation_or("subtract");
         let count: u8 = effect.count_or(0);
         let pp = self.player_prefix(gs);
         let act_name = gs

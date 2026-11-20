@@ -204,7 +204,7 @@ pub fn execute_effect(
         ActionType::PlayBatonTouch => resolver.execute_play_baton_touch(gs, effect),
         ActionType::ModifyRequiredHeartsGlobal => resolver.execute_modify_required_hearts_standard(
             gs,
-            effect.operation_any().unwrap_or("increase"),
+            effect.operation_or("increase"),
             effect.value_or_count(1),
             effect.heart_colors_any(),
             effect.target_name(),

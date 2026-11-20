@@ -273,8 +273,7 @@ impl AbilityResolver {
         gs: &mut GameState,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
-        let operation_binding = effect.operation_any();
-        let operation = operation_binding.unwrap_or("decrease");
+        let operation = effect.operation_or("decrease");
         let count: u8 = effect.count_or(0);
         let pp = self.player_prefix(gs);
         let act_name = gs

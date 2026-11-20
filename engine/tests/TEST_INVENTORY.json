@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-18T10:31:38.526573+00:00",
+  "generated_at": "2026-11-20T08:22:48.957638+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1087,
-  "n_tests": 4830,
+  "n_files": 1091,
+  "n_tests": 4852,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1229,7 +1229,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4830,
+  "n_test_fns_parsed": 4852,
   "abilities": [
     {
       "idx": 0,
@@ -1376,7 +1376,7 @@
         "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r",
         "both_sides_cost13_still_only_two_blades"
       ],
-      "covering_test_count": 457,
+      "covering_test_count": 458,
       "direct_tests": [
         "all_members_excluded_no_reduction",
         "center_mus_zero_heart03_no_reduction",
@@ -39739,6 +39739,7 @@
         "engine/tests/unit_tests/bot_v7_ismcts_tests.rs"
       ],
       "covering_tests": [
+        "a_constant_leaf_leaves_the_static_prior_in_charge",
         "chisato_natsumi_baton_replacing_non_liella_counts_only_liella",
         "chisato_natsumi_blade_bonus_expires_at_live_end",
         "chisato_natsumi_debut_double_baton_both_blade_heart",
@@ -39752,6 +39753,10 @@
         "game_value_is_terminal_exact",
         "game_value_reads_the_success_race",
         "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
+        "net_leaf_is_opt_in_and_keeps_the_v6_development_half",
+        "net_leaf_value_declines_a_finished_game",
+        "net_leaf_value_is_bounded_and_reads_the_position",
+        "net_leaf_without_a_checkpoint_falls_back_to_the_v7_leaf",
         "opening_curve_keep_finds_connected_ladder_only",
         "opponent_hand_and_hidden_choice_identity_are_not_exposed",
         "own_deck_projection_is_orderless_and_opponent_choice_is_coarse",
@@ -39761,22 +39766,22 @@
         "rollout_seeds_are_paired_across_actions",
         "sampled_world_keeps_public_state_and_zone_sizes",
         "search_is_independent_of_worker_count",
+        "selected_hand_mask_visible_to_acting_player_only",
         "sumire_action_type_string_parsing_play_member_to_stage",
-        "sumire_double_baton_choice_path_records_two_touches",
-        "sumire_double_baton_integration_via_string_path",
-        "sumire_double_baton_to_left_does_not_activate_debut",
-        "sumire_explicit_double_baton_to_left_no_debut",
-        "sumire_explicit_double_baton_via_card_indices",
-        "sumire_no_baton_touch_no_draw",
-        "sumire_no_liella_on_stage_plays_normally"
+        "sumire_double_baton_choice_path_records_two_touches"
       ],
-      "covering_test_count": 39,
+      "covering_test_count": 45,
       "direct_tests": [
+        "a_constant_leaf_leaves_the_static_prior_in_charge",
         "chisato_natsumi_debut_double_baton_both_blade_heart",
         "chisato_natsumi_debut_draw_counts_only_replaced_not_full_waitroom",
         "chisato_natsumi_double_baton_both_have_blade_heart",
         "chisato_natsumi_double_baton_no_blade_heart",
         "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
+        "net_leaf_is_opt_in_and_keeps_the_v6_development_half",
+        "net_leaf_value_declines_a_finished_game",
+        "net_leaf_value_is_bounded_and_reads_the_position",
+        "net_leaf_without_a_checkpoint_falls_back_to_the_v7_leaf",
         "opponent_hand_and_hidden_choice_identity_are_not_exposed",
         "own_deck_projection_is_orderless_and_opponent_choice_is_coarse",
         "sampled_world_keeps_public_state_and_zone_sizes",
@@ -39793,7 +39798,7 @@
         "the_search_is_opt_in_because_it_measured_as_a_regression",
         "the_search_refuses_states_it_must_not_price"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 25,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65247,10 +65252,12 @@
         "engine/tests/test_modules/jidou/yell/live_success_from_yell_reveal/live_success_draw_per_aqours_member_then_discard_same_count_test.rs",
         "engine/tests/test_modules/jidou/yell/live_success_from_yell_reveal/live_success_no_blade_heart_or_two_excess_hearts_scores_four_test.rs",
         "engine/tests/test_modules/jidou/yell/live_success_from_yell_reveal/q172_heart_total_includes_ability_but_not_blade_test.rs",
-        "engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs"
+        "engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs",
+        "engine/tests/unit_tests/ability_heart_filter_tests.rs"
       ],
       "covering_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
+        "a_real_card_with_the_named_colour_still_matches",
         "a_revealed_member_card_is_not_counted",
         "all_areas_aqours_diff_names_gains_ability",
         "all_three_required_hearts_member_is_added_to_hand",
@@ -65278,12 +65285,12 @@
         "cl1_013_blade_heart_holding_member_is_not_a_candidate",
         "cl1_013_blade_heart_less_member_goes_under_the_deck",
         "cl1_013_multiple_picks_all_land_at_the_bottom",
-        "cl1_013_two_placed_cards_grant_two_heart05",
-        "cl1_013_two_placed_cards_grant_two_heart05_to_one_member"
+        "cl1_013_two_placed_cards_grant_two_heart05"
       ],
-      "covering_test_count": 366,
+      "covering_test_count": 370,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
+        "a_real_card_with_the_named_colour_still_matches",
         "a_revealed_member_card_is_not_counted",
         "all_three_required_hearts_member_is_added_to_hand",
         "aquarium_live_success_aqours_hearts_score_plus_one",
@@ -65311,10 +65318,9 @@
         "himeno_bp5_no_group_cards_auto_skip",
         "himeno_bp5_same_group_cost_auto_skips_when_only_no_group_cards",
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
-        "honoka_pb1_010_r_empty_hand_skips_discard_and_other_member_blades",
-        "honoka_pb1_010_r_paid_discard_grants_other_members_one_blade_each"
+        "honoka_pb1_010_r_empty_hand_skips_discard_and_other_member_blades"
       ],
-      "direct_test_count": 157,
+      "direct_test_count": 158,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

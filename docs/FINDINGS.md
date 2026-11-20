@@ -463,6 +463,34 @@ describe-parity gate caught the new action falling back to the raw Japanese
 node text in both languages. Corpus diff against `HEAD`: exactly 4 of 1093 ability
 records (5 print numbers, all art/rarity variants of the four final groups).
 
+### Hardening cleanup (2026-11-20) — no live defect, recorded so it is not re-reported
+
+An audit of the card engine found three latent risks, none reachable from the current
+1093-ability corpus. They are fixed here as contained cleanup, **not** as defects:
+
+- **Unknown card ids fail closed on heart-colour filters.** `card_matches_heart_colors` and
+  `card_matches_all_heart_colors` used `is_none_or`, so an id absent from the DB (the `-1`
+  empty-slot sentinel or a stale id) satisfied any 「heartNNを持つ」 predicate. Both now
+  return `false` with a `log::debug!` verdict; an empty colour list remains a no-op. Four
+  unit tests in `engine/tests/unit_tests/ability_heart_filter_tests.rs` pin both unknowns
+  and a real-card positive/negative control on `PL!S-sd1-001-SD`.
+- **One owner for `operation` defaults.** `effect.operation_or(default)` centralises the
+  eight former `operation_any().unwrap_or("…")` sites. The defaults were already
+  domain-appropriate (`add` for score/cost, `decrease` for hearts/limits, `increase` for
+  activation/success-hearts, `subtract` for yell count); the risk was copy drift, not a
+  wrong default. Behaviour is unchanged.
+- **Dead heart-colour picker removed.** `handle_heart_color_selection` mapped a numeric
+  answer through a hardcoded 7-colour table (off-by-one: option 0 `heart01` recorded
+  `heart00`). Its only dispatch, `SelectTarget { target: "heart_color" }`, has no
+  constructor and no card encoding — the live path is `Choice::SelectHeartColor` →
+  `handle_heart_selection`, which parses the option string. Removed the handler and arm;
+  the `selected_heart_color:` fallback stays because `conditional_on.rs` writes it live.
+
+A claimed fourth issue — divergent distinct-name counters — was **rejected**: the flagged
+`count_filtered` branch needs a condition carrying both `distinct` and `heart_colors`,
+and zero of the 1093 abilities have that combination. The joint-aware Q278/Q279 counter
+is used correctly on every real distinct-name effect.
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the
