@@ -36,6 +36,7 @@ pub struct PublicObservation {
     pub pending_choice_for_viewer: bool,
     pub mulligan_selected_count: u8,
     pub live_card_selected_count: u8,
+    pub selected_hand_mask: u16,
     pub ability_queue_len: u8,
     pub ability_queue_waiting: bool,
     pub ability_queue_current_card: Option<i16>,
@@ -319,6 +320,20 @@ fn player_features(
     features
 }
 
+/// Total missing hearts between `required` and `pool_board`, allowing surplus
+/// colored hearts and `pool_board[0]` wildcards to satisfy `required[0]` ("any color").
+fn live_heart_shortfall(pool_board: &[i16; 11], required: &[i16; 11]) -> i32 {
+    let mut color_shortfall = 0i32;
+    let mut surplus = i32::from(pool_board[0].max(0));
+    for color in 1..=6 {
+        let need_c = i32::from(required[color].max(0));
+        let have_c = i32::from(pool_board[color].max(0));
+        color_shortfall += (need_c - have_c).max(0);
+        surplus += (have_c - need_c).max(0);
+    }
+    color_shortfall + (i32::from(required[0].max(0)) - surplus).max(0)
+}
+
 fn math_features(state: &GameState, perspective_player: u8) -> [f32; MATH_FEATURES] {
     use crate::bot::strategy_common::{acc_add, requirements_met, Acc};
     use crate::bot::strategy_v4;
@@ -398,13 +413,7 @@ fn math_features(state: &GameState, perspective_player: u8) -> [f32; MATH_FEATUR
             best_live_prob = 1.0;
             continue;
         }
-        let mut shortfall = 0i32;
-        for color in 1..=6 {
-            shortfall += i32::from((required[color] - pool_board[color]).max(0));
-        }
-        if required[0] > 0 {
-            shortfall += i32::from(required[0]);
-        }
+        let shortfall = live_heart_shortfall(&pool_board, &required);
         let probability = crate::constants::f32_count(strategy_v5::binom_ge(blades, shortfall, density));
         best_live_prob = best_live_prob.max(probability);
     }
@@ -490,15 +499,7 @@ fn damage_features(state: &GameState, perspective_player: u8) -> Vec<f32> {
         if let Some(need) = need {
             acc_add(&mut required, &need.hearts);
         }
-        let mut shortfall = 0i32;
-        for color in 1..=6 {
-            shortfall += i32::from((required[color] - pool_board[color]).max(0));
-        }
-        // Required[0] ("any color") can never be covered by the pool - the
-        // same rule the aggregated best_live_prob path uses.
-        if required[0] > 0 {
-            shortfall += i32::from(required[0]);
-        }
+        let shortfall = live_heart_shortfall(&pool_board, &required);
         my_lives.push((i32::from(card.get_score()), shortfall));
     }
     my_lives.sort_unstable_by(|a, b| b.0.cmp(&a.0));
@@ -802,6 +803,29 @@ impl PublicObservation {
             })
             .collect();
 
+        let can_current_player_act = state.can_player_act(i32::from(perspective_player));
+        let mut selected_hand_mask = 0u16;
+        if can_current_player_act {
+            let indices: &[u8] = if matches!(
+                state.current_phase,
+                Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker
+            ) {
+                &state.live_card_selected_indices
+            } else if matches!(
+                state.current_phase,
+                Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker
+            ) {
+                &state.mulligan_selected_indices
+            } else {
+                &[]
+            };
+            for &idx in indices {
+                if idx < 16 {
+                    selected_hand_mask |= 1u16 << idx;
+                }
+            }
+        }
+
         Self {
             me,
             opp,
@@ -810,7 +834,7 @@ impl PublicObservation {
             turn_number: state.turn_number,
             game_result: state.game_result.clone(),
             active_player,
-            can_current_player_act: state.can_player_act(i32::from(perspective_player)),
+            can_current_player_act,
             pending_choice: state.has_pending_choice(),
             pending_choice_kind: pending_choice_kind.map(str::to_owned),
             pending_choice_option_count,
@@ -819,6 +843,7 @@ impl PublicObservation {
             pending_choice_for_viewer,
             mulligan_selected_count: state.mulligan_selected_indices.len().u8_count(),
             live_card_selected_count: state.live_card_selected_indices.len().u8_count(),
+            selected_hand_mask,
             ability_queue_len: state
                 .ability_queue
                 .iter()
@@ -854,6 +879,7 @@ impl Hash for PublicObservation {
         self.pending_choice_for_viewer.hash(state);
         self.mulligan_selected_count.hash(state);
         self.live_card_selected_count.hash(state);
+        self.selected_hand_mask.hash(state);
         self.ability_queue_len.hash(state);
         self.ability_queue_waiting.hash(state);
         self.ability_queue_current_card.hash(state);

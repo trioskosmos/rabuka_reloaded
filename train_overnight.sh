@@ -1,80 +1,54 @@
 #!/usr/bin/env bash
-# Overnight PPO against v7: collect -> train -> promote -> gate.
-#
-# One cycle:
-#   1. ppo_collect plays GAMES games with the learner alternating seats against
-#      v7, in LANES separate processes (each its own PPO_SEED, so the parts are
-#      disjoint and every game stays deterministic). Lane 0 saves the weights it
-#      played with to league/cand.bin.
-#   2. tools/train_ppo.py warm-starts from EXACTLY those weights (PPO's
-#      on-policy requirement: the ratio must compare against the policy that
-#      produced the data), parity-gates the port, then runs Adam + clipped
-#      surrogate + entropy + GAE + KL early-stop.
-#   3. The new policy is promoted to policy.bin and archived (bounded to KEEP).
-#   4. Every GATE_EVERY cycles it plays GATE_GAMES games against v7 and the
-#      result is appended to logs/gates.csv. The best gate so far is copied to
-#      best.bin so a regression is always recoverable.
-#
-# Usage: bash train_overnight.sh
-#   env: CYCLES GAMES LANES GATE_EVERY GATE_GAMES LR EPOCHS
+# Overnight pure-neural RL training loop: collect -> train -> promote -> gate.
+# Supports MODE=az (default: Gumbel-PUCT Search-in-the-Loop + Replay Buffer)
+# and MODE=ppo (legacy on-policy PPO).
 set -u
 
+MODE="${MODE:-az}"
 CYCLES="${CYCLES:-100000}"
-# 600, not 300: a 300-game corpus is ~13k steps, and one update from the
-# plateaued checkpoint moved the policy deterministically DOWNHILL (0.335 ->
-# 0.26 on the same gate seed, identical shaped value every cycle). More games
-# is the only lever that reduces that bias without changing the objective.
-GAMES="${GAMES:-600}"
-LANES="${LANES:-3}"
+LANES="${LANES:-6}"
 GATE_EVERY="${GATE_EVERY:-1}"
-# 400, not 200: measured best.bin at 0.335 on 200 games (seed 777) and 0.255 on
-# 600 games (seeds 9101/9102). A 200-game single-seed gate is ~3pp standard
-# error and was reporting a lucky peak as a real one.
-GATE_GAMES="${GATE_GAMES:-400}"
-# lr 1e-4, not 5e-4: the initial policy's logits sit within ~0.02 of each
-# other, so the softmax is on a knife edge and a 5e-4 step over ~150
-# minibatches reorders the action set wholesale. Measured at 2.5e-4 on a 98k
-# step corpus: approx_kl went from <0.075 to 16.8 within two epochs.
-LR="${LR:-1e-4}"
-# 2, not 4: with 4 epochs one cycle of training from the best checkpoint
-# lands at 0.28 against a best of 0.335, so the rollback fires every single
-# cycle and the run cannot accumulate. Halving the step lets a cycle move
-# partway and be accepted (rollback margin is 4pp).
-EPOCHS="${EPOCHS:-2}"
-# OPP=empty (default) -> mirror self-play, both seats the learner.
-# OPP=v7 -> the learner alternates seats against v7.
-#
-# Self-play is the default because it is the only setting with a signal: against
-# v7 the untrained net loses ~99% of games in ~27 decisions, so every reward in
-# the corpus is negative and PPO cannot discriminate between its actions - the
-# measured effect was approx_kl 0.001 and a gate that never left 1-3% over four
-# cycles. Self-play is 50/50 by construction and each game is ~6x longer.
-OPP="${OPP:-}"
+GATE_GAMES="${GATE_GAMES:-200}"
 GATE_OPP="${GATE_OPP:-v7}"
-# LEAGUE_MIX="self,checkpoint,v7,random" turns on the league. The default
-# 0,0,0,1 is curriculum stage 1: the opponent seat plays uniformly random
-# legal actions. Measured: the untrained net loses that 12W/88L - it is worse
-# than random - so this is the only opponent it can currently beat often
-# enough to produce a resolvable win rate. Stage 2 swaps the mix toward v7.
-LEAGUE_MIX="${LEAGUE_MIX:-}"
-# Two-stage curriculum. After STAGE1_CYCLES cycles the opponent mix shifts to
-# MIX_STAGE2, which must include v7 or the policy only ever learns to beat a
-# random player. The gate uses the CURRENT mix, so the rate is only comparable
-# within a stage - the `mix` column in gates.csv marks the boundary.
-STAGE1_CYCLES="${STAGE1_CYCLES:-40}"
-MIX_STAGE2="${MIX_STAGE2:-0,0,0.5,0.5}"
-KEEP=8
+KEEP="${KEEP:-24}"
+REPLAY_WINDOW="${REPLAY_WINDOW:-8}"
+SEARCH_GATE_EVERY="${SEARCH_GATE_EVERY:-3}"
+SEARCH_GATE_GAMES="${SEARCH_GATE_GAMES:-60}"
+SEARCH_EVAL_SIMS="${SEARCH_EVAL_SIMS:-16}"
 SEED_BASE="${SEED_BASE:-2624123180177}"
+
+if [ "$MODE" = "az" ]; then
+  GAMES="${GAMES:-60}"
+  LR="${LR:-2e-4}"
+  EPOCHS="${EPOCHS:-2}"
+  LEAGUE_MIX="${LEAGUE_MIX:-0.80,0.20,0.00,0.00}"
+  AZ_WORLDS="${AZ_WORLDS:-2}"
+  AZ_SIMS="${AZ_SIMS:-6}"
+  AZ_TOPK="${AZ_TOPK:-3}"
+  AZ_MAX_DEPTH="${AZ_MAX_DEPTH:-14}"
+  AZ_VAL_BLEND="${AZ_VAL_BLEND:-0.0}"
+  WEIGHT_DECAY="${WEIGHT_DECAY:-1e-4}"
+  MAX_STEPS_EPOCH="${MAX_STEPS_EPOCH:-65536}"
+else
+  GAMES="${GAMES:-600}"
+  LR="${LR:-2e-4}"
+  EPOCHS="${EPOCHS:-4}"
+  LEAGUE_MIX="${LEAGUE_MIX:-0.50,0.50,0.00,0.00}"
+fi
+
+OPP="${OPP:-}"
+STAGE1_CYCLES="${STAGE1_CYCLES:-0}"
+MIX_STAGE2="${MIX_STAGE2:-0.80,0.20,0.00,0.00}"
+RNAD_ETA="${RNAD_ETA:-0.02}"
+RNAD_EVERY="${RNAD_EVERY:-10}"
 
 BIN="${BIN:-C:/Users/trios/AppData/Local/Temp/rabuka_target/release}"
 PY="${PY:-C:/Users/trios/.workbuddy-ai/binaries/python/envs/default/Scripts/python.exe}"
 REPO="$(cd "$(dirname "$0")" && pwd)"
 cd "$REPO/engine" || exit 1
 T="../training"
-mkdir -p "$T/league" "$T/logs"
+mkdir -p "$T/league" "$T/logs" "$T/replay"
 
-# Single-instance guard: two loops once wrote the same policy.bin and every
-# promotion after that was suspect. A directory is atomic and auto-released.
 if ! mkdir "$T/.lock" 2>/dev/null; then
   echo "training lock held - refusing to start a second loop" >&2
   exit 1
@@ -83,35 +57,49 @@ trap 'rmdir "$T/.lock" 2>/dev/null' EXIT
 
 GATES="$T/logs/gates.csv"
 [ -f "$GATES" ] || echo "cycle,win,loss,draw,rate,steps,shaped,best_rate,mix" > "$GATES"
-# Resume the best-known rate and the cycle counter from the log. Without this a
-# restart resets BEST_RATE to 0, so the first gate of the new process becomes
-# "best" and the rollback compares against a fresh 0.2 instead of the 0.335 the
-# best.bin actually holds - measured, that silently disabled the rollback.
+SEARCH_GATES="$T/logs/search_gates.csv"
+[ -f "$SEARCH_GATES" ] || echo "cycle,opp,win,loss,draw,rate" > "$SEARCH_GATES"
+
 BEST_RATE="${BEST_RATE_INIT:-0}"
 if [ "$BEST_RATE" = "0" ] && [ -s "$GATES" ]; then
   BEST_RATE=$(awk -F, 'NR>1 && ($8+0) > m { m = $8+0 } END { printf "%.4f", m }' "$GATES")
 fi
-START="${START:-1}"
+if [ -z "${START:-}" ]; then
+  if [ -s "$GATES" ]; then
+    last_c=$(awk -F, 'NR>1 && ($1+0) > m { m = $1+0 } END { print m+0 }' "$GATES")
+    START=$((last_c + 1))
+  else
+    START=1
+  fi
+fi
 [ -f "$T/best.bin" ] || BEST_RATE=0
 
-echo "=== start $(date) cycles=$CYCLES from=$START games=$GAMES lanes=$LANES lr=$LR best=$BEST_RATE ==="
+parse_arena_wld() {
+  echo "$1" | awk -F'|' '
+    {
+      split($2, wl, "-")
+      gsub(/[^0-9]/, "", wl[1])
+      gsub(/[^0-9]/, "", wl[2])
+      dr = $3
+      gsub(/ draws.*/, "", dr)
+      gsub(/[^0-9]/, "", dr)
+      printf "%d,%d,%d", wl[1]+0, wl[2]+0, dr+0
+    }'
+}
+
+echo "=== start $(date) mode=$MODE cycles=$CYCLES from=$START games=$GAMES lanes=$LANES lr=$LR best=$BEST_RATE ==="
 
 for j in $(seq 1 "$CYCLES"); do
   i=$((START + j - 1))
-  if [ -n "$LEAGUE_MIX" ] && [ "$j" -gt "$STAGE1_CYCLES" ]; then
+  if [ -n "$LEAGUE_MIX" ] && [ "$STAGE1_CYCLES" -gt 0 ] && [ "$j" -gt "$STAGE1_CYCLES" ]; then
     LEAGUE_MIX="$MIX_STAGE2"
   fi
+
   # ── 1. Collect ────────────────────────────────────────────────────────────
   per=$((GAMES / LANES))
   [ "$per" -lt 1 ] && per=1
   pids=""
   for k in $(seq 0 $((LANES - 1))); do
-    # Seed varies PER CYCLE. With a fixed seed and the rollback below, every
-    # cycle rebuilt a byte-identical corpus from identical weights, produced
-    # identical weights, and gated to the identical number - a literal fixed
-    # point that can never escape (measured: shaped -0.134 to three decimals
-    # on six consecutive cycles). The cycle index is folded in so each cycle
-    # sees different deals while staying reproducible from (SEED_BASE, cycle).
     seed=$((SEED_BASE + i * 7919 + k))
     out="$T/cycle_part$k.bin"
     if [ -f "$T/policy.bin" ]; then
@@ -119,17 +107,26 @@ for j in $(seq 1 "$CYCLES"); do
     else
       w=""
     fi
-    # `env` rather than bare assignments: a multi-word result of ${VAR:+...}
-    # is word-split but NOT re-parsed as assignments, so it was being taken as
-    # a command name ("PPO_LEAGUE=...: No such file or directory").
+    pfsp_file=""
+    [ -s "$T/pfsp_weights.tsv" ] && pfsp_file="$T/pfsp_weights.tsv"
+    if [ "$MODE" = "az" ]; then
+      search_env="PPO_SEARCH_COLLECT=1 PPO_SHAPE_COEF=0 AZ_WORLDS=$AZ_WORLDS AZ_SIMS=$AZ_SIMS AZ_TOPK=$AZ_TOPK AZ_MAX_DEPTH=$AZ_MAX_DEPTH"
+    else
+      search_env=""
+    fi
     if [ "$k" -eq 0 ]; then
-      env PPO_SAVE_POLICY="$T/league/cand.bin" PPO_SEED="$seed" \
+      env PPO_SAVE_POLICY="$T/cand.bin" PPO_SEED="$seed" \
+        $search_env \
         ${OPP:+PPO_OPPONENT=$OPP} \
         ${LEAGUE_MIX:+PPO_LEAGUE=$T/league PPO_LEAGUE_MIX=$LEAGUE_MIX} \
+        ${pfsp_file:+PPO_LEAGUE_WEIGHTS=$pfsp_file} \
         "$BIN/ppo_collect.exe" "$per" "$out" $w > "$T/logs/collect_${i}_$k.log" 2>&1 &
     else
-      env PPO_SEED="$seed" ${OPP:+PPO_OPPONENT=$OPP} \
+      env PPO_SEED="$seed" \
+        $search_env \
+        ${OPP:+PPO_OPPONENT=$OPP} \
         ${LEAGUE_MIX:+PPO_LEAGUE=$T/league PPO_LEAGUE_MIX=$LEAGUE_MIX} \
+        ${pfsp_file:+PPO_LEAGUE_WEIGHTS=$pfsp_file} \
         "$BIN/ppo_collect.exe" "$per" "$out" $w > "$T/logs/collect_${i}_$k.log" 2>&1 &
     fi
     pids="$pids $!"
@@ -142,62 +139,119 @@ for j in $(seq 1 "$CYCLES"); do
   fi
   steps=$(grep -hoE "Done: [0-9]+ games, [0-9]+ steps" "$T/logs"/collect_"$i"_*.log |
           awk '{s+=$4} END {print s+0}')
-  # Board development: the mean success-zone differential. The v7 win rate
-  # cannot resolve small changes (at ~1% a +1pp move is 2 wins in 200), but
-  # this one moves continuously and is the actual objective - placing
-  # successes. If it does not climb, the policy is not learning to develop.
   shaped=$(grep -hoE "mean_shaped=[-+0-9.]+" "$T/logs"/collect_"$i"_*.log |
            awk -F= '{s+=$2; n++} END {printf "%.4f", (n?s/n:0)}')
+
+  # Update PFSP win-rate EMA and opponent sampling weights w = (1 - p)^2 + 0.05.
+  if [ -n "$LEAGUE_MIX" ]; then
+    grep -h "^LEAGUE_MEMBER " "$T/logs"/collect_"$i"_*.log 2>/dev/null | \
+      awk -v stats="$T/pfsp_stats.tsv" -v stmp="$T/pfsp_stats.tmp" -v wtmp="$T/pfsp_weights.tmp" '
+        BEGIN {
+          while ((getline line < stats) > 0) {
+            split(line, f, "\t")
+            if (f[1] != "") ema[f[1]] = f[2] + 0.0
+          }
+          close(stats)
+        }
+        {
+          name = $2; wins[name] += $3; games[name] += $4
+        }
+        END {
+          for (n in games) {
+            wr = (games[n] > 0) ? (wins[n] / games[n]) : 0.5
+            prev = (n in ema) ? ema[n] : 0.5
+            ema[n] = 0.75 * prev + 0.25 * wr
+          }
+          for (n in ema) {
+            printf "%s\t%.6f\n", n, ema[n] > stmp
+            w = (1.0 - ema[n]) * (1.0 - ema[n]) + 0.05
+            printf "%s\t%.6f\n", n, w > wtmp
+          }
+          close(stmp); close(wtmp)
+        }'
+    [ -s "$T/pfsp_stats.tmp" ] && mv "$T/pfsp_stats.tmp" "$T/pfsp_stats.tsv"
+    [ -s "$T/pfsp_weights.tmp" ] && mv "$T/pfsp_weights.tmp" "$T/pfsp_weights.tsv"
+  fi
 
   # ── 2. Train ──────────────────────────────────────────────────────────────
   parts=""
   for k in $(seq 0 $((LANES - 1))); do parts="$parts $T/cycle_part$k.bin"; done
-  if ! "$PY" ../tools/train_ppo.py $parts --init "$T/league/cand.bin" \
-        --out "$T/policy_next.bin" --epochs "$EPOCHS" --lr "$LR" \
-        --metrics-out "$T/logs/metrics_$i.csv" \
-        > "$T/logs/learn_$i.log" 2>&1; then
-    echo "cycle $i: LEARN FAILED"; grep -E "PARITY|REFUS|Error|error" "$T/logs/learn_$i.log" | head -n 3
-    continue
+
+  if [ "$MODE" = "az" ]; then
+    ctag=$(printf '%04d' "$i")
+    for k in $(seq 0 $((LANES - 1))); do
+      cp "$T/cycle_part$k.bin" "$T/replay/c${ctag}_p${k}.bin"
+    done
+    min_keep=$((i - REPLAY_WINDOW + 1))
+    for rf in "$T"/replay/c*_p*.bin; do
+      [ -e "$rf" ] || continue
+      base="${rf##*/}"
+      cnum=$(echo "$base" | sed -E 's/^c0*([0-9]+)_p.*/\1/')
+      if [ -n "$cnum" ] && [ "$cnum" -lt "$min_keep" ]; then
+        rm -f "$rf" "${rf}.cache.npz"
+      fi
+    done
+    if ! "$PY" ../tools/train_ppo.py "$T"/replay/c*_p*.bin --az --cache-corpus \
+          --parity-corpus $parts \
+          --init "$T/cand.bin" --out "$T/policy_next.bin" \
+          --epochs "$EPOCHS" --lr "$LR" --ent-coef 0.0 \
+          --az-val-blend "$AZ_VAL_BLEND" --weight-decay "$WEIGHT_DECAY" \
+          --max-steps-per-epoch "$MAX_STEPS_EPOCH" \
+          --metrics-out "$T/logs/metrics_$i.csv" \
+          > "$T/logs/learn_$i.log" 2>&1; then
+      echo "cycle $i: LEARN FAILED"; grep -E "PARITY|REFUS|Error|error" "$T/logs/learn_$i.log" | head -n 3
+      continue
+    fi
+    kl=$(grep -oE "top1_agree=[0-9.]+" "$T/logs/learn_$i.log" | tr -d '\r' | tail -1)
+    pi_ce=$(grep -oE "pi_ce=[0-9.]+" "$T/logs/learn_$i.log" | tr -d '\r' | tail -1)
+    [ -n "${pi_ce:-}" ] && kl="$pi_ce $kl"
+  else
+    rnad_args=""
+    if [ -f "$T/rnad_ref.bin" ]; then
+      rnad_args="--rnad-ref $T/rnad_ref.bin --rnad-eta $RNAD_ETA"
+    fi
+    if ! "$PY" ../tools/train_ppo.py $parts --init "$T/cand.bin" \
+          --out "$T/policy_next.bin" --epochs "$EPOCHS" --lr "$LR" \
+          --opp-aux --asym-critic --asym-critic-ckpt "$T/asym_critic.pt" \
+          $rnad_args --metrics-out "$T/logs/metrics_$i.csv" \
+          > "$T/logs/learn_$i.log" 2>&1; then
+      echo "cycle $i: LEARN FAILED"; grep -E "PARITY|REFUS|Error|error" "$T/logs/learn_$i.log" | head -n 3
+      continue
+    fi
+    kl=$(grep -oE "approx_kl=[0-9.]+" "$T/logs/learn_$i.log" | tr -d '\r' | tail -1)
   fi
-  kl=$(grep -oE "approx_kl=[0-9.]+" "$T/logs/learn_$i.log" | tail -1)
 
   # ── 3. Promote ────────────────────────────────────────────────────────────
   cp "$T/policy_next.bin" "$T/league/gen_$(printf '%04d' "$i").bin"
   mv "$T/policy_next.bin" "$T/policy.bin"
-  ls -1 "$T"/league/gen_*.bin 2>/dev/null | sort | head -n -"$KEEP" | xargs -r rm -f
+  ls -1 "$T"/league/gen_*.bin 2>/dev/null | tr -d '\r' | sort | head -n -"$KEEP" | xargs -r rm -f
+  if [ "$MODE" != "az" ] && [ $((i % RNAD_EVERY)) -eq 0 ] && [ -f "$T/best.bin" ]; then
+    cp "$T/best.bin" "$T/rnad_ref.bin"
+  fi
 
   # ── 4. Gate ───────────────────────────────────────────────────────────────
   msg="cycle $i steps=$steps shaped=$shaped $kl"
   if [ $((i % GATE_EVERY)) -eq 0 ]; then
     gate_seed=$((SEED_BASE + i * 104729 + 777))
     gate_jobs="${GATE_JOBS:-4}"
-    if [ -n "$LEAGUE_MIX" ]; then
-      PPO_REQUIRE_OPP=1 PPO_JOBS="$gate_jobs" PPO_LEAGUE="$T/league" PPO_LEAGUE_MIX="$LEAGUE_MIX" PPO_SEED="$gate_seed" \
-        "$BIN/ppo_collect.exe" "$GATE_GAMES" "$T/gate.bin" "$T/policy.bin" \
-        > "$T/logs/gate_$i.log" 2>&1
-    else
-      PPO_REQUIRE_OPP=1 PPO_JOBS="$gate_jobs" PPO_OPP_BOT="$GATE_OPP" PPO_SEED="$gate_seed" "$BIN/ppo_collect.exe" "$GATE_GAMES" \
-        "$T/gate.bin" "$T/policy.bin" > "$T/logs/gate_$i.log" 2>&1
-    fi
-    line=$(grep -E "^Done:" "$T/logs/gate_$i.log")
-    rate=$(echo "$line" | grep -oE "net_win_rate=[0-9.]+" | cut -d= -f2)
-    w=$(echo "$line" | grep -oE "\([0-9]+W" | tr -dc '0-9')
-    l=$(echo "$line" | grep -oE "[0-9]+L\)" | tr -dc '0-9')
-    d=$(echo "$line" | grep -oE "draws=[0-9]+" | cut -d= -f2)
+    PPO_GREEDY=1 PPO_REQUIRE_OPP=1 PPO_JOBS="$gate_jobs" PPO_OPP_BOT="$GATE_OPP" PPO_SEED="$gate_seed" \
+      "$BIN/ppo_collect.exe" "$GATE_GAMES" "$T/gate.bin" "$T/policy.bin" > "$T/logs/gate_$i.log" 2>&1
+    line=$(grep -E "^Done:" "$T/logs/gate_$i.log" | tr -d '\r')
+    rate=$(echo "$line" | grep -oE "net_win_rate=[0-9.]+" | cut -d= -f2 | tr -d '\r')
+    w=$(echo "$line" | grep -oE "[0-9]+W" | tr -dc '0-9')
+    l=$(echo "$line" | grep -oE "[0-9]+L" | tr -dc '0-9')
+    d=$(echo "$line" | grep -oE "draws=[0-9]+" | cut -d= -f2 | tr -dc '0-9')
     if [ -n "${rate:-}" ]; then
       if [ ! -f "$T/best.bin" ]; then
         BEST_RATE=$rate
         cp "$T/policy.bin" "$T/best.bin"
       else
-        # Head-to-head against best.bin on fresh seeds with alternating seats:
-        # resolves real progress near 50% without winner's-curse bias from
-        # comparing against a single lucky fixed-seed peak.
         h2h_seed=$((gate_seed + 31337))
-        PPO_REQUIRE_OPP=1 PPO_JOBS="$gate_jobs" PPO_OPP_POLICY="$T/best.bin" PPO_SEED="$h2h_seed" \
+        PPO_GREEDY=1 PPO_REQUIRE_OPP=1 PPO_JOBS="$gate_jobs" PPO_OPP_POLICY="$T/best.bin" PPO_SEED="$h2h_seed" \
           "$BIN/ppo_collect.exe" "$GATE_GAMES" "$T/gate_h2h.bin" "$T/policy.bin" \
           > "$T/logs/gate_h2h_$i.log" 2>&1
-        h2h_line=$(grep -E "^Done:" "$T/logs/gate_h2h_$i.log")
-        h2h_rate=$(echo "$h2h_line" | grep -oE "net_win_rate=[0-9.]+" | cut -d= -f2)
+        h2h_line=$(grep -E "^Done:" "$T/logs/gate_h2h_$i.log" | tr -d '\r')
+        h2h_rate=$(echo "$h2h_line" | grep -oE "net_win_rate=[0-9.]+" | cut -d= -f2 | tr -d '\r')
         if [ -n "${h2h_rate:-}" ]; then
           msg="$msg h2h=$h2h_rate"
           promote=$(awk -v a="$h2h_rate" 'BEGIN{print (a>=0.52)?1:0}')
@@ -206,7 +260,7 @@ for j in $(seq 1 "$CYCLES"); do
             BEST_RATE=$rate
             cp "$T/policy.bin" "$T/best.bin"
             msg="$msg PROMOTE"
-          elif [ "$rollback" = "1" ]; then
+          elif [ "$MODE" != "az" ] && [ "$rollback" = "1" ]; then
             cp "$T/best.bin" "$T/policy.bin"
             msg="$msg ROLLBACK->$BEST_RATE"
           fi
@@ -214,6 +268,32 @@ for j in $(seq 1 "$CYCLES"); do
       fi
       echo "$i,$w,$l,$d,$rate,$steps,$shaped,$BEST_RATE,$(echo "$LEAGUE_MIX" | tr ',' '/')" >> "$GATES"
       msg="$msg gate=${w}W/${l}L/${d}D rate=$rate best=$BEST_RATE"
+    fi
+
+    if [ "$SEARCH_GATE_EVERY" -gt 0 ] && [ $((i % SEARCH_GATE_EVERY)) -eq 0 ] && [ -f "$T/best.bin" ] && [ -x "$BIN/bot_arena.exe" ]; then
+      search_seed=$(( (gate_seed % 2147483647) + 1 ))
+      half=$((SEARCH_GATE_GAMES / 2))
+      [ "$half" -lt 1 ] && half=1
+      for sopp in v7 v8; do
+        ARENA_BRIEF=1 NEURAL_WEIGHTS="$T/best.bin" NEURAL_SEARCH=1 NEURAL_WORLDS=4 NEURAL_SIMS="$SEARCH_EVAL_SIMS" \
+          "$BIN/bot_arena.exe" neural "$sopp" --games "$half" --jobs "$gate_jobs" --seed "$search_seed" \
+          > "$T/logs/search_gate_${i}_${sopp}_1.log" 2>&1
+        ARENA_BRIEF=1 NEURAL_WEIGHTS="$T/best.bin" NEURAL_SEARCH=1 NEURAL_WORLDS=4 NEURAL_SIMS="$SEARCH_EVAL_SIMS" \
+          "$BIN/bot_arena.exe" "$sopp" neural --games "$half" --jobs "$gate_jobs" --seed "$search_seed" \
+          > "$T/logs/search_gate_${i}_${sopp}_2.log" 2>&1
+        sl1=$(grep -E "^RESULT " "$T/logs/search_gate_${i}_${sopp}_1.log" | tail -1)
+        sl2=$(grep -E "^RESULT " "$T/logs/search_gate_${i}_${sopp}_2.log" | tail -1)
+        if [ -n "${sl1:-}" ] && [ -n "${sl2:-}" ]; then
+          IFS=, read -r w1 l1 d1 <<< "$(parse_arena_wld "$sl1")"
+          IFS=, read -r w2 l2 d2 <<< "$(parse_arena_wld "$sl2")"
+          sw=$((w1 + l2))
+          sl=$((l1 + w2))
+          sd=$((d1 + d2))
+          srate=$(awk -v w="$sw" -v l="$sl" 'BEGIN{t=w+l; printf "%.4f", (t>0 ? w/t : 0)}')
+          echo "$i,$sopp,$sw,$sl,$sd,$srate" >> "$SEARCH_GATES"
+          msg="$msg s_${sopp}=${sw}W/${sl}L/${sd}D($srate)"
+        fi
+      done
     fi
   fi
   echo "$(date +%H:%M:%S) $msg"

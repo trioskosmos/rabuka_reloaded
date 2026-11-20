@@ -98,3 +98,17 @@ use rabuka_engine::bot::observation::*;
         assert!(obs.pending_choice_player.is_none());
         assert!(obs.pending_choice_kind.is_none());
     }
+
+    #[test]
+    fn selected_hand_mask_visible_to_acting_player_only() {
+        let (_db, mut gs) = test_state();
+        gs.current_phase = Phase::LiveCardSetFirstAttacker;
+        gs.player1.is_first_attacker = true;
+        gs.player2.is_first_attacker = false;
+        gs.live_card_selected_indices.extend([0u8, 2u8]);
+
+        let obs_p1 = PublicObservation::from_state(&gs, 0);
+        let obs_p2 = PublicObservation::from_state(&gs, 1);
+        assert_eq!(obs_p1.selected_hand_mask, (1u16 << 0) | (1u16 << 2));
+        assert_eq!(obs_p2.selected_hand_mask, 0);
+    }

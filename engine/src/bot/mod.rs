@@ -4,6 +4,7 @@ pub mod encoding;
 pub mod evaluation;
 pub mod ismcts;
 pub mod neural;
+pub mod neural_search;
 pub mod observation;
 pub mod rollout;
 pub mod strategy;

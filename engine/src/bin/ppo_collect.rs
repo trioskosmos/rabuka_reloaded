@@ -8,7 +8,10 @@ use rabuka_engine::bot::encoding::{
     action_type_index, ActionEncoding, EncodedState, ACTION_ENC_DIM, ORACLE_DIM,
 };
 use rabuka_engine::bot::neural::PolicyNet;
-use rabuka_engine::bot::{registry::BotKind, strategy_v2, strategy_v3, PublicObservation};
+use rabuka_engine::bot::neural_search::{search_decision, NeuralSearchConfig};
+use rabuka_engine::bot::{
+    registry::BotKind, strategy_v2, strategy_v3, strategy_v7, PublicObservation,
+};
 use rabuka_engine::card::CardDatabase;
 use rabuka_engine::card_loader;
 use rabuka_engine::deck_builder::Deck;
@@ -147,13 +150,25 @@ static PPO_SHAPE_COEF: LazyLock<f32> = LazyLock::new(|| {
         .unwrap_or(0.25)
 });
 
-/// `1` lets the policy own mulligan and live-set, the v6 behaviour.
-///
-/// Off by default because it is measurably fatal: see the `structural`
-/// computation in the action loop — an untrained policy never completes the
-/// live-set phase, so every game ends at turn 1 as a draw.
+/// `1` lets the policy own mulligan and live-set (now ON by default because
+/// `monotonic_window_mask` eliminates toggle loops with zero extra forwards).
+/// Set `PPO_NET_SETUP=0` to revert mulligan to the heuristic bot for ablation.
 static PPO_NET_SETUP: LazyLock<bool> = LazyLock::new(|| {
-    std::env::var_os("PPO_NET_SETUP").is_some_and(|v| v != "0")
+    std::env::var_os("PPO_NET_SETUP").map_or(true, |v| v != "0")
+});
+
+/// `1` picks the argmax admissible action instead of sampling from softmax.
+/// For greedy benchmark gating only — never enable during PPO collection.
+static PPO_GREEDY: LazyLock<bool> = LazyLock::new(|| {
+    std::env::var_os("PPO_GREEDY").is_some_and(|v| v != "0")
+});
+
+/// Distil v7's public-info live-card-set solver into the network. When set,
+/// learner-seat LiveCardSet decisions are chosen by `choose_live_set_v7` and
+/// recorded as one-hot search targets. The exported policy stays fully neural;
+/// the teacher is used only while collecting trajectories.
+static PPO_LIVESET_TEACHER: LazyLock<bool> = LazyLock::new(|| {
+    std::env::var_os("PPO_LIVESET_TEACHER").is_some_and(|v| v != "0")
 });
 
 /// Diagnostic: how many decisions the network actually took. If this is 0 the
@@ -178,7 +193,9 @@ const TRAJECTORY_MAGIC: u32 = 0x5242504B;
 // widens the header to 20 bytes; the trainer dispatches on the version.
 // v7 appends one u64 per step: the action mask the behaviour policy was
 // sampled under (see `toggle_mask`). Without it the corpus is unreproducible.
-const TRAJECTORY_VERSION: u32 = 7;
+// v8 appends per-step Gumbel-PUCT search target policy & root value
+// (optional: `has_search_pi: u8`; if `1`: `search_value: f32` + `n_actions` f32s).
+const TRAJECTORY_VERSION: u32 = 8;
 
 /// No mask: every legal action was sampled.
 const MASK_NONE: u64 = u64::MAX;
@@ -223,6 +240,9 @@ struct Step {
     // trajectory, consumed by the trainer behind an annealed dropout mask,
     // never exported.
     oracle: Vec<f32>,
+    // v8: improved Gumbel-PUCT root distribution (`n_actions` floats) and root Q.
+    search_policy: Option<Vec<f32>>,
+    search_value: f32,
 }
 
 // ── Opponent league ────────────────────────────────────────────────────────
@@ -326,6 +346,25 @@ fn league_mix() -> [(LeagueSlot, f64); 4] {
 
 struct League {
     archive: Vec<(String, PolicyNet)>,
+    weights: Vec<f64>,
+}
+
+fn load_league_weights(path: &str) -> std::collections::HashMap<String, f64> {
+    let mut map = std::collections::HashMap::new();
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return map;
+    };
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(name) = parts.next() else { continue };
+        let Some(w_str) = parts.next() else { continue };
+        if let Ok(w) = w_str.parse::<f64>() {
+            if w.is_finite() && w >= 0.0 {
+                map.insert(name.to_string(), w);
+            }
+        }
+    }
+    map
 }
 
 impl League {
@@ -345,7 +384,13 @@ impl League {
             }
         };
         paths.sort();
+        let pfsp_map = std::env::var("PPO_LEAGUE_WEIGHTS")
+            .ok()
+            .filter(|p| !p.is_empty())
+            .map(|p| load_league_weights(&p))
+            .unwrap_or_default();
         let mut archive = Vec::new();
+        let mut weights = Vec::new();
         for p in paths {
             let mut net = PolicyNet::new();
             let name = p
@@ -354,7 +399,11 @@ impl League {
                 .to_string_lossy()
                 .to_string();
             match net.load_weights(p.to_str().unwrap_or_default()) {
-                Ok(()) => archive.push((name, net)),
+                Ok(()) => {
+                    let w = pfsp_map.get(&name).copied().unwrap_or(1.0);
+                    weights.push(w);
+                    archive.push((name, net));
+                }
                 Err(e) => eprintln!("league: skipping {} ({e})", p.display()),
             }
         }
@@ -373,7 +422,7 @@ impl League {
                  degrades to self-play until the first promotion"
             );
         }
-        Self { archive }
+        Self { archive, weights }
     }
 
     fn draw(&self, rng: &mut impl Rng, mix: &[(LeagueSlot, f64); 4]) -> (LeagueSlot, Option<usize>) {
@@ -386,10 +435,24 @@ impl League {
                     // An empty archive degrades to self-play: `gen_range(0..0)`
                     // panics, and the cold start has an empty archive by
                     // definition. See `League::load`.
-                    LeagueSlot::Checkpoint if !self.archive.is_empty() => (
-                        slot,
-                        Some(rng.gen_range(0..self.archive.len())),
-                    ),
+                    LeagueSlot::Checkpoint if !self.archive.is_empty() => {
+                        let wsum: f64 = self.weights.iter().sum();
+                        let picked = if wsum > 0.0 && wsum.is_finite() {
+                            let mut r: f64 = rng.gen::<f64>() * wsum;
+                            let mut idx = self.archive.len() - 1;
+                            for (i, &w) in self.weights.iter().enumerate() {
+                                if r < w {
+                                    idx = i;
+                                    break;
+                                }
+                                r -= w;
+                            }
+                            idx
+                        } else {
+                            rng.gen_range(0..self.archive.len())
+                        };
+                        (slot, Some(picked))
+                    }
                     LeagueSlot::Checkpoint => (LeagueSlot::SelfPlay, None),
                     _ => (slot, None),
                 };
@@ -436,12 +499,19 @@ fn net_sample_action(
         let _t2 = SegTimer::start(Seg::Net);
         net.evaluate_actions(&enc_state, &action_encs).0
     };
-    let probs = if mask == MASK_NONE {
-        softmax(&logits)
+    let idx = if *PPO_GREEDY {
+        adm.iter()
+            .copied()
+            .max_by(|&a, &b| logits[a].total_cmp(&logits[b]))
+            .unwrap_or(0)
     } else {
-        masked_softmax(&logits, mask)
+        let probs = if mask == MASK_NONE {
+            softmax(&logits)
+        } else {
+            masked_softmax(&logits, mask)
+        };
+        sample_from_probs(&probs, rng)
     };
-    let idx = sample_from_probs(&probs, rng);
     actions[idx.min(actions.len() - 1)].clone()
 }
 
@@ -566,6 +636,7 @@ struct CollectCtx<'a> {
     opp_policy: Option<&'a PolicyNet>,
     network: &'a PolicyNet,
     mix: &'a [(LeagueSlot, f64); 4],
+    search_cfg: Option<NeuralSearchConfig>,
     imitation: bool,
     mirror: bool,
     opp_kind: BotKind,
@@ -578,6 +649,7 @@ struct CollectCtx<'a> {
 struct GameOutput {
     trajectory: Vec<Step>,
     slot: LeagueSlot,
+    opp_member_idx: Option<usize>,
     net_wins: bool,
     net_loss: bool,
     p1_win: bool,
@@ -641,7 +713,7 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
 
     let (mut gs, plan_p1, plan_p2) = {
         let _t = SegTimer::start(Seg::Setup);
-        let mut gs = setup_game(ctx.db, ctx.t1, ctx.t2);
+        let gs = setup_game(ctx.db, ctx.t1, ctx.t2);
         let plan_p1 = strategy_v3::V3Plan::detect(&gs, 0, ctx.db);
         let plan_p2 = strategy_v3::V3Plan::detect(&gs, 1, ctx.db);
         (gs, plan_p1, plan_p2)
@@ -766,16 +838,22 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
         // The learner's seat is decided per game (see `learner_seat` at the
         // top of this function), not from the environment.
         let net_seat: Option<u8> = learner_seat;
+        let both_mirror_seats = !ctx.imitation
+            && ctx.opp_policy.is_none()
+            && ctx.league.is_some()
+            && slot == LeagueSlot::SelfPlay;
         let should_record = !ctx.imitation
-            && match net_seat {
+            && (both_mirror_seats
+                || match net_seat {
+                    None => true,
+                    Some(s) => me == s,
+                });
+
+        let me_is_net = both_mirror_seats
+            || match net_seat {
                 None => true,
                 Some(s) => me == s,
             };
-
-        let me_is_net = match net_seat {
-            None => true,
-            Some(s) => me == s,
-        };
         let mulligan = matches!(
             gs.current_phase,
             rabuka_engine::game_state::Phase::MulliganFirstAttacker
@@ -897,14 +975,55 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                 };
                 // Was std::env::var("PPO_EPS") per decision - see PPO_EPS above.
                 let eps: f32 = *PPO_EPS;
-                let (chosen_idx, log_prob) = if eps > 0.0 && rng.gen::<f32>() < eps {
-                    let idx = adm[rng.gen_range(0..adm.len())];
-                    let behavior_prob = (1.0 - eps) * probs[idx] + eps / adm.len() as f32;
-                    (idx, behavior_prob.max(1e-10).ln())
-                } else {
-                    let idx = sample_from_probs(&probs, &mut rng);
-                    (idx, (probs[idx] + 1e-10).ln())
-                };
+                let (chosen_idx, log_prob, search_policy, search_value) =
+                    if live_set && *PPO_LIVESET_TEACHER && actions.len() > 1 {
+                        // Distil v7's purpose-built public-info live-set solver
+                        // into the network. v7 emits ONE toggle toward its
+                        // desired subset from the current state; we record that
+                        // as both the executed action and a one-hot search
+                        // target, so train_ppo's policy CE learns the choice.
+                        // Nothing is exported: the deployed policy stays neural.
+                        let target = {
+                            let _t = SegTimer::start(Seg::Opp);
+                            strategy_v7::choose_live_set_v7(&gs, &actions, &gs.card_database)
+                        };
+                        let idx = action_index(&actions, &target);
+                        let mut onehot = vec![0.0f32; actions.len()];
+                        onehot[idx] = 1.0;
+                        (
+                            idx,
+                            (probs[idx] + 1e-10).ln(),
+                            Some(onehot),
+                            0.0,
+                        )
+                    } else if let Some(ref scfg) = ctx.search_cfg {
+                        let step_seed = rng.gen::<u64>();
+                        let sres = {
+                            let _t = SegTimer::start(Seg::Net);
+                            search_decision(ctx.network, &gs, &actions, me, scfg, step_seed)
+                        };
+                        let idx = sres.chosen_idx.min(actions.len() - 1);
+                        (
+                            idx,
+                            (probs[idx] + 1e-10).ln(),
+                            Some(sres.target_policy),
+                            sres.root_value,
+                        )
+                    } else if *PPO_GREEDY {
+                        let idx = adm
+                            .iter()
+                            .copied()
+                            .max_by(|&a, &b| logits[a].total_cmp(&logits[b]))
+                            .unwrap_or(0);
+                        (idx, (probs[idx] + 1e-10).ln(), None, 0.0)
+                    } else if eps > 0.0 && rng.gen::<f32>() < eps {
+                        let idx = adm[rng.gen_range(0..adm.len())];
+                        let behavior_prob = (1.0 - eps) * probs[idx] + eps / adm.len() as f32;
+                        (idx, behavior_prob.max(1e-10).ln(), None, 0.0)
+                    } else {
+                        let idx = sample_from_probs(&probs, &mut rng);
+                        (idx, (probs[idx] + 1e-10).ln(), None, 0.0)
+                    };
                 let phi_before = gs.seat_player(me).success_live_card_zone.cards.len() as i32
                     - gs.seat_player(1 - me).success_live_card_zone.cards.len() as i32;
                 trajectory.push(Step {
@@ -923,6 +1042,8 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                     oracle: ctx
                         .network
                         .oracle_features(&gs.seat_player(1 - me).hand.cards),
+                    search_policy,
+                    search_value,
                 });
                 recorded = true;
                 actions[chosen_idx].clone()
@@ -969,6 +1090,8 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                         oracle: ctx
                             .network
                             .oracle_features(&gs.seat_player(1 - me).hand.cards),
+                        search_policy: None,
+                        search_value: 0.0,
                     });
                     recorded = true;
                 }
@@ -992,7 +1115,12 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
                     _ => None,
                 };
                 if let Some(opp_net) = net_opp {
-                    net_sample_action(opp_net, &gs, &actions, me, &mut rng)
+                    if let Some(ref scfg) = ctx.search_cfg {
+                        let sres = search_decision(opp_net, &gs, &actions, me, scfg, rng.gen::<u64>());
+                        actions[sres.chosen_idx.min(actions.len() - 1)].clone()
+                    } else {
+                        net_sample_action(opp_net, &gs, &actions, me, &mut rng)
+                    }
                 } else if mulligan || live_set {
                     let _t = SegTimer::start(Seg::Opp);
                     choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
@@ -1138,6 +1266,11 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     GameOutput {
         trajectory,
         slot,
+        opp_member_idx: if slot == LeagueSlot::Checkpoint {
+            member
+        } else {
+            None
+        },
         net_wins,
         net_loss,
         p1_win: p1_won,
@@ -1195,18 +1328,42 @@ let num_games: u32 = std::env::args()
     // decision randomness now lives in each lane's own seeded StdRng, so this
     // one stays only to keep the seeding story in one visible place.
     #[allow(unused_variables)]
-    let mut rng = rand::rngs::StdRng::seed_from_u64(ppo_seed);
-    let imitation = std::env::var("PPO_BEHAVIOR").is_ok_and(|value| value == "v7");
+    let _rng = rand::rngs::StdRng::seed_from_u64(ppo_seed);
+    let behavior = std::env::var("PPO_BEHAVIOR").ok();
+    let imitation = matches!(behavior.as_deref(), Some("v7" | "v8" | "teacher"));
     let opponent_v7 = std::env::var("PPO_OPPONENT").is_ok_and(|value| value == "v7");
     // The opponent is either the ladder bot, or - when `PPO_OPP_BOT=mirror` /
     // unset and no opponent is requested - nobody (pure self-play).
-    let opp_name = std::env::var("PPO_OPP_BOT").unwrap_or_else(|_| "v7".to_string());
+    let opp_name = std::env::var("PPO_OPP_BOT").unwrap_or_else(|_| {
+        if matches!(behavior.as_deref(), Some("v7" | "v8")) {
+            behavior.clone().unwrap()
+        } else {
+            "v7".to_string()
+        }
+    });
     let mirror = opp_name == "mirror" || opp_name == "self";
-    let opp_kind = ladder_opponent();
+    let opp_kind = if std::env::var_os("PPO_OPP_BOT").is_some() {
+        ladder_opponent()
+    } else if matches!(behavior.as_deref(), Some("v7" | "v8")) {
+        BotKind::parse(&opp_name)
+    } else {
+        BotKind::V7
+    };
+    let search_cfg = if imitation {
+        None
+    } else {
+        search_collect_config()
+    };
+    if let Some(ref scfg) = search_cfg {
+        eprintln!(
+            "PPO search-collect: worlds={} sims={} topk={} depth={}",
+            scfg.worlds, scfg.sims, scfg.max_considered, scfg.max_depth
+        );
+    }
     // `PPO_LEAGUE=<dir>` turns the fixed opponent into a mixture drawn per game
     // (see the league block above). Unset means the old single-opponent path,
     // unchanged.
-    let league = std::env::var("PPO_LEAGUE").ok().map(|dir| {
+    let mut league = std::env::var("PPO_LEAGUE").ok().map(|dir| {
         let loaded = League::load(&dir);
         eprintln!(
             "PPO league: {} checkpoint(s) from {dir}: {}",
@@ -1220,7 +1377,7 @@ let num_games: u32 = std::env::args()
         );
         loaded
     });
-    let opp_policy = std::env::var("PPO_OPP_POLICY").ok().filter(|p| !p.is_empty()).map(|path| {
+    let mut opp_policy = std::env::var("PPO_OPP_POLICY").ok().filter(|p| !p.is_empty()).map(|path| {
         let mut net = PolicyNet::new();
         net.load_weights(&path)
             .unwrap_or_else(|e| panic!("PPO_OPP_POLICY={path}: {e}"));
@@ -1264,6 +1421,21 @@ let num_games: u32 = std::env::args()
 
     let (t1, t2) =
         game_setup::build_two_decks(&mut db, &card_numbers, &card_numbers).unwrap();
+    if network.card_attrs.iter().all(|&x| x == 0.0) {
+        network.attach_card_db(&db);
+    }
+    if let Some(ref mut opp) = opp_policy {
+        if opp.card_attrs.iter().all(|&x| x == 0.0) {
+            opp.attach_card_db(&db);
+        }
+    }
+    if let Some(ref mut lg) = league {
+        for (_, net) in &mut lg.archive {
+            if net.card_attrs.iter().all(|&x| x == 0.0) {
+                net.attach_card_db(&db);
+            }
+        }
+    }
 
     // BufWriter is NOT optional here: the serializer emits state_flat one f32
     // per write_all (2,248 calls per step). Unbuffered, that was ~3.4M
@@ -1288,6 +1460,9 @@ let num_games: u32 = std::env::args()
     // opponents", so the split is reported whether or not a league is active.
     let mut slot_games = [0u32; 4];
     let mut slot_wins = [0u32; 4];
+    let archive_len = league.as_ref().map_or(0, |l| l.archive.len());
+    let mut member_games = vec![0u32; archive_len];
+    let mut member_wins = vec![0u32; archive_len];
     let mut net_wins_total = 0u32;
     let mut net_losses_total = 0u32;
     // Draw count and the summed learner reward. Reported because a corpus that
@@ -1328,6 +1503,7 @@ let num_games: u32 = std::env::args()
         opp_policy: opp_policy.as_ref(),
         network: &network,
         mix: &mix,
+        search_cfg,
         imitation,
         mirror,
         opp_kind,
@@ -1391,6 +1567,14 @@ let num_games: u32 = std::env::args()
         } else if o.net_loss {
             net_losses_total += 1;
         }
+        if let Some(mi) = o.opp_member_idx {
+            if mi < member_games.len() {
+                member_games[mi] += 1;
+                if o.net_wins {
+                    member_wins[mi] += 1;
+                }
+            }
+        }
         if o.p1_win {
             p1_wins += 1;
         }
@@ -1447,6 +1631,19 @@ let num_games: u32 = std::env::args()
                 debug_assert_eq!(step.oracle.len(), ORACLE_DIM);
                 for &v in &step.oracle {
                     let _ = out.write_all(&v.to_le_bytes());
+                }
+            }
+            // v8: improved Gumbel-PUCT search target policy & root value.
+            if TRAJECTORY_VERSION >= 8 {
+                if let Some(ref spi) = step.search_policy {
+                    debug_assert_eq!(spi.len(), step.actions.len());
+                    let _ = out.write_all(&[1u8]);
+                    let _ = out.write_all(&step.search_value.to_le_bytes());
+                    for &p in spi {
+                        let _ = out.write_all(&p.to_le_bytes());
+                    }
+                } else {
+                    let _ = out.write_all(&[0u8]);
                 }
             }
         }
@@ -1547,6 +1744,16 @@ let num_games: u32 = std::env::args()
                 );
             }
         }
+        if let Some(ref lg) = league {
+            for (i, (name, _)) in lg.archive.iter().enumerate() {
+                if member_games[i] > 0 {
+                    eprintln!(
+                        "LEAGUE_MEMBER {} {} {}",
+                        name, member_wins[i], member_games[i]
+                    );
+                }
+            }
+        }
     }
     // Save the policy that generated the data. PPO is only correct if the
     // trainer warm-starts from exactly this network; without it the ratio on
@@ -1555,6 +1762,37 @@ let num_games: u32 = std::env::args()
         .unwrap_or_else(|_| out_path.replace(".bin", "_policy.bin"));
     network.save_weights(&policy_out).expect("save policy");
     eprintln!("Policy that generated this data saved to {}", policy_out);
+}
+
+fn az_env_usize(name: &str, default: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(default)
+}
+
+fn az_env_f32(name: &str, default: f32) -> f32 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(default)
+}
+
+fn search_collect_config() -> Option<NeuralSearchConfig> {
+    if !std::env::var_os("PPO_SEARCH_COLLECT").is_some_and(|v| v != "0" && !v.is_empty()) {
+        return None;
+    }
+    Some(NeuralSearchConfig {
+        worlds: az_env_usize("AZ_WORLDS", 4),
+        sims: az_env_usize("AZ_SIMS", 16),
+        max_considered: az_env_usize("AZ_TOPK", 4),
+        max_depth: az_env_usize("AZ_MAX_DEPTH", 14),
+        target_temp: az_env_f32("AZ_TARGET_TEMP", 1.0),
+        add_gumbel: true,
+        ..NeuralSearchConfig::default()
+    })
 }
 
 fn setup_game(db: &Arc<CardDatabase>, t1: &Deck, t2: &Deck) -> GameState {
@@ -1662,15 +1900,6 @@ fn choose_opponent_action(
         }
         _ => kind.choose_action(gs, actions, me, &policy, plan),
     }
-}
-
-fn choose_v7_action(
-    gs: &GameState,
-    actions: &[rabuka_engine::game_setup::Action],
-    me: u8,
-    plan: &strategy_v3::V3Plan,
-) -> rabuka_engine::game_setup::Action {
-    choose_opponent_action(gs, actions, me, plan, BotKind::V7)
 }
 
 fn action_index(actions: &[rabuka_engine::game_setup::Action], target: &rabuka_engine::game_setup::Action) -> usize {

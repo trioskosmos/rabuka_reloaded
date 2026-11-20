@@ -9,17 +9,19 @@ use rabuka_engine::bot::encoding::*;
     #[test]
     fn state_dimension_matches_all_encoded_zones() {
         // Structural: the flat order is zones, then the obs-v2 appended
-        // blocks (damage, history, belief) in EncodedState::flatten's order.
+        // blocks (damage, history, belief), schema v10 card_slots, and schema v11 selected_hand.
         let expected = 10 * CARD_EMBED_DIM
             + 6 * (CARD_EMBED_DIM + POSITION_FEATURES + STAGE_ABILITY_FEATURES)
             + GLOBAL_FEATURES
             + DAMAGE_FEATURES
             + HISTORY_FEATURES
-            + BELIEF_FEATURES;
+            + BELIEF_FEATURES
+            + CARD_SLOT_ATTR_FEATURES
+            + SELECTED_HAND_FEATURES;
         assert_eq!(EncodedState::state_dim(), expected);
         // Pinned: the trainer (tools/train_ppo.py) mirrors this number, and a
         // silent drift between the two would only surface as a parity abort.
-        assert_eq!(expected, 2398);
+        assert_eq!(expected, 2940);
     }
 
     #[test]
@@ -163,4 +165,56 @@ use rabuka_engine::bot::encoding::*;
         opt_zero.choice_option = 1;
         let enc_one = opt_zero.encode(&zero_card, &zero_zone, &zero_type);
         assert_ne!(enc_zero, enc_one);
+    }
+
+    #[test]
+    fn card_attrs_and_encode_with_attrs_encode_stats_and_match_dim() {
+        use rabuka_engine::card::CardDatabase;
+        let db = CardDatabase::load_or_create(rabuka_engine::card_loader::test_cards().to_vec());
+        let mut checked_member = false;
+        let mut checked_live = false;
+        let zero_card = [0.0f32; CARD_EMBED_DIM];
+        let zero_zone = [0.0f32; ZONE_EMBED_DIM];
+        let zero_type = [0.0f32; ACTION_TYPE_COUNT * ACTION_TYPE_EMBED_DIM];
+
+        for (cid, card) in db.iter_cards() {
+            let feats = card_attr_features(&db, cid);
+            assert!(
+                feats.iter().all(|x| x.is_finite() && *x >= 0.0 && *x <= 4.0),
+                "out-of-range card attr feature for {}: {:?}",
+                card.card_no,
+                feats
+            );
+            if card.card_type == rabuka_engine::card::CardType::Member && !checked_member {
+                assert_eq!(feats[1], 1.0);
+                checked_member = true;
+            }
+            if card.card_type == rabuka_engine::card::CardType::Live && !checked_live {
+                assert_eq!(feats[0], 1.0);
+                checked_live = true;
+            }
+            if checked_member && checked_live {
+                let mut table = vec![0.0f32; (cid.max(0) as usize + 1) * CARD_ATTR_DIM];
+                let base = cid.max(0) as usize * CARD_ATTR_DIM;
+                table[base..base + CARD_ATTR_DIM].copy_from_slice(&feats);
+                let enc_act = ActionEncoding {
+                    action_type: 14,
+                    target_card_id: cid,
+                    target_zone: 0,
+                    position: 0,
+                    ability_index: 0,
+                    choice_option: u16::MAX,
+                    flags: 0,
+                    final_cost: u8::MAX,
+                    card_index: u8::MAX,
+                    card_indices_count: 0,
+                }
+                .encode_with_attrs(&zero_card, &zero_zone, &zero_type, &table);
+                assert_eq!(enc_act.len(), ACTION_ENC_DIM);
+                assert_eq!(&enc_act[ACTION_ENC_DIM - CARD_ATTR_DIM..], &feats);
+                break;
+            }
+        }
+        assert!(checked_member && checked_live);
+        assert_eq!(card_attr_features(&db, -1), [0.0f32; CARD_ATTR_DIM]);
     }

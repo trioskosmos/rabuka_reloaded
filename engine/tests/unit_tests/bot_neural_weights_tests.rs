@@ -54,6 +54,19 @@ fn a_saved_policy_loads_back_exactly() {
     assert_eq!(net.u_type, back.u_type, "pointer action-type bias");
     assert_eq!(net.v_zone, back.v_zone, "pointer zone bias");
     assert_eq!(net.v_pos, back.v_pos, "pointer position bias");
+    assert_eq!(net.w2_out, back.w2_out, "resblock 1 out");
+    assert_eq!(net.b2_out, back.b2_out, "resblock 1 out bias");
+    assert_eq!(net.w3_state, back.w3_state, "resblock 2");
+    assert_eq!(net.b3, back.b3, "resblock 2 bias");
+    assert_eq!(net.w3_out, back.w3_out, "resblock 2 out");
+    assert_eq!(net.b3_out, back.b3_out, "resblock 2 out bias");
+    assert_eq!(net.ln1_w, back.ln1_w, "ln1_w");
+    assert_eq!(net.ln1_b, back.ln1_b, "ln1_b");
+    assert_eq!(net.ln2_w, back.ln2_w, "ln2_w");
+    assert_eq!(net.ln2_b, back.ln2_b, "ln2_b");
+    assert_eq!(net.ln3_w, back.ln3_w, "ln3_w");
+    assert_eq!(net.ln3_b, back.ln3_b, "ln3_b");
+    assert_eq!(net.card_attrs, back.card_attrs, "schema v10 card attrs");
 }
 
 /// The pointer term must be SMALL but ALIVE on a fresh net.

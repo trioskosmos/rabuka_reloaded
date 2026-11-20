@@ -25,12 +25,17 @@ pub const BELIEF_FEATURES: usize = 10;
 /// with an annealed dropout mask, and the EXPORTED schema never includes it
 /// (the Rust net's state_dim below stays oracle-free).
 pub const ORACLE_DIM: usize = CARD_EMBED_DIM + 4;
-pub const SCHEMA_VERSION: f32 = 9.0;
+pub const SCHEMA_VERSION: f32 = 11.0;
+pub const CARD_ATTR_DIM: usize = 28;
+pub const HAND_ATTR_SLOTS: usize = 10;
+pub const CARD_SLOT_ATTR_FEATURES: usize = (HAND_ATTR_SLOTS + 3 + 3 + 3) * CARD_ATTR_DIM;
+pub const SELECTED_HAND_FEATURES: usize = HAND_ATTR_SLOTS;
 pub const ACTION_ENC_DIM: usize = ACTION_TYPE_EMBED_DIM
     + CARD_EMBED_DIM
     + ZONE_EMBED_DIM
     + POSITION_FEATURES
-    + ACTION_EXTRA_FEATURES;
+    + ACTION_EXTRA_FEATURES
+    + CARD_ATTR_DIM;
 
 pub const NUM_ZONES: usize = 15;
 
@@ -96,6 +101,13 @@ pub struct EncodedState {
     pub damage: Vec<f32>,
     /// obs v2: revealed-info belief counters (see BELIEF_FEATURES).
     pub belief: Vec<f32>,
+    /// schema v10: fixed per-slot card attribute features (hand 10, my stage 3,
+    /// opp stage 3, my live zone 3) so the trunk directly sees printed costs,
+    /// blades, heart colors, scores, and ability bits for cards in hand/board.
+    pub card_slots: Vec<f32>,
+    /// schema v11: bit flags (0/1) for hand slots 0..HAND_ATTR_SLOTS indicating
+    /// which cards are currently toggled selected during Mulligan or LiveCardSet.
+    pub selected_hand: Vec<f32>,
 }
 
 impl EncodedState {
@@ -119,10 +131,12 @@ impl EncodedState {
         out.extend(&self.opp_success);
         out.extend(&self.globals);
         // obs v2 blocks appended LAST: existing indices are untouched, and the
-        // trainer mirrors this exact order (damage, history, belief).
+        // trainer mirrors this exact order (damage, history, belief, card_slots, selected_hand).
         out.extend(&self.damage);
         out.extend(&self.history);
         out.extend(&self.belief);
+        out.extend(&self.card_slots);
+        out.extend(&self.selected_hand);
         out
     }
 
@@ -133,6 +147,8 @@ impl EncodedState {
             + DAMAGE_FEATURES
             + HISTORY_FEATURES
             + BELIEF_FEATURES
+            + CARD_SLOT_ATTR_FEATURES
+            + SELECTED_HAND_FEATURES
     }
 
 }
@@ -369,6 +385,16 @@ impl ActionEncoding {
         zone_embed: &[f32],
         action_type_embed: &[f32],
     ) -> Vec<f32> {
+        self.encode_with_attrs(card_embed, zone_embed, action_type_embed, &[])
+    }
+
+    pub fn encode_with_attrs(
+        &self,
+        card_embed: &[f32],
+        zone_embed: &[f32],
+        action_type_embed: &[f32],
+        card_attrs: &[f32],
+    ) -> Vec<f32> {
         let mut v = Vec::with_capacity(ACTION_ENC_DIM);
         let action_row = usize::from(self.action_type).min(ACTION_TYPE_COUNT - 1)
             * ACTION_TYPE_EMBED_DIM;
@@ -424,6 +450,14 @@ impl ActionEncoding {
         } else {
             self.final_cost as f32 / 12.0
         });
+        if self.target_card_id >= 0 {
+            let base = self.target_card_id.usize_count() * CARD_ATTR_DIM;
+            if base + CARD_ATTR_DIM <= card_attrs.len() {
+                v.extend_from_slice(&card_attrs[base..base + CARD_ATTR_DIM]);
+                return v;
+            }
+        }
+        v.resize(v.len() + CARD_ATTR_DIM, 0.0);
         v
     }
 }
@@ -683,4 +717,85 @@ pub fn locm_card_features(card_db: &crate::card::CardDatabase, cid: i16) -> [f32
     // equivalent, so it stays 0 rather than inventing one.
     v
 }
-// perf probe 2// perf probe 3
+
+/// Fixed 28-dim card attribute & ability signature (schema v10).
+/// Gives hand/stage/live slots and action encodings direct printed card stats
+/// (type, cost, score, blade, 8 base heart colors, 8 need heart colors, and 4
+/// ability trigger bits) without waiting for raw card_id embeddings to memorize
+/// them from scratch.
+pub fn card_attr_features(
+    card_db: &crate::card::CardDatabase,
+    cid: i16,
+) -> [f32; CARD_ATTR_DIM] {
+    use crate::card::CardType;
+    use crate::triggers::TriggerKind;
+
+    let mut v = [0.0f32; CARD_ATTR_DIM];
+    if cid < 0 {
+        return v;
+    }
+    let Some(card) = card_db.get_card(cid) else {
+        return v;
+    };
+
+    match card.card_type {
+        CardType::Live => v[0] = 1.0,
+        CardType::Member => v[1] = 1.0,
+        CardType::Energy => v[2] = 1.0,
+    }
+
+    let base_total = card
+        .base_heart
+        .as_ref()
+        .map(|h| h.hearts.values().map(|x| i32::from(*x)).sum::<i32>())
+        .unwrap_or(0) as f32;
+    let need_total = card
+        .need_heart
+        .as_ref()
+        .map(|h| h.hearts.values().map(|x| i32::from(*x)).sum::<i32>())
+        .unwrap_or(0) as f32;
+
+    v[3] = f32::from(card.cost.unwrap_or(0)) / 20.0;
+    v[4] = f32::from(card.score.unwrap_or(0)) / 12.0;
+    v[5] = f32::from(card.blade) / 8.0;
+    v[6] = base_total / 12.0;
+    v[7] = need_total / 16.0;
+
+    if let Some(ref bh) = card.base_heart {
+        for &(color, count) in bh.hearts.iter() {
+            let idx = color.index();
+            if idx < 8 {
+                v[8 + idx] += f32::from(count) / 6.0;
+            }
+        }
+    }
+    if let Some(ref nh) = card.need_heart {
+        for &(color, count) in nh.hearts.iter() {
+            let idx = color.index();
+            if idx < 8 {
+                v[16 + idx] += f32::from(count) / 8.0;
+            }
+        }
+    }
+
+    for aref in card.abilities.iter() {
+        let Some(ability) = aref.peek() else { continue };
+        if ability.has_trigger(TriggerKind::Debut) {
+            v[24] = 1.0;
+        }
+        if ability.has_trigger(TriggerKind::LiveStart) {
+            v[25] = 1.0;
+        }
+        if ability.has_trigger(TriggerKind::Activation) {
+            v[26] = 1.0;
+        }
+        if ability.has_trigger(TriggerKind::Constant)
+            || ability.has_trigger(TriggerKind::Auto)
+            || ability.has_trigger(TriggerKind::LiveSuccess)
+        {
+            v[27] = 1.0;
+        }
+    }
+
+    v
+}

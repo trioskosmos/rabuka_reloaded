@@ -67,6 +67,22 @@ pub struct PolicyNet {
     pub u_type: Vec<f32>,    // [ACTION_TYPE_COUNT]
     pub v_zone: Vec<f32>,    // [NUM_ZONES]
     pub v_pos: Vec<f32>,     // [POSITION_FEATURES]
+    /// Schema v10: fixed per-card attribute table [CARD_EMBED_TABLE_SIZE, CARD_ATTR_DIM],
+    /// populated from `CardDatabase` via `attach_card_db` and serialized with checkpoints.
+    pub card_attrs: Vec<f32>,
+    /// Schema v11: signed residual output projections + 2nd residual block + LayerNorms.
+    pub w2_out: Vec<f32>,
+    pub b2_out: Vec<f32>,
+    pub w3_state: Vec<f32>,
+    pub b3: Vec<f32>,
+    pub w3_out: Vec<f32>,
+    pub b3_out: Vec<f32>,
+    pub ln1_w: Vec<f32>,
+    pub ln1_b: Vec<f32>,
+    pub ln2_w: Vec<f32>,
+    pub ln2_b: Vec<f32>,
+    pub ln3_w: Vec<f32>,
+    pub ln3_b: Vec<f32>,
 }
 
 impl PolicyNet {
@@ -100,6 +116,30 @@ impl PolicyNet {
             u_type: vec![0.0f32; ACTION_TYPE_COUNT],
             v_zone: vec![0.0f32; NUM_ZONES],
             v_pos: vec![0.0f32; POSITION_FEATURES],
+            card_attrs: vec![0.0f32; CARD_EMBED_TABLE_SIZE * CARD_ATTR_DIM],
+            w2_out: vec![0.0f32; HIDDEN * HIDDEN],
+            b2_out: vec![0.0f32; HIDDEN],
+            w3_state: vec![0.0f32; HIDDEN * HIDDEN],
+            b3: vec![0.0f32; HIDDEN],
+            w3_out: vec![0.0f32; HIDDEN * HIDDEN],
+            b3_out: vec![0.0f32; HIDDEN],
+            ln1_w: vec![1.0f32; HIDDEN],
+            ln1_b: vec![0.0f32; HIDDEN],
+            ln2_w: vec![1.0f32; HIDDEN],
+            ln2_b: vec![0.0f32; HIDDEN],
+            ln3_w: vec![1.0f32; HIDDEN],
+            ln3_b: vec![0.0f32; HIDDEN],
+        }
+    }
+
+    /// Populate the static per-card attribute table from the active card database.
+    pub fn attach_card_db(&mut self, db: &crate::card::CardDatabase) {
+        self.card_attrs
+            .resize(CARD_EMBED_TABLE_SIZE * CARD_ATTR_DIM, 0.0);
+        for cid in 0..CARD_EMBED_TABLE_SIZE {
+            let feat = card_attr_features(db, cid as i16);
+            let base = cid * CARD_ATTR_DIM;
+            self.card_attrs[base..base + CARD_ATTR_DIM].copy_from_slice(&feat);
         }
     }
 
@@ -133,6 +173,25 @@ impl PolicyNet {
                 for w in row.iter_mut() { *w = next() * scale; }
             }
         }
+        let res_out_scale = 0.5 * (1.0 / HIDDEN as f32).sqrt();
+        for w in self.w2_out.iter_mut() {
+            *w = next() * res_out_scale;
+        }
+        for w in self.w3_state.iter_mut() {
+            *w = next() * (2.0 / HIDDEN as f32).sqrt();
+        }
+        for w in self.w3_out.iter_mut() {
+            *w = next() * res_out_scale;
+        }
+        self.b2_out.fill(0.0);
+        self.b3.fill(0.0);
+        self.b3_out.fill(0.0);
+        self.ln1_w.fill(1.0);
+        self.ln1_b.fill(0.0);
+        self.ln2_w.fill(1.0);
+        self.ln2_b.fill(0.0);
+        self.ln3_w.fill(1.0);
+        self.ln3_b.fill(0.0);
         for row in self.w1_action.chunks_exact_mut(ACTION_ENC_DIM) {
             let scale = (2.0 / ACTION_ENC_DIM as f32).sqrt();
             for w in row.iter_mut() {
@@ -232,6 +291,29 @@ impl PolicyNet {
             push(v);
         }
         for &v in &self.v_pos {
+            push(v);
+        }
+        // Schema v11: signed residual output projections, 2nd residual block, and LayerNorm params.
+        for slice in [
+            &self.w2_out,
+            &self.b2_out,
+            &self.w3_state,
+            &self.b3,
+            &self.w3_out,
+            &self.b3_out,
+            &self.ln1_w,
+            &self.ln1_b,
+            &self.ln2_w,
+            &self.ln2_b,
+            &self.ln3_w,
+            &self.ln3_b,
+        ] {
+            for &v in slice {
+                push(v);
+            }
+        }
+        // Schema v10: fixed per-card attribute table [CARD_EMBED_TABLE_SIZE, CARD_ATTR_DIM].
+        for &v in &self.card_attrs {
             push(v);
         }
         std::fs::write(path, buf)
@@ -376,6 +458,35 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
             }
             for i in 0..POSITION_FEATURES {
                 self.v_pos[i] = read_f32(&buf, &mut pos);
+            }
+        }
+
+        if version >= 11.0 {
+            let mut read_vec = |dst: &mut Vec<f32>, len: usize| {
+                dst.resize(len, 0.0);
+                for x in dst.iter_mut() {
+                    *x = read_f32(&buf, &mut pos);
+                }
+            };
+            read_vec(&mut self.w2_out, HIDDEN * HIDDEN);
+            read_vec(&mut self.b2_out, HIDDEN);
+            read_vec(&mut self.w3_state, HIDDEN * HIDDEN);
+            read_vec(&mut self.b3, HIDDEN);
+            read_vec(&mut self.w3_out, HIDDEN * HIDDEN);
+            read_vec(&mut self.b3_out, HIDDEN);
+            read_vec(&mut self.ln1_w, HIDDEN);
+            read_vec(&mut self.ln1_b, HIDDEN);
+            read_vec(&mut self.ln2_w, HIDDEN);
+            read_vec(&mut self.ln2_b, HIDDEN);
+            read_vec(&mut self.ln3_w, HIDDEN);
+            read_vec(&mut self.ln3_b, HIDDEN);
+        }
+
+        if version >= 10.0 {
+            let need = CARD_EMBED_TABLE_SIZE * CARD_ATTR_DIM;
+            self.card_attrs.resize(need, 0.0);
+            for i in 0..need {
+                self.card_attrs[i] = read_f32(&buf, &mut pos);
             }
         }
 
@@ -532,6 +643,61 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
             globals[math_base + index] = *value;
         }
 
+        let mut card_slots = Vec::with_capacity(CARD_SLOT_ATTR_FEATURES);
+        let push_card_attr = |buf: &mut Vec<f32>, cid: i16| {
+            if cid >= 0 {
+                let base = cid.usize_count() * CARD_ATTR_DIM;
+                if base + CARD_ATTR_DIM <= self.card_attrs.len() {
+                    buf.extend_from_slice(&self.card_attrs[base..base + CARD_ATTR_DIM]);
+                    return;
+                }
+            }
+            buf.resize(buf.len() + CARD_ATTR_DIM, 0.0);
+        };
+        for i in 0..HAND_ATTR_SLOTS {
+            push_card_attr(&mut card_slots, obs.me.hand.get(i).copied().unwrap_or(-1));
+        }
+        for &cid in &obs.me.stage {
+            push_card_attr(&mut card_slots, cid);
+        }
+        for &cid in &obs.opp.stage {
+            push_card_attr(&mut card_slots, cid);
+        }
+        let in_live_set = matches!(
+            obs.current_phase,
+            crate::game_state::Phase::LiveCardSetFirstAttacker
+                | crate::game_state::Phase::LiveCardSetSecondAttacker
+        );
+        if obs.me.live_zone.is_empty() && in_live_set && obs.selected_hand_mask != 0 {
+            let mut picked = [-1i16; 3];
+            let mut count = 0usize;
+            for (i, &cid) in obs.me.hand.iter().enumerate() {
+                if i < 16 && (obs.selected_hand_mask & (1u16 << i)) != 0 {
+                    picked[count] = cid;
+                    count += 1;
+                    if count == 3 {
+                        break;
+                    }
+                }
+            }
+            for &cid in &picked {
+                push_card_attr(&mut card_slots, cid);
+            }
+        } else {
+            for i in 0..3 {
+                push_card_attr(&mut card_slots, obs.me.live_zone.get(i).copied().unwrap_or(-1));
+            }
+        }
+        let selected_hand: Vec<f32> = (0..HAND_ATTR_SLOTS)
+            .map(|i| {
+                if (obs.selected_hand_mask & (1u16 << i)) != 0 {
+                    1.0
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+
         EncodedState {
             my_hand: sum_embeds(&obs.me.hand),
             my_stage: my_stage_enc,
@@ -549,6 +715,8 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
             damage: obs.damage_features.clone(),
             history: super::encoding::history_features(obs),
             belief: super::encoding::belief_features(obs),
+            card_slots,
+            selected_hand,
         }
     }
 
@@ -581,73 +749,39 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
     #[allow(clippy::chunks_exact_to_as_chunks)]
     fn forward_state(&self, state_flat: &[f32]) -> Vec<f32> {
         let state_dim = EncodedState::state_dim();
-        let mut h = vec![0.0f32; HIDDEN];
-        // sgemm replaces the hand-rolled reduction loops, which LLVM cannot
-        // auto-vectorise (f32 sum reassociation is not allowed). Sum ORDER
-        // differs from the scalar version, so logits can shift ~1e-6 - the
-        // trainer's parity gate (mean 0.01) is far above that noise floor.
-        // Y(HIDDEN x 1) = W1(HIDDEN x STATE_DIM) * x(STATE_DIM x 1)
-        unsafe {
-            matrixmultiply::sgemm(
-                HIDDEN,
-                state_dim,
-                1,
-                1.0,
-                self.w1_state.as_ptr(),
-                state_dim as isize,
-                1,
-                state_flat.as_ptr(),
-                1,
-                1,
-                0.0,
-                h.as_mut_ptr(),
-                1,
-                1,
-            );
+        let mut h = matvec_sgemm(&self.w1_state, HIDDEN, state_dim, state_flat, &self.b1);
+        layer_norm_in_place(&mut h, &self.ln1_w, &self.ln1_b);
+        for v in &mut h {
+            *v = relu(*v);
         }
-        for i in 0..HIDDEN {
-            h[i] = relu(h[i] + self.b1[i]);
-        }
-        // Residual block. The single-layer trunk had to compress 2248 dims into
-        // 256 AND solve the problem in the same matrix, which is a rank
-        // bottleneck with no depth to recover from.
-        //
-        // The evidence for this specific change, at fixed parameter budget, is
-        // the IMPALA ablation (Espeholt et al., ICML 2018): shallow experts
-        // (2 conv layers, 1.2M params) scored 93.2% human-normalised, deep
-        // experts (15 layers, 1.6M params) scored 191.8% - +33% parameters for
-        // 2x the score - and they attribute it to residual structure, not depth
-        // alone. Hessel et al. (Rainbow) and Agarwal et al. (NeurIPS 2021)
-        // identify residual connections as the mechanism.
-        //
-        // Note what the same literature says AGAINST: a self-attention encoder
-        // over card tokens scored WORSE than a matched MLP (17% vs 21%, arXiv
-        // 2607.06854), and Deep Sets did not beat conv. "Capacity and inductive
-        // bias are not the bottleneck." So this is the cheap structural win, not
-        // a transformer.
-        if !self.w2_state.is_empty() {
-            let mut h2 = vec![0.0f32; HIDDEN];
-            // Y(HIDDEN x 1) = W2(HIDDEN x HIDDEN) * h(HIDDEN x 1)
-            unsafe {
-                matrixmultiply::sgemm(
-                    HIDDEN,
-                    HIDDEN,
-                    1,
-                    1.0,
-                    self.w2_state.as_ptr(),
-                    HIDDEN as isize,
-                    1,
-                    h.as_ptr(),
-                    1,
-                    1,
-                    0.0,
-                    h2.as_mut_ptr(),
-                    1,
-                    1,
-                );
-            }
-            for i in 0..HIDDEN {
-                h[i] += relu(h2[i] + self.b2[i]);
+        for (w_in, b_in, w_out, b_out, ln_w, ln_b) in [
+            (
+                &self.w2_state,
+                &self.b2,
+                &self.w2_out,
+                &self.b2_out,
+                &self.ln2_w,
+                &self.ln2_b,
+            ),
+            (
+                &self.w3_state,
+                &self.b3,
+                &self.w3_out,
+                &self.b3_out,
+                &self.ln3_w,
+                &self.ln3_b,
+            ),
+        ] {
+            if w_in.len() == HIDDEN * HIDDEN && w_out.len() == HIDDEN * HIDDEN {
+                let mut u = matvec_sgemm(w_in, HIDDEN, HIDDEN, &h, b_in);
+                for v in &mut u {
+                    *v = relu(*v);
+                }
+                let r = matvec_sgemm(w_out, HIDDEN, HIDDEN, &u, b_out);
+                for i in 0..HIDDEN {
+                    h[i] += r[i];
+                }
+                layer_norm_in_place(&mut h, ln_w, ln_b);
             }
         }
         h
@@ -760,7 +894,12 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
         let n = actions.len();
         let mut batch = vec![0.0f32; n * ACTION_ENC_DIM];
         for (a, act) in actions.iter().enumerate() {
-            let enc = act.encode(&self.card_embed, &self.zone_embed, &self.action_type_embed);
+            let enc = act.encode_with_attrs(
+                &self.card_embed,
+                &self.zone_embed,
+                &self.action_type_embed,
+                &self.card_attrs,
+            );
             batch[a * ACTION_ENC_DIM..(a + 1) * ACTION_ENC_DIM].copy_from_slice(&enc);
         }
         let mut pre = vec![0.0f32; n * HIDDEN];
@@ -804,6 +943,49 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
 impl Default for PolicyNet {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+fn matvec_sgemm(mat: &[f32], rows: usize, cols: usize, x: &[f32], bias: &[f32]) -> Vec<f32> {
+    let mut out = vec![0.0f32; rows];
+    unsafe {
+        matrixmultiply::sgemm(
+            rows,
+            cols,
+            1,
+            1.0,
+            mat.as_ptr(),
+            cols as isize,
+            1,
+            x.as_ptr(),
+            1,
+            1,
+            0.0,
+            out.as_mut_ptr(),
+            1,
+            1,
+        );
+    }
+    for i in 0..rows {
+        out[i] += bias[i];
+    }
+    out
+}
+
+fn layer_norm_in_place(x: &mut [f32], w: &[f32], b: &[f32]) {
+    let n = x.len() as f32;
+    let mean = x.iter().copied().sum::<f32>() / n;
+    let var = x
+        .iter()
+        .map(|&v| {
+            let d = v - mean;
+            d * d
+        })
+        .sum::<f32>()
+        / n;
+    let inv_std = 1.0f32 / (var + 1e-5f32).sqrt();
+    for i in 0..x.len() {
+        x[i] = (x[i] - mean) * inv_std * w[i] + b[i];
     }
 }
 

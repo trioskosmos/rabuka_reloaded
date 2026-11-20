@@ -1373,7 +1373,7 @@ fn choose_policy_action(
     // with it the net's games run 4-10 turns with real 3-2 results. The net
     // still owns every Main-phase decision, which is where the game is played.
     // `NEURAL_SETUP=1` restores the old behaviour for an ablation.
-    let net_setup = std::env::var_os("NEURAL_SETUP").is_some_and(|v| v != "0");
+    let net_setup = std::env::var_os("NEURAL_SETUP").map_or(true, |v| v != "0");
     if kind == BotKind::Neural && !net_setup {
         match policy_route(gs) {
             PolicyRoute::Mulligan => {
@@ -1406,6 +1406,21 @@ fn choose_policy_action(
                 selected: None,
             });
         };
+        // Diagnostic: route ONLY the live-card-set window to v7's purpose-built
+        // public-info solver. Lets us measure how much of the neural bot's gap
+        // is LiveCardSet without touching training or the exported policy.
+        if std::env::var_os("NEURAL_LIVESET_V7").is_some_and(|v| v != "0") {
+            if matches!(
+                gs.current_phase,
+                Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker
+            ) {
+                return strategy_v7::choose_live_set_v7(gs, actions, &gs.card_database);
+            }
+        }
+        if std::env::var_os("NEURAL_SEARCH").is_some_and(|v| v != "0") {
+            let cfg = rabuka_engine::bot::neural_search::NeuralSearchConfig::from_env();
+            return rabuka_engine::bot::neural_search::choose_action(network, gs, actions, me, &cfg);
+        }
         let observation = PublicObservation::from_state(gs, me);
         let encoded = network.encode_state(&observation);
         let action_encodings: Vec<ActionEncoding> = actions
@@ -2748,7 +2763,7 @@ fn main() -> ArenaResult<()> {
     }
     let p1_kind = options.p1;
     let p2_kind = options.p2;
-    let neural = if p1_kind == BotKind::Neural || p2_kind == BotKind::Neural {
+    let mut neural = if p1_kind == BotKind::Neural || p2_kind == BotKind::Neural {
         let path = std::env::var("NEURAL_WEIGHTS").map_err(|_| {
             "NEURAL_WEIGHTS must point to a schema-v3 policy weights file".to_string()
         })?;
@@ -2844,6 +2859,11 @@ fn main() -> ArenaResult<()> {
         );
     }
     let (t1, t2) = build_templates(&mut db, &nums, &nums2);
+    if let Some(ref mut network) = neural {
+        if network.card_attrs.iter().all(|&x| x == 0.0) {
+            network.attach_card_db(&db);
+        }
+    }
 
     // Fixed-n runs are reproducible and pairable; wall-clock runs are not.
     // Say so loudly rather than letting a number escape without its caveat.

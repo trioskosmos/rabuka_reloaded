@@ -4,6 +4,7 @@ pub mod ability_store_ref_tests;
 pub mod ability_util_duration_tests;
 pub mod bot_encoding_tests;
 pub mod bot_encoding_locm_encoding_tests;
+pub mod bot_neural_search_tests;
 pub mod bot_neural_weights_tests;
 pub mod bot_observation_tests;
 pub mod bot_strategy_tests;
