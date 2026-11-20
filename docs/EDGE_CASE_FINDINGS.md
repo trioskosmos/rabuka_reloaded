@@ -1564,7 +1564,15 @@ exactly that reason.
 
 ---
 
-## 1. `PL!N-bp7-024-N` 鐘嵐珠 — what satisfies 「『R3BIRTH』のメンバーが3人いる場合」?  [OPEN]
+## 1. `PL!N-bp7-024-N` 鐘嵐珠 — what satisfies 「『R3BIRTH』のメンバーが3人いる場合」?  [CLOSED — stale, 2026-11-20]
+
+**RESOLVED before this audit, note kept for the record.** The old note looked for `R3BIRTH`
+in `series`, found nothing, and feared a vacuous `count: 3`. But R3BIRTH is a **ユニット名称**,
+not a グループ名称: it lives in `Card::unit`, and `card_matches_group_str`'s FIRST arm is
+`unit == group_name`. `every_unit_name_in_the_appendix_resolves_as_a_filter` in
+`group_membership_series_vs_unit_characterization_test.rs` pins R3BIRTH (`PL!N-bp7-010-P`),
+and `subunit_stage_count_gated_debut_heart_test.rs` drives the 3人 condition on this very card
+with named R3BIRTH fixtures and asserts the group match. No vacuous condition; no defect.
 
 **Known.** The parse is `group_names: ["R3BIRTH"], count: 3, location: stage`. `cards.json` has
 no `R3BIRTH` in `series`, and `group` is `None` for all 2639 cards (derived from `series` via
@@ -1634,9 +1642,18 @@ single measurement decides whether A is one line or a redesign.
 
 ---
 
-## 5. `PL!S-bp7-003-P` 松浦果南 — inverted restriction target  [DEFECT, verified, unfixed]
+## 5. `PL!S-bp7-003` 松浦果南 — inverted restriction target  [CLOSED — stale, 2026-11-20]
 
-**Known and verified by reading the card and the emitted node.** The print is
+**CLOSED as stale/false (2026-11-20).** The emitted node now carries `"target": "self"` —
+the exact opposite of the claim below, so the parser ordering was fixed in a later pass. The
+`-P` / `-R＋` distinction in the old note is also meaningless: same base number `bp7-003`,
+different rarity, one card (see the identity rule in `AGENTS.md`). And the restriction is
+behaviourally covered on this card: `debut_choose_low_blade_group_wait_immunity_or_position_change_test.rs`,
+`q274_wait_immune_member_still_selectable_pl_s_bp7_003_r_test.rs`, and
+`forced_self_wait_excludes_immune_q275_test.rs` all drive the wait-immunity branch through
+real gameplay, plus a support helper in `bp7_wait_immunity_helpers.rs`. No defect remains.
+
+**Original note (kept as history).** The print is
 「**自分のステージにいる**…のメンバーは、**相手の効果によっては**ウェイトしない」; the parse emits
 `target: "opponent"` — the exact inverse. 「相手の効果」 modifies the verb, not the target.
 
