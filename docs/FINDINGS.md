@@ -521,6 +521,11 @@ Two further duplication claims from the same survey were **rejected** after a co
 - **Per-unit counters:** zero per-unit nodes in `abilities.json` set `counted_by`,
   `characters` or `unit`. The apparent divergence is clause-scoped (draw-only `energy`,
   filtered `discard`, score and constant wrappers), not two implementations of one rule.
+- **Repeated choice-clear sequences:** rejected. `QueueState::WaitingForChoice` is the
+  single owner of a presented prompt, and `clear_choice_state` deliberately preserves a
+  newer `awaiting.choice` when `sub_choice_created` is set
+  (`engine/src/ability/choice/mod.rs:467-474`); the flag resets on every answer. No
+  reachable double-clear or stale prompt was found.
 
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
