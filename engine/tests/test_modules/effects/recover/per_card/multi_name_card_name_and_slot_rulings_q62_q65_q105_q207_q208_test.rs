@@ -11,6 +11,7 @@
 ///       treated as one of its OTHER names to avoid collision — the player
 ///       gets the most favorable interpretation.
 use crate::helpers::*;
+use rabuka_engine::ability::util::CardFilter;
 
 fn fill_decks(game: &mut TestGame, filler: i16) {
     game.state.player1.main_deck.cards.clear();
@@ -203,5 +204,34 @@ fn multiname_matches_name_constraint_by_constituent() {
             Some("日野下花帆")
         ),
         "should match constituent '日野下花帆'"
+    );
+}
+
+/// `exclude_names` reads the canonical key, not the display name. A needle
+/// parsed from 「嵐千砂都＆鬼塚夏美」 is stored as `嵐千砂都&鬼塚夏美`; the DUO
+/// card must still be excluded when its key is derived from the compact blob.
+#[test]
+fn fullwidth_ampersand_duo_is_excluded_by_canonical_full_name() {
+    let db = load_real_database();
+    let duo = card_id(&db, "PL!SP-pb2-000-DUO");
+
+    let excluded = vec!["嵐千砂都&鬼塚夏美".to_string()];
+    let filter = CardFilter {
+        exclude_names: Some(&excluded),
+        ..Default::default()
+    };
+    assert!(
+        !filter.matches(&db, duo, true),
+        "canonical '嵐千砂都&鬼塚夏美' must exclude the full-width '＆' printing"
+    );
+
+    let unrelated = vec!["澁谷かのん".to_string()];
+    let control = CardFilter {
+        exclude_names: Some(&unrelated),
+        ..Default::default()
+    };
+    assert!(
+        control.matches(&db, duo, true),
+        "negative control: an unrelated name must not exclude the DUO card"
     );
 }

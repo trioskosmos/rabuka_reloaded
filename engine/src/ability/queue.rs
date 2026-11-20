@@ -628,22 +628,6 @@ impl AbilityQueue {
             .is_some_and(|e| !e.pending_actions.is_empty())
     }
 
-    /// Move the entry at `from_index` to the front of the queue (position 0).
-    /// Used by Rule 9.5.3 auto-ability ordering: player picks which standby ability
-    /// resolves first, and this moves it to the head of the queue.
-    pub fn promote_entry(&mut self, from_index: usize) {
-        let absolute = self.current_index as usize + from_index;
-        if absolute >= self.entries.len() || from_index == 0 {
-            return;
-        }
-        let entry = self.entries.remove(absolute);
-        self.entries.insert(0, entry);
-        if (self.current_index as usize) > absolute {
-            self.current_index = self.current_index.saturating_sub(1);
-        } else {
-            self.current_index = 0;
-        }
-    }
     /// Check if an entry exists and is not completed.
     pub fn is_entry_available(&self, index: usize) -> bool {
         index < self.entries.len() && !self.entries[index].completed
@@ -655,8 +639,6 @@ impl AbilityQueue {
     }
 
     /// Move an entry at an absolute index to position 0 and reset current_index.
-    /// The only promotion path; it used to have a relative-from-current_index
-    /// twin (`promote_entry`) that nothing called.
     pub fn promote_entry_by_abs(&mut self, absolute: usize) {
         if absolute >= self.entries.len() || absolute == 0 {
             if absolute == 0 {
@@ -672,7 +654,7 @@ impl AbilityQueue {
     /// Set the current index to a specific entry without reordering the queue
     /// (unlike promote_entry_by_abs which removes/inserts). Used by depth-first
     /// drain loops to process newly-queued entries in-place.
-pub fn set_current_entry(&mut self, absolute: usize) {
+    pub fn set_current_entry(&mut self, absolute: usize) {
         if absolute < self.entries.len() {
             // `current_index` is a `u8`, so the queue can only ADDRESS 256 entries.
             // A random-policy playout over many decks reached 256 and panicked here

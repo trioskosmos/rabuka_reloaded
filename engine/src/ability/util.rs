@@ -1522,6 +1522,27 @@ pub fn card_matches_all_heart_colors(
     result
 }
 
+/// Compare a canonical `name_key` against a possibly uncanonical name needle
+/// without allocating. Whitespace and full-width '＆' are the only differences
+/// the parser's `needle_key` canonicalisation can leave between the two sides.
+fn eq_canonical_name(canonical: &str, needle: &str) -> bool {
+    let mut a = canonical
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| if c == '＆' { '&' } else { c });
+    let mut b = needle
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| if c == '＆' { '&' } else { c });
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => return true,
+            (Some(x), Some(y)) if x == y => {}
+            _ => return false,
+        }
+    }
+}
+
 pub fn card_matches_name_constraint(
     card_db: &CardDatabase,
     card_id: i16,
@@ -1874,13 +1895,11 @@ impl<'a> CardFilter<'a> {
     fn check_exclude_names(&self, db: &CardDatabase, id: i16) -> bool {
         if let Some(ex_names) = self.exclude_names {
             if let Some(card) = db.get_card(id) {
-                let normalized_name: String =
-                    card.name.chars().filter(|c| !c.is_whitespace()).collect();
-                if ex_names.iter().any(|n| {
-                    n.chars()
-                        .filter(|c| !c.is_whitespace())
-                        .eq(normalized_name.chars())
-                }) {
+                let canonical_name = card.name_key.as_ref();
+                if ex_names
+                    .iter()
+                    .any(|n| eq_canonical_name(canonical_name, n))
+                {
                     return false;
                 }
             }

@@ -491,6 +491,26 @@ A claimed fourth issue — divergent distinct-name counters — was **rejected**
 and zero of the 1093 abilities have that combination. The joint-aware Q278/Q279 counter
 is used correctly on every real distinct-name effect.
 
+### Refactoring pass (2026-11-20) — one live name-key defect, one dead API, one rejected claim
+
+- **Full-width `＆` name keys were not folded on the blob path.** The parser folds `＆` to
+  `&` in `name_key()` / `needle_key()`, and 31 cards in the corpus print `＆`, but
+  `CardDatabase::normalize_name` only stripped whitespace. The compact blob has no
+  `name_key` column, so runtime-derived keys kept `＆` and a DUO card such as
+  `PL!SP-pb2-000-DUO` (嵐 千砂都＆鬼塚夏美) was one unsplittable part: no filter for
+  〜鬼塚夏美 could select it. `normalize_name` now applies the same two rules as the
+  parser, and `CardFilter::check_exclude_names` compares the canonical key through the
+  allocation-free `eq_canonical_name` instead of the raw display name. Two tests pin it:
+  a live-start name-filtered cost selects the DUO card by its 鬼塚夏美 half, and a
+  canonical `嵐千砂都&鬼塚夏美` needle excludes it.
+- **Dead `AbilityQueue::promote_entry` removed.** It had zero call sites; the live
+  promotion path is `promote_entry_by_abs`. The stale comment about the removed twin and
+  the malformed indentation on `set_current_entry` were cleaned with it.
+- **Claimed condition-filter-builder divergence rejected.** `card_matches_count_filters`
+  and `matching_card_ids` are on disjoint condition variants (State vs Count/Group), and
+  all 21 corpus abilities that set `cost_limit` also set `cost_limit_operator`, so the
+  `.or(operator)` fallback is never exercised. No behavioural change was warranted.
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the

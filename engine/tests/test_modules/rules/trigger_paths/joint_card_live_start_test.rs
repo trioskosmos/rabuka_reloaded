@@ -246,6 +246,53 @@ fn test_bp2_live_start_choose_zero_pays_no_cards_and_gains_no_blade() {
     assert_eq!(blades, 0, "Skipping bp2 cost should give 0 blades");
 }
 
+/// The compact blob derives `name_key` at load time. A full-width '＆' must be
+/// folded there exactly as the parser folds printed needles, or a DUO card is
+/// one unsplittable name and no constituent-name filter can ever select it.
+#[test]
+fn fullwidth_ampersand_duo_is_selectable_by_a_constituent_name() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let joint = game.id("LL-bp2-001-R\u{ff0b}"); // 渡辺曜&鬼塚夏美&大沢瑠璃乃
+    let duo = game.id("PL!SP-pb2-000-DUO"); // 嵐 千砂都＆鬼塚夏美
+    let live = game.id("PL!-sd1-010-SD");
+    let filler = game.new_id("PL!-sd1-010-SD");
+
+    game.assert_card_identity(duo, "PL!SP-pb2-000-DUO");
+    game.state.player1.stage.stage[1] = joint;
+    game.add_to_hand(duo);
+    game.add_to_hand(live);
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.state.player2.hand.cards.push(filler);
+    game.give_energy(10);
+
+    advance_to_live_start(&mut game);
+    game.set_live_card(live);
+    finish_live_setup(&mut game);
+
+    // Only one card in hand is eligible: the DUO card via its 鬼塚夏美 half.
+    assert!(
+        game.has_pending_choice(),
+        "bp2's any-number discard must offer the DUO card by 鬼塚夏美"
+    );
+    game.try_select_indices(&[0]).unwrap();
+    game.select_indices(&[]);
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&duo),
+        "the DUO card must leave hand when selected for the name-filtered cost"
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(joint),
+        1,
+        "one discarded matching card must grant one blade"
+    );
+}
+
 // ─────────────────────────────────────────────────────────────
 // bp3 — 園田海未＆津島善子＆天王寺璃奈
 // ライブ開始時: pay 6E optional → gain 3 blade until live end

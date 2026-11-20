@@ -1177,33 +1177,25 @@ impl CardDatabase {
         }
     }
 
-    /// Strip all whitespace from a card name so that inconsistent spacing
-    /// (e.g. "南 ことり" vs "南ことり") does not break ability conditions.
+    /// Canonical comparison form of a card name: no whitespace, ASCII `&` only.
     ///
-    /// NOTE: this always returns an owned `String`. The "fast path" below used to
-    /// be commented as allocation-free; it is not, because `name.to_string()`
-    /// allocates. The comment was wrong for as long as it stood.
+    /// This is the Rust twin of `name_key()` in `cards/scrape_expansion.py` and
+    /// `needle_key()` in `cards/ability_extraction/parser_utils.py`. It is used
+    /// where a key has to be derived at runtime: the embedded compact blob has
+    /// no `name_key` column (`core/card_binary.rs`), and a hand-added JSON card
+    /// may omit one (`Card::deserialize`). Both must produce the same key as the
+    /// precomputed corpus, or a DUO card such as `PL!SP-pb2-000-DUO` stays one
+    /// unsplittable part and name filters cannot see its constituent characters.
     ///
-    /// WHAT THIS IS NOW FOR: the CARD side of a name comparison no longer needs
-    /// it at all. `Card::name_key` carries the canonical form precomputed at load
-    /// time (`cards/scrape_expansion.py`, backfilled by
-    /// `cards/normalise_names.py`), so comparing a card against a needle is a
-    /// plain string equality. What remains is the NEEDLE side — a name parsed out
-    /// of printed ability text, which has no key of its own — and that is what
-    /// this is still called for.
-    ///
-    /// Returning `Cow<'_, str>` would make the clean path genuinely free. It is
-    /// deliberately left undone: it is ~18 call-site edits across
-    /// `ability/condition.rs` and `ability/util.rs`, several matching on `&String`
-    /// patterns, which is regression risk in ability evaluation for a saving
-    /// whose release-build cost is still unmeasured.
+    /// Always returns an owned `String`: both callers store it in an `ArcStr`.
     pub fn normalize_name(name: &str) -> String {
-        if name.bytes().all(|b| !b.is_ascii_whitespace()) {
-            if !name.contains(|c: char| c.is_whitespace()) {
-                return name.to_string();
-            }
+        if !name.chars().any(|c| c.is_whitespace() || c == '＆') {
+            return name.to_string();
         }
-        name.chars().filter(|c| !c.is_whitespace()).collect()
+        name.chars()
+            .filter(|c| !c.is_whitespace())
+            .map(|c| if c == '＆' { '&' } else { c })
+            .collect()
     }
 
     /// Borrowed parts of a card's name, **without** the per-call `Vec`.
