@@ -67,9 +67,17 @@ fn q175_hanano_cross_unit_discard_same_unit_as_each_other() {
     );
 
     let before = game.state.player1.hand.cards.len();
-    // First prompt: pick 1 card from any qualifying unit
+    // The two prompts look identical ("hand", 1) but differ in allow_skip, which
+    // is exactly the ambiguity these assertions remove:
+    //   * first prompt  = the optional cost itself, so it can be declined
+    //     (allow_skip = true — "置いてもよい").
+    //   * re-prompt     = the second card of an already-committed cost, so it
+    //     cannot be declined (allow_skip = false, Rule 9.4.2.3).
+    // `[0]` means "take" in both cases because of the prompt, not the index.
+    game.assert_select_card("hand", 1, true);
     game.try_select_indices(&[0]).unwrap();
-    // Re-prompt: pick 1 more card, filtered to same unit
+    // Re-prompt: pick 1 more card, filtered to the unit chosen first.
+    game.assert_select_card("hand", 1, false);
     game.try_select_indices(&[0]).unwrap();
     assert_eq!(
         game.state.player1.hand.cards.len(),

@@ -156,6 +156,10 @@ fn ayase_accepts_jyouji_rejects_debut() {
     );
 
     // Select it
+    // Name the prompt before answering index 0: the look is a skippable 1-of-N
+    // SelectCard, so `[0]` alone cannot distinguish "took the card" from
+    // "declined the look" — and the assertions below are absences.
+    game.assert_select_card("looked_at", 1, true);
     game.select_indices(&[0]);
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
@@ -208,6 +212,10 @@ fn ayase_accepts_no_ability_mus() {
         "Only 1 card should be selectable (the no-ability one)"
     );
 
+    // Name the prompt before answering index 0: the look is a skippable 1-of-N
+    // SelectCard, so `[0]` alone cannot distinguish "took the card" from
+    // "declined the look" — and the assertions below are absences.
+    game.assert_select_card("looked_at", 1, true);
     game.select_indices(&[0]);
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
@@ -340,6 +348,10 @@ fn ayase_rejects_a_non_mus_card_even_when_it_has_the_required_constant_ability()
         "the selectable card must be the μ's no-ability one, i.e. index 1, not the 常時 card"
     );
 
+    // Name the prompt before answering index 0: the look is a skippable 1-of-N
+    // SelectCard, so `[0]` alone cannot distinguish "took the card" from
+    // "declined the look" — and the assertions below are absences.
+    game.assert_select_card("looked_at", 1, true);
     game.select_indices(&[0]);
     game.drain_choices();
 

@@ -153,14 +153,19 @@ fn resolve_and_report(game: &mut TestGame, card: &str, top: &[&str], hand_filler
     let at_play = pools(game);
 
     // Answer the cost prompt; the rest of the ability resolves with it.
-    assert!(
-        game.has_pending_choice(),
-        "precondition: the optional cost must raise a prompt"
-    );
+    // The prompt kinds are named because the callers assert pool DELTAS as
+    // absences: a blind drain could decline the optional cost or the optional
+    // look and produce the same numbers as a genuinely empty filter.
+    game.assert_pending_choice_type("SelectCard", "optional cost prompt");
     game.select_indices(&[0]);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 6 {
         guard += 1;
+        let kind = game.pending_choice_type().unwrap_or_default();
+        assert!(
+            kind == "SelectCard" || kind == "SelectAutoAbility",
+            "unexpected prompt {kind} while resolving the look"
+        );
         game.select_indices(&[0]);
     }
     let _ = filler;

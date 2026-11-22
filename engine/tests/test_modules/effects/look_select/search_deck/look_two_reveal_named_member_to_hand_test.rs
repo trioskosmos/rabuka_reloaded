@@ -48,11 +48,9 @@ fn pl_n_pb1_016_r_named_look_removes_karin_from_deck() {
     let me = game.id("PL!N-pb1-016-R");
     game.state.player1.stage.stage[1] = me;
     fire_pl_n_pb1_016_r_debut(&mut game, me);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    // Name the prompt: the look is a skippable 1-of-2 SelectCard, so a bare
+    // `[0]` cannot distinguish "took the named member" from "declined the look".
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     assert!(
         !game.state.player1.main_deck.cards.contains(&karin),
@@ -82,11 +80,9 @@ fn pl_n_pb1_018_r_looks_two_reveals_kanata_to_hand() {
     let me = game.id("PL!N-pb1-018-R");
     game.state.player1.stage.stage[1] = me;
     fire_named_member_look_debut(&mut game, me);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    // Name the prompt: the look is a skippable 1-of-2 SelectCard, so a bare
+    // `[0]` cannot distinguish "took the named member" from "declined the look".
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     assert!(
         !game.state.player1.main_deck.cards.contains(&kanata),
@@ -112,9 +108,17 @@ fn pl_n_pb1_018_r_no_matching_kanata_adds_nothing_to_hand() {
     let me = game.id("PL!N-pb1-018-R");
     game.state.player1.stage.stage[1] = me;
     fire_named_member_look_debut(&mut game, me);
+    // Absence assertion below: refuse to answer a SelectCard, so a look that
+    // wrongly offered the named member fails loudly instead of being declined
+    // into the same "nothing added" outcome.
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        assert_ne!(
+            game.pending_choice_type().unwrap_or_default(),
+            "SelectCard",
+            "no Kanata in the looked two → no selectable look prompt"
+        );
         game.select_indices(&[]);
     }
 
@@ -138,11 +142,9 @@ fn resolve_named_member_look_with_seed(
     game.state.player1.main_deck.cards.insert(0, filler);
     game.state.player1.main_deck.cards.insert(0, seed);
     fire_named_member_look_debut(game, me);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    // Name the prompt: the look is a skippable 1-of-2 SelectCard, so a bare
+    // `[0]` cannot distinguish "took the named member" from "declined the look".
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     seed
 }
 

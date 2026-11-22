@@ -15,12 +15,15 @@ fn use_offers(game: &TestGame, cid: i16) -> usize {
         .count()
 }
 
+/// Answer the ability's discard prompt.
+///
+/// The prompt kind is named rather than assumed: a blind `select_indices(&[0])`
+/// loop can also DECLINE a skippable prompt, which would empty the hand by
+/// declining instead of by discarding — manufacturing the absence the callers
+/// below assert. `drain_choices_strict` panics on any prompt that is not the
+/// discard SelectCard.
 fn drain(game: &mut TestGame) {
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 15 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     assert!(
         !game.has_pending_choice(),
         "prompts should terminate after answering"

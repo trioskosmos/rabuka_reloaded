@@ -32,7 +32,7 @@ Run from the repository root / `engine`:
 | Full Rust suite | `cd engine && cargo test --test run_all` | **4853 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (6 gates) | `python cards/refresh.py --check` | PASS ×6, `clean` |
-| Inventory + quality ratchets | `python cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, 4860 parsed tests, 648 baselined drain loops across 288 files |
+| Inventory + quality ratchets | `python cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, 4860 parsed tests, 629 baselined drain loops across 284 files |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0`; `untested: 0 / 936` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
 
@@ -226,7 +226,7 @@ was **not** touched: three new wave-10 helpers initially used
 `while …has_pending_choice()` and the ratchet correctly failed; they were
 rewritten as strict `loop { let Some(choice) = … else break }` chains with
 per-type arms, loud fallbacks, and a `saw_hand_discard` assertion. The baseline
-stayed at 289 files / 649 sites at that point (288 / 648 today) with
+stayed at 289 files / 649 sites at that point (284 / 629 today) with
 `ver109_bp08_test.rs` still at zero.
 
 ### 2.1g Wave 11 — the last twelve print groups, six wrong encodings, and five shared engine gaps
@@ -288,7 +288,7 @@ rows above) out of 1093 — no collateral corpus damage.
 `DRAIN_LOOP_BASELINE.json` was **not** touched: every new chain is a strict
 `loop { if !has_pending_choice() { break } … }` dispatch with a loud `panic!`
 fallback, so the file contributes zero drain loops and the baseline stayed at
-289 files / 649 sites at that point (288 / 648 today).
+289 files / 649 sites at that point (284 / 629 today).
 
 **Test-harness corrections (not engine defects).** Two of the four failures in
 the first run were fixtures, not behaviour: the looked-at prompt is already
@@ -327,7 +327,7 @@ transformation in both languages.
 **Generated artifacts.** Exactly **4 of 1093** ability records changed (5 print
 numbers, all art/rarity variants of the four rows above). All bytecode, decoder
 and coverage views were regenerated. `DRAIN_LOOP_BASELINE.json` was **not**
-touched: 289 files / 649 sites at that point (288 / 648 today), with the wave-12
+touched: 289 files / 649 sites at that point (284 / 629 today), with the wave-12
 file contributing none — every
 prompt chain is a strict `loop { if !has_pending_choice() { break } … }`
 dispatch with a `panic!` fallback.
@@ -721,7 +721,7 @@ every one of them silently accepts a wrong encoding:
 | `engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs` | The two Rina Issue 2 tests now pay the optional cost instead of assuming forced payment. |
 | `engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs` | The `exclude_characters` baton fix (2 tests). |
 | `engine/tests/test_modules/effects/conditional/joint/joint_six_discard_mixed_name_cost_test.rs` | Wave 10: asserts the now-correct upfront refusal for an unpayable exact six-card discard cost (with the `discard` / `need 6` error text). |
-| `engine/tests/DRAIN_LOOP_BASELINE.json` | Wave-9 ratchet, since tightened by the wave-17 rename: **288 files / 648 sites**, down from 291 / 653. `ver109_bp08_test.rs` is still baselined at 0 drain loops; new tests must use strict drains, not catch-all loops. |
+| `engine/tests/DRAIN_LOOP_BASELINE.json` | Wave-9 ratchet, since tightened by the wave-17 rename: **284 files / 629 sites**, down from 291 / 653. `ver109_bp08_test.rs` is still baselined at 0 drain loops; new tests must use strict drains, not catch-all loops. |
 | `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `TEST_QUALITY.md`, `docs/ABILITY_MATRIX.md`, `docs/ABILITY_FAMILIES.md` | Generated coverage views; regenerate, never hand-edit. |
 
 ---
@@ -768,7 +768,7 @@ refresh.py --check       →  PASS build provenance / parser round-trip /
 test_inventory.py --check --check-json
                          →  PASS; 1093/1093 abilities referenced
                             (0 untested), 900 cards, 4860 parsed tests,
-                            648 baselined drain loops across 288 files
+                            629 baselined drain loops across 284 files
 cargo test --test run_all
                          →  4853 passed; 0 failed; 0 ignored;
                             0 measured; 0 filtered out

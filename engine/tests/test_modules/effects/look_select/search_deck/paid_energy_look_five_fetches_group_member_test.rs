@@ -37,12 +37,13 @@ fn use_offers(game: &TestGame, cid: i16) -> usize {
         .count()
 }
 
+/// Answer the ability's prompts, taking `pick` at each card selection.
+///
+/// The prompt kind is named: a blind drain that takes index 0 can also DECLINE a
+/// skippable prompt, and the callers below assert absence (unpayable cost, wrong
+/// group), which a decline reproduces exactly.
 fn drain(game: &mut TestGame, pick: &[usize]) {
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(pick);
-    }
+    game.drain_choices_strict(&["SelectCard"], pick);
     assert!(
         !game.has_pending_choice(),
         "prompts should terminate after answering"
@@ -65,11 +66,9 @@ fn pl_sp_bp1_010_r_energy_discard_activation_fetches_liella_from_look_five() {
     game.state.player1.main_deck.cards.insert(0, kanon);
 
     game.activate_ability(me);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    // Name the look prompt rather than draining blindly: it is a skippable
+    // 1-of-N SelectCard, so "took the Liella! card" and "declined" both answer 0.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     assert!(
         game.state.player1.hand.cards.contains(&kanon),

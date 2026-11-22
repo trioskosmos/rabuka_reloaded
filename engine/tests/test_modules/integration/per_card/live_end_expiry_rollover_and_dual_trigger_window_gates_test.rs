@@ -142,7 +142,14 @@ fn karin_live_start_window_rests_exactly_blade4_member() {
                 game.select_indices(&idxs);
             }
             Choice::SelectTarget { .. } => game.select_option(1),
-            Choice::SelectCard { .. } => game.select_indices(&[0]),
+            Choice::SelectCard { .. } => {
+                // Name the prompt before answering index 0: this is a card
+                // selection, NOT a decline of the live-start window under test.
+                // The distinction is the whole point of the file, so it is
+                // asserted rather than left implicit in the match arm.
+                game.assert_pending_choice_type("SelectCard", "live-start card selection");
+                game.select_indices(&[0]);
+            }
             _ => break,
         }
     }

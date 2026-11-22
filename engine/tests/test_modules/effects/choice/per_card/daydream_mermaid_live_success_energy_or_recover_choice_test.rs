@@ -111,8 +111,11 @@ fn daydream_mermaid_choice_selects_recover() {
     let hand_before = game.state.player1.hand.cards.len();
     game.select_option(1);
 
-    // move_cards finds 8 member cards in discard but count=1 → prompts card selection
-    assert!(game.has_pending_choice(), "Card selection should appear");
+    // move_cards finds 8 member cards in discard but count=1 → prompts card
+    // selection. State the prompt before answering it: `[0]` on a skippable
+    // selection is ambiguous (take or skip depends on the prompt kind), so the
+    // kind/zone/count/skip are pinned here rather than inferred from `[0]`.
+    game.assert_select_card("discard", 1, false);
     game.select_indices(&[0]);
 
     // The prompt filters to 8 members but the ability's count is 1, so exactly

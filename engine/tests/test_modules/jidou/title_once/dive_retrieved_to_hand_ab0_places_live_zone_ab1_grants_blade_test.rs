@@ -9,6 +9,29 @@ fn blade_mod(g: &TestGame, cid: i16) -> i16 {
         .map_or(0, |e| e.total())
 }
 
+/// Answer DIVE!'s pending prompts, taking the first option at each.
+///
+/// The prompt kinds are named rather than assumed: the chain raises both card
+/// selections (ab#0's placement, ab#1's target) and auto-ability picks. Every
+/// caller asserts a board state, and a silently declined optional prompt
+/// reproduces the same board as a correct answer.
+fn drain_dive_prompts(g: &mut TestGame) {
+    let mut guard = 0;
+    while g.has_pending_choice() {
+        guard += 1;
+        assert!(
+            guard <= 1000,
+            "drain_dive_prompts: non-terminating prompt loop"
+        );
+        let kind = g.pending_choice_type().unwrap_or_default();
+        assert!(
+            kind == "SelectCard" || kind == "SelectAutoAbility",
+            "drain_dive_prompts: unexpected prompt {kind} while resolving DIVE!"
+        );
+        g.select_indices(&[0]);
+    }
+}
+
 /// Real-game simulation: DIVE! in discard, Gets retrieved to hand by Setsuna's
 /// debut, then ab#0 fires and places it in the live zone, then ab#1 grants
 /// blade+2 to a Nijigasaki member.
@@ -39,17 +62,22 @@ fn ab0_places_dive_ab1_grants_blade() {
     g.give_energy(10);
     g.play_to_stage(setsuna, MemberArea::Center);
 
-    // Setsuna: optional discard cost (discard filler)
+    // Setsuna: optional discard cost (discard filler). Each of the three prompts
+    // below is a SelectCard, and two of them are optional — naming the kind is
+    // what separates "took the card" from "declined the optional step".
     assert!(g.has_pending_choice(), "discard cost expected");
+    g.assert_pending_choice_type("SelectCard", "optional discard cost");
     g.select_indices(&[0]);
 
     // Setsuna retrieves DIVE! (auto-resolve: only 1 Niji live card in waitroom).
     // Then ab#0 fires and asks: place 1 DIVE! from hand to live zone?
     assert!(g.has_pending_choice(), "ab#0 optional placement expected");
+    g.assert_pending_choice_type("SelectCard", "ab#0 optional placement");
     g.select_indices(&[0]); // select the DIVE! in hand
 
     // After placement, ab#1 asks which Nijigasaki member gets blade+2.
     assert!(g.has_pending_choice(), "ab#1 target selection expected");
+    g.assert_pending_choice_type("SelectCard", "ab#1 target selection");
     g.select_indices(&[0]); // select the Nijigasaki member
 
     // ab#0 should have placed DIVE! in live zone
@@ -188,9 +216,7 @@ fn ab1_two_niji_members_only_one_gets_blade() {
     let pid = g.state.player1.id.clone();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     let mod_a = blade_mod(&g, niji_a);
     let mod_b = blade_mod(&g, niji_b);
@@ -231,9 +257,7 @@ fn ab1_fires_on_direct_placement() {
     let pid = g.state.player1.id.clone();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     assert!(
         blade_mod(&g, niji) >= 2,

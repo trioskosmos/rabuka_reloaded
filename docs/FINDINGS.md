@@ -682,7 +682,7 @@ gains a matching step so CI runs them too, and `cards/refresh.py` is added to th
 workflow's path triggers so editing the gate itself re-runs it. All 51 tests
 passed on first wiring — the contract was intact, it was simply unverified.
 
-### DZM — the `drain_zero_may_decline` bucket was 61 rows and 37 of them were done (AUDIT FIXED 2026-11-22)
+### DZM — the `drain_zero_may_decline` bucket was 61 rows and 37 of them were done (AUDIT FIXED, BUCKET CLOSED 2026-11-22)
 
 `cards/test_inventory.py` flags a file that drains a prompt with `[0]` **and**
 asserts an absence while naming a card whose `select_cards` is `optional`. On a
@@ -708,13 +708,42 @@ file calls a helper that names the prompt (`pending_choice_type`,
 `assert_select_card`, `pending_choice_summary`, …) or uses
 `drain_choices_strict`, which names the prompt kinds it accepts and panics on
 anything else — strictly stronger than the remedy being asked for.
-`prompt NOT stated — review` is the real work list and sorts first. Current
-split: **61 rows, 24 review, 37 resolved** (from 61/0 before the split).
+`prompt NOT stated — review` is the real work list and sorts first. Split at the
+time of the change: **61 rows, 24 review, 37 resolved** (from 61/0 before the
+split); split today: **61 rows, 0 review, 61 resolved** — see the closing note
+below.
 
 `drain_choices_strict` was missing from the first version of the helper list and
 one file was reclassified by adding it — worth noting because the project's own
 `AGENTS.md` makes that the required pattern, so any future prompt-stating
 construct belongs in `PROMPT_STATING_HELPERS`.
+
+**Closed 2026-11-22: 24 review → 0.** The 24 remaining rows were worked one by
+one; the bucket is now **61 rows, 0 review, 61 resolved**. What the pass turned
+up, in order of how much it mattered:
+
+- **The two prompts of a same-unit pair cost are not the same prompt.** In
+  `live_start_same_group_pair_cost_heart01_test.rs` and the hanano
+  `discard_two_from_unit…` file the first prompt is the *optional cost itself*
+  (`allow_skip = true`, count 2 — the pair is offered whole) and the re-prompt is
+  the *committed second card* (`allow_skip = false`, count 1). `payment.rs:246`
+  says so in a comment: `false, // Rule 9.4.2.3: no bail-out once committed`.
+  Two of the assertions I first wrote had these backwards and the suite caught
+  it; the fixtures were right and the comment in the test was wrong.
+- **A `match` with two identical arms distinguishes nothing.**
+  `live_success_revealed_cards_extra_yells_test.rs` had
+  `SelectCard => select_indices(&[])` and `_ => select_indices(&[])` — a dead
+  match that looked like a decision. It now names the one kind it will answer.
+- **`format!("{:?}", choice).starts_with("SelectAutoAbility")`** was the prompt
+  discriminator in the BiBi-cost file. Debug formatting is not a contract; it
+  now matches on `pending_choice_type()` with an explicit panic arm.
+- **19 blind drain loops disappeared outright.** Four files dropped to zero
+  drain sites in the ratchet (288 files / 648 sites → **284 / 629**), which is
+  the mechanical confirmation that the loops were replaced rather than annotated.
+
+The detector is a regression tripwire from here: a new `prompt NOT stated —
+review` row means a new test drains `[0]` against an absence assertion without
+naming the prompt it answers.
 
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to

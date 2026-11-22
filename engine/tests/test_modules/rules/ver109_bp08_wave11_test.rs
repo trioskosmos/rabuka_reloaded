@@ -114,7 +114,12 @@ fn ruiriko_bp8_003_debut_trims_both_hands_to_six() {
         }
         let choice = game.get_pending_choice().clone();
         match choice {
-            Choice::SelectCard { zone, .. } if zone == "hand" => game.select_indices(&[0]),
+            Choice::SelectCard { zone, .. } if zone == "hand" => {
+                // Mandatory "trim to six" selection, not a decline. Naming it
+                // stops this arm from swallowing any future hand prompt.
+                game.assert_pending_choice_type("SelectCard", "trim hand to six");
+                game.select_indices(&[0]);
+            }
             Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
             other => panic!("unexpected prompt in 大沢瑠璃乃 debut: {other:?}"),
         }
@@ -397,7 +402,11 @@ fn rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live() {
                 answered_gate = true;
                 game.select_choice_option(1); // pay the deck-bottom mill
             }
-            Choice::SelectCard { zone, .. } if zone == "discard" => game.select_indices(&[0]),
+            Choice::SelectCard { zone, .. } if zone == "discard" => {
+                // Mill-then-discard resolution: a card selection, not a decline.
+                game.assert_pending_choice_type("SelectCard", "discard from milled cards");
+                game.select_indices(&[0]);
+            }
             Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
             other => panic!("unexpected prompt in 天王寺璃奈 live start: {other:?}"),
         }
@@ -734,7 +743,11 @@ fn mia_bp8_011_live_success_may_mill_five_from_the_deck_top() {
                     saw_gate = true;
                     game.select_choice_option(if pay { 1 } else { 0 });
                 }
-                Choice::SelectCard { zone, .. } if zone == "hand" => game.select_indices(&[0]),
+                Choice::SelectCard { zone, .. } if zone == "hand" => {
+                    // Five-card mill resolution: a card selection, not a decline.
+                    game.assert_pending_choice_type("SelectCard", "mill five discard");
+                    game.select_indices(&[0]);
+                }
                 Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
                 other => panic!("unexpected prompt in ミア・テイラー live success: {other:?}"),
             }

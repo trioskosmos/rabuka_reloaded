@@ -147,7 +147,9 @@ fn serasu_edelnote_appears_fires_once() {
         "Choice must be routed to opponent (p2)"
     );
 
-    // Drain the choice
+    // Drain the choice — name it first: this is a card selection, not a
+    // decline, and the assertion below is about the queue going idle.
+    game.assert_pending_choice_type("SelectCard", "opponent-routed ability choice");
     game.select_indices(&[0]);
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
@@ -197,6 +199,10 @@ fn serasu_edelnote_appears_with_non_edelnote_on_stage() {
         game.has_pending_choice(),
         "Ability must fire despite non-EdelNote on stage"
     );
+    // Name the prompt before answering index 0: "waited the foe" and "declined"
+    // are indistinguishable from a bare `[0]`, and the asserts below read the
+    // orientation modifiers as absences for the non-targets.
+    game.assert_pending_choice_type("SelectCard", "foe-member wait choice");
     game.select_indices(&[0]);
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually

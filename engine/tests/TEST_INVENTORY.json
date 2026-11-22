@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-22T08:23:44.154454+00:00",
+  "generated_at": "2026-11-22T09:22:07.251562+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -482,151 +482,19 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 61,
+      "count": 56,
       "rows": [
         {
           "file": "engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs",
           "test": "PL!S-sd1-003-SD",
           "line": 1,
-          "detail": "prompt NOT stated — review"
+          "detail": "prompt stated — resolved"
         },
         {
           "file": "engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs",
           "test": "PL!HS-sd1-002-SD",
           "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/draw/chains/self_wait_draw_discard_pl_n_bp7_023_n_test.rs",
-          "test": "PL!-sd1-004-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/gain/blades/under_member/shizuku_under_member_heart_copy_test.rs",
-          "test": "PL!N-sd1-001-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_distinct_heart_colors_q246_test.rs",
-          "test": "PL!S-bp3-004-R",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_same_group_pair_cost_heart01_test.rs",
-          "test": "PL!N-sd1-001-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
-          "test": "PL!S-bp6-005-R,PL!S-sd1-003-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/look_and_filter/card_filter_test.rs",
-          "test": "PL!-bp6-002-R,PL!-bp6-004-R",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/look_and_filter/success_score_gated_look_fetches_musume_test.rs",
-          "test": "PL!-bp4-006-R",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
-          "test": "PL!-pb1-016-R,PL!-sd1-004-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs",
-          "test": "PL!S-bp3-009-R",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/search_deck/look_two_reveal_named_member_to_hand_test.rs",
-          "test": "PL!N-pb1-016-R,PL!N-pb1-018-R,PL!N-pb1-021-R",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/search_deck/paid_discard_look_fetches_named_subunit_test.rs",
-          "test": "PL!-pb1-016-R,PL!HS-pb1-018-N,PL!SP-pb1-017-N",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/search_deck/paid_energy_look_five_fetches_group_member_test.rs",
-          "test": "PL!SP-bp1-010-R",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/search_deck/paid_energy_look_seven_fetches_group_member_test.rs",
-          "test": "PL!SP-bp2-005-R",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
-          "test": "PL!-sd1-004-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/state/wait_activation/pb2_discard_three_distinct_bibi_waits_foe_pl_pb2_018_p_plus_test.rs",
-          "test": "PL!SP-bp2-005-P",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/integration/per_card/live_end_expiry_rollover_and_dual_trigger_window_gates_test.rs",
-          "test": "PL!N-PR-008-PR",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/jidou/leaves_stage/self_discard_optional_hand_discard_recovers_live_and_member_test.rs",
-          "test": "PL!N-PR-003-PR",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/jidou/leaves_stage/stage_to_discard_watcher_requires_actual_stage_leaving_move_test.rs",
-          "test": "PL!HS-bp2-012-N",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/jidou/title_once/dive_ab0_phase_gate_and_multi_copy_live_zone_limit_edges_test.rs",
-          "test": "PL!N-PR-003-PR,PL!N-sd1-001-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/jidou/title_once/dive_retrieved_to_hand_ab0_places_live_zone_ab1_grants_blade_test.rs",
-          "test": "PL!N-PR-003-PR,PL!N-sd1-001-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs",
-          "test": "PL!HS-sd1-002-SD",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
-          "file": "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs",
-          "test": "PL!N-bp8-006-P",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
+          "detail": "prompt stated — resolved"
         },
         {
           "file": "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs",
@@ -641,8 +509,20 @@
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/effects/draw/chains/self_wait_draw_discard_pl_n_bp7_023_n_test.rs",
+          "test": "PL!-sd1-004-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs",
           "test": "PL!S-sd1-003-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_distinct_heart_colors_q246_test.rs",
+          "test": "PL!S-bp3-004-R",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -659,8 +539,26 @@
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_same_group_pair_cost_heart01_test.rs",
+          "test": "PL!N-sd1-001-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
           "test": "PL!-pb2-032-N",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
+          "test": "PL!S-bp6-005-R,PL!S-sd1-003-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/look_select/look_and_filter/card_filter_test.rs",
+          "test": "PL!-bp6-002-R,PL!-bp6-004-R",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -713,8 +611,20 @@
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
+          "test": "PL!-pb1-016-R,PL!-sd1-004-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/effects/look_select/pb2_kidou_look_three_take_printemps_member_pl_pb2_026_n_test.rs",
           "test": "PL!-pb2-008-PP,PL!-pb2-026-N",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs",
+          "test": "PL!S-bp3-009-R",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -773,14 +683,32 @@
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/effects/look_select/search_deck/paid_energy_look_five_fetches_group_member_test.rs",
+          "test": "PL!SP-bp1-010-R",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/effects/look_select/unit_filter_look_and_live_only_cost_test.rs",
           "test": "PL!SP-pb1-015-N",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
+          "test": "PL!-sd1-004-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/effects/recover/to_hand/optional_discard_two_split_group_recovery_ginko_test.rs",
           "test": "PL!HS-sd1-002-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/state/wait_activation/pb2_discard_three_distinct_bibi_waits_foe_pl_pb2_018_p_plus_test.rs",
+          "test": "PL!SP-bp2-005-P",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -809,14 +737,44 @@
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/integration/per_card/live_end_expiry_rollover_and_dual_trigger_window_gates_test.rs",
+          "test": "PL!N-PR-008-PR",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/jidou/combination/reveal_until_live_remaining_discard_arms_waitroom_watcher_test.rs",
           "test": "PL!-sd1-004-SD,PL!S-sd1-003-SD",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/jidou/leaves_stage/self_discard_optional_hand_discard_recovers_live_and_member_test.rs",
+          "test": "PL!N-PR-003-PR",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/jidou/leaves_stage/stage_to_discard_watcher_requires_actual_stage_leaving_move_test.rs",
+          "test": "PL!HS-bp2-012-N",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/jidou/title_once/dive_ab0_does_not_arm_without_own_main_phase_discard_to_hand_test.rs",
           "test": "PL!N-PR-003-PR",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/jidou/title_once/dive_ab0_phase_gate_and_multi_copy_live_zone_limit_edges_test.rs",
+          "test": "PL!N-PR-003-PR,PL!N-sd1-001-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/jidou/title_once/dive_retrieved_to_hand_ab0_places_live_zone_ab1_grants_blade_test.rs",
+          "test": "PL!N-PR-003-PR,PL!N-sd1-001-SD",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -839,6 +797,12 @@
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs",
+          "test": "PL!HS-sd1-002-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs",
           "test": "PL!N-sd1-001-SD",
           "line": 1,
@@ -847,6 +811,12 @@
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "LL-bp8-001-R＋,PL!-bp8-021-L,PL!HS-bp5-008-P",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs",
+          "test": "PL!N-bp8-006-P",
           "line": 1,
           "detail": "prompt stated — resolved"
         }

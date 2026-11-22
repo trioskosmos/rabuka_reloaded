@@ -26,11 +26,9 @@ fn resolve_paid_discard_subunit_look(
         "{holder_no}: optional discard gate must be offered"
     );
     game.select_option(0);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    // Name the look prompt: it is a skippable 1-of-N SelectCard, so `[0]` alone
+    // cannot distinguish "took the subunit card" from "declined the look".
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     (me, seed)
 }
 

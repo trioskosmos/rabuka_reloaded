@@ -33,12 +33,11 @@ fn place_irishita_in_discard(game: &mut TestGame, card_no: &str) -> i16 {
 fn activate_and_resolve(game: &mut TestGame, shizuku: i16) -> i16 {
     game.activate_ability(shizuku);
     // The move_cards action creates a card-selection choice for the 1 discard card.
-    // Some engines auto-select when only one card is eligible; handle either path.
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 8 {
-        game.select_indices(&[0]);
-        guard += 1;
-    }
+    // Some engines auto-select when only one card is eligible; `drain_choices_strict`
+    // covers both paths (zero iterations is fine) while naming the prompt kind, so
+    // a stray skippable prompt can never be declined into the absence asserted by
+    // the callers below.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     // Read the card under shizuku (center slot 1).
     let under = &game.state.player1.stage.under_cards[1];
     *under.last().expect("a card should be placed under shizuku")

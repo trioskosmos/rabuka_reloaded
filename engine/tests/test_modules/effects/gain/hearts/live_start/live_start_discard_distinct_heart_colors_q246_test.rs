@@ -237,6 +237,9 @@ fn live_start_discard_single_member_gains_its_three_heart_colors_q246() {
         "bp6 should prompt for any-number discard"
     );
 
+    // Name the prompt before answering index 0: this is the any-number discard,
+    // which is skippable, so a bare `[0]` could equally be read as "decline".
+    game.assert_pending_choice_type("SelectCard", "bp6 any-number discard");
     // Discard the only eligible card
     game.try_select_indices(&[0]).unwrap();
     game.select_indices(&[]); // skip re-prompt, finalize

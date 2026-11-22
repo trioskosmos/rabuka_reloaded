@@ -30,6 +30,11 @@ fn play_watanabe_looking_at(game: &mut TestGame, top_cards: &[i16]) {
 /// looked-at cards, at most 1 take, and only cards carrying all three required
 /// hearts selectable.
 fn assert_looked_at_offer(game: &TestGame, expected_filtered: &[usize]) {
+    // Name the prompt through the shared vocabulary first: the look is a
+    // skippable 1-of-the-revealed-cards SelectCard ("…加えてもよい"), and saying
+    // so is what distinguishes "the player took index 0" from "the player
+    // declined" — the two readings a bare `select_indices(&[0])` conflates.
+    game.assert_select_card("looked_at", 1, true);
     match game.get_pending_choice() {
         Choice::SelectCard {
             zone,

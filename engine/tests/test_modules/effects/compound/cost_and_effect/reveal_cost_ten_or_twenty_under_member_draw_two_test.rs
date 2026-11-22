@@ -172,13 +172,22 @@ fn cost_ten_or_twenty_reveal_low_cost_hand_not_selectable() {
     let deck_before = game.state.player1.main_deck.cards.len();
 
     game.activate_ability(chika);
+    // The assertion below is an absence ("nothing placed, no draw"), so the drain
+    // must not be allowed to silently decline a skippable prompt and thereby
+    // manufacture the absence it then asserts. Name the prompt instead: the
+    // reveal cost filters hand cards to cost 10 or 20, so a low-cost-only hand
+    // must never present a hand SelectCard at all.
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
         guard += 1;
+        let kind = game.pending_choice_type().unwrap_or_default();
+        assert_ne!(
+            kind, "SelectCard",
+            "a low-cost-only hand must not offer a reveal SelectCard prompt"
+        );
         game.select_indices(&[0]);
     }
     game.drain_auto_ability_choices();
-
     assert_eq!(
         game.state.player1.main_deck.cards.len(),
         deck_before,

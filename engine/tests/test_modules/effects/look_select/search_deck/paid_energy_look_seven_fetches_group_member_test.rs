@@ -27,11 +27,9 @@ fn pl_sp_bp2_005_r_paid_energy_looks_seven_fetches_liella() {
         "optional {{E}}{{E}} gate offered"
     );
     game.select_option(1);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    // Name the look prompt: it is a skippable 1-of-N SelectCard, so "took the
+    // Liella! card" and "declined the look" both answer index 0.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     assert!(
         game.state.player1.hand.cards.contains(&kanon),

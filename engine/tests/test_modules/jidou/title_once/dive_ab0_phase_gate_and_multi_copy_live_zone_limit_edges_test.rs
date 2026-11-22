@@ -9,6 +9,31 @@ fn blade_mod(g: &TestGame, cid: i16) -> i16 {
         .map_or(0, |e| e.total())
 }
 
+/// Answer DIVE!'s pending prompts, taking the first option at each.
+///
+/// The prompt kinds are named rather than assumed: the chain raises both a
+/// card selection (ab#0's placement, ab#1's target) and an auto-ability pick.
+/// Every caller below asserts a board state (live-zone contents, blade, or a
+/// prompt COUNT), and a silently declined optional prompt reproduces exactly
+/// the same board as a correct answer — so "answered" has to be distinguishable
+/// from "declined".
+fn drain_dive_prompts(g: &mut TestGame) {
+    let mut guard = 0;
+    while g.has_pending_choice() {
+        guard += 1;
+        assert!(
+            guard <= 1000,
+            "drain_dive_prompts: non-terminating prompt loop"
+        );
+        let kind = g.pending_choice_type().unwrap_or_default();
+        assert!(
+            kind == "SelectCard" || kind == "SelectAutoAbility",
+            "drain_dive_prompts: unexpected prompt {kind} while resolving DIVE!"
+        );
+        g.select_indices(&[0]);
+    }
+}
+
 #[allow(dead_code)]
 fn count_dive_in_hand(g: &TestGame, pid: &str) -> usize {
     let player = if pid == "p1" {
@@ -67,9 +92,7 @@ fn two_dive_retrieved_chain_still_works() {
     g.state.process_pending_auto_abilities(&pid);
 
     // Drain all choices (ab#0 placement, ab#1 target selection, etc.)
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     let dive_in_live = g.state.player1.live_card_zone.cards.iter().any(|&c| {
         g.state
@@ -123,10 +146,9 @@ fn only_moved_copy_triggers_static_copy_does_not() {
     let mut choice_count = 0;
     while g.has_pending_choice() {
         choice_count += 1;
+        g.assert_pending_choice_type("SelectCard", "DIVE! ab#0 placement");
         g.select_indices(&[0]);
-        while g.has_pending_choice() {
-            g.select_indices(&[0]);
-        }
+        drain_dive_prompts(&mut g);
     }
 
     assert_eq!(
@@ -172,9 +194,7 @@ fn ab0_places_dive_ab1_grants_blade_verify_modifier() {
     );
     g.select_indices(&[0]);
     // ab#1 may auto-select or create a choice — drain all
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     assert!(
         g.state.player1.live_card_zone.cards.contains(&dive),
@@ -264,9 +284,7 @@ fn full_chain_setsuna_debut_retrieval() {
     g.select_indices(&[0]);
 
     // ab#1 may auto-select blade target or prompt — drain all
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     assert!(
         g.state.player1.live_card_zone.cards.contains(&dive),
@@ -306,9 +324,7 @@ fn two_dive_live_zone_two_blade_grants() {
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
 
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     let total_blade = blade_mod(&g, niji_a) + blade_mod(&g, niji_b);
     assert!(
@@ -376,9 +392,7 @@ fn ab0_does_not_fire_outside_main_phase() {
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
 
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     assert!(
         !g.state.player1.live_card_zone.cards.contains(&dive),
@@ -424,10 +438,9 @@ fn two_static_one_moved_only_one_trigger() {
     let mut choice_count = 0;
     while g.has_pending_choice() {
         choice_count += 1;
+        g.assert_pending_choice_type("SelectCard", "DIVE! ab#0 placement");
         g.select_indices(&[0]);
-        while g.has_pending_choice() {
-            g.select_indices(&[0]);
-        }
+        drain_dive_prompts(&mut g);
     }
 
     assert_eq!(
@@ -476,9 +489,7 @@ fn ab0_placement_reduces_live_card_set_limit() {
     g.select_indices(&[0]); // accept placement
 
     // ab#1 may fire — drain all
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     assert!(
         g.state.player1.live_card_zone.cards.contains(&dive),
@@ -554,9 +565,7 @@ fn skip_placement_then_new_retrieval_still_triggers() {
     g.select_indices(&[1]);
 
     // ab#1 should fire (or auto-select blade)
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    drain_dive_prompts(&mut g);
 
     assert!(
         g.state.player1.live_card_zone.cards.contains(&dive_b),

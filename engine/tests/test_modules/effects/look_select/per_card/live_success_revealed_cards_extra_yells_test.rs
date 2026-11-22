@@ -16,12 +16,23 @@ fn fire(game: &mut TestGame) {
     game.state.process_pending_auto_abilities("p1");
 }
 
+/// Decline the remaining "up to 1" prompts.
+///
+/// The prompt kind is named instead of matched on a dead `match` (both arms used
+/// to answer `[]`, so the match distinguished nothing). Naming it matters here:
+/// several callers assert absence, and a blind decline of an unexpected prompt
+/// would produce exactly the same absence as a correct resolution.
 fn drain(game: &mut TestGame) {
+    let mut guard = 0;
     while game.has_pending_choice() {
-        match game.get_pending_choice().clone() {
-            Choice::SelectCard { .. } => game.select_indices(&[]),
-            _ => game.select_indices(&[]),
-        }
+        guard += 1;
+        assert!(guard <= 1000, "drain: non-terminating prompt loop");
+        let kind = game.pending_choice_type().unwrap_or_default();
+        assert_eq!(
+            kind, "SelectCard",
+            "unexpected prompt {kind} while resolving the extra-yell ability"
+        );
+        game.select_indices(&[]);
     }
 }
 

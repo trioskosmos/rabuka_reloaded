@@ -61,9 +61,14 @@ fn himeno_bp5_same_group_莲ノ空_gains_heart() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(game.has_pending_choice());
+    // Two prompts whose shapes are easy to confuse: the pair is offered whole
+    // (count 2) as the optional "may pay" step, so that one is skippable; the
+    // re-prompt for the leftover card is count 1 and NOT skippable
+    // (Rule 9.4.2.3, no bail-out once committed). `[0]` means "take" in both
+    // cases only because of the prompt, not because of the index.
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
     assert_eq!(get_heart01(&game, himeno), 2);
 }
@@ -95,12 +100,11 @@ fn himeno_bp5_different_group_pair_still_works() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(
-        game.has_pending_choice(),
-        "2 same-group cards (different from activating card) should trigger cost prompt"
-    );
+    // Optional pair cost offered whole (skippable), then the 1-card re-prompt
+    // for the leftover card (not skippable).
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
     assert_eq!(get_heart01(&game, himeno), 2);
 }
@@ -262,9 +266,14 @@ fn himeno_bp5_three_same_group_picks_two() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(game.has_pending_choice());
+    // Two prompts whose shapes are easy to confuse: the pair is offered whole
+    // (count 2) as the optional "may pay" step, so that one is skippable; the
+    // re-prompt for the leftover card is count 1 and NOT skippable
+    // (Rule 9.4.2.3, no bail-out once committed). `[0]` means "take" in both
+    // cases only because of the prompt, not because of the index.
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
 
     let remaining = game
@@ -354,9 +363,14 @@ fn himeno_bp5_p_variant() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(game.has_pending_choice());
+    // Two prompts whose shapes are easy to confuse: the pair is offered whole
+    // (count 2) as the optional "may pay" step, so that one is skippable; the
+    // re-prompt for the leftover card is count 1 and NOT skippable
+    // (Rule 9.4.2.3, no bail-out once committed). `[0]` means "take" in both
+    // cases only because of the prompt, not because of the index.
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
     assert_eq!(get_heart01(&game, himeno), 2);
 }
@@ -384,9 +398,14 @@ fn himeno_bp5_ar_variant() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(game.has_pending_choice());
+    // Two prompts whose shapes are easy to confuse: the pair is offered whole
+    // (count 2) as the optional "may pay" step, so that one is skippable; the
+    // re-prompt for the leftover card is count 1 and NOT skippable
+    // (Rule 9.4.2.3, no bail-out once committed). `[0]` means "take" in both
+    // cases only because of the prompt, not because of the index.
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
     assert_eq!(get_heart01(&game, himeno), 2);
 }
@@ -455,9 +474,14 @@ fn himeno_bp5_left_position() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(game.has_pending_choice());
+    // Two prompts whose shapes are easy to confuse: the pair is offered whole
+    // (count 2) as the optional "may pay" step, so that one is skippable; the
+    // re-prompt for the leftover card is count 1 and NOT skippable
+    // (Rule 9.4.2.3, no bail-out once committed). `[0]` means "take" in both
+    // cases only because of the prompt, not because of the index.
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
     assert_eq!(get_heart01(&game, himeno), 2);
 }
@@ -485,9 +509,14 @@ fn himeno_bp5_right_position() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(game.has_pending_choice());
+    // Two prompts whose shapes are easy to confuse: the pair is offered whole
+    // (count 2) as the optional "may pay" step, so that one is skippable; the
+    // re-prompt for the leftover card is count 1 and NOT skippable
+    // (Rule 9.4.2.3, no bail-out once committed). `[0]` means "take" in both
+    // cases only because of the prompt, not because of the index.
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
     assert_eq!(get_heart01(&game, himeno), 2);
 }
@@ -519,9 +548,14 @@ fn himeno_bp5_cross_unit_same_group() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(game.has_pending_choice());
+    // Two prompts whose shapes are easy to confuse: the pair is offered whole
+    // (count 2) as the optional "may pay" step, so that one is skippable; the
+    // re-prompt for the leftover card is count 1 and NOT skippable
+    // (Rule 9.4.2.3, no bail-out once committed). `[0]` means "take" in both
+    // cases only because of the prompt, not because of the index.
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
     assert_eq!(get_heart01(&game, himeno), 2);
 }
@@ -553,9 +587,14 @@ fn himeno_bp5_discarded_go_to_waitroom() {
     game.state.player1.main_deck.cards.clear();
     finish_live_setup(&mut game);
 
-    assert!(game.has_pending_choice());
+    // Two prompts whose shapes are easy to confuse: the pair is offered whole
+    // (count 2) as the optional "may pay" step, so that one is skippable; the
+    // re-prompt for the leftover card is count 1 and NOT skippable
+    // (Rule 9.4.2.3, no bail-out once committed). `[0]` means "take" in both
+    // cases only because of the prompt, not because of the index.
+    game.assert_select_card("hand", 2, true);
     game.select_indices(&[0]);
-    assert!(game.has_pending_choice());
+    game.assert_select_card("hand", 1, false);
     game.select_indices(&[0]);
     assert!(game.state.player1.waitroom.cards.contains(&s1));
     assert!(game.state.player1.waitroom.cards.contains(&s2));

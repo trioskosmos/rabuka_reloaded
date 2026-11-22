@@ -105,11 +105,15 @@ fn run(ally: &str, hand: &[&str], foe: &str) -> bool {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 8 {
         guard += 1;
-        let prompt = format!("{:?}", game.get_pending_choice());
-        if prompt.starts_with("SelectAutoAbility") {
-            game.select_indices(&[1]);
-        } else {
-            game.select_indices(&[0]);
+        // Name the prompt instead of parsing its Debug text: the order prompt for
+        // ERI's two 登場 abilities is answered with #1 (the one carrying the
+        // cost), the cost's own card selection with index 0. Anything else must
+        // fail loudly — the assertions below are about what did NOT happen, and a
+        // stray declined prompt produces the same silence.
+        match game.pending_choice_type().unwrap_or_default().as_str() {
+            "SelectAutoAbility" => game.select_indices(&[1]),
+            "SelectCard" => game.select_indices(&[0]),
+            other => panic!("unexpected prompt {other} while paying the BiBi cost"),
         }
     }
     game.state.mods.get_orientation_modifier(foe_id) == Some("wait")
@@ -151,11 +155,15 @@ fn the_optional_cost_moves_three_distinct_bibi_to_the_waitroom() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 8 {
         guard += 1;
-        let prompt = format!("{:?}", game.get_pending_choice());
-        if prompt.starts_with("SelectAutoAbility") {
-            game.select_indices(&[1]);
-        } else {
-            game.select_indices(&[0]);
+        // Name the prompt instead of parsing its Debug text: the order prompt for
+        // ERI's two 登場 abilities is answered with #1 (the one carrying the
+        // cost), the cost's own card selection with index 0. Anything else must
+        // fail loudly — the assertions below are about what did NOT happen, and a
+        // stray declined prompt produces the same silence.
+        match game.pending_choice_type().unwrap_or_default().as_str() {
+            "SelectAutoAbility" => game.select_indices(&[1]),
+            "SelectCard" => game.select_indices(&[0]),
+            other => panic!("unexpected prompt {other} while paying the BiBi cost"),
         }
     }
 
@@ -194,13 +202,16 @@ fn skipping_the_optional_cost_means_no_wait() {
     while game.has_pending_choice() && guard < 8 {
         guard += 1;
         let prompt = format!("{:?}", game.get_pending_choice());
-        if prompt.starts_with("SelectAutoAbility") {
-            game.select_indices(&[1]);
-        } else if prompt.contains("skip") || prompt.contains("スキップ") {
-            // The pay/skip gate: answer "skip".
-            game.select_indices(&[]);
-        } else {
-            game.select_indices(&[0]);
+        // Same three kinds as the paying path, plus the explicit decline of the
+        // pay/skip gate — which is the whole point of this test, so it is named
+        // rather than left to a bare `[]`.
+        match game.pending_choice_type().unwrap_or_default().as_str() {
+            "SelectAutoAbility" => game.select_indices(&[1]),
+            "SelectCard" if prompt.contains("skip") || prompt.contains("スキップ") => {
+                game.select_indices(&[]); // answer "skip" at the pay/skip gate
+            }
+            "SelectCard" => game.select_indices(&[0]),
+            other => panic!("unexpected prompt {other} while declining the BiBi cost"),
         }
     }
 

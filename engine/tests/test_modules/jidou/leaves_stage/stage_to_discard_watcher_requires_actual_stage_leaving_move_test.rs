@@ -193,6 +193,10 @@ fn kohaku_baton_touch_selects_member_from_deck() {
         "Kohaku ab#0 should trigger on baton touch"
     );
 
+    // 「…メンバーカードを1枚公開して手札に加えてもよい」 — the take is optional,
+    // so `[0]` is only "take" because the prompt is a looked_at SelectCard with
+    // allow_skip. State that rather than inferring it from the index.
+    g.assert_select_card("looked_at", 1, true);
     // Select card at index 0 (the member_target at deck top)
     g.select_indices(&[0]);
 

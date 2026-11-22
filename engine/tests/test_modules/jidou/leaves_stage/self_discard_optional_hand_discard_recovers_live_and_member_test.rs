@@ -44,7 +44,11 @@ fn hanabiko_stage_to_discard_triggers_ability() {
         "hanabiko ab#0 should fire on stage→discard"
     );
 
-    // Accept the discard (pay the cost)
+    // Accept the discard (pay the cost).
+    // All three prompts below are SelectCards, and two of them are optional
+    // ("up to 1"), so naming the kind is what separates "took the card" from
+    // "declined the optional step" — both of which answer index 0.
+    g.assert_pending_choice_type("SelectCard", "optional discard cost");
     g.select_indices(&[0]);
 
     // After discarding, should present retrieval choices for live + member
@@ -271,7 +275,10 @@ fn hanabiko_two_copies_one_moved_one_static() {
         choice_count += 1;
         g.select_indices(&[0]);
         while g.has_pending_choice() {
-            g.select_indices(&[0]); // drain sub-choices
+            // The sub-choices are the retrieval SelectCards; name them so a
+            // differently-shaped prompt cannot hide behind this drain.
+            g.assert_pending_choice_type("SelectCard", "retrieval sub-choice");
+            g.select_indices(&[0]);
         }
     }
     assert_eq!(
@@ -412,8 +419,10 @@ fn hanabiko_baton_touch_replaced_triggers() {
     g.select_indices(&[0]);
 
     // Now Hanabiko's auto-ability should fire.
-    // Accept the optional discard, then retrieve live + member.
+    // Accept the optional discard, then retrieve live + member. Both steps are
+    // SelectCards; naming the kind keeps a decline from reading as a take.
     while g.has_pending_choice() {
+        g.assert_pending_choice_type("SelectCard", "optional discard / retrieval");
         g.select_indices(&[0]);
     }
 
