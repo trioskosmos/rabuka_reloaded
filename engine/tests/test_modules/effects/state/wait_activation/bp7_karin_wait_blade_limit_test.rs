@@ -45,9 +45,7 @@ fn pay_cost(game: &mut TestGame) {
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1); // Pay
             }
-            _ => {
-                game.select_indices(&[]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 }
@@ -186,9 +184,7 @@ fn karin_two_eligible_members_offers_selection_choice() {
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1); // Pay
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
     game.drain_auto_ability_choices();
@@ -299,9 +295,7 @@ fn karin_cost_energy_choice_selects_chosen_card() {
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1); // Pay
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
     game.drain_auto_ability_choices();

@@ -46,7 +46,7 @@ fn seira_area_move_wait_blocked_by_immunity() {
         match t.as_deref() {
             Some("SelectCard") => game.select_indices(&[0]),
             Some("SelectPosition") | Some("SelectTarget") => game.select_option(1),
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

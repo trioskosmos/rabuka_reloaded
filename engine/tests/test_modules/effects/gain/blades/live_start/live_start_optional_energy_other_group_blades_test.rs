@@ -11,7 +11,8 @@ fn pay_optional_costs_selecting_last_hand_card(game: &mut TestGame) {
                 let n = game.state.player1.hand.cards.len();
                 if n > 0 { game.select_indices(&[n - 1]); } else { break; }
             }
-            _ => game.select_option(1),
+            rabuka_engine::ability::types::Choice::SelectTarget { .. } => game.select_option(1),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

@@ -87,7 +87,7 @@ fn play_and_discard_batch(game: &mut TestGame, rurino: i16, batch: usize) {
                     game.select_indices(&[]);
                 }
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(

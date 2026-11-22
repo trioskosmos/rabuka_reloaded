@@ -318,11 +318,14 @@ fn natsumi_sunshine_pay_any_energy_for_score() {
                 game.select_indices(&[0]);
                 paid += 1;
             }
-            _ => {
-                // Skip to finalize (stop paying energy, trigger effect)
+            // Past 8 payments the remaining prompts are the same optional
+            // "pay more?" ask; decline and stop, which is what the ability
+            // does once the player stops paying.
+            Some("SelectCard") => {
                 game.select_indices(&[]);
                 break;
             }
+            _ => panic!("unexpected prompt kind: {:?}", game.pending_choice_type())
         }
     }
 

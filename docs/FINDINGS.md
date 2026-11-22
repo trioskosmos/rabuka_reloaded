@@ -788,8 +788,37 @@ with a table choosing between the four drains by intent.
 
 Pinned by `engine/tests/test_modules/harness/drain_helpers_test.rs` (3 tests). Suite: 4856
 passed / 0 failed. Remaining work is the 345 blind sites themselves, tiered: the 76 silent
-fallbacks first (add a panic arm, no behaviour change), then the blind loops starting with the
-108 files that also assert an absence.
+fallbacks first (add a panic arm, no behaviour change — **done, see DRN-1**), then the blind
+loops starting with the 108 files that also assert an absence.
+
+### DRN-1 — the 98 silent fallbacks: 76 were dead (FIXED 2026-11-22)
+
+The tier the DRN note called "correct-ish, no tripwire": a loop that dispatches on `Choice` but
+whose catch-all *answers* instead of stopping. `_ => select_indices(&[0])` reads like a fallback
+and is really an admission — the arm does not know what prompt it is answering.
+
+**Method.** Rather than read 98 sites and guess, each answering fallback arm was replaced with
+`panic!` and the whole suite run once. A dead arm cannot fire, so the run *is* the measurement.
+Result: **76 of 98 arms never fired** — they are now `_ => panic!("unreachable: …")`, i.e. 76
+silent answers became tripwires with zero behaviour change. 22 fired; each was probed once more
+for its `pending_choice_type()` and given a named arm with its original body preserved.
+
+The 22 live ones, by kind: `SelectTarget` 12, `SelectCard` 9, `SelectPosition` 1. Four needed
+more than a rename:
+
+| site | what the catch-all was really doing |
+|---|---|
+| `discard_group_look_four_or_recover_live_test` | the *hand* discard cost (`zone: "hand"`, `count: 1`) sat outside a guard written for `revealed_cards` |
+| `live_start_convert_selected_member_heart_color_test` | declining an optional `pay_optional_cost` prompt raised by a **different** member's live-start ability |
+| `debut_choose_low_blade_…_position_change_test` | the mode picker is `SelectTarget { target: "choice" }`, answered by option index `opt - 1` |
+| `zero_tested_action_types_test::natsumi_sunshine_…` | a guarded `SelectCard if paid < 8` arm falls through once the eighth payment lands; the fallback declined and broke |
+
+Two of these were answering a prompt the test's author almost certainly did not have in mind —
+the hand-cost arm and the other member's optional cost. Neither was a wrong *answer*, but both
+were invisible. That is the whole argument for the tier: the cost of the change is a `panic!`,
+and the yield is knowing which 22 sites were guessing.
+
+The 345 blind sites are untouched by this and remain the backlog.
 
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to

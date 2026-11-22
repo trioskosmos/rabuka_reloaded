@@ -62,9 +62,7 @@ fn drain_q276_choices(game: &mut TestGame, cheer: i16, discard_cheer: bool) {
             {
                 game.select_choice_option(0);
             }
-            _ => {
-                game.select_indices(&[]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 }

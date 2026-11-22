@@ -94,7 +94,7 @@ fn trigger_start(
                     game.select_indices(&[]);
                 }
             }
-            _ => game.select_choice_option(0),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     stage_members.to_vec()

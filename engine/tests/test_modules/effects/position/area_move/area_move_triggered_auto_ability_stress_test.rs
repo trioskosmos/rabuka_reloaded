@@ -53,9 +53,7 @@ fn drain(game: &mut TestGame, _label: &str) {
                     game.select_generated(0);
                 }
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 }

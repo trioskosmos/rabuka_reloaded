@@ -52,7 +52,7 @@ fn filler_deck_select_dia_first() {
                 game.select_option(0)
             }
             rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(!game.state.re_yell_revealed_cards.is_empty(), "re-yell");
@@ -108,7 +108,7 @@ fn mixed_deck_dia_first_then_daisuki() {
             rabuka_engine::ability::types::Choice::SelectCard { count, .. } => {
                 game.select_indices(&(0..*count).collect::<Vec<_>>());
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(!game.state.re_yell_revealed_cards.is_empty(), "re-yell");
@@ -158,7 +158,7 @@ fn mixed_deck_daisuki_first_then_dia() {
             rabuka_engine::ability::types::Choice::SelectCard { count, .. } => {
                 game.select_indices(&(0..*count).collect::<Vec<_>>());
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(!game.state.re_yell_revealed_cards.is_empty(), "re-yell");

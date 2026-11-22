@@ -80,9 +80,7 @@ fn debut_main_phase_pay_energy_moves_live_card_and_reduces_limit() {
                 // Select the live card from discard
                 game.select_indices(&[0]);
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 
@@ -121,9 +119,7 @@ fn debut_main_phase_skip_energy_no_effect() {
             {
                 game.select_option(0); // No, skip the cost
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 
@@ -174,9 +170,7 @@ fn debut_main_phase_no_live_cards_in_discard_still_reduces_limit() {
             {
                 game.select_indices(&[0]);
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 
@@ -216,9 +210,7 @@ fn debut_main_phase_multiple_live_cards_in_discard_select_one() {
                 // Select first live card from discard
                 game.select_indices(&[0]);
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 
@@ -320,9 +312,7 @@ fn limit_reduction_affects_live_card_set_count() {
             {
                 game.select_indices(&[0]);
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 

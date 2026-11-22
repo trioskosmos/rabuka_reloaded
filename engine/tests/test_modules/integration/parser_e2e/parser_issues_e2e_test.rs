@@ -329,7 +329,8 @@ fn issue4_you_exclude_aqours_live_start() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
-            _ => game.select_indices(&[0]),
+            Some("SelectCard") => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
         safety += 1;
     }
@@ -996,7 +997,7 @@ fn issue11_fanfare_15plus_cards_gives_blade() {
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -1029,7 +1030,7 @@ fn issue11_fanfare_few_cards_no_blade() {
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -1230,9 +1231,7 @@ fn issue17_suzu_cost_bonus_condition_met() {
             Some("SelectCard") => {
                 game.select_indices(&[0]); // Discard first card from hand (filler)
             }
-            _ => {
-                game.select_indices(&[]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 
@@ -1301,9 +1300,7 @@ fn issue17_suzu_cost_bonus_condition_not_met() {
             Some("SelectCard") => {
                 game.select_indices(&[0]);
             }
-            _ => {
-                game.select_indices(&[]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 

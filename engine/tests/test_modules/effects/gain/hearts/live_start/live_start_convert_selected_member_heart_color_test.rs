@@ -219,9 +219,7 @@ fn pl_hs_bp5_021_l_three_eligible_members_only_picked_center_converted() {
                 }
                 game.select_indices(&[]);
             }
-            _ => {
-                game.select_indices(&[]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
     assert_eq!(
@@ -296,9 +294,13 @@ fn pl_hs_bp5_021_l_one_eligible_one_ineligible_auto_selects_eligible() {
                     game.select_indices(&[]);
                 }
             }
-            _ => {
+            // Skippable optional cost ("Pay 1 energy (or skip)?"). This test
+            // exercises the unpaid branch, so decline it explicitly instead of
+            // letting it fall through a catch-all.
+            Some("SelectTarget") => {
                 game.select_indices(&[]);
             }
+            _ => panic!("unexpected prompt kind: {:?}", game.pending_choice_type())
         }
     }
     assert!(

@@ -284,7 +284,7 @@ fn with_dia_only_dia_triggers() {
                 game.select_option(0)
             }
             rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(
@@ -338,7 +338,7 @@ fn with_dia_mixed_deck_both_trigger() {
             rabuka_engine::ability::types::Choice::SelectCard { count, .. } => {
                 game.select_indices(&(0..*count).collect::<Vec<_>>());
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(

@@ -95,7 +95,7 @@ fn ginako_discard_self_gains_two_blades() {
         let ch = game.get_pending_choice().clone();
         match ch {
             rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => game.select_option(0),
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

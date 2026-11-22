@@ -280,7 +280,7 @@ fn q259_live_success_remains_after_constant_heart_source_is_lost() {
                 paid = true;
             }
             Some("SelectCard") => game.select_indices(&[0]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

@@ -20,7 +20,7 @@ fn drain_choices(game: &mut TestGame) {
             Choice::SelectCard { zone, count, .. } if zone == "hand" && *count >= 1 => {
                 game.select_indices(&[0]);
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

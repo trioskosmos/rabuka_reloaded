@@ -90,7 +90,7 @@ fn activate_and_reveal(game: &mut TestGame, chika: i16, hand_index: usize) {
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1); // accept
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     game.drain_auto_ability_choices();
@@ -137,7 +137,7 @@ fn cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws() {
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1);
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     game.drain_auto_ability_choices();

@@ -57,7 +57,8 @@ fn issue12_proof_look_and_select_cost_20plus() {
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
-            _ => game.select_indices(&[0]),
+            Some("SelectCard") => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -347,7 +348,8 @@ fn issue12_proof_look_and_select_cost_30plus() {
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
-            _ => game.select_indices(&[0]),
+            Some("SelectCard") => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -389,7 +391,7 @@ fn proof_cost_below_20_no_effect() {
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

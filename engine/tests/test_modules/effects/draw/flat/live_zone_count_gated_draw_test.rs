@@ -71,7 +71,7 @@ fn drain_live_start_prompts(game: &mut TestGame) {
         safety += 1;
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[0]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

@@ -85,7 +85,7 @@ fn resolve_jidou(game: &mut TestGame, pay: bool, pick: usize) -> bool {
         guard += 1;
         match game.get_pending_choice() {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[0]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     true

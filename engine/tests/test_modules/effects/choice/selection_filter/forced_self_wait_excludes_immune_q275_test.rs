@@ -84,9 +84,7 @@ fn run_ceras_forced_wait(game: &mut TestGame, select: usize) -> (Vec<usize>, usi
                     selected = select;
                 }
             }
-            _ => {
-                game.select_choice_option(0);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
     (offered, selected)

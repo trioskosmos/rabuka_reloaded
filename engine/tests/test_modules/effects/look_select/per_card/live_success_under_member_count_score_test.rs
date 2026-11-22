@@ -48,9 +48,7 @@ fn select_burn_move(game: &mut TestGame) {
                 // filtered_indices = [1] for center, so index 0 selects center
                 game.select_indices(&[0]);
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
         game.drain_auto_ability_choices();
     }

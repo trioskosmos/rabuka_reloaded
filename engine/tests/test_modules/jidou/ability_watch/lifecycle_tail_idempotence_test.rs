@@ -363,7 +363,7 @@ fn hanamaru_grant_stays_single_then_expires_at_live_end() {
         match game.pending_choice_type().as_deref() {
             Some("SelectTarget") => game.select_option(0),
             Some("SelectCard") => game.select_indices(&[0, 1]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

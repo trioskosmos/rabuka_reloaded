@@ -135,9 +135,10 @@ fn chosen_heart_reveal_five_no_match_no_blades_waitroom_grows() {
             rabuka_engine::ability::types::Choice::SelectHeartColor { .. } => {
                 game.select_choice_option(5); // heart06 — filler has no heart06
             }
-            _ => {
+            rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
-            }
+            },
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 

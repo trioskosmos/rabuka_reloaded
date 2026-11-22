@@ -73,9 +73,7 @@ fn run_opponent_under_energy_blade_limit_wait(game: &mut TestGame, select_pos: u
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1);
             }
-            _ => {
-                game.select_indices(&[]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
     offered

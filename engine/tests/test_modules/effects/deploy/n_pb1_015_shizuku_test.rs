@@ -96,7 +96,8 @@ fn shizuku_no_eligible_shizuku_no_deploy() {
         safety += 1;
         match game.pending_choice_type().as_deref() {
             Some("SelectCard") => game.select_indices(&[]),
-            _ => game.select_option(0),
+            Some("SelectTarget") => game.select_option(0),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(

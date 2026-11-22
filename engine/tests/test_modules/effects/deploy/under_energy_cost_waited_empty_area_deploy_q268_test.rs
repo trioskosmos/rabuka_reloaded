@@ -55,9 +55,10 @@ fn run_activate(game: &mut TestGame, shioriko: i16) {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
             }
-            _ => {
+            rabuka_engine::ability::types::Choice::SelectPosition { .. } => {
                 game.select_choice_option(0);
-            }
+            },
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 }

@@ -263,7 +263,8 @@ fn drain_cost_then_pick(game: &mut TestGame, option: usize, fodder: i16) {
             Choice::SelectTarget { target, .. } if target == "conditional_optional" => {
                 game.select_option(option as i16);
             }
-            _ => game.select_option(option as i16),
+            rabuka_engine::ability::types::Choice::SelectTarget { .. } => game.select_option(option as i16),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }
@@ -307,7 +308,7 @@ fn run_cara_live_start(game: &mut TestGame, cara: i16) {
         guard += 1;
         match game.get_pending_choice() {
             Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

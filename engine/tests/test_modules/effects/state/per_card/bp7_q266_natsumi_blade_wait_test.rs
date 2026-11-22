@@ -73,9 +73,7 @@ fn run_debut(game: &mut TestGame, natsumi: i16, want_cost: bool) {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
             }
-            _ => {
-                game.select_choice_option(0);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 }

@@ -44,7 +44,7 @@ fn pl_s_bp6_007_r_energy_cost_grants_aqours_constant_score_abilities() {
         match game.pending_choice_type().as_deref() {
             Some("SelectTarget") => game.select_option(0),
             Some("SelectCard") => game.select_indices(&[0, 1]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(game.state.player1.energy_zone.active_count() <= 2, "sanity");

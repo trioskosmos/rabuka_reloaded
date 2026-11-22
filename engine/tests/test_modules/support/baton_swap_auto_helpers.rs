@@ -40,7 +40,7 @@ pub fn resolve_auto_choices_accepting_optionals(game: &mut TestGame) {
                     game.select_generated(0);
                 }
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

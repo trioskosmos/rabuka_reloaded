@@ -110,7 +110,7 @@ fn offered_count(top: &[&str]) -> usize {
             // helper returned 1 for any non-empty prompt and the bound assertions below
             // could not fail. The candidate count is `filtered_indices.len()`.
             Some("SelectCard") => return game.pending_choice_option_count().unwrap_or(0),
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
         guard += 1;
     }

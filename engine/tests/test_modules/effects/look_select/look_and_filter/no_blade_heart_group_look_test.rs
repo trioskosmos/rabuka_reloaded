@@ -57,7 +57,7 @@ fn trigger_debut(game: &mut TestGame, card_id: i16, pay_cost: bool) {
             Some("SelectAutoAbility") | Some("SelectHeartColor") | Some("SelectHeartType") => {
                 game.select_indices(&[])
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

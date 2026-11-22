@@ -85,7 +85,7 @@ fn drain_live_start_choices(game: &mut TestGame) {
                     game.select_indices(&[]);
                 }
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

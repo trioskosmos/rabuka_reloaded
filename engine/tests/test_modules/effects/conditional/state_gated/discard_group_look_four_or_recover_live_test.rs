@@ -27,7 +27,8 @@ fn resolve(game: &mut TestGame) {
             // The select asks for TWO, and answers [0, 1] — the branch under test is
             // 「カードを2枚手札に加える」, so taking one would not exercise it.
             Choice::SelectCard { count, .. } if *count >= 2 => game.select_indices(&[0, 1]),
-            _ => game.select_indices(&[0]),
+            rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }
@@ -196,9 +197,10 @@ fn matching_group_discard_look_four_increases_hand() {
                 let indices: Vec<usize> = (0..*count).collect();
                 game.select_indices(&indices);
             }
-            _ => {
+            rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
-            }
+            },
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 
@@ -239,9 +241,11 @@ fn nonmatching_group_discard_recovers_live_to_hand() {
                 let indices: Vec<usize> = (0..*count).collect();
                 game.select_indices(&indices);
             }
-            _ => {
+            // Discard cost: "Select 1 card to waitroom" from hand, mandatory.
+            rabuka_engine::ability::types::Choice::SelectCard { zone, .. } if zone == "hand" => {
                 game.select_indices(&[0]);
             }
+            _ => panic!("unexpected prompt kind: {:?}", game.pending_choice_type())
         }
     }
 

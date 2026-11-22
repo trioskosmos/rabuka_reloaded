@@ -76,9 +76,7 @@ fn gin_ko_places_opponent_discard_under_opponent_deck() {
                 let idxs: Vec<usize> = (0..cnt).collect();
                 game.select_indices(&idxs);
             }
-            _ => {
-                game.select_indices(&[]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 

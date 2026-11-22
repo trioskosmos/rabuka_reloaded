@@ -49,7 +49,7 @@ fn trigger_debut(game: &mut TestGame, ai: i16, accept: bool) {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

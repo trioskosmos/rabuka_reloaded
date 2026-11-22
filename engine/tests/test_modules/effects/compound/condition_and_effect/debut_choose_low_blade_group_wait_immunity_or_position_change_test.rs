@@ -35,7 +35,11 @@ fn p1_play_wait_immunity_choice_source(game: &mut TestGame, opt: i16) -> i16 {
         let t = game.pending_choice_type();
         match t.as_deref() {
             Some("SelectCard") => game.select_indices(&[0]),
-            _ => game.select_choice_option((opt - 1) as usize),
+            Some("SelectAutoAbility") => game.select_choice_option((opt - 1) as usize),
+            // The mode picker itself ("wait immunity" vs "position change").
+            // `opt` is 1-based from the caller, so the option index is opt - 1.
+            Some("SelectTarget") => game.select_choice_option((opt - 1) as usize),
+            _ => panic!("unexpected prompt kind: {:?}", t),
         }
     }
     kanan
@@ -101,7 +105,7 @@ fn debut_wait_immunity_blocks_opponent_under_energy_blade_limit_wait() {
         let t = game.pending_choice_type();
         match t.as_deref() {
             Some("SelectCard") => game.select_indices(&[0]),
-            _ => game.select_choice_option(1),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -156,7 +160,7 @@ fn debut_wait_immunity_blocks_opponent_debut_cost_limit_wait() {
         let t = game.pending_choice_type();
         match t.as_deref() {
             Some("SelectCard") => game.select_indices(&[0]),
-            _ => game.select_choice_option(1),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

@@ -6,7 +6,7 @@ fn drain_auto(v: &mut TestGame) {
     while v.has_pending_choice() {
         match v.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => v.select_indices(&[0]),
-            _ => v.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

@@ -11,7 +11,7 @@ fn pay_optional_costs_selecting_last_hand_card(game: &mut TestGame) {
                 let n = game.state.player1.hand.cards.len();
                 if n > 0 { game.select_indices(&[n - 1]); } else { break; }
             }
-            _ => game.select_option(1), // pay optional costs by default
+            _ => panic!("unreachable: no other prompt kind is expected here"), // pay optional costs by default
         }
     }
 }
@@ -111,7 +111,7 @@ fn pay_optional_discard_stopping_on_empty_hand(game: &mut TestGame) {
                 }
                 game.select_indices(&[n - 1]);
             }
-            _ => game.select_option(1),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

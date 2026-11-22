@@ -73,7 +73,8 @@ fn tie_with_two_card_live_zones_allows_selection() {
                     let idxs: Vec<usize> = (0..n.max(1)).collect();
                     game.select_indices(&idxs);
                 }
-                _ => game.select_indices(&[]),
+                Some("SelectCard") => game.select_indices(&[]),
+                _ => panic!("unreachable: no other prompt kind is expected here"),
             }
         }
     }
@@ -145,7 +146,8 @@ fn tie_at_two_successes_blocks_third_placement() {
                     let idxs: Vec<usize> = (0..n.max(1)).collect();
                     game.select_indices(&idxs);
                 }
-                _ => game.select_indices(&[]),
+                Some("SelectCard") => game.select_indices(&[]),
+                _ => panic!("unreachable: no other prompt kind is expected here"),
             }
         }
     }

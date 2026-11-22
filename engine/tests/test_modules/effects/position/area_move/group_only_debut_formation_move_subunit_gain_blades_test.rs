@@ -118,7 +118,8 @@ fn group_gated_debut_saintsnow_stage_formation_change_grants_blade() {
         // For position/destination selections choose a real move; otherwise skip.
         match t.as_deref() {
             Some("SelectCard") => game.select_indices(&[0]),
-            _ => game.select_option(1),
+            Some("SelectTarget") => game.select_option(1),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -188,7 +189,8 @@ fn group_gated_formation_no_move_no_blade() {
         let t = game.pending_choice_type();
         match t.as_deref() {
             Some("SelectCard") => game.select_indices(&[0]),
-            _ => game.select_option(0), // stay in place
+            Some("SelectTarget") => game.select_option(0),
+            _ => panic!("unreachable: no other prompt kind is expected here"), // stay in place
         }
     }
 

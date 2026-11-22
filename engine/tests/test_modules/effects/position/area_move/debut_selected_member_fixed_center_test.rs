@@ -59,7 +59,7 @@ fn fire_ruby_debut_and_move(game: &mut TestGame, ruby: i16, pick_area: MemberAre
                     .expect("position choice should offer requested area");
                 game.select_generated(idx);
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     game.drain_auto_ability_choices();
@@ -226,7 +226,7 @@ fn fixed_center_can_choose_self_when_not_already_center() {
                     .expect("should offer left");
                 game.select_generated(idx);
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     game.drain_auto_ability_choices();
@@ -278,7 +278,7 @@ fn fixed_center_center_member_noop() {
                     .expect("should offer center");
                 game.select_generated(idx);
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     game.drain_auto_ability_choices();
@@ -391,7 +391,7 @@ fn fixed_center_move_left_to_occupied_center_swaps_and_records() {
                     .expect("should offer left");
                 game.select_generated(idx);
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     game.drain_auto_ability_choices();
@@ -460,7 +460,7 @@ fn fixed_center_full_stage_choose_any_member() {
                     .expect("should offer right");
                 game.select_generated(idx);
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     game.drain_auto_ability_choices();

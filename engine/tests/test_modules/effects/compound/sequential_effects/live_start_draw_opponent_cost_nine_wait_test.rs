@@ -47,9 +47,10 @@ fn resolve_all_choices(game: &mut TestGame) {
             rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
                 game.select_indices(&[]);
             }
-            _ => {
+            rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
-            }
+            },
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 }

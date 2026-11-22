@@ -71,9 +71,7 @@ fn q159_debut_from_discard_self_cost_wait_not_payable() {
                 // Pay or skip optional cost — skip (cost is unpayable)
                 game.try_select_indices(&[]).unwrap();
             }
-            _ => {
-                game.try_select_indices(&[0]).unwrap();
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
 
@@ -123,7 +121,7 @@ fn q159_positive_select_prompt_appears() {
         match ct.as_deref() {
             Some("SelectCard") => game.select_indices(&[0]),
             Some("SelectTarget") => game.select_option(0),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     assert!(saw_select, "should have seen SelectCard for discard");

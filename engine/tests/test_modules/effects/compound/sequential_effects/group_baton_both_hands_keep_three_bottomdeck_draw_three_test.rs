@@ -119,7 +119,7 @@ fn both_players_keep(game: &mut TestGame, keep_indices: &[usize]) {
                     game.select_indices(&[]); // skip re-prompt
                 }
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

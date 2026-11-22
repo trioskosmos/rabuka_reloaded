@@ -51,7 +51,7 @@ fn fire_live_start_paying(game: &mut TestGame, hana: i16) {
             Choice::SelectTarget { .. } => game.select_choice_option(1),
             Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
             Choice::SelectCard { .. } => game.select_indices(&[]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }
@@ -100,7 +100,7 @@ fn play_ally_and_resolve_jidou(game: &mut TestGame, ally: i16, accept: bool) {
                 game.select_choice_option(if accept { 1 } else { 0 })
             }
             Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

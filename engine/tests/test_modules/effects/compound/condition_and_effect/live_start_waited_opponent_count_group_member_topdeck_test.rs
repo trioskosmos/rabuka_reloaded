@@ -37,9 +37,14 @@ fn resolve_all_choices(game: &mut TestGame) {
             rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
                 game.select_indices(&[]);
             }
-            _ => {
+            rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
             }
+            // Ordering prompt: take the first listed card first.
+            rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
+                game.select_indices(&[0]);
+            }
+            _ => panic!("unexpected prompt kind: {:?}", game.pending_choice_type())
         }
     }
 }

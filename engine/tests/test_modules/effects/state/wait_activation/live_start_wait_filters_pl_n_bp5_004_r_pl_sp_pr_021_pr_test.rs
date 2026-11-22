@@ -73,9 +73,7 @@ fn pl_n_bp5_004_r_wait_original_four_blades_excludes_modified_four() {
             {
                 game.select_choice_option(1);
             }
-            _ => {
-                game.select_indices(&[0]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
     }
     assert_eq!(

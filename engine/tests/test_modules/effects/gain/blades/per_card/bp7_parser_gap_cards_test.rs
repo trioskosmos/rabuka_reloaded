@@ -78,7 +78,7 @@ fn trigger_kanon_debut(game: &mut TestGame, kanon: i16, accept: bool) {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
             }
-            _ => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }
@@ -106,7 +106,7 @@ fn run_activate_drain(game: &mut TestGame, member: i16) {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
             }
-            _ => game.select_choice_option(0),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }
@@ -482,7 +482,7 @@ fn ayumu_energy_under_member_triggers_energy_deck_move() {
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1); // accept / pay
             }
-            _ => game.select_choice_option(0),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -578,7 +578,7 @@ fn ayumu_empty_energy_deck_no_effect() {
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1);
             }
-            _ => game.select_choice_option(0),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

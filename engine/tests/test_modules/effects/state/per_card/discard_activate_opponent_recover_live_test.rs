@@ -28,9 +28,7 @@ fn discard_to_activate_opponent_recovers_live_from_waitroom() {
             Some("SelectTarget") => {
                 g.select_option(0);
             }
-            _ => {
-                g.select_indices(&[]);
-            }
+            _ => panic!("unreachable: no other prompt kind is expected here")
         }
         guard += 1;
     }

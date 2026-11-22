@@ -73,7 +73,7 @@ fn run_ab2(game: &mut TestGame, watanabe: i16) -> bool {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => {
                 game.select_indices(&[0]);
             }
-            _ => game.select_choice_option(1),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
     let _ = &pid;

@@ -199,7 +199,7 @@ fn rurino_ozora_discard_cross_card_triggers_watcher() {
         match v.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => v.select_indices(&[0]),
             Some("SelectCard") => v.select_indices(&[0]),
-            _ => v.select_option(0),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

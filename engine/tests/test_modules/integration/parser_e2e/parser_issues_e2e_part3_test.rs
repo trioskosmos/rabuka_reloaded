@@ -52,7 +52,8 @@ fn issue4_izumi_self_gains_heart_with_other_member_on_stage() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
-            _ => game.select_indices(&[0]),
+            Some("SelectCard") => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -85,7 +86,8 @@ fn issue4_izumi_no_other_member_no_heart() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
-            _ => game.select_indices(&[0]),
+            Some("SelectCard") => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
@@ -123,7 +125,8 @@ fn issue6_you_timed_heart_zero_for_setup_members() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
-            _ => game.select_indices(&[0]),
+            Some("SelectCard") => game.select_indices(&[0]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 

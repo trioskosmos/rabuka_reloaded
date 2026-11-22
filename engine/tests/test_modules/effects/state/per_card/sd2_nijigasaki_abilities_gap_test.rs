@@ -53,7 +53,7 @@ fn drain(g: &mut TestGame, pay: bool) {
             Some("SelectCard") | Some("SelectPosition") => g.select_indices(&[0]),
             Some("SelectAutoAbility") => g.select_indices(&[]),
             Some("SelectHeartColor") | Some("SelectHeartType") => g.select_indices(&[0]),
-            _ => g.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 }

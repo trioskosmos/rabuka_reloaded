@@ -46,6 +46,11 @@ a ratchet that cannot reach zero can never become a ban. It now counts only **bl
 (no dispatch, no kind check, no assertion, no strict helper): **345 sites in 154 files**, the
 number that actually has to go down.
 
+The adjacent tier — loops that *do* dispatch but whose catch-all answers instead of stopping —
+was closed on 2026-11-22 by the panic-probe method (`FINDINGS.md` DRN-1): **98 arms, 76 of which
+never fired** and are now `panic!` tripwires, 22 named. It does not move the 345, which are the
+loops that never look at the prompt at all.
+
 ---
 
 ## 2. What HAS been worked on

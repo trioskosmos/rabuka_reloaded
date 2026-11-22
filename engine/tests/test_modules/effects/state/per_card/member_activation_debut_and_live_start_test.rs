@@ -177,7 +177,7 @@ fn bp3_001_live_start_activates_one_chosen_member() {
                 );
                 game.select_indices(&[0]);
             }
-            _ => game.select_indices(&[]),
+            _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
 
