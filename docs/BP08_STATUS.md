@@ -29,10 +29,10 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4850 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4853 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `python cards/refresh.py --check` | PASS ×5, `clean` |
-| Inventory + quality ratchets | `python cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, 4857 parsed tests, 648 baselined drain loops across 288 files |
+| Inventory + quality ratchets | `python cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, 4860 parsed tests, 648 baselined drain loops across 288 files |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0`; `untested: 0 / 936` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
 
@@ -765,10 +765,10 @@ refresh.py --check       →  PASS build provenance / parser round-trip /
                             card art parity        →  clean
 test_inventory.py --check --check-json
                          →  PASS; 1093/1093 abilities referenced
-                            (0 untested), 900 cards, 4857 parsed tests,
+                            (0 untested), 900 cards, 4860 parsed tests,
                             648 baselined drain loops across 288 files
 cargo test --test run_all
-                         →  4850 passed; 0 failed; 0 ignored;
+                         →  4853 passed; 0 failed; 0 ignored;
                             0 measured; 0 filtered out
 pipeline_report.py       →  semantic issues: 0 across 0 rules;
                             custom/do_nothing: 0;
@@ -782,11 +782,11 @@ on PATH uses. `py -3` resolves to Python 3.14 with zlib 1.3.1.zlib-ng and report
 spurious `build provenance` drift; do NOT recompress the committed blob just to
 make that check pass.
 
-`4857` is `test_inventory.py`'s parsed test-function estimate; **4850** is the
+`4860` is `test_inventory.py`'s parsed test-function estimate; **4853** is the
 number of tests actually executed by the Rust suite. They are different metrics
 and are both intentional. The inventory scanner walks the working tree with
 `rglob`, so a test file that exists but is not yet committed is counted in the
-`4857` estimate while contributing nothing to the executed `4850` until it is
+`4860` estimate while contributing nothing to the executed `4853` until it is
 tracked — expect the two numbers to drift by the size of any in-flight test file.
 
 BP08 print groups: **76 covered / 0 uncovered / 24 vanilla** of 100.

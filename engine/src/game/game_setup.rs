@@ -407,7 +407,13 @@ pub fn is_live_card_set_phase(game_state: &GameState) -> bool {
 /// a phase that requires user input (Main, Mulligan, LiveCardSet, etc.)
 /// or a pending ability choice appears.
 /// This is identical to the logic used by web_server.rs.
-pub fn settle_single_player_state(game_state: &mut GameState) {
+///
+/// Returns `true` when the state reached a settled point — a pending choice, a
+/// non-automatic phase, or a decided game that has no further transition.
+/// Returns `false` only if the iteration guard tripped, which means an automatic
+/// phase kept re-entering itself without progress; callers that care can treat
+/// that as a stall instead of relying on the log line alone.
+pub fn settle_single_player_state(game_state: &mut GameState) -> bool {
     let mut iters = 0u32;
     // NOTE: batching `check_timing` to once per settle was tried here and REMOVED. It
     // passed the whole suite, then shifted game trajectories by 34% (203,886 -> 134,482
@@ -440,15 +446,32 @@ pub fn settle_single_player_state(game_state: &mut GameState) {
                 "infinite-loop guard hit after 500 iters, phase={:?}",
                 game_state.current_phase
             );
-            break;
+            return false;
         }
         if game_state.has_pending_choice() {
-            break;
+            return true;
         }
-        if is_automatic_phase(game_state) {
-            crate::turn::TurnEngine::advance_phase(game_state);
-        } else {
-            break;
+        if !is_automatic_phase(game_state) {
+            return true;
+        }
+        let phase_before = game_state.current_phase;
+        let turn_before = game_state.turn_number;
+        crate::turn::TurnEngine::advance_phase(game_state);
+        // A decided game whose current phase has no further transition would
+        // otherwise re-enter the same arm until the guard tripped. The
+        // LiveVictoryDetermination arm returns immediately once the result is
+        // decided — deliberately, so the UI keeps showing "Live Result" — which
+        // makes it a stable terminal phase, not a phase that still has work.
+        // An advance that moves neither the phase nor the turn while the game is
+        // over therefore means "settled", and stopping here is the only change:
+        // the 500 no-op advances had no side effects, they just burned work and
+        // logged an ERROR per call (measured 4 times in one full-suite run).
+        if phase_before == game_state.current_phase
+            && turn_before == game_state.turn_number
+            && (game_state.game_ended
+                || game_state.game_result != crate::game_state::GameResult::Ongoing)
+        {
+            return true;
         }
     }
 }

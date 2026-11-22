@@ -547,6 +547,54 @@ all covered by active tests. Five test-quality gaps were then tightened:
   「手札を1枚控え室に置く」 cost card left hand and reached the waitroom after declining the
   optional energy payment.
 
+### STL — the settle loop spun on a decided game (FIXED 2026-11-22)
+
+**Found by:** grepping a green suite log for `ERROR`. `settle_single_player_state`
+logged `infinite-loop guard hit after 500 iters, phase=LiveVictoryDetermination`
+**4 times per full-suite run** — in `characterization::seed_reproduces_game_test`
+and `game_link_tests::loopback_full_match_stays_in_lockstep`. A green suite was
+hiding it because the guard only logs.
+
+**Root cause.** `advance_phase`'s `LiveVictoryDetermination` arm opens with
+
+```rust
+if game_state.game_result != Ongoing || game_state.game_ended { return; }
+```
+
+That early return is *deliberate* — the result screen keeps showing "Live
+Result" — and it makes the phase a stable terminal state. But
+`settle_single_player_state` decided whether to keep looping from only two
+conditions: `has_pending_choice()` and `is_automatic_phase()`. It never asked
+whether the game was over, so a decided game in that phase re-entered the arm
+500 times. The two sibling helpers both have the check the loop was missing:
+`settle_auto` breaks on `game_result != Ongoing`, and `auto_advance_one` returns
+early on it. Three functions documented as equivalent, one of them diverging.
+
+**Why it was harmless and still wrong.** The 500 re-entries had no side effects —
+the arm returns before touching anything — so game trajectories were unchanged.
+It was pure waste plus an ERROR per call, and it hid the fact that the loop had
+no stall detection at all.
+
+**Fix.** The loop now stops when an advance moves neither the phase nor the turn
+while the game is over (using the codebase's own ended predicate,
+`game_ended || game_result != Ongoing`, the same one `reject_if_ended` uses), and
+the function returns `bool` — `true` = settled, `false` = the guard tripped — so
+the invariant is assertable instead of only loggable. Existing callers ignore the
+return value and are unaffected. Guard hits went **4 → 0**.
+
+**Tests.** `engine/tests/test_modules/rules/phases/settle_termination_test.rs`
+pins three things: a decided game in the live-result phase settles and consumes
+no turn; a result recorded *without* `game_ended` also settles (both halves of
+the ended predicate); and a live game still settles to a phase that needs input,
+so the fix was not bought by stopping early in general.
+
+**Not changed.** `settle_auto` and `auto_advance_one` check only `game_result`,
+not `game_ended`. That is safe today because every site that raises `game_ended`
+(`concede`, `concede_both`, `resolve_loop_protocol`, the three victory checks in
+`turn/actions/mod.rs`, and the `u8::MAX` rollover) sets a non-`Ongoing` result in
+the same breath. Recorded here so a future site that sets the flag alone does not
+silently reintroduce the spin.
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the
