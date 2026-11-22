@@ -2,6 +2,7 @@
 // Regenerated from the directory listing at compile time.
 pub mod characterization;
 pub mod effects;
+pub mod harness;
 pub mod integration;
 pub mod jidou;
 pub mod perf;

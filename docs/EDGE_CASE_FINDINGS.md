@@ -286,6 +286,34 @@ recorded in `engine/tests/DRAIN_LOOP_BASELINE.json`, and checked by
 `python cards/test_inventory.py --check`. The count may only go DOWN; the update flag is
 `--update-drain-loop-baseline`.
 
+Status 2026-11-22: **the metric was measuring the wrong thing, and now does not.** The counter
+matched every `while …has_pending_choice()` loop, so its 629 sites included 276 loops that were
+already correct — matching on `Choice`, checking `pending_choice_type`, asserting the kind, or
+delegating to `drain_choices_strict`. A count that includes the correct sites cannot be driven
+to zero, and a ratchet that cannot reach zero can never become a ban; that is why the number had
+sat between 649 and 653 for months while nothing was actually wrong at two thirds of the sites.
+`count_drain_loops()` now brace-matches each loop body and counts only **blind** ones — no
+dispatch, no kind check, no assertion, no strict helper. That re-based the backlog to
+**345 sites in 154 files**, which is the number that has to go down.
+
+Three supporting changes landed with it:
+
+- **`drain_choices_taking(&[kinds…])`** in `engine/tests/helpers/choices.rs` — the drop-in for a
+  `[0]` loop: same selection, names the kinds, panics on anything else. It answers through
+  `answer_choice`, so "first option" is correct for a `SelectTarget { target:
+  "position|destination" }` (which needs `select_generated`) as well as for a card pick. That is
+  a latent bug the blind loops had: a position prompt answered with `select_indices(&[0])`
+  selects the wrong thing, and an absence assertion does not notice. `drain_choices` is **not**
+  a substitute — it declines skippable prompts, which is the opposite outcome for the 285 loops
+  that take index 0.
+- **`engine/tests/WRITING_TESTS.md` stopped teaching the loop.** The quick recipe's step 4, the
+  `use_limit` example, the ライブ成功時 fixture and the "mixed choice types" section all showed
+  `while has_pending_choice() { select_indices(&[0]) }` as the correct pattern. Fixing the
+  detector without fixing the docs would have refilled the baseline from new tests.
+- **`engine/tests/test_modules/harness/drain_helpers_test.rs`** pins the helper: it answers with
+  the first option, reports the kinds, panics on an unnamed kind, and — the reason it exists —
+  pays an optional cost that `drain_choices` would decline.
+
 This is deliberately a *second* ratchet rather than an extension of the existing one. The
 soft-guard ratchet only matches the `if …has_pending_choice() { … }` form, which is why 168
 files carrying this `while` form coexisted with a clean ratchet. Conflating the two would have

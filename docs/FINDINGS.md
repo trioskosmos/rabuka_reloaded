@@ -745,6 +745,52 @@ The detector is a regression tripwire from here: a new `prompt NOT stated —
 review` row means a new test drains `[0]` against an absence assertion without
 naming the prompt it answers.
 
+### DRN — the drain-loop ratchet counted the correct sites too (FIXED 2026-11-22)
+
+`DRAIN_LOOP_RE` matched `while …has_pending_choice()` — every such loop. Classifying all 629
+sites by body shape:
+
+| shape | count | verdict |
+|---|---:|---|
+| blind: answers a fixed index, never names the prompt | 353 | the hazard |
+| dispatches on `Choice` + loud fallback | 115 | already correct |
+| asserts the kind, then answers | 80 | already correct |
+| dispatches on `Choice`, silent fallback | 76 | correct-ish, no tripwire |
+| delegates to `drain_choices_strict` | 5 | already correct |
+
+So 276 of 629 were doing what the ratchet asks for. The number had sat between 649 and 653 for
+months and could never reach zero, which meant the ratchet could never become a ban — the same
+reason the `drain_zero_may_decline` bucket went unworked before DZM split it.
+
+**Change.** `count_drain_loops()` now brace-matches each body (`drain_loop_body`) and counts it
+only when the body has no `match` / `Choice::` dispatch, no `pending_choice_type`, no `assert*`
+and no strict helper. Line comments are stripped first, because a well-documented blind loop
+would otherwise score as named. Backlog re-based to **345 sites in 154 files**.
+
+**The helper that makes the migration semantics-preserving.** `drain_choices()` was not usable:
+it *declines* skippable prompts, and 285 of the 353 blind loops answer `[0]`, which *takes*.
+Swapping them would have turned "pay the optional cost" into "decline it" across 285 tests while
+making the metric look better. `drain_choices_taking(&[kinds…])` answers through `answer_choice`
+— so "first option" is right for every variant — names the kinds it expects, and panics on
+anything else.
+
+**A latent bug this exposed.** For `SelectTarget { target: "position|destination" }` the correct
+answer is `select_generated(0)`, not `select_indices(&[0])`. Blind loops that reached a position
+prompt were selecting the wrong thing and passing, because their only assertion was an absence —
+DZM's failure mode one layer down. `drain_choices_taking` removes the class, not just the
+instance.
+
+**The docs were the source.** `engine/tests/WRITING_TESTS.md` showed
+`while has_pending_choice() { select_indices(&[0]) }` as the *correct* pattern in four places,
+including the quick recipe every new test starts from. Narrowing the detector without fixing
+them would have refilled the baseline from new tests, so all four were rewritten to name kinds,
+with a table choosing between the four drains by intent.
+
+Pinned by `engine/tests/test_modules/harness/drain_helpers_test.rs` (3 tests). Suite: 4856
+passed / 0 failed. Remaining work is the 345 blind sites themselves, tiered: the 76 silent
+fallbacks first (add a panic arm, no behaviour change), then the blind loops starting with the
+108 files that also assert an absence.
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the

@@ -44,11 +44,24 @@ fill_decks(&mut game, filler);   // clears both main decks, pushes 30 fillers ea
 ```rust
 game.play_to_stage(card, MemberArea::Center);
 try_activate_ability(&mut game, card);              // returns Result — assert the Ok
-while game.has_pending_choice() { game.select_indices(&[0]); }
+game.drain_choices_taking(&["SelectCard"]);          // name the prompts you expect
 ```
 
 Use `try_*` when the refusal itself matters; discard the `Result` only if the *observable
 state* is the whole point and the `Err` is pinned by a neighbouring assertion.
+
+**Never write `while game.has_pending_choice() { game.select_indices(&[0]); }`.** That loop
+answers every prompt with index 0 whatever it is, so it cannot tell a mistyped prompt from a
+correct answer, and when the test's only assertion is an absence it passes either way.
+`drain_choices_taking(&[kinds…])` makes the same selection and fails on anything unexpected.
+Pick the helper by intent:
+
+| helper | answers a skippable prompt by |
+|---|---|
+| `drain_choices_taking(&[kinds…])` | **taking** the first option — the `[0]` loop's intent |
+| `drain_choices()` | **declining** it, and answers mandatory prompts with their first option |
+| `drain_choices_strict(&[kinds…], &answer)` | the `answer` you give; panics on other kinds |
+| `decline_all_remaining()` | declining, and panics if a prompt is not skippable |
 
 **5. Assert the printed behavior** — zone membership, `get_orientation_modifier`,
 hand/deck counts — and for cross-player effects assert **both** players.
@@ -469,13 +482,20 @@ game.state.player1.main_deck.cards.push(card);         // puts on BOTTOM (end)
 game.activate_ability(card_id);
 game.select_indices(&[0]);
 
-// ✅ CORRECT: drain all prompts with safety counter
+// ❌ ALSO WRONG: drains everything, but says nothing about what it drained
 let mut safety = 0;
 while game.has_pending_choice() && safety < 30 {
     safety += 1;
     game.select_indices(&[0]);
 }
+
+// ✅ CORRECT: name the prompts this ability is supposed to raise
+game.activate_ability(card_id);
+game.drain_choices_taking(&["SelectCard"]);
 ```
+
+The safety counter bounds the loop; it does not make the loop honest. `drain_choices_taking`
+has its own 1000-prompt bound and panics on any kind you did not name.
 
 ### 5. Multi-ability card creates mixed choice types
 
@@ -485,18 +505,26 @@ Cards with 2+ abilities (e.g. 朝香果林 with draw+wait AND select+place) crea
 - `SelectCard` — card selection from discard
 - `SelectTarget` / `SelectPosition` — any-order deck placement
 
-A while loop without handling unknown types causes infinite loops. Always add an `else { skip }` fallback:
+A loop that answers unknown types with a catch-all `else` does not loop forever, but it does
+let a mistyped prompt pass as a correct answer. Name every kind the card can raise and make
+anything else **fail**:
 
 ```rust
-while game.has_pending_choice() && safety < 30 {
-    safety += 1;
-    if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-        game.select_indices(&[]);
-    } else {
-        game.select_indices(&[0]); // select first available
+while game.has_pending_choice() {
+    match game.pending_choice_type().as_deref() {
+        // which auto abilities to trigger — this card wants all of them
+        Some("SelectAutoAbility") => game.select_indices(&[0, 1]),
+        // change_state (wait the opponent member), then the discard pick
+        Some("SelectCard") => game.select_indices(&[0]),
+        // any-order deck placement
+        Some("SelectTarget") | Some("SelectPosition") => game.select_generated(0),
+        other => panic!("unexpected prompt {other:?}"),
     }
 }
 ```
+
+When the card raises only one kind, `game.drain_choices_taking(&["SelectCard"])` is the
+short form of exactly this.
 
 ### 6. Forgetting opponent's state
 
@@ -977,7 +1005,7 @@ Activation abilities with `use_limit: 1` can only be used once per turn:
 
 ```rust
 game.activate_ability(card_id);
-while game.has_pending_choice() { game.select_indices(&[0]); }
+game.drain_choices_taking(&["SelectCard"]);
 let err = game.try_activate_ability(card_id).unwrap_err();
 assert!(err.contains("use_limit") || err.contains("already used"));
 ```
@@ -1036,13 +1064,11 @@ fn test_live_start_ability() {
     game.set_live_card(live_card);
     advance_to_live_start(&mut game);
 
-    let mut safety = 0;
-    while game.has_pending_choice() && safety < 30 {
-        safety += 1;
-        if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[]);
-        } else {
-            game.select_indices(&[0]);
+    while game.has_pending_choice() {
+        match game.pending_choice_type().as_deref() {
+            Some("SelectAutoAbility") => game.select_indices(&[]), // trigger none
+            Some("SelectCard") => game.select_indices(&[0]),
+            other => panic!("unexpected prompt {other:?}"),
         }
     }
 
@@ -1384,7 +1410,7 @@ confusing "the ability did nothing" rather than "the live failed".
 game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
 game.set_live_card(live);
 game.advance_to_phase(Phase::Active);   // traverses the whole live
-while game.has_pending_choice() { game.select_indices(&[0]); }
+game.drain_choices_taking(&["SelectCard"]);
 
 // PRECONDITION — assert this first, always
 assert!(

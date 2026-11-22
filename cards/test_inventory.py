@@ -438,10 +438,26 @@ SOFT_GUARD_BASELINE = ROOT / "engine" / "tests" / "SOFT_GUARD_BASELINE.json"
 # that was answered), but only the `if` form is caught by SOFT_GUARD_RE, which
 # is why 168 files could carry the `while` form with a clean ratchet.
 #
-# It is baselined rather than banned: rewriting 168 files is not a hygiene task,
-# but letting the count grow is. See docs/EDGE_CASE_FINDINGS.md C9.
+# BLIND, not merely present. Until 2026-11-22 this counted every
+# `while …has_pending_choice()` loop, which reported 629 sites of which 276 were
+# already doing the right thing (matching on `Choice`, checking
+# `pending_choice_type`, asserting the kind, or delegating to a strict helper).
+# A number that includes the correct sites cannot be driven to zero, and a
+# ratchet that cannot reach zero can never become a ban — so the metric measured
+# the wrong thing. It now counts only bodies that answer without ever naming or
+# dispatching on the prompt: 353 of those 629.
+#
+# It is baselined rather than banned while that backlog is worked down; the count
+# may only go DOWN. See docs/EDGE_CASE_FINDINGS.md C9.
 DRAIN_LOOP_RE = re.compile(
     r"\bwhile\s+[A-Za-z_][\w\.]*\.has_pending_choice\(\)"
+)
+# Evidence that the body knows what it is answering. Any of these makes the loop
+# non-blind: a `match`/`Choice::` dispatch, a `pending_choice_type` check, any
+# `assert*` on the prompt, or delegation to one of the strict drains.
+DRAIN_NAMING_RE = re.compile(
+    r"\bmatch\s|\bChoice::|pending_choice_type|\bassert|"
+    r"drain_choices_strict|drain_choices_taking|decline_all_remaining|drain_choices\("
 )
 DRAIN_LOOP_BASELINE = ROOT / "engine" / "tests" / "DRAIN_LOOP_BASELINE.json"
 
@@ -705,12 +721,51 @@ def count_soft_guards():
     return counts
 
 
+def drain_loop_body(text, start):
+    """Brace-matched body of the loop whose header ends at `start`.
+
+    The regex alone cannot see the body, and the body is what distinguishes a
+    blind drain from a loop that names its prompts — so the count is a small
+    parse, not a `findall`.
+    """
+    i = text.find("{", start)
+    if i < 0:
+        return ""
+    depth = 0
+    for j in range(i, len(text)):
+        c = text[j]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return text[i : j + 1]
+    return text[i:]
+
+
 def count_drain_loops():
-    """Per-file counts of `while …has_pending_choice()` drain loops."""
+    """Per-file counts of BLIND `while …has_pending_choice()` drain loops.
+
+    Blind = the body answers every prompt with a fixed index and never names or
+    dispatches on the prompt kind. Loops that match on `Choice`, check
+    `pending_choice_type`, assert the kind, or delegate to `drain_choices_strict`
+    / `drain_choices_taking` / `decline_all_remaining` are doing what this
+    ratchet asks for and are not counted — see the comment on DRAIN_LOOP_RE for
+    why counting them made the number unreachable.
+    """
     counts = {}
     for path in sorted((ROOT / "engine" / "tests").rglob("*.rs")):
         text = path.read_text(encoding="utf-8", errors="replace")
-        n = len(DRAIN_LOOP_RE.findall(text))
+        n = 0
+        for m in DRAIN_LOOP_RE.finditer(text):
+            body = drain_loop_body(text, m.end())
+            # Comments mention "assert" and "match" while explaining why the loop
+            # is safe; strip them or a well-documented blind loop scores as named.
+            # Block comments first — a `//` strip would leave `/* match */` intact.
+            body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
+            body = re.sub(r"//[^\n]*", "", body)
+            if not DRAIN_NAMING_RE.search(body):
+                n += 1
         if n:
             counts[str(path.relative_to(ROOT)).replace("\\", "/")] = n
     return counts
@@ -769,12 +824,15 @@ def check_drain_loop_ratchet():
         allowed = baseline.get(path, 0)
         if n > allowed:
             violations.append(
-                f"{path}: {n} choice-drain loops (baseline allows {allowed}). "
+                f"{path}: {n} BLIND choice-drain loops (baseline allows {allowed}). "
                 "A `while has_pending_choice()` loop that answers every prompt "
-                "with index 0 cannot tell a mistyped prompt from a correct answer, "
-                "nor a skipped prompt from a mandatory one. Prefer explicit per-type "
-                "arms with a fallback that fails loudly (docs/EDGE_CASE_FINDINGS.md "
-                "C9); update engine/tests/DRAIN_LOOP_BASELINE.json ONLY when a site is "
+                "with a fixed index cannot tell a mistyped prompt from a correct "
+                "answer, nor a skipped prompt from a mandatory one. Replace it with "
+                "drain_choices_taking(&[kinds…]) — same selection, names the kinds, "
+                "panics on anything else — or dispatch on the choice with a "
+                "failing fallback (docs/EDGE_CASE_FINDINGS.md C9, "
+                "WRITING_TESTS.md §Quick recipe 4); update "
+                "engine/tests/DRAIN_LOOP_BASELINE.json ONLY when a site is "
                 "genuinely legitimate."
             )
     for path in sorted(baseline):
@@ -2301,7 +2359,7 @@ SMELL_DOCS = {
     "assert_only_counts": "every assertion is about a count/size (len/count/>=1) — '3 options were offered' can hold while the 3 are the wrong 3",
     "live_success_no_premise": "file CALLS trigger_live_success_abilities but never asserts the state of the ライブ成功時 window it dispatches through. That path checks `should_trigger_live_success`, so a live which failed silently dispatches nothing — and a NEGATIVE assertion in such a file then passes whether or not the ability does anything. The remedy is NOT always 'assert the window is open': a test of the heart requirement itself depends on the window being CLOSED, so each site must assert the state it actually relies on. Files built on `fire_trigger` are NOT flagged: it calls `trigger_auto_ability` directly and forces the dispatch, so there is no window to state. The fix is to assert `should_trigger_live_success` (or the performance snapshot) for the state the test depends on. See the comment above for the four scopings that were wrong first, and note that a live's `heart0` requirement is a COLORLESS WILDCARD satisfied by any colour, not a literal colour",
     "live_success_impossible_live": "file CALLS trigger_live_success_abilities on a live whose printed need_heart no stage in the pool can satisfy — a requirement above what ANY single member prints, and only three members fit on a stage. Such a live's ライブ成功時 is unreachable, so the test is vacuous BY CONSTRUCTION, which is strictly stronger than a missing premise: adding a should_trigger_live_success assertion here would just fail. The remedy is to inject synthetic hearts deliberately (a heart00 wildcard, which the engine treats as an unbounded wildcard in the PROVIDED hearts, as the files in live_success_no_premise do) or to pick a live the pool can satisfy. The card set itself was flagged for review on the strength of a WRONG BOUND: the check originally compared a requirement against the best SINGLE member, so it called 46 of the 291 lives carrying a need_heart (15.8%) unplayable when only three slots exist per stage and three members sum. PL!N-bp4-025-L (heart05 8) is the clearest case: the best single member prints 4 and 17 members print 4 or more, so two of them reach 8. Recomputed against three slots the pool has ZERO provably unplayable lives, so there is no card-data problem here to chase. The bound is now a stage ceiling (3x the best single print per colour). The check is a LOWER BOUND — necessary, not sufficient, since three slots can still conflict across colours — so 'not reported' means 'not provably unplayable'",
-    "drain_zero_may_decline": "file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD WAS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the first two read were exemplars that already stated the prompt. Read a row as 'spend five minutes here', not as a list of that many problems. The `detail` column splits the bucket: **prompt stated — resolved** rows call one of the harness helpers that names the prompt (pending_choice_type / assert_select_card / pending_choice_summary / …), which is exactly the remedy, so they are finished; **prompt NOT stated — review** rows are the real work list and sort first. That work list is now EMPTY — all 61 rows resolved — so the detector is a regression tripwire from here on: a new review row means somebody added a test that drains `[0]` against an absence assertion without naming the prompt it is answering",
+    "drain_zero_may_decline": "file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD WAS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the first two read were exemplars that already stated the prompt. Read a row as 'spend five minutes here', not as a list of that many problems. The `detail` column splits the bucket: **prompt stated — resolved** rows call one of the harness helpers that names the prompt (pending_choice_type / assert_select_card / pending_choice_summary / …), which is exactly the remedy, so they are finished; **prompt NOT stated — review** rows are the real work list and sort first. That work list is now EMPTY — every remaining row reads resolved (the bucket itself also shrank, from 61 to 56, because five files stopped draining with a raw `select_indices(&[0])` at all) — so the detector is a regression tripwire from here on: a new review row means somebody added a test that drains `[0]` against an absence assertion without naming the prompt it is answering",
     "placeholder": "#[ignore], assert!(true), todo!() or unimplemented!() left in a test",
     "similar_cards": "confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly",
     "unpinned_similar_cards": "confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity pin — a transposed print would pass silently; add assert_card_identity to close it",

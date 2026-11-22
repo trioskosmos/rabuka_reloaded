@@ -112,6 +112,50 @@ impl TestGame {
         seen
     }
 
+    /// Answer every pending prompt with its **first option**, but only for the
+    /// prompt kinds the caller names.
+    ///
+    /// This is the drop-in replacement for the suite's blind
+    /// `while has_pending_choice() { select_indices(&[0]) }` loops: it makes the
+    /// same selection those loops made, and adds the two things they could not
+    /// do — name the prompts it expects, and fail on any other prompt instead of
+    /// answering it with index 0.
+    ///
+    /// Prefer this over [`Self::drain_choices`] when the test means "take the
+    /// first option at every step": `drain_choices` *declines* skippable prompts,
+    /// which is a different outcome on an optional cost or a "you may take 1"
+    /// look. Prefer [`Self::drain_choices_strict`] when every prompt is a
+    /// `SelectCard` / `SelectAutoAbility`, since it needs no allow-list.
+    ///
+    /// Answering goes through [`answer_choice`], so "first option" means the same
+    /// thing for a position prompt (`select_generated`) as for a card selection
+    /// (`select_indices`). That is the bug this helper removes: a blind loop that
+    /// answered a `SelectTarget { target: "position|destination" }` with
+    /// `select_indices(&[0])` selected the wrong thing and, because the test's
+    /// only assertion was an absence, still passed.
+    pub fn drain_choices_taking(&mut self, allowed: &[&str]) -> Vec<&'static str> {
+        let mut seen = Vec::new();
+        while let Some(choice) = self.state.get_pending_choice().cloned() {
+            assert!(
+                seen.len() <= 1000,
+                "drain_choices_taking: exceeded 1000 prompts — non-terminating \
+                 choice loop.\n{}",
+                self.pending_choice_summary()
+            );
+            let kind = choice_type(&choice);
+            assert!(
+                allowed.contains(&kind),
+                "drain_choices_taking: unexpected prompt {kind} (allowed: {allowed:?}). \
+                 Either add the kind — that is a statement that the test expects it — \
+                 or answer this prompt explicitly before draining.\n{}",
+                self.pending_choice_summary()
+            );
+            seen.push(kind);
+            answer_choice(self, 0);
+        }
+        seen
+    }
+
     pub fn select_indices(&mut self, indices: &[usize]) {
         self.do_select_indices(indices)
             .expect("select_indices failed");

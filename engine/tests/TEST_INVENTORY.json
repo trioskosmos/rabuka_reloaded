@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-22T09:22:07.251562+00:00",
+  "generated_at": "2026-11-22T10:23:03.227654+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1093,
-  "n_tests": 4860,
+  "n_files": 1095,
+  "n_tests": 4862,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1199,7 +1199,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4860,
+  "n_test_fns_parsed": 4862,
   "abilities": [
     {
       "idx": 0,
@@ -1484,6 +1484,7 @@
         "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_filters_pl_n_bp5_004_r_pl_sp_pr_021_pr_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/riko_center_gated_live_start_low_blade_opponent_wait_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/sp_bp5_choice_energy_test.rs",
+        "engine/tests/test_modules/harness/drain_helpers_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
@@ -1538,7 +1539,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 638,
+      "covering_test_count": 640,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1567,11 +1568,11 @@
         "deploy_two_cost2_ok",
         "discard_two_debut_retrigger_activates_both_chosen_debut_abilities",
         "distinct_stage_costs_constant_blade_uses_modified_cost",
-        "dream_with_you_blade_6_no_score",
-        "duplicate_stage_name_prevents_three_name_heart03",
-        "emma_three_distinct_colors_gains_heart04"
+        "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
+        "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
+        "dream_with_you_blade_6_no_score"
       ],
-      "direct_test_count": 144,
+      "direct_test_count": 146,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16711,6 +16712,7 @@
         "engine/tests/test_modules/effects/state/wait_activation/kanata_active_phase_restriction_and_live_success_self_wait_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_filters_pl_n_bp5_004_r_pl_sp_pr_021_pr_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs",
+        "engine/tests/test_modules/harness/drain_helpers_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/full_round/live_score_tie_live_zone_placement_across_rounds_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
@@ -16777,7 +16779,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1160,
+      "covering_test_count": 1162,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -16810,7 +16812,7 @@
         "cheer_pipeline_score_icon",
         "chisato_promo_ab1_live_start"
       ],
-      "direct_test_count": 420,
+      "direct_test_count": 422,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -50352,6 +50354,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_member_q79_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pl_s_bp6_015_n_debut_opponent_cost2_wait_test.rs",
+        "engine/tests/test_modules/harness/drain_helpers_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/multi_card/round5_seat_relative_live_success_and_live_start_cross_player_test.rs",
         "engine/tests/test_modules/rules/phases/live_success_rules_test.rs"
@@ -50388,7 +50391,7 @@
         "both_sides_cost13_still_only_two_blades",
         "center_empty_no_effect"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 172,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -50402,6 +50405,8 @@
         "daydream_mermaid_q191_niji_in_success_pick_both",
         "declining_draws_nothing_and_leaves_the_opponent_waited",
         "dia_keeps_one_on_bottom_rest_to_waitroom",
+        "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
+        "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "fu_pb1_debut_two_heart06_members_prompts_choice",
         "gin_ko_places_opponent_discard_under_opponent_deck",
         "ginko_accept_places_then_rests_blade_gate_member",
@@ -50417,11 +50422,9 @@
         "q271_one_card_with_three_base_hearts_scores",
         "q79_self_cost_vacates_area_for_new_member",
         "rurino_ozora_only_selects_mirakura_cards",
-        "s_bp6_015_wait_opponent_cost_high_no_wait",
-        "strict_pr045_cost6_should_not_draw",
-        "test_live_success_each_time_drains_after_success"
+        "s_bp6_015_wait_opponent_cost_high_no_wait"
       ],
-      "direct_test_count": 34,
+      "direct_test_count": 36,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -50464,6 +50467,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_member_q79_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pl_s_bp6_015_n_debut_opponent_cost2_wait_test.rs",
+        "engine/tests/test_modules/harness/drain_helpers_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/multi_card/round5_seat_relative_live_success_and_live_start_cross_player_test.rs",
         "engine/tests/test_modules/rules/phases/live_success_rules_test.rs"
@@ -50500,7 +50504,7 @@
         "both_sides_cost13_still_only_two_blades",
         "center_empty_no_effect"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 172,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -50514,6 +50518,8 @@
         "daydream_mermaid_q191_niji_in_success_pick_both",
         "declining_draws_nothing_and_leaves_the_opponent_waited",
         "dia_keeps_one_on_bottom_rest_to_waitroom",
+        "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
+        "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "fu_pb1_debut_two_heart06_members_prompts_choice",
         "gin_ko_places_opponent_discard_under_opponent_deck",
         "ginko_accept_places_then_rests_blade_gate_member",
@@ -50529,11 +50535,9 @@
         "q271_one_card_with_three_base_hearts_scores",
         "q79_self_cost_vacates_area_for_new_member",
         "rurino_ozora_only_selects_mirakura_cards",
-        "s_bp6_015_wait_opponent_cost_high_no_wait",
-        "strict_pr045_cost6_should_not_draw",
-        "test_live_success_each_time_drains_after_success"
+        "s_bp6_015_wait_opponent_cost_high_no_wait"
       ],
-      "direct_test_count": 34,
+      "direct_test_count": 36,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -50871,6 +50875,7 @@
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
         "engine/tests/test_modules/effects/score/per_card/replacement_choose_order_on_live_event_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp7_q266_natsumi_blade_wait_test.rs",
+        "engine/tests/test_modules/harness/drain_helpers_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/rules/phases/performance_pipeline_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs"
@@ -50889,6 +50894,8 @@
         "deploy_single_cost4_ok",
         "deploy_stage_full_graceful",
         "deploy_two_cost2_ok",
+        "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
+        "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "empty_front_slot_no_crash",
         "hanano_no_qualifying_unit_skips_cost",
         "heart00_passes_check_fails_when_insufficient",
@@ -50903,11 +50910,9 @@
         "issue14_koware_yasuki_card_exists",
         "issue15_mirai_ticket_card_exists",
         "issue16_hanamaru_all_cost_higher_than_opponent_gains_blade",
-        "issue16_hanamaru_opponent_higher_cost_no_blade",
-        "issue17_suzu_cost_bonus_condition_met",
-        "issue17_suzu_cost_bonus_condition_not_met"
+        "issue16_hanamaru_opponent_higher_cost_no_blade"
       ],
-      "covering_test_count": 120,
+      "covering_test_count": 122,
       "direct_tests": [
         "candidate_pool_distinct_filter",
         "candidate_pool_filter_by_card_type_and_group_agrees",
@@ -50917,6 +50922,8 @@
         "deploy_over_cost_filtered",
         "deploy_single_cost4_ok",
         "deploy_two_cost2_ok",
+        "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
+        "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "heart00_passes_check_fails_when_insufficient",
         "heart00_passes_check_succeeds_when_sufficient",
         "heart_pipeline_ordering_copy_multiplier_override_additive_agrees",
@@ -50936,11 +50943,9 @@
         "q266_cost_b1_waits_nothing",
         "q266_cost_b2_waits_blade0_not_blade1",
         "q266_skip_cost_waits_nothing",
-        "reina_silent_when_blade_heart_member_left_live_zone",
-        "replacement_each_applies_once_enforced",
-        "ruby_zero_blade_member_stays_zero"
+        "reina_silent_when_blade_heart_member_left_live_zone"
       ],
-      "direct_test_count": 37,
+      "direct_test_count": 39,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -51057,7 +51062,8 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/kidou/hs_bp1_002_rm_same_area_redeploy_test.rs",
-        "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs"
+        "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
+        "engine/tests/test_modules/harness/drain_helpers_test.rs"
       ],
       "covering_tests": [
         "a_hasunosora_member_costing_seventeen_is_not_a_target",
@@ -51065,18 +51071,22 @@
         "a_non_hasunosora_member_is_not_a_target",
         "a_retrieved_card_lands_in_the_centre_she_vacated",
         "a_retrieved_card_lands_in_the_left_side_she_vacated",
+        "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
+        "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "hanano_no_qualifying_unit_skips_cost",
         "q175_hanano_cross_unit_discard_same_unit_as_each_other",
         "q175_multiple_qualifying_units_player_chooses_pair"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 10,
       "direct_tests": [
         "a_hasunosora_member_costing_seventeen_is_not_a_target",
+        "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
+        "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "hanano_no_qualifying_unit_skips_cost",
         "q175_hanano_cross_unit_discard_same_unit_as_each_other",
         "q175_multiple_qualifying_units_player_chooses_pair"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
