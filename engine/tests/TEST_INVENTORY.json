@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-20T09:06:16.975414+00:00",
+  "generated_at": "2026-11-22T07:08:16.192420+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1091,
-  "n_tests": 4854,
+  "n_files": 1092,
+  "n_tests": 4857,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1229,7 +1229,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4854,
+  "n_test_fns_parsed": 4857,
   "abilities": [
     {
       "idx": 0,
@@ -40931,7 +40931,7 @@
         "engine/tests/test_modules/effects/gain/blades/constants/conditional_constant_blade_bonuses_test.rs"
       ],
       "covering_tests": [
-        "center_constant_grants_at_least_two_blades",
+        "center_constant_grants_exactly_two_blades",
         "center_constant_grants_exactly_two_blades_and_nothing_off_centre",
         "center_grants_at_least_two_blades_pl_sp_bp4_003",
         "chisato_center_does_not_activate",
@@ -40945,7 +40945,7 @@
       ],
       "covering_test_count": 11,
       "direct_tests": [
-        "center_constant_grants_at_least_two_blades",
+        "center_constant_grants_exactly_two_blades",
         "center_constant_grants_exactly_two_blades_and_nothing_off_centre",
         "center_grants_at_least_two_blades_pl_sp_bp4_003",
         "chisato_center_does_not_activate",
@@ -40986,7 +40986,7 @@
         "engine/tests/test_modules/effects/gain/blades/constants/conditional_constant_blade_bonuses_test.rs"
       ],
       "covering_tests": [
-        "center_constant_grants_at_least_two_blades",
+        "center_constant_grants_exactly_two_blades",
         "center_constant_grants_exactly_two_blades_and_nothing_off_centre",
         "center_grants_at_least_two_blades_pl_sp_bp4_003",
         "chisato_center_does_not_activate",
@@ -41000,7 +41000,7 @@
       ],
       "covering_test_count": 11,
       "direct_tests": [
-        "center_constant_grants_at_least_two_blades",
+        "center_constant_grants_exactly_two_blades",
         "center_constant_grants_exactly_two_blades_and_nothing_off_centre",
         "center_grants_at_least_two_blades_pl_sp_bp4_003",
         "chisato_center_does_not_activate",

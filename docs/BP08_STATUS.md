@@ -29,10 +29,10 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4847 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4850 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
-| Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
-| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, 4854 parsed tests, 648 baselined drain loops across 288 files |
+| Artifact freshness (5 gates) | `python cards/refresh.py --check` | PASS ×5, `clean` |
+| Inventory + quality ratchets | `python cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, 4857 parsed tests, 648 baselined drain loops across 288 files |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0`; `untested: 0 / 936` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
 
@@ -165,6 +165,7 @@ exactly two eligible cards the engine auto-picks them (`Exact([0, 1])`) and asks
 only for the deck-bottom order. This removed four
 `while …has_pending_choice()` sites; `DRAIN_LOOP_BASELINE.json` was regenerated
 from 291 files / 653 sites to **289 files / 649 sites**, never weakened by hand.
+(The wave-17 rename tightened it once more to the current **288 / 648**.)
 
 Wave-9 freshness was restored the same way as the code: `cards/test_inventory.py`
 regenerated `TEST_COVERAGE.md`, `ABILITY_FAMILIES.md`, `TEST_QUALITY.md`,
@@ -225,7 +226,8 @@ was **not** touched: three new wave-10 helpers initially used
 `while …has_pending_choice()` and the ratchet correctly failed; they were
 rewritten as strict `loop { let Some(choice) = … else break }` chains with
 per-type arms, loud fallbacks, and a `saw_hand_discard` assertion. The baseline
-stays at 289 files / 649 sites with `ver109_bp08_test.rs` still at zero.
+stayed at 289 files / 649 sites at that point (288 / 648 today) with
+`ver109_bp08_test.rs` still at zero.
 
 ### 2.1g Wave 11 — the last twelve print groups, six wrong encodings, and five shared engine gaps
 
@@ -285,8 +287,8 @@ rows above) out of 1093 — no collateral corpus damage.
 `test_inventory.py` regenerated the six coverage views and
 `DRAIN_LOOP_BASELINE.json` was **not** touched: every new chain is a strict
 `loop { if !has_pending_choice() { break } … }` dispatch with a loud `panic!`
-fallback, so the file contributes zero drain loops and the baseline stays at
-289 files / 649 sites.
+fallback, so the file contributes zero drain loops and the baseline stayed at
+289 files / 649 sites at that point (288 / 648 today).
 
 **Test-harness corrections (not engine defects).** Two of the four failures in
 the first run were fixtures, not behaviour: the looked-at prompt is already
@@ -325,7 +327,8 @@ transformation in both languages.
 **Generated artifacts.** Exactly **4 of 1093** ability records changed (5 print
 numbers, all art/rarity variants of the four rows above). All bytecode, decoder
 and coverage views were regenerated. `DRAIN_LOOP_BASELINE.json` was **not**
-touched: 289 files / 649 sites, with the wave-12 file contributing none — every
+touched: 289 files / 649 sites at that point (288 / 648 today), with the wave-12
+file contributing none — every
 prompt chain is a strict `loop { if !has_pending_choice() { break } … }`
 dispatch with a `panic!` fallback.
 
@@ -385,7 +388,7 @@ changed — every new discriminator passed once staged correctly.
 | G15 | 『Aqours』メンバー**1人** | Two Aqours members on stage, strict prompt chain, unselected one asserted | Only the selected member is heart04 — a “recolour all” implementation fails |
 | G10 | 「成功ライブ置き場のカード1枚につき」 + 3-way choice | One success card with option 0, and one with option 1 | Exactly one heart04 / heart05 respectively, with the other two colours at 0 |
 | S2 | 「heart04が合計10個以上」 | 5 + 2 + 2 = exactly 9 Aqours heart04 | 0 score — the one-short boundary is now staged |
-| C9 ratchet | Strict prompt handling | The new single-member-cap test uses `drain_choices_strict(&["SelectAutoAbility", "SelectCard"], &[0])` | No new catch-all loop; the 649-site baseline is still exact |
+| C9 ratchet | Strict prompt handling | The new single-member-cap test uses `drain_choices_strict(&["SelectAutoAbility", "SelectCard"], &[0])` | No new catch-all loop; the baseline was 649 sites at that point and is 648 today |
 
 The first full run of this wave failed only the G14 negative, and that failure
 was the test's fault: `sub_active(5)` decreases the active-energy marker but
@@ -762,10 +765,10 @@ refresh.py --check       →  PASS build provenance / parser round-trip /
                             card art parity        →  clean
 test_inventory.py --check --check-json
                          →  PASS; 1093/1093 abilities referenced
-                            (0 untested), 900 cards, 4854 parsed tests,
+                            (0 untested), 900 cards, 4857 parsed tests,
                             648 baselined drain loops across 288 files
 cargo test --test run_all
-                         →  4847 passed; 0 failed; 0 ignored;
+                         →  4850 passed; 0 failed; 0 ignored;
                             0 measured; 0 filtered out
 pipeline_report.py       →  semantic issues: 0 across 0 rules;
                             custom/do_nothing: 0;
@@ -779,9 +782,12 @@ on PATH uses. `py -3` resolves to Python 3.14 with zlib 1.3.1.zlib-ng and report
 spurious `build provenance` drift; do NOT recompress the committed blob just to
 make that check pass.
 
-`4854` is `test_inventory.py`'s parsed test-function estimate; **4847** is the
+`4857` is `test_inventory.py`'s parsed test-function estimate; **4850** is the
 number of tests actually executed by the Rust suite. They are different metrics
-and are both intentional.
+and are both intentional. The inventory scanner walks the working tree with
+`rglob`, so a test file that exists but is not yet committed is counted in the
+`4857` estimate while contributing nothing to the executed `4850` until it is
+tracked — expect the two numbers to drift by the size of any in-flight test file.
 
 BP08 print groups: **76 covered / 0 uncovered / 24 vanilla** of 100.
 (The §3.1/§3.2 lists were reconciled after wave 7, after wave 9, after wave 10,

@@ -454,15 +454,15 @@ and false positives (negations and dead helpers). The candidate table below is t
 *starting set*, not a work list — each one needs the printed amount read before it is touched,
 and several will turn out to be negatives or deliberate scalings.
 
-**Current status of the candidate table.** Three are still genuinely weak; the rest were
-tightened, are negations, or are legitimate per-unit / per-member scalings. Card text and
-printed amounts were verified before classifying them.
+**Current status of the candidate table.** Three were genuinely weak and are now fixed; the rest
+were already tightened, are negations, or are legitimate per-unit / per-member scalings. Card
+text and printed amounts were verified before classifying them.
 
 | file:line | assertion | status |
 |---|---|---|
-| `center_constant_blade_bonus_test.rs:11` | `blade >= 2` | **STILL WEAK** — `PL!SP-bp4-003-R` prints exactly two; the duplicate `center_constant_two_blades_test.rs` pins `== 2` plus off-centre 0 |
-| `success_score_comparison_pl_bp4_018_n_test.rs:38` | `blade >= 2` | **STILL WEAK** — `PL!-bp4-018-N` prints two; a sibling in the same file pins `== 2`, but this test does not |
-| `combined_stage_count_constant_heart_test.rs:117-118` | `heart02 > 0`, `heart04 > 0` | **STILL WEAK** — `PL!S-PR-042-PR` prints one of each; the old `:23,27` pair was a different, already-tightened card |
+| `center_constant_blade_bonus_test.rs:11` | `blade == 2` | **FIXED 2026-11-22** — `PL!SP-bp4-003-R` prints exactly two; the duplicate `center_constant_two_blades_test.rs` still pins the off-centre zero |
+| `success_score_comparison_pl_bp4_018_n_test.rs:38` | `blade == 2` | **FIXED 2026-11-22** — `PL!-bp4-018-N` prints two; the positive branch now matches the sibling exact-value pin |
+| `combined_stage_count_constant_heart_test.rs:117-118` | `heart02 == 1`, `heart04 == 1` | **FIXED 2026-11-22** — `PL!S-PR-042-PR` prints one of each; the old `:23,27` pair was a different, already-tightened card |
 | `optional_energy_return_comparison_pl_sp_bp7_027_l_test.rs:71` | `score >= 1` | already tightened |
 | `subunit_stage_count_gated_debut_heart_test.rs:21` | `heart > 0` | already tightened |
 | `sibling_abilities_on_one_card_interact_test.rs:156,160,260` | `>= 1` ×3 | legitimate scaling — two abilities stack |
