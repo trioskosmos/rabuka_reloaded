@@ -682,6 +682,40 @@ gains a matching step so CI runs them too, and `cards/refresh.py` is added to th
 workflow's path triggers so editing the gate itself re-runs it. All 51 tests
 passed on first wiring — the contract was intact, it was simply unverified.
 
+### DZM — the `drain_zero_may_decline` bucket was 61 rows and 37 of them were done (AUDIT FIXED 2026-11-22)
+
+`cards/test_inventory.py` flags a file that drains a prompt with `[0]` **and**
+asserts an absence while naming a card whose `select_cards` is `optional`. On a
+skippable prompt `[0]` is ambiguous — it is "take" on an optional-cost prompt and
+something else on a `looked_at` selection — so a test that intends to take can
+silently decline and still pass, because its only assertion is an absence.
+
+The maintainers had already measured the yield as low and said so in
+`SMELL_DOCS`. This pass confirmed it and fixed the *signal*, not the tests:
+
+- 3 of the flagged files were read. All three already resolve the ambiguity —
+  `look_count_from_total_live_score_test.rs` asserts `pending_choice_type ==
+  "SelectCard"` before answering, and
+  `paid_energy_look_five_fetches_group_member_test.rs` declines with an **empty**
+  selection (`select_indices(&[])`) and then asserts the positive consequence
+  (the card lands in the waitroom, the waitroom count is 6). The flagged `[0]`
+  in both is a trailing cleanup drain.
+- The bucket was therefore reporting 61 "problems" of which most were finished —
+  a bucket that size where most rows are done is a bucket nobody works.
+
+**Change.** Rows now carry a `detail` bucket. `prompt stated — resolved` means the
+file calls a helper that names the prompt (`pending_choice_type`,
+`assert_select_card`, `pending_choice_summary`, …) or uses
+`drain_choices_strict`, which names the prompt kinds it accepts and panics on
+anything else — strictly stronger than the remedy being asked for.
+`prompt NOT stated — review` is the real work list and sorts first. Current
+split: **61 rows, 24 review, 37 resolved** (from 61/0 before the split).
+
+`drain_choices_strict` was missing from the first version of the helper list and
+one file was reclassified by adding it — worth noting because the project's own
+`AGENTS.md` makes that the required pattern, so any future prompt-stating
+construct belongs in `PROMPT_STATING_HELPERS`.
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the

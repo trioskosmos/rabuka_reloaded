@@ -2008,6 +2008,24 @@ def _normalise_card_no(s):
 # a card-database / bytecode / modifier-table test has nothing to drive.
 Q_GAMEPLAY_RE = re.compile(r"TestGame|\bgame\.|player1|player2|main_deck|\.state\.")
 
+# Harness calls that NAME the prompt a test is answering. Answering `[0]` is
+# ambiguous on a skippable selection — "take" or "skip" depends on the prompt
+# kind — so a test that states the kind before answering has already resolved
+# the ambiguity the drain_zero_may_decline audit is pointing at. Keep this list
+# in step with the helpers actually exported by engine/tests/helpers/.
+PROMPT_STATING_HELPERS = (
+    "pending_choice_type",
+    "assert_select_card",
+    "pending_choice_summary",
+    "assert_pending_choice",
+    "choice_summary",
+    "prompt_summary",
+    # Not a helper but strictly stronger than one: it names the prompt kinds it
+    # will accept and panics on anything else, so the answered prompt cannot be
+    # ambiguous. A file using it has already done what this audit asks for.
+    "drain_choices_strict",
+)
+
 
 def audit_test_quality(files):
     """Run smell detectors over collect_test_files() output.
@@ -2248,14 +2266,29 @@ def audit_test_quality(files):
     # A drain of [0] that can silently DECLINE a skippable selection, in a file whose
     # assertion is an absence. Exposure, not a defect -- see the comment above.
     optional_select = card_numbers_with_optional_select()
+    # Stating the prompt is the documented remedy, so a file that does it is no
+    # longer a review target. Both kinds are kept — the count is a corpus fact —
+    # but the detail column separates "already resolved" from "needs a look".
+    # Without the split this bucket is 61 rows of which 36 are done, and a bucket
+    # that size where most rows are finished is a bucket nobody works.
     for _p, rel, text, _fns in files:
         if not Q_DRAIN_ZERO_RE.search(text) or not Q_ABSENCE_ASSERT_RE.search(text):
             continue
         hit = sorted(c for c in optional_select if c in text)
         if hit:
-            smells["drain_zero_may_decline"].append((rel, ",".join(hit[:3]), 1, ""))
+            stated = any(s in text for s in PROMPT_STATING_HELPERS)
+            detail = (
+                "prompt stated — resolved"
+                if stated
+                else "prompt NOT stated — review"
+            )
+            smells["drain_zero_may_decline"].append((rel, ",".join(hit[:3]), 1, detail))
     for rows in smells.values():
         rows.sort()
+    # Unresolved rows first: the detail column is not part of the natural sort key.
+    smells["drain_zero_may_decline"].sort(
+        key=lambda r: (r[3].startswith("prompt stated"), r[0])
+    )
     n_fns = sum(len(split_test_fns(text)) for _p, _rel, text, _fns in files)
     return smells, n_fns
 
@@ -2268,7 +2301,7 @@ SMELL_DOCS = {
     "assert_only_counts": "every assertion is about a count/size (len/count/>=1) — '3 options were offered' can hold while the 3 are the wrong 3",
     "live_success_no_premise": "file CALLS trigger_live_success_abilities but never asserts the state of the ライブ成功時 window it dispatches through. That path checks `should_trigger_live_success`, so a live which failed silently dispatches nothing — and a NEGATIVE assertion in such a file then passes whether or not the ability does anything. The remedy is NOT always 'assert the window is open': a test of the heart requirement itself depends on the window being CLOSED, so each site must assert the state it actually relies on. Files built on `fire_trigger` are NOT flagged: it calls `trigger_auto_ability` directly and forces the dispatch, so there is no window to state. The fix is to assert `should_trigger_live_success` (or the performance snapshot) for the state the test depends on. See the comment above for the four scopings that were wrong first, and note that a live's `heart0` requirement is a COLORLESS WILDCARD satisfied by any colour, not a literal colour",
     "live_success_impossible_live": "file CALLS trigger_live_success_abilities on a live whose printed need_heart no stage in the pool can satisfy — a requirement above what ANY single member prints, and only three members fit on a stage. Such a live's ライブ成功時 is unreachable, so the test is vacuous BY CONSTRUCTION, which is strictly stronger than a missing premise: adding a should_trigger_live_success assertion here would just fail. The remedy is to inject synthetic hearts deliberately (a heart00 wildcard, which the engine treats as an unbounded wildcard in the PROVIDED hearts, as the files in live_success_no_premise do) or to pick a live the pool can satisfy. The card set itself was flagged for review on the strength of a WRONG BOUND: the check originally compared a requirement against the best SINGLE member, so it called 46 of the 291 lives carrying a need_heart (15.8%) unplayable when only three slots exist per stage and three members sum. PL!N-bp4-025-L (heart05 8) is the clearest case: the best single member prints 4 and 17 members print 4 or more, so two of them reach 8. Recomputed against three slots the pool has ZERO provably unplayable lives, so there is no card-data problem here to chase. The bound is now a stage ceiling (3x the best single print per colour). The check is a LOWER BOUND — necessary, not sufficient, since three slots can still conflict across colours — so 'not reported' means 'not provably unplayable'",
-    "drain_zero_may_decline": "file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD IS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the two read to check are both exemplars that state the prompt before answering and pair every absence with a positive twin. Read a row as 'spend five minutes here', not as 49 problems",
+    "drain_zero_may_decline": "file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD IS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the two read to check are both exemplars that state the prompt before answering and pair every absence with a positive twin. Read a row as 'spend five minutes here', not as a list of that many problems. The `detail` column now splits the bucket: **prompt stated — resolved** rows call one of the harness helpers that names the prompt (pending_choice_type / assert_select_card / pending_choice_summary / …), which is exactly the remedy, so they are finished; **prompt NOT stated — review** rows are the real work list and sort first",
     "placeholder": "#[ignore], assert!(true), todo!() or unimplemented!() left in a test",
     "similar_cards": "confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly",
     "unpinned_similar_cards": "confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity pin — a transposed print would pass silently; add assert_card_identity to close it",
