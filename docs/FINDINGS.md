@@ -595,6 +595,59 @@ not `game_ended`. That is safe today because every site that raises `game_ended`
 the same breath. Recorded here so a future site that sets the flag alone does not
 silently reintroduce the spin.
 
+### Corpus-wide negative sweep (2026-11-22) — six checks, one defect, five negatives
+
+Run after STL to look for the *next* missing part. Every check below is
+reproducible from the corpus and the rules text; each closed without a defect.
+Recorded so the same ground is not re-hunted.
+
+1. **Wire keys the engine never reads.** Collected every key under `effect` and
+   `cost` across all 1093 abilities in `cards/abilities.json` (233 distinct) and
+   grepped `engine/src` for each. **0 unreferenced.** The engine has no dead wire
+   surface.
+2. **Enumerated values the engine never handles.** Same walk over the
+   discriminator keys (`action`, `per_unit_type`, `resource`, `duration`,
+   `target`, `operator`, `movement`, `card_type`, `picker`, `mode`, `unit`,
+   `source`, `destination`, `sign`). Six values looked unreferenced; all six are
+   **false positives**:
+   - `type: "zone_change" | "area_move" | "temporal_count" | "drawn_cards"` are
+     nested sub-descriptors, not condition types. `show_ability.py PL!N-bp1-006-P`
+     shows `{"type": "temporal_count"}` sitting inside
+     `condition.trigger_event` under a `temporal_condition`; the engine reads the
+     sibling fields (`count`, `location`, `group_names`), so the `type` string is
+     decorative. That the parser can emit a wrong `type` there and nothing
+     notices is the already-recorded "no semantic gate" debt (§3.4), not a
+     separate defect.
+   - `operator: "in"` (one card, `PL!N-bp3-026-L` サイコーハート) is real and
+     fully tested: `parser_issues_e2e_part3_test.rs` pins no-cards → 0,
+     score-1 only → +1, score-5 only → +1, both → +2, score-2 → 0.
+   - `mode: "equals"` is a `dynamic_count` sub-field read alongside `reference`.
+3. **Unimplemented surface.** No `todo!` or `unimplemented!` anywhere in
+   `engine/src`; `effects/dispatch.rs` matches `ActionType` exhaustively, so an
+   unknown action cannot fall through to a silent no-op.
+4. **Rules 10.5.3 / 10.5.4 (under-card recycling).** Rule 4.5.5.4.2 and 10.5.4
+   require energy cards left under a departed member to go to the **energy deck**,
+   not the discard. `Player::remove_member_from_stage_with_recycling`
+   (`core/player.rs:323`) does exactly that — member under-cards → waitroom,
+   energy under-cards → `energy_deck`. Note that
+   `drain_under_cards_to_energy_zone` sends them to the **energy zone** instead,
+   but that helper serves the *effect* 「下にあるエネルギーカードを…」, which is a
+   different move; the rule-process path is correct.
+5. **Keyword `ターン3回` (rule 11.4).** Exactly one card prints it
+   (`PL!-PR-023-PR` 絢瀬絵里, `use_limit: 3`). `use_limit_gate` and
+   `ability_has_remaining_uses` both compare against the raw `use_limit`, so the
+   budget is generic over N — no 1-or-2 special case to fall through.
+6. **Printed 「〜してもよい」 with no optionality in the encoding** — the bug class
+   wave 9 found. Of 1093 abilities, 12 print an optional and carry no
+   `optional` key; widening the marker set to `conditional_on_optional`,
+   `allow_skip`, `pay_optional_cost`, `may_decline` and `skip` leaves **one**,
+   `PL!-pb2-016-P＋` 東條 希, whose 「同じ選択肢を2回以上選んでもよい」 is a
+   repeat-choice permission rather than an optional cost — and it has a dedicated
+   test. No silent mandatory-isation remains.
+
+Also checked and clean: `is_null` abilities (2, both genuinely textless), and
+abilities with printed text but no encoded action (0).
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the
