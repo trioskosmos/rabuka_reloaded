@@ -1,7 +1,8 @@
 ﻿# Edge-case hunt — findings
 
 > **Status authority is `docs/FINDINGS.md`.** This file is historical detail for the
-> edge-case hunt; open items from it are mirrored in the FINDINGS ledger (H1–H8).
+> edge-case hunt. Old OPEN / `#[ignore]` / harness-blocked notes have been re-labelled where
+> later commits closed them; a surviving historical note is not current status.
 
 Companion to `docs/FINDINGS.md` (the canonical defects ledger) and
 `docs/PARSER_CONSOLIDATION_SWEEP.md` (parser fragmentation + F1/F4 work). This file is the
@@ -395,7 +396,7 @@ Added, each isolating one clause from the other:
 Both pass, so the engine applies both clauses correctly. The file already commented `REN` as
 "distinct name" — distinctness was in mind but never staged.
 
-### `PL!-bp5-333-R` 統堂英玲奈 — her 登場 is driven by NO test in the tree
+### `PL!-bp5-333-R` 統堂英玲奈 — 登場 now covered (コスト9以下 pinned)
 
 Individual-entry audit. Erena has two clauses:
 
@@ -404,30 +405,21 @@ Individual-entry audit. Erena has two clauses:
 {{jyouji.png|常時}}このメンバーがウェイト状態であるかぎり、heart05を得る。
 ```
 
-**All 21 tree references to her use her as a *fixture*, never as the subject.** Every one sets
-her orientation **by hand** — `add_orientation_modifier(erena, "wait")` then
-`recalculate_constants()` — across `waited_self_heart05_constant_test.rs`,
-`erena_self_wait_constant_heart05_test.rs`, `wait_state_condition_constants_test.rs`,
-`per_other_group_member_constant_heart_test.rs` and the rest. So:
-
-* the **常時** half is genuinely covered from both sides (wait → +1 heart05, active → 0);
-* the **登場** half is **never executed anywhere** — not the optional self-wait, not the chained
-  opponent wait, and **not the 「コスト9以下」 bound**, which is therefore entirely unpinned.
+The old fixture-only observation is no longer current. The 常時 half is covered from both sides
+(wait → +1 heart05, active → 0), and the 登場 half is now driven end-to-end by
+`erena_debut_cost_nine_or_less_opponent_wait_test.rs`: the optional self-wait, the chained
+opponent wait and the 「コスト9以下」 bound are all pinned, including the `PL!-bp5-333-P＋` print.
 
 Added `erena_debut_cost_nine_or_less_opponent_wait_test.rs` with two tests:
 
 * `..._declining_the_optional_self_wait_does_not_wait_the_opponent` — **passes**, and is real
   coverage of the 「…てもよい：A。」 chain: declining the self-wait must cancel the mandatory
   opponent wait too, or an opponent member is waited for a choice the player refused.
-* `..._offers_only_the_opponent_member_of_cost_nine_or_less` — **marked `#[ignore]`,
-  UNRESOLVED.** It would pin 「コスト9以下」 with cost 9 (`PL!-bp5-017-N`) against cost 10
-  (`PL!-bp5-005-AR`) — differing in cost by one and in nothing else the clause mentions. The
-  debut's first prompt is an **options-less** `SelectTarget`
-  (`target=pay_optional_cost:skip_optional_cost`): `select_option(0)` *declines* — which is why
-  the first attempt produced no opponent prompt at all — and `select_option(1)` **panics** in
-  `helpers/choices.rs:39`, because a choice with `options: None` has nothing to index. Other
-  tests drive these gates, so the convention exists; I did not find it, did not guess, and did
-  not fall back to asserting on the parse as though that closed it.
+* The old `..._offers_only_the_opponent_member_of_cost_nine_or_less` was `#[ignore]`d /
+  UNRESOLVED when the harness could not accept the options-less `pay_optional_cost` gate.
+  That test is gone. The convention is `select_choice_option(1)`, which calls
+  `resume_with_choice(state, Some(1), None)` instead of indexing an options list; the active
+  tests use it and assert cost 9 waited / cost 10 not waited.
 
 Fixture note, same class as the stale hunter card numbers: there are 38 ability-free members at
 cost 9 and **zero** at cost 10, so the just-above-boundary fixture must carry an ability. That is
@@ -462,21 +454,22 @@ and false positives (negations and dead helpers). The candidate table below is t
 *starting set*, not a work list — each one needs the printed amount read before it is touched,
 and several will turn out to be negatives or deliberate scalings.
 
-**The remaining are NOT touched**, because I have not verified each printed amount and "exactly
-N" would be a guess. Candidates, most-likely-exact first:
+**Current status of the candidate table.** Three are still genuinely weak; the rest were
+tightened, are negations, or are legitimate per-unit / per-member scalings. Card text and
+printed amounts were verified before classifying them.
 
-| file:line | assertion | likely clause |
+| file:line | assertion | status |
 |---|---|---|
-| `center_constant_blade_bonus_test.rs:11` | `blade >= 2` | same card as above — the duplicate of the file just fixed |
-| `success_score_comparison_pl_bp4_018_n_test.rs:108` | `blade >= 2` | verify first |
-| `optional_energy_return_comparison_pl_sp_bp7_027_l_test.rs:71` | `score >= 1` | 「＋1」 |
-| `subunit_stage_count_gated_debut_heart_test.rs:21` | `heart > 0` | 「heart01」, single |
-| `combined_stage_count_constant_heart_test.rs:23,27` | `heart > 0` ×2 | two colours, verify amounts |
-| `sibling_abilities_on_one_card_interact_test.rs:156,160,260` | `>= 1` ×3 | **do not touch** — two abilities stacking, so a sum above 1 may be correct |
-| `mymai_tonight_test.rs:235,253,257` | `blade > 0` ×3 | **do not touch** — per-member, may scale |
-| `real_card_phase_walkthrough_and_ability_suite_test.rs` | 12 mixed sites | walkthrough file, several scale |
-| `debut_and_live_start_blade_grant_test.rs:39,43` | `blade >= 1` ×2 | two members, verify |
-| `modifier_layer_characterization_test.rs:37` | `heart > 0` | characterization file — may be intentional |
+| `center_constant_blade_bonus_test.rs:11` | `blade >= 2` | **STILL WEAK** — `PL!SP-bp4-003-R` prints exactly two; the duplicate `center_constant_two_blades_test.rs` pins `== 2` plus off-centre 0 |
+| `success_score_comparison_pl_bp4_018_n_test.rs:38` | `blade >= 2` | **STILL WEAK** — `PL!-bp4-018-N` prints two; a sibling in the same file pins `== 2`, but this test does not |
+| `combined_stage_count_constant_heart_test.rs:117-118` | `heart02 > 0`, `heart04 > 0` | **STILL WEAK** — `PL!S-PR-042-PR` prints one of each; the old `:23,27` pair was a different, already-tightened card |
+| `optional_energy_return_comparison_pl_sp_bp7_027_l_test.rs:71` | `score >= 1` | already tightened |
+| `subunit_stage_count_gated_debut_heart_test.rs:21` | `heart > 0` | already tightened |
+| `sibling_abilities_on_one_card_interact_test.rs:156,160,260` | `>= 1` ×3 | legitimate scaling — two abilities stack |
+| `mymai_tonight_test.rs:235,253,257` | `blade > 0` ×3 | legitimate per-member / two-ability scaling |
+| `real_card_phase_walkthrough_and_ability_suite_test.rs` | 12 mixed sites | already tightened or scaling |
+| `debut_and_live_start_blade_grant_test.rs:39,43` | `blade >= 1` ×2 | already tightened |
+| `modifier_layer_characterization_test.rs:37` | `heart > 0` | intentional characterization, not an exact amount |
 
 ### `PL!SP-bp5-009-R` 鬼塚夏美 Q222 — audited, no gap
 
@@ -544,15 +537,16 @@ the stage and recorded as moved while existing in no zone — dropped, not reloc
 `decline_all_remaining` asserts `allow_skip()` before declining, so the prompt genuinely is
 optional; the failure is in what follows.
 
-Kept as `#[ignore]`d `KNOWN ENGINE DEFECT` so the reproduction stays in code without reddening
-the suite.
+The reproduction was un-ignored after the fix; no `#[ignore]` remains. The active
+`live_start_two_subunit_members_can_decline_the_formation_change` asserts the board is
+byte-identical and `cards_moved_this_turn` is empty.
 
 **Blast radius — measured on a second card, and it is NOT a single defect but two.**
 
 `PL!SP-sd2-001-SD2` 澁谷かのん is one of the same five whole-stage formation changes, and its text
 also reads 「…フォーメーションチェンジして**もよい**」. Running the same decline
-(`formation_change_decline_blast_radius_probe`, `#[ignore]`d diagnostic) gives a different and
-more serious result:
+(`formation_change_decline_blast_radius_probe`, a diagnostic whose ignore was later removed)
+gives a different and more serious result:
 
 ```text
 kanono stage BEFORE decline = [22208, 7908, -1]
@@ -764,31 +758,13 @@ structure: `blade_heart` (the B★/ALL icon) is on 872 members and 273 lives, wh
 its entire content is `{'score': 1}`. The two fields model two different printed things and both
 are needed.
 
-**The remaining defect is the opposite one, and I could not demonstrate a fix.**
-`has_blade_heart_strict()` (`card.rs:4319-4321`) is just `blade_heart.is_some()` — it excludes
-exactly the icons Q112 says to count — and `ability/condition/card.rs:145-155` prefers it when
-`location == "revealed_cards" && yell_trigger == true`.
-
-I removed that special case and ran `no_blade_heart_reveal_gain/`: **22/22 pass identically with
-and without it.** So the site does not evaluate these cards. I confirmed the three Q112 cards
-(`PL!SP-bp2-015-N` / `-020-N` / `-021-N`) are the only parses carrying `has_blade_heart` +
-`revealed_cards` + `yell_trigger` together, so they *should* take that branch — and yet nothing
-moves. The ruled loose predicate is reached by four other sites (`condition/state.rs:801`,
-`condition/compound.rs:46`, `util::check_card_property:1605`, and the followup path), all
-already correct.
-
-**The change is reverted and is not claimed as a fix.** The comment at the site now records the
-measurement so it is not re-derived. What remains true:
-
-* the ruled predicate is the loose one — certain, from Q112;
-* `card.rs:145-155` still prefers the narrow one on the yell-revealed path, contradicting Q112
-  in principle;
-* **nothing observable changes**, so that branch is dead for these cards or serves an uncovered
-  path;
-* the real fix is the same one this sweep keeps reaching: **one answer for `has_blade_heart`,
-  not five call sites choosing between two predicates** — exactly what F1 did for
-  `exclude_self`. That needs a test that exercises that specific site first, or removal once
-  the sites are consolidated.
+**The old narrow-predicate claim is stale.** `has_blade_heart_strict()` does exclude exactly the
+icons Q112 says to count, but the old attribution to `ability/condition/card.rs:145-155` no
+longer describes that code: that range is now `modified_cost` / `count_distinct_cost` for the
+separate Q271 distinct-heart-colour rule. `util::check_card_property` uses the loose
+`has_blade_heart()`, and all active Q112 tests pass. The experimental removal was reverted
+because it changed nothing, not because the strict predicate is still preferred on a
+yell-revealed path.
 
 ### The ruling, now pinned by tests
 
@@ -908,7 +884,7 @@ reader a false fact about the game.
 * **Q182 — now closed** by the renamed test, with the caveat above: it covers the zero-revealed
   route only. The non-vacuous case (a real yell revealing blade-less cards) still needs a board
   with **scored** members, which this fixture cannot provide.
-* **Q172 — the two halves were untested; one is now pinned and one is an open question.**
+* **Q172 — both halves are now pinned; the old ignored first-half test was removed.**
 
   Card found by its printed clause rather than by QA's `related_cards`, which are unreliable —
   Q172 points at `PL!-pb3-026-L`, which **does not exist**; the real card is
@@ -934,13 +910,10 @@ reader a false fact about the game.
     - `q172_blade_hearts_are_not_included_in_the_heart_total` — the card's own printed
       ライブ開始時 ブレード×3 grant does **not** move the heart total. **Passes**; Q172's second
       half 「ただし、エールによって得たブレードハートは含みません。」 is now pinned.
-    - `q172_ability_gained_hearts_are_included_in_the_total` — Q172's first half 「はい、能力
-      によって得たハートも含みます。」 **Fails (6, expected 7) and is marked `#[ignore]` as
-      UNRESOLVED.** Not reported as a defect: `add_heart_modifier` carries no duration and the
-      stage-heart pipeline does consume `heart_modifiers`, so the fixture is not obviously
-      wrong, and I have already produced one false defect this session from a bad observable.
-      The narrow open question is whether the comparison reads a live stage-heart total or a
-      value captured before the modifier applied.
+    - `q172_ability_gained_hearts_are_included_in_the_total` — the old `#[ignore]`d UNRESOLVED
+      attempt was removed. Q172's first half is pinned by `kasumi_bp5_002_heart_greater_test.rs`,
+      where `add_heart_modifier` flips a tie into a loss through the live heart comparison; the
+      bad observable in the removed test was `performance_snapshots[0].live.score`.
 
   * A fixture trap worth recording: `TestGame::id` consumes a pool slot **per call**, so a
     second `game.id(LOVEPEACE)` returns a *different* instance and `set_live_card` fails with
@@ -986,42 +959,19 @@ structurally too: `blade_heart` (the B★/ALL icon) is on 872 members and 273 li
 `blade_heart`, its entire content is `{'score': 1}`. The two fields model two different
 printed things and both are needed.
 
-**The real defect is not where I first thought, and I could not demonstrate a fix.**
-`has_blade_heart_strict()` (`card.rs:4319-4321`) is just `blade_heart.is_some()` — it excludes
-the score and draw icons Q112 says to count — and `ability/condition/card.rs:145-155` prefers
-it when `location == "revealed_cards" && yell_trigger == true`.
+**The old narrow-predicate claim is stale (see the S10 note above).** The cited
+`condition/card.rs:145-155` is now `modified_cost` / `count_distinct_cost` (Q271), not the
+Q112 `has_blade_heart` site. The experimental removal of the special case was reverted because
+22/22 tests were identical, not because the strict predicate is still in play.
 
-I removed that special case, regenerated nothing (engine-only change), and ran
-`no_blade_heart_reveal_gain/`: **22/22 pass identically with and without it.** So the site is
-not what evaluates these cards. I confirmed the three Q112 cards
-(`PL!SP-bp2-015-N` / `-020-N` / `-021-N`) are the only parses in the corpus carrying
-`has_blade_heart` + `revealed_cards` + `yell_trigger` together, so they *should* take that
-branch — and yet behaviour does not move. The loose, ruled predicate is reached by other
-sites (`condition/state.rs:801`, `condition/compound.rs:46`, `util::check_card_property:1605`),
-all of which already use it.
-
-**So the change is reverted and is not claimed as a fix.** What remains true and recorded:
-
-* the ruled predicate is `has_blade_heart()` (loose), per Q112 — that part is certain;
-* `condition/card.rs:145-155` still prefers the narrow one on the yell-revealed path, which
-  contradicts Q112 in principle;
-* **nothing observable changes**, so that branch is either dead for these cards or serves a
-  path with no coverage at all;
-* resolving it needs either a test that exercises that specific site, or the same consolidation
-  F1 applied to `exclude_self` — one answer for `has_blade_heart` instead of five call sites
-  choosing between two predicates. That is the real fix, and it is the same lesson as the other
-  four findings in this file: **one concept, N sites, silently disagreeing.**
-
-The comment at the site now records all of this, including that the edit was tried and
-reverted, so the next person does not re-derive it.
-
-**Also worth noting from the same file**, both currently untested and both precise:
+**Also worth noting from the same file**, both now covered elsewhere:
 
 * `Q182` (about MIRACLE WAVE): when **zero** cards are revealed by the yell, the score is **4** —
-  the "0枚" condition is satisfied. My new A-true test stages *members*, not the zero case, so
-  this documented case has no coverage.
+  the "0枚" condition is satisfied. This is pinned by
+  `card_property_negation_quantifier_test.rs::count_zero_of_no_blade_heart_holds_when_nothing_is_revealed`.
 * `Q172`: counting ハートの総数 includes ability-gained hearts but **excludes** blade hearts
-  gained by the yell.
+  gained by the yell; the two halves are pinned by `kasumi_bp5_002_heart_greater_test.rs` and
+  `q172_heart_total_includes_ability_but_not_blade_test.rs`.
 * `Q120`: a draw blade heart's effect resolves **before** the auto ability that references it.
 
 
@@ -1591,22 +1541,16 @@ group-gated condition directly.
 
 ---
 
-## 2. `PL!-pb3-026-L` Oh,Love&Peace! — Q172 first half  [OPEN, possibly covered]
+## 2. `PL!-pb3-026-L` Oh,Love&Peace! — Q172 first half  [CLOSED — covered]
 
 **Known.** 「ハートの総数を数えるとき、能力によって得たハートも含みますか？」→ 「はい、含みます。」
-The blade half is **pinned and passing**
-(`q172_blade_hearts_are_not_included_in_the_heart_total`). The ability-heart half scores 6
-where 7 is expected and is marked `#[ignore]`d as UNRESOLVED.
+The blade half is pinned by `q172_blade_hearts_are_not_included_in_the_heart_total`. The old
+ability-heart test scored 6 where 7 was expected and was `#[ignore]`d; that test has been
+removed.
 
-**Not known.** Why. `add_heart_modifier` has no duration (`game_modifiers.rs:374`) and the
-stage-heart pipeline does consume `heart_modifiers`, so the fixture is not obviously wrong.
-
-**Possibly already covered.** `kasumi_bp5_002_heart_greater_test.rs` (lines 52, 95) sets a heart
-modifier via `add_heart_modifier` and asserts a heart **comparison** — structurally the same
-shape. **Read that first.** It may answer this outright, in which case my test is redundant
-rather than the engine being wrong.
-
-**Next step.** Read `kasumi_bp5_002_heart_greater_test.rs` before touching anything else here.
+**Covered.** `kasumi_bp5_002_heart_greater_test.rs` sets a heart modifier via
+`add_heart_modifier` and asserts a live heart comparison, proving the Q172 first half on a
+different card. No ignored test remains.
 
 ---
 
@@ -1622,23 +1566,15 @@ is the exemplar to point people at.
 
 ## 4. `PL!SP-pb2-050-L` Jellyfish — declining the formation change  [FIXED 2026-10-19]
 
-**Known.** Declining the optional フォーメーションチェンジ leaves the stage
-`[live, -1, -1]`: both members are gone from every zone yet recorded in `cards_moved_this_turn`.
-Reproduced as `#[ignore]`d `KNOWN ENGINE DEFECT`.
+**Known (historical).** Declining the optional フォーメーションチェンジ used to leave the stage
+`[live, -1, -1]`: both members were gone from every zone yet recorded in `cards_moved_this_turn`.
 
-**Localised to two faults** (both parses carry `optional: true`, so this is not a parser bug):
-* **Fault A** — `optional` is lost when a `position_change` is a leg of a `sequential`.
-  Jellyfish's node is the **root** effect (prompt skippable); 澁谷かのん's is nested at
-  `.actions[1]` (prompt **not** skippable). Target: the sequential leg dispatch.
-* **Fault B** — skipping an *optional* `position_change` corrupts the stage. Target: the resume
-  path for a skipped `SelectTarget` in `execute_position_change_with_destination`
-  (`position.rs:927`).
+**DONE.** Both faults were repaired in the engine and pinned by active tests: Jellyfish's
+`live_start_two_subunit_members_can_decline_the_formation_change` asserts a byte-identical stage
+and an empty `cards_moved_this_turn`; 澁谷かのん's nested leg is covered by
+`kanono_formation_change_can_be_declined`, which asserts `allow_skip()` before declining.
 
-**Not done.** Fault A's fix reaches every multi-clause ability; Fault B's reaches every
-single-target move. Neither was landed — both need a blast-radius pass first.
-
-**Next step.** Instrument which dispatch path a nested leg takes versus a root effect. That
-single measurement decides whether A is one line or a redesign.
+**Status.** Resolved; no `#[ignore]` remains. See the S12 RESOLVED note above.
 
 ---
 
@@ -1657,9 +1593,10 @@ real gameplay, plus a support helper in `bp7_wait_immunity_helpers.rs`. No defec
 「**自分のステージにいる**…のメンバーは、**相手の効果によっては**ウェイトしない」; the parse emits
 `target: "opponent"` — the exact inverse. 「相手の効果」 modifies the verb, not the target.
 
-**Not done.** Not fixed, and the blast radius is unmeasured. Two parser rules disagree on
-自分 vs 相手 ordering: `_set_action_023` (`parser.py:1986-2014`) tests 相手 first,
-`_set_restriction_fields` (`parser.py:10589-10594`) orders 自分 first.
+**Historical note — no longer current.** At the time it was not fixed and the blast radius was
+unmeasured. Two parser rules then disagreed on 自分 vs 相手 ordering: `_set_action_023`
+(`parser.py:1986-2014`) tested 相手 first, `_set_restriction_fields` (`parser.py:10589-10594`)
+ordered 自分 first. The emitted field is now `"target": "self"`.
 
 **Next step.** Fix the ordering, then regenerate and diff `abilities.json` to count affected
 abilities before trusting it.
@@ -1705,16 +1642,12 @@ doing that.
 
 ---
 
-## 8. `PL!-bp5-333-P＋` 統堂英玲奈 — コスト9以下 bound  [OPEN, harness-blocked]
+## 8. `PL!-bp5-333-P＋` 統堂英玲奈 — コスト9以下 bound  [CLOSED — covered]
 
-The 登場 is driven by **no** test; all 21 tree references use her as a fixture with her
-orientation set by hand. The chained-optional decline path is now covered and passing. The
-「コスト9以下」 bound is not, because the debut's `pay_optional_cost` gate is an **options-less**
-`SelectTarget`: `select_option(0)` declines and `select_option(1)` panics in
-`helpers/choices.rs:39`.
-
-**Next step.** Find how other tests accept an options-less `pay_optional_cost` gate — several
-exist in the tree. That is the whole blocker.
+The debut is driven by `erena_debut_cost_nine_or_less_opponent_wait_test.rs`, including the
+P＋ print: paying waits cost 9 but not cost 10, the prompt offers only cost ≤9 candidates,
+and a cost-10-only opponent stage waits nobody. The options-less `pay_optional_cost` gate is
+accepted with `select_choice_option(1)` → `resume_with_choice(..., Some(1), None)`.
 ---
 
 ## Q172 first half — RESOLVED, and it is COVERED. My test is the suspect.
@@ -1743,12 +1676,9 @@ tie grants nothing. The `+2` then **flips that tie into a loss**. So the engine 
 counts ability-gained hearts in the comparison — which is exactly Q172's
 「はい、能力によって得たハートも含みます。」, already pinned by a passing test on a different card.
 
-**So my `q172_ability_gained_hearts_are_included_in_the_total` — the `#[ignore]`d UNRESOLVED one
-— is the likely defect, not the engine.** It asserts against `performance_snapshots[0].live.score`
-after a full live, whereas the working proof reads `mods.p1_constant_total_score_bonus` straight
-after `recalculate_constants()`. My test went through a phase pipeline the condition may not
-observe the same way. **It should be re-specified against the modifier, not treated as an engine
-question** — or deleted, since the behaviour is now proven elsewhere.
+**So the old `q172_ability_gained_hearts_are_included_in_the_total` test — the `#[ignore]`d
+UNRESOLVED one — was the suspect, not the engine.** It has been removed; the behaviour is pinned
+by `kasumi_bp5_002_heart_greater_test.rs` through `mods.p1_constant_total_score_bonus`.
 
 ### A thing worth reading twice in that same file
 
@@ -1796,19 +1726,12 @@ So: **assert `target == "pay_optional_cost:skip_optional_cost"`, assert `allow_s
 example evidently gets `options: Some(…)`. So the gate is *sometimes* built with an explicit
 option list and *sometimes* without, and the Erena debut produced the bare form.
 
-**Next step, now one line of investigation:** compare how the `pay_optional_cost` choice is
-constructed for `PL!-bp5-333-R` versus `PL!SP-bp5-004-R`. The target string is identical, so
-the divergence is upstream of the target label — almost certainly whether the parse gave that
-effect an `options`/`self_target` shape the builder turns into a list. Once `options` is `Some`,
-`erena_debut_offers_only_the_opponent_member_of_cost_nine_or_less` should un-ignore and pass,
-pinning 「コスト9以下」 with a cost-9 member against a cost-10 one.
-
-The `#[ignore]` reason string on that test is now stale — it says the gate "cannot be accepted
-from this harness", which is no longer true as a general claim. It should be corrected when the
-test is revisited, so nobody else re-derives the search I just did.
+**Closed.** `select_choice_option(1)` avoids the options-list lookup and accepts the gate
+through `resume_with_choice(..., Some(1), None)`. The bound is pinned by the active Erena test
+file; there is no ignored test left to un-ignore or reason string to correct.
 ---
 
-## Erena: the parse is RIGHT, so the open question is execution, not parsing
+## Erena: the parse is RIGHT, and execution is now covered
 
 Final narrowing on `PL!-bp5-333-R` 統堂英玲奈's 登場.
 
@@ -1829,12 +1752,8 @@ Final narrowing on `PL!-bp5-333-R` 統堂英玲奈's 登場.
 which is half the thing this sweep has been auditing. The group clause needs none. The self-wait
 gate and the `でもよい` optionality are handled by the executor, not the parse.
 
-**So the remaining question is narrow and it is about execution:** having accepted
-「このメンバーをウェイトにしてもよい」, no member-selection prompt opens. Given the parse above,
-the candidates to investigate are the two ways the accept branch can fail — either the
-`pay_optional_cost` resume doesn't advance into the chained step, or the chained step resolves
-without offering a choice (auto-selecting, or finding no candidates because the
-`source: "stage"` + `target: "opponent"` combination resolves against the wrong player's stage).
+**Resolved.** Accepting the gate does advance to the chained member-selection prompt, and the
+active Erena tests assert the cost-9 / cost-10 boundary through it.
 
 **And a near-miss worth recording.** Chasing this I searched for the card as
 `PL!S-bp5-333-R` — which does not exist — and very nearly reported that *my own test constant*
@@ -1843,12 +1762,11 @@ was wrong and had been running against a fallback. The constant is in fact
 what I remembered, having just spent a turn establishing that memory is exactly what has been
 wrong ten times here.
 
-That is the eleventh near-miss, and it is the cleanest illustration of the whole session's
+That was the eleventh near-miss, and it is the cleanest illustration of the whole session's
 lesson: every one of the ten wrong conclusions, and this eleventh avoided one, came from
-asserting a fact I had not read. The `#[ignore]` on
-`erena_debut_offers_only_the_opponent_member_of_cost_nine_or_less` now stands on a measurement
-(`pending_choice_summary() == "none"`) plus this parse, and the next person starts with a
-correct card number, a correct parse, and four causes already eliminated.
+asserting a fact I had not read. That measurement was the last step before the gate was
+accepted via `select_choice_option(1)`; the ignored test is gone and the bound is pinned by the
+active suite.
 ---
 
 ## Erena, one more datum: the effect node is a BARE `change_state`
@@ -1927,15 +1845,9 @@ its absence in the *data*. That is the same failure as `has_blade_heart` and the
 one artifact and inferring — and it is the eleventh retraction, this one caught by going back to
 the source when my own two notes disagreed.
 
-**Where the open question now stands, and it is narrow.** The parse is right, the gate is right,
-and yet after accepting the cost no member-selection prompt opens. So the fault is in execution,
-not parsing: either the optional-cost path for a `self_cost: true` `change_state` cost never
-presents its gate, or accepting it does not advance to the chained effect. Both are engine
-questions, and neither is a parser question — which reverses where I thought this bug lived.
-
-`erena_debut_offers_only_the_opponent_member_of_cost_nine_or_less` stays `#[ignore]`d, now on a
-correct card number, a confirmed-correct parse including the gate, four causes eliminated, and a
-measurement (`pending_choice_summary() == "none"`) rather than any of the theories that came before.
+**Where that question ended.** The parse, the gate and the execution path are all correct; the
+harness simply needed `select_choice_option(1)` for the options-less gate. The old ignored test
+was removed and its claim is pinned by `erena_debut_cost_nine_or_less_opponent_wait_test.rs`.
 ---
 
 ## The harness fails loudly on a bad card number — verified

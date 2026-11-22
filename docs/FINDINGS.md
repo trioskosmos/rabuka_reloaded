@@ -527,6 +527,29 @@ Two further duplication claims from the same survey were **rejected** after a co
   (`engine/src/ability/choice/mod.rs:467-474`); the flag resets on every answer. No
   reachable double-clear or stale prompt was found.
 
+### Nuance sweep (2026-11-22) — test-quality gaps, no new engine defect
+
+A read-only sweep of the remaining edge-case notes found **no new engine defect**. The stale
+`#[ignore]` / UNRESOLVED / harness-blocked notes were re-labelled in
+`docs/EDGE_CASE_FINDINGS.md`: Q172, Q182, Erena コスト9以下 and the Jellyfish decline path are
+all covered by active tests. Five test-quality gaps remain, recorded here so they are not
+mistaken for engine defects:
+
+- `engine/tests/test_modules/effects/gain/blades/constants/center_constant_blade_bonus_test.rs:11`
+  asserts `>= 2` for `PL!SP-bp4-003-R`, which prints exactly two blades; the duplicate
+  `center_constant_two_blades_test.rs` pins `== 2` and the off-centre zero.
+- `engine/tests/test_modules/effects/gain/blades/constants/success_score_comparison_pl_bp4_018_n_test.rs:38`
+  asserts `>= 2` for `PL!-bp4-018-N`, which prints exactly two blades; a sibling later in the
+  same file pins `== 2`.
+- `engine/tests/test_modules/effects/gain/hearts/constants/combined_stage_count_constant_heart_test.rs:117-118`
+  asserts `heart02 > 0` / `heart04 > 0` for `PL!S-PR-042-PR`, which prints one of each.
+- `engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs:980`
+  declines 澁谷かのん's optional formation change and pins the stage, but does not assert the
+  preceding mandatory 「カードを1枚引く」 survived the decline.
+- `engine/tests/test_modules/effects/compound/cost_and_effect/discard_live_recovery_score_energy_cost_q214_test.rs:191`
+  declines 桜坂しずく's optional energy payment and pins the live card staying in waitroom, but
+  does not assert the mandatory 「手札を1枚控え室に置く」 cost card actually moved.
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the

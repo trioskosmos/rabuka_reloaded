@@ -29,10 +29,10 @@ Run from the repository root / `engine`:
 
 | Gate | Command | Current result |
 |---|---|---|
-| Full Rust suite | `cd engine && cargo test --test run_all` | **4809 passed; 0 failed; 0 ignored** |
+| Full Rust suite | `cd engine && cargo test --test run_all` | **4847 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
 | Artifact freshness (5 gates) | `py -3 cards/refresh.py --check` | PASS ×5, `clean` |
-| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, ~4816 tests, 649 baselined drain loops |
+| Inventory + quality ratchets | `py -3 cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, 4854 parsed tests, 648 baselined drain loops across 288 files |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0`; `untested: 0 / 936` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
 
@@ -718,7 +718,7 @@ every one of them silently accepts a wrong encoding:
 | `engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs` | The two Rina Issue 2 tests now pay the optional cost instead of assuming forced payment. |
 | `engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs` | The `exclude_characters` baton fix (2 tests). |
 | `engine/tests/test_modules/effects/conditional/joint/joint_six_discard_mixed_name_cost_test.rs` | Wave 10: asserts the now-correct upfront refusal for an unpayable exact six-card discard cost (with the `discard` / `need 6` error text). |
-| `engine/tests/DRAIN_LOOP_BASELINE.json` | Wave-9 ratchet, **unchanged by waves 10, 11, 12 and 13**: 289 files / 649 sites, down from 291 / 653. `ver109_bp08_test.rs` is still baselined at 0 drain loops; the wave-11 and wave-12 files were written to the same rule, and wave 13 added only `game.drain_choices()` calls in an existing file. |
+| `engine/tests/DRAIN_LOOP_BASELINE.json` | Wave-9 ratchet, since tightened by the wave-17 rename: **288 files / 648 sites**, down from 291 / 653. `ver109_bp08_test.rs` is still baselined at 0 drain loops; new tests must use strict drains, not catch-all loops. |
 | `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.{json,md}`, `TEST_QUALITY.md`, `docs/ABILITY_MATRIX.md`, `docs/ABILITY_FAMILIES.md` | Generated coverage views; regenerate, never hand-edit. |
 
 ---
@@ -753,7 +753,7 @@ Expected: `extract --validate-only` reports 0 mismatches / 0 issues;
 `semantic issues: 0`; the Rust suite is fully green. Never refresh the drain
 loop baseline merely to hide a newly added catch-all loop.
 
-Last verified state of this tree (2026-11-18):
+Last verified committed baseline (2026-11-22):
 
 ```
 extract --validate-only  →  1093 abilities checked; 0 mismatches; 0 issues
@@ -762,10 +762,10 @@ refresh.py --check       →  PASS build provenance / parser round-trip /
                             card art parity        →  clean
 test_inventory.py --check --check-json
                          →  PASS; 1093/1093 abilities referenced
-                            (0 untested), 900 cards, ~4816 parsed tests,
-                            649 baselined drain loops
+                            (0 untested), 900 cards, 4854 parsed tests,
+                            648 baselined drain loops across 288 files
 cargo test --test run_all
-                         →  4809 passed; 0 failed; 0 ignored;
+                         →  4847 passed; 0 failed; 0 ignored;
                             0 measured; 0 filtered out
 pipeline_report.py       →  semantic issues: 0 across 0 rules;
                             custom/do_nothing: 0;
@@ -779,7 +779,7 @@ on PATH uses. `py -3` resolves to Python 3.14 with zlib 1.3.1.zlib-ng and report
 spurious `build provenance` drift; do NOT recompress the committed blob just to
 make that check pass.
 
-`~4816` is `test_inventory.py`'s parsed test-function estimate; **4809** is the
+`4854` is `test_inventory.py`'s parsed test-function estimate; **4847** is the
 number of tests actually executed by the Rust suite. They are different metrics
 and are both intentional.
 
