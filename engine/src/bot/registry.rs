@@ -79,6 +79,23 @@ pub enum BotKind {
     ///
     /// Measured 2026-11-19: 54.2% vs v7, 49.7% vs v8. Did not clear the gate.
     V10,
+    /// **Mathematical Solver (`v11`).** Exact 18-state outer Bellman DP,
+    /// full `LiveStart` engine projection + exact hypergeometric pass DP, and
+    /// unified ability choice evaluator (`docs/MATH_SOLVER_DESIGN.md`).
+    V11,
+    /// **Fair Determinized Multi-Turn Rollout Solver (`v12`).** PIMC with
+    /// Common Random Numbers powered by fast `v11` rollouts over 2 full turns.
+    V12,
+    /// **Exact Next-Turn Live-Check Lookahead (`v13`).** `v11` with one change:
+    /// the 2-turn lookahead prices the simulated next turn with the exact
+    /// `live_solver` end-of-Main leaf (real next-turn pass probability and
+    /// yell-score EV) instead of a scalar board proxy. Single variable vs `v11`.
+    V13,
+    /// **First-Principles Adversarial Live-Set Solver (`v14`).** `v11` with
+    /// `v8_live` / `v8_residual` completely removed: exact Bellman live-burn
+    /// starvation cost + exact hypergeometric junk-filtering draw credit +
+    /// CFR+ adversarial sealed-bid equilibrium against rational opponent archetypes.
+    V14,
     /// AZALEA deck specialist. CLI name `azalea`.
     Azalea,
     /// ## EVALUATION TOOL — CHEATS. NOT A LEGAL BOT.
@@ -118,6 +135,10 @@ impl BotKind {
         "v8cg",
         "v9",
         "v10",
+        "v11",
+        "v12",
+        "v13",
+        "v14",
         "azalea",
         "vbr",
         "neural",
@@ -140,6 +161,10 @@ impl BotKind {
             "v8cg" => BotKind::V8Commit,
             "v9" => BotKind::V9,
             "v10" => BotKind::V10,
+            "v11" => BotKind::V11,
+            "v12" => BotKind::V12,
+            "v13" => BotKind::V13,
+            "v14" => BotKind::V14,
             "azalea" => BotKind::Azalea,
             "vbr" => BotKind::Vbr,
             "neural" => BotKind::Neural,
@@ -163,6 +188,10 @@ impl BotKind {
             BotKind::V8Commit => "v8cg",
             BotKind::V9 => "v9",
             BotKind::V10 => "v10",
+            BotKind::V11 => "v11",
+            BotKind::V12 => "v12",
+            BotKind::V13 => "v13",
+            BotKind::V14 => "v14",
             BotKind::Azalea => "azalea",
             BotKind::Vbr => "vbr",
             BotKind::Neural => "neural",
@@ -244,6 +273,10 @@ impl BotKind {
                 strategy_v8::choose_action(gs, actions, me)
             }
             BotKind::V9 => super::search_bot::choose_action(gs, actions, me),
+            BotKind::V11 => super::solver::choose_action(gs, actions, me),
+            BotKind::V14 => super::solver::choose_action_v14(gs, actions, me),
+            BotKind::V12 => super::solver::pimc::choose_action(gs, actions, me),
+            BotKind::V13 => super::solver::choose_action_exact(gs, actions, me),
             BotKind::Azalea => strategy_azalea::choose_action(gs, actions, me),
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
                 description: "pass".into(),
@@ -295,6 +328,10 @@ impl BotKind {
             // The v10 candidate: same candidates and opponent model, exact
             // own-pass DP. Single variable against `v8`.
             BotKind::V10 => super::v10_live_solver::choose_live_set(gs, actions, db),
+            BotKind::V11 | BotKind::V12 | BotKind::V13 => {
+                super::solver::choose_live_set(gs, actions, db)
+            }
+            BotKind::V14 => super::solver::live_game::choose_live_set(gs, actions, db),
             // EVALUATION ONLY — `vbr` reads the opponent's real board, hand
             // and committed zone. A best response must see what it responds
             // to; that is also exactly why it must never ship into a real
@@ -351,6 +388,9 @@ impl BotKind {
             // IS v7's — spelling that out here keeps the dispatch honest.
             BotKind::V8 | BotKind::V8Commit | BotKind::V9 | BotKind::Vbr | BotKind::V10 => {
                 strategy_v8::choose_mulligan(gs, actions, db)
+            }
+            BotKind::V11 | BotKind::V12 | BotKind::V13 | BotKind::V14 => {
+                super::solver::choose_mulligan(gs, actions, db)
             }
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
                 description: "skip".into(),

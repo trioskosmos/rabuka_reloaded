@@ -1,0 +1,235 @@
+//! Fair Determinized Multi-Turn Rollout Solver (`v12` / `BotKind::V12`).
+//!
+//! Upgrades `v11` from 1-turn DAG + heuristic next-turn proxy to **2-turn-ahead
+//! full-game determinized rollouts (PIMC with Common Random Numbers)** powered
+//! by fast `v11` as the rollout policy for both seats:
+//!
+//! 1. Generates top-3 distinct root Main actions via `main_dag::top_root_candidates`.
+//! 2. When the top candidates are contested (`gap <= 0.22`), samples `D = 4`
+//!    (configurable via `V12_DETS`) **100% fair determinizations** — shuffling
+//!    own `main_deck` and pooling+shuffling opponent's hidden `hand + main_deck`
+//!    (plus face-down `live_card_zone` if any) so zero hidden information leaks.
+//! 3. Rolls out each candidate on the SAME `D` determinizations (CRN) for up to
+//!    2 full turns (or terminal game end) using fast `v11` on both seats.
+//! 4. Evaluates terminal win/loss (`+1 / -1`) or horizon state via the exact
+//!    18-state `MacroValueTable::for_board_advantage`.
+
+use crate::bot::v8_model::{self, RngGuard};
+use crate::card::CardDatabase;
+use crate::game_setup::{self, Action};
+use crate::game_state::{GameResult, GameState, Phase};
+
+use super::choice_eval;
+use super::live_solver;
+use super::macro_dp::MacroValueTable;
+use super::main_dag;
+
+#[inline]
+fn splitmix64(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut x = *state;
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+fn shuffle_slice<T>(slice: &mut [T], rng: &mut u64) {
+    for i in (1..slice.len()).rev() {
+        let j = (splitmix64(rng) as usize) % (i + 1);
+        slice.swap(i, j);
+    }
+}
+
+/// Build a 100% fair determinization of `gs` from `me`'s perspective:
+/// - Shuffles `me.main_deck` (known multiset, hidden order).
+/// - Pools and shuffles `opp.hand + opp.main_deck` (and face-down
+///   `opp.live_card_zone` if non-empty), then re-deals exact zone sizes.
+fn determinize_fair(gs: &GameState, me: u8, det_idx: u64) -> GameState {
+    let mut sim = gs.clone();
+    sim.debug_trace.clear();
+    sim.rule_log.clear();
+    sim.structured_log.clear();
+    sim.game_state_history.clear();
+
+    let mut rng = (u64::from(gs.turn_number) << 40)
+        ^ (u64::from(me) << 32)
+        ^ (gs.action_history.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ det_idx.wrapping_mul(0xD1B5_4A32_D192_ED03)
+        ^ 0xA076_1D64_78BD_642F;
+
+    shuffle_slice(&mut sim.seat_player_mut(me).main_deck.cards, &mut rng);
+
+    let opp_idx = 1 - me;
+    let opp = sim.seat_player_mut(opp_idx);
+    let hand_len = opp.hand.cards.len();
+    let hide_live = !opp.live_card_zone.face_up && !opp.live_card_zone.cards.is_empty();
+    let live_len = if hide_live {
+        opp.live_card_zone.cards.len()
+    } else {
+        0
+    };
+
+    let mut hidden: Vec<i16> = Vec::with_capacity(hand_len + opp.main_deck.cards.len() + live_len);
+    hidden.extend_from_slice(&opp.hand.cards);
+    hidden.extend_from_slice(&opp.main_deck.cards);
+    if hide_live {
+        hidden.extend_from_slice(&opp.live_card_zone.cards);
+    }
+    shuffle_slice(&mut hidden, &mut rng);
+
+    let mut cursor = 0usize;
+    opp.hand.cards.clear();
+    opp.hand
+        .cards
+        .extend_from_slice(&hidden[cursor..cursor + hand_len]);
+    cursor += hand_len;
+
+    if hide_live {
+        opp.live_card_zone.cards.clear();
+        opp.live_card_zone
+            .cards
+            .extend_from_slice(&hidden[cursor..cursor + live_len]);
+        cursor += live_len;
+    }
+
+    opp.main_deck.cards.clear();
+    opp.main_deck.cards.extend_from_slice(&hidden[cursor..]);
+    sim
+}
+
+fn rollout_action(sim: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
+    if actions.len() <= 1 {
+        return actions[0].clone();
+    }
+    let actor = sim.active_player_index();
+    match sim.current_phase {
+        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => {
+            live_solver::choose_live_set_fast(sim, actions, db)
+        }
+        Phase::Main if !sim.has_pending_choice() => {
+            main_dag::choose_main_action_fast(sim, actions, actor)
+        }
+        Phase::FirstAttackerPerformance
+        | Phase::SecondAttackerPerformance
+        | Phase::LiveVictoryDetermination
+            if choice_eval::is_choice_prompt(sim, actions) =>
+        {
+            choice_eval::choose_choice_action(sim, actions, actor)
+        }
+        _ => crate::bot::strategy_v8::choose_action(sim, actions, actor),
+    }
+}
+
+fn eval_rollout_leaf(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let p = sim.seat_player(me);
+    let opp = sim.seat_player(1 - me);
+    match sim.game_result {
+        GameResult::FirstAttackerWins => return if p.is_first_attacker { 1.0 } else { -1.0 },
+        GameResult::SecondAttackerWins => return if !p.is_first_attacker { 1.0 } else { -1.0 },
+        GameResult::Draw => return 0.0,
+        GameResult::Ongoing => {}
+    }
+
+    let my_succ = p.success_live_card_zone.cards.len();
+    let opp_succ = opp.success_live_card_zone.cards.len();
+    if my_succ >= 3 && opp_succ < 3 {
+        return 1.0;
+    }
+    if opp_succ >= 3 && my_succ < 3 {
+        return -1.0;
+    }
+    if my_succ >= 3 && opp_succ >= 3 {
+        return 0.0;
+    }
+
+    let my_power = v8_model::supply_hearts(sim, me, db) as f64
+        + 0.72 * v8_model::active_blades(sim, me, db) as f64;
+    let opp_power = v8_model::supply_hearts(sim, 1 - me, db) as f64
+        + 0.72 * v8_model::active_blades(sim, 1 - me, db) as f64;
+    let board_adv = ((my_power - opp_power) / 24.0).clamp(-0.14, 0.14);
+    let table = MacroValueTable::for_board_advantage(board_adv);
+    let v = table.value(my_succ, opp_succ, p.is_first_attacker);
+
+    let sc_diff = (v8_model::stage_cost(sim, me, db) - v8_model::stage_cost(sim, 1 - me, db)) as f64;
+    let hand_diff = (p.hand.cards.len() as i32 - opp.hand.cards.len() as i32) as f64;
+    v + 0.012 * sc_diff + 0.008 * hand_diff
+}
+
+fn rollout_from_state(sim: &mut GameState, me: u8, start_turn: u8, max_turns_ahead: u8) -> f64 {
+    let db = sim.card_database.clone();
+    let target_turn = start_turn.saturating_add(max_turns_ahead);
+    for _ in 0..100 {
+        if sim.game_result != GameResult::Ongoing || sim.turn_number >= target_turn {
+            break;
+        }
+        let acts = game_setup::generate_possible_actions(sim);
+        if acts.is_empty() {
+            break;
+        }
+        let chosen = rollout_action(sim, &acts, &db);
+        if crate::bin_common::execute_and_settle(sim, &chosen).is_err() {
+            break;
+        }
+    }
+    eval_rollout_leaf(sim, me, &db)
+}
+
+fn det_count() -> usize {
+    std::env::var("V12_DETS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .filter(|&n: &usize| (1..=32).contains(&n))
+        .unwrap_or(4)
+}
+
+/// `BotKind::V12` action entry point: PIMC 2-turn CRN rollouts for contested
+/// Main-phase decisions, `v11` everywhere else.
+pub fn choose_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    if gs.current_phase != Phase::Main || gs.has_pending_choice() || actions.len() <= 1 {
+        return super::choose_action(gs, actions, me);
+    }
+
+    let cands = main_dag::top_root_candidates(gs, actions, me, 3);
+    if cands.len() <= 1 || (cands[0].1 - cands[1].1) > 0.22 {
+        return actions[cands[0].0].clone();
+    }
+
+    let _rng = RngGuard::new();
+    let n_dets = det_count();
+    let start_turn = gs.turn_number;
+
+    // Pre-build `n_dets` fair determinizations so every candidate is evaluated
+    // on the EXACT SAME hidden worlds (Common Random Numbers).
+    let dets: Vec<GameState> = (0..n_dets)
+        .map(|d| determinize_fair(gs, me, d as u64 + 1))
+        .collect();
+
+    let mut best_idx = cands[0].0;
+    let mut best_score = f64::NEG_INFINITY;
+
+    for &(act_idx, prior_v) in &cands {
+        let mut sum_v = 0.0f64;
+        for (d_i, det_base) in dets.iter().enumerate() {
+            // Reset engine RNG identically per determinization across candidates.
+            crate::rng::seed(
+                ((start_turn as u32).wrapping_mul(1009))
+                    ^ ((d_i as u32).wrapping_mul(65537))
+                    ^ (me as u32).wrapping_mul(131),
+            );
+            let mut sim = det_base.clone();
+            if crate::bin_common::execute_and_settle(&mut sim, &actions[act_idx]).is_ok() {
+                sum_v += rollout_from_state(&mut sim, me, start_turn, 2);
+            } else {
+                sum_v -= 1.0;
+            }
+        }
+        let mean_v = sum_v / (n_dets as f64);
+        let blended = 0.80 * mean_v + 0.20 * prior_v;
+        if blended > best_score {
+            best_score = blended;
+            best_idx = act_idx;
+        }
+    }
+
+    actions[best_idx].clone()
+}

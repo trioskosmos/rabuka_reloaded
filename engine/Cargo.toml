@@ -65,6 +65,21 @@ panic = "abort"
 # binaries that embed the engine.
 strip = "symbols"
 
+# Fast optimized profile for bot arena / iterative solver benchmarking.
+# Avoids single-threaded `codegen-units = 1` + ThinLTO across all ~28 binaries
+# while keeping fast incremental rebuilds (`codegen-units = 64`, `opt-level = 2`,
+# deps at `opt-level = 3`, `panic = "abort"`, stripped symbols).
+# Build only the arena binary with:
+#   cargo test --profile arena --no-run --bin bot_arena
+[profile.arena]
+inherits = "release"
+opt-level = 2
+codegen-units = 64
+lto = false
+
+[profile.arena.package."*"]
+opt-level = 3
+
 [lib]
 doctest = false
 # Every test in this crate -- including the ones that used to be in-source

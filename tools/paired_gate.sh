@@ -51,7 +51,19 @@ for seat in p1 p2; do
   fi
 
   echo "--- seat $seat ---"
-  grep '^RESULT' "../training/logs/paired_${LABEL}_${SEED}_${seat}.log" | tail -1
+  res=$(grep '^RESULT' "../training/logs/paired_${LABEL}_${SEED}_${seat}.log" | tail -1)
+  echo "$res"
+  if [ "$seat" = "p1" ]; then
+    cw=$(echo "$res" | sed -E 's/.*\| *([0-9]+) - ([0-9]+).*/\1/')
+    cl=$(echo "$res" | sed -E 's/.*\| *([0-9]+) - ([0-9]+).*/\2/')
+  else
+    cw=$(echo "$res" | sed -E 's/.*\| *([0-9]+) - ([0-9]+).*/\2/')
+    cl=$(echo "$res" | sed -E 's/.*\| *([0-9]+) - ([0-9]+).*/\1/')
+  fi
+  awk -v w="${cw:-0}" -v l="${cl:-0}" -v s="$seat" 'BEGIN{t=w+l; printf "  candidate neural win rate (seat %s): %dW/%dL = %.4f\n", s, w, l, t?w/t:0}'
+  if [ "$seat" = "p2" ]; then
+    echo "  NOTE: arena P1 / VERDICT refer to the OPPONENT in this seat; invert to read candidate direction."
+  fi
   grep -A16 'PAIRED A/B' "../training/logs/paired_${LABEL}_${SEED}_${seat}.log" \
     | grep -E 'joined games|DISCORDANT|McNemar|pace \(|paired win rate|VERDICT' || true
 done

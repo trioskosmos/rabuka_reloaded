@@ -17,6 +17,31 @@
 //! fallback. No silent claim of exactness.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+#[derive(Default)]
+struct FxHasher(u64);
+impl Hasher for FxHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(b)).wrapping_mul(0x517cc1b727220a95);
+        }
+    }
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(i)).wrapping_mul(0x517cc1b727220a95);
+    }
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.0 = (self.0.rotate_left(5) ^ (i as u64)).wrapping_mul(0x517cc1b727220a95);
+    }
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
 use crate::card::CardDatabase;
 use crate::game_setup::Action;
@@ -26,9 +51,11 @@ use super::strategy_common::{emit_live_set, Acc, Pool};
 use super::v8_live::{self, LiveCfg};
 use super::v8_model::{self, FlipSampler, RngGuard, PLACEMENT_CREDIT};
 
-/// Memo ceiling. Small enough to bound one decision, large enough that the
-/// normal 60-card / 1-8 blade case never reaches it.
-const MAX_DP_STATES: usize = 200_000;
+/// Memo ceiling. With exact deficit canonicalization, unused-color folding, and
+/// early feasible/infeasible pruning, normal 60-card decks finish in <500
+/// states; 8,000 bounds exotic 6-color 20-blade queries to <1ms before falling
+/// back to shared MC pools instead of burning 200,000 HashMap inserts.
+const MAX_DP_STATES: usize = 8_000;
 
 /// `C(n, k)` as f64. Counts are deck multiplicities (small), so the product
 /// form is exact enough for a probability and cannot overflow u64.
@@ -54,6 +81,47 @@ fn add_scaled(pool: &Pool, vector: &Pool, k: u32) -> Pool {
     out
 }
 
+/// Canonicalize `pool` with respect to `need`: excess hearts in any specific
+/// color only contribute to the colorless `Heart00` bucket (rules 2.11.3 / 2.1),
+/// the bucket never needs to exceed `bucket_need`, and wildcards never need to
+/// exceed the total remaining deficit. Preserves `feasible(pool + delta, need)`
+/// identically for every non-negative future `delta`.
+#[inline]
+fn canonicalize(mut pool: Pool, need: &Acc, bucket_need: i16) -> Pool {
+    let mut excess = 0i16;
+    for c in 1..=6 {
+        let want = need[c].max(0);
+        if pool[c] > want {
+            excess = excess.saturating_add(pool[c] - want);
+            pool[c] = want;
+        }
+    }
+    pool[0] = pool[0].saturating_add(excess).min(bucket_need);
+    let mut total_def = bucket_need.saturating_sub(pool[0]).max(0);
+    for c in 1..=6 {
+        total_def = total_def.saturating_add(need[c].saturating_sub(pool[c]).max(0));
+    }
+    pool[7] = pool[7].min(total_def);
+    pool
+}
+
+/// Minimum total additional hearts required from `pool` (already canonicalized)
+/// to satisfy `need`. Any single drawn card with `h` total hearts can reduce
+/// this by at most `h`.
+#[inline]
+fn min_hearts_needed(pool: &Pool, need: &Acc, bucket_need: i16) -> i32 {
+    let mut def = i32::from(bucket_need.saturating_sub(pool[0]).max(0));
+    for c in 1..=6 {
+        def += i32::from(need[c].saturating_sub(pool[c]).max(0));
+    }
+    (def - i32::from(pool[7].max(0))).max(0)
+}
+
+#[inline]
+fn pool_heart_sum(v: &Pool) -> i32 {
+    v.iter().map(|&x| i32::from(x.max(0))).sum()
+}
+
 /// Exact multivariate-hypergeometric pass probability.
 ///
 /// `cats` is the distinct-vector multiset from `FlipSampler`; `board` is the
@@ -73,26 +141,107 @@ pub fn exact_pass_probability_from_categories(
     if draws > deck_len {
         return None;
     }
-    if draws == 0 {
-        return Some(f64::from(v8_model::feasible(board, need)));
+    if v8_model::feasible(board, need) {
+        return Some(1.0);
     }
-    let mut memo: HashMap<(usize, u32, Pool), f64> = HashMap::new();
+    if draws == 0 {
+        return Some(0.0);
+    }
+
+    let bucket_need = need[0]
+        .saturating_add(need[7])
+        .saturating_add(need[10])
+        .max(0);
+    let init = canonicalize(*board, need, bucket_need);
+
+    // Exact category folding: any color `c` with `need[c] == 0` can only ever
+    // fill the colorless bucket `pool[0]`, so fold it into `v[0]` and merge
+    // identical folded vectors. Collapses 6-color rainbow decks from ~9-10
+    // categories down to 3-4 for a typical 1-2 color live requirement.
+    let mut folded: Vec<(Pool, u32)> = Vec::with_capacity(cats.len());
+    for &(orig, count) in cats {
+        if count == 0 {
+            continue;
+        }
+        let mut v = orig;
+        for c in 1..=6 {
+            if need[c] <= 0 && v[c] > 0 {
+                v[0] = v[0].saturating_add(v[c]);
+                v[c] = 0;
+            }
+        }
+        if let Some(entry) = folded.iter_mut().find(|(p, _)| *p == v) {
+            entry.1 = entry.1.saturating_add(count);
+        } else {
+            folded.push((v, count));
+        }
+    }
+    // Order informative (higher-heart / specific-color) categories first so
+    // feasible states trigger early O(1) suffix collapse, leaving 0-heart cards
+    // at the tail where `k` is uniquely forced.
+    folded.sort_by(|a, b| {
+        let ha = pool_heart_sum(&a.0);
+        let hb = pool_heart_sum(&b.0);
+        hb.cmp(&ha).then_with(|| a.1.cmp(&b.1))
+    });
+
+    let n = folded.len();
+    let mut rem_cards = vec![0u32; n + 1];
+    let mut rem_max_per_card = vec![0i32; n + 1];
+    for i in (0..n).rev() {
+        rem_cards[i] = rem_cards[i + 1].saturating_add(folded[i].1);
+        rem_max_per_card[i] = rem_max_per_card[i + 1].max(pool_heart_sum(&folded[i].0));
+    }
+
+    if min_hearts_needed(&init, need, bucket_need) > i32::try_from(draws).unwrap_or(i32::MAX) * rem_max_per_card[0] {
+        return Some(0.0);
+    }
+
     let total = choose_f64(deck_len, draws);
     if total <= 0.0 {
         return None;
     }
-    let p = suffix(0, draws, *board, cats, need, &mut memo)?;
+    let mut memo: FastMap<(usize, u32, Pool), f64> =
+        HashMap::with_capacity_and_hasher(256, BuildHasherDefault::default());
+    let p = suffix(
+        0,
+        draws,
+        init,
+        &folded,
+        &rem_cards,
+        &rem_max_per_card,
+        need,
+        bucket_need,
+        &mut memo,
+    )?;
     Some((p / total).clamp(0.0, 1.0))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn suffix(
     i: usize,
     remaining: u32,
     acc: Pool,
     cats: &[(Pool, u32)],
+    rem_cards: &[u32],
+    rem_max_per_card: &[i32],
     need: &Acc,
-    memo: &mut HashMap<(usize, u32, Pool), f64>,
+    bucket_need: i16,
+    memo: &mut FastMap<(usize, u32, Pool), f64>,
 ) -> Option<f64> {
+    if remaining > rem_cards[i] {
+        return Some(0.0);
+    }
+    if v8_model::feasible(&acc, need) {
+        return Some(choose_f64(rem_cards[i], remaining));
+    }
+    if remaining == 0 || i == cats.len() {
+        return Some(0.0);
+    }
+    let min_need = min_hearts_needed(&acc, need, bucket_need);
+    if min_need > i32::try_from(remaining).unwrap_or(i32::MAX) * rem_max_per_card[i] {
+        return Some(0.0);
+    }
     if memo.len() > MAX_DP_STATES {
         return None;
     }
@@ -100,34 +249,35 @@ fn suffix(
     if let Some(&v) = memo.get(&key) {
         return Some(v);
     }
-    let value = if i == cats.len() {
-        if remaining == 0 {
-            f64::from(v8_model::feasible(&acc, need))
+    let (vector, count) = cats[i];
+    let k_min = remaining.saturating_sub(rem_cards[i + 1]);
+    let k_max = remaining.min(count);
+    let mut sum = 0.0f64;
+    for k in k_min..=k_max {
+        let w = choose_f64(count, k);
+        if w == 0.0 {
+            continue;
+        }
+        let next_acc = if k == 0 {
+            acc
         } else {
-            0.0
-        }
-    } else {
-        let (vector, count) = cats[i];
-        let mut sum = 0.0f64;
-        for k in 0..=remaining.min(count) {
-            let w = choose_f64(count, k);
-            if w == 0.0 {
-                continue;
-            }
-            let sub = suffix(
-                i + 1,
-                remaining - k,
-                add_scaled(&acc, &vector, k),
-                cats,
-                need,
-                memo,
-            )?;
-            sum += w * sub;
-        }
-        sum
-    };
-    memo.insert(key, value);
-    Some(value)
+            canonicalize(add_scaled(&acc, &vector, k), need, bucket_need)
+        };
+        let sub = suffix(
+            i + 1,
+            remaining - k,
+            next_acc,
+            cats,
+            rem_cards,
+            rem_max_per_card,
+            need,
+            bucket_need,
+            memo,
+        )?;
+        sum += w * sub;
+    }
+    memo.insert(key, sum);
+    Some(sum)
 }
 
 /// Exact pass probability for one sampler, with the documented MC fallback.

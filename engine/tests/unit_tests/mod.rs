@@ -17,6 +17,7 @@ pub mod bot_v7_live_tests;
 pub mod bot_v8_live_tests;
 pub mod bot_v8_model_tests;
 pub mod bot_v10_live_solver_tests;
+pub mod bot_solver_tests;
 pub mod human_vs_v7_harness_tests;
 pub mod condition_wire_tag_tests;
 pub mod core_card_binary_tests;

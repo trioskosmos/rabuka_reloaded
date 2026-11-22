@@ -1,0 +1,984 @@
+//! Stage 3+ Exact 1-Turn Main-Phase Transposition DAG (`docs/MATH_SOLVER_DESIGN.md` §3.1).
+//!
+//! Improvements over initial Stage 3:
+//! 1. **Exact Next-Turn Baton-Ladder Reachability**: explicitly checks whether
+//!    `next_energy + max_stage_cost` unlocks higher-cost members actually in
+//!    hand or in own deck (fixes the `4 -> 9 -> 15` Baton ladder automatically).
+//! 2. **Variance-Free Deck Evaluation for Mill/Draw/Look**: when a simulated
+//!    action removes cards from `main_deck` without triggering a refresh,
+//!    `live_v` is evaluated against the root's unperturbed deck multiset so
+//!    single-sample shuffled-clone noise never causes spurious `mill-3` spam
+//!    or underplays `look-top-5`.
+//! 3. **Unbiased Pass 2 Ordering**: ranks follow-ups by real board stats
+//!    instead of artificially boosting `UseAbility` over high-blade beaters.
+
+use std::cell::Cell;
+use std::collections::HashSet;
+
+use crate::bot::v8_model::{self, RngGuard};
+use crate::card::{CardDatabase, CardType};
+use crate::game_setup::{self, Action, ActionType};
+use crate::game_state::{GameState, Phase};
+
+use super::live_solver;
+
+thread_local! {
+    static V14_LIVE_MODE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// RAII guard enabling `v14`'s zero-`v8_live` leaf evaluator (`evaluate_live_phase_value_v14`)
+/// inside `evaluate_end_of_main` for the current thread's `BotKind::V14` decision.
+pub struct V14LiveGuard {
+    prev: bool,
+}
+
+impl V14LiveGuard {
+    pub fn enter() -> Self {
+        let prev = V14_LIVE_MODE.with(|c| {
+            let old = c.get();
+            c.set(true);
+            old
+        });
+        Self { prev }
+    }
+}
+
+impl Drop for V14LiveGuard {
+    fn drop(&mut self) {
+        V14_LIVE_MODE.with(|c| c.set(self.prev));
+    }
+}
+
+fn compact_clone(gs: &GameState) -> GameState {
+    let mut sim = gs.clone();
+    sim.debug_trace.clear();
+    sim.rule_log.clear();
+    sim.structured_log.clear();
+    sim.game_state_history.clear();
+    sim
+}
+
+/// Deterministically permute `me`'s `main_deck.cards` so simulated draw/mill/look
+/// abilities inside Main search CANNOT peek at the real top of deck, while
+/// keeping the exact remaining-deck multiset intact for hypergeometric DP.
+pub(crate) fn make_fair_search_root(gs: &GameState, me: u8) -> GameState {
+    let mut sim = compact_clone(gs);
+    let mut state = (u64::from(gs.turn_number) << 32)
+        ^ (u64::from(me) << 24)
+        ^ (gs.action_history.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ 0xD1B5_4A32_D192_ED03;
+    let next_u64 = |s: &mut u64| -> u64 {
+        *s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut x = *s;
+        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        x ^ (x >> 31)
+    };
+    let deck = &mut sim.seat_player_mut(me).main_deck.cards;
+    for i in (1..deck.len()).rev() {
+        let j = (next_u64(&mut state) as usize) % (i + 1);
+        deck.swap(i, j);
+    }
+    sim
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct MainStateKey {
+    stage: [i16; 3],
+    wait_mask: u8,
+    active_energy: u8,
+    total_energy: u8,
+    hand_len: u8,
+    hand_lives: u8,
+    cannot_live: bool,
+    waitroom_len: u8,
+    score_mods: u16,
+}
+
+fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
+    let p = gs.seat_player(me);
+    let mut wait_mask = 0u8;
+    for (i, &cid) in p.stage.stage.iter().enumerate() {
+        if cid >= 0 && gs.mods.get_orientation_modifier(cid) == Some("wait") {
+            wait_mask |= 1 << i;
+        }
+    }
+    let hand_lives = p
+        .hand
+        .cards
+        .iter()
+        .filter(|&&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
+        .count() as u8;
+    MainStateKey {
+        stage: p.stage.stage,
+        wait_mask,
+        active_energy: p.energy_zone.active_count() as u8,
+        total_energy: p.energy_zone.cards.len() as u8,
+        hand_len: p.hand.cards.len() as u8,
+        hand_lives,
+        cannot_live: gs.cannot_live_players.contains(&p.id),
+        waitroom_len: p.waitroom.cards.len() as u8,
+        score_mods: (gs.mods.heart_modifiers.len() + gs.mods.blade_modifiers.len()) as u16,
+    }
+}
+
+/// Evaluate a terminal end-of-Main board state `sim` (optionally referencing
+/// `root_deck` so single-sample mill/draw noise never perturbs `FlipSampler`).
+pub fn evaluate_end_of_main(
+    sim: &GameState,
+    root_deck: Option<&[i16]>,
+    root_refreshed: bool,
+    me: u8,
+    db: &CardDatabase,
+) -> f64 {
+    let p = sim.seat_player(me);
+    let crossed_refresh = p.deck_refreshed_this_turn && !root_refreshed;
+
+    // If a stochastic mill/look/draw shrunk the deck without refreshing, evaluate
+    // `live_v` against the unperturbed root deck multiset to eliminate 1-sample
+    // deck-density jitter (stops spurious `mill-3` spam).
+    let use_v14_live = V14_LIVE_MODE.with(|c| c.get())
+        || std::env::var("V14_MAIN_LIVE").as_deref() == Ok("1");
+    let eval_live = |st: &GameState| -> f64 {
+        if use_v14_live {
+            super::live_game::evaluate_live_phase_value_v14(st, me, db)
+        } else {
+            live_solver::evaluate_live_phase_value(st, me, db)
+        }
+    };
+    let live_v = if let Some(rd) = root_deck {
+        if !crossed_refresh && p.main_deck.cards.len() < rd.len() {
+            let mut clean = sim.clone();
+            clean.seat_player_mut(me).main_deck.cards = rd.to_vec().into();
+            eval_live(&clean)
+        } else {
+            eval_live(sim)
+        }
+    } else {
+        eval_live(sim)
+    };
+
+    let hearts = v8_model::supply_hearts(sim, me, db) as f64;
+    let blades = v8_model::active_blades(sim, me, db) as f64;
+    let stage_cost = v8_model::stage_cost(sim, me, db) as f64;
+    let opp_blades = v8_model::active_blades(sim, 1 - me, db) as f64;
+    let total_energy = p.energy_zone.cards.len() as f64;
+
+    // Exact next-turn Baton-ladder reachability:
+    // Each member on stage with cost `c` unlocks `next_energy + c` next turn.
+    let max_stage_cost = p
+        .stage
+        .stage
+        .iter()
+        .filter(|&&c| c >= 0)
+        .filter_map(|&c| db.get_card(c).and_then(|card| card.cost))
+        .map(i32::from)
+        .max()
+        .unwrap_or(0);
+    let next_energy = p.energy_zone.cards.len() as i32 + 1;
+    let next_budget = next_energy + max_stage_cost;
+
+    // Check highest-cost member in HAND that this stage actually unlocks next turn!
+    let has_multi_live_payoff = p.stage.stage.iter().any(|&cid| {
+        cid >= 0
+            && db
+                .get_card(cid)
+                .is_some_and(|c| c.ability.contains("ライブ中のカードが"))
+    }) || p.hand.cards.iter().any(|&cid| {
+        db.get_card(cid)
+            .is_some_and(|c| c.ability.contains("ライブ中のカードが"))
+    });
+    let live_cap = if has_multi_live_payoff { 3 } else { 2 };
+
+    let mut best_unlocked_hand_cost = 0i32;
+    let mut lives = 0usize;
+    let mut hand_v = 0.0f64;
+    for &cid in &p.hand.cards {
+        let Some(card) = db.get_card(cid) else { continue };
+        match card.card_type {
+            CardType::Live => {
+                lives += 1;
+                hand_v += if lives <= live_cap { 0.045 } else { 0.012 };
+            }
+            CardType::Member => {
+                let c = i32::from(card.cost.unwrap_or(0));
+                if c > max_stage_cost && c <= next_budget && c > best_unlocked_hand_cost {
+                    best_unlocked_hand_cost = c;
+                }
+                let ab = if card.ability.trim().is_empty() { 0.0 } else { 0.004 };
+                hand_v += 0.004 + ab;
+            }
+            CardType::Energy => {
+                hand_v += 0.020;
+            }
+        }
+    }
+
+    // Also check own deck's Baton breakpoints so even before drawing the 9/11/13-cost,
+    // playing a 4-cost anchor on T1 (unlocking 9-costs in deck) beats a 2-cost (stranding them).
+    let mut deck_unlocked_weight = 0.0f64;
+    let deck_ref = root_deck.unwrap_or(&p.main_deck.cards);
+    if !deck_ref.is_empty() && max_stage_cost < 13 {
+        let mut unlocked_high = 0usize;
+        for &cid in deck_ref {
+            if let Some(card) = db.get_card(cid) {
+                if card.card_type == CardType::Member {
+                    let c = i32::from(card.cost.unwrap_or(0));
+                    if c > max_stage_cost && c > next_energy && c <= next_budget {
+                        unlocked_high += 1;
+                    }
+                }
+            }
+        }
+        deck_unlocked_weight = (unlocked_high as f64 / deck_ref.len() as f64) * 0.095;
+    }
+
+    let hand_unlock_bonus = if best_unlocked_hand_cost > next_energy {
+        // Directly rewards unlocking a member in hand that would otherwise be unplayable next turn!
+        0.0075 * (best_unlocked_hand_cost as f64)
+    } else {
+        0.0
+    };
+
+    // Color-aware board synergy: reward stage heart colors that actually match
+    // the specific colored requirements of lives in hand (and remaining deck)
+    // so multi-color decks build toward passable live colors for next turn.
+    let board_hearts = v8_model::board_pool(sim, me, db);
+    let color_match_ratio = |cid: i16| -> f64 {
+        let need = v8_model::life_need(sim, cid);
+        let mut total_req = 0i32;
+        let mut covered = 0i32;
+        for c in 1..=6 {
+            let req = i32::from(need[c].max(0));
+            total_req += req;
+            covered += req.min(i32::from(board_hearts[c].max(0)));
+        }
+        if total_req <= 0 {
+            return 0.0;
+        }
+        let rem = (total_req - covered).max(0);
+        covered += rem.min(i32::from(board_hearts[7].max(0)));
+        covered as f64 / total_req as f64
+    };
+
+    let mut best_hand_color_match = 0.0f64;
+    for &cid in &p.hand.cards {
+        if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
+            best_hand_color_match = best_hand_color_match.max(color_match_ratio(cid));
+        }
+    }
+    let mut deck_color_sum = 0.0f64;
+    let mut deck_live_cnt = 0usize;
+    for &cid in deck_ref {
+        if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
+            deck_color_sum += color_match_ratio(cid);
+            deck_live_cnt += 1;
+        }
+    }
+    let deck_color_match = if deck_live_cnt > 0 {
+        deck_color_sum / deck_live_cnt as f64
+    } else {
+        0.0
+    };
+
+    // Board power in score-band units (hearts + 0.75 * blades) + stage cost ladder
+    // + Baton reachability + color synergy with hand/deck lives.
+    let board_power = hearts + 0.75 * blades;
+    let w_power: f64 = std::env::var("V14_W_POWER")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.034);
+    let w_cost: f64 = std::env::var("V14_W_COST")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.020);
+    let w_color: f64 = std::env::var("V14_W_COLOR")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.045);
+    let dev_v = w_power * board_power
+        + w_cost * stage_cost
+        + 0.010 * (max_stage_cost as f64)
+        + hand_unlock_bonus
+        + deck_unlocked_weight
+        + w_color * best_hand_color_match
+        + 0.025 * deck_color_match
+        + 0.065 * total_energy
+        - 0.020 * opp_blades;
+
+    live_v + dev_v + hand_v
+}
+
+/// Settle any immediate `Debut` / `Activation` pending choices on a clone inside
+/// Main search using the fast choice handler (never looping > 4 steps).
+pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
+    for _ in 0..4 {
+        if !sim.has_pending_choice() {
+            break;
+        }
+        let acts = game_setup::generate_possible_actions(sim);
+        if acts.is_empty() {
+            break;
+        }
+        let act = crate::bot::strategy_v8::choose_action(sim, &acts, me);
+        let _ = crate::bin_common::execute_and_settle(sim, &act);
+    }
+}
+
+fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
+    let mut seen: Vec<(u8, Option<i16>, Option<u8>, Option<usize>)> =
+        Vec::with_capacity(actions.len());
+    let mut keep: Vec<usize> = Vec::with_capacity(actions.len());
+    for (idx, act) in actions.iter().enumerate() {
+        let p = act.parameters.as_ref();
+        let key = (
+            crate::bot::encoding::action_type_index(&act.action_type),
+            p.and_then(|x| x.card_id),
+            p.and_then(|x| x.stage_area_index),
+            p.and_then(|x| x.ability_index),
+        );
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
+        keep.push(idx);
+    }
+    keep
+}
+
+/// Advance an end-of-Main clone cleanly to the start of `me`'s NEXT turn Main
+/// phase (without peeking at the unknown next-turn draw): increments turn,
+/// resets once-per-turn / deployed-this-turn flags so members played this turn
+/// become legal Baton targets, reactivates stage + energy, adds +1 energy, and
+/// refreshes Constant abilities.
+fn advance_to_next_turn_main(sim: &GameState, me: u8) -> GameState {
+    let mut next = sim.clone();
+    next.turn_number = next.turn_number.saturating_add(1);
+    next.reset_keyword_tracking();
+    {
+        let p = next.seat_player_mut(me);
+        p.deployed_this_turn.clear();
+        p.debut_count_this_turn = 0;
+        p.activate_all_energy_exclude(0);
+        let _ = p.draw_energy();
+    }
+    let stage_ids = next.seat_player(me).stage.stage;
+    for cid in stage_ids {
+        if cid >= 0 {
+            next.mods.add_orientation_modifier(cid, "active");
+        }
+    }
+    next.current_phase = Phase::Main;
+    crate::turn::TurnEngine::check_timing(&mut next);
+    next
+}
+
+fn cheap_next_board_score(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let p = sim.seat_player(me);
+    let hearts = v8_model::supply_hearts(sim, me, db) as f64;
+    let blades = v8_model::active_blades(sim, me, db) as f64;
+    let stage_cost = v8_model::stage_cost(sim, me, db) as f64;
+    let total_energy = p.energy_zone.cards.len() as f64;
+    let max_stage_cost = p
+        .stage
+        .stage
+        .iter()
+        .filter(|&&c| c >= 0)
+        .filter_map(|&c| db.get_card(c).and_then(|card| card.cost))
+        .map(i32::from)
+        .max()
+        .unwrap_or(0) as f64;
+
+    let board_hearts = v8_model::board_pool(sim, me, db);
+    let mut best_color_match = 0.0f64;
+    for &cid in &p.hand.cards {
+        if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
+            let need = v8_model::life_need(sim, cid);
+            let mut total_req = 0i32;
+            let mut covered = 0i32;
+            for c in 1..=6 {
+                let req = i32::from(need[c].max(0));
+                total_req += req;
+                covered += req.min(i32::from(board_hearts[c].max(0)));
+            }
+            if total_req > 0 {
+                let rem = (total_req - covered).max(0);
+                covered += rem.min(i32::from(board_hearts[7].max(0)));
+                best_color_match = best_color_match.max(covered as f64 / total_req as f64);
+            }
+        }
+    }
+
+    let w_power: f64 = std::env::var("V14_W_POWER")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.034);
+    let w_cost: f64 = std::env::var("V14_W_COST")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.020);
+    let w_color: f64 = std::env::var("V14_W_COLOR")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.045);
+
+    w_power * (hearts + 0.75 * blades)
+        + w_cost * stage_cost
+        + 0.010 * max_stage_cost
+        + 0.065 * total_energy
+        + w_color * best_color_match
+}
+
+/// Which evaluator the 2-turn lookahead applies to the simulated NEXT turn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NextTurnEval {
+    /// `v11` default: a scalar board-stat proxy (`cheap_next_board_score`).
+    /// Ignores whether the next-turn board can actually pass its live check.
+    BoardProxy,
+    /// `v13`: the exact end-of-Main leaf (`evaluate_end_of_main`) — exact
+    /// `live_solver` pass probability + yell-score distribution on the simulated
+    /// T+1 board, plus board development. Zero rollout noise.
+    ExactLive,
+}
+
+/// Fast 2-step greedy simulation of `me`'s NEXT turn Main phase (using only
+/// known cards already in hand/waitroom/stage) to measure real 2-turn Baton
+/// chains, energy-untap combos (e.g. 4->7 Emma->2), and recovery payoffs.
+fn simulate_next_turn_value(
+    sim: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    eval: NextTurnEval,
+) -> f64 {
+    let mut cur = advance_to_next_turn_main(sim, me);
+    // The T+1 start-of-Main deck multiset. `advance_to_next_turn_main` only
+    // draws an energy card, so this is the exact T+1 deck; feeding it back as
+    // the root deck keeps any simulated draw/mill inside the greedy search
+    // from perturbing the hypergeometric pass DP.
+    let next_deck = cur.seat_player(me).main_deck.cards.clone();
+    let next_refreshed = cur.seat_player(me).deck_refreshed_this_turn;
+
+    let score_of = |st: &GameState| -> f64 {
+        match eval {
+            NextTurnEval::BoardProxy => cheap_next_board_score(st, me, db),
+            NextTurnEval::ExactLive => {
+                evaluate_end_of_main(st, Some(&next_deck), next_refreshed, me, db)
+            }
+        }
+    };
+
+    let mut best_score = score_of(&cur);
+
+    for _step in 0..2 {
+        if cur.current_phase != Phase::Main || cur.has_pending_choice() {
+            break;
+        }
+        let acts = game_setup::generate_possible_actions(&cur);
+        let keep = deduplicate_main_actions(&acts);
+        let mut ranked: Vec<(usize, i32)> = keep
+            .into_iter()
+            .filter(|&i| acts[i].action_type != ActionType::Pass)
+            .map(|i| {
+                let p = acts[i].parameters.as_ref();
+                let card_score = p
+                    .and_then(|x| x.card_id)
+                    .and_then(|cid| db.get_card(cid))
+                    .map(|c| i32::from(c.cost.unwrap_or(0)) * 2 + i32::from(c.blade) * 2)
+                    .unwrap_or(0);
+                let prio = if acts[i].action_type == ActionType::UseAbility {
+                    card_score + 6
+                } else {
+                    card_score
+                };
+                (i, prio)
+            })
+            .collect();
+        if ranked.is_empty() {
+            break;
+        }
+        ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        ranked.truncate(6);
+
+        let mut step_best_state: Option<GameState> = None;
+        let mut step_best_score = best_score;
+        for (a_idx, _) in ranked {
+            let mut child = cur.clone();
+            let _ = crate::bin_common::execute_and_settle(&mut child, &acts[a_idx]);
+            settle_main_clone(&mut child, me);
+            let sc = score_of(&child);
+            if sc > step_best_score + 1e-6 {
+                step_best_score = sc;
+                step_best_state = Some(child);
+            }
+        }
+        if let Some(next_s) = step_best_state {
+            cur = next_s;
+            best_score = step_best_score;
+        } else {
+            break;
+        }
+    }
+
+    best_score
+}
+
+/// Exact 1-turn transposition-deduplicated Main-phase solver (with 2-turn
+/// lookahead on the top-4 root branches during turns 1..=5).
+pub fn choose_main_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    choose_main_action_with(gs, actions, me, NextTurnEval::BoardProxy)
+}
+
+/// `v13`: identical DAG, but the 2-turn lookahead prices the simulated next
+/// turn with the exact `live_solver` check EV instead of a board proxy.
+pub fn choose_main_action_exact(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    choose_main_action_with(gs, actions, me, NextTurnEval::ExactLive)
+}
+
+fn choose_main_action_with(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    next_eval: NextTurnEval,
+) -> Action {
+    if actions.len() <= 1 || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return crate::bot::strategy_v8::choose_action(gs, actions, me);
+    }
+
+    let _rng = RngGuard::new();
+    let db = &gs.card_database;
+    let fair_root = make_fair_search_root(gs, me);
+    let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
+    let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
+
+    let pass_idx = actions
+        .iter()
+        .position(|a| a.action_type == ActionType::Pass);
+
+    let root_keep = deduplicate_main_actions(actions);
+    let mut best_root_idx = pass_idx.unwrap_or(root_keep[0]);
+    let mut best_root_val = evaluate_end_of_main(&fair_root, Some(&root_deck), root_refreshed, me, db);
+
+    // Track the best end-of-Main (val, state) achieved under each distinct root
+    // action so the top-4 root branches can be reranked by 2-turn lookahead.
+    let mut root_best: Vec<(usize, f64, GameState)> = Vec::with_capacity(root_keep.len() + 1);
+    root_best.push((best_root_idx, best_root_val, fair_root.clone()));
+    let record_root = |rb: &mut Vec<(usize, f64, GameState)>, r: usize, v: f64, s: &GameState| {
+        if let Some(entry) = rb.iter_mut().find(|(idx, _, _)| *idx == r) {
+            if v > entry.1 {
+                entry.1 = v;
+                entry.2 = s.clone();
+            }
+        } else {
+            rb.push((r, v, s.clone()));
+        }
+    };
+
+    let mut visited: HashSet<MainStateKey> = HashSet::with_capacity(64);
+    visited.insert(state_key(&fair_root, me, db));
+
+    // Pass 1: evaluate EVERY distinct non-Pass root action at depth 1.
+    let mut root_children: Vec<(usize, f64, GameState)> = Vec::with_capacity(root_keep.len());
+    for &r_idx in &root_keep {
+        if actions[r_idx].action_type == ActionType::Pass {
+            continue;
+        }
+        let mut child = fair_root.clone();
+        let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
+        settle_main_clone(&mut child, me);
+
+        let c_key = state_key(&child, me, db);
+        let val = evaluate_end_of_main(&child, Some(&root_deck), root_refreshed, me, db);
+        let is_new = visited.insert(c_key);
+        record_root(&mut root_best, r_idx, val, &child);
+        if val > best_root_val + 1e-6 {
+            best_root_val = val;
+            best_root_idx = r_idx;
+        }
+        if is_new && child.current_phase == Phase::Main && !child.has_pending_choice() {
+            root_children.push((r_idx, val, child));
+        }
+    }
+
+    // Pass 2: expand top-5 root branches purely by Pass-1 value, PLUS up to 2
+    // net-energy-efficient setup plays (e.g. Baton into energy-untapping 7-cost
+    // Emma), PLUS up to 2 hand-gaining `UseAbility` branches (e.g. 2-cost
+    // sacrifice-to-recover from waitroom whose raw Pass-1 board score dips
+    // before the recovered card or freed slot is used).
+    let root_active_energy = fair_root.seat_player(me).energy_zone.active_count();
+    let root_stage_cost = v8_model::stage_cost(&fair_root, me, db);
+    let root_hand_len = fair_root.seat_player(me).hand.cards.len();
+    root_children.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut pass2_nodes: Vec<(usize, f64, GameState)> = Vec::with_capacity(9);
+    let mut extra_setup = 0usize;
+    let mut extra_recover = 0usize;
+    for (idx, item) in root_children.into_iter().enumerate() {
+        if idx < 5 {
+            pass2_nodes.push(item);
+        } else {
+            let child_e = item.2.seat_player(me).energy_zone.active_count();
+            let child_sc = v8_model::stage_cost(&item.2, me, db);
+            let child_h = item.2.seat_player(me).hand.cards.len();
+            let is_recover = actions[item.0].action_type == ActionType::UseAbility
+                && child_h > root_hand_len;
+            if is_recover && extra_recover < 2 {
+                pass2_nodes.push(item);
+                extra_recover += 1;
+            } else if extra_setup < 2
+                && child_e + 1 >= root_active_energy
+                && child_sc > root_stage_cost
+            {
+                pass2_nodes.push(item);
+                extra_setup += 1;
+            }
+        }
+    }
+
+    const MAX_FOLLOWUPS_PER_BRANCH: usize = 5;
+    let mut depth2_children: Vec<(usize, f64, GameState)> = Vec::with_capacity(35);
+    for (r_idx, _, node) in pass2_nodes {
+        let next_acts = game_setup::generate_possible_actions(&node);
+        let next_keep = deduplicate_main_actions(&next_acts);
+        let mut scored_next: Vec<(usize, i32)> = next_keep
+            .into_iter()
+            .filter(|&i| next_acts[i].action_type != ActionType::Pass)
+            .map(|i| {
+                let card_opt = next_acts[i]
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.card_id)
+                    .and_then(|cid| db.get_card(cid));
+                let stat_score = if let Some(c) = card_opt {
+                    i32::from(c.cost.unwrap_or(0)) + i32::from(c.blade) * 2
+                } else {
+                    0
+                };
+                // Fair priority: high-stat deploys compete equally with activations.
+                let prio = if next_acts[i].action_type == ActionType::UseAbility {
+                    stat_score + 6
+                } else {
+                    stat_score
+                };
+                (i, prio)
+            })
+            .collect();
+        scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        scored_next.truncate(MAX_FOLLOWUPS_PER_BRANCH);
+
+        for (n_idx, _) in scored_next {
+            let mut next_state = node.clone();
+            let _ = crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]);
+            settle_main_clone(&mut next_state, me);
+
+            let n_key = state_key(&next_state, me, db);
+            if !visited.insert(n_key) {
+                continue;
+            }
+            let val = evaluate_end_of_main(&next_state, Some(&root_deck), root_refreshed, me, db);
+            record_root(&mut root_best, r_idx, val, &next_state);
+            if val > best_root_val + 1e-6 {
+                best_root_val = val;
+                best_root_idx = r_idx;
+            }
+            if next_state.current_phase == Phase::Main && !next_state.has_pending_choice() {
+                depth2_children.push((r_idx, val, next_state));
+            }
+        }
+    }
+
+    // Pass 3: expand top-3 depth-2 states (up to 4 followups each) to depth 3
+    // so 3-action turns (e.g. deploy -> baton -> deploy/activate on 6+ energy)
+    // are planned end-to-end instead of greedily.
+    depth2_children.sort_by(|a, b| b.1.total_cmp(&a.1));
+    depth2_children.truncate(3);
+
+    const MAX_DEPTH3_FOLLOWUPS: usize = 4;
+    for (r_idx, _, node) in depth2_children {
+        let next_acts = game_setup::generate_possible_actions(&node);
+        let next_keep = deduplicate_main_actions(&next_acts);
+        let mut scored_next: Vec<(usize, i32)> = next_keep
+            .into_iter()
+            .filter(|&i| next_acts[i].action_type != ActionType::Pass)
+            .map(|i| {
+                let card_opt = next_acts[i]
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.card_id)
+                    .and_then(|cid| db.get_card(cid));
+                let stat_score = if let Some(c) = card_opt {
+                    i32::from(c.cost.unwrap_or(0)) + i32::from(c.blade) * 2
+                } else {
+                    0
+                };
+                let prio = if next_acts[i].action_type == ActionType::UseAbility {
+                    stat_score + 6
+                } else {
+                    stat_score
+                };
+                (i, prio)
+            })
+            .collect();
+        scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        scored_next.truncate(MAX_DEPTH3_FOLLOWUPS);
+
+        for (n_idx, _) in scored_next {
+            let mut next_state = node.clone();
+            let _ = crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]);
+            settle_main_clone(&mut next_state, me);
+
+            let n_key = state_key(&next_state, me, db);
+            if !visited.insert(n_key) {
+                continue;
+            }
+            let val = evaluate_end_of_main(&next_state, Some(&root_deck), root_refreshed, me, db);
+            record_root(&mut root_best, r_idx, val, &next_state);
+            if val > best_root_val + 1e-6 {
+                best_root_val = val;
+                best_root_idx = r_idx;
+            }
+        }
+    }
+
+    // 2-Turn Lookahead Reranking (turns 1..=5): simulate next turn's Main phase
+    // on the top-4 root branches PLUS up to 2 hand-gaining `UseAbility` branches
+    // (e.g. sacrifice 2-cost to recover a boss member for next turn's Baton).
+    if gs.turn_number <= 5
+        && root_best.len() > 1
+        && std::env::var("V11_NO_LOOKAHEAD").as_deref() != Ok("1")
+    {
+        root_best.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut la_candidates: Vec<(usize, f64, GameState)> = Vec::with_capacity(6);
+        let mut la_recover = 0usize;
+        for (idx, item) in root_best.into_iter().enumerate() {
+            if idx < 4 {
+                la_candidates.push(item);
+            } else if la_recover < 2
+                && actions[item.0].action_type == ActionType::UseAbility
+                && item.2.seat_player(me).hand.cards.len() > root_hand_len
+            {
+                la_candidates.push(item);
+                la_recover += 1;
+            }
+        }
+        let mut best_la_idx = best_root_idx;
+        let mut best_la_val = f64::NEG_INFINITY;
+        let pre_la_idx = best_root_idx;
+        // `V11_TRACE_LA=1` prints the per-branch 2-turn-lookahead table. This is
+        // how a lookahead change is shown to actually move decisions instead of
+        // being assumed to (an `eprintln!` in the policy path is UNTRACED, so it
+        // is a defect finder, never a source of numbers).
+        let trace_la = std::env::var("V11_TRACE_LA").as_deref() == Ok("1");
+        // Combination rule for the 2-turn lookahead.
+        //
+        // `BoardProxy` (v11) SUMS `val1 + 0.35 * next_v`. The two terms are in
+        // different units there — `val1` is a win-probability-scale end-of-Main
+        // value, `next_v` a board-score proxy — so the 0.35 is a units fudge
+        // tuned by measurement.
+        //
+        // `ExactLive` puts both terms on the same scale, and then summing them
+        // double-counts: `next_v` is already the value of the T+1 state and
+        // subsumes most of `val1`, so `val1 + 0.35*next_v` ends up ordering
+        // branches almost entirely by the next turn. `V13_BLEND_W=w` blends
+        // instead, `(1-w)*val1 + w*next_v`, which is the scale-correct form.
+        let blend_w: Option<f64> = std::env::var("V13_BLEND_W")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|w| (0.0..=1.0).contains(w));
+        for (r_idx, val1, state1) in la_candidates {
+            let next_v = simulate_next_turn_value(&state1, me, db, next_eval);
+            let la_w: f64 = std::env::var("V14_LA_W")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.35);
+            let combined = match blend_w {
+                Some(w) => (1.0 - w) * val1 + w * next_v,
+                None => val1 + la_w * next_v,
+            };
+            if trace_la {
+                eprintln!(
+                    "v11 la t{} me{} eval={:?} root={} val1={:.4} next_v={:.4} comb={:.4}",
+                    gs.turn_number, me, next_eval, r_idx, val1, next_v, combined,
+                );
+            }
+            if combined > best_la_val + 1e-6 {
+                best_la_val = combined;
+                best_la_idx = r_idx;
+            }
+        }
+        best_root_idx = best_la_idx;
+        if trace_la {
+            eprintln!(
+                "v11 la verdict t{} me{} eval={:?} pre={} post={} changed={}",
+                gs.turn_number,
+                me,
+                next_eval,
+                pre_la_idx,
+                best_root_idx,
+                pre_la_idx != best_root_idx,
+            );
+        }
+    }
+
+    actions[best_root_idx].clone()
+}
+
+/// Fast 1-pass Main-phase action selector for inner rollout steps inside `v12`
+/// PIMC (Pass 1 only, no Pass 2/3, no 2-turn lookahead, fast board+1-live eval).
+pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    if actions.len() <= 1 || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return crate::bot::strategy_v8::choose_action(gs, actions, me);
+    }
+    let db = &gs.card_database;
+    let pass_idx = actions
+        .iter()
+        .position(|a| a.action_type == ActionType::Pass);
+    let root_keep = deduplicate_main_actions(actions);
+    let mut best_idx = pass_idx.unwrap_or(root_keep[0]);
+    let mut best_val = cheap_next_board_score(gs, me, db);
+    // Add live-phase pass check for fast rollout awareness of immediate checks.
+    let base_live = live_solver::evaluate_live_phase_value_fast(gs, me, db);
+    best_val += base_live;
+
+    for &r_idx in &root_keep {
+        if actions[r_idx].action_type == ActionType::Pass {
+            continue;
+        }
+        let mut child = compact_clone(gs);
+        let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
+        settle_main_clone(&mut child, me);
+        let val = cheap_next_board_score(&child, me, db)
+            + live_solver::evaluate_live_phase_value_fast(&child, me, db);
+        if val > best_val + 1e-6 {
+            best_val = val;
+            best_idx = r_idx;
+        }
+    }
+    actions[best_idx].clone()
+}
+
+/// Return the top-`k` distinct root `(action_idx, combined_score)` candidates
+/// from `v11`'s full 3-pass + 2-turn-lookahead Main DAG for `v12` PIMC reranking.
+pub fn top_root_candidates(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    k: usize,
+) -> Vec<(usize, f64)> {
+    if actions.len() <= 1 || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return vec![(0, 0.0)];
+    }
+    let _rng = RngGuard::new();
+    let db = &gs.card_database;
+    let fair_root = make_fair_search_root(gs, me);
+    let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
+    let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
+
+    let pass_idx = actions
+        .iter()
+        .position(|a| a.action_type == ActionType::Pass);
+    let root_keep = deduplicate_main_actions(actions);
+    let root_pass_idx = pass_idx.unwrap_or(root_keep[0]);
+    let root_pass_val = evaluate_end_of_main(&fair_root, Some(&root_deck), root_refreshed, me, db);
+
+    let mut root_best: Vec<(usize, f64, GameState)> = Vec::with_capacity(root_keep.len() + 1);
+    root_best.push((root_pass_idx, root_pass_val, fair_root.clone()));
+
+    let mut visited: HashSet<MainStateKey> = HashSet::with_capacity(64);
+    visited.insert(state_key(&fair_root, me, db));
+
+    let mut root_children: Vec<(usize, f64, GameState)> = Vec::with_capacity(root_keep.len());
+    for &r_idx in &root_keep {
+        if actions[r_idx].action_type == ActionType::Pass {
+            continue;
+        }
+        let mut child = fair_root.clone();
+        let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
+        settle_main_clone(&mut child, me);
+        let c_key = state_key(&child, me, db);
+        let val = evaluate_end_of_main(&child, Some(&root_deck), root_refreshed, me, db);
+        let is_new = visited.insert(c_key);
+        root_best.push((r_idx, val, child.clone()));
+        if is_new && child.current_phase == Phase::Main && !child.has_pending_choice() {
+            root_children.push((r_idx, val, child));
+        }
+    }
+
+    // Pass 2 on top-5 + setup/recover branches to surface multi-step scores.
+    let root_active_energy = fair_root.seat_player(me).energy_zone.active_count();
+    let root_stage_cost = v8_model::stage_cost(&fair_root, me, db);
+    let root_hand_len = fair_root.seat_player(me).hand.cards.len();
+    root_children.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut pass2_nodes: Vec<(usize, f64, GameState)> = Vec::with_capacity(9);
+    let mut extra_setup = 0usize;
+    let mut extra_recover = 0usize;
+    for (idx, item) in root_children.into_iter().enumerate() {
+        if idx < 5 {
+            pass2_nodes.push(item);
+        } else {
+            let child_e = item.2.seat_player(me).energy_zone.active_count();
+            let child_sc = v8_model::stage_cost(&item.2, me, db);
+            let child_h = item.2.seat_player(me).hand.cards.len();
+            if actions[item.0].action_type == ActionType::UseAbility
+                && child_h > root_hand_len
+                && extra_recover < 2
+            {
+                pass2_nodes.push(item);
+                extra_recover += 1;
+            } else if extra_setup < 2
+                && child_e + 1 >= root_active_energy
+                && child_sc > root_stage_cost
+            {
+                pass2_nodes.push(item);
+                extra_setup += 1;
+            }
+        }
+    }
+
+    for (r_idx, _, node) in pass2_nodes {
+        let next_acts = game_setup::generate_possible_actions(&node);
+        let next_keep = deduplicate_main_actions(&next_acts);
+        let mut scored_next: Vec<(usize, i32)> = next_keep
+            .into_iter()
+            .filter(|&i| next_acts[i].action_type != ActionType::Pass)
+            .map(|i| {
+                let card_opt = next_acts[i]
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.card_id)
+                    .and_then(|cid| db.get_card(cid));
+                let stat_score = card_opt
+                    .map(|c| i32::from(c.cost.unwrap_or(0)) + i32::from(c.blade) * 2)
+                    .unwrap_or(0);
+                let prio = if next_acts[i].action_type == ActionType::UseAbility {
+                    stat_score + 6
+                } else {
+                    stat_score
+                };
+                (i, prio)
+            })
+            .collect();
+        scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        scored_next.truncate(4);
+        for (n_idx, _) in scored_next {
+            let mut next_state = node.clone();
+            let _ = crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]);
+            settle_main_clone(&mut next_state, me);
+            if !visited.insert(state_key(&next_state, me, db)) {
+                continue;
+            }
+            let val = evaluate_end_of_main(&next_state, Some(&root_deck), root_refreshed, me, db);
+            if let Some(entry) = root_best.iter_mut().find(|(idx, _, _)| *idx == r_idx) {
+                if val > entry.1 {
+                    entry.1 = val;
+                    entry.2 = next_state;
+                }
+            }
+        }
+    }
+
+    root_best.sort_by(|a, b| b.1.total_cmp(&a.1));
+    root_best
+        .into_iter()
+        .take(k)
+        .map(|(idx, v, _)| (idx, v))
+        .collect()
+}
