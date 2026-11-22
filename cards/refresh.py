@@ -253,6 +253,40 @@ def provenance():
     return False
 
 
+def wire_contract():
+    """Run the Python wire-contract tests. Returns True when every module passes.
+
+    These are NOT cargo tests and they are NOT pytest: `_runner.py` discovers
+    `test_*` callables explicitly and treats a module that yields zero tests as a
+    hard failure. They guard the encoder/decoder contract that no other gate can
+    see — most importantly
+    `test_ability_compiler.py::test_action_table_entries_are_all_executable_or_documented`,
+    which is the only thing proving that every `action` name
+    `ACTION_TO_VARIANT_TAG` can emit is a name `ActionType::from_str` can read
+    (it derives the executable set from `enums.rs`). Without it the failure mode
+    is silent: `decode_effect_field` logs `unknown action string` and keeps the
+    default action, so the ability executes as something it is not.
+
+    They had never been wired into any gate — CI runs only `cargo test` — so a
+    clean `--check` said nothing about them. That is the same rot that took the
+    `json_path_test` oracle down to a compile error nobody noticed.
+    """
+    step("python wire-contract tests")
+    tests_dir = CARDS / "ability_extraction" / "tests"
+    modules = sorted(tests_dir.glob("test_*.py"))
+    if not modules:
+        print(f"!! no wire-contract test modules under {tests_dir}", flush=True)
+        return False
+    ok = True
+    for module in modules:
+        print(f"$ {PY} {module.name}", flush=True)
+        code = subprocess.call([PY, str(module)], cwd=str(tests_dir))
+        if code != 0:
+            print(f"\n!! {module.name} FAILED (exit {code})", flush=True)
+            ok = False
+    return ok
+
+
 def check():
     """Every gate, without writing anything. Returns True when clean."""
     step("verify")
@@ -274,6 +308,8 @@ def check():
 
     ok = run("card art parity", ["fetch_missing_images.py", "--check"], optional=True)
     results.append(("card art parity", ok))
+
+    results.append(("wire contract", wire_contract()))
 
     step("summary")
     width = max(len(name) for name, _ in results)

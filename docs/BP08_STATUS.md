@@ -31,7 +31,7 @@ Run from the repository root / `engine`:
 |---|---|---|
 | Full Rust suite | `cd engine && cargo test --test run_all` | **4853 passed; 0 failed; 0 ignored** |
 | Parser round-trip + semantic baseline | `py -3 cards/ability_extraction/extract_card_abilities.py --validate-only` | 0 mismatches, 0 issues |
-| Artifact freshness (5 gates) | `python cards/refresh.py --check` | PASS ×5, `clean` |
+| Artifact freshness (6 gates) | `python cards/refresh.py --check` | PASS ×6, `clean` |
 | Inventory + quality ratchets | `python cards/test_inventory.py --check --check-json` | PASS; 1093/1093 abilities referenced, 4860 parsed tests, 648 baselined drain loops across 288 files |
 | Pipeline dashboard | `py -3 cards/pipeline_report.py` | `semantic issues: 0`; `custom/do_nothing: 0`; `untested: 0 / 936` |
 | Group-filter validator | inside the extractor | “All bracketed names have matching filter fields.” |
@@ -732,9 +732,11 @@ every one of them silently accepts a wrong encoding:
 # regenerate every artifact from cards/cards.json
 py -3 cards/refresh.py --no-images
 
-# parser semantics + freshness / round-trip / provenance / art parity
-py -3 cards/ability_extraction/extract_card_abilities.py --validate-only
-py -3 cards/refresh.py --check
+# parser semantics + freshness / round-trip / provenance / art parity /
+# the Python wire-contract tests (use plain `python`, not `py -3` — see the
+# interpreter note under §1)
+python cards/ability_extraction/extract_card_abilities.py --validate-only
+python cards/refresh.py --check
 
 # regenerate inventory and coverage views after adding/removing tests
 py -3 cards/test_inventory.py
@@ -762,7 +764,7 @@ Last verified committed baseline (2026-11-22):
 extract --validate-only  →  1093 abilities checked; 0 mismatches; 0 issues
 refresh.py --check       →  PASS build provenance / parser round-trip /
                             inventory freshness / name_key freshness /
-                            card art parity        →  clean
+                            card art parity / wire contract  →  clean
 test_inventory.py --check --check-json
                          →  PASS; 1093/1093 abilities referenced
                             (0 untested), 900 cards, 4860 parsed tests,

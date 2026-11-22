@@ -648,6 +648,40 @@ Recorded so the same ground is not re-hunted.
 Also checked and clean: `is_null` abilities (2, both genuinely textless), and
 abilities with printed text but no encoded action (0).
 
+### UWG — an unrun guard: the Python wire-contract tests had no gate (FIXED 2026-11-22)
+
+**Found by:** following §3.4's "the bytecode decoder silently falls back" debt to
+its guard, and asking whether anything *runs* that guard.
+
+`decode_effect_field`'s `"action"` arm logs `unknown action string` and then
+**leaves `*action` at `ActionType::default()`** — so an action string the Rust
+decoder cannot read does not fail, it executes the effect as whatever the default
+action happens to do, with another action's fields. That is the silent-fallback
+shape §3.4 describes.
+
+The encoder side is guarded properly. `compile_abilities.py`'s
+`ACTION_TO_VARIANT_TAG` doc records that every name in it must be
+`ActionType::from_str`-acceptable, five legacy spellings (`draw`, `look`,
+`reveal_effect`, `double_baton_touch`, `set_card_identity_all_regions`) were
+deleted rather than aliased for exactly this reason, and
+`test_ability_compiler.py::test_action_table_entries_are_all_executable_or_documented`
+enforces it by deriving the executable set from `enums.rs`. There is also
+`test_no_corpus_name_is_unclassified` for the names cards actually use.
+
+**The defect was that neither test ever ran.** `engine-tests.yml` invokes only
+`cargo test`, and `refresh.py --check` did not include the Python tests, so all
+six modules (51 tests) were dead weight — green by absence. This is the same rot
+the workflow's own comments describe for the `json_path_test` oracle ("the oracle
+had silently rotted into a compile error ... because the one gate that would
+compile it was not run anywhere"). It recurred one layer over.
+
+**Fix.** `refresh.py --check` gains a sixth gate, `wire contract`, which runs
+every `cards/ability_extraction/tests/test_*.py` through `_runner.py` (no pytest;
+a module yielding zero tests is already a hard failure there). `engine-tests.yml`
+gains a matching step so CI runs them too, and `cards/refresh.py` is added to the
+workflow's path triggers so editing the gate itself re-runs it. All 51 tests
+passed on first wiring — the contract was intact, it was simply unverified.
+
 ### D10 — a value list narrowed by a scalar (FIXED 2026-10-31)
 `PL!SP-bp1-003-*` 嵐千砂都: 「コストの合計が、**10、20、30、40、50のいずれか**の場合」 used to
 parse to `values: [10,20,30,40,50]` **and** `count: 10, cost_total: 10` — the list correct, the

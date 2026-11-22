@@ -9,6 +9,7 @@ on:
       - 'cards/compile_abilities.py'
       - 'cards/compile_cards.py'
       - 'cards/build_lib.py'
+      - 'cards/refresh.py'
       - 'cards/ability_extraction/**'
       - 'cards/generate_condition_decoder.py'
       - 'cards/generate_effect_decoder.py'
@@ -22,6 +23,7 @@ on:
       - 'cards/compile_abilities.py'
       - 'cards/compile_cards.py'
       - 'cards/build_lib.py'
+      - 'cards/refresh.py'
       - 'cards/ability_extraction/**'
       - 'cards/generate_condition_decoder.py'
       - 'cards/generate_effect_decoder.py'
@@ -101,3 +103,23 @@ jobs:
       - name: Run library unit tests
         working-directory: engine
         run: cargo test --lib --locked
+
+      # The Python wire-contract tests under cards/ability_extraction/tests had
+      # never been run by ANY gate: CI runs only cargo test, and `refresh.py
+      # --check` did not include them either. They are the only proof that every
+      # `action` name the encoder can emit is one the Rust decoder can read
+      # (test_ability_compiler.py derives the executable set from enums.rs).
+      # Without that check the failure mode is silent: `decode_effect_field`
+      # logs "unknown action string" and KEEPS THE DEFAULT ACTION, so the
+      # ability executes as something it is not. Same rot as the json_path_test
+      # oracle above — a guard nobody runs is a guard that has already failed.
+      # They run via `_runner.py` (no pytest; a module yielding zero tests is a
+      # hard failure). `refresh.py --check` runs the same set locally.
+      - name: Run Python wire-contract tests
+        run: |
+          set -e
+          cd cards/ability_extraction/tests
+          for f in test_*.py; do
+            echo "== $f"
+            python3 "$f"
+          done
