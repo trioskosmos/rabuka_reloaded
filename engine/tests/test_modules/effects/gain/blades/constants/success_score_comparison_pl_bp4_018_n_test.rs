@@ -34,9 +34,9 @@ fn pl_bp4_018_n_higher_own_success_score_grants_blades() {
         .push(own_live);
     game.state.recalculate_constants();
     let blade = game.state.mods.get_blade_modifier(card);
-    assert!(
-        blade >= 2,
-        "Should gain blade ×2 when own score {} > opponent score {} (got {})",
+    assert_eq!(
+        blade, 2,
+        "ブレード×2 — exactly two blades when own score {} > opponent score {} (got {})",
         1,
         0,
         blade

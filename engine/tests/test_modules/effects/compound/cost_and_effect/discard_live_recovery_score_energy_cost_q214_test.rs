@@ -222,11 +222,20 @@ fn discard_then_live_recovery_pays_score_energy_or_declines_q214() {
         assert!(game.has_pending_choice(), "should prompt to pay 2 energy");
         game.select_option(0); // Select Option 0 (No/Decline)
 
-        // Verify state: Live card is NOT in hand, still in waitroom
+        // Verify state: the mandatory hand discard stays paid, the optional energy payment does not.
         assert_eq!(
             game.state.player1.energy_zone.active_count(),
             5,
             "energy should remain unchanged"
+        );
+        assert!(
+            !game.state.player1.hand.cards.contains(&hand_cost_filler),
+            "手札を1枚控え室に置く is the mandatory cost; declining the later energy payment \
+             must not roll it back"
+        );
+        assert!(
+            game.state.player1.waitroom.cards.contains(&hand_cost_filler),
+            "the mandatory cost card must be in the waitroom after the decline"
         );
         assert!(
             !game.state.player1.hand.cards.contains(&discard_live),

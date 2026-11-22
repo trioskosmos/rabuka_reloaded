@@ -986,6 +986,10 @@ fn kanono_formation_change_can_be_declined() {
     let kanono = game.id("PL!SP-sd2-001-SD2");
     let filler = game.id("PL!-sd1-010-SD");
     game.state.player1.main_deck.cards.push(filler);
+    let drawn = filler;
+    let deck_before = game.state.player1.main_deck.cards.len();
+    let hand_before = game.state.player1.hand.cards.len();
+    assert_eq!(deck_before, 1, "precondition: the deck must hold exactly one draw card");
 
     let other = game.id("PL!SP-bp1-014-N");
     let before = [other, kanono, -1];
@@ -1006,6 +1010,22 @@ fn kanono_formation_change_can_be_declined() {
     assert!(
         !game.has_pending_choice(),
         "declining must end the ability, not park a prompt"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before - 1,
+        "カードを1枚引く is mandatory and precedes the optional formation change; \
+         declining the later clause must not roll the draw back"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        hand_before + 1,
+        "the drawn card must still be in hand after the decline"
+    );
+    assert!(
+        game.state.player1.hand.cards.contains(&drawn),
+        "and it must be the card that was on top of the deck (got {:?})",
+        game.state.player1.hand.cards
     );
     assert_eq!(
         game.state.player1.stage.stage, before,

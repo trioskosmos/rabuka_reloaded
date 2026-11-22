@@ -104,7 +104,7 @@ fn s_pr_042_pr_constant_six_combined_staged_members_gains_heart02_and_heart04() 
     const H04: rabuka_engine::card::HeartColor = rabuka_engine::card::HeartColor::Heart04;
     let h02 = game.state.mods.get_heart_modifier(me, H02);
     let h04 = game.state.mods.get_heart_modifier(me, H04);
-    if h02 == 0 || h04 == 0 {
+    if h02 != 1 || h04 != 1 {
         panic!(
             "heart02={} heart04={}\nstaged p1={:?} p2={:?}\nstatuses={:#?}",
             h02,
@@ -114,8 +114,8 @@ fn s_pr_042_pr_constant_six_combined_staged_members_gains_heart02_and_heart04() 
             game.state.constant_ability_statuses
         );
     }
-    assert!(h02 > 0, "6 staged members -> heart02 granted");
-    assert!(h04 > 0, "6 staged members -> heart04 granted");
+    assert_eq!(h02, 1, "{{heart_02}} is printed once, so exactly +1 (got {})", h02);
+    assert_eq!(h04, 1, "{{heart_04}} is printed once, so exactly +1 (got {})", h04);
 }
 
 #[test]
