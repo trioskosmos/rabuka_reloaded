@@ -155,6 +155,48 @@ fn both_named_members_reactivate_maki() {
     );
 }
 
+/// Q314 — 「2人とも」needs TWO members, one bearing each name. A single DUO
+/// card prints both 星空 凛 and 小泉花陽, but the ruling says it is treated as
+/// EITHER one, so DUO alone must not satisfy the compound 「凛いる」∧「花陽いる」
+/// gate. The extra member may be either name.
+#[test]
+fn q314_a_lone_duo_does_not_satisfy_both_named_members() {
+    let mut game = setup(&[("PL!-pb2-000-R", 1)]);
+    let maki = maki_of(&game);
+    let duo = game.state.player1.stage.stage[1];
+    game.assert_card_identity(duo, "PL!-pb2-000-R");
+
+    game.activate_ability(maki);
+    drain(&mut game);
+
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        1,
+        "the OR gate still sees a named character — the draw branch fires"
+    );
+    assert_eq!(
+        wait_state(&game, maki),
+        Some("wait".to_string()),
+        "Q314: one DUO card is 「星空 凛」か「小泉花陽」, not both → no reactivation"
+    );
+}
+
+#[test]
+fn q314_a_duo_plus_one_named_member_reactivates_maki() {
+    let mut game = setup(&[("PL!-pb2-000-R", 1), (RIN, 2)]);
+    let maki = maki_of(&game);
+
+    game.activate_ability(maki);
+    drain(&mut game);
+
+    assert_ne!(
+        wait_state(&game, maki),
+        Some("wait".to_string()),
+        "Q314: 「星空 凛」か「小泉花陽」のいずれかがもう1人」 — the DUO plus one \
+         separate named member clears the gate"
+    );
+}
+
 /// ターン1回 — a second activation in the same turn is refused.
 #[test]
 fn only_one_activation_per_turn() {

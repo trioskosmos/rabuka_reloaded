@@ -1,6 +1,12 @@
 # Mathematical Solver (`v11` / `BotKind::V11`) — Architecture & Status
 
-> **Status:** Implemented & verified (`4,853` engine tests green; **`65.88%`** 6-deck average vs `v8` — every deck ≥ 60%, **`73.00%`** on `5CP3Z idou`, **`69.00%`** on `aqours_cup`, **`65.00%`** on `aiscream 37PMZ`, **`62.00%`** on `muse_cup`, **`60.00%` / `62.50%`** on `nijigaku_cup`, **`72.50%`** vs `v7`, **`64.00%`** vs omniscient `vbr`).
+> **Status:** `v15` is the current rung: `v14` with the 2-turn Main-phase
+> lookahead rerank removed — same strength, **30% faster** (§4.6). Three further
+> arms (policy T+1, identity-rich dedup, wider DAG) were measured in §4.7;
+> none was promoted. `v14` is the
+> zero-`v8_live` first-principles solver at a **`71.25%`** 6-deck average vs `v8`
+> (every deck ≥ 68%). `v11` remains the frozen historical rung at **`65.88%`**.
+> Engine suite green at `4,860` tests.
 > **Code:** [engine/src/bot/solver/](../engine/src/bot/solver/mod.rs), [engine/src/bot/v10_live_solver.rs](../engine/src/bot/v10_live_solver.rs), wired in [engine/src/bot/registry.rs](../engine/src/bot/registry.rs).
 
 ---
@@ -179,13 +185,184 @@ candidate. Switches: `V13_BLEND_W=<0..1>` and `V11_TRACE_LA=1`.
 
 ---
 
+## 4.6 `v15` — Lookahead Removal, and Three Measured-Negative Arms (2026-11-22/23)
+
+`v15` (`BotKind::V15`, `solver::choose_action_v15`) is `v14` with **one** change:
+the 2-turn Main-phase lookahead rerank in `main_dag` is off by default
+(`V15_LA_MODE=2`). Every arm added in this pass is individually ablatable, and
+`V15_LA_MODE=0` reproduces `v14` exactly.
+
+### The finding that produced `v15`
+
+The rerank priced branches as `val1 + w * next_v`, where `val1` is a
+win-probability-scale end-of-Main value (branch spread ≈ 0.1) and `next_v` is a
+raw board score (level ≈ 1.5). Rewriting it in difference form —
+`val1 + w * (next_v - next_v_root)`, i.e. the branch's marginal T+1 contribution
+against the same rollout started from the root — is **bit-for-bit identical**:
+
+| `V15_LA_MODE=1` weight | `aqours_cup` vs `v8` | actions |
+|---|---|---:|
+| `w = 0.35` | 304 – 96 | 16,920 |
+| `w = 0.70` | 304 – 96 | 16,920 |
+| `w = 1.50` | 304 – 96 | 16,920 |
+
+Identical results at three weights is not a coincidence to tune around: it is
+proof that **the level never reordered a single branch**. Subtracting a constant
+cannot reorder. So the term's only contribution to the decision is the
+*difference*, and §5.0 already explains why that difference carries no
+root-conditional information — the greedy 2-step rollout re-optimises T+1 from
+scratch and converges to the same board from different roots. What is left is
+noise overriding the exact evaluator.
+
+### Measured effect of turning it off (`n = 400`/deck, seed `11`, 0 draws)
+
+| Deck | `v14` vs `v8` | `v15` vs `v8` | Δ |
+|---|---:|---:|---:|
+| `aqours_cup` | 304 – 96 (76.00%) | **308 – 92 (77.00%)** | **+1.00 pp** |
+| `nijigaku_cup` | 283 – 117 (70.75%) | **286 – 114 (71.50%)** | **+0.75 pp** |
+| `5CP3Z idou` | 284 – 116 (71.00%) | 282 – 118 (70.50%) | −0.50 pp |
+| **Total (`1,200g`)** | 871 – 329 (72.58%) | **876 – 324 (73.00%)** | **+0.42 pp** |
+
+Head-to-head, both seats, `aqours_cup` seed `11` (`800g`): `v15` **405 – 395**
+(`50.63%`); the seat split is `66.75%` as P1 and `34.50%` as P2, and `v14`'s
+mirror-image run is `65.50%` / `33.25%` — i.e. `v15` is **+1.25 pp in each
+seat**, so the aggregate is not a seat artefact.
+
+**Wall clock: 11.25 s → 7.85 s for 400 games on `5CP3Z idou` (−30%).** The
+rerank ran 6 extra full T+1 greedy playouts per Main decision and bought nothing.
+
+Honest read: **+0.42 pp over 1,200 games is inside one standard error** (±1.3 pp).
+The strength claim is "no worse"; the speed claim (−30%) is solid and is the
+reason to ship it. The freed budget is the natural place to spend the next
+experiment (see §5).
+
+### Three arms measured NEGATIVE this pass (all default OFF, all re-runnable)
+
+1. **Count-conditioned opponent score distribution** (`V15_COUNT_SCORE_W`,
+   `belief::opp_score_dist_by_count`). Rule 8.2.2 makes the committed card
+   COUNT public, and `OppModel::score_dist` ignored it — derived from board
+   supply alone. Conditioning the shape on the count by convolving the mirror
+   decklist's printed Live scores is legitimate but **loses**: `w = 0.55` cost
+   0.75 pp on `aqours_cup` (301 – 99 vs 304 – 96). Why: the unconditional
+   convolution models a RANDOM set, but a rational opponent CHOOSES
+   high-scoring lives, so the count-conditioned shape under-predicts their
+   score. Raising the centre instead also loses (`V8_OPP_SCORE_BIAS=1` → 298,
+   `=2` → 297), which kills the "just uplift it" follow-up too.
+2. **First-Attacker Stackelberg response** (`V15_FA`). The CFR+ equilibrium
+   `opp_q` was computed on every live-set decision and then never used — the
+   final selection priced candidates against the fixed prior `cal_opp`. Wiring
+   the equilibrium in (`V15_FA=1`) cost 0.75 pp, worst-case archetype
+   (`V15_FA=2`) cost 1.00 pp. The prior already prices the node correctly,
+   because the opponent responds to our COUNT, not to our score.
+3. **Removing the board-power term from `dev_v`** (`V14_W_POWER=0`). Sweep:
+   `aqours_cup` +0.75 pp, `nijigaku_cup` −0.75 pp, `5CP3Z idou` **−2.50 pp**,
+   `muse_cup` +0.75 pp. The board term is not pure double-counting — it is
+   load-bearing on the Baton-ladder deck.
+
+---
+
+## 4.7 Three further arms: policy T+1, hand-identity dedup, wider DAG (2026-11-23/24)
+
+All rows are `n = 400`/deck, seed `11`, `--jobs 8`, versus `v8`. The `v15`
+baseline reproduced exactly on all three decks (`282-118`, `308-92`,
+`286-114`), and `V15_LA_MODE=2` on `v16` reproduced `v15` **bit-for-bit**
+(`282-118`, 14,158 actions), so each arm below is a single-variable change.
+
+### `v16` — policy-consistent T+1 continuation value (MEASURED NEGATIVE)
+
+`v16` ([`main_dag.rs`](../engine/src/bot/solver/main_dag.rs), `BotKind::V16`,
+`V15_LA_MODE=3`) replaces the greedy 2-step T+1 actor with the same DAG value
+function that decides the current turn: `simulate_next_turn_policy_value`
+advances to T+1, calls `top_root_candidates` to price every T+1 root action
+with `evaluate_end_of_main`, plays the winner, and scores the terminal board.
+The combination stays in v15's difference form, so only root-conditional T+1
+information can reorder. `log::debug!("v16 policy_la …")` records each
+decision's T+1 action and values.
+
+| Deck | `v15` | `v16` | Δ |
+|---|---:|---:|---:|
+| `5CP3Z idou` | 282 – 118 (70.50%) | **266 – 134 (66.50%)** | −4.00 pp |
+| `aqours_cup` | 308 – 92 (77.00%) | **296 – 104 (74.00%)** | −3.00 pp |
+| `nijigaku_cup` | 286 – 114 (71.50%) | **281 – 119 (70.25%)** | −1.25 pp |
+| **1,200 games** | **876 – 324 (73.00%)** | **843 – 357 (70.25%)** | **−2.75 pp** |
+
+≈46 s per 400 games on `idou` versus ≈7.85 s for `v15` (~6× slower).
+
+**Verdict: the remaining problem is not the T+1 actor.** v13's greedy actor was
+the obvious suspect, but giving T+1 the exact same evaluator does not help:
+the leaf still prices "can I pass with the hand I hold *now*" two draws early,
+and its scale swamps the `~0.1` `val1` spread. The difference form removes the
+level; it cannot remove that premature confidence. `v16` is kept as a
+re-runnable ablation seat, **not** a promoted rung.
+
+### `V16_HAND_KEY=1` — identity-rich transposition key (NEUTRAL)
+
+`MainStateKey` tracks hand *length* and live count, not card identities, so two
+branches with different hands can collapse into one node. An order-independent
+hand-card hash changed decisions (`idou` actions 14,113 vs 14,158) but not the
+outcome: `idou` **282 – 118** (identical), `aqours_cup` **309 – 91** (+1 win).
+`+0.125 pp` over 800 games is noise; default OFF. The length/live-count key is
+not collapsing enough *valuable* branches for identity to pay.
+
+### `V16_DAG_WIDE=1` — wider in-turn DAG (MEASURED NEGATIVE)
+
+Pass 2 top-5 → 7, follow-ups 5 → 7, depth-3 top-3 → 4, follow-ups 4 → 5:
+`idou` **280 – 120** (−0.50 pp), `aqours_cup` **303 – 97** (−1.25 pp). More
+search with the same leaf does not help, which points at the leaf's bias
+rather than search width. Default OFF.
+
+**No promotion from this pass.** `v15` remains the current rung; all three arms
+are default OFF and re-runnable via the env knobs above.
+
+## 4.8 Phase 0/1 evidence: where v15 gets its strength, and why the opponent model resisted fixing (2026-11-24)
+
+Before building anything, the current rung was ablated component-by-component
+against `v8` (`400`/deck, seed `11`, both seats). Baseline `v15`: `idou`
+**282–118**, `aqours_cup` **308–92**.
+
+| Ablation | `idou` | `aqours_cup` | Δ |
+|---|---:|---:|---:|
+| `V15_NO_LIVE` (fall back to `v8` live set) | 240 – 160 | 269 – 131 | **−10.5 / −9.75 pp** |
+| `V11_NO_MAIN_DAG` (no Main search) | 242 – 158 | 285 – 115 | **−10.0 / −5.75 pp** |
+| `V11_NO_MULL` (v8 mulligan) | 280 – 120 | 275 – 125 | **−0.5 / −8.25 pp** |
+
+The live solver and the Main DAG carry almost all of the margin; mulligan is
+deck-dependent. This is why the next intervention targeted the *leaf the Main
+DAG prices*, not search width or mulligan tuning (§4.7 already showed wider DAG
+is negative).
+
+The documented opponent-score underprediction was then attacked twice, with
+two different mechanisms:
+
+1. **`V8_OPP_SAMPLED_SCORE=1`** (per-blade sampled yield correction; an existing
+   arm that had never actually been run): `idou` 280–120, `aqours_cup` 306–94,
+   `nijigaku_cup` 288–112 = **874–326** vs `876–324` baseline → **−0.17 pp**.
+   NEUTRAL. The raw yield distribution is not the problem; the opponent's
+   *selection* of high-score lives is.
+2. **`V15_HIDDEN_HAND_W=1`** (new hypergeometric hand posterior + rational
+   top-`k` printed-score selection; `k=1.0`): `idou` 279–121, `aqours_cup`
+   301–99, `nijigaku_cup` 282–118 = **862–338** → **−1.17 pp**. MEASURED
+   NEGATIVE. The benchmark opponent `v8` uses a heuristic live set, not a
+   score-maximising one, so a rational-selection model misprices it. Default
+   OFF; the pure distribution helpers are retained and unit-tested.
+
+**Interpretation:** opponent-model gains must come from a value fitted to the
+behaviour that actually occurs, not from more priors about an ideal opponent.
+That is the input to the Phase 2 fitted continuation value (§4.9).
+
+---
+
 ## 5. Known Remaining Gaps
 
-0. **The lookahead's next-turn simulation is a max, not a continuation value.** Because
-   the 2-step greedy playout re-optimises T+1 from scratch it converges to the same
-   board from different root actions, so `next_v` carries almost no root-conditional
-   information. A real fix is a *policy-consistent* T+1 value (roll the T+1 Main with
-   the same DAG and score the terminal state), not a better leaf.
+0. **The lookahead's next-turn simulation is a max, not a continuation value.**
+   Because the 2-step greedy playout re-optimises T+1 from scratch it converges
+   to the same board from different root actions, so `next_v` carries almost no
+   root-conditional information. **CLOSED as a removal in `v15`** (§4.6): the
+   term was provably contributing nothing but noise, and dropping it is −30%
+   wall clock. The policy-consistent fix was then built and **measured negative**
+   in §4.7 (`v16`, −2.75 pp over 1,200 games, ~6× slower): giving T+1 the same
+   DAG evaluator does not cure the leaf's premature "can I pass with this hand"
+   confidence. Do not retry lookahead tuning until that leaf is fixed.
 1. **Stochastic Main abilities (`look-top-N` / `draw`):** Currently simulated on 1 fair deck permutation inside `main_dag`; averaging 3–4 fixed permutations for stochastic root actions would remove 1-sample variance.
 2. **First-Attacker count-masking & junk hand-filtering:** `live_solver` currently inherits `v8`'s static junk list and applies only a flat `-0.06` empty-fold penalty as First Attacker; actively optimizing dead-card cycling and face-down set count (`0/1/2/3`) as a signal is not yet implemented. **The `V11_PURE_EXACT` result says this is the highest-value gap left:** the junk-filter draw credit and the live-burn cost are real, worth ~5.75 pp, and are currently only priced through `v8`'s residual.
 3. **Position-gated (`Center`/`Side`) & tribal/unit lookahead:** `dev_v` does not yet look ahead to reserve the `Center` Baton anchor for Center-only T3/T4 finishers or preserve group/unit counts across turns.

@@ -96,6 +96,23 @@ pub enum BotKind {
     /// starvation cost + exact hypergeometric junk-filtering draw credit +
     /// CFR+ adversarial sealed-bid equilibrium against rational opponent archetypes.
     V14,
+    /// **Lookahead-Free Solver (`v15`).** `v14` with the 2-turn Main-phase
+    /// lookahead rerank removed. That rerank summed a win-probability value with
+    /// a raw board score whose level dwarfs it; the level provably never
+    /// reordered a branch (subtracting it is a bit-identical no-op at three
+    /// different weights), so what remained was noise overriding the exact
+    /// evaluator. Measured +1.00 / +0.75 / -0.50 pp on the three benchmark decks
+    /// and **-30% wall clock**. `V15_LA_MODE=0` restores `v14` exactly; the
+    /// count-conditioned opponent model (`V15_COUNT_SCORE_W`) and the
+    /// First-Attacker equilibrium response (`V15_FA`) are kept as measured
+    /// ablations, both default OFF.
+    V15,
+    /// **ABLATION SEAT — measured negative, NOT a promoted rung.** `v15` with
+    /// the next turn rolled by the same DAG value function as the current turn
+    /// instead of the greedy stat-ranked playout. −2.75 pp over 1,200 games and
+    /// ~6× slower than `v15`; kept re-runnable alongside `v13`.
+    /// `V15_LA_MODE=2` reproduces `v15` exactly. See `MATH_SOLVER_DESIGN.md` §4.7.
+    V16,
     /// AZALEA deck specialist. CLI name `azalea`.
     Azalea,
     /// ## EVALUATION TOOL — CHEATS. NOT A LEGAL BOT.
@@ -139,6 +156,8 @@ impl BotKind {
         "v12",
         "v13",
         "v14",
+        "v15",
+        "v16",
         "azalea",
         "vbr",
         "neural",
@@ -165,6 +184,8 @@ impl BotKind {
             "v12" => BotKind::V12,
             "v13" => BotKind::V13,
             "v14" => BotKind::V14,
+            "v15" => BotKind::V15,
+            "v16" => BotKind::V16,
             "azalea" => BotKind::Azalea,
             "vbr" => BotKind::Vbr,
             "neural" => BotKind::Neural,
@@ -192,6 +213,8 @@ impl BotKind {
             BotKind::V12 => "v12",
             BotKind::V13 => "v13",
             BotKind::V14 => "v14",
+            BotKind::V15 => "v15",
+            BotKind::V16 => "v16",
             BotKind::Azalea => "azalea",
             BotKind::Vbr => "vbr",
             BotKind::Neural => "neural",
@@ -275,6 +298,8 @@ impl BotKind {
             BotKind::V9 => super::search_bot::choose_action(gs, actions, me),
             BotKind::V11 => super::solver::choose_action(gs, actions, me),
             BotKind::V14 => super::solver::choose_action_v14(gs, actions, me),
+            BotKind::V15 => super::solver::choose_action_v15(gs, actions, me),
+            BotKind::V16 => super::solver::choose_action_v16(gs, actions, me),
             BotKind::V12 => super::solver::pimc::choose_action(gs, actions, me),
             BotKind::V13 => super::solver::choose_action_exact(gs, actions, me),
             BotKind::Azalea => strategy_azalea::choose_action(gs, actions, me),
@@ -332,6 +357,9 @@ impl BotKind {
                 super::solver::choose_live_set(gs, actions, db)
             }
             BotKind::V14 => super::solver::live_game::choose_live_set(gs, actions, db),
+            BotKind::V15 | BotKind::V16 => {
+                super::solver::live_game::choose_live_set_v15(gs, actions, db)
+            }
             // EVALUATION ONLY — `vbr` reads the opponent's real board, hand
             // and committed zone. A best response must see what it responds
             // to; that is also exactly why it must never ship into a real
@@ -389,9 +417,8 @@ impl BotKind {
             BotKind::V8 | BotKind::V8Commit | BotKind::V9 | BotKind::Vbr | BotKind::V10 => {
                 strategy_v8::choose_mulligan(gs, actions, db)
             }
-            BotKind::V11 | BotKind::V12 | BotKind::V13 | BotKind::V14 => {
-                super::solver::choose_mulligan(gs, actions, db)
-            }
+            BotKind::V11 | BotKind::V12 | BotKind::V13 | BotKind::V14 | BotKind::V15
+            | BotKind::V16 => super::solver::choose_mulligan(gs, actions, db),
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
                 description: "skip".into(),
                 description_ja: None,

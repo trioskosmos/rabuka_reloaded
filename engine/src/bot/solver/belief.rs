@@ -5,9 +5,277 @@
 //! updates a Beta-Binomial posterior over their deck's blade-heart yield
 //! (prior mean 0.70, strength 10.0) to calibrate `OppModel`.
 
-use crate::bot::v8_model::OppModel;
-use crate::card::CardDatabase;
+use crate::bot::v8_model::{self, OppModel, SCORE_SLOTS};
+use crate::card::{CardDatabase, CardType};
 use crate::game_state::GameState;
+
+use super::variant;
+
+/// Distribution of a single Live card's PRINTED score over `me`'s known card
+/// pool (deck, hand, waitroom, success zone, live zone).
+///
+/// Mirror assumption, stated rather than hidden: the opponent's decklist is
+/// hidden, and this project measures mirror matchups, so `me`'s own list is the
+/// best available stand-in — exactly the substitution `v8_model` already makes
+/// for the opponent's yell yield and `FlipSampler`.
+fn live_score_histogram(gs: &GameState, me: u8, db: &CardDatabase) -> ([f64; 8], f64) {
+    let p = gs.seat_player(me);
+    let mut hist = [0.0f64; 8];
+    let mut total = 0.0f64;
+    let mut inspect = |cid: i16| {
+        let Some(card) = db.get_card(cid) else { return };
+        if card.card_type != CardType::Live {
+            return;
+        }
+        let s = v8_model::printed_score(db, cid).clamp(0, 7);
+        hist[s as usize] += 1.0;
+        total += 1.0;
+    };
+    for &cid in &p.main_deck.cards {
+        inspect(cid);
+    }
+    for &cid in &p.hand.cards {
+        inspect(cid);
+    }
+    for &cid in &p.waitroom.cards {
+        inspect(cid);
+    }
+    for &cid in &p.success_live_card_zone.cards {
+        inspect(cid);
+    }
+    for &cid in &p.live_card_zone.cards {
+        inspect(cid);
+    }
+    (hist, total)
+}
+
+/// `P(opponent's committed set totals exactly s)` given that they committed
+/// `k` face-down Live cards and that their decklist mirrors ours.
+///
+/// This is the piece `OppModel` was missing: its `score_dist` is derived from
+/// the opponent's BOARD SUPPLY (can they reach band `s`), which ignores the one
+/// number rule 8.2.2 makes public — how many cards they set. A one-card set can
+/// only score what one Live prints; a three-card set cannot score 1. The score
+/// comparison decides the majority of live phases and the deciding margin is a
+/// single point, so conditioning the shape on `k` is worth real equity.
+///
+/// Returns `None` when `k == 0` (they did not commit — nothing to condition) or
+/// when no Live card is known, so the caller keeps the shipped distribution.
+pub fn opp_score_dist_by_count(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    k: usize,
+    blades: i32,
+) -> Option<[f64; SCORE_SLOTS]> {
+    if k == 0 {
+        return None;
+    }
+    let (hist, total) = live_score_histogram(gs, me, db);
+    convolve_live_scores(&hist, total, k, blades)
+}
+
+/// The pure part of [`opp_score_dist_by_count`]: `k`-fold convolution of a
+/// single-Live printed-score histogram, then the yell `[スコア+1]` icon spread.
+///
+/// Split out so the distribution itself is testable without a `GameState`.
+pub fn convolve_live_scores(
+    hist: &[f64; 8],
+    total: f64,
+    k: usize,
+    blades: i32,
+) -> Option<[f64; SCORE_SLOTS]> {
+    if k == 0 || total <= 0.0 {
+        return None;
+    }
+    let mut single = [0.0f64; 8];
+    for (s, w) in hist.iter().enumerate() {
+        single[s] = *w / total;
+    }
+
+    // k-fold convolution of the single-card printed score (k <= 3 by rule
+    // 8.2.1, but the loop is written generally and saturates at the top slot).
+    let mut sum = [0.0f64; SCORE_SLOTS];
+    sum[0] = 1.0;
+    for _ in 0..k {
+        let mut next = [0.0f64; SCORE_SLOTS];
+        for (a, &pa) in sum.iter().enumerate() {
+            if pa <= 0.0 {
+                continue;
+            }
+            for (b, &pb) in single.iter().enumerate() {
+                if pb <= 0.0 {
+                    continue;
+                }
+                let dst = (a + b).min(SCORE_SLOTS - 1);
+                next[dst] += pa * pb;
+            }
+        }
+        sum = next;
+    }
+
+    // Yell `[スコア+1]` icons: the same binomial the own-check score
+    // distribution uses (~14% of cards carry the icon), so both sides of the
+    // comparison price icons the same way.
+    let n = blades.max(0) as usize;
+    if n > 0 {
+        const P_ICON: f64 = 0.14;
+        let max_k = n.min(3);
+        let mut icon = [0.0f64; 4];
+        let mut comb = 1.0f64;
+        for (k2, slot) in icon.iter_mut().enumerate().take(max_k + 1) {
+            if k2 > 0 {
+                comb = comb * (n - k2 + 1) as f64 / k2 as f64;
+            }
+            *slot = comb * P_ICON.powi(k2 as i32) * (1.0 - P_ICON).powi((n - k2) as i32);
+        }
+        let mut shifted = [0.0f64; SCORE_SLOTS];
+        for (a, &pa) in sum.iter().enumerate() {
+            if pa <= 0.0 {
+                continue;
+            }
+            for (b, &pb) in icon.iter().enumerate() {
+                if pb <= 0.0 {
+                    continue;
+                }
+                let dst = (a + b).min(SCORE_SLOTS - 1);
+                shifted[dst] += pa * pb;
+            }
+        }
+        sum = shifted;
+    }
+
+    let norm: f64 = sum.iter().sum();
+    if norm <= 1e-12 {
+        return None;
+    }
+    for w in &mut sum {
+        *w /= norm;
+    }
+    Some(sum)
+}
+
+/// Distribution of the score a RATIONAL opponent reaches by selecting the
+/// best `k` live cards from a hidden hand of `hand_size` cards drawn from a
+/// known mirror pool.
+///
+/// This is the piece `OppModel::score_dist` is missing. The shipped shape is
+/// derived from board SUPPLY plus a yield prior, i.e. it prices a RANDOM set.
+/// The documented measurement (1,324 decisions, `V8_CAL2`) is that the model's
+/// expected opponent score is 1.67 against a realised 2.60, and the error
+/// GROWS with the turn. A rational opponent does not draw a random set: they
+/// keep the highest-scoring lives their hand offers. Constant score bias and
+/// sampled yield were both measured negative, which is consistent with a
+/// SELECTION error rather than a level error.
+///
+/// `hist[s]` counts mirror-pool live cards printing score `s`; `pool_n` is the
+/// size of the whole mirror pool (lives and non-lives). Hand composition is
+/// hypergeometric; for a hand holding `m` lives the opponent keeps the top
+/// `min(k, m)` printed scores, and the yell `[スコア+1]` icons are applied by
+/// reusing [`convolve_live_scores`] on the selected point mass.
+///
+/// `m` is capped at 3 because a set cannot hold more than three lives; the
+/// tail is renormalised away. Returns `None` on degenerate inputs.
+pub fn hidden_hand_score_dist(
+    hist: &[f64; 8],
+    pool_n: usize,
+    hand_size: usize,
+    k: usize,
+    blades: i32,
+) -> Option<[f64; SCORE_SLOTS]> {
+    let lives: f64 = hist.iter().sum();
+    if k == 0 || hand_size == 0 || lives <= 0.0 || pool_n < hand_size {
+        return None;
+    }
+    let n = pool_n as f64;
+    let choose = |a: f64, b: usize| -> f64 {
+        (0..b).fold(1.0f64, |acc, i| acc * (a - i as f64) / (i as f64 + 1.0))
+    };
+    let denom = choose(n, hand_size);
+    if denom <= 0.0 {
+        return None;
+    }
+
+    let mut out = [0.0f64; SCORE_SLOTS];
+    let mut weight_sum = 0.0f64;
+    let max_m = hand_size.min(lives.ceil() as usize).min(3);
+    for m in 0..=max_m {
+        let mass = choose(lives, m) * choose(n - lives, hand_size - m) / denom;
+        if mass <= 0.0 {
+            continue;
+        }
+        weight_sum += mass;
+        if m == 0 {
+            out[0] += mass;
+            continue;
+        }
+        let p: [f64; 8] = std::array::from_fn(|s| hist[s] / lives);
+        // Enumerate ordered score tuples; each tuple's product is its
+        // probability, and the top-k sum is invariant to ordering.
+        let mut idx = [0usize; 3];
+        'tuples: loop {
+            let mut prob = 1.0f64;
+            let mut scores = [0usize; 3];
+            for j in 0..m {
+                let s = idx[j];
+                prob *= p[s];
+                scores[j] = s;
+            }
+            if prob > 0.0 {
+                scores[..m].sort_unstable();
+                let selected: usize = scores[m - k.min(m)..m].iter().sum();
+                // Yell `[スコア+1]` icons: the same ~14% binomial the own-check
+                // distribution uses, applied to the SELECTED score directly so
+                // a three-life set can reach the top score slot (clamped).
+                let n_icons = blades.max(0) as usize;
+                let mut comb = 1.0f64;
+                for b in 0..=n_icons.min(3) {
+                    if b > 0 {
+                        comb = comb * (n_icons - b + 1) as f64 / b as f64;
+                    }
+                    let icon_p = comb * 0.14f64.powi(b as i32) * 0.86f64.powi((n_icons - b) as i32);
+                    let dst = (selected + b).min(SCORE_SLOTS - 1);
+                    out[dst] += mass * prob * icon_p;
+                }
+            }
+            let mut j = m;
+            while j > 0 {
+                j -= 1;
+                idx[j] += 1;
+                if idx[j] < 8 {
+                    continue 'tuples;
+                }
+                idx[j] = 0;
+            }
+            break;
+        }
+    }
+    if weight_sum <= 0.0 {
+        return None;
+    }
+    let total: f64 = out.iter().sum();
+    if total <= 1e-12 {
+        return None;
+    }
+    for w in &mut out {
+        *w /= total;
+    }
+    Some(out)
+}
+
+/// Blend `into` toward `other` with weight `w`, then renormalise.
+fn blend_into(into: &mut [f64; SCORE_SLOTS], other: &[f64; SCORE_SLOTS], w: f64) {
+    let w = w.clamp(0.0, 1.0);
+    for (dst, src) in into.iter_mut().zip(other.iter()) {
+        *dst = (1.0 - w) * *dst + w * *src;
+    }
+    let total: f64 = into.iter().sum();
+    if total > 1e-12 {
+        for v in into.iter_mut() {
+            *v /= total;
+        }
+    }
+}
 
 /// Compute the posterior expected blade-heart yield per yell flip for `opp`
 /// using only revealed public cards.
@@ -143,6 +411,62 @@ pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> 
         }
         for (dst, src) in opp.score_dist.iter_mut().zip(shifted.iter()) {
             *dst = *src;
+        }
+    }
+
+    // Condition the score distribution on the PUBLIC committed count (8.2.2).
+    //
+    // MEASURED NEGATIVE, default OFF: at `count_w = 0.55` this cost 0.75pp on
+    // `aqours_cup` (301-99 vs 304-96), and raising the opponent's score centre
+    // (`V8_OPP_SCORE_BIAS=1/2`) also lost (298/297). The count is real public
+    // information, but the supply-derived shape is better calibrated than the
+    // unconditional printed-score convolution, which ignores that a rational
+    // opponent CHOOSES high-scoring lives. Kept as a re-runnable ablation.
+    let count_w = variant::env_f64("V15_COUNT_SCORE_W", 0.0, 0.0, 1.0);
+    if count_w > 0.0 && opp_zone_len > 0 {
+        let blades = v8_model::active_blades(gs, 1 - me, db);
+        if let Some(counted) = opp_score_dist_by_count(gs, me, db, opp_zone_len, blades) {
+            blend_into(&mut opp.score_dist, &counted, count_w);
+            log::debug!(
+                "v15 belief t{} me{} zone={} count_w={:.2} score_dist={:?}",
+                gs.turn_number,
+                me,
+                opp_zone_len,
+                count_w,
+                &opp.score_dist[..8],
+            );
+        }
+    }
+
+    // `V15_HIDDEN_HAND_W`: price the opponent as SELECTING the best lives from
+    // a hidden hand, not as holding a random set. The supply-derived shape
+    // under-predicts by ~0.93 points and the error grows with the turn; a
+    // constant bias and sampled yield both measured negative, so the missing
+    // piece is selection. Default OFF until the paired gate clears.
+    let hidden_w = variant::env_f64("V15_HIDDEN_HAND_W", 0.0, 0.0, 1.0);
+    if hidden_w > 0.0 {
+        let (hist, _) = live_score_histogram(gs, me, db);
+        let me_player = gs.seat_player(me);
+        let pool_n = me_player.main_deck.cards.len()
+            + me_player.hand.cards.len()
+            + me_player.waitroom.cards.len()
+            + me_player.success_live_card_zone.cards.len()
+            + me_player.live_card_zone.cards.len()
+            + me_player.stage.stage.iter().filter(|&&c| c >= 0).count();
+        let hand_size = opp_player.hand.cards.len();
+        let k = variant::env_f64("V15_HIDDEN_HAND_K", 1.0, 1.0, 3.0) as usize;
+        let blades = v8_model::active_blades(gs, 1 - me, db);
+        if let Some(selected) = hidden_hand_score_dist(&hist, pool_n, hand_size, k, blades) {
+            blend_into(&mut opp.score_dist, &selected, hidden_w);
+            log::debug!(
+                "v15 belief hidden t{} me{} hand={} k={} w={:.2} dist={:?}",
+                gs.turn_number,
+                me,
+                hand_size,
+                k,
+                hidden_w,
+                &opp.score_dist[..8],
+            );
         }
     }
 

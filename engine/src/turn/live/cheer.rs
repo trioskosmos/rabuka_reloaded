@@ -119,6 +119,25 @@ pub fn process_yell_revealed_card_icons(
                     note_icons += amount;
                     *cheer_count += amount;
                 }
+                // Rule 2.1.1.1 lists 橙 among the seven heart colours, and rule
+                // 2.11.3's second condition is a TOTAL-icon count, so an orange
+                // heart does satisfy the colourless (heart0) part of a live's
+                // 必要ハート.  Official QA Q284: 「[橙ハート]は必要ハートの支払いで
+                // 使用できますか？」→「はい…[橙ハート]や[無ハート]を支払う際に
+                // 使用できます。」
+                //
+                // It is NOT a colourless heart: it cannot fill a heart01-heart06
+                // note, rule 8.3.16.1.1 does not let an [ALL] icon become orange
+                // (Q285), and rule 2.1.1.4 forbids choosing it (Q286).
+                //
+                // `bh_arr` is the BLADE-HEART COLOUR array — conditions read it
+                // to ask "which blade-heart colours are present", so recording
+                // orange there as colourless would be a lie.  The orange
+                // blade-heart predicate reads `Card::blade_heart` directly.
+                HeartColor::Orange => {
+                    *owned_hearts.hearts.entry_or_default(HeartColor::Orange) += amount;
+                    total_hearts[0] += amount;
+                }
                 other => {
                     let idx = other.index();
                     if idx < 8 {
@@ -345,12 +364,16 @@ impl TurnEngine {
         resolution_zone: &mut crate::zones::ResolutionZone,
         total_blade: u8,
         owner: u8,
-    ) {
+    ) -> Vec<i16> {
         // Q40: Yell must complete ALL checks — even if hearts are already satisfied,
         // the full blade-count of yell cards is always revealed.
+        let mut refreshed: Vec<i16> = Vec::new();
         let from_bottom = player.yell_from_bottom;
         for _ in 0..total_blade {
             if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
+                // QA Q339: record WHAT moved so the caller can emit the
+                // waitroom→deck movement event this refresh really is.
+                refreshed.extend_from_slice(&player.waitroom.cards);
                 player.refresh();
             }
             let card_id = if from_bottom {
@@ -362,6 +385,7 @@ impl TurnEngine {
                 resolution_zone.add_card_for_owner(card_id, owner);
             }
         }
+        refreshed
     }
 
     /// Process yell-zone cards into results, folding blade hearts into the
@@ -443,6 +467,7 @@ impl TurnEngine {
                 yell_count: 0,
                 note_icons: 0,
                 revealed_ids: Vec::new(),
+                refreshed_ids: Vec::new(),
                 member_contributions: Vec::new(),
                 yell_cards: Vec::new(),
                 total_hearts: [0; 8],
@@ -478,7 +503,8 @@ impl TurnEngine {
                 .stage
                 .total_blades(card_db, blade_modifiers, orientation_modifiers, false);
 
-        Self::reveal_yell_cards(player, resolution_zone, total_blade, owner);
+        let refreshed_ids =
+            Self::reveal_yell_cards(player, resolution_zone, total_blade, owner);
 
         // Compute owned hearts from stage
         let mut owned_hearts = player.stage.get_available_hearts(
@@ -603,6 +629,7 @@ impl TurnEngine {
             yell_count: total_blade,
             note_icons: cheer_icon_count,
             revealed_ids,
+            refreshed_ids,
             member_contributions,
             yell_cards,
             total_hearts: total_hearts_arr,

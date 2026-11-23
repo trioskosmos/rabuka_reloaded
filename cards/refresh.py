@@ -246,7 +246,7 @@ def provenance():
         print(f"  Same input, different compressed bytes: the last artifact was built by "
               f"zlib {built_zlib}, this interpreter has {zlib.ZLIB_VERSION}.\n"
               f"  Rebuild with the interpreter that produced the committed blob, or commit "
-              f"the recompression as a deliberate change — it is not a data change.")
+              f"the recompression as a deliberate change (it is not a data change).")
     else:
         print("  cards.json changed since the blob was built — the engine is serving a "
               "stale pool. Run compile_cards.py.")
@@ -316,7 +316,7 @@ def check():
     for name, ok in results:
         print(f"  {'PASS' if ok else 'FAIL'}  {name:<{width}}")
     clean = all(ok for _, ok in results)
-    print(f"\n{'clean' if clean else 'DRIFT — see the failing step above'}")
+    print(f"\n{'clean' if clean else 'DRIFT - see the failing step above'}")
     return clean
 
 

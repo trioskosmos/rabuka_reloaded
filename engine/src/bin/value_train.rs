@@ -18,13 +18,13 @@
 //! hand-written evaluation as P1, and **26.5% -> 53.2%** for the second
 //! attacker. Following them, and AlphaZero [P4] / MuZero [P6]:
 //!
-//! 1. **Target is the raw terminal outcome in {-1,+1}.** MuZero: "In board
-//!    games the discount is assumed to be 1 and there are no intermediate
-//!    rewards." The collector stores `gamma^k * outcome`, and gamma^k > 0, so
-//!    the SIGN recovers the undiscounted outcome exactly. The first attempt
-//!    regressed onto the discounted value, which is a different and worse
-//!    target - it asks the net to predict its own distance from the end of the
-//!    game.
+//! 1. **Target is the game's outcome in {-1,0,+1}, attached to every state.**
+//!    MuZero: "In board games the discount is assumed to be 1 and there are no
+//!    intermediate rewards." The collector writes the outcome only on the
+//!    final step; reading that per-step reward as the target gives every
+//!    earlier state 0 and is not a value function at all. The loader therefore
+//!    parses a whole trajectory, takes its decisive result once, and labels
+//!    all reservoir-sampled states from that game with the same target.
 //! 2. **No target normalisation.** [P4]/[P6] normalise nothing: the value is
 //!    in [-1,1] because the target is. The first attempt z-scored per chunk,
 //!    which silently turned the regression into "predict the batch mean" and is
@@ -38,7 +38,7 @@
 //!    of them inflates the sample count without adding information. Capped at
 //!    `VF_PER_GAME` (default 3) per game.
 
-use std::io::Read;
+use std::io::{self, BufReader, Read};
 
 use rabuka_engine::bot::encoding::EncodedState;
 use rabuka_engine::bot::neural::PolicyNet;
@@ -52,20 +52,61 @@ struct Sample {
     target: f32, // in {-1, +1}: the raw terminal outcome from this seat's view
 }
 
+fn read_u32<R: Read>(r: &mut R) -> u32 {
+    read_u32_opt(r).expect("truncated trajectory")
+}
+
+fn read_u32_opt<R: Read>(r: &mut R) -> Option<u32> {
+    let mut b = [0u8; 4];
+    let mut got = 0;
+    while got < 4 {
+        let n = r.read(&mut b[got..]).expect("read");
+        if n == 0 {
+            assert_eq!(got, 0, "truncated trajectory field");
+            return None;
+        }
+        got += n;
+    }
+    Some(u32::from_le_bytes(b))
+}
+
+fn read_f32<R: Read>(r: &mut R) -> f32 {
+    let mut b = [0u8; 4];
+    r.read_exact(&mut b).expect("read f32");
+    f32::from_le_bytes(b)
+}
+
+fn read_u8<R: Read>(r: &mut R) -> u8 {
+    let mut b = [0u8; 1];
+    r.read_exact(&mut b).expect("read u8");
+    b[0]
+}
+
+fn skip_bytes<R: Read>(r: &mut R, n: usize) {
+    let got = io::copy(&mut r.take(n as u64), &mut io::sink()).expect("skip");
+    assert_eq!(got, n as u64, "truncated trajectory block");
+}
+
 fn load(path: &str, per_game: usize, seed: u64) -> Vec<Sample> {
-    let mut buf = Vec::new();
-    std::fs::File::open(path).expect("open").read_to_end(&mut buf).expect("read");
-    let mut p = 0usize;
-    let rd_u32 = |buf: &[u8], p: &mut usize| -> u32 {
-        let b: [u8; 4] = buf[*p..*p + 4].try_into().unwrap();
-        *p += 4;
-        u32::from_le_bytes(b)
-    };
-    assert_eq!(rd_u32(&buf, &mut p), MAGIC, "bad magic");
-    let version = rd_u32(&buf, &mut p);
+    // Streaming, not `read_to_end`: one corpus is ~300 MB and three were being
+    // held/mapped in turn on a machine with <1 GB free, which killed a previous
+    // full training run mid-epoch. A 1 MB BufReader keeps peak memory bounded
+    // by the sampled states themselves (~40 MB for 4,500 positions).
+    let mut r = BufReader::with_capacity(1 << 20, std::fs::File::open(path).expect("open"));
+    assert_eq!(read_u32(&mut r), MAGIC, "bad magic");
+    let version = read_u32(&mut r);
     assert!(version >= 2, "unsupported version {version}");
-    let state_dim = rd_u32(&buf, &mut p) as usize;
-    let _ = rd_u32(&buf, &mut p);
+    let state_dim = read_u32(&mut r) as usize;
+    let _action_dim = read_u32(&mut r);
+    // v6+ writes the per-step oracle width in the header. The collector has
+    // reached v8 (mask + oracle + search-policy); without reading this field
+    // and skipping the trailing blocks the loader desynchronises on step 2
+    // and reports `implausible n_actions` on a perfectly good corpus.
+    let oracle_dim = if version >= 6 {
+        read_u32(&mut r) as usize
+    } else {
+        0
+    };
 
     let mut out = Vec::new();
     let mut rnd = seed | 1;
@@ -76,62 +117,73 @@ fn load(path: &str, per_game: usize, seed: u64) -> Vec<Sample> {
         (rnd >> 11) as f64 / (1u64 << 53) as f64
     };
 
-    while p + 4 <= buf.len() {
-        let n_steps = rd_u32(&buf, &mut p) as usize;
+    while let Some(n_steps) = read_u32_opt(&mut r) {
+        let n_steps = n_steps as usize;
         if n_steps == 0 || n_steps > 5000 {
             break;
         }
+        // A trajectory stores the outcome ONLY on each seat's final step, with
+        // reward 0 everywhere before it. Training on the per-step reward would
+        // therefore give every non-terminal position target 0 — exactly the
+        // degenerate corpus the first probe produced. The value of ANY state
+        // in a game is that game's eventual outcome, so parse the whole game,
+        // find its decisive result, and attach it to every sampled state.
         // Reservoir-sample up to `per_game` states from THIS GAME, rather than
-        // taking a prefix. A prefix would bias toward the opening, where the
-        // board is empty and the value carries little signal.
-        let mut kept: Vec<Sample> = Vec::new();
+        // taking a prefix: a prefix biases toward the opening, where the board
+        // is empty and the value carries little signal.
+        let mut kept: Vec<Vec<f32>> = Vec::new();
+        let mut outcome = 0.0f32;
         for step in 0..n_steps {
-            if p + 4 + state_dim * 4 > buf.len() {
-                return out;
-            }
-            let _sd = rd_u32(&buf, &mut p) as usize;
+            let _sd = read_u32(&mut r) as usize;
             let mut state = Vec::with_capacity(state_dim);
             for _ in 0..state_dim {
-                let b: [u8; 4] = buf[p..p + 4].try_into().unwrap();
-                p += 4;
-                state.push(f32::from_le_bytes(b));
+                state.push(read_f32(&mut r));
             }
-            let n_actions = rd_u32(&buf, &mut p) as usize;
+            let n_actions = read_u32(&mut r) as usize;
             assert!(n_actions <= 512, "implausible n_actions={n_actions}");
-            p += n_actions * ACTION_BYTES;
-            p += 2; // chosen_idx u16
-            p += 4; // old_log_prob
-            p += 4; // old_value
-            let reward = {
-                let b: [u8; 4] = buf[p..p + 4].try_into().unwrap();
-                p += 4;
-                f32::from_le_bytes(b)
-            };
-            p += 1; // done
+            skip_bytes(&mut r, n_actions * ACTION_BYTES);
+            skip_bytes(&mut r, 2 + 4 + 4); // chosen_idx, old_log_prob, old_value
+            let reward = read_f32(&mut r);
+            let done = read_u8(&mut r) != 0;
             if version >= 3 {
-                p += 1; // seat
+                skip_bytes(&mut r, 1); // seat
+            }
+            if version >= 5 {
+                skip_bytes(&mut r, 1); // opp_next_type
+            }
+            if version >= 7 {
+                skip_bytes(&mut r, 8); // mask u64
+            }
+            if version >= 6 {
+                skip_bytes(&mut r, oracle_dim * 4); // train-time-only oracle
+            }
+            if version >= 8 {
+                let has_search = read_u8(&mut r);
+                if has_search != 0 {
+                    skip_bytes(&mut r, 4); // root value f32
+                    skip_bytes(&mut r, n_actions * 4); // per-action search policy
+                }
             }
 
-            // The stored reward is `gamma^k * outcome`, already signed by seat.
-            // gamma^k > 0, so the sign IS the undiscounted outcome.
-            let target = if reward > 1e-8 {
-                1.0
-            } else if reward < -1e-8 {
-                -1.0
-            } else {
-                0.0
-            };
-            let cand = Sample { state, target };
+            // Value collection forces PPO_DRAW_REWARD=0 and PPO_SHAPE_COEF=0,
+            // so a done step carries exactly +1/-1/0. Older corpora may carry
+            // shaping here; only a |reward| > 0.9 is treated as decisive, and
+            // the FIRST such terminal step wins (both-seat trajectories write
+            // one per seat, with opposite signs).
+            if done && reward.abs() > 0.9 && outcome == 0.0 {
+                outcome = reward.signum();
+            }
             if kept.len() < per_game {
-                kept.push(cand);
+                kept.push(state);
             } else {
                 let j = (unit() * (step + 1) as f64) as usize;
                 if j < per_game {
-                    kept[j] = cand;
+                    kept[j] = state;
                 }
             }
         }
-        out.extend(kept);
+        let target = outcome;
+        out.extend(kept.into_iter().map(|state| Sample { state, target }));
     }
     out
 }

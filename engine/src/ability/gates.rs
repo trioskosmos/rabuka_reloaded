@@ -347,7 +347,7 @@ pub fn handle_pending_choice(
     }
 
     if !is_cost_choice {
-        let is_paid = cost_already_paid || gs.ability_queue.current_cost_paid();
+        let is_paid = cost_already_paid || gs.ability_queue.current_cost_settled();
         if is_paid {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.effect_started = true;

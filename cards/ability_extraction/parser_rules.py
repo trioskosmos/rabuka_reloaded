@@ -655,6 +655,18 @@ def _set_action_074(t, a):
             .replace("を得る", "")
             .replace("をえる", "")
         )
+    # 「このメンバーは、そのカードが持つ【登場】能力1つを得る」 — the gained ability is a
+    # COPY of one printed on the card that paid the activation cost, and the
+    # clause names it only by its trigger. Without `ability_gain_trigger` the
+    # engine can only store the description string, so the ability resolves to
+    # nothing and the follow-up 「その…能力をコストを支払わずに発動させる」 has
+    # nothing to fire (QA Q345/Q346). Narrow on purpose: the other
+    # "copy an ability" family (「下に置かれている…が持つ…能力をすべて得る」) parses
+    # as gain_ability_from_source and is handled separately.
+    if a.get("ability_gain_trigger") is None and "そのカードが持つ" in t:
+        trigger_match = re.search(r"\{\{[^|]+\|([^}]+)\}\}", t)
+        if trigger_match:
+            a["ability_gain_trigger"] = trigger_match.group(1)
     return a
 
 

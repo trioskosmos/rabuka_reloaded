@@ -213,6 +213,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "self_target" => { ek.self_target = bc.read_bool_value(); Some(true) }
             "shuffle" => { ek.shuffle = bc.read_bool_value(); Some(true) }
             "sign" => { ek.sign = bc.read_arc_str_value(); Some(true) }
+            "skip_cost" => { ek.skip_cost = bc.read_bool_value(); Some(true) }
             "source_card" => { ek.source_card = bc.read_arc_str_value(); Some(true) }
             "source_location" => { ek.source_location = bc.read_arc_str_value(); Some(true) }
             "source_position" => { ek.source_position = bc.read_arc_str_value(); Some(true) }
@@ -389,6 +390,7 @@ pub(crate) struct EffectFilterLocals {
     pub self_target: Option<bool>,
     pub shuffle: Option<bool>,
     pub sign: Option<ArcStr>,
+    pub skip_cost: Option<bool>,
     pub source: Option<Zone>,
     pub source_card: Option<ArcStr>,
     pub source_location: Option<ArcStr>,
@@ -481,6 +483,7 @@ fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
         exclude_selected: ek.exclude_selected,
         discard_remaining: ek.discard_remaining,
         self_cost: ek.self_cost,
+        skip_cost: ek.skip_cost,
         shuffle: ek.shuffle,
         effect_constraint: ek.effect_constraint.clone(),
         score_floor: ek.score_floor,

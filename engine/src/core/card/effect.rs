@@ -438,6 +438,12 @@ pub struct EffectFilter {
     pub exclude_selected: Option<bool>,
     pub discard_remaining: Option<bool>,
     pub self_cost: Option<bool>,
+    /// `activate_ability` only: fire the named ability WITHOUT paying its cost
+    /// (「…能力をコストを支払わずに発動させる」). A waived cost is not a paid
+    /// cost: the ability's own effect resolves as printed, but a consequence
+    /// gated on 「そうした場合」 does not happen, because the cost it refers to
+    /// was never paid (QA Q343 for 大沢瑠璃乃, Q345 for 桂城泉).
+    pub skip_cost: Option<bool>,
     pub shuffle: Option<bool>,
     pub effect_constraint: Option<ArcStr>,
     pub score_floor: Option<u8>,
@@ -846,6 +852,7 @@ impl AbilityEffect {
                 group_names: opt_str_vec_field!("group_names"),
                 self_target: bool_field!("self_target"),
                 under_self: bool_field!("under_self"),
+                skip_cost: bool_field!("skip_cost"),
                 location: str_field!("location"),
                 heart_colors: str_vec_field!("heart_colors").unwrap_or_default(),
                 source: zone_field!("source"),
@@ -864,7 +871,9 @@ impl AbilityEffect {
                 per_unit_type: str_field!("per_unit_type"),
                 per_unit_aggregate: str_field!("per_unit_aggregate"),
                 per_unit_source: str_field!("per_unit_source"),
-                same_name_from_success_zone: bool_field!("same_name_from_success_zone"),
+                // `same_name_from_success_zone` is an AbilityEffect field, not an
+                // EffectFilter field (see the struct definition). The JSON-path
+                // filter shim must not try to populate it here.
                 group_reference: str_field!("group_reference"),
                 state: obj
                     .get("state")
@@ -1453,6 +1462,8 @@ impl AbilityEffect {
     filter_bool_getter!(same_name_any, same_name);
 
     filter_bool_getter!(self_cost_any, self_cost);
+
+    filter_bool_getter!(skip_cost_any, skip_cost);
 
     filter_bool_getter!(self_target_any, self_target);
     filter_bool_getter!(under_self_any, under_self);

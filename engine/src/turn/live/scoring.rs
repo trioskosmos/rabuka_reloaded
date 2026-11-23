@@ -139,7 +139,22 @@ impl TurnEngine {
         // Initialize pool as array for deterministic access
         let mut pool = [0u8; 8];
         for (color, count) in &owned_hearts.hearts {
-            pool[color.index()] += count;
+            match color {
+                // Q284 / rule 2.11.3: an orange heart counts toward the TOTAL
+                // heart-icon count, so it joins the heart0 (colourless) bucket
+                // — the only bucket rule 2.11.3 lets a total satisfy.  It must
+                // never land in pool[1..=6] (no colour requirement) nor pool[7]
+                // (rule 8.3.16.1.1 does not let an [ALL] icon become orange).
+                // `HeartColor::Orange.index()` is 8, deliberately outside this
+                // array, so it has to be folded explicitly.
+                HeartColor::Orange => pool[0] += count,
+                other => {
+                    let idx = other.index();
+                    if idx < 8 {
+                        pool[idx] += count;
+                    }
+                }
+            }
         }
 
         // Try smart greedy first
@@ -157,6 +172,29 @@ impl TurnEngine {
 
         // Fallback: return greedy result even if some cards failed
         greedy
+    }
+
+    /// Rule 2.11.3 / 8.3.16.1: can `owned_hearts` satisfy every live card's
+    /// 必要ハート?
+    ///
+    /// Public so a test can assert the engine's own verdict instead of
+    /// re-deriving the allocation arithmetic (which would let a test and the
+    /// engine agree on the same wrong reading of 2.11.3).  Q284 is exactly the
+    /// kind of ruling that turns on this predicate.
+    pub fn hearts_satisfy_lives(
+        owned_hearts: &BaseHeart,
+        live_card_ids: &[i16],
+        card_db: &CardDatabase,
+        need_heart_modifiers: &HashMap<i16, HashMap<HeartColor, ModifierEntry>>,
+    ) -> bool {
+        let card_needs = Self::build_card_needs(live_card_ids, card_db, need_heart_modifiers);
+        let allocs = Self::compute_allocations(
+            owned_hearts,
+            live_card_ids,
+            card_db,
+            need_heart_modifiers,
+        );
+        Self::allocations_pass(&allocs, &card_needs)
     }
 
     fn build_card_needs(

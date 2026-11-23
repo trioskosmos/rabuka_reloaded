@@ -537,60 +537,65 @@ impl AbilityResolver {
                 value
             };
 
-            let candidate_ids: SmallVec<[i16; 8]> = match card_type_filter.as_deref() {
-                Some("member_card") => util::matching_ids(
-                    util::zone_cards(player, Zone::Stage.to_str()),
-                    &card_db,
-                    &target_filter,
-                    true,
-                )
-                .into(),
-                _ => {
-                    let mut ids: SmallVec<[i16; 8]> = player
-                        .live_card_zone
-                        .cards
-                        .iter()
-                        .chain(player.success_live_card_zone.cards.iter())
-                        .copied()
-                        .collect();
-                    ids.extend(player.stage.stage.iter().filter(|&&id| id != -1).copied());
-                    // self_target on a live-card ability: the activating card is
-                    // the score recipient by definition, wherever it currently
-                    // lives (hand during LiveStart trigger setup, etc.). Include
-                    // it so the pool can never miss its own target.
-                    if self_target {
-                        if let Some(act) = gs.activating_card {
-                            if !ids.contains(&act) {
-                                ids.push(act);
-                            }
-                        }
+            // A self-targeted score goes on 「このカード」, i.e. the activating
+            // card, whatever the per-unit COUNT predicate filters. pb2-039 counts
+            // 「名前の異なる『μ's』のメンバー」 (card_type: member_card) but pays
+            // 「このカードのスコアを＋１する」 to a LIVE, so the member-only pool
+            // below could never contain the recipient and the computed +N was
+            // applied to nobody. Do not let a count predicate shape the
+            // recipient pool.
+            let candidate_ids: SmallVec<[i16; 8]> = if self_target {
+                self.session.activating_card_id.into_iter().collect()
+            } else {
+                match card_type_filter.as_deref() {
+                    Some("member_card") => util::matching_ids(
+                        util::zone_cards(player, Zone::Stage.to_str()),
+                        &card_db,
+                        &target_filter,
+                        true,
+                    )
+                    .into(),
+                    _ => {
+                        let mut ids: SmallVec<[i16; 8]> = player
+                            .live_card_zone
+                            .cards
+                            .iter()
+                            .chain(player.success_live_card_zone.cards.iter())
+                            .copied()
+                            .collect();
+                        ids.extend(player.stage.stage.iter().filter(|&&id| id != -1).copied());
+                        // A card id names ONE physical card, but the chain above can see
+                        // the same id twice — a live being performed is both the live card
+                        // and, once it has succeeded, an entry in the success live card
+                        // zone. Without this the pool holds that card twice and a
+                        // self-targeted effect applies once per occurrence:
+                        // 「このカードのスコアを＋１する」 (PL!-pb2-041-L) scored +2 from a
+                        // single activation. Order-preserving dedup keeps the first hit.
+                        // `crate::HashSet` is `hashbrown::HashSet<_, PspHasher>` on
+                        // `no_std` targets, which has no hasher-free constructor.
+                        // `with_capacity_and_hasher(n, Default::default())` is the
+                        // one spelling that is the same call in both
+                        // configurations: on std it is exactly `with_capacity(n)`
+                        // (`RandomState::default() == RandomState::new()`), so the
+                        // capacity — and therefore the iteration order the engine
+                        // depends on — is unchanged.
+                        let cap = ids.len();
+                        let mut seen: crate::HashSet<i16> =
+                            crate::HashSet::with_capacity_and_hasher(cap, Default::default());
+                        ids.retain(|id| seen.insert(*id));
+                        ids
                     }
-                    // A card id names ONE physical card, but the chain above can see
-                    // the same id twice — a live being performed is both the live card
-                    // and, once it has succeeded, an entry in the success live card
-                    // zone. Without this the pool holds that card twice and a
-                    // self-targeted effect applies once per occurrence:
-                    // 「このカードのスコアを＋１する」 (PL!-pb2-041-L) scored +2 from a
-                    // single activation. Order-preserving dedup keeps the first hit.
-                    // `crate::HashSet` is `hashbrown::HashSet<_, PspHasher>` on
-                    // `no_std` targets, which has no hasher-free constructor.
-                    // `with_capacity_and_hasher(n, Default::default())` is the
-                    // one spelling that is the same call in both
-                    // configurations: on std it is exactly `with_capacity(n)`
-                    // (`RandomState::default() == RandomState::new()`), so the
-                    // capacity — and therefore the iteration order the engine
-                    // depends on — is unchanged.
-                    let cap = ids.len();
-                    let mut seen: crate::HashSet<i16> =
-                        crate::HashSet::with_capacity_and_hasher(cap, Default::default());
-                    ids.retain(|id| seen.insert(*id));
-                    ids
                 }
             };
             let target_card_ids: Vec<(i16, i16)> = candidate_ids
                 .iter()
                 .filter(|&&card_id| {
-                    if !target_filter.matches(&card_db, card_id, false) {
+                    // Same reasoning as the pool: on a self-target the filter
+                    // fields are the per-unit COUNT predicate, so requiring the
+                    // recipient (a LIVE) to match `card_type: member_card` would
+                    // reject the only candidate. The id equality below is the
+                    // whole recipient predicate.
+                    if !self_target && !target_filter.matches(&card_db, card_id, false) {
                         return false;
                     }
                     if self_target {

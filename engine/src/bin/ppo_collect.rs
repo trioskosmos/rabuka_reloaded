@@ -638,6 +638,11 @@ struct CollectCtx<'a> {
     mix: &'a [(LeagueSlot, f64); 4],
     search_cfg: Option<NeuralSearchConfig>,
     imitation: bool,
+    /// Phase-2 value corpus: both seats are rule-based bots, and we record only
+    /// the alternating "teacher" seat's Main-phase states. The network is NOT
+    /// used to generate these trajectories; it only supplies the encoder that
+    /// makes the corpus readable by `value_train`.
+    value_behavior: Option<BotKind>,
     mirror: bool,
     opp_kind: BotKind,
     opponent_present: bool,
@@ -692,7 +697,12 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
     // trained net wins 34% as first attacker and 12% as second — so training
     // one seat and evaluating both would understate the policy and train half
     // the game.
-    let learner_seat: Option<u8> = if ctx.imitation {
+    let learner_seat: Option<u8> = if ctx.value_behavior.is_some() {
+        // Value targets belong to one seat per game. Alternating removes the
+        // first/second-attacker bias that a fixed learner seat would bake into
+        // the leaf.
+        Some((game_idx % 2) as u8)
+    } else if ctx.imitation {
         // Record both seats' teacher decisions so BC learns both first- and
         // second-attacker play at 2x data efficiency.
         None
@@ -842,18 +852,17 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
             && ctx.opp_policy.is_none()
             && ctx.league.is_some()
             && slot == LeagueSlot::SelfPlay;
-        let should_record = !ctx.imitation
-            && (both_mirror_seats
-                || match net_seat {
-                    None => true,
-                    Some(s) => me == s,
-                });
+        let seat_is_learner = match net_seat {
+            None => true,
+            Some(s) => me == s,
+        };
+        let should_record = if ctx.value_behavior.is_some() {
+            seat_is_learner
+        } else {
+            !ctx.imitation && (both_mirror_seats || seat_is_learner)
+        };
 
-        let me_is_net = both_mirror_seats
-            || match net_seat {
-                None => true,
-                Some(s) => me == s,
-            };
+        let me_is_net = both_mirror_seats || seat_is_learner;
         let mulligan = matches!(
             gs.current_phase,
             rabuka_engine::game_state::Phase::MulliganFirstAttacker
@@ -935,6 +944,61 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
         } else if structural {
             let _t = SegTimer::start(Seg::Opp);
             choose_opponent_action(&gs, &actions, me, plan, ctx.opp_kind)
+        } else if let Some(teacher_kind) = ctx.value_behavior {
+            // Phase 2: both seats are rule-based bots. Only the teacher seat's
+            // Main-phase positions enter the corpus, because those are the
+            // states `evaluate_end_of_main` prices. Opponent decisions still
+            // run through the real BotKind so the outcome is attributable.
+            let kind = if me_is_net { teacher_kind } else { ctx.opp_kind };
+            let target = {
+                let _t = SegTimer::start(Seg::Opp);
+                choose_opponent_action(&gs, &actions, me, plan, kind)
+            };
+            let idx = action_index(&actions, &target).min(actions.len().saturating_sub(1));
+            let record_main = me_is_net
+                && gs.current_phase == rabuka_engine::game_state::Phase::Main
+                && actions.len() > 1;
+            if record_main {
+                let mask = monotonic_window_mask(&actions);
+                let adm = admissible_indices(actions.len(), mask);
+                let idx_admissible =
+                    mask == MASK_NONE || (idx < 64 && (mask & (1u64 << idx)) != 0);
+                if adm.len() > 1 && idx_admissible {
+                    let (enc_state, action_encs) = {
+                        let _t = SegTimer::start(Seg::Obs);
+                        let obs = PublicObservation::from_state(&gs, me);
+                        let enc_state = ctx.network.encode_state(&obs);
+                        let action_encs = actions
+                            .iter()
+                            .map(|a| ActionEncoding::from_action(a, &obs))
+                            .collect();
+                        (enc_state, action_encs)
+                    };
+                    let phi_before = gs.seat_player(me).success_live_card_zone.cards.len() as i32
+                        - gs.seat_player(1 - me).success_live_card_zone.cards.len() as i32;
+                    trajectory.push(Step {
+                        state_flat: enc_state.flatten(),
+                        actions: action_encs,
+                        chosen_idx: idx as u16,
+                        old_log_prob: 0.0,
+                        old_value: 0.0,
+                        reward: 0.0,
+                        shaped: 0.0,
+                        phi_before,
+                        done: false,
+                        seat: me,
+                        opp_next_type: 255,
+                        mask,
+                        oracle: ctx
+                            .network
+                            .oracle_features(&gs.seat_player(1 - me).hand.cards),
+                        search_policy: None,
+                        search_value: 0.0,
+                    });
+                    recorded = true;
+                }
+            }
+            target
         } else if should_record && !ctx.imitation && actions.len() > 1 {
             // Monotonic window mask: forbids deselect toggles in mulligan and
             // live-set so selection is strictly progressive and terminates in
@@ -1331,11 +1395,42 @@ let num_games: u32 = std::env::args()
     let _rng = rand::rngs::StdRng::seed_from_u64(ppo_seed);
     let behavior = std::env::var("PPO_BEHAVIOR").ok();
     let imitation = matches!(behavior.as_deref(), Some("v7" | "v8" | "teacher"));
+    // Phase 2 value collection. This is deliberately a SEPARATE knob from
+    // `PPO_BEHAVIOR`: BC imitation records both seats of one teacher, while a
+    // value corpus needs one teacher seat against a fixed sparring partner so
+    // the terminal outcome is decisive and attributable.
+    let value_name = std::env::var("PPO_VALUE_BEHAVIOR").ok();
+    let value_behavior = value_name.as_deref().map(|name| {
+        assert!(
+            BotKind::ALL.contains(&name),
+            "PPO_VALUE_BEHAVIOR={name}: unknown bot; one of {:?}",
+            BotKind::ALL
+        );
+        BotKind::parse(name)
+    });
+    if let Some(kind) = value_behavior {
+        assert_eq!(
+            *PPO_DRAW_REWARD, 0.0,
+            "value collection requires PPO_DRAW_REWARD=0 (draws must target 0, not -1)"
+        );
+        assert_eq!(
+            *PPO_SHAPE_COEF, 0.0,
+            "value collection requires PPO_SHAPE_COEF=0 (final reward must be the raw outcome)"
+        );
+        eprintln!(
+            "PPO value corpus: teacher={} (alternating seat), opponent from PPO_OPP_BOT",
+            kind.name()
+        );
+    }
     let opponent_v7 = std::env::var("PPO_OPPONENT").is_ok_and(|value| value == "v7");
     // The opponent is either the ladder bot, or - when `PPO_OPP_BOT=mirror` /
     // unset and no opponent is requested - nobody (pure self-play).
     let opp_name = std::env::var("PPO_OPP_BOT").unwrap_or_else(|_| {
-        if matches!(behavior.as_deref(), Some("v7" | "v8")) {
+        if value_behavior.is_some() {
+            // The gate is against v8, so generate the states the leaf will be
+            // scored on instead of states from a different matchup.
+            "v8".to_string()
+        } else if matches!(behavior.as_deref(), Some("v7" | "v8")) {
             behavior.clone().unwrap()
         } else {
             "v7".to_string()
@@ -1344,6 +1439,8 @@ let num_games: u32 = std::env::args()
     let mirror = opp_name == "mirror" || opp_name == "self";
     let opp_kind = if std::env::var_os("PPO_OPP_BOT").is_some() {
         ladder_opponent()
+    } else if value_behavior.is_some() {
+        BotKind::V8
     } else if matches!(behavior.as_deref(), Some("v7" | "v8")) {
         BotKind::parse(&opp_name)
     } else {
@@ -1388,6 +1485,7 @@ let num_games: u32 = std::env::args()
     // so the opponent seat is filled whether or not `PPO_OPPONENT` was set.
     let opponent_present = league.is_some()
         || opp_policy.is_some()
+        || value_behavior.is_some()
         || (!mirror && (opponent_v7 || std::env::var_os("PPO_OPP_BOT").is_some()));
     if std::env::var_os("PPO_REQUIRE_OPP").is_some_and(|v| v != "0") && !opponent_present {
         panic!("PPO_REQUIRE_OPP is set but no opponent was configured (refusing silent mirror)");
@@ -1505,6 +1603,7 @@ let num_games: u32 = std::env::args()
         mix: &mix,
         search_cfg,
         imitation,
+        value_behavior,
         mirror,
         opp_kind,
         opponent_present,
@@ -1835,6 +1934,12 @@ fn ladder_opponent() -> BotKind {    let name = std::env::var("PPO_OPP_BOT").unw
         // consulted while v9 searches.
         "v9" => BotKind::V9,
         "v10" => BotKind::V10,
+        "v11" => BotKind::V11,
+        "v12" => BotKind::V12,
+        "v13" => BotKind::V13,
+        "v14" => BotKind::V14,
+        "v15" => BotKind::V15,
+        "v16" => BotKind::V16,
         other => {
             eprintln!("PPO_OPP_BOT={other} is not a known bot; falling back to v7");
             BotKind::V7

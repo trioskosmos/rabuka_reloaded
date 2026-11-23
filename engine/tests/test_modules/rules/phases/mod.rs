@@ -3,6 +3,7 @@
 pub mod attacker_order_performance_test;
 pub mod cheer_pipeline_test;
 pub mod draw_phase_single_draw_no_unwanted_discards_test;
+pub mod live_set_and_success_zone_card_types_test;
 pub mod live_success_fires_at_victory_determination_test;
 pub mod live_success_rules_test;
 pub mod opponent_live_success_flow_test;

@@ -1,7 +1,8 @@
 use super::stage_has_any_member;
 use super::ConditionContext;
 use crate::ability::debug::AbDebug;
-use crate::card::Condition;
+use crate::ability::enums::Zone;
+use crate::card::{Condition, ConditionType};
 #[cfg(feature = "no_std")]
 use alloc::{boxed::Box, vec::Vec};
 
@@ -75,6 +76,85 @@ impl<'a> ConditionContext<'a> {
         }
     }
 
+    /// Cards that satisfy one character-scoped child of a compound AND.
+    ///
+    /// Kept to the exact filter the location evaluator uses for the same
+    /// condition (including the self-exclusion and the revealed-card buffers),
+    /// so the distinctness verdict below cannot disagree with the verdict that
+    /// let the child pass in the first place.
+    fn location_character_matches(&self, child: &Condition) -> Vec<i16> {
+        let Some(location) = child.get_location() else {
+            return Vec::new();
+        };
+        let mut filter = child.filter_subset();
+        if child.get_exclude_self().unwrap_or(false) {
+            filter.exclude_self = self.activating_card_id;
+        }
+        let db = &self.game_state.card_database;
+        let cards = match Zone::from_str(location) {
+            Some(Zone::RevealedCards) => self.revealed_cards_scoped(child),
+            _ => {
+                let player = self.resolve_condition_player(child.get_target().unwrap_or("self"));
+                crate::ability::util::zone_cards(player, location).to_vec()
+            }
+        };
+        cards
+            .into_iter()
+            .filter(|&id| id != -1 && filter.matches(db, id, true))
+            .collect()
+    }
+
+    /// 「「星空 凛」と「小泉花陽」がいる場合」 names TWO members. A compound AND
+    /// of character-scoped location conditions must therefore find a DIFFERENT
+    /// card for each child: a single DUO card printing both names is treated as
+    /// EITHER one (Q314), so it can satisfy one child, never both.
+    ///
+    /// Only the three corpus shapes where every child is a character-scoped
+    /// location condition opt into this; every other compound keeps its plain
+    /// boolean AND.
+    fn distinct_character_compound(&self, children: &[Box<Condition>]) -> Option<bool> {
+        if children.is_empty()
+            || children.iter().any(|c| {
+                c.condition_type() != Some(ConditionType::LocationCondition)
+                    || c.get_characters().is_none_or(|v| v.is_empty())
+                    || c.get_location().is_none()
+            })
+        {
+            return None;
+        }
+        let matches: Vec<Vec<i16>> = children
+            .iter()
+            .map(|child| self.location_character_matches(child))
+            .collect();
+        // Greedy fails on the exact case the ruling is about: DUO+RIN satisfies
+        // 「凛いる」 with either card but 「花陽いる」 only with the DUO. Try the
+        // alternatives so a card that is needed by a later child is not spent by
+        // an earlier one. At most three children exist in the corpus.
+        fn assign(matches: &[Vec<i16>], child: usize, used: &mut Vec<i16>) -> bool {
+            if child == matches.len() {
+                return true;
+            }
+            for &id in &matches[child] {
+                if used.contains(&id) {
+                    continue;
+                }
+                used.push(id);
+                if assign(matches, child + 1, used) {
+                    return true;
+                }
+                used.pop();
+            }
+            false
+        }
+        let verdict = assign(&matches, 0, &mut Vec::new());
+        log::debug!(
+            "[COMPOUND_DISTINCT] {} children satisfied by distinct cards = {}",
+            children.len(),
+            verdict
+        );
+        Some(verdict)
+    }
+
     pub(crate) fn evaluate_compound_condition(&self, condition: &Condition) -> bool {
         if let Some(conditions) = condition.get_conditions() {
             let mut dbg = AbDebug::new();
@@ -98,6 +178,11 @@ impl<'a> ConditionContext<'a> {
             #[cfg(not(feature = "no_std"))]
             let before = crate::ability::log::buffer_len();
             let (passed_count, result) = self.evaluate_condition_list(conditions, op);
+            let result = if result && op == "and" {
+                self.distinct_character_compound(conditions).unwrap_or(result)
+            } else {
+                result
+            };
             #[cfg(not(feature = "no_std"))]
             let children = crate::ability::log::drain_verdicts_since(before);
             dbg.p(

@@ -908,6 +908,12 @@ pub fn card_matches_group_str_card(
         // Multi-name cards (e.g. 渡辺曜&鬼塚夏美&大沢瑠璃乃) should match
         // group names through any of their constituent series (Q105).
         // Example: LL-bp2-001-R+ matches "Aqours" via ラブライブ！サンシャイン!!
+        //
+        // NOTE this is a MEMBERSHIP test, not an exclusivity test. A Saint Snow
+        // card does belong to 『Aqours』 by this predicate (its series line says
+        // so, and Q303 does not dispute membership — it disputes 「Aqoursのみ」).
+        // The exclusivity half lives in `card_has_group_outside`, which the
+        // 「〜のみ」 clause consults; see `evaluate_all_members_condition`.
         || card_series_matches_group(&card.series, gn.as_ref())
         // Constant `set_card_identity` ("treated as") abilities give the
         // card additional group memberships in all zones. Examples:
@@ -1249,6 +1255,93 @@ pub fn has_cannot_baton_touch_protection(
 /// re-hardcoding the names.
 pub const KNOWN_GROUPS: [&str; 5] = ["μ's", "Aqours", "虹ヶ咲", "Liella!", "蓮ノ空"];
 
+/// Units that are a GROUP in their own right, and therefore do not inherit the
+/// franchise group their `series` line names.
+///
+/// 『Saint Snow』 is the case the rulebook answers: official QA Q303 rules that
+/// 「『Saint Snow』は『Aqours』ではないグループであるため」, yet every Saint Snow
+/// card prints `series: ラブライブ！サンシャイン!!` — the same line
+/// [`card_series_matches_group`] reads to answer 「Aqours」. A series-only
+/// matcher cannot tell コワレヤスキ from SELF CONTROL!!.
+///
+/// Composite units are matched per component, so `Aqours/Saint Snow`
+/// (PL!S-bp5-023-L Awaken the power) is a member too: the card is Aqours AND
+/// Saint Snow, which makes it not 「Aqoursのみ」.
+///
+/// Deliberately a short explicit list rather than a heuristic. Every other
+/// sub-unit in the corpus (Printemps, BiBi, lily white, CYaRon！, AZALEA,
+/// Guilty Kiss, スリーズブーケ, DOLLCHESTRA, みらくらぱーく！, A-RISE) IS a
+/// refinement of its franchise group — Q302 rules exactly that for Aqours —
+/// and treating them as separate groups would break 「『Aqours』のみ」 for every
+/// Aqours live card.
+pub const STANDALONE_GROUP_UNITS: [&str; 1] = ["Saint Snow"];
+
+/// Does this printed `unit` name a group of its own (see
+/// [`STANDALONE_GROUP_UNITS`])?  Composite units are split on `/` first.
+#[inline]
+fn unit_names_own_group(unit: &str) -> bool {
+    unit.split('/')
+        .any(|part| STANDALONE_GROUP_UNITS.contains(&part.trim()))
+}
+
+/// Does `card_id` belong to a group OUTSIDE `allowed`?
+///
+/// This is the exclusivity half of a 「〜のみ」 clause, and it is deliberately
+/// separate from [`card_matches_group_str`] — which answers *membership*.
+///
+/// Official QA Q303: 「自分のライブカード置き場にあるカードが『Aqours』のみ」
+/// is NOT satisfied when the zone holds `PL!S-bp5-023-L Awaken the power`
+/// (unit `Aqours/Saint Snow`), because 「『Saint Snow』は『Aqours』ではない
+/// グループである」.  Meanwhile Q302 says a 『Guilty Kiss』 live card DOES
+/// satisfy it: a sub-unit is a refinement of its franchise group, not a second
+/// group.
+///
+/// The two rulings therefore need a notion of "the groups a card belongs to":
+///
+/// * its canonical franchise groups ([`CANONICAL_GROUPS`], resolved through the
+///   same series/name/unit matching every other group test uses), plus
+/// * any group its printed `unit` names as a group of its own
+///   ([`STANDALONE_GROUP_UNITS`]).
+///
+/// A sub-unit is NOT in that set — that is exactly what Q302 establishes — so
+/// コワレヤスキ's group set is `{Aqours}` and it passes 「Aqoursのみ」, while
+/// SELF CONTROL!!'s is `{Aqours, Saint Snow}` and it does not.
+pub fn card_has_group_outside(
+    card_db: &CardDatabase,
+    card_id: i16,
+    allowed: &[String],
+) -> bool {
+    let Some(card) = card_db.get_card(card_id) else {
+        return false;
+    };
+    // Exclusivity is only meaningful when the clause names a FRANCHISE group or
+    // a standalone group. 「すべて『Printemps』」 / 「すべて『BiBi』」 name a
+    // sub-unit, and every card in a sub-unit clause is judged against that
+    // sub-unit alone — asking whether it also belongs to μ's would reject every
+    // Printemps card, which is not what those clauses say. The distinction is
+    // exactly Q302's: a sub-unit refines its group rather than competing with it.
+    let allowed_names_a_group = allowed.iter().any(|a| {
+        CANONICAL_GROUPS.contains(&a.as_str()) || STANDALONE_GROUP_UNITS.contains(&a.as_str())
+    });
+    if !allowed_names_a_group {
+        return false;
+    }
+    // Canonical franchise groups this card belongs to, minus the allowed ones.
+    for g in CANONICAL_GROUPS {
+        if !allowed.iter().any(|a| a.as_str() == g)
+            && card_matches_group_str_card(card_db, card, card_id, g)
+        {
+            return true;
+        }
+    }
+    // Units that are groups in their own right, likewise minus the allowed ones.
+    let unit = card.unit.as_deref().unwrap_or("");
+    unit.split('/').map(str::trim).any(|part| {
+        STANDALONE_GROUP_UNITS.contains(&part)
+            && !allowed.iter().any(|a| a.as_str() == part)
+    })
+}
+
 fn card_series_matches_group(series: &str, group: &str) -> bool {
     if group == "μ's" {
         // For μ's, check each series line individually to handle multi-series
@@ -1487,6 +1580,28 @@ pub fn card_has_orange_blade_heart(
         card_id,
         &[crate::card::HeartColor::Orange],
         grant_active,
+    )
+}
+
+/// Rule 2.1.1.4 — the legal set for a player CHOOSING a heart colour is
+/// 桃/赤/黄/緑/青/紫.  Orange can never be chosen, and the wildcard `all` icon
+/// is not a colour to choose either (rule 8.3.16.1.1 converts it later).
+///
+/// Official QA **Q286**: 「能力で「好きなハートの色」を選ぶとき[橙ハート]を選ぶ
+/// ことはできますか？」 → いいえ。
+///
+/// This is a filter, not a parser: every `SelectHeartColor` prompt funnels its
+/// candidate list through it so no future card text can offer a colour the
+/// rules forbid.
+pub fn is_choosable_heart_color(token: &str) -> bool {
+    matches!(
+        parse_heart_color(token),
+        crate::card::HeartColor::Heart01
+            | crate::card::HeartColor::Heart02
+            | crate::card::HeartColor::Heart03
+            | crate::card::HeartColor::Heart04
+            | crate::card::HeartColor::Heart05
+            | crate::card::HeartColor::Heart06
     )
 }
 
@@ -2403,9 +2518,25 @@ pub fn resolve_excluded_names_with_selection(
             .into_iter()
             .collect(),
         Some("selected") => {
+            let db = &gs.card_database;
             let names: Vec<String> = selected
                 .iter()
-                .filter_map(|&cid| gs.card_database.get_card(cid).map(|c| c.name.to_string()))
+                .filter_map(|&cid| {
+                    db.get_card(cid).map(|c| {
+                        // Q331 — a DUO prints two names but the rules treat it as
+                        // EITHER one for the whole ability. Using the compound
+                        // name here would exclude neither half, so SUNNY DAY SONG
+                        // would count both opponent names as "different" and
+                        // grant +2 blades where the print says +1. Pick one
+                        // canonical constituent consistently; single-name cards
+                        // are unchanged. (The corpus has one card on this path,
+                        // and its ruling's scenario is symmetric in the choice.)
+                        db.get_card_names(cid)
+                            .first()
+                            .map(|n| (*n).to_string())
+                            .unwrap_or_else(|| c.name.to_string())
+                    })
+                })
                 .collect();
             log::debug!("[EXCLUDE_NAMES] selected source names={:?}", names);
             names

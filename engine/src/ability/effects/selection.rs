@@ -96,6 +96,13 @@ impl AbilityResolver {
     ) {
         let mut unique_colors: Vec<String> = Vec::new();
         for c in heart_colors {
+            // Q286 / rule 2.1.1.4: a heart COLOUR choice may never offer
+            // orange (nor the wildcard `all` icon, which is converted by rule
+            // 8.3.16.1.1 rather than chosen).
+            if !crate::ability::util::is_choosable_heart_color(c) {
+                log::debug!("[HEART_CHOICE] dropping non-choosable token={}", c);
+                continue;
+            }
             if !unique_colors.contains(c) {
                 unique_colors.push(c.clone());
             }

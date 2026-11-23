@@ -130,6 +130,46 @@ fn cl1_012_only_same_name_lives_are_candidates() {
     );
 }
 
+/// Q312 — 「同じカード名」 is the printed NAME, not the card number. The ruling's
+/// own example: success zone `PL!S-cl1-011-CL`, candidate `PL!S-bp3-021-L`, both
+/// printing 想いよひとつになれ. The engine's `same_name_from_success_zone` filter
+/// compares `name_key`, so the different print must be offered and retrievable.
+#[test]
+fn q312_a_same_name_live_with_a_different_card_number_is_selectable() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let unit = game.id("PL!S-cl1-011-CL");
+    let same_name_other_print = game.id("PL!S-bp3-021-L");
+    let decoy = game.id(DECOY);
+    let live = setup(&mut game, &[unit], &[decoy, same_name_other_print]);
+
+    game.assert_card_identity(unit, "PL!S-cl1-011-CL");
+    game.assert_card_identity(same_name_other_print, "PL!S-bp3-021-L");
+    assert_eq!(
+        game.db.get_card(unit).map(|c| c.name_key.to_string()),
+        game.db.get_card(same_name_other_print).map(|c| c.name_key.to_string()),
+        "precondition: the two prints must share a card NAME and differ only by number"
+    );
+
+    fire(&mut game, live);
+
+    assert_eq!(
+        game.pending_choice_option_count(),
+        Some(1),
+        "Q312: the differently-numbered same-name print is the only candidate"
+    );
+    game.select_indices(&[0]);
+    game.state.process_pending_auto_abilities("player1");
+
+    let deck: Vec<i16> = game.state.player1.main_deck.cards.iter().copied().collect();
+    assert_eq!(
+        deck.first().copied(),
+        Some(same_name_other_print),
+        "retrieving by name must take the bp3 print, not care that the success-zone \
+         unit is the cl1 print"
+    );
+}
+
 /// EDGE: zero units gate the whole ability.
 #[test]
 fn cl1_012_empty_success_zone_does_nothing() {

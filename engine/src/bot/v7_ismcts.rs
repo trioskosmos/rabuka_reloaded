@@ -505,21 +505,6 @@ pub fn sample_world(gs: &GameState, me: u8, cfg: &Config, index: usize) -> GameS
     sim
 }
 
-/// Bound the bookkeeping a speculative game accumulates. The engine's Rule
-/// 12-1 history is a full state hash per action plus an O(n) scan; a 90-tick
-/// rollout would pay for a repetition check that can never fire in a game we
-/// are about to throw away.
-fn compact(gs: &mut GameState) {
-    gs.debug_trace.clear();
-    if gs.rule_log.len() > 96 {
-        gs.rule_log.drain(0..gs.rule_log.len() - 96);
-    }
-    if gs.structured_log.len() > 96 {
-        gs.structured_log.drain(0..gs.structured_log.len() - 96);
-    }
-    gs.game_state_history.clear();
-}
-
 /// Which seat is being asked to act right now. `active_player_index` answers
 /// that for phases that require a decision; during a pending ability choice
 /// the queue's stamp is the authority.
@@ -887,8 +872,7 @@ fn play_out(
     net: Option<&PolicyNet>,
 ) -> f64 {
     let horizon_end = start_turn.saturating_add(cfg.horizon);
-    let mut sim = world.clone();
-    compact(&mut sim);
+    let mut sim = world.sim_clone();
 
     if game_setup::execute_action(&mut sim, root).is_err() {
         return -1.0;

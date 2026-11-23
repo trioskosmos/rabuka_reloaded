@@ -59,6 +59,47 @@ impl GameState {
         crate::constants::saturate_u8(base as i32 + sum)
     }
 
+    /// Rule 10.2.2.1 + QA Q339 — shuffle the seat's waitroom onto the deck and
+    /// record every moved card as a `waitroom → main_deck` movement event.
+    ///
+    /// A refresh is a card movement like any other, so
+    /// 「自分の控え室にあるカードがデッキに置かれたとき」 must see it
+    /// (Q339: はい、誘発します).  Recording the event here — rather than in
+    /// `Player::refresh`, which has no access to the movement log — keeps the
+    /// rules query and the state change in one place.
+    fn refresh_seat_recording_moves(&mut self, player_id: &str) {
+        let seat_is_p1 = player_id == self.player1.id;
+        let (deck_empty, waitroom, pid) = if seat_is_p1 {
+            (
+                self.player1.main_deck.cards.is_empty(),
+                self.player1.waitroom.cards.clone(),
+                self.player1.id.clone(),
+            )
+        } else {
+            (
+                self.player2.main_deck.cards.is_empty(),
+                self.player2.waitroom.cards.clone(),
+                self.player2.id.clone(),
+            )
+        };
+        if !deck_empty || waitroom.is_empty() {
+            return;
+        }
+        if seat_is_p1 {
+            self.player1.refresh();
+        } else {
+            self.player2.refresh();
+        }
+        log::debug!(
+            "[REFRESH_MOVES] player={} moved={} waitroom->main_deck",
+            player_id,
+            waitroom.len()
+        );
+        for cid in waitroom {
+            self.push_movement_event(cid, "waitroom", "main_deck", None, &pid, false);
+        }
+    }
+
     pub fn perform_cheer_check(&mut self, player_id: &str, blade_count: u8) -> Result<(), String> {
         // The required count is always DERIVED: base (the live's blade count,
         // fixed at the first check) plus every modify_yell_count modifier for
@@ -70,24 +111,39 @@ impl GameState {
         }
         self.cheer_checks_required = self.effective_cheer_checks_required(player_id, blade_count);
 
-        let owner = if player_id == self.player1.id { 0 } else { 1 };
-        let player = if player_id == self.player1.id {
-            &mut self.player1
-        } else {
-            &mut self.player2
-        };
+        let seat_is_p1 = player_id == self.player1.id;
+        let owner = if seat_is_p1 { 0 } else { 1 };
 
         // Q104 / Rule 10.2.1: refresh from waitroom when deck runs out mid-draw.
-        let from_bottom = player.yell_from_bottom;
+        let from_bottom = if seat_is_p1 {
+            self.player1.yell_from_bottom
+        } else {
+            self.player2.yell_from_bottom
+        };
         for _ in 0..blade_count {
-            if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
-                player.refresh();
+            let needs_refresh = if seat_is_p1 {
+                self.player1.main_deck.cards.is_empty() && !self.player1.waitroom.cards.is_empty()
+            } else {
+                self.player2.main_deck.cards.is_empty() && !self.player2.waitroom.cards.is_empty()
+            };
+            if needs_refresh {
+                // QA Q339: a refresh moves waitroom cards into the deck, which
+                // IS 「自分の控え室にあるカードがデッキに置かれたとき」.  The
+                // movement has to be recorded as an event or the trigger scan
+                // has nothing to match and the ruling silently does nothing.
+                self.refresh_seat_recording_moves(player_id);
             }
             // G8: 恋になりたいAQUARIUM makes the yell reveal from the deck bottom.
-            let card_id = if from_bottom {
-                player.main_deck.draw_bottom()
+            let card_id = if seat_is_p1 {
+                if from_bottom {
+                    self.player1.main_deck.draw_bottom()
+                } else {
+                    self.player1.main_deck.draw()
+                }
+            } else if from_bottom {
+                self.player2.main_deck.draw_bottom()
             } else {
-                player.main_deck.draw()
+                self.player2.main_deck.draw()
             };
             if let Some(card_id) = card_id {
                 self.resolution_zone.add_card_for_owner(card_id, owner);
@@ -117,4 +173,47 @@ impl GameState {
         self.action_history.push(event);
     }
 
+    /// Clone for speculative play: every field the rules read, with the
+    /// per-game bookkeeping dropped.
+    ///
+    /// A search node is a *position*, but `GameState` also carries the record
+    /// of how we arrived at it — the three logs, and `game_state_history`,
+    /// the Rule 12-1 repetition hashes. Carrying that into a rollout is not
+    /// merely wasteful: a cloned history makes the simulation believe the
+    /// position has already repeated, so the repetition check fires on a game
+    /// nobody is watching and the rollout stalls or aborts.
+    ///
+    /// Every bot path therefore had to clone and then surgically drop the same
+    /// four fields — six hand-written copies of that list, three of them the
+    /// same `fn compact_clone` under the same name in three files, and one
+    /// (`v7_ismcts::compact`) that kept a 96-line log window instead of
+    /// clearing. Two of the six had already drifted apart. This is that list,
+    /// once.
+    ///
+    /// The window is gone rather than parameterised: nothing under `bot/` ever
+    /// reads `rule_log`, `structured_log` or `debug_trace` — the only
+    /// references in that tree were the clears themselves — so keeping 96
+    /// lines was cloning and trimming strings no simulation could observe.
+    pub fn sim_clone(&self) -> GameState {
+        let mut sim = self.clone();
+        sim.bound_sim_bookkeeping();
+        sim
+    }
+
+    /// Bound the bookkeeping a speculative game accumulates, in place.
+    ///
+    /// `game_state_history` is a full state hash per action plus an O(n) scan,
+    /// so a 90-tick rollout would pay for a Rule 12-1 repetition check that can
+    /// never fire in a game about to be discarded. `debug_trace` is per-move
+    /// diagnostic text. Neither is read by any simulation.
+    ///
+    /// `action_history` is deliberately untouched: it is not bookkeeping about
+    /// how we got here but the observation's own history features
+    /// (`PublicObservation::history`), which a rollout still needs.
+    pub fn bound_sim_bookkeeping(&mut self) {
+        self.debug_trace.clear();
+        self.rule_log.clear();
+        self.structured_log.clear();
+        self.game_state_history.clear();
+    }
 }

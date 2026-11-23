@@ -571,11 +571,19 @@ impl super::TurnEngine {
         // If cards moved from live_card_zone to waitroom during yell phase
         // (cannot_live path), set recently_moved_cards so the 8.3.13 check
         // captures auto abilities that trigger on that zone change (e.g. Riko BP6).
-        if !yell_data.moved_live_card_ids.is_empty() {
-            game_state.set_recently_moved_batch(
-                core::mem::take(&mut yell_data.moved_live_card_ids).into(),
-                None,
-            );
+        //
+        // Same door for a REFRESH: when the main deck runs out mid-yell the
+        // waitroom is shuffled onto the deck bottom (rule 10.2.2.1), which is
+        // literally 「控え室にあるカードがデッキに置かれた」 — official QA Q339
+        // rules that 花帆 PL!HS-bp8-001-R ab#1 fires on it. The refresh
+        // happened inside `reveal_yell_cards`, which cannot reach GameState, so
+        // it reports the ids and they are published here as one movement batch
+        // alongside the cannot_live moves (both may occur in the same yell).
+        if !yell_data.moved_live_card_ids.is_empty() || !yell_data.refreshed_ids.is_empty() {
+            let mut batch: SmallVec<[i16; 4]> = SmallVec::new();
+            batch.extend(yell_data.moved_live_card_ids.drain(..));
+            batch.extend(yell_data.refreshed_ids.drain(..));
+            game_state.set_recently_moved_batch(batch, None);
         }
 
         // Rule 8.3.13: Check timing — auto abilities fire here.
@@ -988,6 +996,13 @@ impl super::TurnEngine {
         card_id: Option<i16>,
     ) -> Result<(), String> {
         let cid = card_id.ok_or("No card selected for live card set")?;
+        // NOTE: this one-shot entry point deliberately does NOT type-check.
+        // It is not reachable from the live-set menu (`generate_live_card_set_
+        // actions` emits `SelectLiveCard` toggles, and both `handle_live_card_
+        // selection` and `handle_live_card_confirmation` reject non-live
+        // cards); it is the sanctioned way to stage the "non-live card in the
+        // live zone" states that Q213/Q112/Q113 are about, which
+        // `check_invalid_live_cards` then evicts before ライブ開始時.
         if crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
             log::debug!(
                 "[SET_LIVE] phase={:?} cid={}",
@@ -1035,6 +1050,24 @@ impl super::TurnEngine {
         if Self::deselect_index(&mut game_state.live_card_selected_indices, idx) {
             return Ok(());
         }
+        // Rule: only live cards may be set into the live area. The answer
+        // arrives as a hand index (or a card id resolved to one), so nothing
+        // else stops a member/energy card here — the action list is filtered,
+        // but a client or bot can post the action directly.
+        if let Some(cid) = game_state.active_player().hand.cards.get(idx) {
+            let is_live = game_state
+                .card_database
+                .get_card(*cid)
+                .is_some_and(|c| c.is_live());
+            if !is_live {
+                log::debug!(
+                    "[LIVE_SET] reject non-live selection idx={} card={}",
+                    idx,
+                    cid
+                );
+                return Err("Only live cards can be set into the live area".to_string());
+            }
+        }
         let player = game_state.active_player();
         let reduction: i32 = From::from(player.live_card_set_limit_reduction);
         let max_allowed =
@@ -1065,6 +1098,25 @@ impl super::TurnEngine {
                     .collect()
             });
         // Sort descending so removals don't shift other targets
+        // Defence in depth: `card_indices` can come straight from the client
+        // or a bot, bypassing `handle_live_card_selection`. Validate BEFORE any
+        // card leaves the hand so a rejected confirm cannot half-apply.
+        for &idx in &live_indices {
+            if let Some(cid) = game_state.active_player().hand.cards.get(idx) {
+                let is_live = game_state
+                    .card_database
+                    .get_card(*cid)
+                    .is_some_and(|c| c.is_live());
+                if !is_live {
+                    log::debug!(
+                        "[LIVE_SET] confirm reject non-live idx={} card={}",
+                        idx,
+                        cid
+                    );
+                    return Err("Only live cards can be set into the live area".to_string());
+                }
+            }
+        }
         let player = game_state.active_player_mut();
         player.live_card_zone.face_up = false;
         let max_live = MAX_LIVE_CARDS - player.live_card_zone.cards.len();

@@ -159,6 +159,22 @@ impl AbilityResolver {
             core::mem::take(&mut self.selection.cards).to_vec()
         };
 
+        // 「このメンバーは、そのカードが持つ【登場】能力1つを得る」 (PL!HS-bp8-004
+        // 百生吟子 ab#1) — the gained ability is a COPY of one printed on the
+        // card that paid the activation cost, and the clause names it only by
+        // its trigger. The generic path below registers the DESCRIPTION string
+        // as a synthetic ability, which resolves to nothing; the follow-up
+        // 「その【登場】能力を…発動させる」 then had nothing to fire, so the whole
+        // second half of the ability was dead (QA Q345/Q346). Copy the printed
+        // ability instead — the copy belongs to the GAINING member, which is
+        // exactly what Q345's ruling states (「このメンバー（【登場】能力を
+        // 得ている吟子）をウェイトにする」), so its 「このメンバー」 resolves to
+        // the gainer and not to the card sitting in the discard.
+        if gained_text.contains("そのカードが持つ") && effect.gained_effect_any().is_none() {
+            self.copy_cost_card_ability(gs, effect, &targets);
+            return Ok(());
+        }
+
         for target_card in targets {
             // Propagated rather than discarded: this used to be `let _ =`, so a card
             // that could not receive the ability was skipped and the effect still
@@ -176,6 +192,88 @@ impl AbilityResolver {
             )?;
         }
         Ok(())
+    }
+
+    /// Register, on each target, a COPY of an ability printed on the card that
+    /// paid the activation cost (「そのカードが持つ【登場】能力1つを得る」).
+    ///
+    /// The trigger to copy is the one the clause names — the printed text
+    /// identifies the ability only by its icon, so `ability_gain_trigger`
+    /// (filled by the parser from that icon) is the selector. Nothing is
+    /// registered when the cost card cannot be found or carries no ability
+    /// with that trigger; the effect then simply grants nothing, which is what
+    /// 「得る」 with no matching ability means.
+    fn copy_cost_card_ability(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        targets: &[i16],
+    ) {
+        let Some(trigger_raw) = effect.ability_gain_trigger_any() else {
+            log::debug!(
+                "[GAINED_COPY] no ability_gain_trigger on {:?} — nothing to copy",
+                effect.text
+            );
+            return;
+        };
+        let wanted: Vec<crate::triggers::TriggerKind> =
+            crate::triggers::parse_triggers(trigger_raw).collect();
+        // 「そのカード」 is the card this ability's cost put into the discard,
+        // i.e. the most recent move at effect time. Same resolution the
+        // `activate_ability` executor uses for `source_card: "cost_card"`.
+        let Some(source_id) = gs
+            .recently_moved_cards
+            .as_ref()
+            .and_then(|cards| cards.last().copied())
+        else {
+            log::debug!(
+                "[GAINED_COPY] trigger={} but no recently moved cost card",
+                trigger_raw
+            );
+            return;
+        };
+        // Scoped so the card-database borrow ends before the writes below.
+        let copied = {
+            let Some(source_card) = gs.card_database.get_card(source_id) else {
+                return;
+            };
+            source_card.abilities.iter().find_map(|ability_ref| {
+                let ability = ability_ref.resolve();
+                wanted
+                    .iter()
+                    .any(|kind| ability.has_trigger(*kind))
+                    .then_some(ability)
+            })
+        };
+        let Some(ability) = copied else {
+            log::debug!(
+                "[GAINED_COPY] cost card {} has no {} ability",
+                source_id,
+                trigger_raw
+            );
+            return;
+        };
+        for &target_card in targets {
+            gs.gained_card_abilities
+                .entry(target_card)
+                .or_default()
+                .push(crate::Arc::clone(&ability));
+            gs.gained_ability_sources
+                .entry(target_card)
+                .or_default()
+                .push(source_id);
+            gs.gained_abilities
+                .entry(target_card)
+                .or_default()
+                .push(ability.full_text.to_string());
+            log::debug!(
+                target: "rabuka_engine::events",
+                "[GAINED_COPY] recipient={} copied {} ability from cost card {}",
+                target_card,
+                trigger_raw,
+                source_id
+            );
+        }
     }
 
     pub(crate) fn execute_set_card_identity_effect(
@@ -281,6 +379,18 @@ impl AbilityResolver {
             .map(|e| e.player_id.clone())
             .unwrap_or_default();
 
+        // 「その【登場】能力をコストを支払わずに発動させる」 (PL!HS-bp8-004 百生吟子
+        // ab#1) — the ability was just gained FROM the card that paid the cost,
+        // so it lives in `gained_card_abilities` of the GAINING member. Fire it
+        // from there: the entry then belongs to that member, which is what
+        // makes the fired ability's 「このメンバー」 mean the gainer (Q345), and
+        // the cost is waived rather than paid, so a 「そうした場合」 consequence
+        // does not happen (Q343).
+        if source_card == Some("self_gained") {
+            self.fire_self_gained_ability(gs, trigger, player_id.as_str(), effect);
+            return;
+        }
+
         if let Some(trig) = trigger {
             for cid in card_ids {
                 // Borrow the card, don't clone it: the find_map below is the
@@ -341,6 +451,108 @@ impl AbilityResolver {
             }
             gs.gained_abilities.entry(card_id).or_default().push(text);
         }
+    }
+
+    /// Fire the ability a card has just GAINED, with its cost waived.
+    ///
+    /// 「その〈trigger〉能力をコストを支払わずに発動させる」 fires the copy that
+    /// `copy_cost_card_ability` registered on the gaining member. The gained
+    /// ability is enqueued through the normal queue path
+    /// (`{card_no}_gained_{idx}`, which `trigger_auto_ability` routes to
+    /// `enqueue_gained_ability`), so it gets a real entry with the gaining
+    /// member as its source — and that entry is then marked `cost_waived`, not
+    /// `cost_paid`, so its cost phase is skipped without pretending a payment
+    /// happened (Q345 skips 桂城泉's self-wait and hand discard; Q343 keeps
+    /// 大沢瑠璃乃's 「そうした場合」 consequence from firing).
+    ///
+    /// Nothing is fired when the member has no gained ability with the named
+    /// trigger: the waiver cannot conjure an ability that was never gained
+    /// (e.g. the cost card's ability did not match the gain condition).
+    fn fire_self_gained_ability(
+        &mut self,
+        gs: &mut GameState,
+        trigger: Option<&str>,
+        player_id: &str,
+        effect: &AbilityEffect,
+    ) {
+        let Some(trigger_raw) = trigger else {
+            log::debug!("[SELF_GAINED] no target_trigger — nothing to fire");
+            return;
+        };
+        let Some(gainer) = gs.activating_card else {
+            return;
+        };
+        let wanted: Vec<crate::triggers::TriggerKind> =
+            crate::triggers::parse_triggers(trigger_raw).collect();
+        let Some(card_no) = gs
+            .card_database
+            .get_card(gainer)
+            .map(|card| card.card_no.clone())
+        else {
+            return;
+        };
+        // The most recently gained ability of that trigger is the one this
+        // clause refers to (「その」 = the ability just gained).
+        let gained_idx = gs
+            .gained_card_abilities
+            .get(&gainer)
+            .and_then(|list| {
+                list.iter()
+                    .enumerate()
+                    .rev()
+                    .find(|(_, ability)| {
+                        wanted.iter().any(|kind| ability.has_trigger(*kind))
+                    })
+                    .map(|(idx, _)| idx)
+            });
+        let Some(gained_idx) = gained_idx else {
+            log::debug!(
+                "[SELF_GAINED] member {} has no gained {} ability to fire",
+                gainer,
+                trigger_raw
+            );
+            return;
+        };
+        let ability_id = format!("{}_gained_{}", card_no, gained_idx);
+        let before = gs.ability_queue.len();
+        gs.trigger_auto_ability(
+            ability_id,
+            crate::game_state::AbilityTrigger::Debut,
+            player_id,
+            Some(card_no),
+            Some(gainer),
+            None,
+            None,
+        );
+        let enqueued = gs.ability_queue.len() > before;
+        if !enqueued {
+            log::debug!(
+                "[SELF_GAINED] gained ability {} on {} was not enqueued",
+                gained_idx,
+                gainer
+            );
+            return;
+        }
+        let waived = gs.ability_queue.mark_last_cost_waived();
+        if !waived {
+            return;
+        }
+        if effect.skip_cost_any() != Some(true) {
+            // Defensive: the parser emits `skip_cost` with `self_gained`, so a
+            // missing flag means the clause was decoded from a shape we do not
+            // model. The waiver is still the correct reading of `self_gained`,
+            // but log it so the parse gap is visible.
+            log::debug!(
+                "[SELF_GAINED] self_gained without skip_cost on {:?}",
+                effect.text
+            );
+        }
+        let pp = self.player_prefix(gs);
+        let name = self.card_name(gainer);
+        gs.push_rule_log_fmt(format_args!(
+            "{} {}: [[log_activated_ability:trigger={}]]",
+            pp, trigger_raw, name
+        ));
     }
 
     pub(crate) fn execute_invalidate_ability(

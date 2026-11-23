@@ -1462,6 +1462,27 @@ def _finalize_effect(
     _add_score_threshold(result, result.get("text") or prefix_effect.get("text") or "")
     _enrich_card_pool_filters(result)
     _propagate_ability_cap(result, result.get("text") or prefix_effect.get("text") or "")
+    # 「これにより控え室に置いたカードがコスト13以下の『蓮ノ空』のメンバーカードの
+    # 場合」 — the condition is about the ONE card this ability's cost moved, not
+    # about every card in the zone. Left as `location: discard` the engine read it
+    # as an aggregate over the whole waitroom: a second 『蓮ノ空』 member sitting
+    # there (which Q346's scenario guarantees, since the cost card goes to the
+    # waitroom alongside whatever was already there) changed the verdict of a
+    # clause about a single card.
+    #
+    # Scoped to the COST comparison on purpose. The other 「これにより控え室に置いた
+    # カードが…」 conditions (card_count / group / or shapes) already resolve
+    # correctly through their zone reads and are covered by their own tests; only
+    # the cost-limit shape was summing a zone's worth of costs, so only it moves.
+    cond = result.get("condition")
+    if (
+        isinstance(cond, dict)
+        and cond.get("comparison_type") == "cost"
+        and "これにより" in (cond.get("text") or "")
+    ):
+        result["condition"] = _resolve_preceding_moved_condition(
+            cond, cond.get("text") or ""
+        )
     return result
 
 
@@ -6708,9 +6729,15 @@ def _infer_missing_count(action, text, action_text):
     if action.get("action") == "change_state" and action.get("group_names"):
         return
     if action.get("action") == "draw_card" and _DRAWN_COUNT_RE.search(text):
+        # 「これにより置いた枚数分カードを引く」 (PL!HS-bp1-005 大沢瑠璃乃) — the count
+        # is how many cards were PLACED by this ability's cost, so it reads the
+        # moved cards, not a previous draw. `previous_draw` made the ability draw
+        # one card even when its cost was skipped entirely (QA Q343: 「手札を控え
+        # 室に置くことができません。そのため、カードを引くことはできません。」).
         action["dynamic_count"] = {
-            "type": "drawn_cards",
-            "reference": "previous_draw",
+            "type": "dynamic_count",
+            "reference": "previous_moved_cards",
+            "mode": "equals",
         }
         return
     action["count"] = 1
@@ -10505,14 +10532,35 @@ def _try_ability_activation(text):
                         actions.append(pa)
             if len(actions) >= 2:
                 return make_sequential({"text": text}, actions)
-    # Simple pattern: "...能力を発動させる" or "...能力を発動させて" (te-form)
-    m = re.search(r"(.+?)能力.*?を発動させ", text)
+    # Simple pattern: "...能力を発動させる" or "...能力を発動させて" (te-form).
+    # The verb is matched WITHOUT requiring the を particle in front of it:
+    # 「その【登場】能力をコストを支払わずに発動させる」 (PL!HS-bp8-004 百生吟子 ab#1)
+    # joins the verb with に (支払わずに発動させる), so an `を発動させ` pattern missed
+    # the clause entirely and it fell through to the generic
+    # action_062_modify_cost rule — the "fire this ability" step was decoded as a
+    # cost modification and never fired (QA Q345/Q346).
+    m = re.search(r"(.+?)能力.*?発動させ", text)
     if not m:
         return None
     target_raw = m.group(1).strip() + "能力"
     result = {"text": text, "action": "activate_ability"}
+    # 「…能力をコストを支払わずに発動させる」 — the ability is fired with its cost
+    # waived, so the activation is not paid for. That waiver is exactly what makes
+    # this clause a different beast from a plain activation: 桂城泉's cost
+    # (「このメンバーをウェイトにし、手札を1枚控え室に置いてもよい」) is skipped while
+    # the rest of the ability still resolves (Q345), and 大沢瑠璃乃's
+    # 「そうした場合」 consequence does NOT happen because its cost was never paid
+    # (Q343). The engine keeps the waiver as its own queue-entry state rather
+    # than as `cost_paid`, so the そうした場合 gate still sees an unpaid cost.
+    if "コストを支払わずに" in text:
+        result["skip_cost"] = True
+        # 「その〈trigger〉能力」 here is the ability THIS member just gained from
+        # the card that paid the cost (「そのカードが持つ…能力1つを得る」), not a card
+        # picked by a preceding select step — Q345 pins that the fired ability's
+        # 「このメンバー」 is the gaining member, not the discarded source card.
+        result["source_card"] = "self_gained"
     # Detect "これにより" pattern — references the card from the cost payment
-    if "これにより" in target_raw:
+    elif "これにより" in target_raw:
         result["source_card"] = "cost_card"
     # "そのカード/そのメンバーの…能力を発動させる" / "それらが持つ…能力を発動させる" — the
     # fired ability belongs to the card(s) selected by the preceding `select` step.

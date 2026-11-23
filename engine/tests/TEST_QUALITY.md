@@ -32,13 +32,14 @@ _has_pending_choice asserted without choice identity (pending_choice_type/summar
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs` | `cl1_005_declining_leaves_the_deck_untouched` | 78 |  |
 
-## assert_only_negative (1)
+## assert_only_negative (2)
 
 _every assertion is a bare is_err()/is_none() — some guard fired, but nothing says which, so a regression tripping a different guard still passes_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `maki_activation_is_gated_on_being_in_the_discard` | 3128 |  |
+| `engine/tests/unit_tests/bot_solver_tests.rs` | `hidden_hand_score_dist_rejects_degenerate_inputs` | 290 |  |
 
 ## assert_only_counts (0)
 
@@ -58,12 +59,13 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (56)
+## drain_zero_may_decline (58)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD WAS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the first two read were exemplars that already stated the prompt. Read a row as 'spend five minutes here', not as a list of that many problems. The `detail` column splits the bucket: **prompt stated — resolved** rows call one of the harness helpers that names the prompt (pending_choice_type / assert_select_card / pending_choice_summary / …), which is exactly the remedy, so they are finished; **prompt NOT stated — review** rows are the real work list and sort first. That work list is now EMPTY — every remaining row reads resolved (the bucket itself also shrank, from 61 to 56, because five files stopped draining with a raw `select_indices(&[0])` at all) — so the detector is a regression tripwire from here on: a new review row means somebody added a test that drains `[0]` against an absence assertion without naming the prompt it is answering_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
+| `engine/tests/test_modules/rules/conditions/q345_q346_gained_debut_ability_without_cost_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt NOT stated — review |
 | `engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs` | `PL!SP-bp5-013-N` | 1 | prompt stated — resolved |
@@ -115,6 +117,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/jidou/title_once/dive_retrieved_to_hand_ab0_places_live_zone_ab1_grants_blade_test.rs` | `PL!N-PR-003-PR,PL!N-sd1-001-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/baton/baton_touch_replacement_name_and_cost_gate_test.rs` | `PL!HS-bp1-011-PR` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/baton/double_baton_touch_draw_deploy_q193_q194_test.rs` | `PL!SP-bp1-005-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/rules/phases/live_set_and_success_zone_card_types_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/phases/live_success_rules_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs` | `PL!N-sd1-001-SD` | 1 | prompt stated — resolved |
@@ -139,7 +142,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 
 None.
 
-## similar_cards (53)
+## similar_cards (54)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -151,6 +154,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/effects/compound/sequential_effects/debut_two_distinct_live_cards_opponent_picks_one_q118_test.rs` | `<file>` | 1 | PL!SP-bp2-011-R, PL!SP-pb2-011-R |
 | `engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs` | `<file>` | 1 | PL!S-bp2-016-N, PL!S-bp3-016-N, PL!S-bp7-016-N |
 | `engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs` | `<file>` | 1 | PL!SP-bp5-014-N, PL!SP-bp7-014-N |
+| `engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs` | `<file>` | 1 | PL!S-bp2-021-L, PL!S-bp3-021-L |
 | `engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs` | `<file>` | 1 | PL!N-bp3-013-N, PL!N-bp5-013-N |
 | `engine/tests/test_modules/effects/gain/blades/constants/energy_count_and_stage_cost_constant_blade_test.rs` | `<file>` | 1 | PL!-PR-021-PR, PL!-pb1-021-PR |
 | `engine/tests/test_modules/effects/gain/blades/live_start/mymai_tonight_test.rs` | `<file>` | 1 | PL!S-bp2-023-L, PL!S-bp5-023-L |

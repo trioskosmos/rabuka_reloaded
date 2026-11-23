@@ -2,6 +2,7 @@
 // Regenerated from the directory listing at compile time.
 pub mod ability_watch;
 pub mod combination;
+pub mod debut;
 pub mod debut_watch;
 pub mod discard_watch;
 pub mod energy_watch;

@@ -305,6 +305,7 @@ impl GameState {
             trigger_type,
             completed: false,
             cost_paid: false,
+            cost_waived: false,
             cost_paid_index: 0,
             choice_card_no: None,
             conditional_choice: None,
@@ -546,6 +547,19 @@ impl GameState {
     /// cards reaching the discard, not this card being in it.
     fn is_stale_discard_condition(condition: &Condition, card_is_in_discard: bool) -> bool {
         if condition.get_source() == Some("preceding_moved") || card_is_in_discard {
+            return false;
+        }
+        // A TWO-ZONE clause is a placement watcher, not a state check on this
+        // card. 「自分の控え室にあるカードがデッキに置かれたとき」
+        // (花帆 PL!HS-bp8-001-R ab#1) carries `location: discard` because that
+        // is the SOURCE of the move — but the card being watched is some other
+        // card going discard → deck, so a member sitting on stage can satisfy
+        // it. Reading `location` alone classified the ability as stale and it
+        // never entered the queue at all (QA Q339).
+        if condition
+            .get_locations()
+            .is_some_and(|locs| locs.len() >= 2)
+        {
             return false;
         }
         let location = condition

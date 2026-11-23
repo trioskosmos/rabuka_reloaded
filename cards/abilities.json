@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-18T20:16:42.881000",
+  "generated_at": "2026-11-24T03:20:30.762948",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "11603835",
+  "engine_commit": "497ffea9",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -3370,28 +3370,32 @@
           "group_names": [
             "蓮ノ空"
           ],
-          "location": "discard",
           "card_type": "member_card",
           "operator": "<=",
           "comparison_type": "cost",
           "cost_limit": 13,
           "cost_limit_operator": "<=",
-          "type": "comparison_condition"
+          "type": "comparison_condition",
+          "source": "preceding_moved"
         },
         "action": "sequential",
         "actions": [
           {
-            "text": "このメンバーは、そのカードが持つ{{toujyou.png|登場}}能力1つを得る",
+            "text": "このメンバーは、そのカードが持つ",
             "count": 1,
             "card_type": "member_card",
             "action": "gain_ability",
             "ability_gain": "このメンバーは、そのカードが持つ【登場】能力1つ",
+            "ability_gain_trigger": "登場",
             "duration": "live_end"
           },
           {
             "text": "その{{toujyou.png|登場}}能力をコストを支払わずに発動させる",
-            "action": "modify_cost",
-            "duration": "live_end"
+            "action": "activate_ability",
+            "skip_cost": true,
+            "source_card": "self_gained",
+            "target_trigger": "登場",
+            "ability_text": "登場_ability"
           }
         ]
       }
@@ -9147,8 +9151,9 @@
         "source": "deck",
         "destination": "hand",
         "dynamic_count": {
-          "type": "drawn_cards",
-          "reference": "previous_draw"
+          "type": "dynamic_count",
+          "reference": "previous_moved_cards",
+          "mode": "equals"
         }
       }
     },

@@ -21,7 +21,14 @@ pub(crate) fn execute_conditional_on_result(
     effect: &AbilityEffect,
 ) -> Result<(), String> {
     let cost_was_paid = gs.ability_queue.current_entry().is_none_or(|e| {
-        e.optional_cost_result == Some(true) || e.cost_paid || e.ability.cost.is_none()
+        // A WAIVED cost is not a paid one: 「…コストを支払わずに発動させる」 skips
+        // the cost, so a consequence gated on 「そうした場合」 must not happen
+        // (QA Q343 — 大沢瑠璃乃: the hand discard cannot be paid, therefore the
+        // draw does not happen). Without the `!e.cost_waived` guard, Q345's
+        // waiver would make every such consequence fire for free.
+        e.optional_cost_result == Some(true)
+            || (e.cost_paid && !e.cost_waived)
+            || e.ability.cost.is_none()
     });
     if !cost_was_paid {
         return Ok(());

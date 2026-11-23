@@ -1269,23 +1269,44 @@ impl TurnEngine {
         player: &mut crate::player::Player,
         won: bool,
         must_skip: bool,
-        can_place: bool,
+        place_index: Option<usize>,
     ) -> Vec<i16> {
         let card_count = player.live_card_zone.cards.len();
         let mut moved_to_waitroom = Vec::new();
         if won && !must_skip && card_count > 0 {
-            let card_id = player.live_card_zone.cards.remove(0);
-            if can_place {
-                player.success_live_card_zone.cards.push(card_id);
-            } else {
-                player.waitroom.cards.push(card_id);
-                moved_to_waitroom.push(card_id);
+            // Place a card that is LEGAL for the success zone. `place_index`
+            // is computed from `can_place_card_in_zone`, so a printed
+            // 常時 cannot_place restriction (PL!S-bp2-024-L, Q125) means
+            // `None` and the whole zone goes to the waitroom.
+            match place_index.filter(|&i| i < card_count) {
+                Some(i) => {
+                    let card_id = player.live_card_zone.cards.remove(i);
+                    player.success_live_card_zone.cards.push(card_id);
+                }
+                None => {
+                    log::debug!(
+                        "[LIVE_SUCCESS] no placeable card in live zone ({} cards) — all to waitroom",
+                        card_count
+                    );
+                }
             }
         }
         let remaining = core::mem::take(&mut player.live_card_zone.cards);
         moved_to_waitroom.extend_from_slice(&remaining);
         player.waitroom.cards.extend(remaining);
         moved_to_waitroom
+    }
+
+    /// Index of the first card in `player.live_card_zone` that may legally be
+    /// placed in the success zone, or `None` when every card is prohibited.
+    fn first_placeable_index(
+        game_state: &GameState,
+        player: &crate::player::Player,
+        player_id: &str,
+    ) -> Option<usize> {
+        player.live_card_zone.cards.iter().position(|&cid| {
+            game_state.can_place_card_in_zone(cid, Zone::SuccessLiveZone.to_str(), player_id)
+        })
     }
 
     fn build_success_zone_choice(
@@ -1299,15 +1320,27 @@ impl TurnEngine {
         if !won || must_skip || cards_count <= 1 {
             return None;
         }
-        let can_place = cards.iter().any(|&cid| {
-            game_state.can_place_card_in_zone(cid, Zone::SuccessLiveZone.to_str(), player_id)
-        });
-        if !can_place {
-            return None;
-        }
+        // Offer ONLY live cards that may legally sit in the success zone.
+        // This choice used to enumerate the whole zone and
+        // `handle_live_success_choice` pushed the pick in unconditionally, so
+        // a card whose 常時 text says it cannot be placed there
+        // (PL!S-bp2-024-L, Q125) was selectable AND placed. `card_index` must
+        // stay the index INTO `live_card_zone.cards` — that is what the
+        // answer carries back.
         let options: Vec<crate::ability::types::LiveSuccessOption> = cards
             .iter()
             .enumerate()
+            .filter(|(_, &cid)| {
+                game_state
+                    .card_database
+                    .get_card(cid)
+                    .is_some_and(|c| c.is_live())
+                    && game_state.can_place_card_in_zone(
+                        cid,
+                        Zone::SuccessLiveZone.to_str(),
+                        player_id,
+                    )
+            })
             .map(|(i, &cid)| crate::ability::types::LiveSuccessOption {
                 card_name: game_state
                     .card_database
@@ -1317,6 +1350,16 @@ impl TurnEngine {
                 card_index: i,
             })
             .collect();
+        // No real decision left: the caller places the single legal card.
+        if options.len() <= 1 {
+            log::debug!(
+                "[LIVE_SUCCESS] choice skipped for {} — {} of {} cards placeable",
+                player_id,
+                options.len(),
+                cards_count
+            );
+            return None;
+        }
         Some(crate::ability::types::Choice::SelectLiveSuccess {
             player_id: player_id.to_string(),
             count: 1,
@@ -1389,12 +1432,10 @@ impl TurnEngine {
         // Single card or no choice needed — process normally
         let p1_top = game_state.player1.live_card_zone.cards.last().copied();
         let p2_top = game_state.player2.live_card_zone.cards.last().copied();
-        let p1_can_place = p1_top.is_some_and(|cid| {
-            game_state.can_place_card_in_zone(cid, Zone::SuccessLiveZone.to_str(), &p1_id)
-        });
-        let p2_can_place = p2_top.is_some_and(|cid| {
-            game_state.can_place_card_in_zone(cid, Zone::SuccessLiveZone.to_str(), &p2_id)
-        });
+        let p1_place =
+            Self::first_placeable_index(game_state, &game_state.player1, &p1_id);
+        let p2_place =
+            Self::first_placeable_index(game_state, &game_state.player2, &p2_id);
 
         for (won, must_skip, cards_count, top, player_id) in [
             (player1_won, p1_must_skip, p1_cards, p1_top, &p1_id),
@@ -1413,13 +1454,13 @@ impl TurnEngine {
             &mut game_state.player1,
             player1_won,
             p1_must_skip,
-            p1_can_place,
+            p1_place,
         );
         moved_to_waitroom.extend(Self::process_player_live_result(
             &mut game_state.player2,
             player2_won,
             p2_must_skip,
-            p2_can_place,
+            p2_place,
         ));
 
         if !moved_to_waitroom.is_empty() {
@@ -1552,18 +1593,44 @@ impl TurnEngine {
         selected_index: usize,
         player_id: &str,
     ) -> Result<(), String> {
-        let player = if player_id == game_state.player1.id {
-            &mut game_state.player1
-        } else if player_id == game_state.player2.id {
-            &mut game_state.player2
-        } else {
+        let is_p1 = player_id == game_state.player1.id;
+        let is_p2 = player_id == game_state.player2.id;
+        if !is_p1 && !is_p2 {
             return Err("Player not found for live success choice".to_string());
+        }
+        let zone = if is_p1 {
+            &game_state.player1.live_card_zone
+        } else {
+            &game_state.player2.live_card_zone
         };
-        if selected_index >= player.live_card_zone.cards.len() {
+        if selected_index >= zone.cards.len() {
             return Err("Invalid card index for live success choice".to_string());
         }
-        let card_id = player.live_card_zone.cards.remove(selected_index);
-        player.success_live_card_zone.cards.push(card_id);
+        let card_id = zone.cards[selected_index];
+        // The choice's options are filtered by `can_place_card_in_zone`, but
+        // this answer can also arrive from a client/bot that skipped the menu.
+        // A printed 常時 cannot_place restriction (PL!S-bp2-024-L, Q125) must
+        // still hold here: the card goes to the waitroom, not the success zone.
+        let placeable = game_state.can_place_card_in_zone(
+            card_id,
+            Zone::SuccessLiveZone.to_str(),
+            player_id,
+        );
+        let player = if is_p1 {
+            &mut game_state.player1
+        } else {
+            &mut game_state.player2
+        };
+        player.live_card_zone.cards.remove(selected_index);
+        if placeable {
+            player.success_live_card_zone.cards.push(card_id);
+        } else {
+            log::debug!(
+                "[LIVE_SUCCESS_CHOICE] card={} cannot be placed in success zone — waitroom",
+                card_id
+            );
+            player.waitroom.cards.push(card_id);
+        }
         let remaining = core::mem::take(&mut player.live_card_zone.cards);
         player.waitroom.cards.extend(remaining);
         log::debug!(
@@ -1711,6 +1778,7 @@ impl TurnEngine {
             yell_count: total_blade,
             note_icons: 0,
             revealed_ids: Vec::new(),
+            refreshed_ids: Vec::new(),
             member_contributions,
             yell_cards: Vec::new(),
             total_hearts: total_hearts_arr,

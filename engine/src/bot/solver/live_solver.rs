@@ -201,15 +201,6 @@ pub(crate) fn yell_score_distribution(
     }
 }
 
-fn compact_clone(gs: &GameState) -> GameState {
-    let mut sim = gs.clone();
-    sim.debug_trace.clear();
-    sim.rule_log.clear();
-    sim.structured_log.clear();
-    sim.game_state_history.clear();
-    sim
-}
-
 /// Estimate expected score bonus from `LiveSuccess` abilities on the committed
 /// live cards (e.g. `deck_refreshed_this_turn` -> +2, `ALLブレード` flipped -> +1).
 fn estimate_live_success_score_bonus(
@@ -276,7 +267,7 @@ pub(crate) fn project_live_start_full(
     live_hand_indices: &[usize],
     junk_hand_indices: &[usize],
 ) -> ProjectedCheck {
-    let mut sim = compact_clone(gs);
+    let mut sim = gs.sim_clone();
     let me_id = sim.seat_player(me).id.clone();
 
     let mut live_ids: Vec<i16> = Vec::with_capacity(live_hand_indices.len());

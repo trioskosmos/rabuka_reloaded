@@ -1232,8 +1232,56 @@ pub(crate) fn card_matches_count_filters(
         matched_min.unwrap_or(0)
     }
 
-    pub(crate) fn get_count_for_condition(&self, condition: &Condition) -> u8 {
-        let location = condition.get_location().unwrap_or("");
+    /// Cost of the moved card that best matches `condition` — the `cost`
+    /// analogue of [`Self::count_for_preceding_moved_score`].
+    ///
+    /// Used by 「これにより控え室に置いたカードがコスト13以下の…の場合」, whose
+    /// subject is the single card the ability's cost moved. Matching is the
+    /// same (groups, card type); the value returned is the MINIMUM cost among
+    /// matches, so a condition that names one card cannot be satisfied by an
+    /// unrelated expensive card that happened to move in the same batch.
+    /// Returns 0 when nothing matches, which fails every `<=` clause — the
+    /// right answer for "the card you moved is not the one described".
+    fn count_for_preceding_moved_cost(&self, condition: &Condition) -> u8 {
+        let card_db = &self.game_state.card_database;
+        let pool = self.moved_card_pool();
+        let mut matched_min: Option<u8> = None;
+        for &id in &pool {
+            if id == -1 {
+                continue;
+            }
+            if let Some(groups) = condition.get_group_names() {
+                if !groups.is_empty()
+                    && !groups
+                        .iter()
+                        .any(|g| util::card_matches_group_str(card_db, id, Some(g)))
+                {
+                    continue;
+                }
+            }
+            if let Some(ref ct) = condition.get_card_type() {
+                if !util::card_matches_type(card_db, id, Some(ct)) {
+                    continue;
+                }
+            }
+            let base = card_db.get_card(id).and_then(|c| c.cost).unwrap_or(0);
+            let cost = crate::constants::effective_stat(
+                base,
+                self.game_state.mods.get_cost_modifier(id),
+            );
+            matched_min = Some(matched_min.map_or(cost, |m: u8| m.min(cost)));
+        }
+        log::debug!(
+            "[COST_PRECEDING_MOVED] pool={:?} op={:?} limit={:?} min={:?}",
+            pool,
+            condition.get_operator(),
+            condition.get_cost_limit(),
+            matched_min
+        );
+        matched_min.unwrap_or(0)
+    }
+
+    pub(crate) fn get_count_for_condition(&self, condition: &Condition) -> u8 {        let location = condition.get_location().unwrap_or("");
         let target = condition.get_target().unwrap_or("self");
         let comparison_type = condition.get_comparison_type();
         let resource_type = condition.get_resource_type();
@@ -1277,6 +1325,21 @@ pub(crate) fn card_matches_count_filters(
             return total;
         }
         if comparison_type == Some("cost") {
+            // 「これにより控え室に置いたカードがコスト13以下の…の場合」 — the
+            // clause is about the card THIS ability's cost moved, so the cost
+            // read must be that card's, not an aggregate over the zone it now
+            // sits in. The zone paths below sum (or maximise) the costs of
+            // every matching card, which turns a second 『蓮ノ空』 member in the
+            // waitroom into a different verdict on a single-card clause —
+            // Q346's own scenario puts one there. `source: preceding_moved` is
+            // how the parser marks this reading; the score analogue above
+            // (`count_for_preceding_moved_score`) is the same shape.
+            if condition
+                .get_source()
+                .is_some_and(super::is_moved_source)
+            {
+                return self.count_for_preceding_moved_cost(condition);
+            }
             if condition.get_location().is_none()
                 || condition.get_location() == Some("revealed_cards")
             {

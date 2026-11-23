@@ -45,11 +45,7 @@ fn shuffle_slice<T>(slice: &mut [T], rng: &mut u64) {
 /// - Pools and shuffles `opp.hand + opp.main_deck` (and face-down
 ///   `opp.live_card_zone` if non-empty), then re-deals exact zone sizes.
 fn determinize_fair(gs: &GameState, me: u8, det_idx: u64) -> GameState {
-    let mut sim = gs.clone();
-    sim.debug_trace.clear();
-    sim.rule_log.clear();
-    sim.structured_log.clear();
-    sim.game_state_history.clear();
+    let mut sim = gs.sim_clone();
 
     let mut rng = (u64::from(gs.turn_number) << 40)
         ^ (u64::from(me) << 32)

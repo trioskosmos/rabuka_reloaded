@@ -12,57 +12,142 @@
 //! 3. **Unbiased Pass 2 Ordering**: ranks follow-ups by real board stats
 //!    instead of artificially boosting `UseAbility` over high-blade beaters.
 
-use std::cell::Cell;
 use std::collections::HashSet;
 
+use crate::bot::neural::PolicyNet;
+use crate::bot::observation::PublicObservation;
 use crate::bot::v8_model::{self, RngGuard};
 use crate::card::{CardDatabase, CardType};
 use crate::game_setup::{self, Action, ActionType};
 use crate::game_state::{GameState, Phase};
 
 use super::live_solver;
+use super::variant::{self, GenGuard, GEN_V14, GEN_V15, GEN_V16};
 
-thread_local! {
-    static V14_LIVE_MODE: Cell<bool> = const { Cell::new(false) };
+// Cached once per process: these are env-arm toggles, read in hot state-key
+// and DAG-expansion code where a per-call `std::env::var` would be measurable.
+static HAND_KEY_IDENTITY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+static DAG_WIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+fn hand_key_identity() -> bool {
+    *HAND_KEY_IDENTITY.get_or_init(|| variant::env_flag("V16_HAND_KEY"))
 }
 
-/// RAII guard enabling `v14`'s zero-`v8_live` leaf evaluator (`evaluate_live_phase_value_v14`)
-/// inside `evaluate_end_of_main` for the current thread's `BotKind::V14` decision.
-pub struct V14LiveGuard {
-    prev: bool,
+fn dag_wide() -> bool {
+    *DAG_WIDE.get_or_init(|| variant::env_flag("V16_DAG_WIDE"))
 }
+
+// Phase 2: a fitted continuation value for the end-of-Main leaf. Default OFF:
+// `V15_LEARNED_VALUE` names a `value_train` weights file, and
+// `V15_LEARNED_VALUE_W` scales its tanh output into the leaf's win-probability
+// units. The hand-set `dev_v + hand_v` terms are replaced (not added to) when
+// the term is active, so the arm is a single-variable change against v15.
+static LEARNED_VALUE_NET: std::sync::OnceLock<Option<PolicyNet>> = std::sync::OnceLock::new();
+static LEARNED_VALUE_W: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+
+fn learned_value_net(db: &CardDatabase) -> Option<&'static PolicyNet> {
+    LEARNED_VALUE_NET
+        .get_or_init(|| {
+            let Ok(path) = std::env::var("V15_LEARNED_VALUE") else {
+                return None;
+            };
+            if path.is_empty() {
+                return None;
+            }
+            let mut net = PolicyNet::new();
+            match net.load_weights(&path) {
+                Ok(()) => {
+                    // `value_train` cold-starts a net with a ZERO card-attribute
+                    // table (the trajectory already stores encoded states),
+                    // while `ppo_collect` attached the real DB before encoding
+                    // those states. Reattach here or inference encodes a
+                    // different input from the one the head was fitted on.
+                    if net.card_attrs.iter().all(|&x| x == 0.0) {
+                        net.attach_card_db(db);
+                    }
+                    eprintln!("v15 learned value loaded from {path}");
+                    Some(net)
+                }
+                Err(e) => {
+                    eprintln!("V15_LEARNED_VALUE={path} load failed: {e}; leaf term disabled");
+                    None
+                }
+            }
+        })
+        .as_ref()
+}
+
+fn learned_value_weight() -> f64 {
+    *LEARNED_VALUE_W.get_or_init(|| {
+        std::env::var("V15_LEARNED_VALUE_W")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|w| w.is_finite())
+            .unwrap_or(0.5)
+    })
+}
+
+/// Fitted continuation term for an end-of-Main position, or `None` when the
+/// flag is off (the hand-set development term then remains in force).
+fn learned_value_term(sim: &GameState, me: u8, db: &CardDatabase) -> Option<f64> {
+    let net = learned_value_net(db)?;
+    let w = learned_value_weight();
+    if w == 0.0 {
+        return None;
+    }
+    let obs = PublicObservation::from_state(sim, me);
+    let encoded = net.encode_state(&obs);
+    let v = net.evaluate_state_value(&encoded);
+    if !v.is_finite() {
+        return None;
+    }
+    let term = w * f64::from(v);
+    log::debug!(
+        "v15 learned_value v={:.4} w={:.3} term={:.4} turn={}",
+        v,
+        w,
+        term,
+        sim.turn_number
+    );
+    Some(term)
+}
+
+/// RAII guard selecting `v14`'s zero-`v8_live` leaf evaluator
+/// (`evaluate_live_phase_value_v14`) inside `evaluate_end_of_main` for the
+/// current thread's `BotKind::V14` decision.
+pub struct V14LiveGuard(#[allow(dead_code)] GenGuard);
 
 impl V14LiveGuard {
     pub fn enter() -> Self {
-        let prev = V14_LIVE_MODE.with(|c| {
-            let old = c.get();
-            c.set(true);
-            old
-        });
-        Self { prev }
+        Self(GenGuard::enter(GEN_V14))
     }
 }
 
-impl Drop for V14LiveGuard {
-    fn drop(&mut self) {
-        V14_LIVE_MODE.with(|c| c.set(self.prev));
+/// RAII guard for `BotKind::V15` — `v14`'s unified solver with the lookahead
+/// rerank off. The count-conditioned opponent model and the First-Attacker
+/// response exist as env arms, both measured negative and default OFF.
+pub struct V15LiveGuard(#[allow(dead_code)] GenGuard);
+
+impl V15LiveGuard {
+    pub fn enter() -> Self {
+        Self(GenGuard::enter(GEN_V15))
     }
 }
 
-fn compact_clone(gs: &GameState) -> GameState {
-    let mut sim = gs.clone();
-    sim.debug_trace.clear();
-    sim.rule_log.clear();
-    sim.structured_log.clear();
-    sim.game_state_history.clear();
-    sim
+/// RAII guard for `BotKind::V16` — `v15` plus the policy-consistent T+1 value.
+pub struct V16LiveGuard(#[allow(dead_code)] GenGuard);
+
+impl V16LiveGuard {
+    pub fn enter() -> Self {
+        Self(GenGuard::enter(GEN_V16))
+    }
 }
 
 /// Deterministically permute `me`'s `main_deck.cards` so simulated draw/mill/look
 /// abilities inside Main search CANNOT peek at the real top of deck, while
 /// keeping the exact remaining-deck multiset intact for hypergeometric DP.
 pub(crate) fn make_fair_search_root(gs: &GameState, me: u8) -> GameState {
-    let mut sim = compact_clone(gs);
+    let mut sim = gs.sim_clone();
     let mut state = (u64::from(gs.turn_number) << 32)
         ^ (u64::from(me) << 24)
         ^ (gs.action_history.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -93,6 +178,7 @@ struct MainStateKey {
     cannot_live: bool,
     waitroom_len: u8,
     score_mods: u16,
+    hand_sig: u64,
 }
 
 fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
@@ -109,6 +195,21 @@ fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
         .iter()
         .filter(|&&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
         .count() as u8;
+    // `V16_HAND_KEY=1` (measured as a separate arm, default OFF): the shipped
+    // key tracks only hand LENGTH and live count, so two branches holding
+    // different cards collapse into one transposition node. Adding an
+    // order-independent identity hash keeps those branches distinct.
+    let hand_sig = if hand_key_identity() {
+        let mut ids: Vec<i16> = p.hand.cards.iter().copied().collect();
+        ids.sort_unstable();
+        let mut h = 1469598103934665603u64;
+        for id in ids {
+            h = (h ^ u64::from(id as u16)).wrapping_mul(1099511628211);
+        }
+        h
+    } else {
+        0
+    };
     MainStateKey {
         stage: p.stage.stage,
         wait_mask,
@@ -116,6 +217,7 @@ fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
         total_energy: p.energy_zone.cards.len() as u8,
         hand_len: p.hand.cards.len() as u8,
         hand_lives,
+        hand_sig,
         cannot_live: gs.cannot_live_players.contains(&p.id),
         waitroom_len: p.waitroom.cards.len() as u8,
         score_mods: (gs.mods.heart_modifiers.len() + gs.mods.blade_modifiers.len()) as u16,
@@ -137,8 +239,7 @@ pub fn evaluate_end_of_main(
     // If a stochastic mill/look/draw shrunk the deck without refreshing, evaluate
     // `live_v` against the unperturbed root deck multiset to eliminate 1-sample
     // deck-density jitter (stops spurious `mill-3` spam).
-    let use_v14_live = V14_LIVE_MODE.with(|c| c.get())
-        || std::env::var("V14_MAIN_LIVE").as_deref() == Ok("1");
+    let use_v14_live = variant::use_v14_live();
     let eval_live = |st: &GameState| -> f64 {
         if use_v14_live {
             super::live_game::evaluate_live_phase_value_v14(st, me, db)
@@ -306,6 +407,9 @@ pub fn evaluate_end_of_main(
         + 0.065 * total_energy
         - 0.020 * opp_blades;
 
+    if let Some(learned) = learned_value_term(sim, me, db) {
+        return live_v + learned;
+    }
     live_v + dev_v + hand_v
 }
 
@@ -441,6 +545,30 @@ pub enum NextTurnEval {
     ExactLive,
 }
 
+/// Which 2-turn rerank the current generation uses, with an explicit env
+/// override taking precedence so every arm stays a single-variable A/B.
+///
+/// `0` = `v14`'s `val1 + w*next_v`; `1` = `v15`'s difference form (measured
+/// bit-identical no-op); `2` = rerank off (`v15` default); `3` = `v16`'s
+/// policy-consistent T+1 continuation value.
+pub fn lookahead_mode() -> u8 {
+    if let Some(mode) = std::env::var("V15_LA_MODE")
+        .ok()
+        .and_then(|v| v.parse::<u8>().ok())
+        .filter(|m| *m <= 3)
+    {
+        return mode;
+    }
+    let gen = variant::current();
+    if gen >= GEN_V16 {
+        3
+    } else if gen >= GEN_V15 {
+        2
+    } else {
+        0
+    }
+}
+
 /// Fast 2-step greedy simulation of `me`'s NEXT turn Main phase (using only
 /// known cards already in hand/waitroom/stage) to measure real 2-turn Baton
 /// chains, energy-untap combos (e.g. 4->7 Emma->2), and recovery payoffs.
@@ -520,6 +648,60 @@ fn simulate_next_turn_value(
     }
 
     best_score
+}
+
+/// `v16` policy-consistent T+1 value.
+///
+/// The greedy rollout above ranks T+1 actions by `cost*2 + blade*2` and then
+/// re-optimises from scratch, so it converges to the same board from different
+/// T roots (v15 proved this: the difference-form rerank was bit-identical at
+/// three weights). Here the T+1 turn is instead played by the SAME DAG value
+/// function that decides the real turn — `top_root_candidates` scores every
+/// T+1 root action with `evaluate_end_of_main` — and only the resulting
+/// terminal board is scored. That makes `next_v` conditional on the T root's
+/// board instead of washing the root's effect away.
+fn simulate_next_turn_policy_value(state: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let mut cur = advance_to_next_turn_main(state, me);
+    let next_deck = cur.seat_player(me).main_deck.cards.clone();
+    let next_refreshed = cur.seat_player(me).deck_refreshed_this_turn;
+    let score = |st: &GameState| evaluate_end_of_main(st, Some(&next_deck), next_refreshed, me, db);
+
+    if cur.current_phase != Phase::Main || cur.has_pending_choice() {
+        return score(&cur);
+    }
+    let acts = game_setup::generate_possible_actions(&cur);
+    if acts.len() <= 1 {
+        return score(&cur);
+    }
+
+    let best = top_root_candidates(&cur, &acts, me, 1).into_iter().next();
+    match best {
+        Some((idx, best_val)) if idx < acts.len() => {
+            let _ = crate::bin_common::execute_and_settle(&mut cur, &acts[idx]);
+            settle_main_clone(&mut cur, me);
+            let terminal = score(&cur);
+            log::debug!(
+                "v16 policy_la t{} me{} acts={} t1_idx={} t1_val={:.4} terminal={:.4}",
+                cur.turn_number,
+                me,
+                acts.len(),
+                idx,
+                best_val,
+                terminal,
+            );
+            terminal
+        }
+        other => {
+            log::debug!(
+                "v16 policy_la t{} me{} acts={} no_candidate={}",
+                cur.turn_number,
+                me,
+                acts.len(),
+                other.is_none(),
+            );
+            score(&cur)
+        }
+    }
 }
 
 /// Exact 1-turn transposition-deduplicated Main-phase solver (with 2-turn
@@ -611,8 +793,12 @@ fn choose_main_action_with(
     let mut pass2_nodes: Vec<(usize, f64, GameState)> = Vec::with_capacity(9);
     let mut extra_setup = 0usize;
     let mut extra_recover = 0usize;
+    // `V16_DAG_WIDE=1` spends part of v15's freed budget on a wider in-turn
+    // DAG. Default OFF so v15 stays bit-reproducible.
+    let wide = dag_wide();
+    let pass2_top = if wide { 7 } else { 5 };
     for (idx, item) in root_children.into_iter().enumerate() {
-        if idx < 5 {
+        if idx < pass2_top {
             pass2_nodes.push(item);
         } else {
             let child_e = item.2.seat_player(me).energy_zone.active_count();
@@ -633,7 +819,7 @@ fn choose_main_action_with(
         }
     }
 
-    const MAX_FOLLOWUPS_PER_BRANCH: usize = 5;
+    let max_followups = if wide { 7 } else { 5 };
     let mut depth2_children: Vec<(usize, f64, GameState)> = Vec::with_capacity(35);
     for (r_idx, _, node) in pass2_nodes {
         let next_acts = game_setup::generate_possible_actions(&node);
@@ -662,7 +848,7 @@ fn choose_main_action_with(
             })
             .collect();
         scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
-        scored_next.truncate(MAX_FOLLOWUPS_PER_BRANCH);
+        scored_next.truncate(max_followups);
 
         for (n_idx, _) in scored_next {
             let mut next_state = node.clone();
@@ -689,9 +875,9 @@ fn choose_main_action_with(
     // so 3-action turns (e.g. deploy -> baton -> deploy/activate on 6+ energy)
     // are planned end-to-end instead of greedily.
     depth2_children.sort_by(|a, b| b.1.total_cmp(&a.1));
-    depth2_children.truncate(3);
+    depth2_children.truncate(if wide { 4 } else { 3 });
 
-    const MAX_DEPTH3_FOLLOWUPS: usize = 4;
+    let max_depth3_followups = if wide { 5 } else { 4 };
     for (r_idx, _, node) in depth2_children {
         let next_acts = game_setup::generate_possible_actions(&node);
         let next_keep = deduplicate_main_actions(&next_acts);
@@ -718,7 +904,7 @@ fn choose_main_action_with(
             })
             .collect();
         scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
-        scored_next.truncate(MAX_DEPTH3_FOLLOWUPS);
+        scored_next.truncate(max_depth3_followups);
 
         for (n_idx, _) in scored_next {
             let mut next_state = node.clone();
@@ -741,8 +927,15 @@ fn choose_main_action_with(
     // 2-Turn Lookahead Reranking (turns 1..=5): simulate next turn's Main phase
     // on the top-4 root branches PLUS up to 2 hand-gaining `UseAbility` branches
     // (e.g. sacrifice 2-cost to recover a boss member for next turn's Baton).
+    //
+    // `V15_LA_MODE` (see the block below): 2 disables the whole rerank, which is
+    // not the same as "score every branch identically" — the rerank's rollouts
+    // are the only thing that touches the RNG/state between Pass-1 and the
+    // returned action, so skipping it is the honest form of "off".
+    let la_mode = lookahead_mode();
     if gs.turn_number <= 5
         && root_best.len() > 1
+        && la_mode != 2
         && std::env::var("V11_NO_LOOKAHEAD").as_deref() != Ok("1")
     {
         root_best.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -783,20 +976,60 @@ fn choose_main_action_with(
             .ok()
             .and_then(|v| v.parse::<f64>().ok())
             .filter(|w| (0.0..=1.0).contains(w));
+        // ## `v15`: DIFFERENCE-FORM lookahead (measured NO-OP — kept as proof)
+        //
+        // `val1 + w * next_v` sums two different units: `val1` is a
+        // win-probability-scale end-of-Main value (branch spread ≈ 0.1) and
+        // `next_v` a raw board score (level ≈ 1.5). Subtracting the root's own
+        // T+1 rollout, `val1 + w * (next_v - next_v_root)`, was built to strip
+        // the level and keep only the branch's marginal T+1 contribution.
+        //
+        // It changes NOTHING: at `w` = 0.35 / 0.7 / 1.5 the result is
+        // 304-96 with an identical 16,920-action game log, bit for bit. That is
+        // the expected outcome — subtracting a constant cannot reorder
+        // candidates — and it is the useful finding: the lookahead's LEVEL never
+        // affected ordering, so the only thing it contributes is the DIFFERENCE,
+        // and that difference is noise the exact evaluator would rather not have
+        // (§5.0: the greedy rollout re-optimises T+1 from scratch and converges
+        // to the same board from different roots). Hence `v15`'s default is
+        // `V15_LA_MODE = 2` (rerank off), which measured +1.00pp on `aqours_cup`
+        // (308-92) and +0.75pp on `nijigaku_cup` (286-114) over `v14`.
+        //
+        // `V15_LA_MODE`: 0 = v14's sum (exact reproduction), 1 = difference form
+        // (measured no-op), 2 = rerank off (`v15` default), 3 = `v16`'s
+        // policy-consistent T+1 continuation value.
+        let next_v_root = if la_mode == 3 {
+            simulate_next_turn_policy_value(&fair_root, me, db)
+        } else if la_mode == 1 {
+            simulate_next_turn_value(&fair_root, me, db, next_eval)
+        } else {
+            0.0
+        };
         for (r_idx, val1, state1) in la_candidates {
-            let next_v = simulate_next_turn_value(&state1, me, db, next_eval);
+            let next_v = if la_mode == 3 {
+                simulate_next_turn_policy_value(&state1, me, db)
+            } else {
+                simulate_next_turn_value(&state1, me, db, next_eval)
+            };
             let la_w: f64 = std::env::var("V14_LA_W")
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0.35);
-            let combined = match blend_w {
-                Some(w) => (1.0 - w) * val1 + w * next_v,
-                None => val1 + la_w * next_v,
+            let combined = match la_mode {
+                2 => val1,
+                // Mode 1's greedy rollout was a bit-identical no-op; mode 3
+                // replaces only the T+1 ACTOR, keeping the same difference
+                // form so the board-score level still cannot reorder.
+                1 | 3 => val1 + la_w * (next_v - next_v_root),
+                _ => match blend_w {
+                    Some(w) => (1.0 - w) * val1 + w * next_v,
+                    None => val1 + la_w * next_v,
+                },
             };
             if trace_la {
                 eprintln!(
-                    "v11 la t{} me{} eval={:?} root={} val1={:.4} next_v={:.4} comb={:.4}",
-                    gs.turn_number, me, next_eval, r_idx, val1, next_v, combined,
+                    "v11 la t{} me{} eval={:?} mode={} root={} val1={:.4} next_v={:.4} base={:.4} comb={:.4}",
+                    gs.turn_number, me, next_eval, la_mode, r_idx, val1, next_v, next_v_root, combined,
                 );
             }
             if combined > best_la_val + 1e-6 {
@@ -842,7 +1075,7 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
-        let mut child = compact_clone(gs);
+        let mut child = gs.sim_clone();
         let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
         settle_main_clone(&mut child, me);
         let val = cheap_next_board_score(&child, me, db)

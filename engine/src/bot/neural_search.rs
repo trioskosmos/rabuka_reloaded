@@ -121,15 +121,6 @@ fn splitmix64(mut z: u64) -> u64 {
     x ^ (x >> 31)
 }
 
-/// Drop debug/repetition logs on cloned rollout states without touching
-/// `action_history` (which `PublicObservation::history` reads).
-fn compact_sim(gs: &mut GameState) {
-    gs.debug_trace.clear();
-    gs.rule_log.clear();
-    gs.structured_log.clear();
-    gs.game_state_history.clear();
-}
-
 /// Sample a determinized world and repair any face-down `opp.live_card_zone`
 /// slots that `v7_ismcts::sample_world` wiped to `-1` (when the opponent
 /// committed face-down lives before performance).
@@ -160,7 +151,7 @@ fn sample_clean_world(
             }
         }
     }
-    compact_sim(&mut ws);
+    ws.bound_sim_bookkeeping();
     ws
 }
 

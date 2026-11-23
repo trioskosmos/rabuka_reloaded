@@ -2532,6 +2532,20 @@ fn generate_live_card_set_actions(game_state: &GameState) -> Vec<Action> {
             continue;
         }
         let card = game_state.card_database.get_card(*card_id);
+        // Rule: the live area takes LIVE cards only (「ライブカードをセットする」).
+        // Without this filter every hand card got a `select_live_card` row, so
+        // the client offered members/energy for the live set and
+        // `handle_live_card_confirmation` pushed them into `live_card_zone` —
+        // which then fed the success-zone picker member cards
+        // (`build_success_zone_choice` enumerates that zone).
+        if !card.is_some_and(|c| c.is_live()) {
+            log::debug!(
+                "[LIVE_SET] skip non-live hand card idx={} card={:?}",
+                hand_index,
+                card.map(|c| &*c.card_no)
+            );
+            continue;
+        }
         // Same marker-prefix convention as mulligan rows.
         let a = hand_card_toggle_row(
             ActionType::SelectLiveCard,

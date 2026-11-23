@@ -37,7 +37,20 @@ impl GameState {
                 }
             }
             Some("previous_moved_cards") | Some("previous_move") => {
-                if !moved_cards.is_empty() {
+                // A WAIVED cost moved nothing (「コストを支払わずに発動させる」,
+                // QA Q345), so 「これにより置いた枚数分」 is 0 for this ability.
+                // The cards the OUTER ability's cost moved must not be counted:
+                // Q343 rules that 大沢瑠璃乃 draws nothing because her own
+                // 「手札を3枚まで控え室に置いてもよい」 was skipped — before this
+                // guard the fallbacks below read the 起動's discarded card and
+                // drew one card for a cost that was never paid.
+                if self
+                    .ability_queue
+                    .current_entry()
+                    .is_some_and(|e| e.cost_waived)
+                {
+                    0
+                } else if !moved_cards.is_empty() {
                     moved_cards.len().u8_count()
                 } else if let Some(ref recently_moved) = self.recently_moved_cards {
                     recently_moved.len().u8_count()

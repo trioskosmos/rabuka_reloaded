@@ -1110,6 +1110,29 @@ impl<'a> ConditionContext<'a> {
         compare_counts(effective_op, count, thresh)
     }
 
+    /// Did any card from the CURRENT movement batch end up in `zone`?
+    ///
+    /// The batch is taken from the caller-supplied `moved_cards` when the
+    /// caller has one, and otherwise from the game state's movement shadow —
+    /// the same precedence `evaluate_condition` uses for
+    /// `all_moved_heart_colors_included`. A missing batch means "nothing
+    /// moved", which for a placement clause is FALSE, not vacuously true.
+    fn any_moved_card_in_zone(&self, zone: &str) -> bool {
+        let player = self.resolve_condition_player("self");
+        let cards = util::zone_cards(player, zone);
+        if cards.is_empty() {
+            return false;
+        }
+        let batch: &[i16] = if !self.moved_cards.is_empty() {
+            self.moved_cards
+        } else {
+            match self.game_state.recently_moved_cards.as_ref() {
+                Some(v) => v,
+                None => return false,
+            }
+        };
+        batch.iter().any(|cid| cards.contains(cid))
+    }
     pub(crate) fn evaluate_multi_location_condition(&self, condition: &Condition) -> bool {
         let target = condition.get_target().unwrap_or("self");
         if target == "both" && condition.get_comparison_type() == Some("equality") {
@@ -1128,6 +1151,36 @@ impl<'a> ConditionContext<'a> {
             log::error!("evaluate_multi_location_condition: missing locations field; treating as unsatisfied");
             return false;
         };
+
+        // 「AにあるカードがBに置かれた」 — the two-zone PLACEMENT shape.
+        //
+        // The parser encodes a placement clause as `location: A` plus
+        // `locations: [A, B]`, with no count/distinct/any_location marker. The
+        // union-count fallback below then asks "how many cards are in
+        // discard ∪ deck", which is ~always ≥ 1 for any real deck — so the
+        // clause read as permanently true. 花帆 PL!HS-bp8-001-R ab#1
+        // 「自分の控え室にあるカードがデッキに置かれたとき」 consequently fired
+        // on every scan pass with nothing having moved (official QA Q339: it
+        // fires on a REFRESH, i.e. on an actual move).
+        //
+        // 「置かれた」 is past tense about a placement, so the clause is true
+        // only when a card of this batch actually sits in the destination.
+        if locs.len() == 2
+            && condition.get_count().is_none()
+            && condition.get_distinct().is_none()
+            && !condition.get_any_location().unwrap_or(false)
+            && !condition.get_self_target().unwrap_or(false)
+            && condition.get_location() == Some(locs[0].as_str())
+        {
+            let placed = self.any_moved_card_in_zone(locs[1].as_str());
+            log::debug!(
+                "[MULTI] placement shape {} -> {} placed={}",
+                locs[0],
+                locs[1],
+                placed
+            );
+            return placed;
+        }
 
         if condition.get_self_target().unwrap_or(false) && locs.len() == 2 {
             // A 「AかB」 disjunction (PL!-pb2-038-L: 「自分のライブカード置き場**か**
@@ -1278,9 +1331,18 @@ impl<'a> ConditionContext<'a> {
         let card_db = &self.game_state.card_database;
         let matches = |id: i16| {
             groups.is_empty()
-                || groups
+                || (groups
                     .iter()
                     .any(|g| crate::ability::util::card_matches_group_str(card_db, id, Some(g)))
+                    // 「〜のみ」 is EXCLUSIVE, not just "every card is in one of
+                    // the listed groups". Official QA Q303: a live zone holding
+                    // Awaken the power (unit `Aqours/Saint Snow`) does not
+                    // satisfy 『Aqours』のみ, because 『Saint Snow』 is a group of
+                    // its own — while Q302 says a 『Guilty Kiss』 card does,
+                    // because a sub-unit refines its franchise group rather
+                    // than competing with it. `card_has_group_outside` is where
+                    // that distinction lives.
+                    && !crate::ability::util::card_has_group_outside(card_db, id, &groups))
         };
         // 「2人の『μ's』のメンバーのみがいる」 is a COUNT as well as a group test:
         // exactly two, all of them μ's. The all_members branch below only ever

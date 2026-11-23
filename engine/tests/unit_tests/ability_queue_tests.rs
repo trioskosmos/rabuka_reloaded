@@ -21,6 +21,7 @@ use rabuka_engine::ability::queue::*;
             trigger_type: AbilityTrigger::Auto,
             completed: false,
             cost_paid: false,
+            cost_waived: false,
             cost_paid_index: 0,
             choice_card_no: None,
             conditional_choice: None,

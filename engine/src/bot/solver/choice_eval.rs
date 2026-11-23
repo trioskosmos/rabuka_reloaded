@@ -29,15 +29,6 @@ pub fn is_choice_prompt(gs: &GameState, actions: &[Action]) -> bool {
     })
 }
 
-fn compact_clone(gs: &GameState) -> GameState {
-    let mut sim = gs.clone();
-    sim.debug_trace.clear();
-    sim.rule_log.clear();
-    sim.structured_log.clear();
-    sim.game_state_history.clear();
-    sim
-}
-
 fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
     let p = sim.seat_player(me);
     let opp = sim.seat_player(1 - me);
@@ -151,7 +142,7 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
     let mut best_val = f64::NEG_INFINITY;
 
     for &idx in &candidates {
-        let mut sim = compact_clone(gs);
+        let mut sim = gs.sim_clone();
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
         let val = eval_performance_state(&sim, me, db);
         if val > best_val {

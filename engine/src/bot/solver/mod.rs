@@ -31,6 +31,7 @@ pub mod macro_dp;
 pub mod main_dag;
 pub mod mulligan;
 pub mod pimc;
+pub mod variant;
 
 use crate::card::CardDatabase;
 use crate::game_setup::Action;
@@ -47,6 +48,34 @@ pub fn choose_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
 /// `live_game::evaluate_live_phase_value_v14`.
 pub fn choose_action_v14(gs: &GameState, actions: &[Action], me: u8) -> Action {
     let _v14_guard = main_dag::V14LiveGuard::enter();
+    choose_action_with(gs, actions, me, main_dag::NextTurnEval::BoardProxy)
+}
+
+/// `v15`: `v14` with the 2-turn Main-phase lookahead rerank removed.
+///
+/// The rerank was priced as `val1 + w * next_v` — a win-probability-scale value
+/// plus a raw board score whose LEVEL (~1.5) dwarfs `val1`'s branch spread
+/// (~0.1). Subtracting the root's own T+1 rollout leaves the ordering bit-for-bit
+/// identical (`w` = 0.35 / 0.7 / 1.5 all reproduce 304-96 on `aqours_cup` with
+/// the same 16,920-action log), which proves the level never reordered anything
+/// and the term's only contribution is the DIFFERENCE — noise the exact
+/// evaluator would rather not have. Measured: +1.00pp `aqours_cup`, +0.75pp
+/// `nijigaku_cup`, -0.50pp `5CP3Z idou` vs `v14`, and **-30% wall clock**.
+/// `V15_LA_MODE=0` restores `v14`'s rerank exactly.
+pub fn choose_action_v15(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    let _v15_guard = main_dag::V15LiveGuard::enter();
+    choose_action_with(gs, actions, me, main_dag::NextTurnEval::BoardProxy)
+}
+
+/// `v16` (ABLATION, measured negative — §4.7): `v15` plus a policy-consistent
+/// T+1 continuation value. The next turn is rolled with the same DAG value
+/// function as the current decision instead of the greedy stat-ranked playout,
+/// so `next_v` is conditional on the root action's board rather than
+/// re-optimised away. Uses v15's difference form so the board-score level
+/// cannot reorder; only the root-conditional T+1 difference can.
+/// −2.75 pp over 1,200 games and ~6× slower. `V15_LA_MODE=2` reproduces `v15`.
+pub fn choose_action_v16(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    let _v16_guard = main_dag::V16LiveGuard::enter();
     choose_action_with(gs, actions, me, main_dag::NextTurnEval::BoardProxy)
 }
 

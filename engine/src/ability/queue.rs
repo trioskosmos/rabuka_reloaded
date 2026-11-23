@@ -90,6 +90,13 @@ pub struct AbilityQueueEntry {
     pub completed: bool,
     /// Whether the cost has been fully paid (for re-entry after cost choice)
     pub cost_paid: bool,
+    /// Whether this activation's cost was WAIVED rather than paid
+    /// (「…能力をコストを支払わずに発動させる」, QA Q345). A waived cost is
+    /// settled — the cost phase is over and must not run — but it is NOT a
+    /// payment: a consequence gated on 「そうした場合」 still does not happen,
+    /// which is why this is a separate flag from `cost_paid` and why
+    /// `conditional_on` reads the two differently (QA Q343).
+    pub cost_waived: bool,
     /// Stored choice result for resumption
     pub cost_paid_index: u8,
     /// Discriminator for routing choice results to the correct handler.
@@ -184,6 +191,16 @@ impl AbilityQueueEntry {
         self.cost_paid = true;
     }
 
+    /// The single write path for `cost_waived`.
+    ///
+    /// Used by an `activate_ability` effect that fires a gained ability
+    /// 「コストを支払わずに」 (QA Q345): the cost phase is skipped entirely, so
+    /// the entry is settled without being paid. Deliberately does NOT set
+    /// `cost_paid` — see the field docs.
+    pub fn mark_cost_waived(&mut self) {
+        self.cost_waived = true;
+    }
+
     /// A placeholder entry whose stub `Ability` is never executed. Two callers
     /// need one: `pause_for_choice` uses it to carry a bare `Choice` when the
     /// queue is idle, and `push_constant_context` uses it to give
@@ -218,6 +235,7 @@ impl AbilityQueueEntry {
             trigger_type: AbilityTrigger::Auto,
             completed: false,
             cost_paid: false,
+            cost_waived: false,
             cost_paid_index: 0,
             choice_card_no: None,
             conditional_choice: None,
@@ -353,6 +371,33 @@ impl AbilityQueue {
     /// declined). No current entry reads as NOT paid.
     pub fn current_cost_paid(&self) -> bool {
         self.current_entry().is_some_and(|e| e.cost_paid)
+    }
+
+    /// True when the current entry's cost phase is OVER — paid, declined, or
+    /// waived. This is the flow-control predicate: the cost step, the
+    /// `effect_started` latch and the use-limit recording all key off "the
+    /// cost phase is done", and a waived cost is done. `current_cost_paid`
+    /// stays the predicate for "a payment actually happened" (「そうした場合」).
+    pub fn current_cost_settled(&self) -> bool {
+        self.current_entry()
+            .is_some_and(|e| e.cost_paid || e.cost_waived)
+    }
+
+    /// Waive the cost of the entry that was JUST enqueued, if any.
+    ///
+    /// `activate_ability` fires a gained ability by enqueueing it through
+    /// `trigger_auto_ability`, which appends rather than resolving inline, so
+    /// the flag has to be applied to the tail — not to `current_entry`, which
+    /// is still the ability doing the firing. Returns whether an entry was
+    /// marked, so a caller can tell "fired" from "nothing to fire".
+    pub fn mark_last_cost_waived(&mut self) -> bool {
+        match self.entries.last_mut() {
+            Some(entry) => {
+                entry.mark_cost_waived();
+                true
+            }
+            None => false,
+        }
     }
 
     /// True while the current entry's cost is a `SequentialCost` that yielded

@@ -16,7 +16,83 @@ Conventions:
 
 ## OPEN
 
-None. The two rows that used to live here (SOR, DRE) are **CLOSED in wave 12**:
+### QA Q288 / Q289 — trigger-window rule has no exercisable card pair
+
+Both rulings say a member that **appears during** a ライブ開始時 / ライブ成功時 ability
+must not trigger its own ability of that same timing:
+
+- **Q288** — 「【ライブ開始時】能力により新しいメンバーが登場しました。そのメンバーの
+  【ライブ開始時】能力は誘発しますか？」 → いいえ。
+- **Q289** — same for ライブ成功時.
+
+Neither can be driven with the current card pool. Deploying a member from an ability
+requires one of exactly two prints — `PL!HS-bp5-022-L` (Retrofuture, ライブ開始時) and
+`PL!HS-bp8-021-L` (みらくりえーしょん, ライブ開始時). Both deploy a cost ≤4 『Edel Note』 /
+『みらくらぱーく！』 member, and **no such member prints a ライブ開始時 ability**, so the
+newcomer's would-be trigger cannot be observed. For ライブ成功時 there is no deploying
+print at all (`grep` over `cards/abilities.json` for ライブ成功時 + 登場させる: 0 hits).
+
+A test written against this would be vacuous — it would assert the absence of a trigger
+that could never have fired. The rule is enforced in code (the live-start scan runs to
+completion before any ability resolves, `engine/src/turn/trigger_scan.rs`), so the pin is
+wanted; it needs a future print that satisfies both halves. Revisit when a set adds one.
+
+---
+
+### Closed rows
+
+The Q345 / Q346 row that used to live here is **CLOSED (2026-11-24)** — it was a
+parser precedence bug, not a missing engine surface, and the engine surface it
+needed (a cost WAIVER distinct from a payment) was built rather than worked
+around. 百生吟子 `PL!HS-bp8-004-R＋` ab#1 prints:
+
+> 【起動】【ターン1回】手札を1枚控え室に置く：これにより控え室に置いたカードが
+> コスト13以下の『蓮ノ空』のメンバーカードの場合、ライブ終了時まで、このメンバーは、
+> そのカードが持つ【登場】能力1つを得る。**その【登場】能力をコストを支払わずに
+> 発動させる。**
+
+The parse used to emit `[GainAbility, ModifyCost]` for those two steps. Root cause:
+`_try_ability_activation` matched the verb as `を発動させ`, and this clause joins it
+with に (「支払わずに発動させる」), so the effect pattern missed and the clause fell
+through to the generic `action_062_modify_cost` rule (`'コストを' in t`). Fixes:
+
+- **Parser** — the activation verb is matched without requiring を before it;
+  「コストを支払わずに」 emits `skip_cost: true` and `source_card: "self_gained"`;
+  `_set_action_074` records `ability_gain_trigger` so the engine can tell WHICH
+  ability to copy.
+- **Engine** — `AbilityQueueEntry::cost_waived` is a state of its own. The cost
+  phase is over (so `pay_ability_cost`, the `effect_started` latch and use-limit
+  recording all treat it as settled) but no payment happened (so a 「そうした場合」
+  consequence still does not fire — that is Q343's answer for 大沢瑠璃乃).
+  `copy_cost_card_ability` registers the cost card's printed ability on the GAINING
+  member, and `fire_self_gained_ability` enqueues it, which is what makes the fired
+  ability's 「このメンバー」 mean 吟子 (Q345) rather than the card in the discard.
+- **Two incidental defects the tests exposed** — the 起動's own condition
+  「これにより控え室に置いたカードがコスト13以下の…」 was summing the costs of every
+  matching card in the waitroom (a second 『蓮ノ空』 member changed the verdict of a
+  clause about one card); and 大沢瑠璃乃's 「これにより置いた枚数分」 was decoded as
+  `previous_draw`, so a skipped cost still drew a card. Both are fixed in
+  `_finalize_effect` / `_DRAWN_COUNT_RE` + `dynamic_count.rs`.
+
+8 tests: `engine/tests/test_modules/rules/conditions/q345_q346_gained_debut_ability_without_cost_test.rs`.
+
+### Q312 / Q313 / Q314 / Q331 — DUO cards are ONE name (all FIXED 2026-11-24)
+
+The 2026.11.11 QA batch has four rulings about a card printing two names
+(星空 凛&小泉花陽). Q312 needed no fix; the other three were real engine defects,
+found and fixed in the same rules-first pass as Q283–Q347.
+
+| ID | Defect (as found) | Site | Status |
+|---|---|---|---|
+| **Q312** | 「同じカード名」 could be read as the same *card number*. The ruling's own example selects `PL!S-bp3-021-L` 想いよひとつになれ when the success-zone unit is `PL!S-cl1-011-CL`. | `effects/look.rs` `same_name_from_success_zone` | **COVERED** — full `name_key` equality was already right; no test existed. `s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs::q312_a_same_name_live_with_a_different_card_number_is_selectable`. |
+| **Q313** | 僕たちはひとつの光 `PL!-pb2-039-L` 「名前の異なる『μ's』のメンバー1人につき、このカードのスコアを＋１する」 computed the right +N and applied it to nobody. `[DISTINCT_MEMBER_NAMES] … units=1` followed by `Score add 1 (self) : 1 applied to []`. The effect's `card_type: member_card` is the per-unit COUNT predicate, but `execute_modify_score` used it to build the RECIPIENT pool — a live can never be in a stage-members pool. Only one effect in the 1093-corpus has `self_target + per_unit + card_type: member_card`, so the fix is narrow: a self-targeted score now takes the activating card as its sole recipient and skips the count filter's `matches`. | `effects/score.rs` `execute_modify_score` | **FIXED (2026-11-24)** — 5 tests in `rules/conditions/q313_duo_counts_once_for_distinct_name_score_test.rs`: lone DUO staged / revealed → +1, two singles → +2, DUO+single → +2, non-μ's ignored. |
+| **Q314** | 西木野真姫 `PL!-PR-022-PR` 「２人ともいる場合」 parses as a compound AND of two character-scoped `location_condition`s. `card_matches_characters` matches any constituent of a multi-name card, so ONE DUO card (凛＋花陽) satisfied both children and wrongly reactivated her. | `condition/compound.rs` `evaluate_compound_condition` | **FIXED (2026-11-24)** — a compound AND whose children are all character-scoped location conditions now requires a system of distinct representatives (small backtracking matching, ≤3 children in the corpus). Greedy is not enough: DUO+RIN satisfies 凛 with either card but 花陽 only with the DUO. 2 tests in `self_wait_named_gate_draw_two_discard_one_reactivate_pl_pr_022_pr_test.rs`. |
+| **Q331** | SUNNY DAY SONG `PL!-bp8-024-L` grants the selected member +1 blade per opponent member with a different name. The selected DUO resolved to the compound string `星空 凛&小泉花陽`, which excluded neither opponent half, so the DUO got **+2** instead of the printed +1. | `ability/util.rs` `resolve_excluded_names_with_selection` | **FIXED (2026-11-24)** — the `"selected"` source now uses one canonical constituent of a multi-name card (`get_card_names().first()`); single-name cards unchanged. 1 test in `rules/conditions/q331_duo_is_one_name_for_name_exclusion_test.rs`. |
+
+Full suite: **4922 passed / 2 pre-existing `bot_solver_tests` failures** (WIP solver work,
+present at the baseline). `cards/test_inventory.py --check` and the parser validator are clean.
+
+The two rows that used to live here (SOR, DRE) are **CLOSED in wave 12**:
 their missing engine surface was built, not worked around. They were found
 while working the `conditional_on_result` cluster in BP08 and verified by
 reading the parsed tree (`cards/ability_extraction/show_ability.py <card_no>`).

@@ -30,6 +30,7 @@ use super::belief;
 use super::live_solver;
 use super::macro_dp::MacroValueTable;
 use super::mulligan::p_hit_at_least_one;
+use super::variant;
 
 /// Normal CDF approximation (Abramowitz & Stegun 7.1.26, max error < 1.5e-7).
 #[inline]
@@ -1018,6 +1019,45 @@ pub fn solve_live_set_adversarial(
                 .and_then(|v| v.parse::<f64>().ok())
                 .filter(|w| (0.0..=1.0).contains(w))
                 .unwrap_or(0.0);
+            // `v15` First-Attacker Stackelberg response.
+            //
+            // 8.2.2 makes the live set a SEQUENTIAL game, not a simultaneous
+            // one: we set face-down, they see the COUNT, then they choose. So
+            // when we attack first our payoff is not the value against a fixed
+            // prior — it is the value against their best response to what our
+            // count lets them infer. `v14` priced every candidate against
+            // `cal_opp` (a single prior), which is why the CFR+ equilibrium in
+            // `opp_q` was computed on every decision and then never used.
+            //
+            // `V15_FA`: 0 = v14's fixed prior, 1 = the CFR+ equilibrium mixture
+            // `opp_q`, 2 = the worst-case archetype (`min_j M[i][j]`).
+            //
+            // MEASURED NEGATIVE, default OFF: `V15_FA=1` cost 0.75pp and
+            // `V15_FA=2` 1.00pp on `aqours_cup`. The equilibrium mixture is a
+            // simultaneous-move object, and pricing it as our payoff double-counts
+            // the opponent's information: they respond to our COUNT, not to our
+            // score, so the fixed prior already prices the node correctly.
+            let fa_mode: u8 = std::env::var("V15_FA")
+                .ok()
+                .and_then(|v| v.parse::<u8>().ok())
+                .filter(|m| *m <= 2)
+                .unwrap_or(0);
+            let fa_w = variant::env_f64("V15_FA_W", 1.0, 0.0, 1.0);
+            let adv_value = if i_am_first && visible_count > 0 && fa_mode > 0 && fa_w > 0.0 {
+                let adv = if fa_mode >= 2 {
+                    matrix[i].iter().copied().fold(f64::INFINITY, f64::min)
+                } else {
+                    (0..n_cols).map(|j| opp_q[j] * matrix[i][j]).sum::<f64>()
+                };
+                if adv.is_finite() {
+                    Some(adv)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let base = base_ev + cont_adj;
             if !cand.lives.is_empty() && cand.placeable_lives > 0 && cand.p_pass < 1e-4 {
                 f64::NEG_INFINITY
             } else if i_am_first && visible_count == 0 && adv_min_w > 0.0 {
@@ -1025,9 +1065,11 @@ pub fn solve_live_set_adversarial(
                     .iter()
                     .copied()
                     .fold(f64::INFINITY, f64::min);
-                (1.0 - adv_min_w) * (base_ev + cont_adj) + adv_min_w * adv_min
+                (1.0 - adv_min_w) * base + adv_min_w * adv_min
+            } else if let Some(adv) = adv_value {
+                (1.0 - fa_w) * base + fa_w * adv
             } else {
-                base_ev + cont_adj
+                base
             }
         } else if i_am_first && visible_count == 0 {
             // Open `c1 = 0` fold as First Attacker: opponent KNOWS we folded and
@@ -1412,4 +1454,19 @@ pub fn choose_live_set(gs: &GameState, actions: &[Action], db: &CardDatabase) ->
     let mut desired = lives;
     desired.extend(junk);
     emit_live_set(gs, actions, &desired)
+}
+
+/// Live-card-set entry point for `BotKind::V15`/`V16`: `v14`'s solver under
+/// generation 15+. The count-conditioned opponent model and the First-Attacker
+/// response are available as env arms but default OFF (both measured negative);
+/// `variant` carries the generation so an explicit env knob always wins.
+pub fn choose_live_set_v15(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
+    // Phase-0 diagnostic: isolate the live-set solver's contribution to v15.
+    // Default OFF; `V11_NO_LIVE` cannot be used here because v14+ bypasses
+    // `solver::choose_live_set` entirely.
+    if variant::env_flag("V15_NO_LIVE") {
+        return crate::bot::strategy_v8::choose_live_set(gs, actions, db);
+    }
+    let _gen = variant::GenGuard::enter(variant::GEN_V15);
+    choose_live_set(gs, actions, db)
 }

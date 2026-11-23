@@ -7,6 +7,7 @@ pub mod debut_watcher_baton_and_hand_activation_q196_q197_q198_test;
 pub mod jidou_paired_ability_combination_test;
 pub mod joint_card_live_start_test;
 pub mod q159_debut_from_discard_self_cost_test;
+pub mod q339_refresh_triggers_waitroom_to_deck_auto_test;
 pub mod retrieval_placement_blade_ability_chain_test;
 pub mod sibling_abilities_on_one_card_interact_test;
 pub mod trigger_scope_test;

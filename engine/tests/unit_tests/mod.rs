@@ -28,6 +28,7 @@ pub mod game_deck_ordering_tests;
 pub mod game_language_tests;
 pub mod game_link_tests;
 pub mod game_sav_tests;
+pub mod game_state_sim_clone_tests;
 pub mod ability_vm_tests;
 pub mod core_card_card_id_tests;
 pub mod turn_mulligan_tests_mulligan_tests;

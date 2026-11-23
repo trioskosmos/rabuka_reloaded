@@ -587,7 +587,10 @@ impl AbilityResolver {
         let mut dbg = AbDebug::new();
         dbg.effect(effect);
 
-        let cost_already_paid = gs.ability_queue.current_cost_paid();
+        // `settled`, not `paid`: a waived cost (「コストを支払わずに発動させる」,
+        // QA Q345) has also finished its cost phase, so the activation-condition
+        // branch below must not re-enter as if the cost were still owed.
+        let cost_already_paid = gs.ability_queue.current_cost_settled();
 
         let mut activation_condition_passed = true;
         if !cost_already_paid {
@@ -1152,6 +1155,19 @@ impl AbilityResolver {
         if cost_already_paid {
             return Ok(());
         }
+        // 「コストを支払わずに発動させる」 (QA Q345): the cost phase is over
+        // without a payment. The ability's effect still resolves as printed;
+        // what must not happen is any part of the cost — 桂城泉's self-wait and
+        // hand discard are both skipped — and any 「そうした場合」 consequence
+        // (Q343), which `conditional_on` gates on `cost_paid`, still false here.
+        if gs
+            .ability_queue
+            .current_entry()
+            .is_some_and(|e| e.cost_waived)
+        {
+            dbg.p("RESULT", "cost waived ✓");
+            return Ok(());
+        }
         let Some(ref cost) = ability.cost else {
             return Ok(());
         };
@@ -1341,7 +1357,7 @@ impl AbilityResolver {
         // Mark effect as started when a pending choice comes from effect
         // execution (not cost). This prevents RWC from re-entering the
         // ability after the effect's choice resolves.
-        let is_paid = cost_already_paid || gs.ability_queue.current_cost_paid();
+        let is_paid = cost_already_paid || gs.ability_queue.current_cost_settled();
         if is_paid {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.effect_started = true;
@@ -1441,7 +1457,10 @@ impl AbilityResolver {
             return Err(reason);
         }
 
-        let cost_already_paid = gs.ability_queue.current_cost_paid();
+        // Settled covers paid, declined and waived. `pay_ability_cost` then
+        // skips payment for the waived case specifically (it re-reads the
+        // entry), so a waived cost is neither charged nor treated as unpaid.
+        let cost_already_paid = gs.ability_queue.current_cost_settled();
 
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("resolve::pay_cost");

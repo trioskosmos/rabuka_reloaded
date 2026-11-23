@@ -483,6 +483,12 @@ pub struct LivePerformanceData {
     pub yell_count: u8,
     pub note_icons: u8,
     pub revealed_ids: Vec<i16>,
+    /// Cards that moved waitroom → main deck because the deck ran out mid-yell
+    /// (rule 10.2.2.1).  The caller turns these into movement events so
+    /// 「自分の控え室にあるカードがデッキに置かれたとき」 fires — official QA
+    /// Q339: 「このメンバーの【自動】能力はリフレッシュによって誘発しますか？」
+    /// → はい。
+    pub refreshed_ids: Vec<i16>,
     pub member_contributions: Vec<MemberContribution>,
     pub yell_cards: Vec<YellCardResult>,
     pub total_hearts: [u8; 8],

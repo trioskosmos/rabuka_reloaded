@@ -1097,7 +1097,6 @@ async fn get_actions(data: web::Data<AppState>, req: actix_web::HttpRequest) -> 
 
 /// Lightweight legal actions endpoint - returns only action types for quick polling
 async fn get_legal_actions(data: web::Data<AppState>, req: actix_web::HttpRequest) -> impl Responder {
-    let room_id_str = get_room_id_from_req(&req);
     let gs_arc = resolve_game_state_arc(&data, &req);
     let game_state = lock_state!(gs_arc, read);
     let actions = crate::game_setup::generate_possible_actions(&game_state)
@@ -2141,10 +2140,14 @@ fn conditions_on_card(card: &Card) -> Vec<(usize, &'static str, Arc<crate::card:
         if let Some(c) = effect.condition.clone() {
             found.push((ability_idx, "condition", c));
         }
-        if let Some(c) = effect.alternative_condition().clone() {
+        // `alternative_condition()` / `result_condition()` borrow the `Arc` out
+        // of the compound branch (`Option<&Arc<Condition>>`), so the collected
+        // tuple needs `cloned()` — a plain `.clone()` on the Option copies the
+        // REFERENCE, not the condition behind it.
+        if let Some(c) = effect.alternative_condition().cloned() {
             found.push((ability_idx, "alternative_condition", c));
         }
-        if let Some(c) = effect.result_condition().clone() {
+        if let Some(c) = effect.result_condition().cloned() {
             found.push((ability_idx, "result_condition", c));
         }
     }
