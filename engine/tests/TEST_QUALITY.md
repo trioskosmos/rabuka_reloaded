@@ -59,12 +59,13 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (64)
+## drain_zero_may_decline (65)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD WAS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the first two read were exemplars that already stated the prompt. Read a row as 'spend five minutes here', not as a list of that many problems. The `detail` column splits the bucket: **prompt stated — resolved** rows call one of the harness helpers that names the prompt (pending_choice_type / assert_select_card / pending_choice_summary / …), which is exactly the remedy, so they are finished; **prompt NOT stated — review** rows are the real work list and sort first. That work list is now EMPTY — every remaining row reads resolved (the bucket itself also shrank, from 61 to 56, because five files stopped draining with a raw `select_indices(&[0])` at all) — so the detector is a regression tripwire from here on: a new review row means somebody added a test that drains `[0]` against an absence assertion without naming the prompt it is answering_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
+| `engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs` | `PL!-bp3-010-N` | 1 | prompt NOT stated — review |
 | `engine/tests/test_modules/rules/conditions/q345_q346_gained_debut_ability_without_cost_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt NOT stated — review |
 | `engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
@@ -148,12 +149,13 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 
 None.
 
-## similar_cards (54)
+## similar_cards (55)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
+| `engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs` | `<file>` | 1 | PL!-bp3-010-N, PL!-bp4-010-N |
 | `engine/tests/test_modules/effects/compound/condition_and_effect/live_start_boosted_miraku_draws_and_reduces_need_heart_pl_hs_pb1_029_l_test.rs` | `<file>` | 1 | PL!HS-PR-005-PR, PL!HS-bp1-005-PR |
 | `engine/tests/test_modules/effects/compound/cost_and_effect/baton_touch_self_to_waitroom_recovers_liella_member_pl_sp_pb2_006_test.rs` | `<file>` | 1 | PL!SP-pb1-001-R, PL!SP-pb2-001-R |
 | `engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs` | `<file>` | 1 | PL!SP-bp2-008-R, PL!SP-pb1-008-R |
