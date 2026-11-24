@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T14:07:12.402315+00:00",
+  "generated_at": "2026-11-24T14:22:58.111433+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1128,
-  "n_tests": 4996,
+  "n_tests": 4997,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -469,7 +469,7 @@
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "maki_activation_is_gated_on_being_in_the_discard",
-          "line": 3173,
+          "line": 3202,
           "detail": ""
         },
         {
@@ -1271,7 +1271,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 4996,
+  "n_test_fns_parsed": 4997,
   "abilities": [
     {
       "idx": 0,
@@ -1616,7 +1616,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 643,
+      "covering_test_count": 644,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1779,7 +1779,7 @@
         "awakening_move_1_of_2",
         "awakening_move_all_energy"
       ],
-      "covering_test_count": 571,
+      "covering_test_count": 572,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -2459,10 +2459,10 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "daydream_mermaid_no_niji_in_success_pick_one"
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
       ],
-      "covering_test_count": 268,
+      "covering_test_count": 269,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
@@ -2553,11 +2553,11 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "cost_per_card_is_independent_of_hand_size",
-        "debut_both_waitrooms_member_restore_shrinks_own_waitroom"
+        "cost_per_card_is_independent_of_hand_size"
       ],
-      "covering_test_count": 252,
+      "covering_test_count": 253,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -2655,7 +2655,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 275,
+      "covering_test_count": 276,
       "direct_tests": [
         "ab0_places_dive_ab1_grants_blade",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -2844,7 +2844,7 @@
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "chika_q218_no_ability_cost_reduced"
       ],
-      "covering_test_count": 263,
+      "covering_test_count": 264,
       "direct_tests": [
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "every_canonical_group_name_resolves_as_a_filter",
@@ -3591,7 +3591,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 243,
+      "covering_test_count": 244,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -4166,7 +4166,7 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 221,
+      "covering_test_count": 222,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4249,7 +4249,7 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 221,
+      "covering_test_count": 222,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4963,7 +4963,7 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card"
       ],
-      "covering_test_count": 266,
+      "covering_test_count": 267,
       "direct_tests": [
         "audit_perf_review_dump",
         "audit_perf_review_shows_considered_abilities",
@@ -5071,7 +5071,7 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card"
       ],
-      "covering_test_count": 266,
+      "covering_test_count": 267,
       "direct_tests": [
         "audit_perf_review_dump",
         "audit_perf_review_shows_considered_abilities",
@@ -5480,13 +5480,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 203,
+      "covering_test_count": 204,
       "direct_tests": [
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
         "q326_non_mus_arriver_gets_only_the_ordinary_four"
@@ -5550,13 +5550,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 203,
+      "covering_test_count": 204,
       "direct_tests": [
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
         "q326_non_mus_arriver_gets_only_the_ordinary_four"
@@ -5621,13 +5621,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 206,
+      "covering_test_count": 207,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "rin_bp8_005_a_live_without_heart03_is_not_recoverable",
@@ -5698,13 +5698,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 206,
+      "covering_test_count": 207,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "rin_bp8_005_a_live_without_heart03_is_not_recoverable",
@@ -5771,13 +5771,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "q328_cost_eleven_plus_two_cost_twos_counts_as_two_units"
       ],
@@ -5839,13 +5839,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "q328_cost_eleven_plus_two_cost_twos_counts_as_two_units"
       ],
@@ -7207,7 +7207,7 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 229,
+      "covering_test_count": 230,
       "direct_tests": [
         "izumi_bp5_look_no_eligible_auto_discards",
         "izumi_bp5_look_with_eligible_hasu_selects",
@@ -7725,13 +7725,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 213,
       "direct_tests": [
         "q346_the_two_card_discard_is_not_waived"
       ],
@@ -7796,13 +7796,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 213,
       "direct_tests": [
         "q346_the_two_card_discard_is_not_waived"
       ],
@@ -7865,13 +7865,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -7938,13 +7938,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "the_lock_is_cost_bounded_and_covers_both_stages",
@@ -8010,13 +8010,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -8082,13 +8082,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "the_named_partner_makes_this_member_wait_immune",
         "the_sacrifice_ability_cannot_revive_a_member_from_the_discard",
@@ -8163,11 +8163,11 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "cost_per_card_is_independent_of_hand_size",
-        "debut_both_waitrooms_member_restore_shrinks_own_waitroom"
+        "cost_per_card_is_independent_of_hand_size"
       ],
-      "covering_test_count": 252,
+      "covering_test_count": 253,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -10791,13 +10791,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -10860,13 +10860,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -11045,13 +11045,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -11115,13 +11115,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -11185,13 +11185,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -11257,13 +11257,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 222,
+      "covering_test_count": 223,
       "direct_tests": [
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live"
@@ -11328,13 +11328,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 222,
+      "covering_test_count": 223,
       "direct_tests": [
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live"
@@ -15913,7 +15913,7 @@
         "below_six_points_in_the_success_zone_nothing_is_reduced",
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present"
       ],
-      "covering_test_count": 301,
+      "covering_test_count": 302,
       "direct_tests": [
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
@@ -16034,13 +16034,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "compound_dododo_hasunosora_on_stage_passes",
         "compound_dododo_no_hasunosora_fails",
         "compound_dododo_tied_score_with_hasunosora_fails",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom"
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
       ],
-      "covering_test_count": 253,
+      "covering_test_count": 254,
       "direct_tests": [
         "only_lives_whose_printed_score_is_four_or_less_lose_a_heart",
         "opponent_zone_alone_crosses_the_threshold",
@@ -17046,7 +17046,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1165,
+      "covering_test_count": 1166,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -17156,7 +17156,7 @@
         "center_highest_cost_gains_heart",
         "center_highest_two_members_only"
       ],
-      "covering_test_count": 289,
+      "covering_test_count": 290,
       "direct_tests": [
         "baton_touch_activates_energy",
         "center_has_highest_cost_gains_heart03",
@@ -22580,13 +22580,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 213,
+      "covering_test_count": 214,
       "direct_tests": [
         "success_zone_reference_bonus_changes_a_real_score_threshold",
         "success_zone_score_six_stage_cost_above_threshold_has_cost_mod",
@@ -24058,13 +24058,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -24122,13 +24122,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "eri_bp8_002_declining_the_offer_waits_nobody",
         "eri_bp8_002_five_printed_hearts_is_not_waited",
@@ -24190,13 +24190,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -24254,13 +24254,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "maki_activation_is_gated_on_being_in_the_discard"
       ],
@@ -24320,13 +24320,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -24384,13 +24384,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -24449,13 +24449,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 202,
+      "covering_test_count": 203,
       "direct_tests": [
         "nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live",
         "q330_miracle_auto_fires_after_yell_and_live_zone_cleanup"
@@ -24518,13 +24518,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 214,
+      "covering_test_count": 215,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant",
         "q283_orange_blade_heart_is_one_orange_heart",
@@ -24591,13 +24591,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 214,
+      "covering_test_count": 215,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant",
         "q283_orange_blade_heart_is_one_orange_heart",
@@ -28923,12 +28923,12 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 214,
+      "covering_test_count": 215,
       "direct_tests": [
         "izumi_boundary_is_three_not_four",
         "ladybug_q114_both_members_on_stage_reduces_hearts",
@@ -29068,13 +29068,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 204,
+      "covering_test_count": 205,
       "direct_tests": [
         "mirakuri_bp8_021_declining_returns_nothing",
         "mirakuri_bp8_021_deploys_a_same_cost_member_and_suppresses_its_debut",
@@ -29366,13 +29366,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 209,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -29438,13 +29438,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 209,
       "direct_tests": [
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
@@ -29521,7 +29521,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 246,
+      "covering_test_count": 247,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "edel_note_debut_wait_same_copy_second_trigger_offers_no_choice_q250",
@@ -29711,13 +29711,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 204,
+      "covering_test_count": 205,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29776,13 +29776,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 204,
+      "covering_test_count": 205,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29842,13 +29842,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29906,13 +29906,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -29972,13 +29972,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 223,
+      "covering_test_count": 224,
       "direct_tests": [
         "ruiriko_bp8_003_debut_trims_both_hands_to_six",
         "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand",
@@ -30045,13 +30045,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 223,
+      "covering_test_count": 224,
       "direct_tests": [
         "ruiriko_bp8_003_debut_trims_both_hands_to_six",
         "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand",
@@ -30118,13 +30118,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "deploy_cost2_redirects_to_budget_card",
-        "deploy_cost2_then_cost4_exceeds"
+        "deploy_cost2_redirects_to_budget_card"
       ],
-      "covering_test_count": 210,
+      "covering_test_count": 211,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -30190,13 +30190,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "deploy_cost2_redirects_to_budget_card",
-        "deploy_cost2_then_cost4_exceeds"
+        "deploy_cost2_redirects_to_budget_card"
       ],
-      "covering_test_count": 210,
+      "covering_test_count": 211,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
@@ -30263,13 +30263,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 220,
+      "covering_test_count": 221,
       "direct_tests": [
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart",
         "mirakuri_bp8_021_declining_returns_nothing",
@@ -30333,13 +30333,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -30397,13 +30397,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -30462,13 +30462,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "control_q288_the_newcomers_live_start_does_fire_when_it_is_staged_from_the_start",
         "control_q289_the_newcomers_live_success_does_fire_when_it_is_staged_from_the_start",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another"
+        "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 206,
+      "covering_test_count": 207,
       "direct_tests": [
         "mirakuri_bp8_021_never_deploys_a_different_cost_member",
         "q288_a_member_deployed_during_live_start_does_not_fire_its_own_live_start",
@@ -34450,13 +34450,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "the_sibling_discard_self_cost_also_reaches_the_deck_bottom"
       ],
@@ -34516,13 +34516,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -34746,13 +34746,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -34926,13 +34926,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "ranju_bp8_012_live_success_draws_exactly_one"
       ],
@@ -34992,13 +34992,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -35110,13 +35110,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -46893,13 +46893,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -46956,13 +46956,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -47033,7 +47033,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 319,
+      "covering_test_count": 320,
       "direct_tests": [
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
@@ -47112,9 +47112,9 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 209,
       "direct_tests": [
         "an_unspaced_card_matches_the_spaced_group_name",
         "pl_pr_004_pr_does_not_recover_live_below_three_heart01",
@@ -47193,7 +47193,7 @@
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names"
       ],
-      "covering_test_count": 336,
+      "covering_test_count": 337,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
@@ -47289,7 +47289,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 236,
+      "covering_test_count": 237,
       "direct_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
@@ -47363,12 +47363,12 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 209,
       "direct_tests": [
         "the_lock_is_cost_bounded_and_covers_both_stages"
       ],
@@ -47798,13 +47798,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 206,
       "direct_tests": [
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
@@ -48054,13 +48054,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 203,
+      "covering_test_count": 204,
       "direct_tests": [
         "a_waited_member_with_another_name_is_not_activated",
         "pl_bp6_010_n_cost_limit_wait_blocked_by_wait_immunity",
@@ -48822,13 +48822,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -48885,13 +48885,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -48948,13 +48948,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -49011,13 +49011,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "no_reference_bonus_without_the_member_on_stage",
         "success_zone_reference_bonus_changes_a_real_score_threshold",
@@ -49078,13 +49078,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "rin_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
         "rin_bp8_014_declining_skips_the_draw",
@@ -49204,11 +49204,11 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another"
+        "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 207,
+      "covering_test_count": 208,
       "direct_tests": [
         "hanaho_cannot_take_a_live_card_from_the_discard",
         "pl_s_pb1_014_n_debut_rejects_a_live_without_heart02",
@@ -49271,13 +49271,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -49334,13 +49334,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -52140,7 +52140,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 216,
+      "covering_test_count": 217,
       "direct_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "awake_exactly_ten_revealed_hasetsu_members_score_plus_one",
@@ -52772,12 +52772,12 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cl1002_accept_energy_retrieves_dollchestra",
         "cl1002_decline_stays_in_waitroom",
-        "cl1008_self_to_waitroom_retrieves_hasunosora",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
+        "cl1008_self_to_waitroom_retrieves_hasunosora"
       ],
-      "covering_test_count": 225,
+      "covering_test_count": 226,
       "direct_tests": [
         "cl1002_accept_energy_retrieves_dollchestra",
         "cl1002_decline_stays_in_waitroom",
@@ -53247,7 +53247,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 231,
+      "covering_test_count": 232,
       "direct_tests": [
         "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
@@ -53421,13 +53421,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "declined_energy_preserves_energy_stage_and_requirement_743",
-        "deploy_filter_excludes_cost_five_and_wrong_group_743"
+        "declined_energy_preserves_energy_stage_and_requirement_743"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 209,
       "direct_tests": [
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
         "edel_scales_with_every_edel_note_card",
@@ -54468,13 +54468,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 220,
+      "covering_test_count": 221,
       "direct_tests": [
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart"
       ],
@@ -54533,13 +54533,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -54596,13 +54596,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -54659,13 +54659,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -54722,13 +54722,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -54785,13 +54785,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "hime_bp8_014_debut_draws_only_with_another_ren_member",
         "hime_bp8_014_leaving_the_stage_discards_exactly_two"
@@ -54851,13 +54851,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "hime_bp8_014_debut_draws_only_with_another_ren_member",
         "hime_bp8_014_leaving_the_stage_discards_exactly_two"
@@ -54919,13 +54919,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -54982,13 +54982,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -55045,13 +55045,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -55108,13 +55108,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -55173,13 +55173,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
@@ -55238,13 +55238,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -55301,13 +55301,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -55364,13 +55364,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -60436,13 +60436,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -60499,13 +60499,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "karin_bp8_016_blade_three_is_not_waited",
         "karin_bp8_016_debut_waits_a_blade_two_member"
@@ -60726,13 +60726,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -60789,13 +60789,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -60852,13 +60852,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
         "option_two_does_nothing_without_a_nijigasaki_member_on_stage"
       ],
@@ -60969,17 +60969,18 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 210,
       "direct_tests": [
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "q284_orange_hearts_cannot_fill_a_colour_requirement"
       ],
-      "direct_test_count": 1,
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -61034,13 +61035,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -61099,13 +61100,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card",
-        "edel_scales_with_every_edel_note_card"
+        "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [],
       "direct_test_count": 0,
       "is_null": false,
@@ -70082,7 +70083,7 @@
         "cards_stacked_under_a_member_are_not_counted",
         "chisato_movement_triggers_with_both_flags"
       ],
-      "covering_test_count": 322,
+      "covering_test_count": 323,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not",

@@ -39,7 +39,7 @@ _every assertion is a bare is_err()/is_none() — some guard fired, but nothing 
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `maki_activation_is_gated_on_being_in_the_discard` | 3173 |  |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `maki_activation_is_gated_on_being_in_the_discard` | 3202 |  |
 | `engine/tests/unit_tests/bot_solver_tests.rs` | `hidden_hand_score_dist_rejects_degenerate_inputs` | 290 |  |
 
 ## assert_only_counts (0)
