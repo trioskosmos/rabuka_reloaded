@@ -14,8 +14,14 @@ all matchups (decks go in as JSON data, not temporary files).
 
 Usage (from repo root):
   py -3 tools/deck_forge.py --generations 4 --population 8 --games 24 \
-      --out forged_deck
+      --time-budget 120 --out forged_deck
   py -3 tools/deck_forge.py --generations 0 --population 6 --games 16 --verify-only
+
+Progress is printed as each arena job finishes (one line every 4 jobs), and
+--time-budget N caps each *generation* screen at N wall-clock seconds. Final
+finalist selection and verification are deliberately uncapped and always use
+the full policy. --benchmark DECK reports the forged deck against a named deck
+after the search, but that deck never enters the search itself.
 """
 import argparse
 import json
@@ -273,7 +279,11 @@ def main():
     ap.add_argument("--population", type=int, default=8)
     ap.add_argument("--elite", type=int, default=2)
     ap.add_argument("--games", type=int, default=24, help="games per seat per pairing (screen)")
+    ap.add_argument("--final-games", type=int, default=40,
+                    help="games per seat for the FULL-v15 finalist screen (never fast, never time-capped)")
     ap.add_argument("--verify-games", type=int, default=200, help="games per seat for the final duel")
+    ap.add_argument("--benchmark", default=None,
+                    help="deck stem to compare the forged deck against (report only, never used by search)")
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--jobs", type=int, default=12)
     ap.add_argument("--out", default="forged_deck", help="deck stem to write under web_ui/decks")
@@ -333,16 +343,34 @@ def main():
             nxt.append(child)
         population = nxt
 
-    scores, _ = batch_evaluate(population, args.games, args.seed + 500,
-                               args.jobs, not args.no_fast, exe, args.bots, args.time_budget)
+    # Final selection uses the FULL policy with no time cap. The fast/truncated
+    # screen is only a proposal filter: on the first run it chose a finalist
+    # that lost 16-24 to the runner-up once full v15 actually played it.
+    scores, _ = batch_evaluate(population, args.final_games, args.seed + 500,
+                               args.jobs, False, exe, args.bots, 0.0)
     order = sorted(range(len(population)), key=lambda i: -scores[i])
     finalists = [population[i] for i in order[:2]]
-    print(f"final screen: {int(scores[order[0]])} vs {int(scores[order[1]])}", flush=True)
-    rows = verify(finalists, args.verify_games, args.seed + 999, args.jobs, exe, args.bots)
+    print(f"full-{args.bots} finalist screen: {int(scores[order[0]])} vs "
+          f"{int(scores[order[1]])}", flush=True)
+    rows = verify(finalists, args.verify_games, args.seed + 999, args.jobs, exe,
+                  args.bots, 0.0)
     w, l = int(rows[0]["w"]), int(rows[0]["l"])
+    winner = finalists[0] if w >= l else finalists[1]
     print(f"{args.bots} final duel: {w}-{l} ({100.0*w/max(1,w+l):.1f}%) over {w+l}g", flush=True)
+
+    if args.benchmark:
+        bp = os.path.join(da.DECKS_DIR, args.benchmark + ".txt")
+        bench_flat = []
+        for no, q in da.parse_deck(bp):
+            bench_flat += [no] * q
+        brows = verify([winner, bench_flat], args.verify_games, args.seed + 1777,
+                       args.jobs, exe, args.bots, 0.0)
+        bw, bl = int(brows[0]["w"]), int(brows[0]["l"])
+        print(f"forged vs {args.benchmark}: {bw}-{bl} "
+              f"({100.0*bw/max(1,bw+bl):.1f}%) over {bw+bl}g", flush=True)
+
     out_path = os.path.join(da.DECKS_DIR, args.out + ".txt")
-    write_deck(out_path, finalists[0], db)
+    write_deck(out_path, winner, db)
     print(f"Wrote {out_path}", flush=True)
 
 

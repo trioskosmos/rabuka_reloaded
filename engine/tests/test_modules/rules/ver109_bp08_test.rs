@@ -1903,6 +1903,35 @@ fn circle_of_love_scores_one_per_two_heart02_surplus_hearts() {
     assert_eq!(circle_score_delta(5, 0).2, 2, "5 / 2 floors to +2");
 }
 
+/// Generated-but-legal decks can hold a live whose printed requirement is
+/// larger than the hearts actually present in the performance snapshot. The
+/// "lose ALL surplus hearts" leg used to subtract two `u8` sums and panicked in
+/// debug builds. It must clamp to zero surplus lost, not crash the game.
+#[test]
+fn circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply() {
+    use rabuka_engine::core::types::LiveCardResult;
+
+    let (mut game, live) = circle_board(0, 0);
+    let mut required = [0u8; 8];
+    required[HeartColor::Heart02.index()] = 3; // 3 required, 0 supplied
+    game.state.performance_snapshots[0].lives.push(LiveCardResult {
+        passed: false,
+        score: 0,
+        base_score: 0,
+        spare: [0; 8],
+        required,
+        filled: [0; 8],
+        adjustments: Vec::new(),
+        card_id: live,
+        card_no: CIRCLE_OF_LOVE_BP8.into(),
+    });
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    assert_eq!(
+        game.state.mods.last_surplus_loss_count, 0,
+        "a shortfall must clamp to zero surplus lost, not underflow"
+    );
+}
+
 #[test]
 fn circle_of_love_counts_only_heart02_surplus() {
     // 「余剰ハートの heart02 2つにつき」 — surplus of other colours is still
