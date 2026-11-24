@@ -460,6 +460,62 @@ fn rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live() {
     );
 }
 
+/// Q332 (`qa_data.json`) — a refresh performed while paying 璃奈's live-start
+/// cost still runs the payoff 可能な限り: leg 1 moves the qualifying live from
+/// the live zone to the deck top; leg 2 (waitroom → live zone) is skipped when
+/// no live card remains in the waitroom after the refresh.
+#[test]
+fn q332_refresh_during_live_start_cost_skips_the_waitroom_leg() {
+    let mut game = setup();
+    let rina = game.id("PL!N-bp8-009-R＋");
+    game.assert_card_identity(rina, "PL!N-bp8-009-R＋");
+    game.add_to_stage(MemberArea::Center, rina);
+
+    // Deck holds exactly ONE live card. Milling it as the cost empties the
+    // deck; the immediate refresh shuffles it back, leaving the waitroom empty
+    // for leg 2 — exactly Q332's premise.
+    game.state.player1.main_deck.cards.clear();
+    game.state.player1.waitroom.cards.clear();
+    let bottom_live = game.new_id("PL!-sd1-020-SD");
+    game.state.player1.main_deck.cards.push(bottom_live);
+
+    // A score≤2 虹ヶ咲 live in the live zone for leg 1.
+    let niji_live = game.id(NIJI_LIVE_2);
+    game.state.player1.live_card_zone.cards.push(niji_live);
+    game.assert_card_score(niji_live, 2);
+
+    fire_live_start(&mut game, rina);
+    loop {
+        let Some(choice) = game.state.get_pending_choice().cloned() else {
+            break;
+        };
+        match choice {
+            Choice::SelectTarget { target, .. }
+                if target == "pay_optional_cost:skip_optional_cost" => {
+                game.select_choice_option(1); // pay the deck-bottom mill
+            }
+            Choice::SelectCard { zone, .. } if zone == "discard" => {
+                game.select_indices(&[0]);
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            other => panic!("Q332: unexpected prompt: {other:?}"),
+        }
+    }
+
+    assert!(
+        game.state.player1.deck_refreshed_this_turn,
+        "Q332 premise: paying the cost refreshed the deck"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.first().copied() == Some(niji_live),
+        "Q332: leg 1 still moves the qualifying live to the deck top"
+    );
+    assert!(
+        !game.state.player1.live_card_zone.cards.iter().any(|c| *c != niji_live),
+        "Q332: leg 2 is skipped — no live card remains in the waitroom"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // 6. PL!-bp8-024-L SUNNY DAY SONG — blades on the SELECTED member
 // ---------------------------------------------------------------------------

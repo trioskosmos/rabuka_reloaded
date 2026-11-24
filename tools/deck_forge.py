@@ -193,7 +193,7 @@ def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4):
     cmd = [exe, "--batch", job_path]
     if fast:
         cmd += ["--env", "V15_FAST"]
-    rows, t0, done = [], time.monotonic(), 0
+    rows, t0, done, stalls = [], time.monotonic(), 0, 0
     total = len(doc["jobs"])
     with open(err_path, "w", encoding="utf-8") as err_f:
         p = subprocess.Popen(cmd, cwd=da.ENGINE_DIR, stdout=subprocess.PIPE,
@@ -204,13 +204,17 @@ def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4):
             if not line:
                 continue
             try:
-                rows.append(json.loads(line))
+                row = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            rows.append(row)
             done += 1
+            stalls += int(row.get("stall", 0))
             elapsed = time.monotonic() - t0
             if done % progress_every == 0 or done == total:
-                print(f"    {label}: {done}/{total} jobs, {elapsed:.0f}s", flush=True)
+                games = sum(int(r["games"]) for r in rows)
+                print(f"    {label}: {done}/{total} jobs, {elapsed:.0f}s, "
+                      f"stalls={stalls}/{games}", flush=True)
             if time_budget and elapsed >= time_budget:
                 print(f"    {label}: time budget {time_budget:.0f}s reached, stopping early", flush=True)
                 p.terminate()
@@ -227,31 +231,83 @@ def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4):
 
 def batch_evaluate(decks, games, seed, jobs, fast, exe, bot="v15", time_budget=0.0):
     """Round robin, both seats, via one arena process and one card-DB load."""
-    pair_jobs, index = [], 0
-    for i in range(len(decks)):
-        for j in range(i + 1, len(decks)):
-            for p1_idx, p2_idx in ((i, j), (j, i)):
-                # id encodes the SEATS: deck1 is always the job's P1.
-                pair_jobs.append({
-                    "id": f"{p1_idx}_{p2_idx}_{index}",
-                    "deck1": decks[p1_idx],
-                    "deck2": decks[p2_idx],
-                })
-                index += 1
+    # Order the pairs for coverage, not deck index. If --time-budget truncates
+    # the round robin, the first few jobs must still touch EVERY deck; otherwise
+    # the last decks silently score zero and get culled for no reason.
+    pairs = [(i, j) for i in range(len(decks)) for j in range(i + 1, len(decks))]
+    seen, ordered = set(), []
+    pool = list(pairs)
+    while pool:
+        pick = min(
+            range(len(pool)),
+            key=lambda k: (
+                (pool[k][0] in seen) + (pool[k][1] in seen),
+                -abs(pool[k][0] - pool[k][1]),
+            ),
+        )
+        i, j = pool.pop(pick)
+        ordered.append((i, j))
+        seen.update((i, j))
+    pair_jobs = []
+    for i, j in ordered:
+        for p1_idx, p2_idx in ((i, j), (j, i)):
+            # id encodes the SEATS: deck1 is always the job's P1.
+            pair_jobs.append({
+                "id": f"{p1_idx}_{p2_idx}_{len(pair_jobs)}",
+                "deck1": decks[p1_idx],
+                "deck2": decks[p2_idx],
+            })
     doc = {
         "defaults": {"p1": bot, "p2": bot, "games": games, "seed": seed, "jobs": jobs},
         "jobs": pair_jobs,
     }
     rows = run_batch(doc, exe, fast, "screen", time_budget)
-    scores = [0.0] * len(decks)
+    wacc, gacc = [0] * len(decks), [0] * len(decks)
     for row in rows:
         i, j, _seat = [int(x) for x in row["id"].split("_")]
         # Result is from P1's perspective; deck1 is P1 in this job.
-        w, l = int(row["w"]), int(row["l"])
-        if w + l:
-            scores[i] += w
-            scores[j] += l
+        g = int(row["games"])
+        wacc[i] += int(row["w"])
+        gacc[i] += g
+        wacc[j] += int(row["l"])
+        gacc[j] += g
+    # Wins / ALL games, so a deck that stalls into no-contests is penalised
+    # instead of getting a flattering rate over only its decisive games.
+    scores = [w / max(1, g) for w, g in zip(wacc, gacc)]
     return scores, rows
+
+
+def gauntlet_evaluate(decks, elite_idxs, carries, games, seed, jobs, fast, exe,
+                      bot="v15", time_budget=0.0):
+    """O(P*E) fitness: each challenger plays every elite in both seats."""
+    pair_jobs = []
+    for i in range(len(decks)):
+        if i in elite_idxs:
+            continue
+        for elite in elite_idxs:
+            for p1_idx, p2_idx in ((i, elite), (elite, i)):
+                pair_jobs.append({
+                    "id": f"{p1_idx}_{p2_idx}_{len(pair_jobs)}",
+                    "deck1": decks[p1_idx],
+                    "deck2": decks[p2_idx],
+                })
+    doc = {
+        "defaults": {"p1": bot, "p2": bot, "games": games, "seed": seed, "jobs": jobs},
+        "jobs": pair_jobs,
+    }
+    rows = run_batch(doc, exe, fast, "gauntlet", time_budget)
+    wacc, gacc = [0] * len(decks), [0] * len(decks)
+    for row in rows:
+        i, j, _seat = [int(x) for x in row["id"].split("_")]
+        g = int(row["games"])
+        wacc[i] += int(row["w"])
+        gacc[i] += g
+        wacc[j] += int(row["l"])
+        gacc[j] += g
+    scores = [w / max(1, g) for w, g in zip(wacc, gacc)]
+    for idx, carry in zip(elite_idxs, carries):
+        scores[idx] = carry  # elites keep their prior measured rate
+    return scores
 
 
 def verify(decks, games, seed, jobs, exe, bot="v15", time_budget=0.0):
@@ -278,18 +334,27 @@ def main():
     ap.add_argument("--generations", type=int, default=4)
     ap.add_argument("--population", type=int, default=8)
     ap.add_argument("--elite", type=int, default=2)
+    ap.add_argument("--immigrants", type=int, default=2,
+                    help="fresh random legal decks injected every generation to keep diversity")
+    ap.add_argument("--gauntlet-elites", type=int, default=1,
+                    help="elites each challenger must beat (1 rotate was best; 2 measured worse)")
     ap.add_argument("--games", type=int, default=24, help="games per seat per pairing (screen)")
+    ap.add_argument("--final-pool", type=int, default=4,
+                    help="how many top decks enter the uncapped full-v15 finalist screen")
     ap.add_argument("--final-games", type=int, default=40,
                     help="games per seat for the FULL-v15 finalist screen (never fast, never time-capped)")
     ap.add_argument("--verify-games", type=int, default=200, help="games per seat for the final duel")
-    ap.add_argument("--benchmark", default=None,
-                    help="deck stem to compare the forged deck against (report only, never used by search)")
+    ap.add_argument("--benchmark", nargs="*", default=[],
+                    help="deck stems to compare the forged deck against (report only, never used by search)")
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--jobs", type=int, default=12)
     ap.add_argument("--out", default="forged_deck", help="deck stem to write under web_ui/decks")
     ap.add_argument("--exe", default=None, help="arena executable (default: deck_audit's release build)")
     ap.add_argument("--bots", default="v15", help="bot used for both seats (default v15)")
     ap.add_argument("--no-fast", action="store_true", help="use full v15 for screening too")
+    ap.add_argument("--mode", choices=("gauntlet", "roundrobin"), default="gauntlet",
+                    help="gauntlet compares each challenger to the elite (O(P) jobs); "
+                         "roundrobin compares all pairs (O(P^2)); gen 0 is always roundrobin")
     ap.add_argument("--time-budget", type=float, default=0.0,
                     help="hard wall-clock cap in seconds for each arena phase (0 = unlimited)")
     ap.add_argument("--verify-only", action="store_true", help="skip evolution, just verify existing --out")
@@ -318,21 +383,44 @@ def main():
     population = [random_deck(rng, pools, db) for _ in range(args.population)]
     print(f"Deck Forge: {args.population} random legal decks, {args.generations} generations, "
           f"{args.games}g/seat/pairing, fast={not args.no_fast}", flush=True)
+    carry = [0.5] * args.elite
     for gen in range(args.generations):
         t_gen = time.monotonic()
-        scores, _ = batch_evaluate(population, args.games, args.seed + gen,
-                                   args.jobs, not args.no_fast, exe, args.bots,
-                                   args.time_budget)
+        if gen == 0 or args.mode == "roundrobin":
+            scores, _ = batch_evaluate(population, args.games, args.seed,
+                                       args.jobs, not args.no_fast, exe, args.bots,
+                                       args.time_budget)
+        else:
+            # Same seed EVERY generation: common random numbers mean a rate
+            # difference between generations is a policy/deck effect, not a
+            # different set of deals.
+            elite_idxs = list(range(min(args.elite, len(population))))
+            # Rotate the order so the champion is not always the one carried.
+            shift = gen % max(1, len(elite_idxs))
+            elite_idxs = elite_idxs[shift:] + elite_idxs[:shift]
+            carries = [carry[i] if i < len(carry) else 0.5 for i in elite_idxs]
+            scores = gauntlet_evaluate(population, elite_idxs, carries, args.games,
+                                       args.seed, args.jobs, not args.no_fast,
+                                       exe, args.bots, args.time_budget)
         print(f"  gen {gen} screen finished in {time.monotonic() - t_gen:.0f}s", flush=True)
         order = sorted(range(len(population)), key=lambda i: -scores[i])
         best = [population[i] for i in order]
-        print(f"gen {gen}: wins={[int(scores[i]) for i in order]} "
-              f"best={scores[order[0]]}", flush=True)
+        print(f"gen {gen}: win-rates={[f'{scores[i]:.2f}' for i in order]} "
+              f"best={scores[order[0]]:.2f}", flush=True)
         if gen == args.generations - 1:
             population = best
             break
         elites = best[:args.elite]
+        # Carry each elite's own rate; the gauntlet rotates their order so a
+        # single frozen champion cannot dominate the fitness landscape.
+        carry = [scores[order[i]] for i in range(min(args.elite, len(order)))]
         nxt = list(elites)
+        # Fresh blood: the 3-generation release run showed non-elite rates
+        # falling 0.50 -> 0.40 -> 0.35 while the champion's carry never moved.
+        # Cloning one elite collapses the population; immigrants keep the
+        # search exploring without any prior deck knowledge.
+        for _ in range(min(args.immigrants, args.population - len(nxt))):
+            nxt.append(random_deck(rng, pools, db))
         while len(nxt) < args.population:
             if rng.random() < 0.5 and len(elites) >= 2:
                 child = crossover(rng.choice(elites), rng.choice(elites), rng, pools, db)
@@ -346,27 +434,28 @@ def main():
     # Final selection uses the FULL policy with no time cap. The fast/truncated
     # screen is only a proposal filter: on the first run it chose a finalist
     # that lost 16-24 to the runner-up once full v15 actually played it.
-    scores, _ = batch_evaluate(population, args.final_games, args.seed + 500,
+    final_pool = population[:max(2, min(args.final_pool, len(population)))]
+    scores, _ = batch_evaluate(final_pool, args.final_games, args.seed + 500,
                                args.jobs, False, exe, args.bots, 0.0)
-    order = sorted(range(len(population)), key=lambda i: -scores[i])
-    finalists = [population[i] for i in order[:2]]
-    print(f"full-{args.bots} finalist screen: {int(scores[order[0]])} vs "
-          f"{int(scores[order[1]])}", flush=True)
+    order = sorted(range(len(final_pool)), key=lambda i: -scores[i])
+    finalists = [final_pool[i] for i in order[:2]]
+    print(f"full-{args.bots} finalist screen: {100*scores[order[0]]:.1f}% vs "
+          f"{100*scores[order[1]]:.1f}%", flush=True)
     rows = verify(finalists, args.verify_games, args.seed + 999, args.jobs, exe,
                   args.bots, 0.0)
     w, l = int(rows[0]["w"]), int(rows[0]["l"])
     winner = finalists[0] if w >= l else finalists[1]
     print(f"{args.bots} final duel: {w}-{l} ({100.0*w/max(1,w+l):.1f}%) over {w+l}g", flush=True)
 
-    if args.benchmark:
-        bp = os.path.join(da.DECKS_DIR, args.benchmark + ".txt")
+    for bi, bench_name in enumerate(args.benchmark):
+        bp = os.path.join(da.DECKS_DIR, bench_name + ".txt")
         bench_flat = []
         for no, q in da.parse_deck(bp):
             bench_flat += [no] * q
-        brows = verify([winner, bench_flat], args.verify_games, args.seed + 1777,
-                       args.jobs, exe, args.bots, 0.0)
+        brows = verify([winner, bench_flat], args.verify_games,
+                       args.seed + 1777 + bi, args.jobs, exe, args.bots, 0.0)
         bw, bl = int(brows[0]["w"]), int(brows[0]["l"])
-        print(f"forged vs {args.benchmark}: {bw}-{bl} "
+        print(f"forged vs {bench_name}: {bw}-{bl} "
               f"({100.0*bw/max(1,bw+bl):.1f}%) over {bw+bl}g", flush=True)
 
     out_path = os.path.join(da.DECKS_DIR, args.out + ".txt")

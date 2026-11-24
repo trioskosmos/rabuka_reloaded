@@ -33,6 +33,11 @@ static DAG_WIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 /// `V11_NO_MAIN_DAG` it preserves the shape of v15's search, so it is a usable
 /// cheap surrogate for deck-search screens. Default OFF: v15 is unchanged.
 static DAG_FAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// `V15_FASTER=1` additionally prunes PASS 1, which still evaluates EVERY
+/// distinct root action with a full leaf call and dominates the DAG cost.
+/// It keeps the 8 highest static-priority roots plus the 2 cheapest deploys,
+/// 2 abilities and Pass, so curve setup is not thrown away. Default OFF.
+static DAG_FASTER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 fn hand_key_identity() -> bool {
     *HAND_KEY_IDENTITY.get_or_init(|| variant::env_flag("V16_HAND_KEY"))
@@ -44,6 +49,75 @@ fn dag_wide() -> bool {
 
 fn dag_fast() -> bool {
     *DAG_FAST.get_or_init(|| variant::env_flag("V15_FAST"))
+}
+
+fn dag_faster() -> bool {
+    *DAG_FASTER.get_or_init(|| variant::env_flag("V15_FASTER"))
+}
+
+/// Pass 1 evaluates every distinct root action with a full leaf call. Keep the
+/// 8 highest static-priority roots plus the 2 cheapest deploys, 2 abilities and
+/// Pass, so cheap curve setup and hand-recovery are still considered.
+fn narrow_dag_roots(
+    roots: &[usize],
+    actions: &[Action],
+    db: &CardDatabase,
+    pass_idx: Option<usize>,
+) -> Vec<usize> {
+    if roots.len() <= 12 {
+        return roots.to_vec();
+    }
+    let prio = |i: usize| -> i32 {
+        let score = actions[i]
+            .parameters
+            .as_ref()
+            .and_then(|p| p.card_id)
+            .and_then(|cid| db.get_card(cid))
+            .map(|c| i32::from(c.cost.unwrap_or(0)) + i32::from(c.blade) * 2)
+            .unwrap_or(0);
+        if actions[i].action_type == ActionType::UseAbility {
+            score + 6
+        } else {
+            score
+        }
+    };
+    let cost = |i: usize| -> i32 {
+        actions[i]
+            .parameters
+            .as_ref()
+            .and_then(|p| p.card_id)
+            .and_then(|cid| db.get_card(cid))
+            .and_then(|c| c.cost)
+            .unwrap_or(0) as i32
+    };
+    let mut ranked = roots.to_vec();
+    ranked.sort_unstable_by(|&a, &b| prio(b).cmp(&prio(a)));
+    let mut keep: Vec<usize> = ranked.into_iter().take(8).collect();
+
+    let mut cheap: Vec<(i32, usize)> = roots
+        .iter()
+        .copied()
+        .filter(|&i| {
+            !matches!(actions[i].action_type, ActionType::Pass | ActionType::UseAbility)
+        })
+        .map(|i| (cost(i), i))
+        .collect();
+    cheap.sort_unstable();
+    keep.extend(cheap.into_iter().take(2).map(|(_, i)| i));
+
+    let mut abilities: Vec<usize> = roots
+        .iter()
+        .copied()
+        .filter(|&i| actions[i].action_type == ActionType::UseAbility)
+        .collect();
+    abilities.truncate(2);
+    keep.extend(abilities);
+    if let Some(p) = pass_idx {
+        keep.push(p);
+    }
+    keep.sort_unstable();
+    keep.dedup();
+    keep
 }
 
 /// `(w_power, w_cost, w_color)` development-term weights of the end-of-Main
@@ -979,7 +1053,12 @@ fn run_dag_world(
         .iter()
         .position(|a| a.action_type == ActionType::Pass);
 
-    let root_keep = deduplicate_main_actions(actions);
+    let root_keep_all = deduplicate_main_actions(actions);
+    let root_keep = if dag_faster() {
+        narrow_dag_roots(&root_keep_all, actions, db, pass_idx)
+    } else {
+        root_keep_all
+    };
     let mut best_root_idx = pass_idx.unwrap_or(root_keep[0]);
     let mut best_root_val = evaluate_end_of_main(fair_root, Some(&root_deck), root_refreshed, me, db);
 

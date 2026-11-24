@@ -834,12 +834,13 @@ impl AbilityResolver {
         };
         let matching_count = util::count_in_zone(player, zone_name, &filter, card_db) as usize;
 
-        // Q104 / Rule 10.2.1: For deck_top costs, if the deck has fewer
-        // cards than needed but the waitroom has cards, allow the cost to
-        // proceed — the drawing loop will perform a refresh mid-draw and
-        // continue. Only fail if both deck AND waitroom are truly empty.
-        let is_deck_top = Zone::from_str(source) == Some(Zone::DeckTop);
-        if matching_count < count && !is_deck_top {
+        // Q104 / Rule 10.2.1 / Q332: For deck draws (top OR bottom), if the
+        // deck has fewer cards than needed but the waitroom has cards, allow
+        // the cost to proceed — the drawing loop refreshes mid-draw and
+        // continues. Only fail if both deck AND waitroom are truly empty.
+        let src_zone = Zone::from_str(source);
+        let is_deck_draw = src_zone == Some(Zone::DeckTop) || src_zone == Some(Zone::DeckBottom);
+        if matching_count < count && !is_deck_draw {
             return Err(format!(
                 "Cannot pay cost: {} has only {} cards matching cost limit {}, need {}",
                 source,
@@ -850,7 +851,7 @@ impl AbilityResolver {
                 count
             ));
         }
-        if matching_count < count && is_deck_top {
+        if matching_count < count && is_deck_draw {
             let waitroom_matching =
                 util::count_in_zone(player, Zone::Waitroom.to_str(), &filter, card_db) as usize;
             log::debug!(
@@ -953,7 +954,25 @@ impl AbilityResolver {
         // Fuyumari's stage cost offered HERSELF as the sacrifice despite
         // the parsed 「鬼塚冬毬」以外 exclusion.
         let effect = cost.clone();
-        self.execute_move_cards(gs, &effect)
+        self.execute_move_cards(gs, &effect)?;
+        // Q332 — when paying a deck-bottom cost empties the deck, refresh NOW,
+        // before the ability's sequential effect builds its waitroom
+        // selection. The deferred post-loop refresh runs too late. Scoped to
+        // costs: ordinary deck-top/bottom mills inside EFFECTS keep their own
+        // timing (Q267 and the BP7 bottom-mill pins).
+        if gs.deck_emptied_by_effect.is_some()
+            && cost.source_any() == Some("deck_bottom")
+        {
+            let pid = gs.deck_emptied_by_effect.clone().unwrap_or_default();
+            if pid == gs.player1.id {
+                gs.player1.refresh();
+            } else if pid == gs.player2.id {
+                gs.player2.refresh();
+            }
+            log::debug!("[Q332_COST_REFRESH] player={}", pid);
+            gs.deck_emptied_by_effect = None;
+        }
+        Ok(())
     }
 
     fn pay_cost_change_state(

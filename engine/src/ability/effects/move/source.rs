@@ -812,6 +812,14 @@ impl AbilityResolver {
         let player = c.player_mut(gs);
         let mut drawn = Vec::new();
         for _i in 0..count {
+            // Q267 / Rule 10.2.1: a deck-bottom draw from an EMPTY deck
+            // refreshes from the waitroom first, then continues — the same
+            // mid-move rule `resolve_from_deck_top` already implements. Without
+            // this, a cost like 璃奈's live-start deck-bottom mill simply did
+            // nothing when the deck was empty (Q332).
+            if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
+                player.refresh();
+            }
             if let Some(card) = player.main_deck.draw_bottom() {
                 if track_depletion && player.main_deck.cards.is_empty() {
                     deck_emptied = true;

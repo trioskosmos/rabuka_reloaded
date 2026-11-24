@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T14:22:58.111433+00:00",
+  "generated_at": "2026-11-24T15:02:21.854133+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1128,
-  "n_tests": 4997,
+  "n_tests": 4999,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1271,7 +1271,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 4997,
+  "n_test_fns_parsed": 4999,
   "abilities": [
     {
       "idx": 0,
@@ -2348,7 +2348,7 @@
         "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name",
         "himena_bp6006_baton_only_with_murasakipark"
       ],
-      "covering_test_count": 107,
+      "covering_test_count": 108,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_double_baton_debut_draws_one_per_member_it_displaced",
@@ -2373,15 +2373,15 @@
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
         "q313_non_mus_members_never_count",
+        "q313_printed_total_is_ten",
         "q314_a_duo_plus_one_named_member_reactivates_maki",
         "q314_a_lone_duo_does_not_satisfy_both_named_members",
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
         "q331_selecting_a_duo_excludes_exactly_one_of_its_names",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost",
-        "the_blade_half_also_reads_the_displaced_members",
-        "the_constant_is_an_optional_two_member_baton_touch_on_play"
+        "the_blade_half_also_reads_the_displaced_members"
       ],
-      "direct_test_count": 37,
+      "direct_test_count": 38,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2752,9 +2752,9 @@
         "pl_pb1_016_r_paid_discard_looks_four_fetches_lilywhite",
         "pl_pr_007_pr_optional_self_wait_keeps_selected_opponent_on_stage",
         "pl_sp_pb1_017_n_paid_discard_looks_five_fetches_5yncri5e",
-        "q333_hearts_gained_after_the_recolour_keep_their_own_colour"
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg"
       ],
-      "covering_test_count": 53,
+      "covering_test_count": 54,
       "direct_tests": [
         "a_non_bibi_ally_blocks_the_wait",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
@@ -3501,15 +3501,15 @@
         "nico_bp8_025_the_selected_print_decides_every_leg",
         "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
         "non_niji_live_card_does_not_trigger",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "q333_hearts_gained_after_the_recolour_keep_their_own_colour",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
         "ruiriko_bp8_003_debut_trims_both_hands_to_six",
-        "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand",
-        "ruiriko_bp8_003_gains_nothing_at_seven_or_more_cards"
+        "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 49,
       "direct_tests": [
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "q333_hearts_gained_after_the_recolour_keep_their_own_colour",
@@ -10913,6 +10913,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -10924,7 +10925,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart",
         "karaka_bp8_004_start_recovers_only_a_blade_heart_member"
@@ -10971,6 +10972,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -10982,7 +10984,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart",
         "karaka_bp8_004_start_recovers_only_a_blade_heart_member"
@@ -11263,12 +11265,13 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 223,
+      "covering_test_count": 224,
       "direct_tests": [
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -11334,12 +11337,13 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 223,
+      "covering_test_count": 224,
       "direct_tests": [
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21283,7 +21287,7 @@
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five",
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart"
       ],
-      "covering_test_count": 120,
+      "covering_test_count": 121,
       "direct_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
         "all_members_excluded_no_reduction",
@@ -24648,6 +24652,7 @@
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
         "q331_selecting_a_duo_excludes_exactly_one_of_its_names",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -24659,7 +24664,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 21,
       "direct_tests": [
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
@@ -26215,6 +26220,7 @@
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
         "q313_non_mus_members_never_count",
+        "q313_printed_total_is_ten",
         "q313_two_differently_named_singles_score_two",
         "q314_a_duo_plus_one_named_member_reactivates_maki",
         "q314_a_lone_duo_does_not_satisfy_both_named_members",
@@ -26227,12 +26233,13 @@
         "the_single_card_debut_also_recovers",
         "three_unnamed_members_do_not_satisfy_2人とも"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "q313_a_duo_adds_no_second_unit_for_a_name_already_present",
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
         "q313_non_mus_members_never_count",
+        "q313_printed_total_is_ten",
         "q314_a_duo_plus_one_named_member_reactivates_maki",
         "q314_a_lone_duo_does_not_satisfy_both_named_members",
         "q331_selecting_a_duo_excludes_exactly_one_of_its_names",
@@ -26243,7 +26250,7 @@
         "the_recovery_moves_a_mus_live_out_of_the_waitroom",
         "the_single_card_debut_also_recovers"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -26385,7 +26392,7 @@
         "an_opponent_member_with_five_printed_hearts_is_not_waited",
         "an_unspaced_card_matches_the_spaced_group_name"
       ],
-      "covering_test_count": 79,
+      "covering_test_count": 80,
       "direct_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
@@ -29978,7 +29985,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 224,
+      "covering_test_count": 225,
       "direct_tests": [
         "ruiriko_bp8_003_debut_trims_both_hands_to_six",
         "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand",
@@ -30051,7 +30058,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 224,
+      "covering_test_count": 225,
       "direct_tests": [
         "ruiriko_bp8_003_debut_trims_both_hands_to_six",
         "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand",
@@ -30269,7 +30276,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 221,
+      "covering_test_count": 222,
       "direct_tests": [
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart",
         "mirakuri_bp8_021_declining_returns_nothing",
@@ -34564,6 +34571,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -34575,7 +34583,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "karin_bp8_006_debut_takes_one_nijigasaki_card_from_the_five_looked_at"
       ],
@@ -34619,6 +34627,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -34630,7 +34639,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "setsuna_bp8_007_grants_nothing_without_an_energy_card_under_any_member",
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy"
@@ -34675,6 +34684,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -34686,7 +34696,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent"
       ],
@@ -34794,6 +34804,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -34805,7 +34816,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
@@ -34853,6 +34864,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -34864,7 +34876,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
@@ -47033,7 +47045,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 320,
+      "covering_test_count": 321,
       "direct_tests": [
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
@@ -47193,7 +47205,7 @@
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names"
       ],
-      "covering_test_count": 337,
+      "covering_test_count": 338,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
@@ -49130,6 +49142,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -49141,7 +49154,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five"
       ],
@@ -50183,6 +50196,7 @@
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
         "q313_non_mus_members_never_count",
+        "q313_printed_total_is_ten",
         "q313_two_differently_named_singles_score_two",
         "q324_all_staged_members_waited_still_gets_the_ten_yell_cards",
         "q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards",
@@ -50197,7 +50211,7 @@
         "two_mus_lives_in_the_success_zone_add_ten_yell_cards",
         "two_non_mus_lives_do_not_cross_the_threshold"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 27,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "the_live_success_harness_fires_the_ability",
@@ -50251,6 +50265,7 @@
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
         "q313_non_mus_members_never_count",
+        "q313_printed_total_is_ten",
         "q313_two_differently_named_singles_score_two",
         "q324_all_staged_members_waited_still_gets_the_ten_yell_cards",
         "q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards",
@@ -50265,7 +50280,7 @@
         "two_mus_lives_in_the_success_zone_add_ten_yell_cards",
         "two_non_mus_lives_do_not_cross_the_threshold"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 27,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "the_live_success_harness_fires_the_ability",
@@ -54474,7 +54489,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 221,
+      "covering_test_count": 222,
       "direct_tests": [
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart"
       ],
@@ -58399,18 +58414,19 @@
         "energy_zone_capacity_handled",
         "hanamaru_score_icon_filter"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 86,
       "direct_tests": [
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q173_single_life_places_single_waited_energy",
         "bella_q173_two_lives_succeed_both_trigger_waited_placement",
         "bella_q174_no_heart04_surplus_ability_does_not_fire",
         "bella_q174_no_member_on_stage_ability_does_not_fire",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -60549,6 +60565,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -60560,7 +60577,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits"
       ],
@@ -60656,6 +60673,7 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -60667,7 +60685,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 20,
       "direct_tests": [
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit"
       ],
@@ -62596,6 +62614,7 @@
         "only_the_opponents_revealed_live_card_does_not_count",
         "own_reveals_contain_a_live_card_and_draw_one_pl_s_pr_046_pr",
         "own_reveals_without_a_live_card_draw_nothing",
+        "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
@@ -62607,7 +62626,7 @@
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 22,
+      "covering_test_count": 23,
       "direct_tests": [
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top"

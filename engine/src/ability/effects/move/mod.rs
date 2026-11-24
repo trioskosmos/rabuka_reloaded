@@ -722,6 +722,12 @@ if util::distinct_should_dedupe(distinct) {
             return Ok(());
         }
 
+        // Q332 — a deck-BOTTOM move that empties the deck must refresh NOW,
+        // after the moved card reaches the waitroom but before a sequential
+        // 「そうしたとき」 leg builds its waitroom selection. The deferred
+        // post-loop refresh runs too late. Scoped to deck_bottom so ordinary
+        // deck-top mills (which manage their own mid-mill refresh at the draw
+        // site, Q267) and unrelated moves keep their current timing.
         let state_change = effect.state_change_any().map(|s| s.to_string());
         // Record whether this move actually moved any cards. Used by the
         // "…したとき" (when you do so) pattern: a consequence step directly

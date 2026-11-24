@@ -34,8 +34,10 @@ fn fill_decks(game: &mut TestGame) {
 }
 
 /// Stage `stage`, reveal `revealed`, open the ライブ成功時 window, fire 039 and
-/// return the score modifier **on 039 itself**.
-fn hikari_score(stage: &[&str], revealed: &[&str]) -> i16 {
+/// return `(score modifier, printed total)` **on 039 itself**. The total is the
+/// card's printed base score plus the modifier — Q313's answer is 「10」, so
+/// pinning only the +1 would let a wrong base score go unnoticed.
+fn hikari_score(stage: &[&str], revealed: &[&str]) -> (i16, i16) {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     fill_decks(&mut game);
@@ -71,7 +73,22 @@ fn hikari_score(stage: &[&str], revealed: &[&str]) -> i16 {
     TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");
     game.state.process_pending_auto_abilities("p1");
     let _ = game.drain_auto_ability_choices();
-    game.state.mods.get_score_modifier(hikari)
+    let modifier = game.state.mods.get_score_modifier(hikari);
+    let base = game
+        .db
+        .get_card(hikari)
+        .and_then(|c| c.score)
+        .unwrap_or(0) as i16;
+    (modifier, base + modifier)
+}
+
+/// Q313's printed answer is the TOTAL 10 (base 9 + the +1 modifier). Pin the
+/// total, not just the modifier — a wrong base score would otherwise pass.
+#[test]
+fn q313_printed_total_is_ten() {
+    let (modifier, total) = hikari_score(&[DUO], &[]);
+    assert_eq!(modifier, 1, "the DUO adds exactly +1");
+    assert_eq!(total, 10, "Q313: 僕たちはひとつの光's printed total is 10");
 }
 
 #[test]
@@ -86,7 +103,7 @@ fn q313_a_lone_duo_is_one_distinct_name_and_scores_one() {
     );
 
     assert_eq!(
-        hikari_score(&[DUO], &[]),
+        hikari_score(&[DUO], &[]).0,
         1,
         "Q313: 凛+花陽 on ONE card is a single 名前の異なる member → +1, not +2"
     );
@@ -95,7 +112,7 @@ fn q313_a_lone_duo_is_one_distinct_name_and_scores_one() {
 #[test]
 fn q313_a_duo_in_the_yell_reveal_counts_once_too() {
     assert_eq!(
-        hikari_score(&[], &[DUO]),
+        hikari_score(&[], &[DUO]).0,
         1,
         "the pool is stage members UNION yell-revealed members; a revealed DUO \
          is still one distinct name"
@@ -105,7 +122,7 @@ fn q313_a_duo_in_the_yell_reveal_counts_once_too() {
 #[test]
 fn q313_two_differently_named_singles_score_two() {
     assert_eq!(
-        hikari_score(&[ERI, HANAYO], &[]),
+        hikari_score(&[ERI, HANAYO], &[]).0,
         2,
         "control: two real, differently-named μ's members score +2"
     );
@@ -114,7 +131,7 @@ fn q313_two_differently_named_singles_score_two() {
 #[test]
 fn q313_a_duo_adds_no_second_unit_for_a_name_already_present() {
     assert_eq!(
-        hikari_score(&[ERI, DUO], &[]),
+        hikari_score(&[ERI, DUO], &[]).0,
         2,
         "a DUO contributes at most one new name; with three printable names but \
          only two cards the printed count is 2"
@@ -124,7 +141,7 @@ fn q313_a_duo_adds_no_second_unit_for_a_name_already_present() {
 #[test]
 fn q313_non_mus_members_never_count() {
     assert_eq!(
-        hikari_score(&[AZALEA, DUO], &[]),
+        hikari_score(&[AZALEA, DUO], &[]).0,
         1,
         "the DUO still counts, the non-μ's member does not"
     );
