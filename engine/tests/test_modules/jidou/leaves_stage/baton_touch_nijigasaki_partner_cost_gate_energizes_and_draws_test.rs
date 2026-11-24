@@ -65,6 +65,29 @@ fn niji_bp5_partner_cost10_noblade_energizes_2() {
     );
 }
 
+/// Q304 — the partner's cost SET to 10 by a 常时 play-time clause is cost 10 to
+/// every later ability. 宮下愛's 「コスト15以上」 draw must not fire.
+#[test]
+fn q304_partner_cost_set_to_ten_does_not_draw() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let niji = game.id("PL!N-bp5-005-R+");
+    let partner = game.id("PL!N-pb1-009-P＋"); // printed 15, no blade heart
+    game.state.mods.set_cost_modifier(partner, 10);
+    let (initial_hand, initial_energy_active) =
+        setup_baton_touch_scenario(&mut game, niji, partner);
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        initial_hand,
+        "Q304: effective cost 10 < 15 → no draw"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        initial_energy_active + 2,
+        "the 10-or-more gate still opens: only the 15-or-more draw is refused"
+    );
+}
+
 /// Nijigasaki partner with cost >= 15 AND no blade heart → both actions fire.
 #[test]
 fn niji_bp5_partner_cost15_noblade_energizes_2_and_draws_1() {

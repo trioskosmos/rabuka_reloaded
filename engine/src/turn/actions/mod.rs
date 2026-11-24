@@ -147,6 +147,47 @@ struct AbilityActivation {
 }
 
 impl super::TurnEngine {
+    /// Q306 — 渡辺曜's 起動 selects TWO stage members (herself + another Aqours
+    /// member). A resolver-side clamp silently honoured it with one member while
+    /// still paying the hand cost. Only MULTI-member mandatory selects are
+    /// validated here: count-1 selects legitimately resolve with an empty pool
+    /// in many abilities (「1枚まで」, conditional sequentials), and validating
+    /// those broke 26 unrelated tests.
+    fn mandatory_multi_select_shortfall(
+        gs: &crate::game_state::GameState,
+        effect: &crate::card::AbilityEffect,
+    ) -> Option<String> {
+        use crate::ability::enums::ActionType;
+        if effect.action == ActionType::Select
+            && !effect.max.unwrap_or(false)
+            && !effect.optional.unwrap_or(false)
+            && effect.count_or(1) > 1
+        {
+            let src = effect.source_or("hand");
+            let count = effect.count_or(1) as usize;
+            let player = gs.resolve_target_player(&effect.target_name());
+            let db = &gs.card_database;
+            let filter = crate::ability::util::CardFilter::from_effect(effect);
+            let pool = crate::ability::util::zone_cards(player, src);
+            let matching = pool
+                .iter()
+                .filter(|&&id| id != -1 && filter.matches(db, id, false))
+                .count();
+            if matching < count {
+                return Some(format!(
+                    "mandatory select needs {} cards but only {} are available",
+                    count, matching
+                ));
+            }
+        }
+        effect
+            .actions()
+            .and_then(|acts| {
+                acts.iter()
+                    .find_map(|a| Self::mandatory_multi_select_shortfall(gs, a.as_ref()))
+            })
+    }
+
     pub fn execute_main_phase_action(
         game_state: &mut GameState,
         action: &crate::game_setup::ActionType,
@@ -434,7 +475,19 @@ impl super::TurnEngine {
                 .and_then(|list| {
                     list.iter()
                         .enumerate()
-                        .find(|(_, a)| a.has_trigger(crate::triggers::TriggerKind::Activation))
+                        // Q311 — each gained copy has its OWN ターン1回 budget,
+                        // indexed by its position in `gained_card_abilities`.
+                        // Always taking the first one made two distinct copies
+                        // under 葉月恋 share a single use.
+                        .find(|(i, a)| {
+                            a.has_trigger(crate::triggers::TriggerKind::Activation)
+                                && a.use_limit.is_none_or(|limit| {
+                                    game_state.ability_uses_used(
+                                        card_id,
+                                        crate::ability::types::GAINED_ABILITY_INDEX_BASE + i,
+                                    ) < limit
+                                })
+                        })
                         .map(|(i, a)| (i, crate::Arc::clone(a)))
                 })?;
         if !player.stage.stage.contains(&card_id) {
@@ -567,6 +620,13 @@ impl super::TurnEngine {
                 &cost.0,
                 Some(card_id),
             )?;
+        }
+        if let Some(shortfall) = ability
+            .effect
+            .as_ref()
+            .and_then(|e| Self::mandatory_multi_select_shortfall(game_state, e))
+        {
+            return Err(shortfall);
         }
 
         let hand_self_cost = ability
@@ -949,11 +1009,24 @@ impl super::TurnEngine {
                 }
                 _ => None,
             };
+            // Q301 — a card whose 常時 prints 「このカードを成功ライブカード置き場に
+            // 置く場合、代わりに…」 (錯覚CROSSROADS, `conditional_alternative` with a
+            // success-zone location condition) was revealed from hand and never
+            // belongs in the waitroom: when the alternative is accepted it returns
+            // concealed to the hand. Compute this BEFORE borrowing the player mutably.
+            let returns_to_hand = game_state.pending_success_replacement_return_to_hand;
+            game_state.pending_success_replacement_return_to_hand = false;
             let player = if player_id == game_state.player1.id {
                 &mut game_state.player1
             } else {
                 &mut game_state.player2
             };
+            // Deferred placement: the card that ends up in the success zone is
+            // decided below, but `can_place_card_in_zone` needs `&GameState`
+            // while `player` is a mutable borrow — so record the id and apply it
+            // after the borrow ends. A prohibited card (printed 常時
+            // cannot_place / 逃走迷走メビウスループ) goes to the waitroom.
+            let mut success_card: Option<i16> = None;
             match result {
                 crate::ability::types::ChoiceResult::CardSelected { indices }
                     if !indices.is_empty() =>
@@ -968,9 +1041,14 @@ impl super::TurnEngine {
                                 .live_card_zone
                                 .cards
                                 .retain(|cid| *cid != replaced_card_id);
-                            player.waitroom.add_card(replaced_card_id);
-                            // Move selected card to success zone
-                            player.success_live_card_zone.cards.push(selected_card_id);
+                            if returns_to_hand {
+                                player.hand.cards.push(replaced_card_id);
+                            } else {
+                                player.waitroom.add_card(replaced_card_id);
+                            }
+                            // Move selected card to success zone (deferred, see
+                            // `success_card` above)
+                            success_card = Some(selected_card_id);
                         }
                     }
                     // Move any remaining live cards to waitroom
@@ -986,12 +1064,33 @@ impl super::TurnEngine {
                         .live_card_zone
                         .cards
                         .retain(|cid| *cid != replaced_card_id);
-                    player.success_live_card_zone.cards.push(replaced_card_id);
+                    success_card = Some(replaced_card_id);
                     while !player.live_card_zone.cards.is_empty() {
                         player
                             .waitroom
                             .add_card(player.live_card_zone.cards.remove(0));
                     }
+                }
+            }
+            if let Some(cid) = success_card {
+                let placeable = game_state.can_place_card_in_zone(
+                    cid,
+                    "success_live_card_zone",
+                    &player_id,
+                );
+                let player = if player_id == game_state.player1.id {
+                    &mut game_state.player1
+                } else {
+                    &mut game_state.player2
+                };
+                if placeable {
+                    player.success_live_card_zone.cards.push(cid);
+                } else {
+                    log::debug!(
+                        "[SUCCESS_REPLACEMENT] card={} cannot be placed in the success zone — waitroom",
+                        cid
+                    );
+                    player.waitroom.add_card(cid);
                 }
             }
             game_state.ability_queue.complete_current();
@@ -1300,7 +1399,20 @@ impl super::TurnEngine {
             }),
             crate::ability::types::Choice::SelectLiveSuccess { options, .. } => {
                 let idx = Self::answer_index(card_id, &card_indices);
-                let card_index = options.get(idx).map(|o| o.card_index).unwrap_or(0);
+                // `unwrap_or(0)` here used to mean "if the answer does not name an
+                // option, place whatever is at live-zone index 0" — a silent
+                // substitution that could hand the success zone a card the player
+                // never chose (and, before the picker filtered them, a prohibited
+                // one). An answer that does not name an offered option is an error.
+                let card_index = options
+                    .get(idx)
+                    .map(|o| o.card_index)
+                    .ok_or_else(|| {
+                        format!(
+                            "live success answer {idx} is out of range ({} option(s) offered)",
+                            options.len()
+                        )
+                    })?;
                 Ok(crate::ability::types::ChoiceResult::LiveSuccessSelected { card_index })
             }
             crate::ability::types::Choice::SelectAutoAbility { options, .. } => {

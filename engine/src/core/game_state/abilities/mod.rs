@@ -860,51 +860,34 @@ impl GameState {
 
     // Q89: Multi-name cards (e.g. "A&B&C") have each constituent name
     // but do NOT have unit/group names not written on the card.
+    //
+    // Rule 8.4.7 / Q125: may `card_id` be placed into `zone`? Two independent
+    // halves, each exposed separately because some callers can only see one of
+    // them:
+    //   * the card's own printed 常時 「〜に置くことができない」 restriction —
+    //     `util::card_printed_place_restriction`, which needs only the card
+    //     database, so a caller already holding `&mut Player` can still ask;
+    //   * a runtime zone-wide prohibition — `Self::zone_placement_prohibited`,
+    //     a single bool a caller can snapshot before taking that borrow.
+    // `player_id` is unused: neither restriction is player-specific.
     pub fn can_place_card_in_zone(&self, card_id: i16, zone: &str, _player_id: &str) -> bool {
-        if let Some(card) = self.card_database.get_card(card_id) {
-            for ar in &card.abilities {
-                // Borrow, don't own — read-only trigger/effect field checks.
-                let ability_owned;
-                let ability = crate::resolve_ability!(ar, ability_owned);
-                if Self::ability_matches_trigger(
-                    &ability,
-                    &crate::game_state::AbilityTrigger::Constant,
-                ) {
-                    if let Some(ref effect) = ability.effect {
-                        let res_dest = effect.restricted_destination_any();
-                        let dest = effect.destination.map(|d| d.to_str());
-                        let restricted_to = res_dest.or(dest);
-                        if effect.action == crate::ability::enums::ActionType::Restriction
-                            && effect.restriction_type_any() == Some("cannot_place")
-                            && {
-                                let rz = restricted_to.and_then(Zone::from_str);
-                                let cz = Zone::from_str(zone);
-                                rz == cz
-                                    || rz == Some(Zone::LiveCardZone)
-                                        && cz == Some(Zone::SuccessLiveZone)
-                                    || rz == Some(Zone::SuccessLiveZone)
-                                        && cz == Some(Zone::LiveCardZone)
-                            }
-                        {
-                            log::debug!("Card {} cannot be placed in {} due to constant ability restriction", card.card_no, zone);
-                            return false;
-                        }
-                    }
-                }
-            }
-        }
-        // Also consult dynamic prohibition_effects for `cannot_place` restrictions
-        // added at runtime (e.g. ライブ成功時 triggers like メビウスループ).
-        if self.prohibition_effects.iter().any(|p| {
+        !crate::ability::util::card_printed_place_restriction(&self.card_database, card_id, zone)
+            && !self.zone_placement_prohibited(zone)
+    }
+
+    /// Zone-wide half of [`Self::can_place_card_in_zone`]: `true` when a runtime
+    /// prohibition bars EVERY card from `zone` right now (e.g. the turn-long
+    /// 「成功ライブカード置き場に置くことができない」 from 逃走迷走メビウスループ).
+    ///
+    /// Split out so a caller that already holds `&mut Player` can snapshot this
+    /// one bool before taking the borrow and still honour the rule.
+    pub fn zone_placement_prohibited(&self, zone: &str) -> bool {
+        let blocked = self.prohibition_effects.iter().any(|p| {
             p.starts_with("restriction:cannot_place:") && _prohibition_destination_blocks(p, zone)
-        }) {
-            log::debug!(
-                "Card {} cannot be placed in {} due to dynamic prohibition",
-                card_id,
-                zone
-            );
-            return false;
+        });
+        if blocked {
+            log::debug!("Zone {} is closed by a dynamic prohibition", zone);
         }
-        true
+        blocked
     }
 }

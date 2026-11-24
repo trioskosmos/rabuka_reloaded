@@ -51,6 +51,12 @@ pub(crate) fn draw_cards_for_player(
     _distinct: Option<DistinctType>,
     card_db: &crate::card::CardDatabase,
     self_target_id: Option<i16>,
+    // `GameState::zone_placement_prohibited(destination)`, sampled by the
+    // caller before it took its `&mut Player` borrow. Carried as a bool so this
+    // helper can still route every placement through the checked writer
+    // (`place_card_in_zone_checked_player`) — a drawn card barred from the
+    // success live card zone (Q125) must be refused here too.
+    zone_prohibited: bool,
 ) -> Result<(), String> {
     if is_any_number {
         return Ok(());
@@ -76,7 +82,16 @@ pub(crate) fn draw_cards_for_player(
                         | Zone::SuccessLiveZone
                         | Zone::Stage,
                     ) => {
-                        util::place_card_in_zone(player, card, destination, None, false, 1);
+                        util::place_card_in_zone_checked_player(
+                            player,
+                            card,
+                            destination,
+                            card_db,
+                            zone_prohibited,
+                            None,
+                            false,
+                            1,
+                        );
                     }
                     _ => {
                         player.hand.add_card(card);
@@ -220,6 +235,8 @@ pub fn execute_draw(
                     util::get_zone_card_count(gs.resolve_target_player(p), destination)
                 })
                 .sum();
+            // Prohibitions are game-wide, so one sample covers both players.
+            let zone_prohibited = gs.zone_placement_prohibited(destination);
             for player in [&mut gs.player1, &mut gs.player2] {
                 draw_cards_for_player(
                     player,
@@ -231,6 +248,7 @@ pub fn execute_draw(
                     is_distinct,
                     &card_db,
                     None,
+                    zone_prohibited,
                 )?;
             }
             let after: usize = ["player1", "player2"]
@@ -255,6 +273,7 @@ pub fn execute_draw(
             gs.entry_trigger_moved_cards(),
             gs.mods.last_cost_discard_count,
         );
+        let zone_prohibited = gs.zone_placement_prohibited(destination);
         let player = gs.resolve_target_player_mut(target);
 
         // Measure the destination so the step can report what it ACTUALLY drew.
@@ -344,6 +363,7 @@ pub fn execute_draw(
                     is_distinct,
                     &card_db,
                     Some(activating_id),
+                    zone_prohibited,
                 )?;
                 self.in_flight.step_state.last_draw_count = util::get_zone_card_count(
                     player,
@@ -421,7 +441,16 @@ pub fn execute_draw(
                         }
                     }
                     for card in &drawn {
-                        util::place_card_in_zone(player, *card, destination, None, false, 1);
+                        util::place_card_in_zone_checked_player(
+                            player,
+                            *card,
+                            destination,
+                            &card_db,
+                            zone_prohibited,
+                            None,
+                            false,
+                            1,
+                        );
                     }
                 } else {
                     draw_cards_for_player(
@@ -434,6 +463,7 @@ pub fn execute_draw(
                         is_distinct,
                         &card_db,
                         None,
+                        zone_prohibited,
                     )?;
                 }
             }
@@ -472,7 +502,16 @@ pub fn execute_draw(
                     }
                 }
                 for card in cards {
-                    util::place_card_in_zone(player, card, destination, None, false, 1);
+                    util::place_card_in_zone_checked_player(
+                        player,
+                        card,
+                        destination,
+                        &card_db,
+                        zone_prohibited,
+                        None,
+                        false,
+                        1,
+                    );
                 }
             }
             _ => {

@@ -513,6 +513,46 @@ impl AbilityResolver {
             );
             return;
         };
+
+        // Q344 — 「「徒町小鈴」以外の『蓮ノ空』のメンバーからバトンタッチして
+        // 登場した場合」 is a condition on the card whose 登場 ability was
+        // COPIED, not on the gainer. `copy_cost_card_ability` records that
+        // original in `gained_ability_sources`; the baton touch on record
+        // (`baton_touch_arriving_card_id`) belongs to the GAINING 吟子. When the
+        // two differ the printed condition is false, so the copy must not be
+        // enqueued at all — pinning the hand/deck untouched consequence.
+        let copied_ability = gs
+            .gained_card_abilities
+            .get(&gainer)
+            .and_then(|list| list.get(gained_idx))
+            .map(crate::Arc::clone);
+        let Some(copied_ability) = copied_ability else {
+            return;
+        };
+        let has_baton_debut_gate = copied_ability
+            .effect
+            .as_ref()
+            .and_then(|e| e.condition.as_deref())
+            .is_some_and(|c| c.get_baton_touch_trigger() == Some(true));
+        if has_baton_debut_gate {
+            let copied_from = gs
+                .gained_ability_sources
+                .get(&gainer)
+                .and_then(|sources| sources.get(gained_idx))
+                .copied();
+            let arrived = gs.baton_touch_arriving_card_id;
+            log::debug!(
+                "[SELF_GAINED] Q344 baton-debut gate: copied_from={:?} arrived={:?} \
+                 verdict={}",
+                copied_from,
+                arrived,
+                copied_from == arrived
+            );
+            if copied_from != arrived {
+                return;
+            }
+        }
+
         let ability_id = format!("{}_gained_{}", card_no, gained_idx);
         let before = gs.ability_queue.len();
         gs.trigger_auto_ability(
@@ -537,6 +577,33 @@ impl AbilityResolver {
         if !waived {
             return;
         }
+
+        // Q342 — the copy has now been fired through the 起動. Even when the
+        // printed ability ALSO carries ライブ開始時 (e.g. 村野さやか
+        // `PL!HS-pb1-010-R`, whose text is 登場/ライブ開始時), the SAME gained
+        // ability must not fire again at that timing. Clear every automatic
+        // trigger on the stored copy; the queue entry built above keeps its own
+        // Arc and still resolves normally.
+        let spent = gs
+            .gained_card_abilities
+            .get_mut(&gainer)
+            .and_then(|list| list.get_mut(gained_idx));
+        if let Some(slot) = spent {
+            let ability = crate::Arc::make_mut(slot);
+            log::debug!(
+                "[SELF_GAINED] Q342 consume gained ability {} on {} (was {:?})",
+                gained_idx,
+                gainer,
+                ability.triggers
+            );
+            ability.triggers = None;
+            #[cfg(not(feature = "no_std"))]
+            {
+                ability.trigger_mask = std::sync::OnceLock::new();
+                ability.trigger_position_mask = std::sync::OnceLock::new();
+            }
+        }
+
         if effect.skip_cost_any() != Some(true) {
             // Defensive: the parser emits `skip_cost` with `self_gained`, so a
             // missing flag means the clause was decoded from a shape we do not

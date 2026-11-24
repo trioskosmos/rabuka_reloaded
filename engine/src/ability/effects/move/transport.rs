@@ -106,6 +106,11 @@ impl AbilityResolver {
         validate_card: &mut impl FnMut(i16) -> bool,
         dst: &str,
     ) -> Vec<i16> {
+        log::debug!(
+            "[MOVE_FROM_REVEALED] indices={:?} revealed_before={}",
+            indices,
+            gs.revealed_cards.len()
+        );
         let cards: Vec<i16> = {
             let (revealed, revealed_meta) = (&mut gs.revealed_cards, &mut gs.revealed_card_meta);
             let mut result = Vec::new();
@@ -124,14 +129,19 @@ impl AbilityResolver {
             }
             result
         };
+        log::debug!(
+            "[MOVE_FROM_REVEALED_DONE] moved={:?} revealed_after={}",
+            cards,
+            gs.revealed_cards.len()
+        );
         remove_from_physical_zones(gs, &cards);
         // Don't set self.selected_cards here — cards moved from
         // revealed_cards are effect-internal (not user-targeted
         // selections), and would bleed into downstream gain_resource
         // via the "pure sequential select→gain_resource" path.
-        let player = gs.active_player_mut();
+        let tgt = gs.active_player().id.clone();
         for &cid in &cards {
-            util::place_card_in_zone(player, cid, dst, None, false, 1);
+            util::place_card_in_zone_checked(gs, &tgt, cid, dst, None, false, 1);
         }
         cards
     }
@@ -169,13 +179,14 @@ impl AbilityResolver {
                 return Err(format!("Card at index {} not found in under_member", idx));
             }
         }
+        let mut moved_out: Vec<i16> = Vec::new();
         for (si, card_id) in &cards_to_move {
             if let Some(pos) = player.stage.under_cards[*si]
                 .iter()
                 .position(|&c| c == *card_id)
             {
                 player.stage.under_cards[*si].remove(pos);
-                util::place_card_in_zone(player, *card_id, dst, None, false, 1);
+                moved_out.push(*card_id);
             }
         }
         // Record which stage member(s) hosted the moved cards so a following
@@ -191,6 +202,12 @@ impl AbilityResolver {
         }
         // `player`'s borrow of `gs` ends here (last use above); the mods
         // update below re-borrows gs directly.
+        // The placements go through the checked writer now that the `&mut
+        // Player` borrow has been released — a card barred from the destination
+        // (e.g. the success live card zone, Q125) is refused here too.
+        for &cid in &moved_out {
+            util::place_card_in_zone_checked(gs, target, cid, dst, None, false, 1);
+        }
         for host in host_ids {
             if !gs.mods.last_under_move_host_ids.contains(&host) {
                 gs.mods.last_under_move_host_ids.push(host);

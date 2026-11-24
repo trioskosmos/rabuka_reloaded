@@ -69,6 +69,9 @@ fn playing_the_card_charges_the_printed_thirteen() {
 /// The discount must NOT be free. The card is in hand, the discard is empty, and the
 /// controller has not shuffled anything, so there is nothing to pay for the reduction.
 #[test]
+/// Q309 — an empty 控え室 is not an error: the static constant is correctly 0;
+/// the −2 is offered at PLAY time through the shuffle payment (the two facts
+/// together are the ruling's answer 「はい、可能です」).
 fn no_discount_without_shuffling_anything() {
     let mut game = setup();
     let mia = game.id(MIA);

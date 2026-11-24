@@ -101,11 +101,8 @@ impl AbilityResolver {
         player_target: &str,
     ) {
         let cards = core::mem::take(&mut gs.looked_at_cards);
-        {
-            let player = gs.resolve_target_player_mut(player_target);
-            for &card_id in &cards {
-                util::place_card_in_zone(player, card_id, dest_zone, None, false, 1);
-            }
+        for &card_id in &cards {
+            util::place_card_in_zone_checked(gs, player_target, card_id, dest_zone, None, false, 1);
         }
         if discard_remaining {
             let source = self
@@ -446,6 +443,13 @@ pub fn execute_reveal(
             }
         };
 
+        log::debug!(
+            "[REVEAL_PUSH] source={} ids={:?} revealed_before={} looked_before={}",
+            source,
+            card_ids,
+            gs.revealed_cards.len(),
+            gs.looked_at_cards.len()
+        );
         let reveal_src = gs.current_ability_source_card_id();
         let owner = util::target_player_index(target, gs.ability_master_id());
         for card_id in &card_ids {
@@ -458,6 +462,10 @@ pub fn execute_reveal(
             );
         }
 
+        log::debug!(
+            "[REVEAL_PUSH_DONE] revealed_after={}",
+            gs.revealed_cards.len()
+        );
         if !card_ids.is_empty() {
             let names: Vec<String> = card_ids
                 .iter()
@@ -648,6 +656,12 @@ pub fn execute_reveal(
         source: &str,
         effect: &AbilityEffect,
     ) -> Result<(), String> {
+        log::debug!(
+            "[SELECT_ENTER] source={} revealed_len={} looked_len={}",
+            source,
+            gs.revealed_cards.len(),
+            gs.looked_at_cards.len()
+        );
         // Handle or_card_types (type choice, e.g. Honoka: pick live_card or member_card)
         let chosen_card_type: Option<String> = if let Some(result) = self.handle_or_card_types(gs, effect) {
             if result == "offered" {
@@ -832,24 +846,26 @@ pub fn execute_reveal(
         if src == "revealed_cards" {
             let card_db = &gs.card_database;
             let filter = util::CardFilter::from_effect(effect);
-            if filter.has_filter() {
-                // Filter revealed_cards in place, dropping meta in lockstep so
-                // owner tags stay aligned with their cards.
-                let (revealed, revealed_meta) =
-                    (&mut gs.revealed_cards, &mut gs.revealed_card_meta);
-                let mut index = 0;
-                while index < revealed.len() {
-                    if filter.matches(card_db, revealed[index], false) {
-                        index += 1;
-                    } else {
-                        revealed.remove(index);
-                        if index < revealed_meta.len() {
-                            revealed_meta.remove(index);
-                        }
-                    }
-                }
-            }
-            let available = gs.revealed_cards.len();
+            // Q300 — do NOT filter `revealed_cards` in place. That destroyed every
+            // non-matching revealed card, so a later 「公開した残りのカードを控え室に
+            // 置く」 leg found an empty buffer and left them on the deck top. The
+            // looked_at path above already does this correctly: compute the
+            // matching indices and hand them to the Choice as `filtered_indices`.
+            let matching_indices: Option<Vec<usize>> = if filter.has_filter() {
+                Some(
+                    gs.revealed_cards
+                        .iter()
+                        .enumerate()
+                        .filter(|&(_, &cid)| filter.matches(card_db, cid, false))
+                        .map(|(i, _)| i)
+                        .collect(),
+                )
+            } else {
+                None
+            };
+            let available = matching_indices
+                .as_ref()
+                .map_or(gs.revealed_cards.len(), |v| v.len());
             let max_select = if optional || any_number {
                 available
             } else {
@@ -875,6 +891,7 @@ pub fn execute_reveal(
             )
             .characters(effect.characters_any().cloned())
             .destination(effect.destination.map(|s| s.to_string()))
+            .filtered_indices(matching_indices)
             .build();
             self.awaiting.choice = Some(choice);
             return Ok(());

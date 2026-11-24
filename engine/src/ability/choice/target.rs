@@ -330,6 +330,7 @@ impl super::resolver::AbilityResolver {
             let card_type = ct_binding.map(|ct| ct.as_card_str());
             let card_db = gs.card_database.clone();
             let target = effect.target.as_deref().unwrap_or("self");
+            let zone_prohibited = gs.zone_placement_prohibited(destination);
             let player = gs.resolve_target_player_mut(target);
             if count > 0 {
                 crate::ability::effects::draw_cards_for_player(
@@ -342,6 +343,7 @@ impl super::resolver::AbilityResolver {
                     None,
                     &card_db,
                     None,
+                    zone_prohibited,
                 )?;
             }
         }

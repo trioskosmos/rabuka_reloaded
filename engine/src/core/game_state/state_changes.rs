@@ -215,8 +215,18 @@ impl GameState {
     /// choice is answered. Clearing here would erase it first, so the clear is
     /// deferred until the queue is idle again.
     pub fn clear_state_change_window_deferred(&mut self, reason: &str) {
-        if self.has_pending_choice() {
-            log::debug!("[RSC_CLEAR] {} deferred, pending choice", reason);
+        // Q323 — a queued watcher re-evaluates its condition at resolution, so
+        // the transition it was enqueued for must stay visible until that entry
+        // resolves. Clearing after the FIRST ability in the batch made 絢瀬絵里's
+        // 「メンバーがウェイトになるたび」 flip from pass to fail by the time she
+        // resolved, even though PSYCHIC FIRE had really waited the foe.
+        if self.has_pending_choice() || !self.ability_queue.is_empty() {
+            log::debug!(
+                "[RSC_CLEAR] {} deferred (choice={} queue_len={})",
+                reason,
+                self.has_pending_choice(),
+                self.ability_queue.len()
+            );
         } else {
             self.clear_state_change_window(reason);
         }

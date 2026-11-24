@@ -100,6 +100,9 @@ fn shuffle_waitroom_members_play_discount_decline_pays_full_cost() {
 /// Without any member cards in the waitroom the shuffle/cost-reduction choice is
 /// still offered (the ability is optional), but the reduction is available.
 #[test]
+/// Q309 / Q310 — the Pay/Skip gate is offered even with an empty 控え室, and
+/// the whole play-time cost processing (including the shuffle) finishes before
+/// the baton-touch replacement card is put into the 控え室.
 fn shuffle_waitroom_members_play_discount_no_waitroom_members_still_offers_choice() {
     let db = load_real_database();
     let mut game = TestGame::new(db);

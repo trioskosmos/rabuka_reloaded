@@ -244,6 +244,49 @@ pub struct FlipSampler {
     pub draws: usize,
 }
 
+/// Fast yell-icon extractor matching `turn::live::process_yell_revealed_card_icons`
+/// identically without allocating/updating a `HeartMap` (`BaseHeart`).
+#[inline]
+pub(crate) fn card_yell_icons_fast(
+    card: &crate::card::Card,
+    override_color: Option<crate::card::HeartColor>,
+) -> (Pool, u8) {
+    let mut total = [0i16; 8];
+    let mut cheer = 0u8;
+    if let Some(ref bh) = card.blade_heart {
+        for &(color, count) in &bh.hearts {
+            let amount = if color == crate::card::HeartColor::Heart00 {
+                count.saturating_mul(2)
+            } else {
+                count
+            };
+            let eff = if matches!(
+                color,
+                crate::card::HeartColor::Heart00
+                    | crate::card::HeartColor::Draw
+                    | crate::card::HeartColor::Score
+            ) {
+                color
+            } else {
+                override_color.unwrap_or(color)
+            };
+            match eff {
+                crate::card::HeartColor::BAll => total[7] += i16::from(amount),
+                crate::card::HeartColor::Draw => {}
+                crate::card::HeartColor::Score => cheer = cheer.saturating_add(amount),
+                crate::card::HeartColor::Orange => total[0] += i16::from(amount),
+                other => {
+                    let idx = other.index();
+                    if idx < 8 {
+                        total[idx] += i16::from(amount);
+                    }
+                }
+            }
+        }
+    }
+    (total, cheer)
+}
+
 impl FlipSampler {
     pub fn build(gs: &GameState, me: u8, db: &CardDatabase) -> Self {
         Self::build_with_draws(gs, me, db, usize::try_from(active_blades(gs, me, db)).unwrap_or(0))
@@ -264,23 +307,13 @@ impl FlipSampler {
                 .copied()
                 .map(crate::turn::live::blade_color_to_heart)
         });
-        let mut cats: Vec<(Pool, u32)> = Vec::new();
+        let mut cats: Vec<(Pool, u32)> = Vec::with_capacity(12);
         for &cid in &p.main_deck.cards {
-            let mut total = [0u8; 8];
-            if let Some(card) = db.get_card(cid) {
-                let mut hearts = crate::card::BaseHeart {
-                    hearts: crate::card::HeartMap::new(),
-                };
-                let mut cheer = 0;
-                crate::turn::live::process_yell_revealed_card_icons(
-                    card,
-                    override_color,
-                    &mut hearts,
-                    &mut total,
-                    &mut cheer,
-                );
-            }
-            let vector = total.map(i16::from);
+            let vector = if let Some(card) = db.get_card(cid) {
+                card_yell_icons_fast(card, override_color).0
+            } else {
+                [0i16; 8]
+            };
             if let Some((_, count)) = cats.iter_mut().find(|(v, _)| *v == vector) {
                 *count += 1;
             } else {

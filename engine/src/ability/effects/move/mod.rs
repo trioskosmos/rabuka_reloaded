@@ -378,6 +378,7 @@ impl AbilityResolver {
                 card_id,
                 destination,
                 target.unwrap_or("self"),
+                Zone::from_str(source) == Some(Zone::Hand) || source == "revealed_cards",
             ) {
                 return Ok(true);
             }
@@ -424,17 +425,30 @@ impl AbilityResolver {
                         moved_cards.push(card_id);
                     }
                     Err(_) => {
-                        let player = if use_p2 {
-                            &mut gs.player2
-                        } else {
-                            &mut gs.player1
-                        };
                         let src_zone = if source == "those_cards" {
                             Zone::Discard.to_str()
                         } else {
                             source
                         };
-                        util::place_card_in_zone(player, card_id, src_zone, None, false, 1);
+                        // Revert the card to where it came from, through the
+                        // checked writer so even a rollback cannot park a
+                        // restricted card somewhere it may not be.
+                        let zone_prohibited = gs.zone_placement_prohibited(src_zone);
+                        let player = if use_p2 {
+                            &mut gs.player2
+                        } else {
+                            &mut gs.player1
+                        };
+                        util::place_card_in_zone_checked_player(
+                            player,
+                            card_id,
+                            src_zone,
+                            card_db,
+                            zone_prohibited,
+                            None,
+                            false,
+                            1,
+                        );
                     }
                 }
             }

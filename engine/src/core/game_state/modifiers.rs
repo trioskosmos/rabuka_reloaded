@@ -747,11 +747,13 @@ fn commit_constant_results(
         }
         self.mods.constant_blade_bonuses = exp_blade;
         self.mods.constant_blade_sources = exp_blade_sources.into_vec();
+        let mut old_blade = old_blade;
+        old_blade.clear();
         self.scratch_exp_blade = old_blade;
 
         // Score
         tdbg!("RC:9 SCORE");
-        let old_score = core::mem::take(&mut self.mods.constant_score_bonuses);
+        let mut old_score = core::mem::take(&mut self.mods.constant_score_bonuses);
         if old_score != exp_score {
             for (cid, val) in &old_score {
                 self.mods.remove_score_modifier(*cid, *val);
@@ -764,6 +766,7 @@ fn commit_constant_results(
             log::debug!("[CONSTANT_SCORE] per-card bonuses: {:?} -> {:?}", old_score, exp_score);
         }
         self.mods.constant_score_bonuses = exp_score;
+        old_score.clear();
         self.scratch_exp_score = old_score;
 
         // Per-player global score bonus (from GainAbility modify_score)
@@ -787,7 +790,7 @@ fn commit_constant_results(
         tdbg!("RC:10 HEART");
         // Must drain the OLD map so bonuses from cards that left the stage are removed.
         {
-            let old_heart = core::mem::take(&mut self.mods.constant_heart_bonuses);
+            let mut old_heart = core::mem::take(&mut self.mods.constant_heart_bonuses);
             if old_heart != exp_heart {
                 for (cid, cols) in &old_heart {
                     for (color_str, &delta) in cols {
@@ -802,6 +805,7 @@ fn commit_constant_results(
                     }
                 }
             }
+            old_heart.clear();
             self.scratch_exp_heart = old_heart;
         }
         self.mods.constant_heart_bonuses = exp_heart;
@@ -1919,7 +1923,9 @@ crate::ability::enums::ActionType::ModifyRequiredHearts => {
                 }
             }
         }
-        // Recycle entry_positions allocation into scratch buffer
+        // Recycle entry_positions allocation into scratch buffer (cleared so
+        // `GameState::clone()` allocates zero bytes for this scratch map).
+        entry_positions.clear();
         self.scratch_entry_positions = entry_positions;
         let _jyouji_len = acc.jyouji_statuses.len();
         self.constant_ability_statuses = acc.jyouji_statuses.into();
@@ -1972,6 +1978,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         tdbg!("RC:13 COST_MODIFIERS_WITH_ENTRIES");
         let hand_ids = self.collect_constant_hand_effect_ids();
         self.recalculate_constant_cost_modifiers_with_ids(&entries, &hand_ids);
+        entries.clear();
         self.scratch_constant_effect_ids = entries;
         // Dropped HERE, not at end of scope. A `let _t = Timer::start(..)` guard nests, so
         // leaving this one alive would fold `recalc::success_zone` into `recalc::cost_mods`
@@ -2073,6 +2080,56 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 let Some(ref effect) = cost_ability.effect else {
                     continue;
                 };
+                // Q326 — 南ことり `PL!-bp8-003-R＋` (常時) grants every μ's member
+                // 「ウェイト状態のこのメンバーが『μ's』のメンバーとバトンタッチする
+                //   ときに減る値は、このメンバーのコストに1足した値に等しくなる」.
+                // The parser encodes the GRANTED text as a `play_baton_touch`
+                // `gained_effect` on this `gain_ability`. A baton touch prices the
+                // arriver as `played_cost - stage_play_cost(source)`, and
+                // `stage_play_cost` reads the source's additive cost modifier —
+                // so a WAITED μ's member with this grant carries +1, making her
+                // discount her printed cost + 1 (ことり 4 → 5, per the ruling).
+                if effect.action == crate::ability::enums::ActionType::GainAbility {
+                    if let Some(gained) = effect.gained_effect_any() {
+                        if gained.action == crate::ability::enums::ActionType::PlayBatonTouch
+                            && gained.text.as_ref().contains("コストに1足した")
+                        {
+                            let owner = if owns(&self.player1, cid) {
+                                Some(&self.player1)
+                            } else if owns(&self.player2, cid) {
+                                Some(&self.player2)
+                            } else {
+                                None
+                            };
+                            if let Some(owner) = owner {
+                                let groups = gained.group_names_any().cloned().unwrap_or_default();
+                                for &mid in &owner.stage.stage {
+                                    if mid == -1
+                                        || self.mods.get_orientation_modifier(mid) != Some("wait")
+                                    {
+                                        continue;
+                                    }
+                                    if !groups.iter().any(|g| {
+                                        crate::ability::util::card_matches_group_str(
+                                            &self.card_database,
+                                            mid,
+                                            Some(g),
+                                        )
+                                    }) {
+                                        continue;
+                                    }
+                                    *expected.entry(mid).or_insert(0) += 1;
+                                    log::debug!(
+                                        "[Q326] waited μ's baton source {} gets +1 cost \
+                                         (baton discount = cost + 1)",
+                                        mid
+                                    );
+                                }
+                            }
+                            continue;
+                        }
+                    }
+                }
                 // A 常時 `sequential` may carry a `modify_cost` LEG: PL!-bp8-009-P
                 // 矢澤にこ prints 「…1枚につき、このメンバーのコストを＋２し、heart01
                 // ブレードを得る」 as sequential[modify_cost, sequential[gains]]. The
@@ -2792,6 +2849,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
     }
 
     pub fn remove_revealed_card(&mut self, card_id: i16) {
+        log::debug!("[REMOVE_REVEALED] card={} before={}", card_id, self.revealed_cards.len());
         if let Some(index) = self.revealed_cards.iter().position(|id| *id == card_id) {
             self.revealed_cards.remove(index);
             if index < self.revealed_card_meta.len() {
@@ -2818,6 +2876,11 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
     /// occurrence so a caller that puts the card back can re-attach it;
     /// `None` when the card was absent or had no tracked meta.
     pub fn remove_revealed_card_all(&mut self, card_id: i16) -> Option<RevealedCardMeta> {
+        log::debug!(
+            "[REMOVE_REVEALED_ALL] card={} before={}",
+            card_id,
+            self.revealed_cards.len()
+        );
         let mut first_meta = None;
         let mut index = 0;
         while index < self.revealed_cards.len() {
@@ -2864,6 +2927,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
     }
 
     pub fn clear_revealed_cards(&mut self) {
+        log::debug!("[CLEAR_REVEALED] n={}", self.revealed_cards.len());
         self.revealed_cards.clear();
         self.revealed_card_meta.clear();
     }

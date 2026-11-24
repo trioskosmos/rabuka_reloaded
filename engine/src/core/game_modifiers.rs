@@ -668,6 +668,15 @@ impl GameModifiers {
 
     /// The absolute set-override cost (コストはNになる) if one exists for the
     /// card, else None. A set override replaces the base cost entirely.
+    /// The additive part only, excluding an absolute `set` override. Use this
+    /// where a set override is applied separately (Q305: otherwise the 10 set
+    /// by 「コストは10になる」 was added a second time as a constant increase).
+    pub fn get_cost_modifier_additive(&self, card_id: i16) -> i16 {
+        self.cost_modifiers
+            .get(&card_id)
+            .map_or(0, |e| e.additive)
+    }
+
     pub fn get_cost_modifier_set(&self, card_id: i16) -> Option<i16> {
         self.cost_modifiers.get(&card_id).map(|e| e.set).filter(|&v| v != 0)
     }

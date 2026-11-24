@@ -316,6 +316,9 @@ impl super::resolver::AbilityResolver {
                 // so perform the draw directly here and clear any pending draw
                 // to avoid double-draw.
                 let card_db = gs.card_database.clone();
+                // Destination is the hand, so no zone-wide prohibition can
+                // apply; still passed so the draw helper keeps one code path.
+                let zone_prohibited = gs.zone_placement_prohibited("hand");
                 for player in [&mut gs.player1, &mut gs.player2] {
                     let _ = crate::ability::effects::deck::draw_cards_for_player(
                         player,
@@ -327,6 +330,7 @@ impl super::resolver::AbilityResolver {
                         None,
                         &card_db,
                         None,
+                        zone_prohibited,
                     );
                 }
                 // Clear any pending sequential actions (the draw is now
@@ -829,9 +833,10 @@ impl super::resolver::AbilityResolver {
             .unwrap_or_else(|| Zone::Discard.to_string());
         let target = ctx.target_player_id.as_deref().unwrap_or("self");
         let card_db = gs.card_database.clone();
-        let player = gs.resolve_target_player_mut(target);
-        let card_ids =
-            util::resolve_indices_to_ids(player, Zone::SuccessLiveZone.to_str(), &mapped);
+        let card_ids = {
+            let player = gs.resolve_target_player_mut(target);
+            util::resolve_indices_to_ids(player, Zone::SuccessLiveZone.to_str(), &mapped)
+        };
         if !card_ids.is_empty() {
             let valid_ids: Vec<i16> = card_ids
                 .into_iter()
@@ -839,7 +844,8 @@ impl super::resolver::AbilityResolver {
                 .collect();
             if !valid_ids.is_empty() {
                 let (mc, _, _) = util::move_cards(
-                    player,
+                    gs,
+                    target,
                     &valid_ids,
                     Zone::SuccessLiveZone.to_str(),
                     &dst_str,

@@ -301,10 +301,11 @@ fn debut_reveal_success_zone_replacement_preserves_target_identity_pl_bp6_022_l(
         "Replacement choice should have appeared"
     );
 
-    // Crossroads should be in waitroom (replaced)
+    // Q301: revealed from hand by 西木野真姫's 登場 → returns concealed to hand.
     assert!(
-        game.state.player1.waitroom.cards.contains(&crossroads),
-        "Crossroads should be in waitroom"
+        game.state.player1.hand.cards.contains(&crossroads)
+            && !game.state.player1.waitroom.cards.contains(&crossroads),
+        "Q301: CROSSROADS returns to hand, not the waitroom"
     );
     // Dreamin' Go! Go!! should be in success zone
     assert!(

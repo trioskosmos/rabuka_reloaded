@@ -255,6 +255,9 @@ fn a_non_printemps_member_cannot_pay() {
 /// A third eligible name is a real choice, not a tie: the player picks WHICH two
 /// are waited, and only the picked ones are.
 #[test]
+/// Q320 — 「このカードをプレイする際、…メンバーをウェイトにしてもよい」 may
+/// wait the very member that this play baton-touches out, because the play-time
+/// cost window is resolved before the baton discard.
 fn the_player_chooses_which_two_of_three_are_waited() {
     // Three names means all three areas are occupied, so the play is a baton
     // touch — the COST is then baton arithmetic, which is not what this test is

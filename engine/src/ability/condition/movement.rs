@@ -643,10 +643,21 @@ impl<'a> ConditionContext<'a> {
                             .get_cost_limit_operator()
                             .map(|o| o.as_str())
                             .unwrap_or(">=");
-                        if !card
-                            .cost
-                            .is_some_and(|cost| compare_counts(Some(op), cost, cost_limit))
-                        {
+                        // Q304/Q319 — 「コスト15以上のメンバーとバトンタッチした」 is
+                        // about the cost AT THE TIME, which a 常時 ability may have
+                        // set or shifted. Reading the printed cost made a member
+                        // reduced from 15 to 13 (or set to 10) look like 15.
+                        let effective_cost =
+                            match self.game_state.mods.get_cost_modifier_set(check_card) {
+                                Some(v) if v != 0 => {
+                                    crate::constants::saturate_u8(i32::from(v)).max(1)
+                                }
+                                _ => crate::constants::floored_cost(
+                                    card.cost.unwrap_or(0),
+                                    self.game_state.mods.get_cost_modifier(check_card),
+                                ),
+                            };
+                        if !compare_counts(Some(op), effective_cost, cost_limit) {
                             return false;
                         }
                     } else {

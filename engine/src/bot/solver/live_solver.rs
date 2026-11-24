@@ -39,23 +39,62 @@ pub(crate) struct ProjectedCheck {
     pub(crate) has_live_success_value: bool,
 }
 
+#[inline]
 fn card_yell_vector(
     card: &crate::card::Card,
     override_color: Option<crate::card::HeartColor>,
 ) -> (Pool, u8) {
-    let mut hearts = crate::card::BaseHeart {
-        hearts: crate::card::HeartMap::new(),
-    };
-    let mut total = [0u8; 8];
-    let mut cheer = 0u8;
-    crate::turn::live::process_yell_revealed_card_icons(
-        card,
-        override_color,
-        &mut hearts,
-        &mut total,
-        &mut cheer,
-    );
-    (total.map(i16::from), cheer)
+    v8_model::card_yell_icons_fast(card, override_color)
+}
+
+/// Per-leaf pre-scanned yell summary of `me`'s `main_deck`, built ONCE per
+/// live-set decision and reused across all candidate portfolios whenever
+/// `main_deck` and `blade_type_modifiers` are unchanged.
+pub(crate) struct DeckYellCache {
+    pub(crate) cats: Vec<(Pool, u32)>,
+    pub(crate) deck_len: usize,
+    pub(crate) score_icon_cards: usize,
+    pub(crate) override_color: Option<crate::card::HeartColor>,
+}
+
+impl DeckYellCache {
+    pub(crate) fn build(gs: &GameState, me: u8, db: &CardDatabase) -> Self {
+        let p = gs.seat_player(me);
+        let override_color = p.stage.stage.iter().find_map(|cid| {
+            gs.mods
+                .blade_type_modifiers
+                .get(cid)
+                .copied()
+                .map(crate::turn::live::blade_color_to_heart)
+        });
+        let mut cats: Vec<(Pool, u32)> = Vec::with_capacity(12);
+        let mut score_icon_cards = 0usize;
+        for &cid in &p.main_deck.cards {
+            let (vector, cheer) = if let Some(card) = db.get_card(cid) {
+                let (v, c) = card_yell_vector(card, override_color);
+                // Note: yell_score_distribution uses override_color = None,
+                // and Score icons are unaffected by override_color anyway.
+                (v, c)
+            } else {
+                ([0i16; 8], 0)
+            };
+            if cheer > 0 {
+                score_icon_cards += 1;
+            }
+            if let Some((_, count)) = cats.iter_mut().find(|(v, _)| *v == vector) {
+                *count += 1;
+            } else {
+                cats.push((vector, 1));
+            }
+        }
+        cats.sort_unstable_by_key(|(v, _)| *v);
+        Self {
+            cats,
+            deck_len: p.main_deck.cards.len(),
+            score_icon_cards,
+            override_color,
+        }
+    }
 }
 
 /// Exact pass probability with Rule `10.2.2.1` mid-yell deck refresh:
@@ -173,7 +212,17 @@ pub(crate) fn yell_score_distribution(
             }
         }
     }
-    if score_icon_cards == 0 {
+    yell_score_distribution_from_count(eff_base, pool_draws, pool_len, score_icon_cards)
+}
+
+#[inline]
+fn yell_score_distribution_from_count(
+    eff_base: i32,
+    pool_draws: usize,
+    pool_len: usize,
+    score_icon_cards: usize,
+) -> Vec<(i32, f64)> {
+    if pool_draws == 0 || pool_len == 0 || score_icon_cards == 0 {
         return vec![(eff_base, 1.0)];
     }
     let p_hit = (score_icon_cards as f64 / pool_len as f64).clamp(0.0, 1.0);
@@ -209,25 +258,10 @@ fn estimate_live_success_score_bonus(
     db: &CardDatabase,
     live_ids: &[i16],
     blades: i32,
-    sampler: &FlipSampler,
 ) -> i32 {
     let p = sim.seat_player(me);
     let mut bonus = 0i32;
-
-    // Precompute probability of flipping >= 1 BAll (slot 7 in sampler.cats).
-    let deck_len = sampler.deck_len;
-    let ball_count: usize = sampler
-        .cats
-        .iter()
-        .filter(|(vec, _)| vec[7] > 0)
-        .map(|(_, cnt)| *cnt as usize)
-        .sum();
-    let p_hit_ball = if deck_len > 0 && blades > 0 && ball_count > 0 {
-        let p_miss_one = 1.0 - (ball_count as f64 / deck_len as f64);
-        1.0 - p_miss_one.powi(blades)
-    } else {
-        0.0
-    };
+    let mut p_hit_ball_cache: Option<f64> = None;
 
     for &cid in live_ids {
         let Some(card) = db.get_card(cid) else { continue };
@@ -248,12 +282,89 @@ fn estimate_live_success_score_bonus(
         }
         // BAll-flipped score bonus (e.g. PL!N-bp3-030-L: +1 if >=1 ALL blade revealed).
         if txt.contains("ALLブレード") || txt.contains("icon_b_all") {
+            let p_hit_ball = *p_hit_ball_cache.get_or_insert_with(|| {
+                let sampler = FlipSampler::build(sim, me, db);
+                let deck_len = sampler.deck_len;
+                let ball_count: usize = sampler
+                    .cats
+                    .iter()
+                    .filter(|(vec, _)| vec[7] > 0)
+                    .map(|(_, cnt)| *cnt as usize)
+                    .sum();
+                if deck_len > 0 && blades > 0 && ball_count > 0 {
+                    let p_miss_one = 1.0 - (ball_count as f64 / deck_len as f64);
+                    1.0 - p_miss_one.powi(blades)
+                } else {
+                    0.0
+                }
+            });
             if p_hit_ball >= 0.45 {
                 bonus += 1;
             }
         }
     }
     bonus
+}
+
+/// Conservative check: could moving `live_ids` + `junk` from hand to
+/// `live_card_zone` and running `check_timing` + `trigger_live_start_abilities`
+/// alter any stat, modifier, deck, or zone? If false, `project_live_start_full`
+/// can evaluate directly on `gs` with zero `sim_clone()` and zero engine calls.
+fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i16]) -> bool {
+    let live_card_needs_sim = |cid: i16| -> bool {
+        if cid < 0 {
+            return false;
+        }
+        db.get_card(cid).is_some_and(|c| {
+            let ab: &str = &c.ability;
+            // `置けない` is checked directly via `can_place_card_in_zone` without sim_clone.
+            ab.contains("ライブ開始時")
+                || ab.contains("ライブ中")
+                || (ab.contains("常時") && !ab.contains("成功ライブカード置き場に置くことができない"))
+        })
+    };
+    let stage_card_needs_sim = |cid: i16| -> bool {
+        if cid < 0 {
+            return false;
+        }
+        db.get_card(cid).is_some_and(|c| {
+            let ab: &str = &c.ability;
+            ab.contains("ライブ開始時")
+                || ab.contains("ライブ中")
+                || ab.contains("ライブカード置き場")
+                || (ab.contains("常時")
+                    && (ab.contains("ライブ")
+                        || (ab.contains("手札") && !ab.contains("手札にあるこの"))))
+        })
+    };
+    if live_ids.iter().any(|&cid| live_card_needs_sim(cid)) {
+        return true;
+    }
+    if gs
+        .seat_player(me)
+        .stage
+        .stage
+        .iter()
+        .any(|&cid| stage_card_needs_sim(cid))
+    {
+        return true;
+    }
+    if gs
+        .seat_player(1 - me)
+        .stage
+        .stage
+        .iter()
+        .any(|&cid| {
+            cid >= 0
+                && db.get_card(cid).is_some_and(|c| {
+                    let ab: &str = &c.ability;
+                    ab.contains("ライブ開始時") || ab.contains("ライブ中")
+                })
+        })
+    {
+        return true;
+    }
+    false
 }
 
 /// Clone `gs`, place the candidate's live cards into `me`'s `live_card_zone`,
@@ -267,65 +378,88 @@ pub(crate) fn project_live_start_full(
     live_hand_indices: &[usize],
     junk_hand_indices: &[usize],
 ) -> ProjectedCheck {
-    let mut sim = gs.sim_clone();
-    let me_id = sim.seat_player(me).id.clone();
+    project_live_start_full_cached(gs, me, db, live_hand_indices, junk_hand_indices, None)
+}
 
+pub(crate) fn project_live_start_full_cached(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    live_hand_indices: &[usize],
+    junk_hand_indices: &[usize],
+    deck_cache: Option<&DeckYellCache>,
+) -> ProjectedCheck {
+    let hand = &gs.seat_player(me).hand.cards;
     let mut live_ids: Vec<i16> = Vec::with_capacity(live_hand_indices.len());
-    let mut remove_indices: Vec<usize> =
-        Vec::with_capacity(live_hand_indices.len() + junk_hand_indices.len());
-    {
-        let hand = &sim.seat_player(me).hand.cards;
-        for &hi in live_hand_indices {
-            if let Some(&cid) = hand.get(hi) {
-                live_ids.push(cid);
-                remove_indices.push(hi);
-            }
-        }
-        for &hi in junk_hand_indices {
-            if hi < hand.len() {
-                remove_indices.push(hi);
-            }
+    for &hi in live_hand_indices {
+        if let Some(&cid) = hand.get(hi) {
+            live_ids.push(cid);
         }
     }
 
-    remove_indices.sort_unstable_by(|a, b| b.cmp(a));
-    remove_indices.dedup();
-    {
-        let p = sim.seat_player_mut(me);
-        for hi in remove_indices {
-            if hi < p.hand.cards.len() {
-                p.hand.cards.remove(hi);
+    let sim_owned: Option<GameState> = if needs_live_start_sim(gs, me, db, &live_ids) {
+        let mut sim = gs.sim_clone();
+        let me_id = sim.seat_player(me).id.clone();
+
+        let mut remove_indices: Vec<usize> =
+            Vec::with_capacity(live_hand_indices.len() + junk_hand_indices.len());
+        {
+            let h = &sim.seat_player(me).hand.cards;
+            for &hi in live_hand_indices {
+                if hi < h.len() {
+                    remove_indices.push(hi);
+                }
+            }
+            for &hi in junk_hand_indices {
+                if hi < h.len() {
+                    remove_indices.push(hi);
+                }
             }
         }
-        for &cid in &live_ids {
-            let _ = p.live_card_zone.add_card(cid, db);
-        }
-        p.live_card_zone.face_up = true;
-    }
 
-    // Re-evaluate Constant (常時) abilities that read `live_card_zone` (e.g.
-    // 15-cost Lanzhu's +2 ALL hearts + 2 blades when >=3 cards are in live zone)
-    // before firing LiveStart abilities, matching `TurnEngine` phase order.
-    crate::turn::TurnEngine::check_timing(&mut sim);
-    crate::turn::TurnEngine::trigger_live_start_abilities(&mut sim, &me_id);
-    sim.process_pending_auto_abilities(&me_id);
-    crate::turn::TurnEngine::check_timing(&mut sim);
-
-    for _ in 0..3 {
-        if !sim.has_pending_choice() {
-            break;
+        remove_indices.sort_unstable_by(|a, b| b.cmp(a));
+        remove_indices.dedup();
+        {
+            let p = sim.seat_player_mut(me);
+            for hi in remove_indices {
+                if hi < p.hand.cards.len() {
+                    p.hand.cards.remove(hi);
+                }
+            }
+            for &cid in &live_ids {
+                let _ = p.live_card_zone.add_card(cid, db);
+            }
+            p.live_card_zone.face_up = true;
         }
-        let acts = game_setup::generate_possible_actions(&sim);
-        if acts.is_empty() {
-            break;
-        }
-        let chosen = choice_eval::choose_choice_action(&sim, &acts, me);
-        let _ = crate::bin_common::execute_and_settle(&mut sim, &chosen);
-    }
 
-    let board = v8_model::board_pool(&sim, me, db);
-    let sampler = FlipSampler::build(&sim, me, db);
-    let blades = v8_model::active_blades(&sim, me, db);
+        // Re-evaluate Constant (常時) abilities that read `live_card_zone` (e.g.
+        // 15-cost Lanzhu's +2 ALL hearts + 2 blades when >=3 cards are in live zone)
+        // before firing LiveStart abilities, matching `TurnEngine` phase order.
+        crate::turn::TurnEngine::check_timing(&mut sim);
+        crate::turn::TurnEngine::trigger_live_start_abilities(&mut sim, &me_id);
+        sim.process_pending_auto_abilities(&me_id);
+        crate::turn::TurnEngine::check_timing(&mut sim);
+
+        for _ in 0..3 {
+            if !sim.has_pending_choice() {
+                break;
+            }
+            let acts = game_setup::generate_possible_actions(&sim);
+            if acts.is_empty() {
+                break;
+            }
+            let chosen = choice_eval::choose_choice_action(&sim, &acts, me);
+            let _ = crate::bin_common::execute_and_settle(&mut sim, &chosen);
+        }
+        Some(sim)
+    } else {
+        None
+    };
+
+    let sim_ref: &GameState = sim_owned.as_ref().unwrap_or(gs);
+    let me_id = &sim_ref.seat_player(me).id;
+    let board = v8_model::board_pool(sim_ref, me, db);
+    let blades = v8_model::active_blades(sim_ref, me, db);
 
     let mut need: Acc = [0i16; 11];
     let mut total_score: i32 = 0;
@@ -333,14 +467,22 @@ pub(crate) fn project_live_start_full(
     let mut unplaceable_lives = 0usize;
     let mut max_printed_score = 0i32;
     let mut has_live_success_value = false;
-    let zone_lives: Vec<i16> = sim
-        .seat_player(me)
-        .live_card_zone
-        .cards
-        .iter()
-        .copied()
-        .filter(|&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
-        .collect();
+    let zone_lives: Vec<i16> = if sim_owned.is_some() {
+        sim_ref
+            .seat_player(me)
+            .live_card_zone
+            .cards
+            .iter()
+            .copied()
+            .filter(|&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
+            .collect()
+    } else {
+        live_ids
+            .iter()
+            .copied()
+            .filter(|&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
+            .collect()
+    };
 
     for &cid in &zone_lives {
         let Some(card) = db.get_card(cid) else { continue };
@@ -351,14 +493,14 @@ pub(crate) fn project_live_start_full(
         {
             has_live_success_value = true;
         }
-        if sim.can_place_card_in_zone(cid, "success_live_card_zone", &me_id) {
+        if sim_ref.can_place_card_in_zone(cid, "success_live_card_zone", me_id) {
             placeable_lives += 1;
         } else {
             unplaceable_lives += 1;
         }
 
-        let set_score = sim.mods.get_score_set_modifier(cid);
-        let additive = sim.mods.get_score_modifier(cid) - set_score;
+        let set_score = sim_ref.mods.get_score_set_modifier(cid);
+        let additive = sim_ref.mods.get_score_modifier(cid) - set_score;
         let s = if set_score != 0 {
             i32::from(crate::constants::overridden_stat(set_score, additive))
         } else {
@@ -370,23 +512,55 @@ pub(crate) fn project_live_start_full(
             if let Some(eff) = crate::core::stats_pipeline::effective_need_heart(
                 Some(nh),
                 cid,
-                &sim.mods.need_heart_modifiers,
+                &sim_ref.mods.need_heart_modifiers,
             ) {
                 for (color, wanted) in &eff.hearts {
                     let idx = hc_index(*color);
                     need[idx] = need[idx].saturating_add(i16::from(*wanted));
                 }
             } else {
-                let one = v8_model::life_need(&sim, cid);
+                let one = v8_model::life_need(sim_ref, cid);
                 for (dst, src) in need.iter_mut().zip(one.iter()) {
                     *dst = dst.saturating_add(*src);
                 }
             }
         }
     }
-    total_score += estimate_live_success_score_bonus(&sim, me, db, &zone_lives, blades, &sampler);
-    let score_dist = yell_score_distribution(&sim, me, db, total_score, blades);
-    let p_pass = exact_pass_probability_with_refresh(&sim, me, db, &board, &need, blades);
+    total_score += estimate_live_success_score_bonus(sim_ref, me, db, &zone_lives, blades);
+    let n_draws = blades.max(0) as usize;
+    let cache_valid = deck_cache.filter(|c| {
+        n_draws <= c.deck_len
+            && (sim_owned.is_none()
+                || (sim_ref.seat_player(me).main_deck.cards.as_slice()
+                    == gs.seat_player(me).main_deck.cards.as_slice()
+                    && sim_ref.seat_player(me).stage.stage.iter().find_map(|cid| {
+                        sim_ref
+                            .mods
+                            .blade_type_modifiers
+                            .get(cid)
+                            .copied()
+                            .map(crate::turn::live::blade_color_to_heart)
+                    }) == c.override_color))
+    });
+    let (score_dist, p_pass) = if let Some(c) = cache_valid {
+        let sd = yell_score_distribution_from_count(total_score, n_draws, c.deck_len, c.score_icon_cards);
+        let pp = match v10_live_solver::exact_pass_probability_from_categories(
+            &c.cats,
+            c.deck_len,
+            n_draws,
+            &board,
+            &need,
+        ) {
+            Some(p) => p,
+            None => exact_pass_probability_with_refresh(sim_ref, me, db, &board, &need, blades),
+        };
+        (sd, pp)
+    } else {
+        (
+            yell_score_distribution(sim_ref, me, db, total_score, blades),
+            exact_pass_probability_with_refresh(sim_ref, me, db, &board, &need, blades),
+        )
+    };
 
     ProjectedCheck {
         p_pass,

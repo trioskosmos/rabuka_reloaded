@@ -63,6 +63,16 @@ if "%BUILD_WASM%"=="1" call :build_wasm
 
 :run_server
 echo Starting server from engine directory...
+echo.
+echo === Bot Ladder (selectable in UI under AI Strategy) ===
+echo   v15  [default] Best rung (~73%% vs v8, -30%% faster than v14)
+echo   v14            Adversarial live-set solver (71.25%% 6-deck avg vs v8)
+echo   v11            Math solver: Bellman + hypergeometric (65.88%% vs v8)
+echo   v8             Outcome-model live set (ladder base, ~56%% vs v7)
+echo   v7             Pre-v8 heuristic + ISMCTS
+echo   v16/v13/v12    Ablation seats (slower; measured below v15)
+echo   (Arena-only diagnostic: vbr15 = omniscient live ceiling, 49.75%% vs v15)
+echo =======================================================
 echo Press Ctrl+C to stop the server.
 echo.
 

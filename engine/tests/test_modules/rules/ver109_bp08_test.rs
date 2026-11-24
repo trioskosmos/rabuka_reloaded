@@ -882,6 +882,8 @@ fn start_ability_pays_both_costs_then_takes_one_of_the_two_looked_at_cards() {
 }
 
 #[test]
+/// Q321 — a 起動 with an alternative additional cost is all-or-nothing: with
+/// no hand card to discard, the self-wait must not happen either.
 fn start_ability_is_rejected_without_a_hand_card_to_discard() {
     let mut game = setup();
     let kotori = game.id(KOTORI_BP8);
@@ -1932,6 +1934,35 @@ fn circle_of_love_score_increase_is_capped_at_plus_three() {
     assert_eq!(circle_score_delta(16, 0).2, 3, "16 hearts → still +3");
 }
 
+/// Q334 — a heart gained DURING the ライブ勝敗判定フェイズ is not part of the
+/// performance snapshot, so it cannot become surplus and cannot score here.
+#[test]
+fn q334_hearts_gained_during_victory_determination_are_not_surplus() {
+    let (mut game, live) = circle_board(0, 0);
+    game.state.current_phase = rabuka_engine::core::types::Phase::LiveVictoryDetermination;
+    let member = game.id("PL!-bp6-001-P");
+    game.state.player1.stage.stage[0] = member;
+    game.state.mods.add_heart_modifier(member, HeartColor::Heart02, 4);
+    assert_eq!(
+        game.state.mods.get_heart_modifier(member, HeartColor::Heart02),
+        4,
+        "precondition: four heart02 really arrived in the judgment phase"
+    );
+
+    let before = game.state.mods.get_score_modifier(live);
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    assert_eq!(
+        game.state.mods.get_score_modifier(live) - before,
+        0,
+        "Q334: the snapshot was taken before those hearts existed → no surplus → no score"
+    );
+    assert_eq!(
+        game.state.performance_snapshots[0].surplus_hearts[HeartColor::Heart02.index()],
+        0,
+        "the snapshot must not be retroactively updated"
+    );
+}
+
 #[test]
 fn circle_of_love_scores_before_losing_all_surplus_hearts() {
     let (game, _, delta) = circle_score_delta(4, 2);
@@ -2104,6 +2135,20 @@ fn nico_duplicate_costs_count_once_not_once_per_card() {
         nico_aura(&[FILLER, FILLER, MEMBER_COST_9], &[]),
         (4, 2, 2)
     );
+}
+
+/// Q328 — the ruling's literal board: one cost-11 card and two cost-2 cards
+/// under にこ. Three cards but only TWO distinct costs → two steps, not three.
+#[test]
+fn q328_cost_eleven_plus_two_cost_twos_counts_as_two_units() {
+    let cost_eleven = "PL!-bp8-009-R＋"; // the rarer printing of 矢澤にこ, cost 11
+    assert_eq!(
+        nico_aura(&[cost_eleven, MEMBER_COST_2, MEMBER_COST_2], &[]),
+        (4, 2, 2),
+        "「異なるコストの種類を参照」 — costs 11, 2, 2 are two distinct kinds"
+    );
+    // Control: without the cost-11 card the two cost-2 cards are ONE unit.
+    assert_eq!(nico_aura(&[MEMBER_COST_2, MEMBER_COST_2], &[]), (2, 1, 1));
 }
 
 #[test]

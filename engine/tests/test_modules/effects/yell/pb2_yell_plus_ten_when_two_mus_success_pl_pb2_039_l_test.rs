@@ -34,6 +34,7 @@
 //! `tests/test_modules/characterization/group_name_spacing_normalisation_test.rs`.
 
 use crate::helpers::*;
+use rabuka_engine::ability::types::Choice;
 use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::game_state::Phase;
 
@@ -109,6 +110,11 @@ fn cheer_checks_with(zone: &[&str]) -> u8 {
 }
 
 /// The threshold crossing, and the exact amount.
+///
+/// Q324 / Q325 — the printed condition is ONLY 「成功ライブカード置き場に『μ's』の
+/// カードが2枚以上」. The stage being all-wait (Q324) or having no blade holders
+/// (Q325) is irrelevant; this test plus the negative cases below pin that the
+/// +10 does not depend on those side conditions.
 #[test]
 fn two_mus_lives_in_the_success_zone_add_ten_yell_cards() {
     assert_eq!(
@@ -123,6 +129,81 @@ fn two_mus_lives_in_the_success_zone_add_ten_yell_cards() {
         "公開される自分のカードの枚数が10枚増える — the cheer needs ten more cards \
          revealed than the blade alone would require"
     );
+}
+
+/// Q324 — 「自分のステージのメンバーが全てウェイトしているとき」 does not
+/// disable the +10: the condition reads only the SUCCESS zone.
+#[test]
+fn q324_all_staged_members_waited_still_gets_the_ten_yell_cards() {
+    assert_eq!(
+        cheer_checks_with_board(&[MUS_A, MUS_B], &["PL!-pb1-023-N", "PL!-pb1-026-N"], true),
+        BASE_BLADE + 10
+    );
+}
+
+/// Q325 — 「自分のステージにブレードを持つメンバーがいないとき」 likewise does
+/// not disable it. The board is staged active with blade-less members.
+#[test]
+fn q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards() {
+    assert_eq!(
+        cheer_checks_with_board(&[MUS_A, MUS_B], &["PL!-pb1-023-N", "PL!-pb1-026-N"], false),
+        BASE_BLADE + 10
+    );
+}
+
+/// Same as [`cheer_checks_with`] but stages `members` and optionally waits them.
+fn cheer_checks_with_board(zone: &[&str], members: &[&str], wait_all: bool) -> u8 {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    fill_decks(&mut game);
+    for c in zone {
+        game.state.player1.success_live_card_zone.add_card(game.id(c));
+    }
+    for (i, c) in members.iter().enumerate() {
+        let id = game.id(c);
+        game.state.player1.stage.stage[i] = id;
+        if wait_all {
+            game.state.mods.add_orientation_modifier(id, "wait");
+        }
+    }
+    let hikari = game.id(HIKARI);
+    game.state.player1.hand.cards.push(hikari);
+    game.give_energy(20);
+    for _ in 0..5 {
+        game.pass();
+    }
+    game.set_live_card(hikari);
+    let ability_id = {
+        let card = game.db.get_card(hikari).unwrap();
+        let ab = card
+            .resolved_abilities()
+            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
+            .unwrap();
+        format!("{}_{}", card.card_no, ab.full_text)
+    };
+    let pid = game.state.player1.id.clone();
+    game.state.activating_card = Some(hikari);
+    game.state.trigger_auto_ability(
+        ability_id,
+        AbilityTrigger::LiveStart,
+        pid.clone(),
+        Some(HIKARI.to_string()),
+        Some(hikari),
+        None,
+        None,
+    );
+    game.state.process_pending_auto_abilities(&pid);
+    loop {
+        match game.state.get_pending_choice().cloned() {
+            Some(Choice::SelectCard { .. }) | Some(Choice::SelectAutoAbility { .. }) => {
+                game.select_indices(&[]);
+            }
+            None => break,
+            other => panic!("unexpected prompt: {other:?}"),
+        }
+    }
+    let _ = game.state.perform_cheer_check(&pid, BASE_BLADE);
+    game.state.cheer_checks_required
 }
 
 /// The filter is 『μ's』, so a non-μ's live must not count toward the threshold.

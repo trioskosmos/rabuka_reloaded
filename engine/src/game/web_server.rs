@@ -2154,6 +2154,16 @@ fn conditions_on_card(card: &Card) -> Vec<(usize, &'static str, Arc<crate::card:
     found
 }
 
+/// Read-only Stockfish-style `v15` move evaluation for the current position.
+async fn bot_eval(data: web::Data<AppState>) -> impl Responder {
+    let gs_clone = {
+        let game_state = lock_state!(data.game_state, read);
+        game_state.sim_clone()
+    };
+    let analysis = crate::bot::solver::analyze::analyze_position(&gs_clone);
+    HttpResponse::Ok().json(analysis)
+}
+
 async fn debug_conditions(data: web::Data<AppState>) -> impl Responder {
     let game_state = lock_state!(data.game_state, read);
     let mut results = Vec::new();
@@ -3819,6 +3829,7 @@ pub async fn run_web_server_with_ngrok(ngrok_authtoken: Option<String>) -> std::
             .route("/api/debug/frames", web::get().to(debug_frames))
             .route("/api/debug/dump_frames", web::get().to(debug_dump_frames))
             .route("/api/debug/conditions", web::get().to(debug_conditions))
+            .route("/api/bot/eval", web::get().to(bot_eval))
             .route("/api/export_game", web::get().to(export_game))
             .route("/api/import_game", web::post().to(import_game))
             .route("/api/get_decks", web::get().to(get_decks))

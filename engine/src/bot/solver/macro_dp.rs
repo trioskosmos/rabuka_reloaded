@@ -61,7 +61,28 @@ impl MacroValueTable {
     /// risk-aversion while being behind induces risk-seeking.
     pub fn for_board_advantage(board_adv: f64) -> Self {
         let adv = board_adv.clamp(-0.14, 0.14);
-        Self::solve(0.36 + adv, 0.14, 0.14, 0.02)
+        let key = adv.to_bits();
+        thread_local! {
+            static CACHE: std::cell::RefCell<[(u64, MacroValueTable); 32]> =
+                std::cell::RefCell::new([(u64::MAX, MacroValueTable { v: [[[0.0; 2]; 3]; 3] }); 32]);
+            static NEXT_SLOT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        }
+        CACHE.with(|c| {
+            let mut entries = c.borrow_mut();
+            for &(k, tbl) in entries.iter() {
+                if k == key {
+                    return tbl;
+                }
+            }
+            let tbl = Self::solve(0.36 + adv, 0.14, 0.14, 0.02);
+            let slot = NEXT_SLOT.with(|s| {
+                let cur = s.get();
+                s.set((cur + 1) & 31);
+                cur
+            });
+            entries[slot] = (key, tbl);
+            tbl
+        })
     }
 
     #[inline]
@@ -181,6 +202,32 @@ impl MacroValueTable {
         opp_success: usize,
         i_am_first_now: bool,
     ) -> (f64, f64) {
+        let (ev, p_cont, _) = self.check_payoff_pair_ext(
+            p_me,
+            my_score_dist,
+            p_opp,
+            opp_score_dist,
+            my_success,
+            opp_success,
+            i_am_first_now,
+        );
+        (ev, p_cont)
+    }
+
+    /// Extended zero-sum payoff returning `(E[V(sigma')], P(game continues), P(me places))`.
+    /// `p_place` counts both sole wins (`p_me_alone`) and ties where `my_success < 2`
+    /// (Rule 8.4.7.1: a player at 2 successes cannot place on a tie).
+    #[allow(clippy::too_many_arguments)]
+    pub fn check_payoff_pair_ext(
+        &self,
+        p_me: f64,
+        my_score_dist: &[(i32, f64)],
+        p_opp: f64,
+        opp_score_dist: &[(i32, f64)],
+        my_success: usize,
+        opp_success: usize,
+        i_am_first_now: bool,
+    ) -> (f64, f64, f64) {
         let pm = p_me.clamp(0.0, 1.0);
         let po = p_opp.clamp(0.0, 1.0);
 
@@ -241,7 +288,9 @@ impl MacroValueTable {
             + p_none)
             .clamp(0.0, 1.0);
 
-        (ev, p_cont)
+        let p_place = (p_me_alone + if my_success < 2 { p_tie } else { 0.0 }).clamp(0.0, 1.0);
+
+        (ev, p_cont, p_place)
     }
 
     /// Exact Bellman win-probability cost of being forced to fold on a turn

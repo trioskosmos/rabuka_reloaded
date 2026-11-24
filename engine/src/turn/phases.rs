@@ -1050,24 +1050,10 @@ impl super::TurnEngine {
         if Self::deselect_index(&mut game_state.live_card_selected_indices, idx) {
             return Ok(());
         }
-        // Rule: only live cards may be set into the live area. The answer
-        // arrives as a hand index (or a card id resolved to one), so nothing
-        // else stops a member/energy card here — the action list is filtered,
-        // but a client or bot can post the action directly.
-        if let Some(cid) = game_state.active_player().hand.cards.get(idx) {
-            let is_live = game_state
-                .card_database
-                .get_card(*cid)
-                .is_some_and(|c| c.is_live());
-            if !is_live {
-                log::debug!(
-                    "[LIVE_SET] reject non-live selection idx={} card={}",
-                    idx,
-                    cid
-                );
-                return Err("Only live cards can be set into the live area".to_string());
-            }
-        }
+        // Rule 8.2.2 / 8.2.4: 「自身の**手札のカード**を3枚まで選んで裏向きに
+        // 自身のライブカード置き場に置き」 — ANY hand card may be selected.
+        // Non-live cards are legitimate here; rule 8.3.4 evicts them at the
+        // start of the performance phase (`check_invalid_live_cards`).
         let player = game_state.active_player();
         let reduction: i32 = From::from(player.live_card_set_limit_reduction);
         let max_allowed =
@@ -1097,26 +1083,9 @@ impl super::TurnEngine {
                     .map(|&i| usize::from(i))
                     .collect()
             });
-        // Sort descending so removals don't shift other targets
-        // Defence in depth: `card_indices` can come straight from the client
-        // or a bot, bypassing `handle_live_card_selection`. Validate BEFORE any
-        // card leaves the hand so a rejected confirm cannot half-apply.
-        for &idx in &live_indices {
-            if let Some(cid) = game_state.active_player().hand.cards.get(idx) {
-                let is_live = game_state
-                    .card_database
-                    .get_card(*cid)
-                    .is_some_and(|c| c.is_live());
-                if !is_live {
-                    log::debug!(
-                        "[LIVE_SET] confirm reject non-live idx={} card={}",
-                        idx,
-                        cid
-                    );
-                    return Err("Only live cards can be set into the live area".to_string());
-                }
-            }
-        }
+        // Sort descending so removals don't shift other targets.
+        // Rule 8.2.2 / 8.2.4 allow any hand card here, so there is nothing to
+        // validate by card type; the limit check below is the only constraint.
         let player = game_state.active_player_mut();
         player.live_card_zone.face_up = false;
         let max_live = MAX_LIVE_CARDS - player.live_card_zone.cards.len();

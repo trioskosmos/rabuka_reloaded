@@ -37,6 +37,24 @@ fn dag_wide() -> bool {
     *DAG_WIDE.get_or_init(|| variant::env_flag("V16_DAG_WIDE"))
 }
 
+/// `(w_power, w_cost, w_color)` development-term weights of the end-of-Main
+/// leaf (`V14_W_POWER` / `V14_W_COST` / `V14_W_COLOR`), read once per process.
+fn leaf_weights() -> (f64, f64, f64) {
+    variant::env_once!(
+        (f64, f64, f64),
+        {
+            let read = |k: &str, d: f64| -> f64 {
+                std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+            };
+            (
+                read("V14_W_POWER", 0.034),
+                read("V14_W_COST", 0.020),
+                read("V14_W_COLOR", 0.045),
+            )
+        }
+    )
+}
+
 // Phase 2: a fitted continuation value for the end-of-Main leaf. Default OFF:
 // `V15_LEARNED_VALUE` names a `value_train` weights file, and
 // `V15_LEARNED_VALUE_W` scales its tanh output into the leaf's win-probability
@@ -233,6 +251,20 @@ pub fn evaluate_end_of_main(
     me: u8,
     db: &CardDatabase,
 ) -> f64 {
+    let (live_v, dev_v, hand_v) =
+        evaluate_end_of_main_parts(sim, root_deck, root_refreshed, me, db);
+    live_v + dev_v + hand_v
+}
+
+/// Like `evaluate_end_of_main`, returning the `(live_v, dev_v, hand_v)`
+/// decomposition so the UI Bot Eval overlay can show *why* a move is ranked.
+pub fn evaluate_end_of_main_parts(
+    sim: &GameState,
+    root_deck: Option<&[i16]>,
+    root_refreshed: bool,
+    me: u8,
+    db: &CardDatabase,
+) -> (f64, f64, f64) {
     let p = sim.seat_player(me);
     let crossed_refresh = p.deck_refreshed_this_turn && !root_refreshed;
 
@@ -240,16 +272,16 @@ pub fn evaluate_end_of_main(
     // `live_v` against the unperturbed root deck multiset to eliminate 1-sample
     // deck-density jitter (stops spurious `mill-3` spam).
     let use_v14_live = variant::use_v14_live();
-    let eval_live = |st: &GameState| -> f64 {
+    let eval_live = |st: &GameState| -> (f64, f64) {
         if use_v14_live {
-            super::live_game::evaluate_live_phase_value_v14(st, me, db)
+            super::live_game::evaluate_live_phase_value_v14_ext(st, me, db)
         } else {
-            live_solver::evaluate_live_phase_value(st, me, db)
+            (live_solver::evaluate_live_phase_value(st, me, db), 1.0)
         }
     };
-    let live_v = if let Some(rd) = root_deck {
+    let (live_v, live_p_cont) = if let Some(rd) = root_deck {
         if !crossed_refresh && p.main_deck.cards.len() < rd.len() {
-            let mut clean = sim.clone();
+            let mut clean = sim.sim_clone();
             clean.seat_player_mut(me).main_deck.cards = rd.to_vec().into();
             eval_live(&clean)
         } else {
@@ -385,18 +417,7 @@ pub fn evaluate_end_of_main(
     // Board power in score-band units (hearts + 0.75 * blades) + stage cost ladder
     // + Baton reachability + color synergy with hand/deck lives.
     let board_power = hearts + 0.75 * blades;
-    let w_power: f64 = std::env::var("V14_W_POWER")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.034);
-    let w_cost: f64 = std::env::var("V14_W_COST")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.020);
-    let w_color: f64 = std::env::var("V14_W_COLOR")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.045);
+    let (w_power, w_cost, w_color) = leaf_weights();
     let dev_v = w_power * board_power
         + w_cost * stage_cost
         + 0.010 * (max_stage_cost as f64)
@@ -408,9 +429,40 @@ pub fn evaluate_end_of_main(
         - 0.020 * opp_blades;
 
     if let Some(learned) = learned_value_term(sim, me, db) {
-        return live_v + learned;
+        return (live_v, learned, 0.0);
     }
-    live_v + dev_v + hand_v
+    let _ = live_p_cont;
+    (live_v, dev_v, hand_v)
+}
+
+/// Run `v15`'s exact 3-pass Main DAG and return all distinct root actions
+/// ranked best-first with `(action_idx, total, live_v, dev_v, hand_v)`.
+pub fn ranked_main_candidates(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+) -> Vec<(usize, f64, f64, f64, f64)> {
+    if actions.is_empty() || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return Vec::new();
+    }
+    let _v15 = V15LiveGuard::enter();
+    let _rng = RngGuard::new();
+    let db = &gs.card_database;
+    let fair_root = make_fair_search_root(gs, me);
+    let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
+    let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
+    let world = run_dag_world(&fair_root, actions, me, db, true);
+    let mut out: Vec<(usize, f64, f64, f64, f64)> = world
+        .root_best
+        .into_iter()
+        .map(|(idx, total, st)| {
+            let (lv, dv, hv) =
+                evaluate_end_of_main_parts(&st, Some(&root_deck), root_refreshed, me, db);
+            (idx, total, lv, dv, hv)
+        })
+        .collect();
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out
 }
 
 /// Settle any immediate `Debut` / `Activation` pending choices on a clone inside
@@ -513,18 +565,7 @@ fn cheap_next_board_score(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
         }
     }
 
-    let w_power: f64 = std::env::var("V14_W_POWER")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.034);
-    let w_cost: f64 = std::env::var("V14_W_COST")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.020);
-    let w_color: f64 = std::env::var("V14_W_COLOR")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.045);
+    let (w_power, w_cost, w_color) = leaf_weights();
 
     w_power * (hearts + 0.75 * blades)
         + w_cost * stage_cost
@@ -560,7 +601,9 @@ pub fn lookahead_mode() -> u8 {
         return mode;
     }
     let gen = variant::current();
-    if gen >= GEN_V16 {
+    // `== GEN_V16`, not `>=`: v16's policy lookahead is a measured-negative
+    // ablation seat, and later generations (v17) build on v15, not on it.
+    if gen == GEN_V16 {
         3
     } else if gen >= GEN_V15 {
         2
@@ -729,6 +772,44 @@ fn choose_main_action_with(
     let _rng = RngGuard::new();
     let db = &gs.card_database;
     let fair_root = make_fair_search_root(gs, me);
+    let root_hand_len = fair_root.seat_player(me).hand.cards.len();
+
+    let need_root_states = gs.turn_number <= 5
+        && lookahead_mode() != 2
+        && !variant::env_once!(bool, std::env::var("V11_NO_LOOKAHEAD").as_deref() == Ok("1"));
+    let world0 = run_dag_world(&fair_root, actions, me, db, need_root_states);
+    if !need_root_states {
+        return actions[world0.best_root_idx].clone();
+    }
+    let best_root_idx = apply_lookahead(
+        gs,
+        actions,
+        me,
+        next_eval,
+        &fair_root,
+        world0.root_best,
+        world0.best_root_idx,
+        root_hand_len,
+    );
+    actions[best_root_idx].clone()
+}
+
+/// One fair-permutation world's 3-pass Main DAG.
+struct DagWorld {
+    /// Best end-of-Main `(root_action_idx, value, state)` reached under each
+    /// distinct root action, in first-recorded order.
+    root_best: Vec<(usize, f64, GameState)>,
+    /// `v15`'s pick: first strictly-better (`> +1e-6`) root in exploration order.
+    best_root_idx: usize,
+}
+
+fn run_dag_world(
+    fair_root: &GameState,
+    actions: &[Action],
+    me: u8,
+    db: &CardDatabase,
+    track_root_states: bool,
+) -> DagWorld {
     let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
     let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
 
@@ -738,13 +819,22 @@ fn choose_main_action_with(
 
     let root_keep = deduplicate_main_actions(actions);
     let mut best_root_idx = pass_idx.unwrap_or(root_keep[0]);
-    let mut best_root_val = evaluate_end_of_main(&fair_root, Some(&root_deck), root_refreshed, me, db);
+    let mut best_root_val = evaluate_end_of_main(fair_root, Some(&root_deck), root_refreshed, me, db);
 
     // Track the best end-of-Main (val, state) achieved under each distinct root
-    // action so the top-4 root branches can be reranked by 2-turn lookahead.
-    let mut root_best: Vec<(usize, f64, GameState)> = Vec::with_capacity(root_keep.len() + 1);
-    root_best.push((best_root_idx, best_root_val, fair_root.clone()));
+    // action only when a caller needs per-root terminal states (lookahead / UI).
+    // `v15` skips this completely, saving dozens of `GameState::clone()`s per turn.
+    let mut root_best: Vec<(usize, f64, GameState)> = if track_root_states {
+        let mut rb = Vec::with_capacity(root_keep.len() + 1);
+        rb.push((best_root_idx, best_root_val, fair_root.clone()));
+        rb
+    } else {
+        Vec::new()
+    };
     let record_root = |rb: &mut Vec<(usize, f64, GameState)>, r: usize, v: f64, s: &GameState| {
+        if !track_root_states {
+            return;
+        }
         if let Some(entry) = rb.iter_mut().find(|(idx, _, _)| *idx == r) {
             if v > entry.1 {
                 entry.1 = v;
@@ -924,6 +1014,25 @@ fn choose_main_action_with(
         }
     }
 
+    DagWorld {
+        root_best,
+        best_root_idx,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_lookahead(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    next_eval: NextTurnEval,
+    fair_root: &GameState,
+    mut root_best: Vec<(usize, f64, GameState)>,
+    mut best_root_idx: usize,
+    root_hand_len: usize,
+) -> usize {
+    let db = &gs.card_database;
+
     // 2-Turn Lookahead Reranking (turns 1..=5): simulate next turn's Main phase
     // on the top-4 root branches PLUS up to 2 hand-gaining `UseAbility` branches
     // (e.g. sacrifice 2-cost to recover a boss member for next turn's Baton).
@@ -1051,7 +1160,7 @@ fn choose_main_action_with(
         }
     }
 
-    actions[best_root_idx].clone()
+    best_root_idx
 }
 
 /// Fast 1-pass Main-phase action selector for inner rollout steps inside `v12`

@@ -13,6 +13,11 @@
 //! half of this card's zone clause that must ALSO work positively here.
 
 use crate::helpers::*;
+use rabuka_engine::ability::types::Choice;
+use rabuka_engine::card::{BaseHeart, HeartColor, HeartMap};
+use rabuka_engine::core::types::Phase;
+use rabuka_engine::turn::TurnEngine;
+use rabuka_engine::zones::MemberArea;
 
 const LOVE: &str = "PL!-pb2-038-L";
 /// Two distinct μ's members with no abilities of their own, so the only thing that
@@ -47,6 +52,71 @@ fn score_mod_in(zone: &str, members: &[&str]) -> i16 {
     // This card targets ライブの合計スコア (target=live_total), so the bonus lands in
     // the player's constant total, NOT in the card's own score modifier.
     game.state.mods.p1_constant_total_score_bonus
+}
+
+/// Q322 — this is a 常時 aura: the condition is re-evaluated at the score
+/// comparison, AFTER ライブ成功時 effects have changed the board. Two μ's members
+/// (花陽 + ことり) initially satisfy 「2人のみ」; ことり's ライブ成功時 deploys a
+/// third from under herself, so the +1 must be GONE at score comparison.
+#[test]
+fn q322_live_success_deploying_a_third_mus_member_turns_the_constant_off() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let love = game.id(LOVE);
+    game.state.player1.success_live_card_zone.cards.push(love);
+    let first = game.id(MUS_A);
+    let kotori = game.id("PL!-bp6-003-R＋");
+    let second = game.id("PL!-bp6-016-N"); // cost 2, μ's — the under-card to deploy
+    game.state.player1.stage.stage = [first, kotori, -1];
+    game.state.player1.stage.place_under_card(MemberArea::Center, second);
+    game.state.recalculate_constants();
+    // ことり herself is μ's, so the initial board already has exactly two.
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        1,
+        "precondition: two μ's members (花陽 + ことり) satisfy 「2人のみ」"
+    );
+
+    // Open the ライブ成功時 window with a wildcard on the performed live.
+    let live = game.id("PL!-sd1-020-SD");
+    let need: u8 = game
+        .db
+        .get_card(live)
+        .and_then(|c| c.need_heart.as_ref())
+        .map(|nh| nh.hearts.values().copied().fold(0u8, |a, b| a.saturating_add(b)))
+        .unwrap_or(1);
+    let mut h = BaseHeart { hearts: HeartMap::new() };
+    h.hearts.insert(HeartColor::Heart00, need);
+    game.state.player1.stage_hearts = Some(h);
+    game.state.player1.live_card_zone.cards.push(live);
+    game.state.current_phase = Phase::LiveVictoryDetermination;
+    assert!(game.state.should_trigger_live_success(&game.state.player1));
+    TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");
+    game.state.process_pending_auto_abilities("p1");
+    loop {
+        match game.state.get_pending_choice().cloned() {
+            Some(Choice::SelectCard { zone, .. }) if zone.as_str() == "under_member" => {
+                game.select_indices(&[0]);
+            }
+            Some(Choice::SelectPosition { .. }) => game.select_option(0),
+            Some(Choice::SelectAutoAbility { .. }) => game.select_indices(&[]),
+            None => break,
+            other => panic!("unexpected prompt: {other:?}"),
+        }
+    }
+    assert!(
+        game.state.player1.stage.stage.contains(&second),
+        "precondition: the ライブ成功時 really deployed the second μ's member"
+    );
+
+    // The score-comparison timing re-reads the 常時 condition.
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        0,
+        "Q322: the ライブ成功時 deploy made it three μ's members, so the 常時 \
+         condition is false again at score comparison"
+    );
 }
 
 /// ライブの合計スコアを＋１する on a live card in a live zone.

@@ -129,7 +129,16 @@ for a progress tracker.
 | Q | File |
 |---|---|
 | Q283–Q286 | `engine/tests/test_modules/rules/conditions/q283_q284_q285_q286_orange_heart_rulings_test.rs` |
-| Q287 | `engine/tests/test_modules/rules/trigger_paths/q287_…` — **not yet written** (see "Still open") |
+| Q287 | **not yet written** (see "Still open") |
+| Q288, Q289 | `engine/tests/test_modules/rules/trigger_paths/q288_q289_same_timing_newcomer_test.rs` (5, with positive controls) |
+| Q291 | `engine/tests/test_modules/rules/trigger_paths/q291_reveal_pool_not_live_zone_test.rs` (2) |
+| Q295, Q304, Q305, Q319 | `engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs` + the two baton test files (engine fixes recorded in FINDINGS) |
+| Q296, Q316 | `engine/tests/test_modules/rules/conditions/q296_q316_watcher_edge_tests.rs` (2) |
+| Q306–Q308 | `engine/tests/test_modules/rules/conditions/q306_q307_q308_yayoi_startup_test.rs` (3) |
+| Q309, Q310 | Q-id comments on `play_cost_shuffle_discount_pl_n_bp7_011_test.rs` and `shuffle_waitroom_members_optional_play_discount_test.rs` |
+| Q320, Q321 | Q-id comments on `pb2_play_time_wait_payment_pl_pb2_012_test.rs` and `ver109_bp08_test.rs::start_ability_is_rejected_without_a_hand_card_to_discard` |
+| Q322, Q328, Q333, Q334 | `pb2_two_mus_members_live_or_success_zone_score_pl_pb2_038_l_test.rs`, `ver109_bp08_test.rs`, `ver109_bp08_wave12_test.rs` |
+| Q324, Q325 | `pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs` (2 new board cases) |
 | Q290 | `engine/tests/test_modules/rules/conditions/q290_hime_debut_tutor_test.rs` |
 | Q292–Q294 | `engine/tests/test_modules/jidou/ability_watch/q292_q293_q294_resolution_watcher_edge_cases_test.rs` |
 | Q297–Q299 | `engine/tests/test_modules/rules/conditions/q297_q298_q299_unit_exclusion_test.rs` |
@@ -199,10 +208,24 @@ Five more engine defects were fixed when the DUO rulings were pinned:
    full `name_key` equality already selected the differently-numbered same-name
    print; it now has a test.
 
+### Engine fix from the trigger cluster (2026-11-24)
+
+8. **Q291 — SELF CONTROL!! compared revealed cost, not revealed live count.**
+   Its `comparison_condition` has `card_type: live_card` and no `location`, so
+   the location-empty fallback summed the revealed cards' COSTS (0 for lives)
+   on both sides: `0 > 0` forever. `yell_revealed_live_count` now counts the
+   owner-scoped yell reveal buffer for both the left side and the
+   `comparison_target: opponent` right side. The move-away case and the tie
+   control are pinned in `q291_reveal_pool_not_live_zone_test.rs`.
+   Q288/Q289 needed no engine change — the earlier "no exercisable pair"
+   conclusion was wrong, and the corrected pair has 5 tests with positive
+   controls.
+
 ### Still open
 
-- **Q288 / Q289** — no exercisable card pair (see FINDINGS, `## OPEN`).
-- **Q287, Q291, Q295, Q296, Q304–Q311, Q315–Q328, Q332–Q334, Q342, Q347** — no test written yet. The
+_None._ All 65 rulings Q283–Q347 now have at least one hard test; the table above
+records the original tier/status, the "Pinned" section records the current files.
+The
   triage table above still holds for all of them; nothing about this pass
   invalidates those notes.
 

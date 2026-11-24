@@ -350,6 +350,33 @@ two different mechanisms:
 behaviour that actually occurs, not from more priors about an ideal opponent.
 That is the input to the Phase 2 fitted continuation value (§4.9).
 
+## 4.9 Speedups, `vbr15` Live-Set Ceiling, and Measured-Neutral/Negative Arms (2026-11-24)
+
+### Shipped speedups (zero strength change on all 6 decks)
+Five hot-path optimizations were added to `v15`:
+1. Gated off the unused `cfr_plus_opp_strategy` + archetype matrix in `live_game.rs` when `use_cal_opp && fa_mode == 0 && adv_min_w == 0.0`.
+2. Hoisted `JunkCtx` (`deck_avg` + sorted `non_lives`) once per leaf in `live_game.rs` instead of re-scanning the deck 5–8× per leaf.
+3. Added `needs_live_start_sim` fast-path + lazy `FlipSampler` in `live_solver::project_live_start_full`.
+4. Added a 32-entry thread-local cache for `MacroValueTable::for_board_advantage` in `macro_dp.rs`.
+5. Cached hot env reads (`variant::env_once!`) and switched `main_dag.rs` root-deck restore from `sim.clone()` to `sim.sim_clone()`.
+
+Measured `v15 vs v8` (`n = 200`/deck, seed `11`, `--jobs 8`): **`aqours_cup` 26.5s → 20.0s (−24.5%, 154–46)**, **`nijigaku_cup` 23.7s → 20.1s (−15.2%, 145–55)**, **`5CP3Z idou` 7.7s → 7.3s (−5.2%, 153–47)**.
+
+### `vbr15` diagnostic seat — Live-Set hidden-info ceiling is ~0 pp
+Added `BotKind::Vbr15` (`vbr15`, `v15` Main + Mulligan + exact omniscient read of opponent's face-down Live cards as Second Attacker). Paired both-seats `vbr15 vs v15` (`5CP3Z idou`, seed `11`, `n = 800`): **398 – 402 (49.75%)**. Even literally cheating in the Live-Set phase buys ~0 pp against `v15`, confirming that Loveca's public board supply already reveals almost everything actionable.
+
+### Nine arms measured neutral or negative vs `v15` (all removed; not promoted)
+Every arm below was tested head-to-head against `v15` (paired, both seats):
+- **4-world CRN Main DAG** (`5CP3Z idou`, `800g`): **407 – 393 (50.88%)**, ~1.8× slower. Noise.
+- **Burn-no-place live cost** (`しゃがむ`, `800g`): **396 – 404 (49.50%)**. Neutral.
+- **Baton-ladder junk dig** (`3枚セット`, `800g`): **400 – 400 (50.00%)**. Neutral.
+- **Mulligan T2 energy `4 → 5` fix** (`800g`): **403 – 397 (50.38%)**. Noise.
+- **Center anchor + waitroom recovery bonus** (`800g`): **379 – 421 (47.38%)**. Negative.
+- **Uncentered `p_cont * (dev_v + hand_v)` gate** (`800g`): **226 – 574 (28.25%)**. Sign bug: multiplying positive uncentered `dev_v` (~+2.0) by `p_cont` rewarded *not* winning at match point.
+- **Offline 26-feature regression on 10,372 `v15` self-play states** (seed `101`, tested out-of-sample on seed `11`, `800g`): joint **45.88%**, residual **44.25%**. Observational confounding (`total_energy` and `hearts` correlate with turn number / trailing games) assigned negative weights that `main_dag` max-search immediately exploited.
+- **3-deck interventional leaf weight sweep** (`alpha`, `blades/hearts`, `has_hand_live`, `baton_up`, `hand_len`, `800g` each across `idou`/`aqours`/`nijigaku`): **47.75% – 50.75%**. `v15` sits on a flat local optimum of its 1-turn linear leaf.
+- **Replay-found `choice_eval` dedup fix & match-point `rider_bonus` fix** (`aqours_cup`, `400g` each): **199 – 201 (49.75%)** and **197 – 203 (49.25%)**; the affected edge cases occur in <2% of turns.
+
 ---
 
 ## 5. Known Remaining Gaps

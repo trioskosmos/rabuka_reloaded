@@ -1,7 +1,7 @@
 use super::ConditionContext;
 use super::predicates;
 use crate::ability::enums::Zone;
-use crate::ability::util::{self, compare_counts};
+use crate::ability::util::{self, compare_counts, compare_with_operator};
 use crate::card::{AbilityFilter, BladeColor, CardProperty, ComparisonTarget, Condition};
 use crate::core::constants::CountCast;
 use crate::HashSet;
@@ -14,6 +14,43 @@ use alloc::{
 };
 
 impl<'a> ConditionContext<'a> {
+    /// Q304/Q319 — a `cost_limit` in a location condition describes the cost as
+    /// it stands now, which a 常时 ability may have SET or shifted. The generic
+    /// `CardFilter::matches` reads the printed cost; that is right for cards
+    /// without modifiers, but a baton partner reduced from 15 to 10 must read
+    /// as 10 here. No-op when the candidate carries no cost modifier.
+    fn effective_cost_gate(&self, condition: &Condition, id: i16) -> bool {
+        let Some(limit) = condition.get_cost_limit() else {
+            return true;
+        };
+        let mods = &self.game_state.mods;
+        let set = mods.get_cost_modifier_set(id);
+        let additive = mods.get_cost_modifier_additive(id);
+        if set.is_none() && additive == 0 {
+            return true;
+        }
+        let base = self
+            .game_state
+            .card_database
+            .get_card(id)
+            .and_then(|c| c.cost)
+            .unwrap_or(0);
+        let effective = match set {
+            Some(v) if v != 0 => crate::constants::saturate_u8(i32::from(v)),
+            _ => crate::constants::floored_cost(base, additive),
+        };
+        let op = condition
+            .get_cost_limit_operator()
+            .map(|o| o.as_str())
+            .or_else(|| condition.get_operator())
+            .unwrap_or("<=");
+        log::debug!(
+            "[EFFECTIVE_COST_GATE] id={} base={} set={:?} additive={} effective={} op={} limit={}",
+            id, base, set, additive, effective, op, limit
+        );
+        compare_with_operator(op, effective, limit).unwrap_or(true)
+    }
+
     pub(crate) fn check_card_property(
         &self,
         condition: &Condition,
@@ -164,6 +201,7 @@ impl<'a> ConditionContext<'a> {
         let mut matching = Vec::new();
         for &id in &check_cards {
             let other_filters_match = filter.matches(card_db, id, true)
+                && self.effective_cost_gate(condition, id)
                 && self.check_original_blade_filter(condition, id)
                 && self.check_original_heart_filter(condition, id)
                 && self.check_heart_type_all_per_card(condition, card_db, id);
@@ -1028,6 +1066,7 @@ impl<'a> ConditionContext<'a> {
                 let matches_one = |&id: &i16| {
                     id != -1
                         && filter.matches(card_db, id, true)
+                        && self.effective_cost_gate(condition, id)
                         && self.check_original_blade_filter(condition, id)
                         && self.check_original_heart_filter(condition, id)
                         && self.check_heart_type_all_per_card(condition, card_db, id)

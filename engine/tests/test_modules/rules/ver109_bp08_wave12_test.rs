@@ -346,6 +346,37 @@ fn solitude_rain_threshold_uses_current_hearts_not_the_printed_base() {
     );
 }
 
+/// Q333 — the recolour is a SNAPSHOT at resolution. Grant a heart of a source
+/// colour AFTER the ability resolved: it keeps its own colour and does not
+/// become heart06. The score gate has already been evaluated, so it stays 0.
+#[test]
+fn q333_hearts_gained_after_the_recolour_keep_their_own_colour() {
+    let (mut game, live, members) = sor_live(&[SHIZUKU_FOUR], 0);
+    let m = members[0];
+    assert_eq!(game.state.mods.get_heart_modifier(m, HeartColor::Heart06), 4);
+    assert_eq!(game.state.mods.get_score_modifier(live), 0);
+
+    game.state.mods.add_heart_modifier(m, HeartColor::Heart02, 1);
+    game.state.mods.add_heart_modifier(m, HeartColor::Heart01, 2);
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(m, HeartColor::Heart02),
+        -2 + 1,
+        "two source heart02 were subtracted; the NEW heart02 stays heart02"
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(m, HeartColor::Heart06),
+        4,
+        "only the four hearts present at resolution moved to heart06"
+    );
+    assert_eq!(game.state.mods.get_heart_modifier(m, HeartColor::Heart01), 2);
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        0,
+        "later hearts cannot retroactively open the 5+ gate"
+    );
+}
+
 #[test]
 fn solitude_rain_leaves_unselected_members_and_other_colours_alone() {
     // The stage prompt lists the LeftSide slot first: option 0 is the

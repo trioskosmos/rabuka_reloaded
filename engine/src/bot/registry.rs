@@ -131,6 +131,11 @@ pub enum BotKind {
     /// into a shipped policy**: a legal opponent has the same blind spot it
     /// does, and the whole result is worthless if it reaches a real game.
     Vbr,
+    /// ## EVALUATION TOOL — CHEATS. NOT A LEGAL BOT.
+    /// CLI name `vbr15`. `v15`'s Main and mulligan with `v15`'s live-set
+    /// solver using `OppModel::omniscient`. Measures the exact hidden-info
+    /// ceiling left in `v15`'s Live-set phase.
+    Vbr15,
     Neural,
     Conductor,
     Random,
@@ -160,6 +165,7 @@ impl BotKind {
         "v16",
         "azalea",
         "vbr",
+        "vbr15",
         "neural",
         "conductor",
         "random",
@@ -188,6 +194,7 @@ impl BotKind {
             "v16" => BotKind::V16,
             "azalea" => BotKind::Azalea,
             "vbr" => BotKind::Vbr,
+            "vbr15" => BotKind::Vbr15,
             "neural" => BotKind::Neural,
             "conductor" => BotKind::Conductor,
             _ => BotKind::Random,
@@ -217,6 +224,7 @@ impl BotKind {
             BotKind::V16 => "v16",
             BotKind::Azalea => "azalea",
             BotKind::Vbr => "vbr",
+            BotKind::Vbr15 => "vbr15",
             BotKind::Neural => "neural",
             BotKind::Conductor => "conductor",
             BotKind::Random => "random",
@@ -298,7 +306,7 @@ impl BotKind {
             BotKind::V9 => super::search_bot::choose_action(gs, actions, me),
             BotKind::V11 => super::solver::choose_action(gs, actions, me),
             BotKind::V14 => super::solver::choose_action_v14(gs, actions, me),
-            BotKind::V15 => super::solver::choose_action_v15(gs, actions, me),
+            BotKind::V15 | BotKind::Vbr15 => super::solver::choose_action_v15(gs, actions, me),
             BotKind::V16 => super::solver::choose_action_v16(gs, actions, me),
             BotKind::V12 => super::solver::pimc::choose_action(gs, actions, me),
             BotKind::V13 => super::solver::choose_action_exact(gs, actions, me),
@@ -365,6 +373,7 @@ impl BotKind {
             // to; that is also exactly why it must never ship into a real
             // seat. See the variant's doc.
             BotKind::Vbr => super::v8_live::choose_live_set_omniscient(gs, actions, db),
+            BotKind::Vbr15 => super::solver::live_game::choose_live_set_vbr15(gs, actions, db),
             BotKind::Azalea => strategy_azalea::choose_live_set(gs, actions, db),
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
                 description: "pass".into(),
@@ -418,7 +427,9 @@ impl BotKind {
                 strategy_v8::choose_mulligan(gs, actions, db)
             }
             BotKind::V11 | BotKind::V12 | BotKind::V13 | BotKind::V14 | BotKind::V15
-            | BotKind::V16 => super::solver::choose_mulligan(gs, actions, db),
+            | BotKind::V16 | BotKind::Vbr15 => {
+                super::solver::choose_mulligan(gs, actions, db)
+            }
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
                 description: "skip".into(),
                 description_ja: None,

@@ -1281,7 +1281,8 @@ pub(crate) fn card_matches_count_filters(
         matched_min.unwrap_or(0)
     }
 
-    pub(crate) fn get_count_for_condition(&self, condition: &Condition) -> u8 {        let location = condition.get_location().unwrap_or("");
+    pub(crate) fn get_count_for_condition(&self, condition: &Condition) -> u8 {
+        let location = condition.get_location().unwrap_or("");
         let target = condition.get_target().unwrap_or("self");
         let comparison_type = condition.get_comparison_type();
         let resource_type = condition.get_resource_type();
@@ -1532,6 +1533,21 @@ pub(crate) fn card_matches_count_filters(
                 return total;
             }
         }
+        // Q291 — SELF CONTROL!!'s live-count comparison. `get_count_for_target`
+        // handles the opponent side; the LEFT side comes through here, so it
+        // needs the same owner-scoped yell-reveal count. The shape is unique in
+        // the corpus (card_type live_card + no location + comparison_target).
+        if location.is_empty()
+            && condition
+                .get_card_type()
+                .is_some_and(|ct| ct.as_str() == "live_card")
+            && condition.get_comparison_target().is_some()
+            && !self.game_state.revealed_cards.is_empty()
+        {
+            let n = self.yell_revealed_live_count(target);
+            log::debug!("[YELL_LIVE_COUNT] condition target={} count={}", target, n);
+            return n;
+        }
         // Fallback for conditions referencing revealed cards without
         // explicit comparison_type (e.g. "選んだ数以下の場合" in Kosuzu).
         // Use the cost of revealed cards when available.
@@ -1672,8 +1688,32 @@ pub(crate) fn card_matches_count_filters(
         member_hearts.saturating_sub(needed)
     }
 
+    /// 「エールにより公開されている自分のライブカードの枚数」 — an owner-scoped
+    /// count of LIVES in the yell reveal buffer. Q291: the printed comparison
+    /// has `card_type: live_card` and NO location, so the generic fallbacks
+    /// below read the total COST of the revealed cards (0 for lives) instead of
+    /// their number, making 「自分の枚数が相手より多い場合」 permanently false.
+    fn yell_revealed_live_count(&self, target: &str) -> u8 {
+        let db = &self.game_state.card_database;
+        util::revealed_cards_of(self.game_state, target)
+            .into_iter()
+            .filter(|&id| util::card_matches_type(db, id, Some("live_card")))
+            .count()
+            .u8_count()
+    }
+
     pub(crate) fn get_count_for_target(&self, condition: &Condition, target: &str) -> u8 {
         let location = condition.get_location().unwrap_or("");
+        if location.is_empty()
+            && condition
+                .get_card_type()
+                .is_some_and(|ct| ct.as_str() == "live_card")
+            && !self.game_state.revealed_cards.is_empty()
+        {
+            let n = self.yell_revealed_live_count(target);
+            log::debug!("[YELL_LIVE_COUNT] target={} count={}", target, n);
+            return n;
+        }
         let resource_type = condition.get_resource_type();
         let comparison_type = condition.get_comparison_type();
         if resource_type == Some("energy") {

@@ -2,6 +2,48 @@
 use crate::compat::atomic::AtomicBool;
 use core::sync::atomic::Ordering;
 
+#[cfg(not(feature = "no_std"))]
+thread_local! {
+    /// Per-thread quiet depth counter for speculative bot search (e.g. `v15`
+    /// running inside the Web UI server). Suppresses action display formatting
+    /// and rule/structured logging on the searching thread only, without
+    /// affecting real game turns or concurrent web requests.
+    static SEARCH_QUIET_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// RAII guard that suppresses action-display formatting and engine logging on
+/// the current thread while a bot runs internal lookahead simulations.
+pub struct SearchQuietGuard(());
+
+impl SearchQuietGuard {
+    #[inline]
+    pub fn enter() -> Self {
+        #[cfg(not(feature = "no_std"))]
+        SEARCH_QUIET_DEPTH.with(|d| d.set(d.get().saturating_add(1)));
+        Self(())
+    }
+}
+
+impl Drop for SearchQuietGuard {
+    #[inline]
+    fn drop(&mut self) {
+        #[cfg(not(feature = "no_std"))]
+        SEARCH_QUIET_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
+#[inline]
+fn is_search_quiet() -> bool {
+    #[cfg(not(feature = "no_std"))]
+    {
+        SEARCH_QUIET_DEPTH.with(|d| d.get() > 0)
+    }
+    #[cfg(feature = "no_std")]
+    {
+        false
+    }
+}
+
 static ACTION_DISPLAY: AtomicBool = AtomicBool::new(true);
 
 pub fn set_action_display(enabled: bool) {
@@ -10,7 +52,7 @@ pub fn set_action_display(enabled: bool) {
 
 #[inline]
 pub fn action_display_enabled() -> bool {
-    ACTION_DISPLAY.load(Ordering::Relaxed)
+    ACTION_DISPLAY.load(Ordering::Relaxed) && !is_search_quiet()
 }
 
 static LOGGING: AtomicBool = AtomicBool::new(true);
@@ -21,7 +63,7 @@ pub fn set_logging_enabled(enabled: bool) {
 
 #[inline]
 pub fn logging_enabled() -> bool {
-    LOGGING.load(Ordering::Relaxed)
+    LOGGING.load(Ordering::Relaxed) && !is_search_quiet()
 }
 
 pub fn set_training_mode(enabled: bool) {

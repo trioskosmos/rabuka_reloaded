@@ -314,5 +314,10 @@ impl GameState {
             self.process_player_abilities(&non_active_id);
         }
         self.ability_queue.clear_completed();
+        // Q323 — the window was deliberately preserved while queued watchers
+        // resolved (see clear_state_change_window_deferred). Close it now that
+        // the queue is drained, so a later player action cannot see a stale
+        // transition from this settle.
+        self.clear_state_change_window_deferred("after process_pending_auto_abilities");
     }
 }

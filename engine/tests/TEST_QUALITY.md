@@ -38,7 +38,7 @@ _every assertion is a bare is_err()/is_none() — some guard fired, but nothing 
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `maki_activation_is_gated_on_being_in_the_discard` | 3128 |  |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `maki_activation_is_gated_on_being_in_the_discard` | 3173 |  |
 | `engine/tests/unit_tests/bot_solver_tests.rs` | `hidden_hand_score_dist_rejects_degenerate_inputs` | 290 |  |
 
 ## assert_only_counts (0)
@@ -59,7 +59,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (58)
+## drain_zero_may_decline (60)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD WAS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the first two read were exemplars that already stated the prompt. Read a row as 'spend five minutes here', not as a list of that many problems. The `detail` column splits the bucket: **prompt stated — resolved** rows call one of the harness helpers that names the prompt (pending_choice_type / assert_select_card / pending_choice_summary / …), which is exactly the remedy, so they are finished; **prompt NOT stated — review** rows are the real work list and sort first. That work list is now EMPTY — every remaining row reads resolved (the bucket itself also shrank, from 61 to 56, because five files stopped draining with a raw `select_indices(&[0])` at all) — so the detector is a regression tripwire from here on: a new review row means somebody added a test that drains `[0]` against an absence assertion without naming the prompt it is answering_
 
@@ -117,6 +117,8 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/jidou/title_once/dive_retrieved_to_hand_ab0_places_live_zone_ab1_grants_blade_test.rs` | `PL!N-PR-003-PR,PL!N-sd1-001-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/baton/baton_touch_replacement_name_and_cost_gate_test.rs` | `PL!HS-bp1-011-PR` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/baton/double_baton_touch_draw_deploy_q193_q194_test.rs` | `PL!SP-bp1-005-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/rules/conditions/q300_maki_reveal_five_heart_color_bounds_test.rs` | `PL!-pb2-008-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/phases/live_set_and_success_zone_card_types_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/phases/live_success_rules_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
@@ -226,8 +228,10 @@ _every assertion is an INEQUALITY on a count and there is no assert_eq anywhere 
 | `engine/tests/unit_tests/ability_vm_tests.rs` | `every_offset_slice_is_within_the_blob` | 49 | 1 inequality assertion(s) on a count, vs baseline |
 | `engine/tests/unit_tests/bot_v8_model_tests.rs` | `the_forecast_rises_with_the_opponents_public_board` | 617 | 1 inequality assertion(s) on a count, vs threshold |
 
-## unresolvable_card_id (0)
+## unresolvable_card_id (1)
 
 _a card-number literal that is not in the database — either written inline in a `game.id("…")` or bound to a name (`const X: &str = "…"` / `let x: &str = "…"`), because const-bound card numbers are the dominant idiom here and the call-site form alone cannot see them. get_card_id's lenient fallback silently substitutes a DIFFERENT PRINT of the same card, so the test stages the wrong card and passes: `PL!SP-bp1-014-PR` resolved to `PL!SP-bp1-014-N` and left a "three DISTINCT names" premise unpinned_
 
-None.
+| file | test | line | detail |
+| --- | --- | --- | --- |
+| `engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs` | `<literal>` | 79 | PL!S-bp7-005-R |

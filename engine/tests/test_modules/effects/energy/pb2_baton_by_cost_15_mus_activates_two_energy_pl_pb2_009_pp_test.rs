@@ -78,6 +78,44 @@ fn auto_activates(arriving: &str) -> u8 {
     game.state.player1.energy_zone.active_count() - before
 }
 
+/// Q319 — 星空凛's 常時 lowers a cost-15 member to 13 while it is in hand; when
+/// that member baton-touches にこ, the 「コスト15以上」 gate must read 13, not
+/// the printed 15, so no energy is activated.
+#[test]
+fn q319_cost_fifteen_reduced_to_thirteen_does_not_energize() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+    for _ in 0..5 {
+        game.state.player1.energy_zone.cards.push(game.new_id(ENERGY));
+    }
+    let nico = game.id(NICO);
+    let rin = game.id("PL!-pb2-004-R"); // printed 15, lily white
+    game.assert_card_cost(rin, 15);
+    game.state.mods.add_cost_modifier(rin, -2);
+    // The 常時 condition would also hold with a lily-white live in success zone.
+    game.state.player1.success_live_card_zone.cards.push(game.id("PL!-bp4-025-L"));
+    game.state.recalculate_constants();
+    game.state.player1.waitroom.cards.push(nico);
+    game.state.set_recently_moved_cards(vec![nico]);
+    game.state.recently_moved_from_zone = Some("stage".to_string());
+    game.state.baton_touch_count_p1 = 1;
+    game.state.baton_touch_replaced_member_id = Some(nico);
+    game.state.baton_touch_arriving_card_id = Some(rin);
+    game.state.player1.stage.stage[MemberArea::Center as usize] = rin;
+
+    let before = game.state.player1.energy_zone.active_count();
+    game.state.trigger_auto_abilities_for_player("p1");
+    game.state.process_pending_auto_abilities("p1");
+    let _ = game.drain_choices();
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        before,
+        "Q319: the effective cost is 13 → にこ's 自動 must not activate energy"
+    );
+}
+
 fn fill_decks(game: &mut TestGame, filler: i16) {
     for _ in 0..12 {
         game.state.player1.main_deck.cards.push(filler);

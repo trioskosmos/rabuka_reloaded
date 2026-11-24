@@ -13972,6 +13972,59 @@ def _mark_same_name_success_zone_selects(effect):
     return effect
 
 
+def _fold_reveal_remainder_sweep(effect):
+    """Q300 — 「公開した残りのカードを控え室に置く」 after a revealed-card pick.
+
+    The generic builder emits a trailing `move_cards {source: revealed_cards,
+    destination: discard, count: 0, all: true}` leg. By the time that leg
+    resolves, the select has already consumed the reveal buffer, so it sweeps
+    nothing and the four unselected cards stay on top of the deck. The wire
+    already has `discard_remaining` on the select for exactly this clause; use
+    it and drop the dead trailing leg instead of inventing a new action.
+    """
+    for node in iter_dict_nodes(effect):
+        if node.get("action") != "sequential":
+            continue
+        acts = node.get("actions")
+        if not isinstance(acts, list) or len(acts) < 2:
+            continue
+        tail = acts[-1]
+        if not (
+            isinstance(tail, dict)
+            and tail.get("action") == "move_cards"
+            and tail.get("source") == "revealed_cards"
+            and tail.get("destination") == "discard"
+            and tail.get("all") is True
+            and tail.get("count") == 0
+        ):
+            continue
+        # The pick can sit inside a conditional_on_result followup, so search
+        # the whole subtree, not only adjacent siblings.
+        def find_pick(n):
+            if isinstance(n, dict):
+                if (
+                    n.get("action") == "select_cards"
+                    and n.get("source") == "revealed_cards"
+                    and "残りのカードを控え室に置く" in (n.get("text") or "")
+                ):
+                    return n
+                for v in n.values():
+                    found = find_pick(v)
+                    if found is not None:
+                        return found
+            elif isinstance(n, list):
+                for v in n:
+                    found = find_pick(v)
+                    if found is not None:
+                        return found
+            return None
+        pick = find_pick(acts[:-1])
+        if pick is not None:
+            pick["discard_remaining"] = True
+            acts.pop()
+            return
+
+
 def _normalize_parsed_effect(effect, original_text=None):
     if not effect or not isinstance(effect, dict):
         return effect

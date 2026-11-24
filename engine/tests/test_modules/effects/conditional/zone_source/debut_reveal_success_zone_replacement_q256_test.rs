@@ -137,7 +137,13 @@ fn maki_q256_accepts_crossroads_replacement() {
         .success_live_card_zone
         .cards
         .contains(&muse));
-    assert!(game.state.player1.waitroom.cards.contains(&crossroads));
+    // Q301: this card was revealed from hand by 西木野真姫's 登場, so on an
+    // accepted success-zone replacement it returns concealed to hand.
+    assert!(
+        game.state.player1.hand.cards.contains(&crossroads)
+            && !game.state.player1.waitroom.cards.contains(&crossroads),
+        "Q301: CROSSROADS returns to hand, not the waitroom"
+    );
     for card_id in [maki, muse, crossroads, existing_success] {
         assert_eq!(zone_occurrences(&game, card_id), 1, "card {card_id}");
     }
@@ -256,7 +262,13 @@ fn maki_q256_empty_success_still_attempts_placement() {
         .success_live_card_zone
         .cards
         .contains(&muse));
-    assert!(game.state.player1.waitroom.cards.contains(&crossroads));
+    // Q301: this card was revealed from hand by 西木野真姫's 登場, so on an
+    // accepted success-zone replacement it returns concealed to hand.
+    assert!(
+        game.state.player1.hand.cards.contains(&crossroads)
+            && !game.state.player1.waitroom.cards.contains(&crossroads),
+        "Q301: CROSSROADS returns to hand, not the waitroom"
+    );
 }
 
 #[test]
@@ -379,7 +391,13 @@ fn maki_q256_filters_multiple_mus_targets() {
         .contains(&second_mus));
     assert!(game.state.player1.waitroom.cards.contains(&first_mus));
     assert!(game.state.player1.waitroom.cards.contains(&non_mus));
-    assert!(game.state.player1.waitroom.cards.contains(&crossroads));
+    // Q301: this card was revealed from hand by 西木野真姫's 登場, so on an
+    // accepted success-zone replacement it returns concealed to hand.
+    assert!(
+        game.state.player1.hand.cards.contains(&crossroads)
+            && !game.state.player1.waitroom.cards.contains(&crossroads),
+        "Q301: CROSSROADS returns to hand, not the waitroom"
+    );
 }
 
 #[test]
@@ -409,7 +427,13 @@ fn maki_q256_uses_only_the_cost_revealed_card() {
         .success_live_card_zone
         .cards
         .contains(&muse));
-    assert!(game.state.player1.waitroom.cards.contains(&crossroads));
+    // Q301: this card was revealed from hand by 西木野真姫's 登場, so on an
+    // accepted success-zone replacement it returns concealed to hand.
+    assert!(
+        game.state.player1.hand.cards.contains(&crossroads)
+            && !game.state.player1.waitroom.cards.contains(&crossroads),
+        "Q301: CROSSROADS returns to hand, not the waitroom"
+    );
     assert!(game.state.revealed_cards.contains(&unrelated_reveal));
     assert!(!game
         .state

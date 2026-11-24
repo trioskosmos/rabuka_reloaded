@@ -468,6 +468,10 @@ pub struct GameState {
     /// Trace from the last ability resolution (for debugging).
     pub last_ability_trace: Option<crate::ability::types::AbilityTraceNode>,
     /// Card ID being replaced by a success zone replacement effect (e.g. 骭ｯ隕咾ROSSROADS).
+    /// Q301 — the card being replaced was revealed from HAND (e.g. 西木野真姫's
+    /// 登場), so on an accepted success-zone replacement it returns concealed to
+    /// hand rather than going to the waitroom.
+    pub pending_success_replacement_return_to_hand: bool,
     pub pending_success_replacement_card_id: Option<i16>,
     /// Player ID of the player making the success zone replacement choice.
     pub pending_success_replacement_player_id: Option<String>,
@@ -518,6 +522,7 @@ impl GameState {
         };
         self.game_ended = true;
         self.ability_queue.clear();
+        self.pending_success_replacement_return_to_hand = false;
         self.pending_success_replacement_card_id = None;
         self.pending_success_replacement_player_id = None;
         Ok(())
@@ -528,6 +533,7 @@ impl GameState {
         self.game_result = GameResult::Draw;
         self.game_ended = true;
         self.ability_queue.clear();
+        self.pending_success_replacement_return_to_hand = false;
         self.pending_success_replacement_card_id = None;
         self.pending_success_replacement_player_id = None;
         Ok(())
@@ -818,6 +824,7 @@ impl GameState {
             live_surplus_ready_this_turn: false,
             performance_snapshots: Vec::new(),
             last_ability_trace: None,
+            pending_success_replacement_return_to_hand: false,
             pending_success_replacement_card_id: None,
             pending_success_replacement_player_id: None,
             pending_rps_player_id: None,

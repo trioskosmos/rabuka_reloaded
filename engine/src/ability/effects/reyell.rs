@@ -243,8 +243,27 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_modify_yell_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        let operation = effect.operation_or("subtract");
-        let count: u8 = effect.count_or(0);
+        // 「これにより控え室に置いた数に等しい枚数のエールを追加で行う」 (月夜見海月)
+        // carries a `dynamic_count` and NO `count`/`operation` fields. Reading only
+        // `count_or(0)` made the delta always 0 (and defaulting the operation to
+        // "subtract" would have made it negative once the count was resolved).
+        // Resolve the same dynamic references `execute_perform_yell` uses, and
+        // treat a dynamic count as an ADD unless the wire names an operation.
+        let has_dynamic = effect.dynamic_count_any().is_some();
+        let operation = effect.operation_or(if has_dynamic { "add" } else { "subtract" });
+        let count: u8 = if let Some(dc) = effect.dynamic_count_any() {
+            let resolved = self.resolve_dynamic_count(gs, dc);
+            log::debug!(
+                "[MODIFY_YELL_COUNT] ref={:?} resolved={} resolver_moved={:?} recent={:?}",
+                dc.reference,
+                resolved,
+                self.selection.moved_cards,
+                gs.recently_moved_cards
+            );
+            resolved
+        } else {
+            effect.count_or(0)
+        };
         let pp = self.player_prefix(gs);
         let act_name = gs
             .activating_card

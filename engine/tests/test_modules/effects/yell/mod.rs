@@ -2,3 +2,5 @@
 // Regenerated from the directory listing at compile time.
 pub mod pb2_revealed_score_cards_extra_yell_pl_pb2_004_pp_test;
 pub mod pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test;
+pub mod q317_two_umi_reveal_chain_test;
+pub mod q318_two_jidou_both_orders_test;

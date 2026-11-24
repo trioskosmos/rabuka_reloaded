@@ -30,7 +30,8 @@ impl super::resolver::AbilityResolver {
             .filter(|&cid| validate_card(cid))
             .collect();
         let (moved, _, _) = util::move_cards(
-            player,
+            gs,
+            tgt,
             &card_ids,
             Zone::LiveCardZone.to_str(),
             &dst_str,
@@ -339,22 +340,26 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 .or(edst)
                 .unwrap_or_else(|| Zone::Discard.to_string());
             let card_db = gs.card_database.clone();
-            let player =
-                gs.resolve_target_player_mut(ctx.target_player_id.as_deref().unwrap_or("self"));
-            let card_ids = util::resolve_indices_to_ids(player, Zone::Stage.to_str(), &ctx.indices);
-            let valid_ids: Vec<i16> = card_ids
-                .into_iter()
-                .filter(|&cid| validate_card(cid))
-                .collect();
-            let mut last_vacated = None;
-            for &cid in &valid_ids {
-                if let Some(pos) = player.stage.stage.iter().position(|&x| x == cid) {
-                    last_vacated = Some(pos);
+            let tgt = ctx.target_player_id.as_deref().unwrap_or("self");
+            let (valid_ids, owner_id, last_vacated) = {
+                let player = gs.resolve_target_player_mut(tgt);
+                let card_ids =
+                    util::resolve_indices_to_ids(player, Zone::Stage.to_str(), &ctx.indices);
+                let valid_ids: Vec<i16> = card_ids
+                    .into_iter()
+                    .filter(|&cid| validate_card(cid))
+                    .collect();
+                let mut last_vacated = None;
+                for &cid in &valid_ids {
+                    if let Some(pos) = player.stage.stage.iter().position(|&x| x == cid) {
+                        last_vacated = Some(pos);
+                    }
                 }
-            }
-            let owner_id = player.id.clone();
+                (valid_ids, player.id.clone(), last_vacated)
+            };
             let (moved_count, member_under, energy_under) = util::move_cards(
-                player,
+                gs,
+                tgt,
                 &valid_ids,
                 Zone::Stage.to_str(),
                 &dst_str,

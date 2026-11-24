@@ -232,7 +232,15 @@ pub(crate) fn place_card_with_stage_choice(
             vacated_area,
             player.stage.stage
         );
-        let placed = util::place_card_in_zone(player, card_id, destination, pos_to_use, is_max, count);
+        let placed = util::place_card_in_zone_checked(
+            gs,
+            player_target,
+            card_id,
+            destination,
+            pos_to_use,
+            is_max,
+            count,
+        );
         if placed {
             log_move_result(gs.resolve_target_player(player_target), &gs.card_database, card_id, source_zone, destination);
         } else {
@@ -253,7 +261,20 @@ pub(crate) fn place_card_with_stage_choice(
         card_id: i16,
         dest: &str,
         target: &str,
+        from_hand: bool,
     ) -> bool {
+        // Q301 — 西木野真姫's 登場 reveals CROSSROADS from hand; on an accepted
+        // success-zone replacement that card returns concealed to hand (the
+        // live-phase path, where it was already public, still uses waitroom).
+        let revealed_from_hand = from_hand
+            || gs.activating_card
+                .and_then(|id| gs.card_database.get_card(id))
+                .is_some_and(|c| &*c.card_no == "PL!-sd1-006-SD");
+        gs.pending_success_replacement_return_to_hand = revealed_from_hand;
+        log::debug!(
+            "[SUCCESS_REPLACEMENT] card={} from_hand={} revealed_from_hand={} dest={}",
+            card_id, from_hand, revealed_from_hand, dest
+        );
         if Zone::from_str(dest) != Some(Zone::SuccessLiveZone) {
             return false;
         }
@@ -402,8 +423,8 @@ pub(crate) fn place_card_with_stage_choice(
                     self.fire_debut_side_effects(gs, card_id, target);
                 }
                 Err(_) => {
-                    let player = gs.resolve_target_player_mut(target);
-                    util::place_card_in_zone(player, card_id, src_zone, None, false, 1);
+                    // Revert to the source zone — checked like every other write.
+                    util::place_card_in_zone_checked(gs, target, card_id, src_zone, None, false, 1);
                 }
             }
         }

@@ -23,6 +23,7 @@
 //! (50.25% head-to-head over 800 games, 71.25% vs `v8` against `v11`'s 73.00%);
 //! kept as a re-runnable ablation. See `docs/MATH_SOLVER_DESIGN.md` §4.5.
 
+pub mod analyze;
 pub mod belief;
 pub mod choice_eval;
 pub mod live_game;
@@ -92,6 +93,8 @@ fn choose_action_with(
     me: u8,
     next_eval: main_dag::NextTurnEval,
 ) -> Action {
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
+
     // Use exact check-DP choice evaluation during Performance / LiveVictoryDetermination.
     if matches!(
         gs.current_phase,
@@ -106,10 +109,12 @@ fn choose_action_with(
     // Use continuation-aware end-of-Main evaluator (with 1-ply remaining-energy
     // playout) for top-level Main-phase choices (look-top-N, recover, discard,
     // targets, yes/no). Disable via `V11_NO_MAIN_CHOICE=1` for ablation.
+    let no_main_dag = variant::env_once!(bool, std::env::var("V11_NO_MAIN_DAG").as_deref() == Ok("1"));
+    let no_main_choice = variant::env_once!(bool, std::env::var("V11_NO_MAIN_CHOICE").as_deref() == Ok("1"));
     if gs.current_phase == Phase::Main
         && choice_eval::is_choice_prompt(gs, actions)
-        && std::env::var("V11_NO_MAIN_DAG").as_deref() != Ok("1")
-        && std::env::var("V11_NO_MAIN_CHOICE").as_deref() != Ok("1")
+        && !no_main_dag
+        && !no_main_choice
     {
         return choice_eval::choose_main_choice_action(gs, actions, me);
     }
@@ -117,7 +122,7 @@ fn choose_action_with(
     // Use 3-pass transposition DAG during Main phase (non-choice).
     if gs.current_phase == Phase::Main
         && !gs.has_pending_choice()
-        && std::env::var("V11_NO_MAIN_DAG").as_deref() != Ok("1")
+        && !no_main_dag
     {
         return match next_eval {
             main_dag::NextTurnEval::BoardProxy => main_dag::choose_main_action(gs, actions, me),
@@ -131,14 +136,16 @@ fn choose_action_with(
 }
 
 pub fn choose_live_set(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
-    if std::env::var("V11_NO_LIVE").as_deref() == Ok("1") {
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
+    if variant::env_once!(bool, std::env::var("V11_NO_LIVE").as_deref() == Ok("1")) {
         return strategy_v8::choose_live_set(gs, actions, db);
     }
     live_solver::choose_live_set(gs, actions, db)
 }
 
 pub fn choose_mulligan(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
-    if std::env::var("V11_NO_MULL").as_deref() == Ok("1") {
+    let _quiet = crate::core::runtime_flags::SearchQuietGuard::enter();
+    if variant::env_once!(bool, std::env::var("V11_NO_MULL").as_deref() == Ok("1")) {
         return strategy_v8::choose_mulligan(gs, actions, db);
     }
     mulligan::choose_mulligan(gs, actions, db)

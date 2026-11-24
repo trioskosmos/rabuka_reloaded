@@ -60,12 +60,20 @@ impl Drop for GenGuard {
     }
 }
 
-/// Whether `evaluate_end_of_main` should price its leaf with the zero-`v8_live`
-/// `live_game` evaluator instead of `live_solver`.
-#[inline]
-pub fn use_v14_live() -> bool {
-    current() >= GEN_V14 || std::env::var("V14_MAIN_LIVE").as_deref() == Ok("1")
+/// Read an env-derived value ONCE per process and cache it in a per-call-site
+/// `static`. The solver's leaf evaluators used to call `std::env::var` (a
+/// global lock + `GetEnvironmentVariableW` + a `String` allocation on Windows)
+/// a dozen-plus times per Main-DAG leaf. Every knob read through this macro is
+/// set by the arena's `--env` before any game starts and never changes during
+/// a run, so caching is behaviour-identical. Do NOT use it for a knob that a
+/// test flips at runtime (`V15_LA_MODE` is the one such knob).
+macro_rules! env_once {
+    ($t:ty, $e:expr) => {{
+        static CELL: std::sync::OnceLock<$t> = std::sync::OnceLock::new();
+        *CELL.get_or_init(|| $e)
+    }};
 }
+pub(crate) use env_once;
 
 /// Read a `0/1` env flag, default OFF.
 #[inline]
@@ -81,4 +89,11 @@ pub fn env_f64(name: &str, default: f64, lo: f64, hi: f64) -> f64 {
         .and_then(|v| v.parse::<f64>().ok())
         .filter(|w| (lo..=hi).contains(w))
         .unwrap_or(default)
+}
+
+/// Whether `evaluate_end_of_main` should price its leaf with the zero-`v8_live`
+/// `live_game` evaluator instead of `live_solver`.
+#[inline]
+pub fn use_v14_live() -> bool {
+    current() >= GEN_V14 || env_once!(bool, env_flag("V14_MAIN_LIVE"))
 }

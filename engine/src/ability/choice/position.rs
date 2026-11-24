@@ -353,8 +353,10 @@ modified.destination = Some(Zone::from_source_str(dest));
                         }
                     }
                 }
-                let player = gs.resolve_target_player_mut(&target);
                 let destination = selected;
+                let card_db = self.card_db();
+                let zone_prohibited = gs.zone_placement_prohibited(destination);
+                let player = gs.resolve_target_player_mut(&target);
                 // Player chose to skip — card stays in waitroom, no-op.
                 if destination == "skip" {
                     if ABILITY_DEBUG.load(Ordering::Relaxed) {
@@ -404,10 +406,12 @@ modified.destination = Some(Zone::from_source_str(dest));
                     }
                     player.hand.cards.retain(|c| *c != card_id);
                 }
-                crate::ability::util::place_card_in_zone(
+                crate::ability::util::place_card_in_zone_checked_player(
                     player,
                     card_id,
                     destination,
+                    &card_db,
+                    zone_prohibited,
                     None,
                     false,
                     1,

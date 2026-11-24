@@ -16,8 +16,10 @@
 //! blows past that, it falls back to v8's shared Monte-Carlo pools and logs the
 //! fallback. No silent claim of exactness.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::OnceLock;
 
 #[derive(Default)]
 struct FxHasher(u64);
@@ -57,18 +59,55 @@ use super::v8_model::{self, FlipSampler, RngGuard, PLACEMENT_CREDIT};
 /// back to shared MC pools instead of burning 200,000 HashMap inserts.
 const MAX_DP_STATES: usize = 8_000;
 
+/// Precomputed `C(n, k)` table for `n <= 64, k <= 32` — O(1) lookup inside
+/// the hot DP loop instead of repeated floating-point multiply/divide loops.
+const CHOOSE_MAX_N: usize = 64;
+const CHOOSE_MAX_K: usize = 32;
+
+fn choose_table() -> &'static [[f64; CHOOSE_MAX_K + 1]; CHOOSE_MAX_N + 1] {
+    static TABLE: OnceLock<[[f64; CHOOSE_MAX_K + 1]; CHOOSE_MAX_N + 1]> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut t = [[0.0f64; CHOOSE_MAX_K + 1]; CHOOSE_MAX_N + 1];
+        for n in 0..=CHOOSE_MAX_N {
+            t[n][0] = 1.0;
+            let lim = n.min(CHOOSE_MAX_K);
+            for k in 1..=lim {
+                let kk = k.min(n - k);
+                let mut out = 1.0f64;
+                for i in 1..=kk {
+                    out = out * ((n - kk + i) as f64) / (i as f64);
+                }
+                t[n][k] = out;
+            }
+        }
+        t
+    })
+}
+
 /// `C(n, k)` as f64. Counts are deck multiplicities (small), so the product
 /// form is exact enough for a probability and cannot overflow u64.
+#[inline]
 fn choose_f64(n: u32, k: u32) -> f64 {
     if k > n {
         return 0.0;
     }
     let k = k.min(n - k);
+    if (n as usize) <= CHOOSE_MAX_N && (k as usize) <= CHOOSE_MAX_K {
+        return choose_table()[n as usize][k as usize];
+    }
     let mut out = 1.0f64;
     for i in 1..=k {
         out = out * f64::from(n - k + i) / f64::from(i);
     }
     out
+}
+
+thread_local! {
+    /// Reusable memo table for `exact_pass_probability_from_categories`.
+    /// `.clear()` retains the allocated bucket array across calls instead of
+    /// malloc+freeing a 256-entry HashMap on every portfolio check.
+    static DP_MEMO: RefCell<FastMap<(usize, u32, Pool), f64>> =
+        RefCell::new(HashMap::with_capacity_and_hasher(512, BuildHasherDefault::default()));
 }
 
 fn add_scaled(pool: &Pool, vector: &Pool, k: u32) -> Pool {
@@ -158,7 +197,9 @@ pub fn exact_pass_probability_from_categories(
     // fill the colorless bucket `pool[0]`, so fold it into `v[0]` and merge
     // identical folded vectors. Collapses 6-color rainbow decks from ~9-10
     // categories down to 3-4 for a typical 1-2 color live requirement.
-    let mut folded: Vec<(Pool, u32)> = Vec::with_capacity(cats.len());
+    // Stack-allocated via SmallVec (zero heap alloc for all <=16-category decks).
+    let mut folded: smallvec::SmallVec<[(Pool, u32); 16]> =
+        smallvec::SmallVec::with_capacity(cats.len());
     for &(orig, count) in cats {
         if count == 0 {
             continue;
@@ -179,15 +220,15 @@ pub fn exact_pass_probability_from_categories(
     // Order informative (higher-heart / specific-color) categories first so
     // feasible states trigger early O(1) suffix collapse, leaving 0-heart cards
     // at the tail where `k` is uniquely forced.
-    folded.sort_by(|a, b| {
+    folded.sort_unstable_by(|a, b| {
         let ha = pool_heart_sum(&a.0);
         let hb = pool_heart_sum(&b.0);
         hb.cmp(&ha).then_with(|| a.1.cmp(&b.1))
     });
 
     let n = folded.len();
-    let mut rem_cards = vec![0u32; n + 1];
-    let mut rem_max_per_card = vec![0i32; n + 1];
+    let mut rem_cards: smallvec::SmallVec<[u32; 17]> = smallvec::smallvec![0u32; n + 1];
+    let mut rem_max_per_card: smallvec::SmallVec<[i32; 17]> = smallvec::smallvec![0i32; n + 1];
     for i in (0..n).rev() {
         rem_cards[i] = rem_cards[i + 1].saturating_add(folded[i].1);
         rem_max_per_card[i] = rem_max_per_card[i + 1].max(pool_heart_sum(&folded[i].0));
@@ -201,19 +242,21 @@ pub fn exact_pass_probability_from_categories(
     if total <= 0.0 {
         return None;
     }
-    let mut memo: FastMap<(usize, u32, Pool), f64> =
-        HashMap::with_capacity_and_hasher(256, BuildHasherDefault::default());
-    let p = suffix(
-        0,
-        draws,
-        init,
-        &folded,
-        &rem_cards,
-        &rem_max_per_card,
-        need,
-        bucket_need,
-        &mut memo,
-    )?;
+    let p = DP_MEMO.with(|cell| {
+        let mut memo = cell.borrow_mut();
+        memo.clear();
+        suffix(
+            0,
+            draws,
+            init,
+            &folded,
+            &rem_cards,
+            &rem_max_per_card,
+            need,
+            bucket_need,
+            &mut memo,
+        )
+    })?;
     Some((p / total).clamp(0.0, 1.0))
 }
 

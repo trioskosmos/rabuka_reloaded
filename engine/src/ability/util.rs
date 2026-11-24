@@ -201,6 +201,7 @@ fn play_cost_reduction_matches(
     card_id: i16,
     card: &crate::card::Card,
     card_db: &CardDatabase,
+    effective_cost: u8,
 ) -> bool {
     let group_matches = effect
         .group_names_any()
@@ -213,12 +214,17 @@ fn play_cost_reduction_matches(
     if !group_matches {
         return false;
     }
+    // Q295/Q305 — 「コストが10の…カード」 means the cost as it stands at the
+    // point this aura is applied, which may already have been reduced by an
+    // earlier section (the played card's own hand-size aura). Reading the
+    // PRINTED cost here made Chisato's −2 unreachable on exactly the cards the
+    // ruling is about.
     if let Some(limit) = effect.cost_limit_any() {
-        if card.cost != Some(limit) {
+        if effective_cost != limit {
             return false;
         }
     }
-    if !cost_threshold_met(card, effect) {
+    if !cost_threshold_met(card, effect, effective_cost) {
         return false;
     }
     if let Some(ct) = effect.card_type_any() {
@@ -299,6 +305,15 @@ pub fn calculate_play_cost_reduction(
     // so the count is the plain length (the old post-removal `len() + 1`
     // reconstructs exactly this number).
     let hand_count = player.hand.cards.len();
+    // A play-time 「コストは10になる」 override is the cost auras compare
+    // against (Q305); without it the printed cost would be used and Chisato's
+    // `-2` (cost_limit: 10) would not reach a card set to 10.
+    let effective_base = game_state
+        .mods
+        .get_cost_modifier_set(card_id)
+        .filter(|&v| v != 0)
+        .map(|v| crate::constants::saturate_u8(i32::from(v)))
+        .unwrap_or_else(|| card.cost.unwrap_or(0));
 
     // One context for all three sections: `skip_phase_gate` because 常時
     // payment conditions are not phase-restricted, and `activating_card_id`
@@ -324,7 +339,13 @@ pub fn calculate_play_cost_reduction(
         let ability = crate::resolve_ability!(ar, owned);
         if let Some(ref effect) = ability.effect {
             if let Some(mod_cost) = find_modify_cost(effect, Some("subtract"), Some("hand")) {
-                if !play_cost_reduction_matches(mod_cost, card_id, card, card_db) {
+                if !play_cost_reduction_matches(
+                    mod_cost,
+                    card_id,
+                    card,
+                    card_db,
+                    effective_base,
+                ) {
                     continue;
                 }
                 // The card is in hand at payment: a self-effect whose source
@@ -368,6 +389,7 @@ pub fn calculate_play_cost_reduction(
                 true, // enforce hand-condition guard (the aura card is on stage, not in hand)
                 "stage",
                 &ctx,
+                effective_base.saturating_sub(cost_reduction),
             ) {
                 // Stack: sum reductions from all qualifying stage cards
                 cost_reduction += r;
@@ -395,6 +417,7 @@ pub fn calculate_play_cost_reduction(
                 false, // live cards have no hand-condition guard
                 "success_live_card_zone",
                 &ctx,
+                effective_base.saturating_sub(cost_reduction),
             ) {
                 cost_reduction += r;
                 break;
@@ -446,11 +469,21 @@ pub fn compute_play_cost(
         return 0;
     };
     let base_cost = card.cost.unwrap_or(0);
+    // Q305 — a 「コストは10になる」 set-override is the cost that later
+    // reductions price against; applying it AFTER the reductions made the
+    // Chisato −2 unreachable and charged 10 where the print says 8.
+    let set_override = game_state
+        .mods
+        .get_cost_modifier_set(card_id)
+        .filter(|&v| v != 0 && v != i16::from(base_cost));
+    let effective_base = set_override
+        .map(|v| crate::constants::saturate_u8(i32::from(v)))
+        .unwrap_or(base_cost);
     // Pre-removal hand: `calculate_play_cost_reduction` reads the same
     // `active_player()` state, so the per-unit counts match what the old
     // post-removal `len() + 1` reconstructed.
     let reduction = calculate_play_cost_reduction(game_state, card_id, card, card_db);
-    let mut cost = base_cost.saturating_sub(reduction);
+    let mut cost = effective_base.saturating_sub(reduction);
     // Constant cost INCREASE (「手札にあるこのメンバーカードのコストは…1増える」,
     // PL!N-bp8-005-*): the 常時 pass records the positive delta in the additive
     // cost modifier. Only the POSITIVE part is added here — reductions live in
@@ -458,15 +491,8 @@ pub fn compute_play_cost(
     // `calculate_play_cost_reduction`, so re-adding their (negative) magnitude
     // would double-discount. Before BP08 no card printed a constant add on a
     // hand card, which is why this term never existed.
-    let constant_add = game_state.mods.get_cost_modifier(card_id).max(0);
+    let constant_add = game_state.mods.get_cost_modifier_additive(card_id).max(0);
     cost = cost.saturating_add(constant_add.u8_count());
-    // Constant set-override ("コストはNになる", e.g. LL-bp7-001-R＋ ab#0)
-    // replaces the base play cost entirely. None/0 means no set modifier.
-    if let Some(set_override) = game_state.mods.get_cost_modifier_set(card_id) {
-        if set_override != 0 && set_override != i16::from(base_cost) {
-            cost = crate::constants::saturate_u8(i32::from(set_override));
-        }
-    }
     cost
 }
 
@@ -496,6 +522,7 @@ fn scan_abilities_for_cost_reduction(
     hand_condition_guard: bool,
     owner_zone: &str,
     ctx: &crate::ability::condition::ConditionContext,
+    effective_cost: u8,
 ) -> Option<u8> {
     for ar in abilities {
         // `peek()` first: this loop runs once per hand card per stage slot per
@@ -542,13 +569,14 @@ fn scan_abilities_for_cost_reduction(
             if !group_matches {
                 continue;
             }
-            // Exact cost-limit guard (e.g. "only for cost-N cards")
+            // Exact cost-limit guard (e.g. "only for cost-N cards"). Q295/Q305:
+            // compare the cost AFTER earlier reductions, not the printed one.
             if let Some(limit) = effect.cost_limit_any() {
-                if target_card.cost != Some(limit) {
+                if effective_cost != limit {
                     continue;
                 }
             }
-            if !cost_threshold_met(target_card, effect) {
+            if !cost_threshold_met(target_card, effect, effective_cost) {
                 continue;
             }
             // Card-type guard: only applies to member/card types
@@ -575,13 +603,17 @@ fn scan_abilities_for_cost_reduction(
     None
 }
 
-fn cost_threshold_met(card: &crate::card::Card, effect: &crate::card::AbilityEffect) -> bool {
+fn cost_threshold_met(
+    _card: &crate::card::Card,
+    effect: &crate::card::AbilityEffect,
+    effective_cost: u8,
+) -> bool {
     match (
         effect.original_count_any(),
         effect.original_operator_any().as_deref(),
     ) {
         (Some(threshold), Some(op)) => {
-            let cost = card.cost.unwrap_or(0);
+            let cost = effective_cost;
             // An operator we do not know is a parser gap, not a threshold that
             // failed, so it accepts rather than filtering the card out.
             let met = compare_with_operator(op, cost, threshold).unwrap_or(true);
@@ -589,7 +621,7 @@ fn cost_threshold_met(card: &crate::card::Card, effect: &crate::card::AbilityEff
                 return false;
             }
         }
-        (Some(threshold), None) if card.cost != Some(threshold) => {
+        (Some(threshold), None) if effective_cost != threshold => {
             return false;
         }
         _ => {}
@@ -3043,24 +3075,43 @@ pub fn remove_card_from_zone(
     (false, SmallVec::new(), SmallVec::new())
 }
 
+/// Move one card between zones, **always through the checked writer**.
+///
+/// This used to be `move_card(&mut Player, …)`, which meant it could reach the
+/// raw `place_card_in_zone` and therefore bypass `can_place_card_in_zone`. It
+/// now takes `&mut GameState` + a player target so every move — single or
+/// batch, from every effect and choice handler — goes through
+/// `place_card_in_zone_checked`.
+///
+/// The under-cards (Rule 10.5.3-10.5.4) are recycled during the removal, so
+/// they are returned for the caller to record via
+/// `record_under_card_recycling` regardless of whether the destination place
+/// then succeeds.
 pub fn move_card(
-    player: &mut crate::player::Player,
+    gs: &mut crate::game_state::GameState,
+    player_target: &str,
     card_id: i16,
     src_zone: &str,
     dst_zone: &str,
     vacated_stage_area: Option<usize>,
     card_db: &CardDatabase,
 ) -> (bool, SmallVec<[i16; 4]>, SmallVec<[i16; 4]>) {
-    // Attempt to remove from source zone. The under-cards
-    // (Rule 10.5.3-10.5.4) are recycled during the removal,
-    // so they are returned for the `GameState`-aware caller
-    // to record regardless of whether the destination place
-    // then succeeds.
-    let (removed, member_under, energy_under) =
-        remove_card_from_zone(player, card_id, src_zone, card_db);
+    // The removal needs `&mut Player`; the placement needs `&GameState` too,
+    // so the two halves are sequenced rather than overlapped.
+    let (removed, member_under, energy_under) = {
+        let player = gs.resolve_target_player_mut(player_target);
+        remove_card_from_zone(player, card_id, src_zone, card_db)
+    };
     if removed {
-        let placed =
-            place_card_in_zone(player, card_id, dst_zone, vacated_stage_area, false, 1);
+        let placed = place_card_in_zone_checked(
+            gs,
+            player_target,
+            card_id,
+            dst_zone,
+            vacated_stage_area,
+            false,
+            1,
+        );
         return (placed, member_under, energy_under);
     }
     (false, SmallVec::new(), SmallVec::new())
@@ -3078,8 +3129,12 @@ pub fn resolve_indices_to_ids(
         .collect()
 }
 
+/// Batch form of [`move_card`]. Every card in the batch goes through the same
+/// checked writer, so a prohibited card is refused (and sent to the waitroom)
+/// even when it is one of several cards being moved.
 pub fn move_cards(
-    player: &mut crate::player::Player,
+    gs: &mut crate::game_state::GameState,
+    player_target: &str,
     card_ids: &[i16],
     src_zone: &str,
     dst_zone: &str,
@@ -3091,7 +3146,8 @@ pub fn move_cards(
     let mut energy_under = SmallVec::new();
     for &card_id in card_ids {
         let (moved, mu, eu) = move_card(
-            player,
+            gs,
+            player_target,
             card_id,
             src_zone,
             dst_zone,
@@ -3107,9 +3163,165 @@ pub fn move_cards(
     (count, member_under, energy_under)
 }
 
+/// Card-level half of the success-zone placement rule: does `card_id` print a
+/// 常時 「〜に置くことができない」 restriction covering `zone`?
+///
+/// Needs only the card database, deliberately — a caller that already holds
+/// `&mut Player` cannot borrow `&GameState`, but it can always reach the
+/// database. Pair it with `GameState::zone_placement_prohibited` (the other
+/// half) and feed both to [`placement_allowed`].
+///
+/// LiveCardZone and SuccessLiveZone are treated as the same place for the
+/// purpose of a printed restriction, because the live area is where a card
+/// waits to be sent to the success zone.
+pub fn card_printed_place_restriction(
+    card_db: &CardDatabase,
+    card_id: i16,
+    zone: &str,
+) -> bool {
+    let Some(card) = card_db.get_card(card_id) else {
+        return false;
+    };
+    for ar in &card.abilities {
+        // Borrow, don't own — read-only trigger/effect field checks.
+        let ability_owned;
+        let ability = crate::resolve_ability!(ar, ability_owned);
+        if !crate::game_state::GameState::ability_matches_trigger(
+            &ability,
+            &crate::game_state::AbilityTrigger::Constant,
+        ) {
+            continue;
+        }
+        let Some(ref effect) = ability.effect else {
+            continue;
+        };
+        let restricted_to = effect.restricted_destination_any().or(effect.destination.map(|d| d.to_str()));
+        if effect.action != crate::ability::enums::ActionType::Restriction
+            || effect.restriction_type_any() != Some("cannot_place")
+        {
+            continue;
+        }
+        let rz = restricted_to.and_then(Zone::from_str);
+        let cz = Zone::from_str(zone);
+        if rz == cz
+            || rz == Some(Zone::LiveCardZone) && cz == Some(Zone::SuccessLiveZone)
+            || rz == Some(Zone::SuccessLiveZone) && cz == Some(Zone::LiveCardZone)
+        {
+            log::debug!(
+                "Card {} cannot be placed in {} due to constant ability restriction",
+                card.card_no,
+                zone
+            );
+            return true;
+        }
+    }
+    false
+}
+
+/// **The rule, in one place.** A card may be written into `destination` only if
+/// neither the card itself (printed 常時 restriction) nor the game (runtime
+/// prohibition) bars it.
+///
+/// Only the success live card zone is gated: every other destination in this
+/// engine is unrestricted, and the printed clause is about being sent to the
+/// success zone in the first place.
+fn placement_allowed(
+    printed_blocked: bool,
+    zone_prohibited: bool,
+    destination: &str,
+) -> bool {
+    if Zone::from_str(destination) != Some(Zone::SuccessLiveZone) {
+        return true;
+    }
+    !printed_blocked && !zone_prohibited
+}
+
+/// Rule 8.4.7 / Q125 / 逃走迷走メビウスループ — **the only way to write a card
+/// into a zone from an ability, when you have the `GameState`.**
+///
+/// A card barred from the success live card zone must not be placed there by
+/// ANY route: the printed 常時 restriction on PL!S-bp2-024-L (Q125:
+/// 「このカードは成功ライブカード置き場に置くことができない。」) and the turn-long
+/// prohibition from 逃走迷走メビウスループ both live in `can_place_card_in_zone`.
+/// That predicate was correct from the start; what kept breaking was *call
+/// sites that never asked it* — the live-check picker, the replacement prompt,
+/// the move pipeline, and every effect that said 「成功ライブカード置き場に置く」.
+///
+/// So the raw writer below is PRIVATE to this module: a new effect cannot reach
+/// it, and therefore cannot skip the check. A refused card goes to the waitroom,
+/// which is the engine's existing convention for an unplaceable destination
+/// (see the stage-full fallback in `place_card_in_zone`).
+pub fn place_card_in_zone_checked(
+    gs: &mut crate::game_state::GameState,
+    player_target: &str,
+    card_id: i16,
+    destination: &str,
+    vacated_stage_area: Option<usize>,
+    is_max: bool,
+    count: usize,
+) -> bool {
+    // Both facts are computed before the `&mut Player` borrow is taken; the
+    // verdict itself comes from `placement_allowed`, so this path and the
+    // `&mut Player` path below can never disagree.
+    let printed_blocked = card_printed_place_restriction(&gs.card_database, card_id, destination);
+    let zone_prohibited = gs.zone_placement_prohibited(destination);
+    let allowed = placement_allowed(printed_blocked, zone_prohibited, destination);
+    let player = gs.resolve_target_player_mut(player_target);
+    if !allowed {
+        log::debug!(
+            "[PLACE_BLOCKED] card={} dest={} target={} — cannot_place restriction, card goes to waitroom",
+            card_id,
+            destination,
+            player_target
+        );
+        player.waitroom.add_card(card_id);
+        return false;
+    }
+    place_card_in_zone(player, card_id, destination, vacated_stage_area, is_max, count)
+}
+
+/// Same rule as [`place_card_in_zone_checked`], for callers that already hold a
+/// `&mut Player` and therefore cannot hand over the `GameState`.
+///
+/// The caller supplies the two halves of the rule as it found them:
+/// `card_db` for the printed restriction, and `zone_prohibited` (from
+/// `GameState::zone_placement_prohibited`, sampled *before* the `&mut Player`
+/// borrow) for the runtime one. Both funnel into the same
+/// [`placement_allowed`], so this is not a second copy of the rule.
+pub fn place_card_in_zone_checked_player(
+    player: &mut crate::player::Player,
+    card_id: i16,
+    destination: &str,
+    card_db: &CardDatabase,
+    zone_prohibited: bool,
+    vacated_stage_area: Option<usize>,
+    is_max: bool,
+    count: usize,
+) -> bool {
+    let printed_blocked = card_printed_place_restriction(card_db, card_id, destination);
+    if !placement_allowed(printed_blocked, zone_prohibited, destination) {
+        log::debug!(
+            "[PLACE_BLOCKED] card={} dest={} (player-scope) — cannot_place restriction, card goes to waitroom",
+            card_id,
+            destination
+        );
+        player.waitroom.add_card(card_id);
+        return false;
+    }
+    place_card_in_zone(player, card_id, destination, vacated_stage_area, is_max, count)
+}
+
 /// Place a card in the given destination zone, handling all zone types.
 /// Returns true if the card was placed, false if skipped (stage full with max).
-pub fn place_card_in_zone(
+///
+/// **Private on purpose — the only two callers are the checked writers above.**
+///
+/// This is the raw zone writer. It knows nothing about placement restrictions,
+/// so exposing it is exactly how the Q125 rule got skipped in four places.
+/// Reach it through `place_card_in_zone_checked` (you have the `GameState`) or
+/// `place_card_in_zone_checked_player` (you already hold a `&mut Player`);
+/// both consult `placement_allowed`.
+fn place_card_in_zone(
     player: &mut crate::player::Player,
     card_id: i16,
     destination: &str,

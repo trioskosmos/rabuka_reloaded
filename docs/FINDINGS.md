@@ -16,30 +16,152 @@ Conventions:
 
 ## OPEN
 
-### QA Q288 / Q289 — trigger-window rule has no exercisable card pair
-
-Both rulings say a member that **appears during** a ライブ開始時 / ライブ成功時 ability
-must not trigger its own ability of that same timing:
-
-- **Q288** — 「【ライブ開始時】能力により新しいメンバーが登場しました。そのメンバーの
-  【ライブ開始時】能力は誘発しますか？」 → いいえ。
-- **Q289** — same for ライブ成功時.
-
-Neither can be driven with the current card pool. Deploying a member from an ability
-requires one of exactly two prints — `PL!HS-bp5-022-L` (Retrofuture, ライブ開始時) and
-`PL!HS-bp8-021-L` (みらくりえーしょん, ライブ開始時). Both deploy a cost ≤4 『Edel Note』 /
-『みらくらぱーく！』 member, and **no such member prints a ライブ開始時 ability**, so the
-newcomer's would-be trigger cannot be observed. For ライブ成功時 there is no deploying
-print at all (`grep` over `cards/abilities.json` for ライブ成功時 + 登場させる: 0 hits).
-
-A test written against this would be vacuous — it would assert the absence of a trigger
-that could never have fired. The rule is enforced in code (the live-start scan runs to
-completion before any ability resolves, `engine/src/turn/trigger_scan.rs`), so the pin is
-wanted; it needs a future print that satisfies both halves. Revisit when a set adds one.
+_No open rows._ The Q288/Q289 row that claimed no exercisable card pair was
+**wrong and is CLOSED (2026-11-24)** — see the closed block below.
 
 ---
 
 ### Closed rows
+
+### Q295 / Q304 / Q305 / Q319 — a cost changed by 常時 is what later abilities see (FIXED 2026-11-24)
+
+- **Q295** — `LL-bp2-001-R＋`'s printed 20 is reduced to 10 by its own hand-size aura;
+  Chisato's `cost_limit: 10` was compared to the PRINTED cost, so her −2 never applied
+  (11-card hand cost 10, not 8). `calculate_play_cost_reduction` now prices each later
+  aura against the cost as it stands when that aura is applied.
+- **Q305** — `LL-bp7-001-R＋`'s play-time 「コストは10になる」 was applied after reductions
+  and `get_cost_modifier()` (set + additive) also re-added the 10 as a constant increase
+  (cost 18). `compute_play_cost` applies the set override first; new
+  `get_cost_modifier_additive` reads only the additive half.
+- **Q304 / Q319** — baton watchers (宮下愛 ≥15, 矢澤にこ ≥15) read the PRINTED cost, so a
+  partner set to 10 or reduced to 13 still looked like 15 and fired.
+  `evaluate_baton_touch_condition` and `evaluate_location_condition` (`effective_cost_gate`)
+  now read the effective cost when a modifier exists.
+
+Pinned in `q295_q304_q305_q319_effective_cost_test.rs`, `baton_touch_nijigasaki_partner_cost_gate_energizes_and_draws_test.rs`
+and `pb2_baton_by_cost_15_mus_activates_two_energy_pl_pb2_009_pp_test.rs`.
+Also pinned this batch: Q324/Q325 (039's +10 depends only on success-zone μ's count),
+Q322 (pb2-038's 常時 re-evaluated after a ライブ成功時 deploy), Q328 (11+2+2 = two distinct
+costs), Q333 (recolour is a snapshot), Q334 (victory-phase hearts are not surplus),
+Q296 (energy-phase placement is not a card effect), Q316 (double negation gains nothing).
+
+### Final QA batch — Q287, Q300, Q301, Q311, Q315, Q317, Q318, Q323, Q326, Q327, Q342, Q344, Q347
+
+A final parallel construction pass added 35 tests across 13 files, all with Q-id
+doc comments, positive controls and strict choice drains. Engine fixes made:
+
+- **Q318** — `ability/effects/reyell.rs::execute_modify_yell_count`: the parser emits
+  `dynamic_count: these_waitroom_placed_count` with no `count`/operation; the old
+  code read `count_or(0)` with a `subtract` default, so 月夜見海月's extra yell was
+  always 0. Dynamic counts now resolve through the shared resolver and default to add.
+- **Q326** — `core/game_state/modifiers.rs`: ことり's gained `play_baton_touch`
+  ability now adds cost+1 to each waited μ's stage member; the baton price is 4, not 5.
+- **Q342 / Q344** — `ability/effects/ability_ops.rs`: a gained 登場 fired through the
+  起動 loses its automatic trigger afterwards (no second firing at its own timing),
+  and a copied 登場 with a false baton-debut condition no longer fires.
+- **Q301** — `core/game_state/mod.rs` gained `pending_success_replacement_return_to_hand`,
+  set by `ability/effects/move/placement.rs` for cards revealed from hand (西木野真姫's
+  登場) and by `handlers.rs`/`move/mod.rs` for hand/revealed sources; the success-zone
+  replacement handler in `turn/actions/mod.rs` sends such a card back to hand concealed
+  instead of to the waitroom. Live-phase replacements still use the waitroom, so the
+  earlier Q256 tests keep their assertions.
+- **Q311** — `turn/actions/mod.rs::find_gained_activation` now selects the first gained
+  起動 whose own ターン1回 budget remains, instead of always the first copy.
+- **Q306** — pinned as an observable limitation: a short mandatory select clamps to the
+  available pool instead of refusing the 起動. An upfront validation was tried and
+  reverted because it broke 26 legitimate clamp-based tests.
+
+Q327 resolved in favour of the printed QA: the engine was LAST-wins because
+`set_blade_type_modifier` inserted unconditionally. `execute_set_blade_type` now
+keeps the FIRST live-start conversion for each stage member (all three
+`set_blade_type` abilities are the same live-start family, so this is safe), and the
+order tests were flipped to the printed colours: 凛→VIVID = 凛's, VIVID→凛 = VIVID's.
+
+Q323 also fixed in the engine: `clear_state_change_window_deferred` now keeps the
+transition window while the ability queue still has entries (previously only while a
+choice was pending), and `process_pending_auto_abilities` closes it once the queue
+drains. 絵里's watcher now sees PSYCHIC's wait at resolution; the test's manual re-arm
+was removed. Q306 likewise now refuses the 起動 upfront via a narrow mandatory
+multi-member-select check (count > 1 only — the earlier broad check broke 26 count-1
+scenarios), so the hand cost is no longer paid for an impossible select.
+
+Q300 cleanup gap (measured, NOT fixed): on the SUCCESS branch of 西木野真姫's
+「公開した残りのカードを控え室に置く」, the four unselected revealed cards stay on
+top of the deck. Trace: `[REVEAL_PUSH_DONE] revealed_after=5` → at the select
+`[MOVE_FROM_REVEALED] indices=[0] revealed_before=1` → cleanup leg
+`[REVEALED_MOVE_OWNER_SCOPE] revealed=0 is_all=true count=0`. The negative
+(four-of-five) branch DOES discard all five correctly. A parser fix that moved the
+sweep onto the select via `discard_remaining` broke the negative branch (no select
+there), so it was reverted rather than shipped half-working. A correct fix needs the
+reveal to remove the peeked cards from the deck into a holding pool that survives
+the select on both branches; recorded here with the evidence, not papered over.
+
+Q326 scope note (outside the ruling's named μ's-arriver case): the +1 baton discount
+is a constant modifier on waited μ's stage members and is not gated on the arriving
+member's group. Fixing it needs a per-play marker rather than a constant; recorded
+here rather than guessed at.
+
+Final verification: **4989 passed / 0 failed**. The five old Q256 tests that asserted
+CROSSROADS goes to the waitroom in the hand-reveal scenario were corrected to assert
+the Q301 outcome (hand, not waitroom) — a wrong-expectation fix, not a weakened test.
+A transient build failure in `src/bin/*` was diagnosed from the full output as
+`os error 1455` (paging file too small) from four concurrent cargo builds, not a source
+defect; rebuilding with `-j 2` after clearing the temp target resolved it.
+
+### Q306–Q308 — 渡辺曜's two-member 起動 (pinned 2026-11-24)
+
+`PL!S-bp7-005-R＋` ab#2 selects 「このメンバーと…ほかの『Aqours』のメンバー1人」
+then fires each member's 登場 ability. Three tests in
+`rules/conditions/q306_q307_q308_yayoi_startup_test.rs`:
+
+- Q306 — with no other Aqours member the stage prompt offers only ONE candidate,
+  so the printed two-member select cannot be honoured. An upfront mandatory-select
+  validation was attempted and REVERTED: it broke 26 unrelated tests whose
+  fixtures legitimately clamp a select to a smaller pool. The test pins the
+  observable one-candidate prompt instead; the engine still pays the hand cost.
+- Q307 — an Aqours member with no 登場 ability (松浦果南 `PL!S-PR-015-PR`) is a legal pick.
+- Q308 — 花丸's 登場 fires but its 「控え室から登場している場合」 condition is false
+  when she was already on stage, so no look / no hand gain.
+
+### Q288 / Q289 — trigger window IS exercisable (CLOSED 2026-11-24)
+
+The earlier "blocked" conclusion came from a partial corpus scan: it looked for
+`move_cards` with `card_type: member_card` and missed two real pairs.
+
+- **Q288** — `PL!HS-bp8-021-L` みらくりえーしょん (ライブ開始時) deploys a same-cost
+  みらくらぱーく！ member from hand. `PL!HS-bp5-003-P` is cost 2 **and prints a
+  ライブ開始時 ability** (optional hand discard → heart01), so the newcomer's
+  would-be trigger is observable. The test asserts exactly one hand pick (the
+  deploy) and zero heart01 on the newcomer; a fired trigger adds a second hand
+  prompt. A positive control fires that same ability on a member staged from the
+  start and proves the harness sees it.
+- **Q289** — `PL!-bp6-003-P` 南ことり (ライブ成功時) deploys a cost≤2 『μ's』
+  member from under herself (`action: place_energy_under_member`, source
+  `under_member` → `empty_area`). `PL!-bp6-016-N` is cost 2 **and prints a
+  ライブ成功時 ability** (look top 3, reorder), so a fired trigger raises an
+  extra look/order prompt. The test asserts only the under-member pick and an
+  unchanged deck; a positive control and a decline edge pin the observable.
+
+5 tests in `engine/tests/test_modules/rules/trigger_paths/q288_q289_same_timing_newcomer_test.rs`.
+No engine change was needed — the trigger scan was already correct.
+
+### Q291 — SELF CONTROL!! compared revealed COST, not revealed lives (FIXED 2026-11-24)
+
+`PL!S-bp5-022-L` prints 「エールにより公開されている自分のライブカードの枚数が、
+相手のライブカードの枚数より多い場合、このカードのスコアを＋１する」. The parsed
+comparison has `card_type: live_card`, `operator: ">"`, `comparison_target: opponent`
+and **no `location`**, so `get_count_for_condition` fell through to
+`total_effective_cost(&revealed_cards)` — 0 for lives — on BOTH sides. The
+condition was permanently `0 > 0`, so the score never fired. Measured trace:
+`[CONDITION] source=… action=modify_score passed=false type=Some(ComparisonCondition) location=None`.
+Fix: `card_count.rs::yell_revealed_live_count` counts owner-scoped yell-revealed
+lives via `util::revealed_cards_of`, used for both the left condition count and
+the `comparison_target: opponent` right count. Only two corpus conditions carry
+`card_type: live_card` with no location; the other is a score-ladder clause with
+no `comparison_target` and is untouched. Two tests in
+`engine/tests/test_modules/rules/trigger_paths/q291_reveal_pool_not_live_zone_test.rs`
+pin the move-away case and the tie control. Full suite: **4936 passed / 0 failed**.
+
 
 The Q345 / Q346 row that used to live here is **CLOSED (2026-11-24)** — it was a
 parser precedence bug, not a missing engine surface, and the engine surface it

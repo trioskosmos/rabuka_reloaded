@@ -1555,12 +1555,26 @@ impl TurnEngine {
                             Some(gn),
                         )
                     })
+                    // Same rule as the live-check picker: a card that cannot be
+                    // placed in the success zone (printed 常時 cannot_place, or
+                    // the turn-long 逃走迷走メビウスループ prohibition) must not
+                    // be offered by the replacement prompt either. Its twin in
+                    // `ability/effects/move/placement.rs`
+                    // (`maybe_prompt_success_replacement`) already filtered here;
+                    // this copy did not, so the same effect was enforced on the
+                    // ability route and not on the live-victory route.
+                    && game_state.can_place_card_in_zone(
+                        cid,
+                        Zone::SuccessLiveZone.to_str(),
+                        player_id,
+                    )
             })
         });
         if !has_valid_targets {
             return false;
         }
         let group_name = group_names.into_iter().next().unwrap_or_default();
+        game_state.pending_success_replacement_return_to_hand = false;
         game_state.pending_success_replacement_card_id = Some(card_id);
         game_state.pending_success_replacement_player_id = Some(player_id.to_string());
         let description = "Choose a μ's live card from discard to place in your success zone (or skip to place the original card)".to_string();
@@ -1607,15 +1621,20 @@ impl TurnEngine {
             return Err("Invalid card index for live success choice".to_string());
         }
         let card_id = zone.cards[selected_index];
-        // The choice's options are filtered by `can_place_card_in_zone`, but
-        // this answer can also arrive from a client/bot that skipped the menu.
-        // A printed 常時 cannot_place restriction (PL!S-bp2-024-L, Q125) must
-        // still hold here: the card goes to the waitroom, not the success zone.
-        let placeable = game_state.can_place_card_in_zone(
-            card_id,
-            Zone::SuccessLiveZone.to_str(),
-            player_id,
-        );
+        // The choice's options are filtered by `is_live() && can_place_card_in_zone`,
+        // but this answer can also arrive from a client/bot that skipped the menu.
+        // Rule 4.10.1: the success live card area holds ライブカード only, and a
+        // printed 常時 cannot_place restriction (PL!S-bp2-024-L, Q125) must still
+        // hold here: the card goes to the waitroom, not the success zone.
+        let placeable = game_state
+            .card_database
+            .get_card(card_id)
+            .is_some_and(|c| c.is_live())
+            && game_state.can_place_card_in_zone(
+                card_id,
+                Zone::SuccessLiveZone.to_str(),
+                player_id,
+            );
         let player = if is_p1 {
             &mut game_state.player1
         } else {

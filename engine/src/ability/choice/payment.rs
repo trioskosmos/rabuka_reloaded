@@ -64,9 +64,9 @@ impl super::resolver::AbilityResolver {
             new_card_ids
         );
         let dest_zone = Zone::from_str(destination.unwrap_or("discard")).unwrap_or(Zone::Discard);
-        let player = gs.resolve_target_player_mut(target);
         let (_, _, _) = util::move_cards(
-            player,
+            gs,
+            target,
             &new_card_ids,
             Zone::Hand.to_str(),
             dest_zone.to_str(),

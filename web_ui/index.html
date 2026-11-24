@@ -107,6 +107,8 @@
                         style="border:1px solid #aaa;">English</button>
                 <button id="ability-queue-btn" class="btn btn-sm" data-action="show-ability-queue"
                         style="border:1px solid #9966ff;color:#9966ff;" title="Ability Queue">⚡</button>
+                <button id="bot-eval-btn" class="btn btn-sm"
+                        style="border:1px solid #2ecc71;color:#2ecc71;" title="Toggle v15 Bot Move Evaluation">Eval</button>
                 <button id="refresh-images-btn" class="btn btn-sm" data-action="refresh-images"
                         style="border:1px solid #888;color:#ccc;" title="Refresh all card images">↻</button>
                 <button id="exit-room-btn" class="btn btn-accent-red btn-sm" data-action="leave-room" data-i18n="exit">Exit</button>
@@ -924,6 +926,25 @@
         import { initialize } from './js/main.js';
         initialize().catch(e => console.error('Init failed:', e));
     </script>
+    <!-- Floating Stockfish-style v15 Bot Evaluation Panel -->
+    <div id="bot-eval-panel" style="display:none;flex-direction:column;position:fixed;right:14px;bottom:14px;width:360px;max-height:62vh;z-index:9500;background:rgba(18,22,32,0.96);border:1px solid rgba(46,204,113,0.45);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.55);color:#e6edf3;font-family:system-ui,sans-serif;overflow:hidden;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:rgba(46,204,113,0.12);border-bottom:1px solid rgba(255,255,255,0.08);">
+            <span style="font-size:12px;font-weight:700;letter-spacing:0.3px;color:#2ecc71;">v15 Bot Eval</span>
+            <div style="display:flex;gap:6px;">
+                <button id="bot-eval-refresh" class="btn btn-sm" style="padding:1px 6px;font-size:11px;border:1px solid #555;color:#ccc;" title="Refresh">↻</button>
+                <button id="bot-eval-close" class="btn btn-sm" style="padding:1px 6px;font-size:11px;border:1px solid #555;color:#ccc;" title="Close">✕</button>
+            </div>
+        </div>
+        <div style="padding:8px 10px 6px 10px;">
+            <div style="position:relative;height:18px;background:#3a2430;border-radius:4px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);">
+                <div id="bot-eval-bar-fill" style="height:100%;width:50%;background:linear-gradient(90deg,#1f8a5b,#2ecc71);transition:width 0.25s ease;"></div>
+                <div id="bot-eval-bar-label" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000;">P1 50.0% | P2 50.0%</div>
+            </div>
+            <div id="bot-eval-summary" style="font-size:11px;color:#9aa7b8;margin-top:5px;font-family:monospace;"></div>
+        </div>
+        <div id="bot-eval-list" style="padding:0 10px 10px 10px;overflow-y:auto;flex:1;"></div>
+    </div>
+    <script src="js/bot_eval.js"></script>
 </body>
 
 </html>

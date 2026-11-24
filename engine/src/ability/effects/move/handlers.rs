@@ -525,15 +525,18 @@ pub fn execute_selected_cards_from_zone(
                             })
                             .or(self.in_flight.spawn_context.position)
                             .map(|p| if p > 0 { p - 1 } else { 0 });
-                        let player = gs.resolve_target_player_mut(&target);
                         for &cid in &card_ids {
                             if let Some(pos) = deck_pos {
+                                let player = gs.resolve_target_player_mut(&target);
                                 let clamped = (pos as usize).min(player.main_deck.cards.len());
                                 player.main_deck.cards.insert(clamped, cid);
                             } else {
-                                util::place_card_in_zone(player, cid, dest, None, false, 1);
+                                util::place_card_in_zone_checked(
+                                    gs, &target, cid, dest, None, false, 1,
+                                );
                             }
                         }
+                        let player = gs.resolve_target_player_mut(&target);
                         util::zone_remove_at_indices(player, zone, &filtered_indices);
                         for &cid in &card_ids {
                             log_move_result(player, &card_db, cid, zone, dest);
@@ -561,6 +564,10 @@ pub fn execute_selected_cards_from_zone(
                             card_ids.len(),
                             target
                         );
+                        log::debug!(
+                            "[SUCCESS_REPLACEMENT_SOURCE] card={:?} source_zone={} dest={}",
+                            card_ids.first(), zone, dest
+                        );
                         // Check for success zone replacement (e.g. 錯覚CROSSROADS)
                         if let Some(&replaced_card_id) = card_ids.first() {
                             if self.maybe_prompt_success_replacement(
@@ -568,19 +575,21 @@ pub fn execute_selected_cards_from_zone(
                                 replaced_card_id,
                                 dest,
                                 &target,
+                                crate::ability::enums::Zone::from_str(zone)
+                                    == Some(crate::ability::enums::Zone::Hand)
+                                    || zone == "revealed_cards",
                             ) {
                                 return Ok(());
                             }
                         }
-                        let (_, member_under, energy_under) = {
-                            let player = gs.resolve_target_player_mut(&target);
-                            let result =
-                                util::move_cards(player, &card_ids, zone, dest, None, &card_db);
+                        let (_, member_under, energy_under) =
+                            util::move_cards(gs, &target, &card_ids, zone, dest, None, &card_db);
+                        {
+                            let player = gs.resolve_target_player(&target);
                             for &cid in &card_ids {
                                 log_move_result(player, &card_db, cid, zone, dest);
                             }
-                            result
-                        };
+                        }
                         moved = card_ids;
                         // Rule 10.5.3-10.5.4: the under-cards
                         // of every member moved off the stage
@@ -860,14 +869,13 @@ pub fn execute_selected_cards_from_zone(
 
         if needs_order {
             gs.looked_at_cards = selected_cards.into();
-            let player = gs.resolve_target_player_mut(&target);
             let dest_zone = if discard_remaining {
                 Zone::Discard.to_str()
             } else {
                 Zone::DeckBottom.to_str()
             };
             for card_id in remaining_cards {
-                util::place_card_in_zone(player, card_id, dest_zone, None, false, 1);
+                util::place_card_in_zone_checked(gs, &target, card_id, dest_zone, None, false, 1);
             }
             let card_count = gs.looked_at_cards.len();
             self.awaiting.choice = Some(Choice::SelectTarget {
@@ -937,8 +945,9 @@ pub fn execute_selected_cards_from_zone(
             }
         } else {
             for &card_id in &selected_cards {
-                util::place_card_in_zone(
-                    player,
+                util::place_card_in_zone_checked(
+                    gs,
+                    &target,
                     card_id,
                     &destination,
                     under_member_host,
@@ -1058,8 +1067,6 @@ pub fn execute_selected_cards_from_zone(
             return Ok(());
         }
 
-        let player = gs.resolve_target_player_mut(&target);
-
         // Optional move DECLINED outright (nothing selected, no explicit
         // remainder directive): the looked-at cards go back where they came
         // from. Rule 5.7 — 見る only informs; skipping 「置いてもよい」 must not
@@ -1070,7 +1077,7 @@ pub fn execute_selected_cards_from_zone(
                 .clone()
                 .unwrap_or_else(|| Zone::DeckTop.to_str().to_string());
             for &card_id in &remaining_cards {
-                util::place_card_in_zone(player, card_id, &origin, None, false, 1);
+                util::place_card_in_zone_checked(gs, &target, card_id, &origin, None, false, 1);
             }
             log::debug!(
                 "[LA_SKIP_RETURN] {} {} returned to origin {}",
@@ -1101,7 +1108,7 @@ pub fn execute_selected_cards_from_zone(
             Zone::DeckTop.to_str().to_string()
         };
         for &card_id in &remaining_cards {
-            util::place_card_in_zone(player, card_id, &dest_zone, None, false, 1);
+            util::place_card_in_zone_checked(gs, &target, card_id, &dest_zone, None, false, 1);
         }
         if discard_remaining {
             // Track the discarded cards so each_time watchers (e.g. Hazuki Ren ab#1)
@@ -1168,9 +1175,10 @@ pub fn execute_selected_cards_from_zone(
                     self.place_energy_under_member_selected(gs, &cids);
                 }
             } else {
-                let player = gs.resolve_target_player_mut("self");
                 for &cid in &cids {
-                    crate::ability::util::place_card_in_zone(player, cid, dst, None, false, 1);
+                    crate::ability::util::place_card_in_zone_checked(
+                        gs, "self", cid, dst, None, false, 1,
+                    );
                 }
             }
             for &cid in &cids {
