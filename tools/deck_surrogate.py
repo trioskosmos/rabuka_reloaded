@@ -90,7 +90,7 @@ def features(deck, db):
     return f
 
 
-def evaluate(decks, anchor, games, seed, jobs, exe, label, env_args=None):
+def evaluate(decks, anchor, games, seed, jobs, exe, label, env_args=None, time_budget=0.0):
     jobs_doc = []
     for i, d in enumerate(decks):
         jobs_doc.append({"id": f"s{i}_0_0", "deck1": d, "deck2": anchor})
@@ -98,7 +98,8 @@ def evaluate(decks, anchor, games, seed, jobs, exe, label, env_args=None):
     doc = {"defaults": {"p1": "v15", "p2": "v15", "games": games, "seed": seed, "jobs": jobs},
            "jobs": jobs_doc}
     rows = []
-    for row in df.run_batch(doc, exe, False, label, 0.0, progress_every=20, env_args=env_args):
+    for row in df.run_batch(doc, exe, False, label, time_budget, progress_every=20,
+                            env_args=env_args):
         rows.append(row)
     out = {}
     for row in rows:
@@ -109,7 +110,9 @@ def evaluate(decks, anchor, games, seed, jobs, exe, label, env_args=None):
             w[0] += int(row["w"]); w[1] += int(row["games"])
         else:
             w[0] += int(row["l"]); w[1] += int(row["games"])
-    return [out[i][0] / max(1, out[i][1]) for i in range(len(decks))]
+    # A time cap can stop before every job finishes; return None for unplayed
+    # samples so the caller can drop them instead of crashing on a missing key.
+    return [out[i][0] / max(1, out[i][1]) if i in out else None for i in range(len(decks))]
 
 
 def poly2(X):
@@ -145,6 +148,8 @@ def main():
     ap.add_argument("--samples", type=int, default=400)
     ap.add_argument("--anchors", type=int, default=2,
                     help="number of random anchors each labelled deck is measured against")
+    ap.add_argument("--label-budget", type=float, default=90.0,
+                    help="wall-clock cap in seconds per anchor's labelling phase (0 = unlimited)")
     ap.add_argument("--games", type=int, default=12, help="games per seat per labelled sample")
     ap.add_argument("--candidates", type=int, default=4000)
     ap.add_argument("--final", type=int, default=16)
@@ -170,8 +175,14 @@ def main():
     y = np.zeros(len(samples), dtype=float)
     for ai, anchor in enumerate(anchors):
         part = evaluate(samples, anchor, args.games, args.seed + ai, args.jobs,
-                        da.ARENA_EXE, f"labels/anchor{ai}", ["--env", "V11_NO_MAIN_DAG"])
-        y += np.asarray(part, dtype=float) / len(anchors)
+                        da.ARENA_EXE, f"labels/anchor{ai}",
+                        ["--env", "V11_NO_MAIN_DAG"], args.label_budget)
+        y += np.asarray([v if v is not None else 0.0 for v in part], dtype=float) / len(anchors)
+        complete[i if False else 0] = 0  # placeholder, filtered below
+    keep = [i for i, v in enumerate(y) if all(
+        result[i] is not None for result in parts)]
+    samples = [samples[i] for i in keep]
+    y = y[keep]
     print(f"labels finished in {time.monotonic()-t0:.0f}s: "
           f"mean={np.mean(y):.3f} best={np.max(y):.3f}", flush=True)
 
