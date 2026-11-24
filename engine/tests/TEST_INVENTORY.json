@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T16:14:40.158843+00:00",
+  "generated_at": "2026-11-24T17:12:27.377860+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1111,
-  "n_tests": 4890,
+  "n_files": 1115,
+  "n_tests": 4895,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -337,10 +337,10 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 901,
+    "L2+choice": 902,
     "L1+choice": 96,
     "L1": 14,
-    "L2": 82
+    "L2": 81
   },
   "qa_rulings": {
     "covered": 347,
@@ -1253,7 +1253,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 4890,
+  "n_test_fns_parsed": 4895,
   "abilities": [
     {
       "idx": 0,
@@ -3404,21 +3404,27 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/live_success_resolved_moved_own_center_group_gain_live_score_q255_test.rs"
       ],
       "covering_tests": [
+        "bp4_016_debut_draws_only_when_success_zone_total_meets_the_printed_gate",
+        "bp6_011_live_success_draws_two_then_discards_two",
+        "bp8_015_live_success_draws_one_then_discards_one",
         "live_success_q255_turn_one_limit_resets_on_next_turn",
         "live_success_q255_unrelated_member_movement_does_not_score",
         "live_success_resolution_score_non_mus_resolver_no_score_even_with_mus_staged_and_moved",
         "live_success_resolution_score_once_per_turn_single_score_for_two_resolvers",
         "live_success_resolution_score_q255_moved_before_resolution_scores",
-        "live_success_resolution_score_unmoved_resolver_scores_nothing"
+        "live_success_resolution_score_unmoved_resolver_scores_nothing",
+        "pr020_gains_heart05_and_blade_only_at_two_or_more_members"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 10,
       "direct_tests": [
+        "bp8_015_live_success_draws_one_then_discards_one",
         "live_success_resolution_score_non_mus_resolver_no_score_even_with_mus_staged_and_moved"
       ],
-      "direct_test_count": 1,
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5604,16 +5610,17 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 207,
+      "covering_test_count": 208,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
+        "q287_rinne_empties_the_zone_and_the_sibling_still_resolves",
         "rin_bp8_005_a_live_without_heart03_is_not_recoverable",
         "rin_bp8_005_declining_the_offer_changes_nothing",
         "rin_bp8_005_pays_deck_bottom_then_recovers_a_heart03_live_and_discards",
         "the_yell_recolour_does_not_reach_the_opponent",
         "the_yell_recolour_needs_the_member_on_stage"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5681,16 +5688,17 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 207,
+      "covering_test_count": 208,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
+        "q287_rinne_empties_the_zone_and_the_sibling_still_resolves",
         "rin_bp8_005_a_live_without_heart03_is_not_recoverable",
         "rin_bp8_005_declining_the_offer_changes_nothing",
         "rin_bp8_005_pays_deck_bottom_then_recovers_a_heart03_live_and_discards",
         "the_yell_recolour_does_not_reach_the_opponent",
         "the_yell_recolour_needs_the_member_on_stage"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -11242,13 +11250,14 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 224,
+      "covering_test_count": 225,
       "direct_tests": [
+        "q287_rinne_empties_the_zone_and_the_sibling_still_resolves",
         "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -11314,13 +11323,14 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 224,
+      "covering_test_count": 225,
       "direct_tests": [
+        "q287_rinne_empties_the_zone_and_the_sibling_still_resolves",
         "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -22627,10 +22637,14 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_cost_reveal_five_conditional_mus_search_pl_bp6_006_test.rs",
         "engine/tests/test_modules/rules/conditions/q300_maki_reveal_five_heart_color_bounds_test.rs"
       ],
       "covering_tests": [
+        "bp4_016_debut_draws_only_when_success_zone_total_meets_the_printed_gate",
+        "bp6_011_live_success_draws_two_then_discards_two",
+        "bp8_015_live_success_draws_one_then_discards_one",
         "maki_bp6_all_match_grants_blade_and_selection",
         "maki_bp6_all_match_no_mus_skips_selection",
         "maki_bp6_all_revealed_cards_go_to_waitroom_when_condition_fails",
@@ -22643,13 +22657,15 @@
         "maki_bp6_none_match_no_blade",
         "maki_bp6_one_mismatch_no_blade",
         "maki_bp6_use_limit_turn1_enforces",
+        "pr020_gains_heart05_and_blade_only_at_two_or_more_members",
         "q300_all_lives_branch_adds_mus_live_and_three_blades",
         "q300_all_members_branch_adds_mus_card_and_three_blades",
         "q300_four_of_five_matching_refuses_reward_but_still_discards_reveal",
         "q300_mixed_members_and_lives_still_total_five"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 20,
       "direct_tests": [
+        "bp4_016_debut_draws_only_when_success_zone_total_meets_the_printed_gate",
         "maki_bp6_all_match_grants_blade_and_selection",
         "maki_bp6_blade_expires_at_live_end",
         "maki_bp6_full_flow_pick_mus_card",
@@ -22657,7 +22673,7 @@
         "q300_all_members_branch_adds_mus_card_and_three_blades",
         "q300_mixed_members_and_lives_still_total_five"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23947,18 +23963,24 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/draw/chains/live_success_draw_then_discard_test.rs"
       ],
       "covering_tests": [
+        "bp4_016_debut_draws_only_when_success_zone_total_meets_the_printed_gate",
+        "bp6_011_live_success_draws_two_then_discards_two",
+        "bp8_015_live_success_draws_one_then_discards_one",
+        "pr020_gains_heart05_and_blade_only_at_two_or_more_members",
         "s_pb1_024_live_success_discarding_drawn_cards_keeps_existing_hand_card",
         "s_pb1_024_live_success_empty_hand_draws_two_discards_two"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 6,
       "direct_tests": [
+        "bp6_011_live_success_draws_two_then_discards_two",
         "s_pb1_024_live_success_discarding_drawn_cards_keeps_existing_hand_card",
         "s_pb1_024_live_success_empty_hand_draws_two_discards_two"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -32047,29 +32069,35 @@
       ],
       "base": "PL!N-PR-020",
       "covered": true,
-      "depth": "L2",
+      "depth": "L2+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/constant_ability_edge_cases_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_conditions_exact_counts_and_names_test.rs"
       ],
       "covering_tests": [
+        "bp4_016_debut_draws_only_when_success_zone_total_meets_the_printed_gate",
+        "bp6_011_live_success_draws_two_then_discards_two",
+        "bp8_015_live_success_draws_one_then_discards_one",
         "compound_condition_two_self_three_opp",
         "exactly_two_members_grants",
         "hime_name_keyed_constants_fire_independently_and_are_withdrawn",
         "kanan_grants_only_at_exactly_two_members_not_at_one_and_not_at_three",
         "komari_grants_only_when_both_stages_together_hold_six_members",
         "member_name_constants_selective_gain",
+        "pr020_gains_heart05_and_blade_only_at_two_or_more_members",
         "wakana_grants_heart02_and_heart03_on_the_same_six_member_condition"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 11,
       "direct_tests": [
         "exactly_two_members_grants",
-        "kanan_grants_only_at_exactly_two_members_not_at_one_and_not_at_three"
+        "kanan_grants_only_at_exactly_two_members_not_at_one_and_not_at_three",
+        "pr020_gains_heart05_and_blade_only_at_two_or_more_members"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -58251,6 +58279,7 @@
       "covering_files": [
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/rules/scoring/surplus_heart_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/q287_live_zone_emptied_other_live_starts_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs"
       ],
       "covering_tests": [
@@ -58285,19 +58314,20 @@
         "energy_zone_capacity_handled",
         "hanamaru_score_icon_filter"
       ],
-      "covering_test_count": 86,
+      "covering_test_count": 89,
       "direct_tests": [
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q173_single_life_places_single_waited_energy",
         "bella_q173_two_lives_succeed_both_trigger_waited_placement",
         "bella_q174_no_heart04_surplus_ability_does_not_fire",
         "bella_q174_no_member_on_stage_ability_does_not_fire",
+        "q287_rinne_empties_the_zone_and_the_sibling_still_resolves",
         "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

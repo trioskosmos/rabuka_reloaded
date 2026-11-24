@@ -186,6 +186,22 @@ def main():
             if all(part[i] is not None for part in parts)]
     samples = [samples[i] for i in keep]
     y = np.asarray([sum(part[i] for part in parts) / len(parts) for i in keep], dtype=float)
+
+    # Self-play league: the strongest SAMPLED deck becomes a third anchor, so
+    # the model is pressured by the best deck the search itself has found —
+    # still no external decklist enters the search.
+    if len(samples) >= 8:
+        elite = samples[int(np.argmax(y))]
+        elite_part = evaluate(samples, elite, args.games, args.seed + 500, args.jobs,
+                              da.ARENA_EXE, "labels/selfplay-elite",
+                              ["--env", "V11_NO_MAIN_DAG"],
+                              args.label_seconds / (len(anchors) + 1))
+        usable = [i for i, v in enumerate(elite_part) if v is not None]
+        if len(usable) >= 8:
+            keep2 = usable
+            samples = [samples[i] for i in keep2]
+            y = 0.6 * y[keep2] + 0.4 * np.asarray([elite_part[i] for i in keep2])
+            print(f"self-play elite anchor added; {len(samples)} labelled decks", flush=True)
     print(f"labels finished in {time.monotonic()-t0:.0f}s: "
           f"mean={np.mean(y):.3f} best={np.max(y):.3f}", flush=True)
 

@@ -147,3 +147,79 @@ fn q287_control_the_sibling_resolves_with_the_zone_intact_too() {
     assert_eq!(mods.len(), 3, "the control must show the same effect observable");
     assert!(mods.iter().all(|(_, c)| *c == BladeColor::Yellow));
 }
+
+/// Q287 driven behaviorally: Rinne's OWN live-start ability empties the live
+/// zone (leg 1 moves the only live-zone card to the deck top), and the sibling
+/// 凛 conversion still resolves. No manual `live_card_zone.clear()` here —
+/// the engine produces the emptied state the ruling describes.
+#[test]
+fn q287_rinne_empties_the_zone_and_the_sibling_still_resolves() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let rin = game.new_id(RIN);
+    let rinne = game.new_id(RINNE);
+    let m1 = game.new_id(FILLER);
+    game.state.player1.stage.stage = [rin, rinne, m1];
+
+    // One score≤2 虹ヶ咲 live is the only occupant, so Rinne's leg 1 empties
+    // the zone when it moves that card to the deck top.
+    let niji_live = game.id("PL!N-bp3-027-L");
+    game.state.player1.live_card_zone.cards.push(niji_live);
+    game.assert_card_score(niji_live, 2);
+
+    // Rinne's optional cost mills the deck bottom; make it a live so the
+    // 「これにより…」 gate opens.
+    // Exactly one live in deck: the cost empties the deck, the refresh puts
+    // that live back into the deck and leaves the waitroom empty, so leg 2 has
+    // nothing to place and the zone STAYS empty (Q332's own mechanism).
+    game.state.player1.main_deck.cards.clear();
+    game.state.player1.main_deck.cards.push(game.new_id("PL!-sd1-020-SD"));
+
+    TurnEngine::trigger_live_start_abilities(&mut game.state, "p1");
+    game.state.process_pending_auto_abilities("p1");
+    match game.get_pending_choice().clone() {
+        Choice::SelectAutoAbility { options, .. } => {
+            let idx = options
+                .iter()
+                .position(|o| o.card_id == Some(rinne))
+                .expect("Q287: Rinne must be in the ordering prompt");
+            game.select_option(idx as i16);
+        }
+        other => panic!("Q287: expected the ordering prompt, got {other:?}"),
+    }
+
+    // Strictly answer Rinne's optional cost and any downstream pick.
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 12, "Q287: runaway prompt");
+        match choice {
+            Choice::SelectTarget { target, .. }
+                if target == "pay_optional_cost:skip_optional_cost" => game.select_option(1),
+            Choice::SelectCard { .. } => game.select_indices(&[0]),
+            Choice::SelectAutoAbility { .. } => game.select_option(0),
+            other => panic!("Q287: unexpected prompt: {other:?}"),
+        }
+    }
+
+    assert!(
+        game.state.player1.live_card_zone.cards.is_empty(),
+        "Q287 premise: Rinne's own ability emptied the live zone"
+    );
+    let mods: Vec<BladeColor> = game
+        .state
+        .mods
+        .blade_type_modifiers
+        .values()
+        .copied()
+        .collect();
+    assert_eq!(
+        mods.len(),
+        3,
+        "Q287: 凛's conversion still reaches all three stage members"
+    );
+    assert!(
+        mods.iter().all(|c| *c == BladeColor::Yellow),
+        "Q287: the full b_heart05 conversion must land: {mods:?}"
+    );
+}
