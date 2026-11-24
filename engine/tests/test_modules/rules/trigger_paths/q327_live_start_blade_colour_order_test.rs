@@ -1,17 +1,18 @@
 //! Q327 — two ライブ開始時 blade-colour conversions resolve in the player's
-//! chosen order; the FIRST one applied wins (Q327).
+//! chosen order; the LAST one applied wins (Q327, `qa_data.json:406`).
 //!
 //! ```text
-//! 星空 凛 PL!-bp8-005-R＋    b_heart01/02/03/04/06 + ALL → b_heart05
-//! VIVID WORLD PL!N-bp4-025-L b_heart01/02/04/05/06 + ALL → b_heart03
+//! 星空 凛 PL!-bp8-005-R＋    b_heart01/02/03/04/06 + ALL → b_heart05 (Yellow)
+//! VIVID WORLD PL!N-bp4-025-L b_heart01/02/04/05/06 + ALL → b_heart03 (Blue)
 //! ```
 //!
 //! The two conversions write `mods.blade_type_modifiers` on every stage member.
-//! Q327's printed answer makes the FIRST resolved conversion authoritative:
-//! 凛→VIVID leaves 凛's colour, VIVID→凛 leaves VIVID's. The test drives the REAL
-//! `SelectAutoAbility` ordering prompt raised by the live-start scan, picks
-//! each card by its `card_id` (never by a positional guess), and reads the
-//! modifiers while the `live_end` temporary effects are still live.
+//! The official answer makes the LAST resolved conversion authoritative:
+//! 凛→VIVID ⇒ all `[青ブレードハート]`/Blue, VIVID→凛 ⇒ all
+//! `[黄ブレードハート]`/Yellow. The test drives the REAL `SelectAutoAbility`
+//! ordering prompt raised by the live-start scan, picks each card by its
+//! `card_id` (never by a positional guess), and reads the modifiers while the
+//! `live_end` temporary effects are still live.
 //!
 //! Non-vacuity: the two orders must produce DIFFERENT colours. An engine that
 //! silently dropped either ability would give the same colour in both orders,
@@ -87,32 +88,32 @@ fn resolve_order(first_is_rin: bool) -> (i16, i16, Vec<(i16, BladeColor)>) {
     (rin, vivid, mods)
 }
 
-/// Q327 — 凛 → VIVID: the FIRST conversion is 凛's `b_heart05`, encoded by the
-/// parser as `BladeColor::Yellow`.
+/// Q327 — 凛 → VIVID: VIVID resolves LAST, so its `b_heart03` (Blue) wins.
+/// `qa_data.json:406` — all hearts become `[青ブレードハート]`.
 #[test]
-fn q327_rin_then_vivid_leaves_the_rin_colour() {
-    let (rin, _vivid, mods) = resolve_order(true);
-    assert_eq!(mods.len(), 3, "all three stage members must carry the modifier");
-    for (id, colour) in &mods {
-        assert_eq!(
-            *colour,
-            BladeColor::Yellow,
-            "card {id} (rin={rin}) should end on 星空 凛's b_heart05 (Yellow)"
-        );
-    }
-}
-
-/// Q327 — VIVID → 凛: the FIRST conversion is VIVID's `b_heart03`, encoded by
-/// the parser as `BladeColor::Blue`.
-#[test]
-fn q327_vivid_then_rin_leaves_the_vivid_colour() {
-    let (_rin, _vivid, mods) = resolve_order(false);
+fn q327_rin_then_vivid_leaves_the_vivid_colour() {
+    let (_rin, vivid, mods) = resolve_order(true);
     assert_eq!(mods.len(), 3, "all three stage members must carry the modifier");
     for (id, colour) in &mods {
         assert_eq!(
             *colour,
             BladeColor::Blue,
-            "card {id} should end on VIVID WORLD's b_heart03 (Blue)"
+            "card {id} (vivid={vivid}) should end on VIVID's b_heart03 (Blue) — last resolved wins"
+        );
+    }
+}
+
+/// Q327 — VIVID → 凛: 凛 resolves LAST, so its `b_heart05` (Yellow) wins.
+/// `qa_data.json:406` — all hearts become `[黄ブレードハート]`.
+#[test]
+fn q327_vivid_then_rin_leaves_the_rin_colour() {
+    let (rin, _vivid, mods) = resolve_order(false);
+    assert_eq!(mods.len(), 3, "all three stage members must carry the modifier");
+    for (id, colour) in &mods {
+        assert_eq!(
+            *colour,
+            BladeColor::Yellow,
+            "card {id} (rin={rin}) should end on 星空 凛's b_heart05 (Yellow) — last resolved wins"
         );
     }
 }

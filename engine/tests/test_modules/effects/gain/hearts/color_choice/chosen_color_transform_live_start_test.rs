@@ -65,6 +65,27 @@ fn shioriko_pl_n_pb1_034_n_choose_mid_color_heart04() {
     assert_eq!(multiplier(&game, me), Some(HeartColor::Heart04));
 }
 
+/// Negative half of 「このメンバーが元々持つハート」: the chosen colour applies
+/// only to the acting member, never to a bystander on stage.
+#[test]
+fn lanzhu_pl_n_pb1_036_n_bystander_keeps_its_original_hearts() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let me = pl_n_pb1_034_n_036_n_setup(&mut game, "PL!N-pb1-036-N");
+    let bystander = game.id_ref("PL!-sd1-010-SD");
+
+    fire_live_start(&mut game, me);
+    assert!(game.has_pending_choice(), "color choice offered");
+    game.select_option(2);
+
+    assert_eq!(multiplier(&game, me), Some(HeartColor::Heart06));
+    assert_eq!(
+        multiplier(&game, bystander),
+        None,
+        "the twin print's colour choice must not touch a bystander"
+    );
+}
+
 #[test]
 fn lanzhu_pl_n_pb1_036_n_choose_last_color_heart06() {
     let db = load_real_database();

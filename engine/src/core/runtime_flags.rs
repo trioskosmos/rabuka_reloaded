@@ -32,8 +32,13 @@ impl Drop for SearchQuietGuard {
     }
 }
 
+/// True while the current thread is inside speculative bot search.
+///
+/// Bookkeeping that exists only for real-game rules (Rule 12-1 loop detection,
+/// display formatting, rule logs) can skip work when this is set: those states
+/// are discarded by the search and nothing under `bot/` reads them.
 #[inline]
-fn is_search_quiet() -> bool {
+pub fn is_search_quiet() -> bool {
     #[cfg(not(feature = "no_std"))]
     {
         SEARCH_QUIET_DEPTH.with(|d| d.get() > 0)

@@ -180,6 +180,44 @@ fn the_take_from_the_success_zone_is_the_first_leg_and_the_placement_the_second(
     );
 }
 
+/// Negative half: the reveal is 「してもよい」, so declining it must leave the
+/// success zone and the hand untouched — neither leg of the sequential runs.
+#[test]
+fn declining_the_optional_reveal_leaves_both_zones_unchanged() {
+    use crate::helpers::fire_trigger;
+    use rabuka_engine::core::types::AbilityTrigger;
+
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id("PL!-sd1-010-SD");
+    for _ in 0..12 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    let me = game.id(SHIRO);
+    let revealable = game.new_id(MUS_LIVE);
+    let success = game.new_id("PL!-bp4-025-SRL");
+    game.state.player1.stage.stage[1] = me;
+    game.add_to_hand(revealable);
+    game.state.player1.success_live_card_zone.cards.push(success);
+    let hand0 = game.state.player1.hand.cards.clone();
+
+    fire_trigger(&mut game, me, AbilityTrigger::Debut, "登場");
+    assert!(game.has_pending_choice(), "optional reveal must be offered");
+    game.select_indices(&[]); // skip
+    game.state.process_pending_auto_abilities("player1");
+
+    assert_eq!(game.state.player1.hand.cards, hand0, "no card taken into hand");
+    assert!(
+        game.state.player1.success_live_card_zone.cards.contains(&success),
+        "the old success card stays — the swap never ran"
+    );
+    assert!(
+        !game.state.player1.success_live_card_zone.cards.contains(&revealable),
+        "the revealable card never reached the success zone"
+    );
+}
+
 /// The fixtures the optional cost depends on: a `lily white` live and a μ's member
 /// that is not a live at all.
 #[test]

@@ -150,6 +150,20 @@ static PPO_SHAPE_COEF: LazyLock<f32> = LazyLock::new(|| {
         .unwrap_or(0.25)
 });
 
+/// Interventional value corpus: with this probability, replace the teacher's
+/// Main-phase action in `PPO_VALUE_BEHAVIOR` mode with a uniformly sampled
+/// admissible action. The recorded state still gets the realised game outcome,
+/// so the label is no longer confounded with "what v15 would have played here"
+/// (the failure mode of the offline self-play regression). Default 0 keeps
+/// every existing corpus byte-identical.
+static PPO_VALUE_EPS: LazyLock<f64> = LazyLock::new(|| {
+    std::env::var("PPO_VALUE_EPS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|e: &f64| e.is_finite() && (0.0..=1.0).contains(e))
+        .unwrap_or(0.0)
+});
+
 /// `1` lets the policy own mulligan and live-set (now ON by default because
 /// `monotonic_window_mask` eliminates toggle loops with zero extra forwards).
 /// Set `PPO_NET_SETUP=0` to revert mulligan to the heuristic bot for ablation.
@@ -950,10 +964,25 @@ fn play_one_game_inner(game_idx: u32, ctx: &CollectCtx) -> GameOutput {
             // states `evaluate_end_of_main` prices. Opponent decisions still
             // run through the real BotKind so the outcome is attributable.
             let kind = if me_is_net { teacher_kind } else { ctx.opp_kind };
-            let target = {
+            let mut target = {
                 let _t = SegTimer::start(Seg::Opp);
                 choose_opponent_action(&gs, &actions, me, plan, kind)
             };
+            // Interventional arm: break the teacher's correlation between the
+            // state and the action that generated the label. Sampling only
+            // from the admissible set keeps toggle loops out of the corpus.
+            let eps = *PPO_VALUE_EPS;
+            if me_is_net
+                && eps > 0.0
+                && gs.current_phase == rabuka_engine::game_state::Phase::Main
+                && rng.gen::<f64>() < eps
+            {
+                let adm = admissible_indices(actions.len(), monotonic_window_mask(&actions));
+                if adm.len() > 1 {
+                    let pick = adm[rng.gen_range(0..adm.len())];
+                    target = actions[pick].clone();
+                }
+            }
             let idx = action_index(&actions, &target).min(actions.len().saturating_sub(1));
             let record_main = me_is_net
                 && gs.current_phase == rabuka_engine::game_state::Phase::Main

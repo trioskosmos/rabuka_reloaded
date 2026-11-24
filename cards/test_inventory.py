@@ -81,7 +81,20 @@ TRIGGER_LABEL = {
 # (^|_)no_ covers the widespread `*_no_trigger` / `*_no_effect` / `*_no_blade`
 # naming (e.g. ren_016_no_energy_placed_no_blade); the ^ anchor covers
 # names starting with `no_` like no_live_success_no_trigger.
-NEGATIVE_RE = re.compile(r"(negative|cannot|not_|_not|(^|_)no_|cannot_activate|already_waited|zero_tested|immune|blocked|empty|zero|skip_optional)", re.IGNORECASE)
+# A sibling test in the same file that drives the SAME ability with a negative
+# outcome is legitimate negative coverage. The old pattern only matched names
+# containing "no_"/"not_"/"empty" etc., so real negatives named `declined_...`,
+# `..._without_...`, `below_threshold`, `can_skip`, `refused`, `unpayable` were
+# credited as L1 — a bucket that cries wolf and never gets worked.
+NEGATIVE_RE = re.compile(
+    r"(negative|cannot|not_|_not|(^|_)no_|cannot_activate|already_waited|"
+    r"zero_tested|immune|blocked|empty|zero|skip_optional|declin|without|"
+    r"below|can_skip|refus|unpayable|insufficient|fails|too_few|no_match|"
+    r"not_satisfied|does_not|never|otherwise|_skips|exclud|reject|unchanged|"
+    r"differ|prevent|denied|too_many|ignor|preserv|keeps|remains|no_change|"
+    r"stays|no_effect|not_applicab)",
+    re.IGNORECASE,
+)
 # choice/edge signals
 CHOICE_RE = re.compile(r"(has_pending_choice|pending_choice_type|select_indices|drain_auto|SelectCard|SelectTarget)")
 
@@ -1261,6 +1274,12 @@ Q_ABSENCE_ASSERT_RE = re.compile(
     r"|\.is_none\(\)"
     r"|\.is_err\(\)"
     r"|assert_ne!\s*\(\s*[^,]+,\s*None"
+    r"|assert_eq!\s*\([^;]{0,120}?,\s*None\b"
+    # A no-change assertion — `assert_eq!(hand, hand_before)`, `assert_eq!(deck, deck0)`
+    # — is the natural way to pin "declining/negative case did nothing". The old
+    # pattern only counted zeros/empties, so a whole class of real negatives was
+    # invisible to the depth ladder.
+    r"|assert_eq!\s*\([^,]+,\s*[A-Za-z_][A-Za-z0-9_]*(?:_before|0|_0)\s*\)"
 )
 
 # A file that drives ライブ成功時 through the GATED path, without establishing that
@@ -2405,22 +2424,27 @@ def render_quality(smells, inv):
     return "\n".join(w)
 
 
-def infer_ability_depth(covering_texts, covering_rels, covering_fns, absence_in_direct=False):
+def infer_ability_depth(covering_texts, direct_fns, absence_in_direct=False):
     """Return depth label and flags for an ability.
 
-    Negative coverage is credited two ways: a NEGATIVE_RE name hint on the
-    covering file or test name, OR an absence assertion inside a test that actually
-    drives this ability. The second signal exists because the name hint alone
-    reported 67 abilities as needing a negative test when most already had one —
-    a bucket that size cries wolf, and cries wolf is why gaps go unworked.
+    Negative coverage is credited two ways, and BOTH are scoped to tests that
+    actually drive this card: a NEGATIVE_RE name hint on a *direct* test fn, or
+    an absence assertion inside a *direct* test body (plus its local helpers).
+
+    The old version also credited any negative-named test anywhere in a covering
+    FILE and even the file path itself. In a file that covers five cards, the
+    sibling's `declined_*` test promoted all five — the "1093/1093 have a
+    negative" headline was produced by that leak, not by five hundred negative
+    tests. Scoping to direct tests makes the number honest (it drops when a
+    card genuinely has no negative) and is the only way the ladder can point at
+    the ability that actually needs work.
     """
     if not covering_texts:
         return "none", {"has_assert": False, "has_choice": False, "has_negative": False}
     has_assert = any("assert" in t for t in covering_texts)
     has_choice = any(bool(CHOICE_RE.search(t)) for t in covering_texts)
     has_negative = (
-        any(bool(NEGATIVE_RE.search(r)) for r in covering_rels)
-        or any(bool(NEGATIVE_RE.search(fn)) for fn in covering_fns)
+        any(bool(NEGATIVE_RE.search(fn)) for fn in direct_fns)
         or absence_in_direct
     )
     if has_negative and has_assert:
@@ -2794,8 +2818,11 @@ def build_inventory():
         # only the bodies of the tests that actually DRIVE this card, plus the
         # local helpers they call.
         absence_in_direct = _fn_bodies_assert_absence(direct_bodies)
+        # Only tests that actually drive this card may supply a negative signal;
+        # a sibling's `declined_*` test in the same file is not this ability's
+        # evidence (see infer_ability_depth's docstring).
         depth, flags = infer_ability_depth(
-            covering_texts, covered_rels, covering_fns, absence_in_direct
+            covering_texts, direct_fns, absence_in_direct
         )
         # Lifecycle dimension: only meaningful for the actions that MUTATE
         # persistent ability state, and only judgeable once the card is driven

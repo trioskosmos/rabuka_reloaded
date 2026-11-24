@@ -311,6 +311,9 @@ def check():
 
     results.append(("wire contract", wire_contract()))
 
+    ok = run("semantic invariants", ["semantic_invariants.py"])
+    results.append(("semantic invariants", ok))
+
     step("summary")
     width = max(len(name) for name, _ in results)
     for name, ok in results:

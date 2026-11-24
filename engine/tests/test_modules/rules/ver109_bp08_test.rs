@@ -5340,6 +5340,10 @@ fn honoka_bp8_010_two_at_most_allows_exactly_one() {
     assert_eq!(game.state.player1.main_deck.cards.len(), deck0 + 1);
 }
 
+/// Q329 (`qa_data.json`) — 高坂穂乃果 `PL!-bp8-010-N` の「2枚まで」は上限であり
+/// 下限ではない。0枚を選んでデッキの下に戻さないことは可能 (answer: はい)。
+/// This pins the zero-selection boundary: the 起動 cost still waits the member,
+/// all three discard cards stay, and the deck count is unchanged.
 #[test]
 fn honoka_bp8_010_two_at_most_allows_zero() {
     let (game, honoka, ids, deck0, _) = w10_honoka_activate(&[]);

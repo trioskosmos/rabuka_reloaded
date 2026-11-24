@@ -62,24 +62,23 @@ impl MacroValueTable {
     pub fn for_board_advantage(board_adv: f64) -> Self {
         let adv = board_adv.clamp(-0.14, 0.14);
         let key = adv.to_bits();
+        // `board_adv` is derived from small integer heart/blade counts, so a
+        // decision sees only a few dozen distinct values. Direct-map the exact
+        // f64 bits into 256 slots: O(1) lookup AND no eviction before reuse, so
+        // the 80-iteration value iteration runs once per distinct board lead
+        // instead of once per DAG leaf. The key check keeps values bit-identical.
         thread_local! {
-            static CACHE: std::cell::RefCell<[(u64, MacroValueTable); 32]> =
-                std::cell::RefCell::new([(u64::MAX, MacroValueTable { v: [[[0.0; 2]; 3]; 3] }); 32]);
-            static NEXT_SLOT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+            static CACHE: std::cell::RefCell<[(u64, MacroValueTable); 256]> =
+                std::cell::RefCell::new([(u64::MAX, MacroValueTable { v: [[[0.0; 2]; 3]; 3] }); 256]);
         }
+        let slot = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 56) as usize & 255;
         CACHE.with(|c| {
             let mut entries = c.borrow_mut();
-            for &(k, tbl) in entries.iter() {
-                if k == key {
-                    return tbl;
-                }
+            let (cached_key, cached) = entries[slot];
+            if cached_key == key {
+                return cached;
             }
             let tbl = Self::solve(0.36 + adv, 0.14, 0.14, 0.02);
-            let slot = NEXT_SLOT.with(|s| {
-                let cur = s.get();
-                s.set((cur + 1) & 31);
-                cur
-            });
             entries[slot] = (key, tbl);
             tbl
         })

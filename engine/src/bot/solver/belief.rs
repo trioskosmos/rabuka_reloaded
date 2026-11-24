@@ -290,19 +290,8 @@ pub fn opponent_blade_yield_posterior(gs: &GameState, me: u8, db: &CardDatabase)
         }
         let Some(card) = db.get_card(cid) else { return };
         n_obs += 1;
-        let mut hearts = crate::card::BaseHeart {
-            hearts: crate::card::HeartMap::new(),
-        };
-        let mut total = [0u8; 8];
-        let mut cheer = 0;
-        crate::turn::live::process_yell_revealed_card_icons(
-            card,
-            None,
-            &mut hearts,
-            &mut total,
-            &mut cheer,
-        );
-        let bh_sum: u32 = total.iter().map(|&x| u32::from(x)).sum();
+        let (total, _) = v8_model::card_yell_icons_fast(card, None);
+        let bh_sum: i32 = total.iter().map(|&x| i32::from(x.max(0))).sum();
         total_bh += bh_sum as f64;
     };
 
@@ -422,7 +411,7 @@ pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> 
     // information, but the supply-derived shape is better calibrated than the
     // unconditional printed-score convolution, which ignores that a rational
     // opponent CHOOSES high-scoring lives. Kept as a re-runnable ablation.
-    let count_w = variant::env_f64("V15_COUNT_SCORE_W", 0.0, 0.0, 1.0);
+    let count_w = variant::env_once!(f64, variant::env_f64("V15_COUNT_SCORE_W", 0.0, 0.0, 1.0));
     if count_w > 0.0 && opp_zone_len > 0 {
         let blades = v8_model::active_blades(gs, 1 - me, db);
         if let Some(counted) = opp_score_dist_by_count(gs, me, db, opp_zone_len, blades) {
@@ -443,7 +432,7 @@ pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> 
     // under-predicts by ~0.93 points and the error grows with the turn; a
     // constant bias and sampled yield both measured negative, so the missing
     // piece is selection. Default OFF until the paired gate clears.
-    let hidden_w = variant::env_f64("V15_HIDDEN_HAND_W", 0.0, 0.0, 1.0);
+    let hidden_w = variant::env_once!(f64, variant::env_f64("V15_HIDDEN_HAND_W", 0.0, 0.0, 1.0));
     if hidden_w > 0.0 {
         let (hist, _) = live_score_histogram(gs, me, db);
         let me_player = gs.seat_player(me);
@@ -454,7 +443,7 @@ pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> 
             + me_player.live_card_zone.cards.len()
             + me_player.stage.stage.iter().filter(|&&c| c >= 0).count();
         let hand_size = opp_player.hand.cards.len();
-        let k = variant::env_f64("V15_HIDDEN_HAND_K", 1.0, 1.0, 3.0) as usize;
+        let k = variant::env_once!(f64, variant::env_f64("V15_HIDDEN_HAND_K", 1.0, 1.0, 3.0)) as usize;
         let blades = v8_model::active_blades(gs, 1 - me, db);
         if let Some(selected) = hidden_hand_score_dist(&hist, pool_n, hand_size, k, blades) {
             blend_into(&mut opp.score_dist, &selected, hidden_w);

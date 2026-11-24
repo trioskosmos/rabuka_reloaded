@@ -49,6 +49,7 @@ use crate::card::CardDatabase;
 use crate::game_setup::Action;
 use crate::game_state::GameState;
 
+use super::solver::variant;
 use super::strategy_common::{emit_live_set, Acc, Pool};
 use super::v8_live::{self, LiveCfg};
 use super::v8_model::{self, FlipSampler, RngGuard, PLACEMENT_CREDIT};
@@ -347,7 +348,7 @@ fn burn_term(p_pass: f64, holds_life: bool) -> f64 {
     if !holds_life {
         return 0.0;
     }
-    if std::env::var("V8_LIFE_BURN").as_deref() == Ok("stationary") {
+    if variant::env_once!(bool, std::env::var("V8_LIFE_BURN").as_deref() == Ok("stationary")) {
         (1.0 - p_pass) * p_pass * PLACEMENT_CREDIT
     } else {
         (1.0 - p_pass) * v8_live::life_resale_value() * PLACEMENT_CREDIT

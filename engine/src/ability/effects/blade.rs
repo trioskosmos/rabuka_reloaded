@@ -83,19 +83,20 @@ impl AbilityResolver {
         }
         for (card_id, pid) in stage_card_ids {
             if let Some(color) = blade_color {
-                // Q327 — two live-start conversions both trigger and the player
-                // chooses the order; the FIRST one's colour is the one that
-                // sticks. The old unconditional `insert` made the last one win,
-                // so 凛→VIVID produced VIVID's colour where the print says 凛's.
-                if gs.mods.blade_type_modifiers.contains_key(&card_id) {
+                // Q327 — when two ライブ開始時 conversions both trigger, the
+                // player resolves them in the order they choose and the LAST
+                // conversion to resolve wins (qa_data.json Q327: 凛→VIVID ⇒
+                // all blue, VIVID→凛 ⇒ all yellow). The earlier "first wins"
+                // guard inverted both orders; keep the unconditional set so the
+                // most recently resolved colour overwrites the previous one.
+                if let Some(previous) = gs.mods.blade_type_modifiers.get(&card_id) {
                     log::debug!(
-                        "[SET_BLADE_TYPE] card={} already has {:?} — first conversion wins, \
-                         ignoring {:?}",
+                        "[SET_BLADE_TYPE] card={} had {:?} — Q327 last conversion wins, \
+                         overwriting with {:?}",
                         card_id,
-                        gs.mods.blade_type_modifiers.get(&card_id),
+                        previous,
                         color
                     );
-                    continue;
                 }
                 gs.mods.set_blade_type_modifier(card_id, color);
                 gs.record_ability_application(

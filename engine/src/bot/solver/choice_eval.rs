@@ -5,6 +5,8 @@
 //! state, executing each distinct legal choice through the engine, and scoring
 //! the post-choice check with the exact hypergeometric DP + 18-state Bellman table.
 
+use std::collections::HashSet;
+
 use crate::bot::strategy_common::Acc;
 use crate::bot::v8_model::{self, RngGuard};
 use crate::card::{CardDatabase, CardType};
@@ -115,7 +117,7 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
     let _rng = RngGuard::new();
     let db = &gs.card_database;
 
-    let mut seen: Vec<(u8, Option<i16>, Option<u8>)> = Vec::with_capacity(actions.len());
+    let mut seen: HashSet<(u8, Option<i16>, Option<u8>)> = HashSet::with_capacity(actions.len());
     let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(12));
     for (idx, act) in actions.iter().enumerate() {
         let p = act.parameters.as_ref();
@@ -124,10 +126,9 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
             p.and_then(|x| x.card_id),
             p.and_then(|x| x.stage_area_index),
         );
-        if seen.contains(&key) {
+        if !seen.insert(key) {
             continue;
         }
-        seen.push(key);
         candidates.push(idx);
         if candidates.len() >= 12 {
             break;
@@ -177,8 +178,8 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
     let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
     let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
 
-    let mut seen: Vec<(u8, Option<i16>, Option<u8>, Option<usize>)> =
-        Vec::with_capacity(actions.len());
+    let mut seen: HashSet<(u8, Option<i16>, Option<u8>, Option<usize>)> =
+        HashSet::with_capacity(actions.len());
     let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(12));
     for (idx, act) in actions.iter().enumerate() {
         let p = act.parameters.as_ref();
@@ -188,10 +189,9 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
             p.and_then(|x| x.stage_area_index),
             p.and_then(|x| x.card_index),
         );
-        if seen.contains(&key) {
+        if !seen.insert(key) {
             continue;
         }
-        seen.push(key);
         candidates.push(idx);
         if candidates.len() >= 12 {
             break;

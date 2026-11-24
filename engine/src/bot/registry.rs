@@ -255,7 +255,12 @@ impl BotKind {
         // UNTRACED by construction — an `eprintln!` in the policy path, and
         // `BOT_STRATEGY.md` section 8.4 records that logging changes outcomes.
         // It finds defects; it never reports numbers.
-        if std::env::var("PROBE").as_deref() == Ok(self.name()) {
+        static PROBE_BOT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        let probe_match = PROBE_BOT
+            .get_or_init(|| std::env::var("PROBE").ok())
+            .as_deref()
+            == Some(self.name());
+        if probe_match {
             if gs.current_phase == crate::types::Phase::Main && !gs.has_pending_choice() {
                 let db = &gs.card_database;
                 let ours = self.choose_action(gs, actions, me, v2_policy, plan);

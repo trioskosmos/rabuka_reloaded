@@ -965,6 +965,17 @@ fn solve_live_set_adversarial_inner(
     //    closeouts and triggers 3-live synergies (e.g. Lanzhu + Eutopia).
     let no_multi = variant::env_once!(bool, std::env::var("V14_NO_MULTI").as_deref() == Ok("1"));
     let no_junk = variant::env_once!(bool, std::env::var("V14_NO_JUNK").as_deref() == Ok("1"));
+    // V17 arm: v8's `V8_LATE_BAND=5` rule (39,000 paired games, +77 net,
+    // p=3.1e-5) was never ported into v15's live-set pair enumeration. From
+    // turn 5 on, a pair that reaches the 5-point band no single card in hand
+    // reaches is the only way to close a score gap; 8.3.15 pools the hearts and
+    // 8.4.7 still pays one placement, so the pair buys exactly a band.
+    let late_band = variant::env_once!(bool, std::env::var("V17_LATE_BAND").as_deref() == Ok("1"));
+    let max_single_score = all_live_slots
+        .iter()
+        .filter_map(|&(_, cid, _)| db.get_card(cid).map(|c| c.get_score()))
+        .max()
+        .unwrap_or(0);
     if no_junk {
         for cand in &mut portfolios {
             cand.junk.clear();
@@ -987,7 +998,8 @@ fn solve_live_set_adversarial_inner(
         || has_unplaceable_rider
         || my_succ >= 1
         || opp_succ >= 1
-        || (my_power >= 7.5 && all_live_slots.len() >= 3);
+        || (my_power >= 7.5 && all_live_slots.len() >= 3)
+        || (late_band && gs.turn_number >= 5 && max_single_score < 5);
     if !no_multi && max_slots >= 2 && all_live_slots.len() >= 2 && allow_2live {
         let mut seen_pairs: Vec<(i16, i16)> = Vec::new();
         for i in 0..all_live_slots.len() {
@@ -1002,6 +1014,13 @@ fn solve_live_set_adversarial_inner(
                 };
                 if seen_pairs.contains(&(c1, c2)) {
                     continue;
+                }
+                if late_band {
+                    let pair_score = i32::from(db.get_card(c1).map(|c| c.get_score()).unwrap_or(0))
+                        + i32::from(db.get_card(c2).map(|c| c.get_score()).unwrap_or(0));
+                    if pair_score < 5 {
+                        continue;
+                    }
                 }
                 seen_pairs.push((c1, c2));
                 let pair = vec![all_live_slots[i].0, all_live_slots[j].0];
@@ -1353,7 +1372,7 @@ fn solve_live_set_adversarial_inner(
     }
 
     let chosen = &portfolios[best_i];
-    if std::env::var("V14_TRACE_DIFF").as_deref() == Ok("1") {
+    if variant::env_once!(bool, std::env::var("V14_TRACE_DIFF").as_deref() == Ok("1")) {
         let (v11_l, v11_j, v11_val, v11_p) =
             live_solver::solve_live_set(gs, me, db, true, usize::MAX);
         if v11_l != chosen.lives || v11_j != chosen.junk {

@@ -37,6 +37,7 @@ use crate::game_state::GameState;
 use crate::player::Player;
 
 use super::strategy_common::{acc_add, Acc, Pool};
+use super::solver::variant;
 
 /// Shared shuffle realisations per live-set decision. Every candidate
 /// portfolio is scored on the SAME realisations, so `p_pass` differences are
@@ -53,11 +54,15 @@ use super::strategy_common::{acc_add, Acc, Pool};
 /// `V8_FLIP_SAMPLES` overrides it so the resolution can be traded against
 /// runtime by measurement instead of by taste.
 pub fn flip_samples() -> usize {
-    std::env::var("V8_FLIP_SAMPLES")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .filter(|&n: &usize| n > 0)
-        .unwrap_or(FLIP_SAMPLES)
+    // Called once per portfolio check, deep inside the exact live solver.
+    // Arena `--env` knobs are fixed before any game starts, so cache per site.
+    variant::env_once!(usize, {
+        std::env::var("V8_FLIP_SAMPLES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|&n: &usize| n > 0)
+            .unwrap_or(FLIP_SAMPLES)
+    })
 }
 
 /// Default realisation count. See [`flip_samples`].
@@ -514,83 +519,135 @@ fn yield_prior(density: Option<f64>) -> Vec<(f64, f64)> {
 /// switch is off. Falls back to `None` (i.e. the prior) if the deck cannot be
 /// read, so this can only ever make the model *less* wrong, never crash a turn.
 fn measured_opp_density(gs: &GameState, me: u8, db: &CardDatabase) -> Option<f64> {
-    if std::env::var("V8_OPP_DENSITY").as_deref() == Ok("off") {
+    if variant::env_once!(bool, std::env::var("V8_OPP_DENSITY").as_deref() == Ok("off")) {
         return None;
+    }
+    // V17 arm: the opponent's discard IS public information (stage, waitroom,
+    // success zone, and a face-up live zone). Track it: start from the same
+    // total blade-heart count our own deck implies, subtract the blade-heart
+    // cards we have actually SEEN in the opponent's public zones, and divide
+    // by the number of cards still hidden in their deck. This is a real
+    // multiset update, unlike the old proxy which just reused OUR deck density.
+    if variant::env_once!(bool, std::env::var("V17_OPP_DENSITY").as_deref() == Ok("1")) {
+        let (_, own_density) = crate::bot::strategy_v4::flip_stats(gs, me, db);
+        let (_, opp) = gs.seated_pair(me);
+        let mut seen = 0usize;
+        let mut seen_bh = 0usize;
+        let mut inspect = |cid: i16| {
+            if cid >= 0 {
+                if let Some(card) = db.get_card(cid) {
+                    seen += 1;
+                    if card.blade_heart.is_some() {
+                        seen_bh += 1;
+                    }
+                }
+            }
+        };
+        for &cid in &opp.stage.stage {
+            inspect(cid);
+        }
+        for &cid in &opp.waitroom.cards {
+            inspect(cid);
+        }
+        for &cid in &opp.success_live_card_zone.cards {
+            inspect(cid);
+        }
+        // Face-down live-zone cards are public only as a COUNT, not an identity.
+        if opp.live_card_zone.face_up {
+            for &cid in &opp.live_card_zone.cards {
+                inspect(cid);
+            }
+        }
+        const DECK_SIZE: f64 = 60.0;
+        if seen >= DECK_SIZE as usize {
+            return None;
+        }
+        let remaining = (own_density * DECK_SIZE - seen_bh as f64) / (DECK_SIZE - seen as f64);
+        return (remaining.is_finite() && remaining > 0.0)
+            .then_some(remaining.clamp(0.02, 0.98));
     }
     let (_, density) = crate::bot::strategy_v4::flip_stats(gs, me, db);
     (density.is_finite() && density > 0.0).then_some(density)
 }
 
 fn opp_gradient_enabled() -> bool {
-    std::env::var_os("V8_OPP_GRADIENT").is_some()
+    variant::env_once!(bool, std::env::var_os("V8_OPP_GRADIENT").is_some())
 }
 
 /// Ensemble determinization over the opponent's unknown heart composition.
 /// See the `V8_OPP_ENSEMBLE` block in `build_with` for why §14.7's measured
 /// inversion calls for it.
 fn opp_ensemble_enabled() -> bool {
-    std::env::var_os("V8_OPP_ENSEMBLE").is_some()
+    variant::env_once!(bool, std::env::var_os("V8_OPP_ENSEMBLE").is_some())
 }
 
 /// `V8_OPP_SCORE_ICONS`: credit the opponent with the yell score icons we credit
 /// ourselves. See the block above `score_dist`'s normalisation in `build_with`.
 fn opp_score_icons_enabled() -> bool {
-    std::env::var_os("V8_OPP_SCORE_ICONS").is_some()
+    variant::env_once!(bool, std::env::var_os("V8_OPP_SCORE_ICONS").is_some())
 }
 
 /// `V8_OPP_SAMPLED_YIELD`: price the opponent's yell yield from the deck in
 /// play instead of `YIELD_PRIOR`. See the `build_with` block for the
 /// measurement that motivates it and the assumption it makes in their place.
 fn opp_sampled_yield_enabled() -> bool {
-    std::env::var_os("V8_OPP_SAMPLED_YIELD").is_some()
+    variant::env_once!(bool, std::env::var_os("V8_OPP_SAMPLED_YIELD").is_some())
 }
 
 /// `V8_OPP_SAMPLED_SCORE`: the score axis only. See the `build_with` block for
 /// why the score axis and the pass axis have to be measured apart.
 fn opp_sampled_score_enabled() -> bool {
-    std::env::var_os("V8_OPP_SAMPLED_SCORE").is_some()
+    variant::env_once!(bool, std::env::var_os("V8_OPP_SAMPLED_SCORE").is_some())
 }
 
 fn opp_sampled_yield_samples() -> usize {
-    std::env::var("V8_OPP_YIELD_SAMPLES")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .filter(|&n: &usize| (1..=4096).contains(&n))
-        .unwrap_or(64)
+    variant::env_once!(usize, {
+        std::env::var("V8_OPP_YIELD_SAMPLES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|&n: &usize| (1..=4096).contains(&n))
+            .unwrap_or(64)
+    })
 }
 
 fn opp_ensemble_samples() -> usize {
-    std::env::var("V8_OPP_ENSEMBLE_N")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok())
-        .filter(|&n: &usize| (1..=4096).contains(&n))
-        .unwrap_or(64)
+    variant::env_once!(usize, {
+        std::env::var("V8_OPP_ENSEMBLE_N")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&n: &usize| (1..=4096).contains(&n))
+            .unwrap_or(64)
+    })
 }
 
 fn assume_commitment_enabled() -> bool {
-    std::env::var_os("V8_NO_ASSUME_COMMIT").is_none()
+    variant::env_once!(bool, std::env::var_os("V8_NO_ASSUME_COMMIT").is_none())
 }
 
 fn assume_set_size() -> usize {
-    std::env::var("V8_ASSUME_SET")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .filter(|&n: &usize| (1..=3).contains(&n))
-        .unwrap_or(1)
+    variant::env_once!(usize, {
+        std::env::var("V8_ASSUME_SET")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|&n: &usize| (1..=3).contains(&n))
+            .unwrap_or(1)
+    })
 }
 
 pub fn assume_commit_rate() -> f64 {
-    std::env::var("V8_ASSUME_COMMIT")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .filter(|w: &f64| w.is_finite() && *w > 0.0 && *w <= 1.0)
+    variant::env_once!(f64, {
+        std::env::var("V8_ASSUME_COMMIT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|w: &f64| w.is_finite() && *w > 0.0 && *w <= 1.0)
         // Measured 2026-10-29 (`live_calibrate`, 2000 games, seed 23, fixed
         // per-check join): the second attacker commits 75.2% of the time
         // against v8's public board, not the 55% guessed here. Raising it cut
         // opp_pass Brier 0.2274 -> 0.1895 and opp_place 0.2484 -> 0.2332;
         // combined with the measured density (default below) it is the best
         // of the nine switch combinations measured that day (0.2193).
-        .unwrap_or(0.752)
+            .unwrap_or(0.752)
+    })
 }
 
 /// The measured second-attacker commit rate as a function of their PUBLIC
@@ -1027,11 +1084,13 @@ impl OppModel {
         // a mis-centred prior, not the inverted-and-flat failure `pass_prob` had
         // (§14.7). That distinction is why this one is actionable and that one
         // was not.
-        let score_bias = std::env::var("V8_OPP_SCORE_BIAS")
-            .ok()
-            .and_then(|v| v.parse::<i32>().ok())
-            .filter(|&k| (-4..=4).contains(&k))
-            .unwrap_or(0);
+        let score_bias = variant::env_once!(i32, {
+            std::env::var("V8_OPP_SCORE_BIAS")
+                .ok()
+                .and_then(|v| v.parse::<i32>().ok())
+                .filter(|&k| (-4..=4).contains(&k))
+                .unwrap_or(0)
+        });
         if score_bias != 0 {
             let mut shifted = [0.0f64; SCORE_SLOTS];
             for (slot, w) in score_dist.iter().enumerate() {
@@ -1188,7 +1247,7 @@ impl OppModel {
                 .min(1.0)
         };
         let commit_rate = if forecast {
-            if std::env::var("V8_OPP_COMMIT_TABLE").as_deref() == Ok("off") {
+            if variant::env_once!(bool, std::env::var("V8_OPP_COMMIT_TABLE").as_deref() == Ok("off")) {
                 assume_commit_rate()
             } else {
                 measured_commit_rate(board_total + blades)
@@ -1208,10 +1267,13 @@ impl OppModel {
         // signal that the bucket analysis missed, and that signal is worth more
         // than the calibration it appeared to lack. Either result is informative
         // and both are cheap at n=1200.
-        let clears = match std::env::var("V8_OPP_CLEARED").ok().and_then(|v| v.parse::<f64>().ok()) {
-            Some(p) if (0.0..=1.0).contains(&p) => p,
-            _ => clears,
-        };
+        let clears = variant::env_once!(Option<f64>, {
+            std::env::var("V8_OPP_CLEARED")
+                .ok()
+                .and_then(|v| v.parse::<f64>().ok())
+                .filter(|p| (0.0..=1.0).contains(p))
+        })
+        .unwrap_or(clears);
         let pass_prob = if set_size == 0 {
             0.0
         } else {

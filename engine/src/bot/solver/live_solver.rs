@@ -18,6 +18,9 @@
 //! 5. **Exact multivariate-hypergeometric own-pass DP** (`v10_live_solver`)
 //!    fed into the **Exact 18-state outer Bellman value table** (`MacroValueTable`).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use crate::bot::strategy_common::{emit_live_set, hc_index, Acc, Pool};
 use crate::bot::v10_live_solver;
 use crate::bot::v8_live::{self, LiveCfg};
@@ -310,34 +313,63 @@ fn estimate_live_success_score_bonus(
 /// `live_card_zone` and running `check_timing` + `trigger_live_start_abilities`
 /// alter any stat, modifier, deck, or zone? If false, `project_live_start_full`
 /// can evaluate directly on `gs` with zero `sim_clone()` and zero engine calls.
-fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i16]) -> bool {
-    let live_card_needs_sim = |cid: i16| -> bool {
-        if cid < 0 {
-            return false;
+const SIM_NEED_LIVE: u8 = 1;
+const SIM_NEED_STAGE: u8 = 2;
+const SIM_NEED_OPP_STAGE: u8 = 4;
+
+thread_local! {
+    /// `needs_live_start_sim` asks the same three questions about the same card
+    /// ids for every portfolio of every leaf (hundreds of times per decision).
+    /// Card abilities and `CardDatabase` are read-only for the whole process,
+    /// so the verdict is a pure function of `cid`: cache it once per thread.
+    static LIVE_SIM_NEED: RefCell<HashMap<i16, u8>> = RefCell::new(HashMap::with_capacity(64));
+}
+
+#[inline]
+fn sim_need_flags(cid: i16, db: &CardDatabase) -> u8 {
+    if cid < 0 {
+        return 0;
+    }
+    LIVE_SIM_NEED.with(|cell| {
+        let mut map = cell.borrow_mut();
+        if let Some(&flags) = map.get(&cid) {
+            return flags;
         }
-        db.get_card(cid).is_some_and(|c| {
-            let ab: &str = &c.ability;
-            // `置けない` is checked directly via `can_place_card_in_zone` without sim_clone.
-            ab.contains("ライブ開始時")
+        let mut flags = 0;
+        if let Some(card) = db.get_card(cid) {
+            let ab: &str = &card.ability;
+            // `置けない` is checked directly via `can_place_card_in_zone`
+            // without sim_clone, so it is deliberately not a sim trigger.
+            if ab.contains("ライブ開始時")
                 || ab.contains("ライブ中")
-                || (ab.contains("常時") && !ab.contains("成功ライブカード置き場に置くことができない"))
-        })
-    };
-    let stage_card_needs_sim = |cid: i16| -> bool {
-        if cid < 0 {
-            return false;
-        }
-        db.get_card(cid).is_some_and(|c| {
-            let ab: &str = &c.ability;
-            ab.contains("ライブ開始時")
+                || (ab.contains("常時")
+                    && !ab.contains("成功ライブカード置き場に置くことができない"))
+            {
+                flags |= SIM_NEED_LIVE;
+            }
+            if ab.contains("ライブ開始時")
                 || ab.contains("ライブ中")
                 || ab.contains("ライブカード置き場")
                 || (ab.contains("常時")
                     && (ab.contains("ライブ")
                         || (ab.contains("手札") && !ab.contains("手札にあるこの"))))
-        })
-    };
-    if live_ids.iter().any(|&cid| live_card_needs_sim(cid)) {
+            {
+                flags |= SIM_NEED_STAGE;
+            }
+            if ab.contains("ライブ開始時") || ab.contains("ライブ中") {
+                flags |= SIM_NEED_OPP_STAGE;
+            }
+        }
+        map.insert(cid, flags);
+        flags
+    })
+}
+
+fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i16]) -> bool {
+    if live_ids
+        .iter()
+        .any(|&cid| sim_need_flags(cid, db) & SIM_NEED_LIVE != 0)
+    {
         return true;
     }
     if gs
@@ -345,7 +377,7 @@ fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i
         .stage
         .stage
         .iter()
-        .any(|&cid| stage_card_needs_sim(cid))
+        .any(|&cid| sim_need_flags(cid, db) & SIM_NEED_STAGE != 0)
     {
         return true;
     }
@@ -354,13 +386,7 @@ fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i
         .stage
         .stage
         .iter()
-        .any(|&cid| {
-            cid >= 0
-                && db.get_card(cid).is_some_and(|c| {
-                    let ab: &str = &c.ability;
-                    ab.contains("ライブ開始時") || ab.contains("ライブ中")
-                })
-        })
+        .any(|&cid| sim_need_flags(cid, db) & SIM_NEED_OPP_STAGE != 0)
     {
         return true;
     }

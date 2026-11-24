@@ -548,6 +548,11 @@ pub fn execute_action(gs: &mut GameState, action: &Action) -> Result<(), String>
         ability_index,
     );
     if result.is_ok()
+        // Speculative bot simulations clear `game_state_history` when they are
+        // cloned and never read it, so a full 20-zone hash + O(n) history scan
+        // per action can only buy a Rule 12-1 protocol that cannot fire within
+        // a search horizon. Real turns still record every boundary.
+        && !crate::core::runtime_flags::is_search_quiet()
         && !gs.has_pending_choice()
         && !matches!(
             action.action_type,
@@ -1610,13 +1615,16 @@ fn generate_mulligan_actions(game_state: &GameState) -> Vec<Action> {
 /// The cost of paying for `card_id` to be replaced, including the constant cost
 /// modifiers it carries (e.g. 唐 可可 +2). Parity with core/player.rs baton
 /// payment, so the two must not drift.
-fn stage_play_cost(game_state: &GameState, card_id: i16) -> u8 {
+fn stage_play_cost(game_state: &GameState, card_id: i16, arriver_id: i16) -> u8 {
     game_state
         .card_database
         .get_card(card_id)
         .and_then(|c| c.cost)
         .map(|base| {
-            crate::constants::floored_cost(base, game_state.mods.get_cost_modifier(card_id))
+            // Q326: the +1 baton bonus only applies to a μ's arriver.
+            let modifier = game_state.mods.get_cost_modifier(card_id)
+                + crate::ability::util::baton_grant_adjustment(game_state, card_id, arriver_id);
+            crate::constants::floored_cost(base, modifier)
         })
         .unwrap_or(0)
 }
@@ -1646,6 +1654,7 @@ fn double_baton_options(
     baton_touch_protected: [bool; 3],
     effective_cost: u8,
     active_energy_count: u8,
+    arriver_id: i16,
 ) -> Vec<DoubleBatonOption> {
     let mut occupied: [(usize, MemberArea, i16); 3] = [(0, MemberArea::Center, -1); 3];
     let mut occupied_count = 0;
@@ -1662,7 +1671,8 @@ fn double_baton_options(
             let (_, area1, card1) = occupied[i];
             let (_, area2, card2) = occupied[j];
             let cost = effective_cost.saturating_sub(
-                stage_play_cost(game_state, card1) + stage_play_cost(game_state, card2),
+                stage_play_cost(game_state, card1, arriver_id)
+                    + stage_play_cost(game_state, card2, arriver_id),
             );
             if active_energy_count >= cost {
                 pairs.push(DoubleBatonOption { areas: [area1, area2], placement: area1, cost });
@@ -1731,6 +1741,7 @@ fn area_candidates_for<'a>(
     card_cost: u8,
     effective_cost: u8,
     active_energy_count: u8,
+    arriver_id: i16,
     display: bool,
 ) -> ([AreaCandidate<'a>; 3], bool) {
     let mut candidates: [AreaCandidate; 3] = core::array::from_fn(|slot| AreaCandidate {
@@ -1761,7 +1772,7 @@ fn area_candidates_for<'a>(
             continue;
         };
         let cost = effective_cost
-            .saturating_sub(stage_play_cost(game_state, existing_member_id));
+            .saturating_sub(stage_play_cost(game_state, existing_member_id, arriver_id));
         if active_energy_count < cost {
             continue;
         }
@@ -1941,6 +1952,7 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                             card_cost,
                             effective_cost,
                             active_energy_count,
+                            *card_id,
                             display,
                         )
                     };
@@ -1954,6 +1966,7 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                             baton_touch_protected,
                             effective_cost,
                             active_energy_count,
+                            *card_id,
                         );
                         if pairs.is_empty() {
                             None

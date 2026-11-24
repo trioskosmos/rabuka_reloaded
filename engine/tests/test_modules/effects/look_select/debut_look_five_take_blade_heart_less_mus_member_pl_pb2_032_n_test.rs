@@ -150,6 +150,45 @@ fn only_blade_heart_free_mus_members_are_selectable() {
     );
 }
 
+/// Negative half: when every looked card is excluded (either it has a blade heart
+/// or it is not μ's), nothing may enter hand — the 「1枚まで」 pick is skippable.
+#[test]
+fn no_blade_heart_free_mus_member_takes_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+    for c in [NON_MUS, BH_MEMBER, NON_MUS, BH_MEMBER, NON_MUS] {
+        let id = game.new_id(c);
+        put_on_deck_top(&mut game, 0, id);
+    }
+    game.state.player1.hand.cards.push(game.new_id(NO_BH));
+    let rin = game.id(RIN);
+    game.state.player1.hand.cards.push(rin);
+    game.give_energy(20);
+    game.play_to_stage(rin, MemberArea::Center);
+    game.drain_auto_ability_choices();
+    game.select_indices(&[0]); // pay the mandatory discard
+    let hand0 = game.state.player1.hand.cards.clone();
+
+    // Strict: the only prompt this fixture may raise is the optional look pick.
+    loop {
+        match game.state.get_pending_choice().cloned() {
+            Some(rabuka_engine::ability::types::Choice::SelectCard { .. }) => {
+                game.select_indices(&[]); // skip — all candidates excluded
+            }
+            None => break,
+            other => panic!("unexpected prompt in the no-match case: {other:?}"),
+        }
+    }
+    game.state.process_pending_auto_abilities("player1");
+
+    assert_eq!(
+        game.state.player1.hand.cards, hand0,
+        "no qualifying card → nothing added to hand"
+    );
+}
+
 /// DIAGNOSTIC (removed): it served its purpose — proving the engine was innocent when
 /// the pool was built with `push` instead of `put_on_deck_top` — and is not a gate.
 

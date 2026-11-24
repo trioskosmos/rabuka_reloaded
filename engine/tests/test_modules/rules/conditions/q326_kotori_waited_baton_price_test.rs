@@ -18,6 +18,8 @@ const KOTORI: &str = "PL!-bp8-003-R＋";
 /// 西木野真姫 `PL!-sd1-006-SD` — cost 9, μ's, the baton arriver. With the ruling's
 /// −5 the center price is 4; with the ordinary −4 it is 5.
 const ARRIVER: &str = "PL!-sd1-006-SD";
+/// Aqours, cost 9 — NOT μ's, so the printed +1 must not apply.
+const NON_MUS_ARRIVER: &str = "PL!S-bp5-016-N";
 
 fn setup(wait_kotori: bool) -> (TestGame, i16, i16) {
     let db = load_real_database();
@@ -100,6 +102,115 @@ fn q326_active_kotori_center_baton_price_is_five() {
     assert_eq!(
         cost, 5,
         "Q326: with an active source there is no +1; the price is 9 − 4 = 5"
+    );
+}
+
+/// Q326 — the +1 is conditional on the ARRIVER being μ's. An Aqours member of
+/// the same cost baton-touching the same waited ことり gets the ordinary −4, so
+/// the center price is 5, not 4.
+#[test]
+fn q326_non_mus_arriver_gets_only_the_ordinary_four() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let kotori = game.new_id(KOTORI);
+    let arriver = game.new_id(NON_MUS_ARRIVER);
+    game.assert_card_identity(arriver, NON_MUS_ARRIVER);
+    assert_eq!(game.db.get_card(arriver).and_then(|c| c.cost), Some(9));
+    assert!(game.db.get_card(arriver).is_some_and(|c| &*c.group != "μ's"));
+    game.state.player1.stage.stage = [-1, kotori, -1];
+    game.state.mods.add_orientation_modifier(kotori, "wait");
+    game.state.player1.hand.cards.push(arriver);
+    game.give_energy(10);
+    game.state.recalculate_constants();
+
+    let (is_baton, cost) = center_price(&game, arriver);
+    assert!(is_baton, "premise: center is a baton touch");
+    assert_eq!(
+        cost, 5,
+        "Q326: the print says the +1 applies only against a μ's member — an \
+         Aqours arriver pays the ordinary 9 − 4 = 5"
+    );
+}
+
+/// Q326 double-baton parity: the ENERGY ACTUALLY PAID must equal the price the
+/// generated action advertises. The single-baton path and the action generator
+/// both add `baton_grant_adjustment`; the double-baton payment path used to omit
+/// it, so a NON-μ's arriver over two waited μ's sources was advertised at one
+/// price but charged one energy less per source.
+#[test]
+fn q326_double_baton_non_mus_arriver_pays_the_advertised_price() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    // Two waited μ's sources carrying ことり's +1 grant → each get_cost_modifier
+    // is (cost + 1), and for a non-μ's arriver the adjustment subtracts the +1.
+    let kotori = game.new_id(KOTORI); // cost 4
+    let maki = game.new_id("PL!-sd1-006-SD"); // cost 9, μ's
+    let sumire = game.new_id("PL!SP-bp4-004-P"); // non-μ's, double-baton constant
+    game.assert_card_identity(sumire, "PL!SP-bp4-004-P");
+    assert!(game.db.get_card(sumire).is_some_and(|c| &*c.group != "μ's"));
+    game.state.player1.stage.stage = [kotori, maki, -1];
+    game.state.mods.add_orientation_modifier(kotori, "wait");
+    game.state.mods.add_orientation_modifier(maki, "wait");
+    game.add_to_hand(sumire);
+    let filler = game.id("PL!-sd1-010-SD");
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    game.give_energy(22);
+    game.state.recalculate_constants();
+
+    let advertised = {
+        let actions = rabuka_engine::game_setup::generate_possible_actions(&game.state);
+        let a = actions
+            .iter()
+            .find(|a| {
+                a.action_type == rabuka_engine::game_setup::ActionType::PlayMemberToStage
+                    && a.parameters.as_ref().and_then(|p| p.card_id) == Some(sumire)
+                    && a.parameters
+                        .as_ref()
+                        .and_then(|p| p.card_indices.as_ref())
+                        .is_some_and(|ix| ix.len() == 2)
+            })
+            .expect("Q326: the non-μ's double baton must be offered")
+            .clone();
+        let pairs = a
+            .parameters
+            .and_then(|p| p.double_baton_pairs)
+            .expect("Q326: double-baton pairs must be advertised");
+        pairs
+            .iter()
+            .find(|pair| pair.placement == "center")
+            .expect("Q326: a center-placement double baton must be offered")
+            .cost
+    };
+    // ことり is waited and carries the +1 grant ability herself (so the
+    // non-μ's arriver gets −1 from baton_grant_adjustment), while 真姫 has the
+    // +1 applied as a modifier but no local grant ability (adjustment 0):
+    // 22 − [(4+1−1) + (9+1)] = 22 − 14 = 8. The pre-fix payment path omitted
+    // BOTH adjustments and charged a discount of 15 → only 7 energy paid.
+    assert_eq!(advertised, 8, "Q326: advertised double-baton price");
+
+    let before = game.state.player1.energy_zone.active_count();
+    game.play_to_stage_double_baton(sumire, MemberArea::Center, MemberArea::LeftSide, MemberArea::Center);
+    let after = game.state.player1.energy_zone.active_count();
+    // Strictly drain any prompts the 登場 raises; none may change the price.
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 8, "Q326: runaway prompt");
+        match choice {
+            rabuka_engine::ability::types::Choice::SelectTarget { .. }
+            | rabuka_engine::ability::types::Choice::SelectCard { .. } => {
+                game.select_indices(&[]);
+            }
+            other => panic!("Q326: unexpected prompt: {other:?}"),
+        }
+    }
+    assert_eq!(
+        before - after,
+        advertised,
+        "Q326: energy paid must equal the advertised price — the double-baton \
+         payment path must apply the same baton_grant_adjustment as the generator"
     );
 }
 

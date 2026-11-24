@@ -1159,10 +1159,17 @@ impl super::TurnEngine {
                             .get_card(cid)
                             .and_then(|c| c.cost)
                             .map(|base| {
-                                crate::constants::floored_cost(
-                                    base,
-                                    game_state.mods.get_cost_modifier(cid),
-                                )
+                                // Q326: parity with single-baton payment
+                                // (below) and with the offered price in
+                                // game_setup::stage_play_cost. The +1 baton
+                                // bonus only applies to a μ's arriver — omitting
+                                // it here under-charged double batons while the
+                                // action generator advertised the full price.
+                                let modifier = game_state.mods.get_cost_modifier(cid)
+                                    + crate::ability::util::baton_grant_adjustment(
+                                        game_state, cid, card_id,
+                                    );
+                                crate::constants::floored_cost(base, modifier)
                             })
                             .unwrap_or(0)
                     })
@@ -1471,7 +1478,11 @@ impl super::TurnEngine {
             .active_player()
             .stage
             .get_area(area)
-            .map(|cid| game_state.mods.get_cost_modifier(cid))
+            .map(|cid| {
+                // Q326: the +1 baton bonus is only valid for a μ's arriver.
+                game_state.mods.get_cost_modifier(cid)
+                    + crate::ability::util::baton_grant_adjustment(game_state, cid, card_id)
+            })
             .unwrap_or(0);
         // Full play cost (reductions incl. conditions + set-override), computed
         // HERE while the card is still in hand so per-unit hand counts are
@@ -1504,6 +1515,23 @@ impl super::TurnEngine {
         game_state.baton_touch_zero_cost = baton_touch_used && cost_paid == 0;
         game_state.baton_touch_replaced_member_cost = replaced_member_cost;
         game_state.baton_touch_replaced_member_id = replaced_member_id;
+
+        // Q335 — baton touch step 2 (old card → waitroom) precedes step 4
+        // (new card → stage). A state-based 自動 such as 徒町小鈴's
+        // 「ほかの『DOLLCHESTRA』がいないとき、このメンバーを控え室に置く」
+        // must observe the transient window: the old member is gone and the
+        // arriver has not landed yet. Restore that window briefly, let the
+        // state-based autos fire, then put the arriver back. Q336's
+        // effect-placement path never passes through this block, so it does
+        // NOT create the window (the printed いいえ is preserved).
+        if baton_touch_used && replaced_member_id.is_some() {
+            let slot = area as usize;
+            let arriver = game_state.active_player().stage.stage[slot];
+            game_state.active_player_mut().stage.stage[slot] = -1;
+            Self::trigger_auto_abilities_for_player(game_state, &player_id);
+            game_state.process_pending_auto_abilities(&player_id);
+            game_state.active_player_mut().stage.stage[slot] = arriver;
+        }
 
         // Replacement appearance rules (PL!-pb2-002-PP 絢瀬絵里): resolved ONCE, here,
         // as the card lands. Deliberately not a constant — see

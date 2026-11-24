@@ -129,7 +129,7 @@ for a progress tracker.
 | Q | File |
 |---|---|
 | Q283–Q286 | `engine/tests/test_modules/rules/conditions/q283_q284_q285_q286_orange_heart_rulings_test.rs` |
-| Q287 | **not yet written** (see "Still open") |
+| Q287 | `engine/tests/test_modules/rules/trigger_paths/q287_live_zone_emptied_other_live_starts_test.rs` (2, with intact-zone control) |
 | Q288, Q289 | `engine/tests/test_modules/rules/trigger_paths/q288_q289_same_timing_newcomer_test.rs` (5, with positive controls) |
 | Q291 | `engine/tests/test_modules/rules/trigger_paths/q291_reveal_pool_not_live_zone_test.rs` (2) |
 | Q295, Q304, Q305, Q319 | `engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs` + the two baton test files (engine fixes recorded in FINDINGS) |

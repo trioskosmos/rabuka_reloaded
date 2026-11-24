@@ -6836,6 +6836,16 @@ def _infer_move_source(action, text, cached_source):
         action["source"] = "energy_zone"
     if "source" in action:
         return
+    # 「このメンバーを控え室に置く」 (徒町小鈴 ab#1 自動): the ACTING member
+    # leaves play from the stage. The generic discard fallback below would
+    # decode `source: hand`, so the effect silently no-ops. This phrase is
+    # unique in the corpus to that ability; the same wording as a COST
+    # (さやか 起動) already carries an explicit source/self_cost and returns
+    # at the guard above.
+    if action.get("destination") == "discard" and "このメンバーを控え室に置く" in text:
+        action["source"] = "stage"
+        action["self_cost"] = True
+        return
     dest = action.get("destination", "")
     for phrases, zone in _PRONOUN_SOURCE_PHRASES:
         if any(phrase in text for phrase in phrases):

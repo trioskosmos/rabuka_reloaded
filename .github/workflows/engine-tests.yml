@@ -10,6 +10,9 @@ on:
       - 'cards/compile_cards.py'
       - 'cards/build_lib.py'
       - 'cards/refresh.py'
+      - 'cards/semantic_invariants.py'
+      - 'cards/test_inventory.py'
+      - 'docs/**'
       - 'cards/ability_extraction/**'
       - 'cards/generate_condition_decoder.py'
       - 'cards/generate_effect_decoder.py'
@@ -24,6 +27,9 @@ on:
       - 'cards/compile_cards.py'
       - 'cards/build_lib.py'
       - 'cards/refresh.py'
+      - 'cards/semantic_invariants.py'
+      - 'cards/test_inventory.py'
+      - 'docs/**'
       - 'cards/ability_extraction/**'
       - 'cards/generate_condition_decoder.py'
       - 'cards/generate_effect_decoder.py'
@@ -123,3 +129,23 @@ jobs:
             echo "== $f"
             python3 "$f"
           done
+
+      # Structural invariants on the parsed corpus. The wire-contract tests
+      # above prove emitted NAMES are executable; they cannot see a well-named
+      # but impossible SHAPE (empty sequential, values narrowed by count,
+      # conditional_on_result with no primary). Those shapes are the class of
+      # defect that passes every freshness gate while the card does nothing.
+      # A fresh violation is a parser bug; the baseline must stay empty.
+      - name: Check semantic invariants
+        run: python3 cards/semantic_invariants.py
+
+      # The canonical local gate. Until this step existed CI ran the cargo and
+      # wire-contract checks but NEVER the generated-doc freshness / ratchet
+      # checks — so a stale TEST_COVERAGE.md, TEST_QUALITY.md or a tampered
+      # soft-guard/drain-loop baseline merged green. `refresh.py --check` folds
+      # in `test_inventory.py --check` (docs + ratchets), name_key freshness,
+      # card-art parity (optional), the wire-contract tests and the semantic
+      # invariants above; running it is the single source of truth for "all
+      # gates clean". It is verify-only and writes nothing.
+      - name: Check generated artifacts, docs and quality ratchets
+        run: python3 cards/refresh.py --check

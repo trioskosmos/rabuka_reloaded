@@ -116,6 +116,11 @@ def test_nothing_to_carry_reports_nothing():
 
 
 if __name__ == "__main__":
+    import sys
+
     from _runner import run_module
 
-    run_module(globals())
+    # Every other test module exits with run_module's status. Without sys.exit
+    # a failure here returned 0, so CI's wire-contract loop could not fail on
+    # this module at all.
+    sys.exit(run_module(globals()))

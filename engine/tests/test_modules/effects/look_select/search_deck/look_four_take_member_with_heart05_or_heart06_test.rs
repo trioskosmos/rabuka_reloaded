@@ -22,6 +22,35 @@ fn fire_debut_accept(game: &mut TestGame, me: i16) {
     }
 }
 
+/// Negative half of the printed heart05 OR heart06 filter: a member holding
+/// neither colour must not be taken, and the leftover cards still go to the
+/// waiting room so the ability actually resolved.
+#[test]
+fn pl_bp5_014_n_debut_rejects_a_member_with_neither_named_heart() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+
+    let me = game.id("PL!-bp5-014-N");
+    game.state.player1.stage.stage[1] = me;
+    game.add_to_hand(game.new_id(FILLER));
+    // 星空 凛 PR-014 prints heart04 only — neither heart05 nor heart06.
+    let no_match = game.new_id("PL!-PR-014-PR");
+    game.state.player1.main_deck.cards.insert(0, no_match);
+
+    fire_debut_accept(&mut game, me);
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&no_match),
+        "neither heart05 nor heart06 → the card must not be added to hand"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&no_match),
+        "「残りを控え室に置く」 — the rejected card still reaches the waitroom"
+    );
+}
+
 #[test]
 fn pl_bp5_014_n_debut_look_four_takes_member_with_heart06() {
     let db = load_real_database();

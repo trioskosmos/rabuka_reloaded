@@ -377,6 +377,30 @@ Every arm below was tested head-to-head against `v15` (paired, both seats):
 - **3-deck interventional leaf weight sweep** (`alpha`, `blades/hearts`, `has_hand_live`, `baton_up`, `hand_len`, `800g` each across `idou`/`aqours`/`nijigaku`): **47.75% – 50.75%**. `v15` sits on a flat local optimum of its 1-turn linear leaf.
 - **Replay-found `choice_eval` dedup fix & match-point `rider_bonus` fix** (`aqours_cup`, `400g` each): **199 – 201 (49.75%)** and **197 – 203 (49.25%)**; the affected edge cases occur in <2% of turns.
 
+## 4.10 Wave 2 Speedups, SPSA / Cross-Deck / PIMC Measurements, and Deck Audit (2026-11-24)
+
+### Additional engine & solver speedups (verified zero strength loss)
+- **`v10_live_solver.rs`**: precomputed `C(n, k)` table (`n <= 64, k <= 32`), stack-allocated `SmallVec` category folding, and thread-local reusable `DP_MEMO` (`.clear()` instead of per-call heap `HashMap` alloc/free).
+- **`v8_model.rs` / `live_solver.rs` / `live_game.rs`**: zero-`HeartMap` `card_yell_icons_fast`, per-leaf hoisted `DeckYellCache` (single `main_deck` scan shared across all 1/2/3-live portfolios), tightened `needs_live_start_sim` (skips irrelevant stage `常時`/`自動` cards), and `env_once!` caching for `V14_NO_MULTI`/`V14_NO_JUNK`/`V11_NO_*`.
+- **`main_dag.rs`**: `track_root_states: bool` skips unused `root_best` `GameState::clone()`s across Pass 1–3 when lookahead is off (`v15`).
+- **`modifiers.rs` & `runtime_flags.rs`**: clear 5 transient `recalculate_constants` scratch buffers before storing back onto `GameState` (zero-alloc `GameState::clone()` for empty scratch maps); added thread-local `SearchQuietGuard` to suppress action-display formatting and logging during Web UI `v15` / `/api/bot/eval` search.
+- **Measured (`v15 vs v15`, `--seed 11`)**: single-thread 8g `aqours_cup` **4.84s → 3.10s (1.56× faster, −36%)** with `--release` (ThinLTO, `CARGO_INCREMENTAL=0`); 40g `aqours_cup` in `deck_audit.py` **10.27s → 5.70s (1.80× faster)** with 12 threads.
+
+### Three additional negative/flat axes tested vs `v15` (scaffolding removed)
+- **16-parameter SPSA joint weight tuning** (`θ+ vs θ-` CRN-paired, 2,400 SPSA games + 1,200 held-out val on seed 99): **301–299 (50.17%)** at iter 8, **296–304 (49.33%)** at iter 16. Per-deck SPSA on `5CP3Z idou` reached 213–187 (53.25%) on seed 99 but reverted to **188–212 (47.0%)** on fresh seed 2026 (3-deck total **587–613, 48.9%**).
+- **Cross-deck omniscient Live-Set ceiling (`vbr15 vs v15`, 300g across `aqours vs nijigaku`, `nijigaku vs idou`, `hasunosora vs liella`)**: **155 vs 159 (−1.3 pp)** — confirms ~0 pp Live-Set hidden-info ceiling even in asymmetric cross-deck play.
+- **Multi-turn CRN PIMC (`v15` + 8-world 2-turn CRN rollouts on close Main moves `gap <= 0.10`, 600g across 3 decks)**: **296–304 (49.3%)**, ~6× slower.
+
+### Deck Auditor (`tools/deck_audit.py`)
+- Added 2-tier Deck Auditor (Tier 1 exact hypergeometric curve + blade-heart% + color match + live ceiling; Tier 2 `v15 vs v15` cross-deck gauntlet).
+- Across all 10 playable 60-card default decks, `nijigaku_cup` (50.8%), `5CP3Z idou` (50.8%), and `aqours_cup` (48.3%) form a top-3 RPS triangle; `fade deck` (95.3 static → 26.7% arena) exposed the key structural blind spot of naive static scoring: zero early-turn lives (`req <= 5`) + hollow mid-curve (`30/5/13`).
+
+### `--optimize DECK` — static proposals with a three-gate v15 validation (2026-11-24)
+- Added an automated hill-climber: each step re-audits the *current* deck, takes the lowest-fit slot (ties → larger playset), and generates candidates restricted to the same type, cost/score band, dominant tribal group, and payable heart colors. Candidates are deduplicated by base card number so rarity printings of one card are not re-proposed. Swaps are applied **in place** in the decklist so a revert restores the exact original order (deck order measurably changes seeded games).
+- Every candidate is screened `v15 vs v15` in both seats on one seed; the screen winner is re-run on a fresh seed and accepted only on the **pooled** two-seed win rate (`--min-edge`, default >50%). Every accepted swap is then validated as part of the combined deck against the original; if the combined gate fails, swaps are reverted one at a time until it passes. `--apply` writes only a deck that survived all three gates.
+- Measured finding: per-card fit is a *proposal* heuristic, not an outcome predictor. On `fade deck`, replacing off-group/no-blade members with 77-fit in-group cards (e.g. 澁谷かのん / 米女メイ) screened at **32–45%** — plainly worse despite the static gains — while a single-seed confirmation once accepted a swap that then lost the combined gate (42.5%). The pooled + combined gates reject these; `--slots 3 --candidates 4 --games 20 --confirm-games 40` rejected all three `fade deck` proposals in the final run.
+- Usage: `py -3 tools/deck_audit.py --optimize aqours_cup --games 40 --candidates 5 --apply`; `--tier1-only` prints static proposals without any arena runs.
+
 ---
 
 ## 5. Known Remaining Gaps

@@ -63,6 +63,34 @@ fn pl_s_pb1_014_n_debut_look_four_takes_live_requiring_heart02() {
     assert!(game.state.player1.hand.cards.contains(&seed));
 }
 
+/// Negative half of the heart02 OR filter: a live that does not require heart02
+/// must not be taken even though it is a live card.
+#[test]
+fn pl_s_pb1_014_n_debut_rejects_a_live_without_heart02() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+
+    let me = game.id("PL!S-pb1-014-N");
+    game.state.player1.stage.stage[1] = me;
+    game.add_to_hand(game.new_id(FILLER));
+    // A live requiring other colours only — excluded by the printed OR filter.
+    let no_match = game.new_id("PL!-bp8-019-L");
+    game.state.player1.main_deck.cards.insert(0, no_match);
+
+    fire_debut_accept(&mut game, me);
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&no_match),
+        "a live without heart02 in its need_heart must not enter hand"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&no_match),
+        "「残りを控え室に置く」 — the rejected live still reaches the waitroom"
+    );
+}
+
 fn fire_debut_accept(game: &mut TestGame, me: i16) {
     fire_trigger(game, me, AbilityTrigger::Debut, "登場");
     assert!(

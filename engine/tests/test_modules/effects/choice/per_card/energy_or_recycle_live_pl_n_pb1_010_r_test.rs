@@ -69,6 +69,37 @@ fn pl_n_pb1_010_r_energy_option_activates_exactly_one_energy() {
     );
 }
 
+/// Negative for the recycle option: with NO 虹ヶ咲 live in the waiting room,
+/// choosing that option must not add anything to the deck or raise a pick.
+#[test]
+fn pl_n_pb1_010_r_recycle_option_with_no_waitroom_live_adds_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let member = game.id(NIJI_CHOICE);
+    fill_deck(&mut game, "p1", 5);
+    game.state.player1.stage.stage[1] = member;
+    let deck0 = game.state.player1.main_deck.cards.clone();
+
+    fire_trigger(
+        &mut game,
+        member,
+        rabuka_engine::core::types::AbilityTrigger::Debut,
+        "登場",
+    );
+    assert!(game.has_pending_choice(), "the two-option 登場 choice is offered");
+    game.select_choice_option(1); // recycle live
+    game.state.process_pending_auto_abilities("player1");
+
+    assert_eq!(
+        game.state.player1.main_deck.cards, deck0,
+        "no waitroom live → nothing may be placed on the deck"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "no card pick should be raised for an empty pool"
+    );
+}
+
 /// Option 1: 自分の控え室にある『虹ヶ咲』のライブカードを2枚まで好きな順番で
 /// デッキの上に置く.
 ///

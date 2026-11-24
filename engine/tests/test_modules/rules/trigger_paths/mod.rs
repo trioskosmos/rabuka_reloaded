@@ -12,6 +12,7 @@ pub mod q288_q289_same_timing_newcomer_test;
 pub mod q291_reveal_pool_not_live_zone_test;
 pub mod q323_eri_blade_no_extra_yell_test;
 pub mod q327_live_start_blade_colour_order_test;
+pub mod q335_q336_kosuzu_leave_play_window_test;
 pub mod q339_refresh_triggers_waitroom_to_deck_auto_test;
 pub mod retrieval_placement_blade_ability_chain_test;
 pub mod sibling_abilities_on_one_card_interact_test;

@@ -266,6 +266,11 @@ pub(crate) fn place_card_with_stage_choice(
         // Q301 — 西木野真姫's 登場 reveals CROSSROADS from hand; on an accepted
         // success-zone replacement that card returns concealed to hand (the
         // live-phase path, where it was already public, still uses waitroom).
+        // The card-number literal is load-bearing: the reveal→success-zone path
+        // does NOT reach this helper with `from_hand = true`, so the source
+        // checks at the call sites alone are not enough. Keep the assignment
+        // before the destination check — the reveal move's dest is not the
+        // success zone, but the replacement prompt consumed later reads it.
         let revealed_from_hand = from_hand
             || gs.activating_card
                 .and_then(|id| gs.card_database.get_card(id))

@@ -24,12 +24,13 @@ _trigger event hand-pushed with no real ability resolution in the same fn (weake
 
 None.
 
-## pendency_only (1)
+## pendency_only (2)
 
 _has_pending_choice asserted without choice identity (pending_choice_type/summary/answer) or outcome asserts_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
+| `engine/tests/test_modules/effects/gain/hearts/color_choice/chosen_color_transform_live_start_test.rs` | `lanzhu_pl_n_pb1_036_n_bystander_keeps_its_original_hearts` | 70 |  |
 | `engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs` | `cl1_005_declining_leaves_the_deck_untouched` | 78 |  |
 
 ## assert_only_negative (2)
@@ -59,7 +60,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (60)
+## drain_zero_may_decline (64)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD WAS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the first two read were exemplars that already stated the prompt. Read a row as 'spend five minutes here', not as a list of that many problems. The `detail` column splits the bucket: **prompt stated — resolved** rows call one of the harness helpers that names the prompt (pending_choice_type / assert_select_card / pending_choice_summary / …), which is exactly the remedy, so they are finished; **prompt NOT stated — review** rows are the real work list and sort first. That work list is now EMPTY — every remaining row reads resolved (the bucket itself also shrank, from 61 to 56, because five files stopped draining with a raw `select_indices(&[0])` at all) — so the detector is a regression tripwire from here on: a new review row means somebody added a test that drains `[0]` against an absence assertion without naming the prompt it is answering_
 
@@ -88,16 +89,20 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/effects/look_select/look_and_filter/or_card_types_heart05_threshold_look_test.rs` | `PL!S-pb1-015-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/look_and_filter/per_group_take_one_from_look_five_test.rs` | `PL!SP-bp5-007-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs` | `PL!-pb1-016-R,PL!-sd1-004-SD` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/effects/look_select/pb2_debut_look_four_take_mus_live_need_hearts_eight_pl_pb2_008_pp_test.rs` | `PL!-pb2-008-PP` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/pb2_kidou_look_three_take_printemps_member_pl_pb2_026_n_test.rs` | `PL!-pb2-008-PP,PL!-pb2-026-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs` | `PL!S-bp3-009-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/debut_group_look_three_reveal_test.rs` | `PL!N-sd2-009-SD2` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/look_five_reveal_cost9_group_member_test.rs` | `PL!-bp5-002-R,PL!HS-bp5-008-R,PL!N-bp5-009-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/look_four_take_live_with_heart_requirement_test.rs` | `PL!S-pb1-013-N,PL!S-pb1-014-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/optional_hand_discard_cost_look_three_take_one_test.rs` | `PL!-sd1-015-SD` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/effects/look_select/reveal/paid_discard_filtered_look_reveal_to_hand_test.rs` | `PL!HS-bp1-011-PR,PL!N-bp3-012-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/effects/look_select/reveal/paid_discard_look_reveal_group_card_test.rs` | `PL!N-sd2-012-SD2,PL!SP-pb1-015-N,PL!SP-pb1-016-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs` | `PL!-bp5-002-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_group_member_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/look_five_take_group_live_card_test.rs` | `PL!-sd1-004-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_double_heart04_test.rs` | `PL!S-bp5-007-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_heart05_or_heart06_test.rs` | `PL!-bp5-014-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/optional_discard_look_five_take_unit_live_test.rs` | `PL!HS-bp1-009-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/paid_energy_look_five_fetches_group_member_test.rs` | `PL!SP-bp1-010-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/unit_filter_look_and_live_only_cost_test.rs` | `PL!SP-pb1-015-N` | 1 | prompt stated — resolved |

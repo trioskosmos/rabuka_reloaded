@@ -62,6 +62,110 @@ fn leaf_weights() -> (f64, f64, f64) {
 // the term is active, so the arm is a single-variable change against v15.
 static LEARNED_VALUE_NET: std::sync::OnceLock<Option<PolicyNet>> = std::sync::OnceLock::new();
 static LEARNED_VALUE_W: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+/// `V15_LEARNED_BLEND=1` ADDS the fitted term to the existing `dev_v` instead
+/// of replacing it. Use this when the net was trained on `outcome - leaf`
+/// (a residual): replacing the leaf would then double-count nothing but would
+/// throw away the hand-built term the residual was fitted on top of.
+static LEARNED_BLEND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Tiny 120 -> 32 -> 16 -> 1 residual evaluator (4,417 f32 weights). Unlike
+/// the 512x2940 net this topology was validated offline on the SAME compact
+/// feature slice it reads here: leaf proxy r=0.398, leaf+residual r=0.496.
+/// `learned_value_net` is still required as the encoder; the small net only
+/// supplies the leaf value.
+struct CompactNet {
+    w1: [[f32; 120]; 32],
+    b1: [f32; 32],
+    w2: [[f32; 16]; 32],
+    b2: [f32; 16],
+    w3: [f32; 16],
+    b3: f32,
+}
+
+static COMPACT_VALUE: std::sync::OnceLock<Option<CompactNet>> = std::sync::OnceLock::new();
+
+fn compact_net() -> Option<&'static CompactNet> {
+    COMPACT_VALUE
+        .get_or_init(|| {
+            let path = std::env::var("V15_COMPACT_VALUE").ok()?;
+            if path.is_empty() {
+                return None;
+            }
+            let bytes = std::fs::read(&path).ok()?;
+            let vals: Vec<f32> = bytes
+                .chunks_exact(4)
+                .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                .collect();
+            if vals.len() != 4417 {
+                eprintln!(
+                    "V15_COMPACT_VALUE={path}: expected 4417 f32 weights, got {}; disabled",
+                    vals.len()
+                );
+                return None;
+            }
+            let mut it = vals.into_iter();
+            let mut net = CompactNet {
+                w1: [[0.0; 120]; 32],
+                b1: [0.0; 32],
+                w2: [[0.0; 16]; 32],
+                b2: [0.0; 16],
+                w3: [0.0; 16],
+                b3: 0.0,
+            };
+            for row in &mut net.w1 {
+                for w in row {
+                    *w = it.next().unwrap();
+                }
+            }
+            for v in &mut net.b1 {
+                *v = it.next().unwrap();
+            }
+            for row in &mut net.w2 {
+                for w in row {
+                    *w = it.next().unwrap();
+                }
+            }
+            for v in &mut net.b2 {
+                *v = it.next().unwrap();
+            }
+            for v in &mut net.w3 {
+                *v = it.next().unwrap();
+            }
+            net.b3 = it.next().unwrap();
+            eprintln!("v15 compact value loaded from {path}");
+            Some(net)
+        })
+        .as_ref()
+}
+
+fn compact_value_term(sim: &GameState, me: u8, db: &CardDatabase) -> Option<f64> {
+    let net = compact_net()?;
+    let encoder = learned_value_net(db)?;
+    let obs = PublicObservation::from_state(sim, me);
+    let flat = encoder.encode_state(&obs).flatten();
+    let feat = flat.get(2150..2270)?; // globals[0..98] + damage[12] + belief[10]
+    let mut h = [0.0f32; 32];
+    for (i, h_i) in h.iter_mut().enumerate() {
+        let mut s = net.b1[i];
+        for (w, x) in net.w1[i].iter().zip(feat) {
+            s += w * x;
+        }
+        *h_i = s.max(0.0);
+    }
+    let mut u = [0.0f32; 16];
+    for (j, u_j) in u.iter_mut().enumerate() {
+        let mut s = net.b2[j];
+        for (w, x) in net.w2[j].iter().zip(h) {
+            s += w * x;
+        }
+        *u_j = s.max(0.0);
+    }
+    let mut v = net.b3;
+    for (w, x) in net.w3.iter().zip(u) {
+        v += w * x;
+    }
+    v.is_finite().then_some(f64::from(v))
+}
 
 fn learned_value_net(db: &CardDatabase) -> Option<&'static PolicyNet> {
     LEARNED_VALUE_NET
@@ -108,18 +212,22 @@ fn learned_value_weight() -> f64 {
 /// Fitted continuation term for an end-of-Main position, or `None` when the
 /// flag is off (the hand-set development term then remains in force).
 fn learned_value_term(sim: &GameState, me: u8, db: &CardDatabase) -> Option<f64> {
-    let net = learned_value_net(db)?;
     let w = learned_value_weight();
     if w == 0.0 {
         return None;
     }
-    let obs = PublicObservation::from_state(sim, me);
-    let encoded = net.encode_state(&obs);
-    let v = net.evaluate_state_value(&encoded);
+    let v = if compact_net().is_some() {
+        compact_value_term(sim, me, db)?
+    } else {
+        let net = learned_value_net(db)?;
+        let obs = PublicObservation::from_state(sim, me);
+        let encoded = net.encode_state(&obs);
+        f64::from(net.evaluate_state_value(&encoded))
+    };
     if !v.is_finite() {
         return None;
     }
-    let term = w * f64::from(v);
+    let term = w * v;
     log::debug!(
         "v15 learned_value v={:.4} w={:.3} term={:.4} turn={}",
         v,
@@ -256,6 +364,31 @@ pub fn evaluate_end_of_main(
     live_v + dev_v + hand_v
 }
 
+/// Same evaluation as [`evaluate_end_of_main`], but restore the unperturbed
+/// root deck by swapping the field in place instead of cloning the whole
+/// `GameState`. Only the branch that used to clone (`main_deck` shrank without
+/// a refresh) takes the swap; every other leaf takes the unchanged path.
+pub fn evaluate_end_of_main_rooted(
+    sim: &mut GameState,
+    root_deck: &[i16],
+    root_refreshed: bool,
+    me: u8,
+    db: &CardDatabase,
+) -> f64 {
+    let crossed_refresh = sim.seat_player(me).deck_refreshed_this_turn && !root_refreshed;
+    if !crossed_refresh && sim.seat_player(me).main_deck.cards.len() < root_deck.len() {
+        let real = core::mem::replace(
+            &mut sim.seat_player_mut(me).main_deck.cards,
+            root_deck.to_vec().into(),
+        );
+        let out = evaluate_end_of_main(sim, Some(root_deck), root_refreshed, me, db);
+        sim.seat_player_mut(me).main_deck.cards = real;
+        out
+    } else {
+        evaluate_end_of_main(sim, Some(root_deck), root_refreshed, me, db)
+    }
+}
+
 /// Like `evaluate_end_of_main`, returning the `(live_v, dev_v, hand_v)`
 /// decomposition so the UI Bot Eval overlay can show *why* a move is ranked.
 pub fn evaluate_end_of_main_parts(
@@ -377,14 +510,28 @@ pub fn evaluate_end_of_main_parts(
     // the specific colored requirements of lives in hand (and remaining deck)
     // so multi-color decks build toward passable live colors for next turn.
     let board_hearts = v8_model::board_pool(sim, me, db);
-    let color_match_ratio = |cid: i16| -> f64 {
-        let need = v8_model::life_need(sim, cid);
+    let no_nh_mods = sim.mods.need_heart_modifiers.is_empty();
+    let color_match_ratio = |cid: i16, card: &crate::card::Card| -> f64 {
         let mut total_req = 0i32;
         let mut covered = 0i32;
-        for c in 1..=6 {
-            let req = i32::from(need[c].max(0));
-            total_req += req;
-            covered += req.min(i32::from(board_hearts[c].max(0)));
+        if no_nh_mods {
+            if let Some(ref nh) = card.need_heart {
+                for &(hc, cnt) in &nh.hearts {
+                    let idx = hc.index();
+                    if (1..=6).contains(&idx) {
+                        let req = i32::from(cnt);
+                        total_req += req;
+                        covered += req.min(i32::from(board_hearts[idx].max(0)));
+                    }
+                }
+            }
+        } else {
+            let need = v8_model::life_need(sim, cid);
+            for c in 1..=6 {
+                let req = i32::from(need[c].max(0));
+                total_req += req;
+                covered += req.min(i32::from(board_hearts[c].max(0)));
+            }
         }
         if total_req <= 0 {
             return 0.0;
@@ -396,16 +543,20 @@ pub fn evaluate_end_of_main_parts(
 
     let mut best_hand_color_match = 0.0f64;
     for &cid in &p.hand.cards {
-        if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
-            best_hand_color_match = best_hand_color_match.max(color_match_ratio(cid));
+        if let Some(card) = db.get_card(cid) {
+            if card.card_type == CardType::Live {
+                best_hand_color_match = best_hand_color_match.max(color_match_ratio(cid, card));
+            }
         }
     }
     let mut deck_color_sum = 0.0f64;
     let mut deck_live_cnt = 0usize;
     for &cid in deck_ref {
-        if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
-            deck_color_sum += color_match_ratio(cid);
-            deck_live_cnt += 1;
+        if let Some(card) = db.get_card(cid) {
+            if card.card_type == CardType::Live {
+                deck_color_sum += color_match_ratio(cid, card);
+                deck_live_cnt += 1;
+            }
         }
     }
     let deck_color_match = if deck_live_cnt > 0 {
@@ -429,6 +580,9 @@ pub fn evaluate_end_of_main_parts(
         - 0.020 * opp_blades;
 
     if let Some(learned) = learned_value_term(sim, me, db) {
+        if *LEARNED_BLEND.get_or_init(|| variant::env_flag("V15_LEARNED_BLEND")) {
+            return (live_v, dev_v + learned, hand_v);
+        }
         return (live_v, learned, 0.0);
     }
     let _ = live_p_cont;
@@ -482,8 +636,8 @@ pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
 }
 
 fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
-    let mut seen: Vec<(u8, Option<i16>, Option<u8>, Option<usize>)> =
-        Vec::with_capacity(actions.len());
+    let mut seen: HashSet<(u8, Option<i16>, Option<u8>, Option<usize>)> =
+        HashSet::with_capacity(actions.len());
     let mut keep: Vec<usize> = Vec::with_capacity(actions.len());
     for (idx, act) in actions.iter().enumerate() {
         let p = act.parameters.as_ref();
@@ -493,10 +647,9 @@ fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
             p.and_then(|x| x.stage_area_index),
             p.and_then(|x| x.ability_index),
         );
-        if seen.contains(&key) {
+        if !seen.insert(key) {
             continue;
         }
-        seen.push(key);
         keep.push(idx);
     }
     keep
@@ -859,7 +1012,7 @@ fn run_dag_world(
         settle_main_clone(&mut child, me);
 
         let c_key = state_key(&child, me, db);
-        let val = evaluate_end_of_main(&child, Some(&root_deck), root_refreshed, me, db);
+        let val = evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db);
         let is_new = visited.insert(c_key);
         record_root(&mut root_best, r_idx, val, &child);
         if val > best_root_val + 1e-6 {
@@ -949,7 +1102,7 @@ fn run_dag_world(
             if !visited.insert(n_key) {
                 continue;
             }
-            let val = evaluate_end_of_main(&next_state, Some(&root_deck), root_refreshed, me, db);
+            let val = evaluate_end_of_main_rooted(&mut next_state, &root_deck, root_refreshed, me, db);
             record_root(&mut root_best, r_idx, val, &next_state);
             if val > best_root_val + 1e-6 {
                 best_root_val = val;
@@ -1005,7 +1158,7 @@ fn run_dag_world(
             if !visited.insert(n_key) {
                 continue;
             }
-            let val = evaluate_end_of_main(&next_state, Some(&root_deck), root_refreshed, me, db);
+            let val = evaluate_end_of_main_rooted(&mut next_state, &root_deck, root_refreshed, me, db);
             record_root(&mut root_best, r_idx, val, &next_state);
             if val > best_root_val + 1e-6 {
                 best_root_val = val;
@@ -1236,7 +1389,7 @@ pub fn top_root_candidates(
         let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
         settle_main_clone(&mut child, me);
         let c_key = state_key(&child, me, db);
-        let val = evaluate_end_of_main(&child, Some(&root_deck), root_refreshed, me, db);
+        let val = evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db);
         let is_new = visited.insert(c_key);
         root_best.push((r_idx, val, child.clone()));
         if is_new && child.current_phase == Phase::Main && !child.has_pending_choice() {
@@ -1307,7 +1460,7 @@ pub fn top_root_candidates(
             if !visited.insert(state_key(&next_state, me, db)) {
                 continue;
             }
-            let val = evaluate_end_of_main(&next_state, Some(&root_deck), root_refreshed, me, db);
+            let val = evaluate_end_of_main_rooted(&mut next_state, &root_deck, root_refreshed, me, db);
             if let Some(entry) = root_best.iter_mut().find(|(idx, _, _)| *idx == r_idx) {
                 if val > entry.1 {
                     entry.1 = val;

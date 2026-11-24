@@ -4,6 +4,38 @@ use rabuka_engine::zones::MemberArea;
 
 const FILLER: &str = "PL!-sd1-010-SD";
 
+/// Negative half, named explicitly: 「ウェイトにしてもよい」 is optional, so
+/// declining it must leave the hand and every stage member untouched.
+#[test]
+fn pl_n_bp4_023_n_declined_wait_draws_and_discards_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let mia = game.id("PL!N-bp4-023-N");
+    let filler = game.id(FILLER);
+    fill_decks(&mut game, filler);
+    game.add_to_stage(MemberArea::Center, mia);
+    let niji = game.id("PL!N-PR-019-PR");
+    game.add_to_stage(MemberArea::LeftSide, niji);
+    game.add_to_hand(game.id("PL!N-PR-012-PR"));
+    let hand0 = game.state.player1.hand.cards.clone();
+
+    fire_trigger(&mut game, mia, AbilityTrigger::Debut, "登場");
+    assert!(game.has_pending_choice(), "optional cost offer expected");
+    match game.pending_choice_type().as_deref() {
+        Some("SelectTarget") => game.select_option(0), // Skip
+        Some("SelectCard") => game.select_indices(&[]),
+        other => panic!("unexpected {other:?}"),
+    }
+    game.state.process_pending_auto_abilities("player1");
+
+    assert_eq!(game.state.player1.hand.cards, hand0, "no draw and no discard");
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(niji),
+        None,
+        "no member was waited"
+    );
+}
+
 #[test]
 fn pl_n_bp4_023_n_optional_member_wait_gates_draw_discard() {
     let db = load_real_database();

@@ -136,10 +136,10 @@ fn assert_success(game: &TestGame, maki: i16, mus_card: i16, hand_before: usize,
             !game.state.player1.hand.cards.contains(&cid),
             "only the μ's card goes to hand; the four other revealed cards do not"
         );
-        // NOTE: the trailing 「公開した残りのカードを控え室に置く」 leg currently
-        // sweeps nothing on the success branch — the reveal buffer is already
-        // consumed by the select. Pinned separately in FINDINGS; the reward
-        // observables above are what Q300's ruling is about.
+        assert!(
+            game.state.player1.waitroom.cards.contains(&cid),
+            "「公開した残りのカードを控え室に置く」 — revealed card {cid} must reach the waitroom"
+        );
     }
     assert!(
         game.state.revealed_cards.is_empty(),

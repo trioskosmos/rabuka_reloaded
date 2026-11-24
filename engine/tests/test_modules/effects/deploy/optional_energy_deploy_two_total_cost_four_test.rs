@@ -518,3 +518,61 @@ fn deploy_stage_full_graceful() {
         "No extra debut triggers when stage is full"
     );
 }
+
+/// Q337 (`qa_data.json`) — 津島善子's 登場 CAN select 徒町小鈴 (cost 0) from
+/// the waiting room (answer: はい、可能です). Because no other DOLLCHESTRA
+/// member is on stage at that moment, 小鈴's own 自動 then puts her back in
+/// the waiting room. This pins both halves: the card is selectable AND the
+/// automatic leave-play resolves after the effect placement.
+#[test]
+fn q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own() {
+    const KOSUZU: &str = "PL!HS-bp8-005-R";
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp2-006-R");
+    let kosuzu = game.new_id(KOSUZU);
+    game.assert_card_identity(kosuzu, KOSUZU);
+    assert_eq!(get_cost(&game, kosuzu), 0, "Q337 premise: 小鈴 costs 0");
+
+    // Only 小鈴 is a legal pick: the filler costs 11 (> the 4 total budget).
+    game.state.player1.waitroom.cards.push(kosuzu);
+    let filler = game.id("PL!-sd1-001-SD"); // cost 11
+    game.state.player1.waitroom.cards.push(filler);
+    game.state.player1.hand.cards.push(yoshiko);
+    game.state.player1.hand.cards.push(game.id("PL!-sd1-010-SD"));
+    game.give_energy(16);
+    game.state.player1.stage.stage = [-1, -1, -1];
+
+    game.play_to_stage(yoshiko, MemberArea::Center);
+    game.select_option(1); // pay the optional 4E
+    assert!(game.has_pending_choice(), "discard pick expected");
+    game.select_waitroom_card_filtered(kosuzu);
+    // Two empty slots → a position prompt; place her on the left.
+    if game.pending_choice_type().as_deref() == Some("SelectPosition") {
+        game.select_option(0);
+    }
+    game.state.process_pending_auto_abilities("p1");
+
+    // Strictly drain any residual prompts (e.g. the second-card re-prompt).
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 8, "Q337: runaway prompt");
+        match choice {
+            Choice::SelectCard { .. } | Choice::SelectTarget { .. } => {
+                game.select_indices(&[]);
+            }
+            Choice::SelectPosition { .. } => game.select_option(0),
+            other => panic!("Q337: unexpected prompt: {other:?}"),
+        }
+    }
+    assert!(
+        game.state.player1.waitroom.cards.contains(&kosuzu),
+        "Q337: 小鈴's own 自動 returns her to the waiting room — no other \
+         DOLLCHESTRA member is on stage"
+    );
+    assert!(
+        !game.state.player1.stage.stage.contains(&kosuzu),
+        "Q337: she must not remain on stage"
+    );
+}

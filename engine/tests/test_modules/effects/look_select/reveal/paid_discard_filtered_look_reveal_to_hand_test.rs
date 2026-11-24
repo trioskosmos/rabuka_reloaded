@@ -46,6 +46,36 @@ fn pl_n_bp3_012_r_paid_discard_looks_four_reveals_nijigasaki_card_to_hand() {
     );
 }
 
+/// Negative half of 「手札を1枚控え室に置いてもよい」: declining the optional
+/// cost must close the whole effect — no look prompt, no card taken.
+#[test]
+fn pl_n_bp3_012_r_declining_the_optional_cost_takes_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let me = game.id("PL!N-bp3-012-R");
+    let fodder = game.new_id(FILLER);
+    game.state.player1.hand.cards.push(me);
+    game.state.player1.hand.cards.push(fodder);
+    let niji = game.id("PL!N-bp3-004-R");
+    stock_filtered_look_deck(&mut game, &[niji]);
+    game.give_energy(15);
+    game.play_to_stage(me, MemberArea::Center);
+
+    assert!(game.has_pending_choice(), "optional cost offered");
+    game.select_indices(&[]); // decline
+    game.state.process_pending_auto_abilities("player1");
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&niji),
+        "declining the cost must not reveal a card into hand"
+    );
+    assert_eq!(
+        game.state.player1.waitroom.cards.len(),
+        0,
+        "no card was discarded as the cost"
+    );
+}
+
 #[test]
 fn pl_hs_bp1_011_pr_paid_discard_looks_five_reveals_live_to_hand() {
     let db = load_real_database();

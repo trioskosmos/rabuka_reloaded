@@ -30,6 +30,7 @@ use crate::card::{CardDatabase, CardType};
 use crate::game_setup::Action;
 use crate::game_state::{GameState, Phase};
 
+use super::solver::variant;
 use super::v8_model::{self, CheckOutcome, OppModel, RngGuard, PLACEMENT_CREDIT};
 
 /// A life in hand, priced once.
@@ -397,7 +398,7 @@ pub(crate) fn candidate_value_zone_with(
 ) -> f64 {
     let burned = if !holds_life {
         0.0
-    } else if matches!(std::env::var("V8_LIFE_BURN").as_deref(), Ok("stationary")) {
+    } else if variant::env_once!(bool, std::env::var("V8_LIFE_BURN").as_deref() == Ok("stationary")) {
         // The old price: one parameter doing two jobs. Kept so the comparison
         // against it stays re-runnable.
         (1.0 - p_pass) * p_pass * PLACEMENT_CREDIT
@@ -483,13 +484,14 @@ fn turn_order_cost(outcome: &CheckOutcome, w: f64) -> f64 {
 /// `V8_LIFE_BURN=stationary` restores `p * (1 - p)`, so the comparison against
 /// the old behaviour stays re-runnable.
 pub(crate) fn life_resale_value() -> f64 {
-    match std::env::var("V8_LIFE_RESALE")
-        .ok()
-        .and_then(|v| v.parse::<f64>().ok())
-    {
-        Some(q) if (0.0..=1.0).contains(&q) => q,
-        _ => 0.30,
-    }
+    // Called for every candidate portfolio; the arena sets `--env` once.
+    variant::env_once!(f64, {
+        std::env::var("V8_LIFE_RESALE")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|q| (0.0..=1.0).contains(q))
+            .unwrap_or(0.30)
+    })
 }
 
 /// Which departures from the shipped live-set policy are active.

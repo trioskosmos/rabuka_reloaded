@@ -85,21 +85,24 @@ was removed. Q306 likewise now refuses the 起動 upfront via a narrow mandatory
 multi-member-select check (count > 1 only — the earlier broad check broke 26 count-1
 scenarios), so the hand cost is no longer paid for an impossible select.
 
-Q300 cleanup gap (measured, NOT fixed): on the SUCCESS branch of 西木野真姫's
-「公開した残りのカードを控え室に置く」, the four unselected revealed cards stay on
-top of the deck. Trace: `[REVEAL_PUSH_DONE] revealed_after=5` → at the select
-`[MOVE_FROM_REVEALED] indices=[0] revealed_before=1` → cleanup leg
-`[REVEALED_MOVE_OWNER_SCOPE] revealed=0 is_all=true count=0`. The negative
-(four-of-five) branch DOES discard all five correctly. A parser fix that moved the
-sweep onto the select via `discard_remaining` broke the negative branch (no select
-there), so it was reverted rather than shipped half-working. A correct fix needs the
-reveal to remove the peeked cards from the deck into a holding pool that survives
-the select on both branches; recorded here with the evidence, not papered over.
+Q300 cleanup FIXED: `execute_select_cards` filtered `gs.revealed_cards` IN PLACE
+when the select carried a group/type filter, permanently dropping the four non-μ's
+cards; the trailing 「公開した残りのカードを控え室に置く」 leg then found an empty
+buffer and left them on the deck top. It now computes matching indices and passes
+them as `Choice.filtered_indices`, leaving the buffer intact — the pattern the
+looked_at path already used. All four Q300 tests pin the cleanup by asserting each
+unselected card reaches the waitroom; the four-of-five negative still works. The
+earlier parser experiment (folding the sweep onto the select via `discard_remaining`)
+was reverted — it broke the negative branch, which has no select.
 
-Q326 scope note (outside the ruling's named μ's-arriver case): the +1 baton discount
-is a constant modifier on waited μ's stage members and is not gated on the arriving
-member's group. Fixing it needs a per-play marker rather than a constant; recorded
-here rather than guessed at.
+Q326 scope note RESOLVED: the +1 baton discount is a constant modifier on waited μ's
+stage members, so it was applied even when the arriving member was not μ's — the
+print says the +1 applies only when the waited member baton-touches a μ's member.
+New `util::baton_grant_adjustment` subtracts the +1 at both price sites
+(`game_setup.rs::stage_play_cost` / `double_baton_options`, and `phases.rs`'s
+`replaced_member_cost_mod`) when the arriver does not match the grant's group.
+A cost-9 Aqours arriver over the same waited ことり now pays the ordinary 9 − 4 = 5;
+the μ's arriver still pays 4. Pinned in `q326_kotori_waited_baton_price_test.rs`.
 
 Final verification: **4989 passed / 0 failed**. The five old Q256 tests that asserted
 CROSSROADS goes to the waitroom in the hand-reveal scenario were corrected to assert
@@ -845,6 +848,21 @@ Recorded so the same ground is not re-hunted.
 
 Also checked and clean: `is_null` abilities (2, both genuinely textless), and
 abilities with printed text but no encoded action (0).
+
+### Parser semantic gate (FIXED 2026-11-24)
+
+The remaining §3.4 debt was that wire-contract tests prove emitted NAMES are
+executable but cannot see a well-named, impossible SHAPE — the class behind D10
+(`values` narrowed by a scalar), Q313 (`self_target + per_unit + member_card`),
+the empty-select and dead-leg defects, and others that passed every freshness
+gate while the card did nothing. `cards/semantic_invariants.py` now checks nine
+cross-field invariants on every effect/cost/condition node in `abilities.json`
+(values+count, live_total+set, empty sequential/compound, orphaned
+conditional legs, zero-count reveal/move, cost_limit without operator). It runs
+as the seventh `refresh.py --check` gate, a CI step, and self-tests that each
+rule fires on a synthetic violation — a gate that cannot fail is worthless.
+`SEMANTIC_BASELINE.json` must stay empty; a violation is a parser bug, not a
+documented gap. Current corpus: 0 violations across 1093 abilities.
 
 ### UWG — an unrun guard: the Python wire-contract tests had no gate (FIXED 2026-11-22)
 
