@@ -297,7 +297,79 @@ fn q290_fixtures_are_three_distinct_names_of_one_group() {
     );
 }
 
-// Q338 is NOT pinned here: driving 姫芽's 登場 directly leaves 小鈴's 自動
-// un-queued (no simultaneous-auto prompt is raised), so the ruling's premise
-// cannot be reproduced through this path. The printed ordering case needs the
-// さやか 起動 deployment route and remains an open engine/test gap.
+/// Q338 — さやか's 起動 deploys 姫芽 into the area さやか vacated. With 小鈴 as
+/// the only other DOLLCHESTRA member, 姫芽's 登場 and 小鈴's 自動 become
+/// pending simultaneously; the player chooses the order, and resolving 姫芽
+/// first lets her see 小鈴 on stage.
+#[test]
+fn q338_sayaka_deploys_hime_both_autos_pending_player_orders_them() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let sayaka = game.new_id("PL!HS-bp1-002-R");
+    // Q338's 徒町小鈴 is the BP08 card with the leave-play 自動, not the PR
+    // print used as Q290's condition fixture.
+    let kosuzu_no = "PL!HS-bp8-005-R";
+    let kosuzu = game.new_id(kosuzu_no);
+    let hime = game.new_id(HIME);
+    game.assert_card_identity(hime, HIME);
+    game.assert_card_identity(kosuzu, kosuzu_no);
+
+    game.state.player1.stage.stage = [kosuzu, sayaka, -1];
+    game.state.player1.waitroom.cards.clear();
+    game.state.player1.waitroom.cards.push(hime);
+    game.state.player1.waitroom.cards.push(game.new_id("PL!HS-bp1-020-L"));
+    game.give_energy(2);
+
+    game.activate_ability(sayaka);
+    // Pick 姫芽 from the discard (index 0).
+    match game.get_pending_choice().clone() {
+        rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[0]),
+        other => panic!("Q338: expected the discard pick, got {other:?}"),
+    }
+
+    match game.get_pending_choice().clone() {
+        rabuka_engine::ability::types::Choice::SelectAutoAbility { options, .. } => {
+            assert!(
+                options.iter().any(|o| o.card_id == Some(kosuzu))
+                    && options.iter().any(|o| o.card_id == Some(hime)),
+                "Q338: both 姫芽's 登場 and 小鈴's 自動 must be pending — {options:?}"
+            );
+            // Resolve 姫芽 FIRST: she must still see 小鈴 on stage.
+            let idx = options
+                .iter()
+                .position(|o| o.card_id == Some(hime))
+                .expect("Q338: 姫芽's 登場 must be selectable first");
+            game.select_option(idx as i16);
+        }
+        other => panic!("Q338: expected the simultaneous-auto ordering prompt, got {other:?}"),
+    }
+    game.state.process_pending_auto_abilities("p1");
+
+    // 姫芽 resolved first while 小鈴 was still staged → her 登場 tutor lands.
+    assert!(
+        game.state.player1.hand.cards.iter().any(|c| game.db.get_card(*c)
+            .is_some_and(|card| card.is_live())),
+        "Q338: 姫芽 resolved first and tutored a live while 小鈴 was on stage"
+    );
+
+    // Strictly drain any residual 小鈴 auto prompt.
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 8, "Q338: runaway prompt");
+        match choice {
+            rabuka_engine::ability::types::Choice::SelectCard { .. }
+            | rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
+                game.select_indices(&[]);
+            }
+            rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
+                game.select_option(0);
+            }
+            other => panic!("Q338: unexpected prompt: {other:?}"),
+        }
+    }
+    assert!(
+        game.state.player1.waitroom.cards.contains(&kosuzu),
+        "Q338: 小鈴's 自動 then sends her to the waiting room"
+    );
+}

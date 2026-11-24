@@ -180,7 +180,7 @@ def crossover(a, b, rng, pools, db):
     return child
 
 
-def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4):
+def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4, env_args=None):
     """Stream arena batch results; stop at `time_budget` seconds if set.
 
     The arena flushes one JSON line per finished job, so progress is visible
@@ -193,6 +193,8 @@ def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4):
     cmd = [exe, "--batch", job_path]
     if fast:
         cmd += ["--env", "V15_FAST"]
+    if env_args:
+        cmd += env_args
     rows, t0, done, stalls = [], time.monotonic(), 0, 0
     total = len(doc["jobs"])
     with open(err_path, "w", encoding="utf-8") as err_f:
@@ -229,7 +231,8 @@ def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4):
     return rows
 
 
-def batch_evaluate(decks, games, seed, jobs, fast, exe, bot="v15", time_budget=0.0):
+def batch_evaluate(decks, games, seed, jobs, fast, exe, bot="v15", time_budget=0.0,
+                   env_args=None):
     """Round robin, both seats, via one arena process and one card-DB load."""
     # Order the pairs for coverage, not deck index. If --time-budget truncates
     # the round robin, the first few jobs must still touch EVERY deck; otherwise
@@ -261,7 +264,7 @@ def batch_evaluate(decks, games, seed, jobs, fast, exe, bot="v15", time_budget=0
         "defaults": {"p1": bot, "p2": bot, "games": games, "seed": seed, "jobs": jobs},
         "jobs": pair_jobs,
     }
-    rows = run_batch(doc, exe, fast, "screen", time_budget)
+    rows = run_batch(doc, exe, fast, "screen", time_budget, env_args=env_args)
     wacc, gacc = [0] * len(decks), [0] * len(decks)
     for row in rows:
         i, j, _seat = [int(x) for x in row["id"].split("_")]
@@ -278,7 +281,7 @@ def batch_evaluate(decks, games, seed, jobs, fast, exe, bot="v15", time_budget=0
 
 
 def gauntlet_evaluate(decks, elite_idxs, carries, games, seed, jobs, fast, exe,
-                      bot="v15", time_budget=0.0):
+                      bot="v15", time_budget=0.0, env_args=None):
     """O(P*E) fitness: each challenger plays every elite in both seats."""
     pair_jobs = []
     for i in range(len(decks)):
@@ -295,7 +298,7 @@ def gauntlet_evaluate(decks, elite_idxs, carries, games, seed, jobs, fast, exe,
         "defaults": {"p1": bot, "p2": bot, "games": games, "seed": seed, "jobs": jobs},
         "jobs": pair_jobs,
     }
-    rows = run_batch(doc, exe, fast, "gauntlet", time_budget)
+    rows = run_batch(doc, exe, fast, "gauntlet", time_budget, env_args=env_args)
     wacc, gacc = [0] * len(decks), [0] * len(decks)
     for row in rows:
         i, j, _seat = [int(x) for x in row["id"].split("_")]
@@ -351,7 +354,11 @@ def main():
     ap.add_argument("--out", default="forged_deck", help="deck stem to write under web_ui/decks")
     ap.add_argument("--exe", default=None, help="arena executable (default: deck_audit's release build)")
     ap.add_argument("--bots", default="v15", help="bot used for both seats (default v15)")
-    ap.add_argument("--no-fast", action="store_true", help="use full v15 for screening too")
+    ap.add_argument("--screen-mode", choices=("nodag", "fast", "full"), default="nodag",
+                    help="cheap policy for generation screens: nodag=V11_NO_MAIN_DAG "
+                         "(8.6x faster, Spearman +0.794 on random decks), "
+                         "fast=V15_FAST (+0.806, 1.3x), full=v15. Finals always use full v15.")
+    ap.add_argument("--no-fast", action="store_true", help="deprecated alias for --screen-mode full")
     ap.add_argument("--mode", choices=("gauntlet", "roundrobin"), default="gauntlet",
                     help="gauntlet compares each challenger to the elite (O(P) jobs); "
                          "roundrobin compares all pairs (O(P^2)); gen 0 is always roundrobin")
@@ -362,6 +369,9 @@ def main():
     if args.population < 2:
         ap.error("--population must be >= 2")
 
+    mode = "full" if args.no_fast else args.screen_mode
+    fast = mode == "fast"
+    env_args = ["--env", "V11_NO_MAIN_DAG"] if mode == "nodag" else []
     exe = args.exe or da.ARENA_EXE
     if not os.path.isfile(exe):
         ap.error(f"arena executable not found: {exe}")
@@ -382,14 +392,14 @@ def main():
 
     population = [random_deck(rng, pools, db) for _ in range(args.population)]
     print(f"Deck Forge: {args.population} random legal decks, {args.generations} generations, "
-          f"{args.games}g/seat/pairing, fast={not args.no_fast}", flush=True)
+          f"{args.games}g/seat/pairing, screen={mode}", flush=True)
     carry = [0.5] * args.elite
     for gen in range(args.generations):
         t_gen = time.monotonic()
         if gen == 0 or args.mode == "roundrobin":
             scores, _ = batch_evaluate(population, args.games, args.seed,
-                                       args.jobs, not args.no_fast, exe, args.bots,
-                                       args.time_budget)
+                                       args.jobs, fast, exe, args.bots,
+                                       args.time_budget, env_args)
         else:
             # Same seed EVERY generation: common random numbers mean a rate
             # difference between generations is a policy/deck effect, not a
@@ -400,8 +410,8 @@ def main():
             elite_idxs = elite_idxs[shift:] + elite_idxs[:shift]
             carries = [carry[i] if i < len(carry) else 0.5 for i in elite_idxs]
             scores = gauntlet_evaluate(population, elite_idxs, carries, args.games,
-                                       args.seed, args.jobs, not args.no_fast,
-                                       exe, args.bots, args.time_budget)
+                                       args.seed, args.jobs, fast,
+                                       exe, args.bots, args.time_budget, env_args)
         print(f"  gen {gen} screen finished in {time.monotonic() - t_gen:.0f}s", flush=True)
         order = sorted(range(len(population)), key=lambda i: -scores[i])
         best = [population[i] for i in order]

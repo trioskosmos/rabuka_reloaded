@@ -709,6 +709,10 @@ impl GameState {
                 }
                 let auto_indices = self.card_database.auto_ability_indices(card_id);
                 if auto_indices.is_empty() {
+                    log::debug!(
+                        "[AUTO_SCAN] stage card={} has no auto ability indices",
+                        card_id
+                    );
                     continue;
                 }
                 if let Some(card) = self.card_database.get_card(card_id) {

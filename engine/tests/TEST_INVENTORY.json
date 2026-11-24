@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T15:02:21.854133+00:00",
+  "generated_at": "2026-11-24T15:39:55.255285+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1128,
-  "n_tests": 4999,
+  "n_tests": 5000,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1271,7 +1271,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 4999,
+  "n_test_fns_parsed": 5000,
   "abilities": [
     {
       "idx": 0,
@@ -1779,7 +1779,7 @@
         "awakening_move_1_of_2",
         "awakening_move_all_energy"
       ],
-      "covering_test_count": 572,
+      "covering_test_count": 573,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -1909,7 +1909,7 @@
         "edelnote_name_based_exclusion",
         "edelnote_no_members"
       ],
-      "covering_test_count": 165,
+      "covering_test_count": 166,
       "direct_tests": [
         "ability_filter_live_with_livestart_no_gain",
         "ability_filter_mixed_one_null_one_livestart_gains",
@@ -1942,7 +1942,7 @@
         "genki_zenkai_live_success_fires_when_condition_not_met",
         "hanaho_baton_touch_triggers_activates_energy"
       ],
-      "direct_test_count": 65,
+      "direct_test_count": 66,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2133,7 +2133,7 @@
         "compound_dododo_tied_score_with_hasunosora_fails",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "covering_test_count": 184,
+      "covering_test_count": 185,
       "direct_tests": [
         "ability_filter_mixed_one_null_one_livestart_gains",
         "ability_filter_no_ability_live_gains",
@@ -2166,7 +2166,7 @@
         "q290_a_met_condition_activates_energy_and_takes_the_live_card",
         "q290_fixtures_are_three_distinct_names_of_one_group"
       ],
-      "direct_test_count": 44,
+      "direct_test_count": 45,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -17160,7 +17160,7 @@
         "center_highest_cost_gains_heart",
         "center_highest_two_members_only"
       ],
-      "covering_test_count": 290,
+      "covering_test_count": 291,
       "direct_tests": [
         "baton_touch_activates_energy",
         "center_has_highest_cost_gains_heart03",
@@ -24528,7 +24528,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 215,
+      "covering_test_count": 216,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant",
         "q283_orange_blade_heart_is_one_orange_heart",
@@ -24601,7 +24601,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 215,
+      "covering_test_count": 216,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant",
         "q283_orange_blade_heart_is_one_orange_heart",
@@ -28153,6 +28153,7 @@
         "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
+        "engine/tests/test_modules/rules/conditions/q290_hime_debut_tutor_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/activation_offer_bounded_and_terminates_test.rs"
       ],
       "covering_tests": [
@@ -28187,7 +28188,7 @@
         "duplicate_names_fails_distinct_condition",
         "empty_area_fails_all_areas_condition"
       ],
-      "covering_test_count": 74,
+      "covering_test_count": 80,
       "direct_tests": [
         "all_areas_hasunosora_with_multiname_gains_score",
         "baad_cage_cost_limit_one_below_threshold_no_score",
@@ -28215,10 +28216,11 @@
         "q127_wien_plus1_stacks_on_bloom_set",
         "q127_wien_plus_bloom_heart04_pattern",
         "q127_wien_plus_bloom_heart05_pattern",
+        "q338_sayaka_deploys_hime_both_autos_pending_player_orders_them",
         "sayaka_activation_charges_energy_and_terminates",
         "sayaka_unaffordable_not_offered_and_press_rejected"
       ],
-      "direct_test_count": 28,
+      "direct_test_count": 29,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30096,6 +30098,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/deploy/optional_energy_deploy_two_total_cost_four_test.rs",
+        "engine/tests/test_modules/rules/conditions/q290_hime_debut_tutor_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -30131,15 +30134,16 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "deploy_cost2_redirects_to_budget_card"
       ],
-      "covering_test_count": 211,
+      "covering_test_count": 217,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "playable_once_a_dollchestra_member_is_staged",
         "q335_baton_touch_of_last_other_dollchestra_sends_kosuzu_to_waitroom",
-        "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own"
+        "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own",
+        "q338_sayaka_deploys_hime_both_autos_pending_player_orders_them"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30168,6 +30172,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/deploy/optional_energy_deploy_two_total_cost_four_test.rs",
+        "engine/tests/test_modules/rules/conditions/q290_hime_debut_tutor_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -30203,15 +30208,16 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "deploy_cost2_redirects_to_budget_card"
       ],
-      "covering_test_count": 211,
+      "covering_test_count": 217,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "playable_once_a_dollchestra_member_is_staged",
         "q335_baton_touch_of_last_other_dollchestra_sends_kosuzu_to_waitroom",
-        "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own"
+        "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own",
+        "q338_sayaka_deploys_hime_both_autos_pending_player_orders_them"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -51953,6 +51959,7 @@
         "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
+        "engine/tests/test_modules/rules/conditions/q290_hime_debut_tutor_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/activation_offer_bounded_and_terminates_test.rs"
       ],
       "covering_tests": [
@@ -51987,7 +51994,7 @@
         "duplicate_names_fails_distinct_condition",
         "empty_area_fails_all_areas_condition"
       ],
-      "covering_test_count": 74,
+      "covering_test_count": 80,
       "direct_tests": [
         "all_areas_hasunosora_with_multiname_gains_score",
         "baad_cage_cost_limit_one_below_threshold_no_score",
@@ -52013,10 +52020,11 @@
         "q127_wien_plus1_stacks_on_bloom_set",
         "q127_wien_plus_bloom_heart04_pattern",
         "q127_wien_plus_bloom_heart05_pattern",
+        "q338_sayaka_deploys_hime_both_autos_pending_player_orders_them",
         "sayaka_activation_charges_energy_and_terminates",
         "sayaka_unaffordable_not_offered_and_press_rejected"
       ],
-      "direct_test_count": 26,
+      "direct_test_count": 27,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -52081,7 +52089,7 @@
         "kokoro_high_member_sets_cost_and_grants_heart05",
         "kokoro_no_dollchestra_in_hand_no_gate"
       ],
-      "covering_test_count": 42,
+      "covering_test_count": 43,
       "direct_tests": [
         "aoku_haruka_live_start_no_score_when_aurora_missing",
         "aoku_haruka_live_start_scores_with_aurora_in_discard",
@@ -57063,7 +57071,7 @@
         "hanaho_baton_touch_wrong_group_no_trigger",
         "hanaho_play_no_baton_touch_queue_stays_empty"
       ],
-      "covering_test_count": 92,
+      "covering_test_count": 93,
       "direct_tests": [
         "baton_touch_arriving_card_ids_tracked",
         "baton_touch_cleared_between_actions",
@@ -57096,7 +57104,7 @@
         "himeno_momoo_on_stage_triggers",
         "himeno_no_matching_character_does_not_trigger"
       ],
-      "direct_test_count": 44,
+      "direct_test_count": 45,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
