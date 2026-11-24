@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T17:31:54.659965+00:00",
+  "generated_at": "2026-11-24T17:49:07.045987+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1115,
-  "n_tests": 4902,
+  "n_files": 1116,
+  "n_tests": 4907,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -337,8 +337,8 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 903,
-    "L1+choice": 96,
+    "L2+choice": 905,
+    "L1+choice": 94,
     "L1": 14,
     "L2": 80
   },
@@ -1265,7 +1265,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 4902,
+  "n_test_fns_parsed": 4907,
   "abilities": [
     {
       "idx": 0,
@@ -5469,6 +5469,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -5491,6 +5492,10 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -5498,18 +5503,15 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 204,
+      "covering_test_count": 209,
       "direct_tests": [
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
         "q326_non_mus_arriver_gets_only_the_ordinary_four"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5539,6 +5541,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -5561,6 +5564,10 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -5568,18 +5575,15 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 204,
+      "covering_test_count": 209,
       "direct_tests": [
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
         "q326_non_mus_arriver_gets_only_the_ordinary_four"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -16322,21 +16326,28 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/success_zone_live_card_count_alternative_test.rs"
       ],
       "covering_tests": [
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
         "nagisa_effect_expires_on_clear",
         "nagisa_not_at_center_does_not_fire",
         "nagisa_one_card_gets_plus_one",
         "nagisa_two_cards_gets_plus_two",
         "nagisa_zero_cards_nothing_happens"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 10,
       "direct_tests": [
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
         "nagisa_effect_expires_on_clear",
         "nagisa_two_cards_gets_plus_two"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16880,6 +16891,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
         "engine/tests/test_modules/effects/ability_mod/chisato_bp5_test.rs",
         "engine/tests/test_modules/effects/ability_mod/energy_cost_aqours_score_pl_s_bp6_007_r_test.rs",
@@ -17061,7 +17073,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1157,
+      "covering_test_count": 1162,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -17089,12 +17101,12 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp5_006_live_start_draws_at_exactly_two_cards_boundary",
         "bp5_006_live_start_draws_when_live_zone_has_two_cards",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
         "butterfly_suppresses_only_the_owners_live_start_members",
         "butterfly_wing_q260_control_live_start_resolves",
-        "cheer_pipeline_score_icon",
-        "chisato_promo_ab1_live_start"
+        "cheer_pipeline_score_icon"
       ],
-      "direct_test_count": 418,
+      "direct_test_count": 419,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -18041,6 +18053,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs",
@@ -18077,17 +18090,17 @@
         "both_in_live_zone_check_success_zone_condition",
         "both_in_success_does_not_trigger",
         "both_retrieval_arms_own_dive_not_opponents",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
         "count_zero_of_no_blade_heart_holds_when_nothing_is_revealed",
-        "distinct_card_name_prevents_same_card_twice",
-        "dive_live_zone_only_ab1_triggers",
-        "dive_no_niji_no_target",
-        "dive_not_in_live_zone_no_trigger",
-        "draw_phase_on_empty_main_deck_refreshes_then_draws",
-        "energy_phase_draws_one_and_empty_deck_skips"
+        "distinct_card_name_prevents_same_card_twice"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 90,
       "direct_tests": [
         "ab0_declined_ab1_not_fired",
         "ab0_does_not_fire_outside_main_phase",
@@ -18106,6 +18119,7 @@
         "both_in_live_zone_both_trigger",
         "both_in_live_zone_check_success_zone_condition",
         "both_in_success_does_not_trigger",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
         "dive_live_zone_only_ab1_triggers",
         "dive_not_in_live_zone_no_trigger",
         "exist_no_blade_heart_rejects_a_cost_below_the_bound",
@@ -18117,10 +18131,9 @@
         "issue3_ayumu_live_card_in_hand_blocks_effect",
         "karin_live_start_window_rests_exactly_blade4_member",
         "non_niji_live_card_does_not_trigger",
-        "only_moved_copy_triggers_static_copy_does_not",
-        "skip_placement_then_new_retrieval_still_triggers"
+        "only_moved_copy_triggers_static_copy_does_not"
       ],
-      "direct_test_count": 38,
+      "direct_test_count": 39,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -21251,6 +21264,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
@@ -21280,11 +21294,16 @@
         "bp4_010_paying_the_optional_energy_grants_exactly_two_blades",
         "bp4_016_debut_draws_only_when_success_zone_total_meets_the_printed_gate",
         "bp6_011_live_success_draws_two_then_discards_two",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
         "bp8_015_live_success_draws_one_then_discards_one",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cl1_004_bound_reads_original_hearts_not_modified",
         "cl1_004_off_centre_does_nothing",
         "cl1_004_single_live_revealed_does_nothing",
         "cl1_004_two_lives_revealed_waits_the_small_opponent_member",
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
         "cl1_011_non_aqours_revealed_cards_are_not_candidates",
         "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
@@ -21295,17 +21314,13 @@
         "dress_code_gates_on_all_colours_not_a_partial_overlap",
         "dress_code_ignores_a_moved_card_with_no_heart_colours",
         "dress_code_reduces_one_for_a_single_colour",
-        "dress_code_reduces_one_heart0_per_included_colour",
-        "emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent",
-        "exist_no_blade_heart_accepts_a_cost_15_group_member",
-        "exist_no_blade_heart_applies_the_group_filter",
-        "exist_no_blade_heart_is_false_on_an_empty_reveal",
-        "exist_no_blade_heart_is_not_cancelled_by_a_blade_heart_sibling"
+        "dress_code_reduces_one_heart0_per_included_colour"
       ],
-      "covering_test_count": 132,
+      "covering_test_count": 137,
       "direct_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
         "all_members_excluded_no_reduction",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
         "dress_code_gates_on_all_colours_not_a_partial_overlap",
         "dress_code_reduces_one_heart0_per_included_colour",
@@ -21332,10 +21347,9 @@
         "pl_bp5_014_n_debut_look_four_takes_member_with_heart06",
         "pl_n_sd2_012_no_group_match_takes_nothing",
         "pl_sp_pb1_016_n_no_group_match_takes_nothing",
-        "poppin_mixed_revealed_picks_niji_only",
-        "pr027_live_success_takes_a_cost_two_member_from_yell_reveal"
+        "poppin_mixed_revealed_picks_niji_only"
       ],
-      "direct_test_count": 40,
+      "direct_test_count": 41,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23368,6 +23382,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/other_subunit_member_heart05_constant_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_other_group_member_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
@@ -23380,6 +23395,11 @@
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_muren_card_matches_hasunosora_but_not_mus",
         "alternate_spellings_of_a_unit_name_are_folded",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
         "discard_to_activate_opponent_recovers_live_from_waitroom",
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
@@ -23401,15 +23421,11 @@
         "himeno_bp5_same_group_cost_filters_hand_cards",
         "himeno_bp5_same_group_莲ノ空_gains_heart",
         "himeno_bp5_skip_cost_via_choice",
-        "himeno_bp5_three_cards_two_share_group",
-        "himeno_bp5_three_same_group_picks_two",
-        "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
-        "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
-        "other_subunit_constant_ignores_a_non_a_rise_member",
-        "other_subunit_member_grants_exactly_one_heart05_and_excludes_self"
+        "himeno_bp5_three_cards_two_share_group"
       ],
-      "covering_test_count": 35,
+      "covering_test_count": 40,
       "direct_tests": [
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "discard_to_activate_opponent_recovers_live_from_waitroom",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "himeno_bp5_same_group_cost_excludes_no_group_cards",
@@ -23419,7 +23435,7 @@
         "two_copies_of_same_arise_member_grant_two_heart05",
         "two_other_arise_members_grant_two_heart05"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23447,6 +23463,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/other_subunit_member_heart05_constant_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_other_group_member_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
@@ -23459,6 +23476,11 @@
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_muren_card_matches_hasunosora_but_not_mus",
         "alternate_spellings_of_a_unit_name_are_folded",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
         "discard_to_activate_opponent_recovers_live_from_waitroom",
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
@@ -23480,15 +23502,11 @@
         "himeno_bp5_same_group_cost_filters_hand_cards",
         "himeno_bp5_same_group_莲ノ空_gains_heart",
         "himeno_bp5_skip_cost_via_choice",
-        "himeno_bp5_three_cards_two_share_group",
-        "himeno_bp5_three_same_group_picks_two",
-        "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
-        "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
-        "other_subunit_constant_ignores_a_non_a_rise_member",
-        "other_subunit_member_grants_exactly_one_heart05_and_excludes_self"
+        "himeno_bp5_three_cards_two_share_group"
       ],
-      "covering_test_count": 35,
+      "covering_test_count": 40,
       "direct_tests": [
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "discard_to_activate_opponent_recovers_live_from_waitroom",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "himeno_bp5_same_group_cost_excludes_no_group_cards",
@@ -23498,7 +23516,7 @@
         "two_copies_of_same_arise_member_grant_two_heart05",
         "two_other_arise_members_grant_two_heart05"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -24075,6 +24093,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -24096,6 +24115,10 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -24103,15 +24126,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 207,
+      "direct_tests": [
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -34803,11 +34824,12 @@
       ],
       "base": "PL!N-bp8-010",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -34829,6 +34851,10 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -34836,15 +34862,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 207,
+      "direct_tests": [
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -49261,6 +49285,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -49282,6 +49307,10 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -49289,15 +49318,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 207,
+      "direct_tests": [
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -49319,11 +49346,12 @@
       ],
       "base": "PL!-bp8-022",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -49345,6 +49373,10 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -49352,15 +49384,13 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
-        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
-        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 207,
+      "direct_tests": [
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -63420,10 +63450,16 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs"
       ],
       "covering_tests": [
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
         "issue10_dream_with_you_high_blade_plus_1_score",
         "issue10_dream_with_you_no_blade_no_score",
         "issue11_fanfare_15plus_cards_gives_blade",
@@ -63448,19 +63484,16 @@
         "issue6_natsumi_self_only_blade",
         "issue7_hajimari_no_success_live_no_effect",
         "issue7_hajimari_set_modifier_replaces_not_adds",
-        "issue7_hajimari_set_required_hearts",
-        "issue9_izumi_debut_draw_2_discard_1",
-        "issue9_izumi_debut_empty_hand",
-        "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
-        "q326_non_mus_arriver_gets_only_the_ordinary_four"
+        "issue7_hajimari_set_required_hearts"
       ],
-      "covering_test_count": 29,
+      "covering_test_count": 34,
       "direct_tests": [
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "issue16_hanamaru_all_cost_higher_than_opponent_gains_blade",
         "issue16_hanamaru_opponent_higher_cost_no_blade",
         "q326_non_mus_arriver_gets_only_the_ordinary_four"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65228,15 +65261,23 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/s_cl1_006_optional_hand_bottom_two_blades_test.rs"
       ],
       "covering_tests": [
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
+        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cl1_006_declining_the_cost_grants_no_blades",
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
         "cl1_006_paying_the_cost_grants_exactly_two_blades"
       ],
-      "covering_test_count": 2,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 7,
+      "direct_tests": [
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
