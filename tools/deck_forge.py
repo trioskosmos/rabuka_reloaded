@@ -109,8 +109,12 @@ def random_deck(rng, pools, db):
 
 
 def coverable(deck, db):
-    """Mechanical viability: every live's required color is supplied by a member."""
-    supply = set()
+    """Mechanical playability: enough hearts of every required colour, plus cheap lives.
+
+    Presence-only coverage let through decks whose lives need 4 red hearts when
+    the members supply 1 — those games end as no-contests and poison labels.
+    """
+    supply = {}
     lives = []
     for no in deck:
         c = db.get(da.norm_no(no))
@@ -119,16 +123,22 @@ def coverable(deck, db):
         if c.get("type") == "メンバー":
             for hk, v in (c.get("base_heart") or {}).items():
                 if int(v or 0) > 0:
-                    supply.add(hk)
+                    supply[hk] = supply.get(hk, 0) + int(v)
         else:
             lives.append(c)
+    need = {}
+    cheap = 0
     for c in lives:
+        req = sum(int(v or 0) for v in (c.get("need_heart") or {}).values())
+        if req <= 6:
+            cheap += 1
         for hk, v in (c.get("need_heart") or {}).items():
-            # heart0 / heart00 are wild "any color" icons, not a color that a
-            # member has to supply (engine indexes colored needs 1..=6).
-            if int(v or 0) > 0 and hk not in supply and hk not in ("heart0", "heart00"):
-                return False
-    return True
+            # heart0 / heart00 are wild, not a colour a member must supply.
+            if int(v or 0) > 0 and hk not in ("heart0", "heart00"):
+                need[hk] = need.get(hk, 0) + int(v)
+    if cheap < 2:
+        return False
+    return all(supply.get(hk, 0) >= v for hk, v in need.items())
 
 
 def counts_of(deck):
@@ -323,6 +333,19 @@ def verify(decks, games, seed, jobs, exe, bot="v15", time_budget=0.0):
     return run_batch(doc, exe, False, "verify", time_budget, progress_every=1)
 
 
+def duel_result(rows):
+    """Wins/losses of finalists[0] from both seat jobs (v1 is the reversed seat)."""
+    w = l = 0
+    for row in rows:
+        if row["id"] == "v0":
+            w += int(row["w"])
+            l += int(row["l"])
+        elif row["id"] == "v1":
+            w += int(row["l"])
+            l += int(row["w"])
+    return w, l
+
+
 def write_deck(path, deck, db):
     qty = {}
     for no in deck:
@@ -344,6 +367,10 @@ def main():
     ap.add_argument("--games", type=int, default=24, help="games per seat per pairing (screen)")
     ap.add_argument("--final-pool", type=int, default=4,
                     help="how many top decks enter the uncapped full-v15 finalist screen")
+    ap.add_argument("--final-seconds", type=float, default=90.0,
+                    help="wall-clock cap for the full-v15 finalist screen")
+    ap.add_argument("--verify-seconds", type=float, default=60.0,
+                    help="wall-clock cap for the final duel and each benchmark")
     ap.add_argument("--final-games", type=int, default=40,
                     help="games per seat for the FULL-v15 finalist screen (never fast, never time-capped)")
     ap.add_argument("--verify-games", type=int, default=200, help="games per seat for the final duel")
@@ -446,14 +473,17 @@ def main():
     # that lost 16-24 to the runner-up once full v15 actually played it.
     final_pool = population[:max(2, min(args.final_pool, len(population)))]
     scores, _ = batch_evaluate(final_pool, args.final_games, args.seed + 500,
-                               args.jobs, False, exe, args.bots, 0.0)
+                               args.jobs, False, exe, args.bots, args.final_seconds)
     order = sorted(range(len(final_pool)), key=lambda i: -scores[i])
     finalists = [final_pool[i] for i in order[:2]]
     print(f"full-{args.bots} finalist screen: {100*scores[order[0]]:.1f}% vs "
           f"{100*scores[order[1]]:.1f}%", flush=True)
     rows = verify(finalists, args.verify_games, args.seed + 999, args.jobs, exe,
-                  args.bots, 0.0)
-    w, l = int(rows[0]["w"]), int(rows[0]["l"])
+                  args.bots, args.verify_seconds)
+    w, l = duel_result(rows)
+    if w + l == 0:
+        print("no final duel games completed; nothing written", flush=True)
+        return
     winner = finalists[0] if w >= l else finalists[1]
     print(f"{args.bots} final duel: {w}-{l} ({100.0*w/max(1,w+l):.1f}%) over {w+l}g", flush=True)
 
@@ -463,8 +493,9 @@ def main():
         for no, q in da.parse_deck(bp):
             bench_flat += [no] * q
         brows = verify([winner, bench_flat], args.verify_games,
-                       args.seed + 1777 + bi, args.jobs, exe, args.bots, 0.0)
-        bw, bl = int(brows[0]["w"]), int(brows[0]["l"])
+                       args.seed + 1777 + bi, args.jobs, exe, args.bots,
+                       args.verify_seconds)
+        bw, bl = duel_result(brows)
         print(f"forged vs {bench_name}: {bw}-{bl} "
               f"({100.0*bw/max(1,bw+bl):.1f}%) over {bw+bl}g", flush=True)
 

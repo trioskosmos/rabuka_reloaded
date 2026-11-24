@@ -145,15 +145,17 @@ def ridge_predict(model, X):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--samples", type=int, default=400)
+    ap.add_argument("--samples", type=int, default=2000,
+                    help="upper bound on generated decks; actual count is set by --label-seconds")
     ap.add_argument("--anchors", type=int, default=2,
                     help="number of random anchors each labelled deck is measured against")
-    ap.add_argument("--label-budget", type=float, default=90.0,
-                    help="wall-clock cap in seconds per anchor's labelling phase (0 = unlimited)")
+    ap.add_argument("--label-seconds", type=float, default=120.0,
+                    help="TOTAL wall-clock seconds for all labelling (split across anchors)")
     ap.add_argument("--games", type=int, default=12, help="games per seat per labelled sample")
-    ap.add_argument("--candidates", type=int, default=4000)
+    ap.add_argument("--candidates", type=int, default=8000)
     ap.add_argument("--final", type=int, default=16)
-    ap.add_argument("--final-games", type=int, default=40)
+    ap.add_argument("--validate-seconds", type=float, default=60.0,
+                    help="wall-clock seconds for the full-v15 validation phase")
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--jobs", type=int, default=12)
     ap.add_argument("--out", default="surrogate_deck")
@@ -165,24 +167,25 @@ def main():
     anchors = [df.random_deck(rng, pools, db) for _ in range(args.anchors)]
     val_anchor = df.random_deck(rng, pools, db)
     samples = [df.random_deck(rng, pools, db) for _ in range(args.samples)]
-    print(f"Surrogate: {args.samples} labelled decks x {args.anchors} anchors x "
-          f"{args.games}g/seat x 2 seats; then {args.candidates} model-screened candidates",
-          flush=True)
+    print(f"Surrogate: up to {args.samples} decks, {args.label_seconds:.0f}s labelling "
+          f"across {args.anchors} anchors ({args.games}g/seat/job); then "
+          f"{args.candidates} model-screened candidates and "
+          f"{args.validate_seconds:.0f}s validation", flush=True)
     t0 = time.monotonic()
     # Labels use the cheap V11_NO_MAIN_DAG scout (Spearman +0.794 on random
     # decks, 8.6x faster); final validation below uses full v15. Averaging over
     # several random anchors stops the model fitting one opponent's quirks.
-    y = np.zeros(len(samples), dtype=float)
+    parts = []
     for ai, anchor in enumerate(anchors):
-        part = evaluate(samples, anchor, args.games, args.seed + ai, args.jobs,
-                        da.ARENA_EXE, f"labels/anchor{ai}",
-                        ["--env", "V11_NO_MAIN_DAG"], args.label_budget)
-        y += np.asarray([v if v is not None else 0.0 for v in part], dtype=float) / len(anchors)
-        complete[i if False else 0] = 0  # placeholder, filtered below
-    keep = [i for i, v in enumerate(y) if all(
-        result[i] is not None for result in parts)]
+        parts.append(evaluate(samples, anchor, args.games, args.seed + ai, args.jobs,
+                              da.ARENA_EXE, f"labels/anchor{ai}",
+                              ["--env", "V11_NO_MAIN_DAG"],
+                              args.label_seconds / max(1, len(anchors))))
+    # Only use samples measured against every anchor (a time cap can truncate).
+    keep = [i for i in range(len(samples))
+            if all(part[i] is not None for part in parts)]
     samples = [samples[i] for i in keep]
-    y = y[keep]
+    y = np.asarray([sum(part[i] for part in parts) / len(parts) for i in keep], dtype=float)
     print(f"labels finished in {time.monotonic()-t0:.0f}s: "
           f"mean={np.mean(y):.3f} best={np.max(y):.3f}", flush=True)
 
@@ -211,11 +214,17 @@ def main():
     print(f"model screened {len(candidates)} candidates in {time.monotonic()-t0:.0f}s total; "
           f"top predicted={scores[best_idx[0]]:.3f}", flush=True)
 
-    measured = evaluate(finalists, val_anchor, args.final_games, args.seed + 777,
-                        args.jobs, da.ARENA_EXE, "validate")
-    best = int(np.argmax(measured))
-    print(f"validated best={measured[best]:.3f} vs validation anchor; "
-          f"top-5={[round(float(x),3) for x in sorted(measured, reverse=True)[:5]]}", flush=True)
+    measured = evaluate(finalists, val_anchor, args.games, args.seed + 777,
+                        args.jobs, da.ARENA_EXE, "validate", None, args.validate_seconds)
+    done = [(i, v) for i, v in enumerate(measured) if v is not None]
+    if not done:
+        print("no validation games completed; nothing written", flush=True)
+        return
+    best = max(done, key=lambda x: x[1])[0]
+    print(f"validated {len(done)}/{len(finalists)} finalists; best={measured[best]:.3f} "
+          f"vs validation anchor; "
+          f"top-5={[round(float(x),3) for _, x in sorted(done, key=lambda x: -x[1])[:5]]}",
+          flush=True)
     out_path = os.path.join(da.DECKS_DIR, args.out + ".txt")
     with open(out_path, "w", encoding="utf-8") as f:
         qty = {}

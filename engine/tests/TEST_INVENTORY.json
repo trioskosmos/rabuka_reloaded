@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T15:39:55.255285+00:00",
+  "generated_at": "2026-11-24T16:01:57.183012+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1128,
-  "n_tests": 5000,
+  "n_files": 1112,
+  "n_tests": 4894,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -464,18 +464,12 @@
       ]
     },
     "assert_only_negative": {
-      "count": 2,
+      "count": 1,
       "rows": [
         {
           "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
           "test": "maki_activation_is_gated_on_being_in_the_discard",
           "line": 3202,
-          "detail": ""
-        },
-        {
-          "file": "engine/tests/unit_tests/bot_solver_tests.rs",
-          "test": "hidden_hand_score_dist_rejects_degenerate_inputs",
-          "line": 290,
           "detail": ""
         }
       ]
@@ -1231,7 +1225,7 @@
       "rows": []
     },
     "count_inequality_only": {
-      "count": 4,
+      "count": 2,
       "rows": [
         {
           "file": "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
@@ -1240,22 +1234,10 @@
           "detail": "1 inequality assertion(s) on a count, vs baseline"
         },
         {
-          "file": "engine/tests/test_modules/characterization/seed_reproduces_game_test.rs",
-          "test": "each_replayed_game_reaches_a_terminal_result",
-          "line": 413,
-          "detail": "2 inequality assertion(s) on a count, vs baseline+threshold"
-        },
-        {
           "file": "engine/tests/unit_tests/ability_vm_tests.rs",
           "test": "every_offset_slice_is_within_the_blob",
           "line": 49,
           "detail": "1 inequality assertion(s) on a count, vs baseline"
-        },
-        {
-          "file": "engine/tests/unit_tests/bot_v8_model_tests.rs",
-          "test": "the_forecast_rises_with_the_opponents_public_board",
-          "line": 617,
-          "detail": "1 inequality assertion(s) on a count, vs threshold"
         }
       ]
     },
@@ -1271,7 +1253,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 5000,
+  "n_test_fns_parsed": 4894,
   "abilities": [
     {
       "idx": 0,
@@ -1385,10 +1367,7 @@
         "engine/tests/test_modules/rules/conditions/q300_maki_reveal_five_heart_color_bounds_test.rs",
         "engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs",
         "engine/tests/test_modules/rules/conditions/q347_serasu_lock_cost_twenty_koi_test.rs",
-        "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs",
-        "engine/tests/unit_tests/bot_observation_tests.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_live_experiment_tests.rs",
-        "engine/tests/unit_tests/bot_v7_live_tests.rs"
+        "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs"
       ],
       "covering_tests": [
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
@@ -1422,7 +1401,7 @@
         "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r",
         "both_sides_cost13_still_only_two_blades"
       ],
-      "covering_test_count": 465,
+      "covering_test_count": 453,
       "direct_tests": [
         "all_members_excluded_no_reduction",
         "center_mus_zero_heart03_no_reduction",
@@ -1444,8 +1423,6 @@
         "duplicate_cards_on_stage_have_unique_ids",
         "energy_parked_under_member_does_not_trigger_energy_zone_blade",
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
-        "experiment_ignores_deck_order_and_opponent_hidden_cards",
-        "free_win_requires_true_board_coverage_not_mean_flips",
         "fuyumari_edge_exclude_self_from_cost",
         "fuyumari_q63_effect_debut_no_cost_payment",
         "fuyumari_q63_optional_cost_skipped",
@@ -1453,9 +1430,11 @@
         "fuyumari_q95_same_name_decoy_is_not_the_sacrificed_instance",
         "ginako_discard_non_ginako_gains_one_blade",
         "ginako_discard_self_gains_two_blades",
-        "ginako_skip_cost_gains_zero_blades"
+        "ginako_skip_cost_gains_zero_blades",
+        "hanamaru_both_matching_one_deploys",
+        "hanamaru_deploy_to_left_when_right_full"
       ],
-      "direct_test_count": 157,
+      "direct_test_count": 152,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -1580,9 +1559,7 @@
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q159_debut_from_discard_self_cost_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q330_q332_success_zone_trigger_test.rs",
-        "engine/tests/test_modules/rules/ver109_bp08_test.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_live_experiment_tests.rs",
-        "engine/tests/unit_tests/bot_v7_live_tests.rs"
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
@@ -1616,7 +1593,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 644,
+      "covering_test_count": 635,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1649,7 +1626,7 @@
         "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "dream_with_you_blade_6_no_score"
       ],
-      "direct_test_count": 147,
+      "direct_test_count": 144,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -11374,15 +11351,10 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
-        "engine/tests/test_modules/effects/look_select/look_and_filter/look_seven_select_three_heart_member_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/effects/look_select/look_and_filter/look_seven_select_three_heart_member_test.rs"
       ],
       "covering_tests": [
         "all_three_required_hearts_member_is_added_to_hand",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "blade_heart_does_not_complete_the_three_base_heart_filter",
         "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
         "no_all_three_heart_match_offers_no_prompt_and_sends_both_looked_at_members_to_waitroom",
@@ -11403,9 +11375,8 @@
         "you_select_3_then_ends",
         "you_taking_one_of_seven_discards_the_remaining_six"
       ],
-      "covering_test_count": 24,
+      "covering_test_count": 20,
       "direct_tests": [
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
         "you_ability_declining_the_seven_card_look_takes_nothing",
         "you_ability_ends_and_discard_only_grows_at_end",
@@ -11419,7 +11390,7 @@
         "you_select_3_then_ends",
         "you_taking_one_of_seven_discards_the_remaining_six"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -14500,8 +14471,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_move_timing_and_movement_state_conditions_test.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_mulligan_tests.rs"
+        "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_move_timing_and_movement_state_conditions_test.rs"
       ],
       "covering_tests": [
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
@@ -14520,14 +14490,9 @@
         "fuyumari_blade_limit_excludes_high_blade",
         "fuyumari_p2_play_to_stage_triggers_appearance",
         "fuyumari_real_play_to_stage_triggers_appearance",
-        "fuyumari_waits_only_one_member",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
-        "opening_curve_keep_finds_connected_ladder_only",
-        "reachable_curve_accepts_short_and_duplicate_cost_lines",
-        "v7_mulligan_dumps_lives_beyond_the_three_slots",
-        "v7_mulligan_matches_the_v4_rule_it_replaced"
+        "fuyumari_waits_only_one_member"
       ],
-      "covering_test_count": 22,
+      "covering_test_count": 17,
       "direct_tests": [
         "fuyumari_already_wait_excluded_from_candidates",
         "fuyumari_appear_triggers_opponent_wait",
@@ -14537,10 +14502,9 @@
         "fuyumari_blade_limit_excludes_high_blade",
         "fuyumari_p2_play_to_stage_triggers_appearance",
         "fuyumari_real_play_to_stage_triggers_appearance",
-        "fuyumari_waits_only_one_member",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection"
+        "fuyumari_waits_only_one_member"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -17014,9 +16978,7 @@
         "engine/tests/test_modules/rules/scoring/special_blade_heart_rules_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q159_debut_from_discard_self_cost_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs",
-        "engine/tests/test_modules/rules/ver109_bp08_test.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_live_experiment_tests.rs",
-        "engine/tests/unit_tests/bot_v7_live_tests.rs"
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
@@ -17050,7 +17012,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1166,
+      "covering_test_count": 1157,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -17083,7 +17045,7 @@
         "cheer_pipeline_score_icon",
         "chisato_promo_ab1_live_start"
       ],
-      "direct_test_count": 422,
+      "direct_test_count": 418,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -18962,14 +18924,9 @@
         "engine/tests/test_modules/effects/look_select/pin_top/paid_look_three_splits_hand_top_and_waitroom_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_double_heart04_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs",
-        "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs"
       ],
       "covering_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "cl1_011_non_aqours_revealed_cards_are_not_candidates",
         "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
@@ -18995,11 +18952,14 @@
         "kokoro_decline_leaves_everything_untouched",
         "kokoro_high_member_sets_cost_and_grants_heart05",
         "kokoro_no_dollchestra_in_hand_no_gate",
-        "kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised"
+        "kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised",
+        "multi_color_heart_condition_met_grants_both_colors",
+        "multi_color_heart_condition_not_met_does_not_queue",
+        "multi_color_heart_wrong_group_does_not_trigger",
+        "pl_bp3_007_r_picking_a_different_first_card_reroutes_hand_and_deck"
       ],
-      "covering_test_count": 42,
+      "covering_test_count": 38,
       "direct_tests": [
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "cl1_011_non_aqours_revealed_cards_are_not_candidates",
         "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
@@ -19015,7 +18975,7 @@
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
         "pl_s_bp7_010_n_the_card_that_moves_is_specifically_the_bottom_one"
       ],
-      "direct_test_count": 15,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19260,14 +19220,9 @@
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_double_heart04_test.rs",
-        "engine/tests/test_modules/effects/score/card_score/aqours_heart04_threshold_score_pl_s_pb1_020_l_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/effects/score/card_score/aqours_heart04_threshold_score_pl_s_pb1_020_l_test.rs"
       ],
       "covering_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "pl_s_bp5_007_r_live_success_look_four_adds_one_to_hand_and_three_to_waitroom",
         "pl_s_bp5_007_r_live_success_no_double_heart04_member_sends_all_four_to_waitroom",
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
@@ -19278,10 +19233,8 @@
         "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 9,
       "direct_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "pl_s_bp5_007_r_live_success_look_four_adds_one_to_hand_and_three_to_waitroom",
         "pl_s_bp5_007_r_live_success_no_double_heart04_member_sends_all_four_to_waitroom",
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
@@ -19291,7 +19244,7 @@
         "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20279,8 +20232,7 @@
         "engine/tests/test_modules/jidou/movement/self_area_move_watch/appearance_and_repeated_swaps_stack_blades_test.rs",
         "engine/tests/test_modules/jidou/movement/self_area_move_watch/debut_or_self_area_move_gain_two_blades_q94_q171_test.rs",
         "engine/tests/test_modules/jidou/movement/under_member_placement/live_success_or_self_move_place_discard_group_member_under_self_test.rs",
-        "engine/tests/test_modules/support/baton_swap_auto_helpers.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_mulligan_tests.rs"
+        "engine/tests/test_modules/support/baton_swap_auto_helpers.rs"
       ],
       "covering_tests": [
         "all_three_liella_only_center_gets_modifier",
@@ -20308,13 +20260,13 @@
         "mill_three_q104_deck_2_refresh_and_continue",
         "mill_three_q234_deck_2_without_waitroom_fails_for_all_rarities",
         "mill_three_q234_deck_4_activation_succeeds_position_changes",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
         "multiple_liella_only_center_gets_modifier",
         "no_position_change_no_trigger",
         "non_liella_at_center_excluded_by_group",
-        "non_optional_pc_excludes_self_from_center"
+        "non_optional_pc_excludes_self_from_center",
+        "non_optional_pc_excludes_self_from_left"
       ],
-      "covering_test_count": 77,
+      "covering_test_count": 72,
       "direct_tests": [
         "appearance_and_three_swaps_stack_eight_blades",
         "chisato_pl_sp_sd2_003_sd2_draws_extra_after_area_move",
@@ -20327,7 +20279,6 @@
         "mill_three_q104_deck_2_refresh_and_continue",
         "mill_three_q234_deck_2_without_waitroom_fails_for_all_rarities",
         "mill_three_q234_deck_4_activation_succeeds_position_changes",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
         "non_optional_pc_excludes_self_from_center",
         "non_optional_pc_excludes_self_from_left",
         "non_optional_pc_excludes_self_from_right",
@@ -20345,9 +20296,10 @@
         "self_target_card_moves_triggers_own_ability",
         "setsuna_pl_n_pr_032_pr_declining_keeps_milled_live_in_waitroom",
         "setsuna_pl_n_pr_032_pr_mills_shortfall_and_recovers_live_to_deck_top",
-        "setsuna_pl_n_pr_032_pr_waitroom_at_threshold_mills_nothing"
+        "setsuna_pl_n_pr_032_pr_waitroom_at_threshold_mills_nothing",
+        "setsuna_pl_n_pr_032_pr_waitroom_seven_mills_one_and_recovers_live"
       ],
-      "direct_test_count": 39,
+      "direct_test_count": 38,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -28843,8 +28795,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs",
-        "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_gain_heart_edges_q112_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_gain_heart_edges_q112_test.rs"
       ],
       "covering_tests": [
         "a_draw_icon_live_carries_a_real_blade_heart_so_it_cannot_expose_the_q112_difference",
@@ -28853,10 +28804,6 @@
         "aoku_haruka_live_start_scores_with_aurora_in_discard",
         "aurora_flower_does_not_match_unrelated_groups",
         "aurora_flower_treated_as_three_groups_in_stage",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "yell_all_blade_blocks_heart06_and_heart03_watchers",
         "yell_all_blade_parallel_live_blocks_the_no_blade_heart_watcher",
         "yell_blade_blocks_both_watchers_and_no_blade_grants_each_individually",
@@ -28865,15 +28812,14 @@
         "yell_score_icon_live_counts_as_a_blade_heart_q112",
         "yell_turn_limit_resets_next_turn"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 13,
       "direct_tests": [
         "aoku_haruka_live_start_fails_with_only_non_suzu_live_cards",
         "aoku_haruka_live_start_no_score_when_aurora_missing",
         "aoku_haruka_live_start_scores_with_aurora_in_discard",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "yell_all_blade_parallel_live_blocks_the_no_blade_heart_watcher"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -37384,15 +37330,10 @@
         "engine/tests/test_modules/jidou/ability_watch/lifecycle_tail_idempotence_test.rs",
         "engine/tests/test_modules/rules/phases/opponent_live_success_flow_test.rs",
         "engine/tests/test_modules/rules/targeting/group_member_filter_excludes_self_test.rs",
-        "engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs"
       ],
       "covering_tests": [
         "aqours_member_with_member_underneath_gains_one_blade",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "baton_both_hands_hand_below_max_nothing_shuffled_under",
         "baton_both_hands_hand_exactly_max_all_kept",
         "baton_both_hands_hands_processed_independently",
@@ -37417,12 +37358,15 @@
         "center_other_member_cost_plus_two_deploy_sacrifice_from_full_stage_other_members_undisturbed",
         "center_wait_discard_cost_plus_two_deploy_basic_success",
         "center_wait_discard_cost_plus_two_deploy_cost_calculation",
-        "center_wait_discard_cost_plus_two_deploy_cost_reference_uses_sacrificed_not_self"
+        "center_wait_discard_cost_plus_two_deploy_cost_reference_uses_sacrificed_not_self",
+        "center_wait_discard_cost_plus_two_deploy_exclude_self",
+        "center_wait_discard_cost_plus_two_deploy_fails_no_hand_cards",
+        "center_wait_discard_cost_plus_two_deploy_fails_not_in_center",
+        "center_wait_discard_cost_plus_two_deploy_no_other_aqours_on_stage"
       ],
-      "covering_test_count": 107,
+      "covering_test_count": 103,
       "direct_tests": [
         "aqours_member_with_member_underneath_gains_one_blade",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "baton_both_hands_hand_below_max_nothing_shuffled_under",
         "baton_both_hands_hand_exactly_max_all_kept",
         "baton_both_hands_hands_processed_independently",
@@ -37450,9 +37394,10 @@
         "center_wait_discard_cost_plus_two_deploy_selects_valid_target_among_wrong_group",
         "center_wait_discard_cost_plus_two_deploy_use_limit",
         "deep_resonance_aqours_center_cost9_fires",
-        "deep_resonance_aqours_center_cost9_ignores_left"
+        "deep_resonance_aqours_center_cost9_ignores_left",
+        "determination_cascade_p1_failure_relocation_p2_success"
       ],
-      "direct_test_count": 48,
+      "direct_test_count": 47,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -38855,14 +38800,9 @@
         "engine/tests/test_modules/characterization/bp7_character_name_condition_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/group_baton_both_hands_keep_three_bottomdeck_draw_three_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/bp7_watanabe_under_card_blade_test.rs",
-        "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs"
       ],
       "covering_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "baton_both_hands_hand_below_max_nothing_shuffled_under",
         "baton_both_hands_hand_exactly_max_all_kept",
         "baton_both_hands_hands_processed_independently",
@@ -38886,9 +38826,8 @@
         "watanabe_self_no_under_gains_nothing",
         "watanabe_two_hosts_with_members_under_both_gain"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 22,
       "direct_tests": [
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "baton_both_hands_hand_below_max_nothing_shuffled_under",
         "baton_both_hands_hand_exactly_max_all_kept",
         "baton_both_hands_hands_processed_independently",
@@ -38900,7 +38839,7 @@
         "mari_bottom_dia_added_to_hand",
         "watanabe_two_hosts_with_members_under_both_gain"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -38931,14 +38870,9 @@
         "engine/tests/test_modules/characterization/bp7_character_name_condition_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/group_baton_both_hands_keep_three_bottomdeck_draw_three_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/bp7_watanabe_under_card_blade_test.rs",
-        "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs"
       ],
       "covering_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "baton_both_hands_hand_below_max_nothing_shuffled_under",
         "baton_both_hands_hand_exactly_max_all_kept",
         "baton_both_hands_hands_processed_independently",
@@ -38962,9 +38896,8 @@
         "watanabe_self_no_under_gains_nothing",
         "watanabe_two_hosts_with_members_under_both_gain"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 22,
       "direct_tests": [
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "baton_both_hands_hand_below_max_nothing_shuffled_under",
         "baton_both_hands_hand_exactly_max_all_kept",
         "baton_both_hands_hands_processed_independently",
@@ -38976,7 +38909,7 @@
         "mari_bottom_dia_added_to_hand",
         "watanabe_two_hosts_with_members_under_both_gain"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39349,8 +39282,7 @@
         "engine/tests/test_modules/effects/ability_mod/constant_deck_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
-        "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs",
-        "engine/tests/unit_tests/bot_v7_live_tests.rs"
+        "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs"
       ],
       "covering_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
@@ -39372,14 +39304,9 @@
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom",
         "no_yell_source_modifier_reveals_from_top",
-        "opponent_yell_source_modifier_does_not_change_own_yell",
-        "real_candidates_ignore_order_hidden_cards_and_engine_rng",
-        "real_double_grey_icon_uses_engine_conversion",
-        "real_free_win_sets_one_live_and_converges",
-        "sampling_matches_without_replacement_probability",
-        "wrong_color_total_approximation_and_joint_allocation"
+        "opponent_yell_source_modifier_does_not_change_own_yell"
       ],
-      "covering_test_count": 25,
+      "covering_test_count": 20,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -39393,10 +39320,9 @@
         "cl1_010_colourless_blade_heart_live_is_the_third_pick",
         "cl1_010_each_leg_takes_only_its_own_icon",
         "no_yell_source_modifier_reveals_from_top",
-        "opponent_yell_source_modifier_does_not_change_own_yell",
-        "real_double_grey_icon_uses_engine_conversion"
+        "opponent_yell_source_modifier_does_not_change_own_yell"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39427,8 +39353,7 @@
         "engine/tests/test_modules/effects/ability_mod/constant_deck_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
-        "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs",
-        "engine/tests/unit_tests/bot_v7_live_tests.rs"
+        "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs"
       ],
       "covering_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
@@ -39450,14 +39375,9 @@
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom",
         "no_yell_source_modifier_reveals_from_top",
-        "opponent_yell_source_modifier_does_not_change_own_yell",
-        "real_candidates_ignore_order_hidden_cards_and_engine_rng",
-        "real_double_grey_icon_uses_engine_conversion",
-        "real_free_win_sets_one_live_and_converges",
-        "sampling_matches_without_replacement_probability",
-        "wrong_color_total_approximation_and_joint_allocation"
+        "opponent_yell_source_modifier_does_not_change_own_yell"
       ],
-      "covering_test_count": 25,
+      "covering_test_count": 20,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -39471,10 +39391,9 @@
         "cl1_010_colourless_blade_heart_live_is_the_third_pick",
         "cl1_010_each_leg_takes_only_its_own_icon",
         "no_yell_source_modifier_reveals_from_top",
-        "opponent_yell_source_modifier_does_not_change_own_yell",
-        "real_double_grey_icon_uses_engine_conversion"
+        "opponent_yell_source_modifier_does_not_change_own_yell"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39621,7 +39540,6 @@
         "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs",
         "engine/tests/test_modules/effects/score/per_card/live_success_remaining_yell_live_score_q253_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs",
         "engine/tests/unit_tests/core_card_binary_tests.rs"
       ],
       "covering_tests": [
@@ -39638,10 +39556,6 @@
         "ab1_two_multiname_discards_moves_one",
         "ab1_two_multiname_stage_blocks_more_groups",
         "all_same_group_no_effect",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "card_id_exact_and_equivalent_prints_are_not_shadowed",
         "card_id_unknown_rarity_fallback_is_deterministic",
         "center_empty_no_effect",
@@ -39654,9 +39568,13 @@
         "live_success_non_live_revealed_card_does_not_score_galaxy_q253",
         "live_success_recovery_leaves_revealed_live_for_one_score_modifier_q253",
         "live_success_recovery_removes_only_revealed_live_leaving_zero_score_modifier_q253",
-        "live_success_revealed_live_adds_one_to_final_score_q253"
+        "live_success_revealed_live_adds_one_to_final_score_q253",
+        "mijuku_dreamer_no_refresh_no_bonus",
+        "mijuku_dreamer_refresh_via_mill_gets_bonus",
+        "multi_name_card_single_slot_one_group_not_three",
+        "q225_joint_card_counts_as_one_member"
       ],
-      "covering_test_count": 54,
+      "covering_test_count": 50,
       "direct_tests": [
         "ab1_different_group_moved_to_hand",
         "ab1_empty_stage_moves_one_eligible_card",
@@ -39664,7 +39582,6 @@
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_stage_blocks_all_its_groups",
         "ab1_two_multiname_stage_blocks_more_groups",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "card_id_exact_and_equivalent_prints_are_not_shadowed",
         "center_empty_no_effect",
         "kanan_live_success_timing",
@@ -39675,7 +39592,7 @@
         "three_distinct_groups_center_gets_all_hearts",
         "two_distinct_groups_no_effect"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39708,7 +39625,6 @@
         "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs",
         "engine/tests/test_modules/effects/score/per_card/live_success_remaining_yell_live_score_q253_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs",
         "engine/tests/unit_tests/core_card_binary_tests.rs"
       ],
       "covering_tests": [
@@ -39725,10 +39641,6 @@
         "ab1_two_multiname_discards_moves_one",
         "ab1_two_multiname_stage_blocks_more_groups",
         "all_same_group_no_effect",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "card_id_exact_and_equivalent_prints_are_not_shadowed",
         "card_id_unknown_rarity_fallback_is_deterministic",
         "center_empty_no_effect",
@@ -39741,9 +39653,13 @@
         "live_success_non_live_revealed_card_does_not_score_galaxy_q253",
         "live_success_recovery_leaves_revealed_live_for_one_score_modifier_q253",
         "live_success_recovery_removes_only_revealed_live_leaving_zero_score_modifier_q253",
-        "live_success_revealed_live_adds_one_to_final_score_q253"
+        "live_success_revealed_live_adds_one_to_final_score_q253",
+        "mijuku_dreamer_no_refresh_no_bonus",
+        "mijuku_dreamer_refresh_via_mill_gets_bonus",
+        "multi_name_card_single_slot_one_group_not_three",
+        "q225_joint_card_counts_as_one_member"
       ],
-      "covering_test_count": 54,
+      "covering_test_count": 50,
       "direct_tests": [
         "ab1_different_group_moved_to_hand",
         "ab1_empty_stage_moves_one_eligible_card",
@@ -39751,7 +39667,6 @@
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_stage_blocks_all_its_groups",
         "ab1_two_multiname_stage_blocks_more_groups",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "card_id_exact_and_equivalent_prints_are_not_shadowed",
         "center_empty_no_effect",
         "kanan_live_success_timing",
@@ -39762,7 +39677,7 @@
         "three_distinct_groups_center_gets_all_hearts",
         "two_distinct_groups_no_effect"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -40156,13 +40071,9 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/rules/baton/double_baton_touch_blade_grant_per_liella_moved_test.rs",
-        "engine/tests/test_modules/rules/baton/double_baton_touch_draw_deploy_q193_q194_test.rs",
-        "engine/tests/unit_tests/bot_observation_tests.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_mulligan_tests.rs",
-        "engine/tests/unit_tests/bot_v7_ismcts_tests.rs"
+        "engine/tests/test_modules/rules/baton/double_baton_touch_draw_deploy_q193_q194_test.rs"
       ],
       "covering_tests": [
-        "a_constant_leaf_leaves_the_static_prior_in_charge",
         "chisato_natsumi_baton_replacing_non_liella_counts_only_liella",
         "chisato_natsumi_blade_bonus_expires_at_live_end",
         "chisato_natsumi_debut_double_baton_both_blade_heart",
@@ -40173,42 +40084,25 @@
         "chisato_natsumi_double_baton_no_blade_heart",
         "chisato_natsumi_normal_debut_without_baton_touch_fires_nothing",
         "chisato_natsumi_q265_double_baton_both_no_blade_heart",
-        "game_value_is_terminal_exact",
-        "game_value_reads_the_success_race",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
-        "net_leaf_is_opt_in_and_keeps_the_v6_development_half",
-        "net_leaf_value_declines_a_finished_game",
-        "net_leaf_value_is_bounded_and_reads_the_position",
-        "net_leaf_without_a_checkpoint_falls_back_to_the_v7_leaf",
-        "opening_curve_keep_finds_connected_ladder_only",
-        "opponent_hand_and_hidden_choice_identity_are_not_exposed",
-        "own_deck_projection_is_orderless_and_opponent_choice_is_coarse",
-        "prior_shrinks_a_thin_sample_toward_the_static_eval",
-        "promote_only_never_lets_a_useless_action_beat_pass",
-        "reachable_curve_accepts_short_and_duplicate_cost_lines",
-        "rollout_seeds_are_paired_across_actions",
-        "sampled_world_keeps_public_state_and_zone_sizes",
-        "search_is_independent_of_worker_count",
-        "selected_hand_mask_visible_to_acting_player_only",
         "sumire_action_type_string_parsing_play_member_to_stage",
-        "sumire_double_baton_choice_path_records_two_touches"
+        "sumire_double_baton_choice_path_records_two_touches",
+        "sumire_double_baton_integration_via_string_path",
+        "sumire_double_baton_to_left_does_not_activate_debut",
+        "sumire_explicit_double_baton_to_left_no_debut",
+        "sumire_explicit_double_baton_via_card_indices",
+        "sumire_no_baton_touch_no_draw",
+        "sumire_no_liella_on_stage_plays_normally",
+        "sumire_only_one_occupied_area_triggers_single_baton_touch",
+        "sumire_q193_q194_baton_touch_draw_and_deploy",
+        "sumire_q194_locked_member_excluded_from_double_baton",
+        "sumire_single_baton_stays_single_no_auto_promote"
       ],
-      "covering_test_count": 45,
+      "covering_test_count": 22,
       "direct_tests": [
-        "a_constant_leaf_leaves_the_static_prior_in_charge",
         "chisato_natsumi_debut_double_baton_both_blade_heart",
         "chisato_natsumi_debut_draw_counts_only_replaced_not_full_waitroom",
         "chisato_natsumi_double_baton_both_have_blade_heart",
         "chisato_natsumi_double_baton_no_blade_heart",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
-        "net_leaf_is_opt_in_and_keeps_the_v6_development_half",
-        "net_leaf_value_declines_a_finished_game",
-        "net_leaf_value_is_bounded_and_reads_the_position",
-        "net_leaf_without_a_checkpoint_falls_back_to_the_v7_leaf",
-        "opponent_hand_and_hidden_choice_identity_are_not_exposed",
-        "own_deck_projection_is_orderless_and_opponent_choice_is_coarse",
-        "sampled_world_keeps_public_state_and_zone_sizes",
-        "search_is_independent_of_worker_count",
         "sumire_double_baton_choice_path_records_two_touches",
         "sumire_double_baton_integration_via_string_path",
         "sumire_double_baton_to_left_does_not_activate_debut",
@@ -40217,11 +40111,9 @@
         "sumire_no_baton_touch_no_draw",
         "sumire_q193_q194_baton_touch_draw_and_deploy",
         "sumire_q194_locked_member_excluded_from_double_baton",
-        "sumire_single_baton_stays_single_no_auto_promote",
-        "the_search_is_opt_in_because_it_measured_as_a_regression",
-        "the_search_refuses_states_it_must_not_price"
+        "sumire_single_baton_stays_single_no_auto_promote"
       ],
-      "direct_test_count": 25,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -41804,8 +41696,7 @@
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_center_liella_set_blade_three_test.rs",
         "engine/tests/test_modules/jidou/movement/ability_chain_combo/ability_chain_combo_test.rs",
-        "engine/tests/test_modules/rules/conditions/rule_9_9_layering_test.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_mulligan_tests.rs"
+        "engine/tests/test_modules/rules/conditions/rule_9_9_layering_test.rs"
       ],
       "covering_tests": [
         "all_three_liella_only_center_gets_modifier",
@@ -41819,23 +41710,18 @@
         "liella_blade_2_gets_correct_modifier",
         "liella_blade_4_gets_set_to_3_not_plus_3",
         "liella_blade_4_with_existing_modifier",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
         "multiple_liella_only_center_gets_modifier",
         "non_liella_at_center_excluded_by_group",
-        "opening_curve_keep_finds_connected_ladder_only",
         "opponent_liella_not_affected_by_self_target",
         "pb2006_jidou_once_per_turn_no_second_placement",
         "pb2006_jidou_placement_feeds_constant_cost_up",
         "pb2011_own_live_start_reposition_triggers_own_three_choice",
         "q195_existing_modifier_stacks_on_set_value",
-        "reachable_curve_accepts_short_and_duplicate_cost_lines",
         "special_color_no_score_when_moved_liella_left_center",
         "special_color_q195_set_blade_liella_at_center",
-        "special_color_set_blades_and_score_twin_in_one_live",
-        "v7_mulligan_dumps_lives_beyond_the_three_slots",
-        "v7_mulligan_matches_the_v4_rule_it_replaced"
+        "special_color_set_blades_and_score_twin_in_one_live"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 21,
       "direct_tests": [
         "all_three_liella_only_center_gets_modifier",
         "blade_set_then_additive_stacks_through_real_cards",
@@ -41847,7 +41733,6 @@
         "liella_blade_2_gets_correct_modifier",
         "liella_blade_4_gets_set_to_3_not_plus_3",
         "liella_blade_4_with_existing_modifier",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
         "multiple_liella_only_center_gets_modifier",
         "non_liella_at_center_excluded_by_group",
         "opponent_liella_not_affected_by_self_target",
@@ -41856,7 +41741,7 @@
         "special_color_q195_set_blade_liella_at_center",
         "special_color_set_blades_and_score_twin_in_one_live"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -41886,8 +41771,7 @@
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_center_liella_set_blade_three_test.rs",
         "engine/tests/test_modules/jidou/movement/ability_chain_combo/ability_chain_combo_test.rs",
-        "engine/tests/test_modules/rules/conditions/rule_9_9_layering_test.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_mulligan_tests.rs"
+        "engine/tests/test_modules/rules/conditions/rule_9_9_layering_test.rs"
       ],
       "covering_tests": [
         "all_three_liella_only_center_gets_modifier",
@@ -41901,23 +41785,18 @@
         "liella_blade_2_gets_correct_modifier",
         "liella_blade_4_gets_set_to_3_not_plus_3",
         "liella_blade_4_with_existing_modifier",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
         "multiple_liella_only_center_gets_modifier",
         "non_liella_at_center_excluded_by_group",
-        "opening_curve_keep_finds_connected_ladder_only",
         "opponent_liella_not_affected_by_self_target",
         "pb2006_jidou_once_per_turn_no_second_placement",
         "pb2006_jidou_placement_feeds_constant_cost_up",
         "pb2011_own_live_start_reposition_triggers_own_three_choice",
         "q195_existing_modifier_stacks_on_set_value",
-        "reachable_curve_accepts_short_and_duplicate_cost_lines",
         "special_color_no_score_when_moved_liella_left_center",
         "special_color_q195_set_blade_liella_at_center",
-        "special_color_set_blades_and_score_twin_in_one_live",
-        "v7_mulligan_dumps_lives_beyond_the_three_slots",
-        "v7_mulligan_matches_the_v4_rule_it_replaced"
+        "special_color_set_blades_and_score_twin_in_one_live"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 21,
       "direct_tests": [
         "all_three_liella_only_center_gets_modifier",
         "blade_set_then_additive_stacks_through_real_cards",
@@ -41929,7 +41808,6 @@
         "liella_blade_2_gets_correct_modifier",
         "liella_blade_4_gets_set_to_3_not_plus_3",
         "liella_blade_4_with_existing_modifier",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection",
         "multiple_liella_only_center_gets_modifier",
         "non_liella_at_center_excluded_by_group",
         "opponent_liella_not_affected_by_self_target",
@@ -41938,7 +41816,7 @@
         "special_color_q195_set_blade_liella_at_center",
         "special_color_set_blades_and_score_twin_in_one_live"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -43465,14 +43343,9 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs",
-        "engine/tests/test_modules/effects/cost_mod/required_hearts/jellyfish_appeared_moved_member_required_hearts_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/jellyfish_appeared_moved_member_required_hearts_test.rs"
       ],
       "covering_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "chisato_003_rotation_condition_fails_with_non_5yncri5e",
         "chisato_003_rotation_full_stage",
         "chisato_003_rotation_partial_stage",
@@ -43498,11 +43371,14 @@
         "natsumi_009_no_draw_with_duplicate_in_hand",
         "natsumi_009_no_draw_with_non_5yncri5e",
         "wakana_008_choice_is_select_target_not_yes_no",
-        "wakana_008_debut_both_occupied_swap_either"
+        "wakana_008_debut_both_occupied_swap_either",
+        "wakana_008_debut_center_swap_with_left_occupant",
+        "wakana_008_debut_center_to_empty_left",
+        "wakana_008_debut_draw_last_card_then_move",
+        "wakana_008_debut_empty_deck_draw_noop_then_move"
       ],
-      "covering_test_count": 51,
+      "covering_test_count": 47,
       "direct_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "jellyfish_mixed_qualifying_and_non_qualifying",
         "jellyfish_q98_one_left_one_stays",
         "jellyfish_three_members_all_qualify_reduce_by_3",
@@ -43512,7 +43388,7 @@
         "natsumi_009_no_draw_with_duplicate_in_hand",
         "natsumi_009_no_draw_with_non_5yncri5e"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45265,8 +45141,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_success_count_score_and_required_hearts_q254_test.rs",
-        "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
-        "engine/tests/unit_tests/bot_strategy_v7_mulligan_tests.rs"
+        "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs"
       ],
       "covering_tests": [
         "issue10_dream_with_you_high_blade_plus_1_score",
@@ -45300,7 +45175,7 @@
         "live_start_one_success_card_applies_no_score_or_required_hearts_q254",
         "live_start_p_variant_applies_mandatory_success_threshold_q254"
       ],
-      "covering_test_count": 40,
+      "covering_test_count": 35,
       "direct_tests": [
         "issue7_hajimari_no_success_live_no_effect",
         "issue7_hajimari_set_modifier_replaces_not_adds",
@@ -45312,10 +45187,9 @@
         "live_start_success_threshold_sets_required_hearts_with_high_heart_stage_q254",
         "live_start_three_success_cards_apply_score_and_required_hearts_q254",
         "live_start_two_success_cards_apply_score_and_required_hearts_q254",
-        "live_start_zero_success_cards_apply_no_score_or_required_hearts_q254",
-        "mulligan_default_matches_v4_and_curve_variant_recovers_selection"
+        "live_start_zero_success_cards_apply_no_score_or_required_hearts_q254"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45707,7 +45581,6 @@
         "engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs",
         "engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs",
         "engine/tests/unit_tests/core_card_binary_tests.rs",
         "engine/tests/unit_tests/game_link_tests.rs",
         "engine/tests/unit_tests/game_sav_tests.rs"
@@ -45737,14 +45610,14 @@
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "bella_positive_surplus_heart04_ability_fires",
-        "bella_q174_no_heart04_surplus_ability_does_not_fire"
+        "bella_q174_no_heart04_surplus_ability_does_not_fire",
+        "bella_q174_no_member_on_stage_ability_does_not_fire",
+        "center_empty_no_effect",
+        "chisato_cost_hits_threshold_condition_passes",
+        "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 179,
+      "covering_test_count": 175,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -45753,7 +45626,6 @@
         "ab1_two_multiname_stage_blocks_more_groups",
         "any_number_discard_sequential_works",
         "any_number_partial_discard_grants_partial_blades",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "chisato_q129_cost_reduction_affects_threshold",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
@@ -45775,9 +45647,10 @@
         "q295_eleven_card_hand_and_chisato_make_the_triple_cost_eight",
         "rejects_bad_version_and_counts",
         "rejects_truncation_and_corruption",
-        "roundtrip_preserves_names_and_cards"
+        "roundtrip_preserves_names_and_cards",
+        "setup_codec_roundtrip"
       ],
-      "direct_test_count": 45,
+      "direct_test_count": 44,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45819,7 +45692,6 @@
         "engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs",
         "engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs",
         "engine/tests/unit_tests/core_card_binary_tests.rs",
         "engine/tests/unit_tests/game_link_tests.rs",
         "engine/tests/unit_tests/game_sav_tests.rs"
@@ -45849,14 +45721,14 @@
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "bella_positive_surplus_heart04_ability_fires",
-        "bella_q174_no_heart04_surplus_ability_does_not_fire"
+        "bella_q174_no_heart04_surplus_ability_does_not_fire",
+        "bella_q174_no_member_on_stage_ability_does_not_fire",
+        "center_empty_no_effect",
+        "chisato_cost_hits_threshold_condition_passes",
+        "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 179,
+      "covering_test_count": 175,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -45865,7 +45737,6 @@
         "ab1_two_multiname_stage_blocks_more_groups",
         "any_number_discard_sequential_works",
         "any_number_partial_discard_grants_partial_blades",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "chisato_q129_cost_reduction_affects_threshold",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
@@ -45887,9 +45758,10 @@
         "q295_eleven_card_hand_and_chisato_make_the_triple_cost_eight",
         "rejects_bad_version_and_counts",
         "rejects_truncation_and_corruption",
-        "roundtrip_preserves_names_and_cards"
+        "roundtrip_preserves_names_and_cards",
+        "setup_codec_roundtrip"
       ],
-      "direct_test_count": 45,
+      "direct_test_count": 44,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45931,7 +45803,6 @@
         "engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs",
         "engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs",
         "engine/tests/unit_tests/core_card_binary_tests.rs",
         "engine/tests/unit_tests/game_link_tests.rs",
         "engine/tests/unit_tests/game_sav_tests.rs"
@@ -45961,14 +45832,14 @@
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "bella_positive_surplus_heart04_ability_fires",
-        "bella_q174_no_heart04_surplus_ability_does_not_fire"
+        "bella_q174_no_heart04_surplus_ability_does_not_fire",
+        "bella_q174_no_member_on_stage_ability_does_not_fire",
+        "center_empty_no_effect",
+        "chisato_cost_hits_threshold_condition_passes",
+        "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 179,
+      "covering_test_count": 175,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -45977,7 +45848,6 @@
         "ab1_two_multiname_stage_blocks_more_groups",
         "any_number_discard_sequential_works",
         "any_number_partial_discard_grants_partial_blades",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "chisato_q129_cost_reduction_affects_threshold",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
@@ -45999,9 +45869,10 @@
         "q295_eleven_card_hand_and_chisato_make_the_triple_cost_eight",
         "rejects_bad_version_and_counts",
         "rejects_truncation_and_corruption",
-        "roundtrip_preserves_names_and_cards"
+        "roundtrip_preserves_names_and_cards",
+        "setup_codec_roundtrip"
       ],
-      "direct_test_count": 45,
+      "direct_test_count": 44,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -52716,27 +52587,21 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs"
       ],
       "covering_tests": [
         "aoku_haruka_live_start_fails_with_only_non_suzu_live_cards",
         "aoku_haruka_live_start_no_score_when_aurora_missing",
         "aoku_haruka_live_start_scores_with_aurora_in_discard",
         "aurora_flower_does_not_match_unrelated_groups",
-        "aurora_flower_treated_as_three_groups_in_stage",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces"
+        "aurora_flower_treated_as_three_groups_in_stage"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 5,
       "direct_tests": [
         "aoku_haruka_live_start_no_score_when_aurora_missing",
-        "aoku_haruka_live_start_scores_with_aurora_in_discard",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting"
+        "aoku_haruka_live_start_scores_with_aurora_in_discard"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -53235,8 +53100,7 @@
         "engine/tests/test_modules/effects/cost_mod/required_hearts/hanamusubi_required_hearts_exclude_self_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_group_only_required_hearts_twelve_gain_two_all_hearts_test.rs",
         "engine/tests/test_modules/jidou/discard_watch/live_start_heart_requirement_reduction_counts_live_slot_cards_only_test.rs",
-        "engine/tests/test_modules/rules/ver109_bp08_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
@@ -53252,10 +53116,6 @@
         "aiishi_the_wait_cost_needs_two_members",
         "an_empty_live_zone_grants_no_blade",
         "an_opponent_effect_really_cannot_wait_the_protected_member",
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
         "below_six_points_in_the_success_zone_nothing_is_reduced",
@@ -53268,11 +53128,14 @@
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus",
-        "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
+        "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "debut_moves_every_discard_member_card_to_the_deck_bottom",
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 232,
+      "covering_test_count": 228,
       "direct_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
         "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
         "hanamusubi_alone_no_reduction",
         "hanamusubi_reduces_only_heart04_not_heart0",
@@ -53286,7 +53149,7 @@
         "two_hanamusubi_each_reduces_2",
         "two_hanamusubi_one_filler_each_reduces_2"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -62401,14 +62264,9 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/choice/target_player/opponent_routed_optional_discard_choice_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/effects/choice/target_player/opponent_routed_optional_discard_choice_test.rs"
       ],
       "covering_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "kowareyasuki_opponent_loses_1_no_bonus",
         "kowareyasuki_opponent_loses_2plus_hearts_gets_score_bonus",
         "kowareyasuki_opponent_loses_exactly_2_gets_bonus",
@@ -62421,14 +62279,13 @@
         "yoshiko_pb1_opponent_multi_card_skips_gains_blade",
         "yoshiko_pb1_opponent_skips_gains_blade"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 11,
       "direct_tests": [
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "kowareyasuki_opponent_loses_1_no_bonus",
         "kowareyasuki_opponent_loses_2plus_hearts_gets_score_bonus",
         "kowareyasuki_opponent_loses_exactly_2_gets_bonus"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65812,14 +65669,9 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_live_recovery_energy_activation_test.rs",
-        "engine/tests/test_modules/effects/score/card_score/aqours_heart04_threshold_score_pl_s_pb1_020_l_test.rs",
-        "engine/tests/unit_tests/bot_strategy_azalea_tests.rs"
+        "engine/tests/test_modules/effects/score/card_score/aqours_heart04_threshold_score_pl_s_pb1_020_l_test.rs"
       ],
       "covering_tests": [
-        "azalea_live_set_prices_aoqharuka_at_three_with_three_bouquet_lives_waiting",
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
-        "azalea_mulligan_keeps_engine_plus_live_opening",
-        "azalea_mulligan_redraws_openings_without_engine_pieces",
         "live_recovery_is_mandatory_and_excludes_members_pl_s_bp3_008_r",
         "pl_s_pb1_020_l_aqours_heart04_total_five_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
@@ -65831,15 +65683,14 @@
         "self_to_waitroom_cost_paid_without_recoverable_live_pl_s_bp3_008_r",
         "self_to_waitroom_recovers_high_score_aqours_live_and_activates_four_pl_s_bp3_008_r"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 10,
       "direct_tests": [
-        "azalea_live_set_prices_torikorico_at_eight_with_ten_green_hearts",
         "pl_s_pb1_020_l_aqours_heart04_total_five_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score",
         "recovering_aqours_live_scoring_exactly_six_still_activates_pl_s_bp3_008_r"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

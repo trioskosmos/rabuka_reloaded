@@ -33,14 +33,13 @@ _has_pending_choice asserted without choice identity (pending_choice_type/summar
 | `engine/tests/test_modules/effects/gain/hearts/color_choice/chosen_color_transform_live_start_test.rs` | `lanzhu_pl_n_pb1_036_n_bystander_keeps_its_original_hearts` | 70 |  |
 | `engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs` | `cl1_005_declining_leaves_the_deck_untouched` | 78 |  |
 
-## assert_only_negative (2)
+## assert_only_negative (1)
 
 _every assertion is a bare is_err()/is_none() — some guard fired, but nothing says which, so a regression tripping a different guard still passes_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `maki_activation_is_gated_on_being_in_the_discard` | 3202 |  |
-| `engine/tests/unit_tests/bot_solver_tests.rs` | `hidden_hand_score_dist_rejects_degenerate_inputs` | 290 |  |
 
 ## assert_only_counts (0)
 
@@ -222,16 +221,14 @@ _the same card INSTANCE in two stage slots (`stage.stage = [filler, y, filler]`)
 
 None.
 
-## count_inequality_only (4)
+## count_inequality_only (2)
 
 _every assertion is an INEQUALITY on a count and there is no assert_eq anywhere — a band, not a value, so 1 card and 9 both pass; pin the number the card prints_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs` | `audit_rule_log_shows_considered_abilities` | 1141 | 1 inequality assertion(s) on a count, vs baseline |
-| `engine/tests/test_modules/characterization/seed_reproduces_game_test.rs` | `each_replayed_game_reaches_a_terminal_result` | 413 | 2 inequality assertion(s) on a count, vs baseline+threshold |
 | `engine/tests/unit_tests/ability_vm_tests.rs` | `every_offset_slice_is_within_the_blob` | 49 | 1 inequality assertion(s) on a count, vs baseline |
-| `engine/tests/unit_tests/bot_v8_model_tests.rs` | `the_forecast_rises_with_the_opponents_public_board` | 617 | 1 inequality assertion(s) on a count, vs threshold |
 
 ## unresolvable_card_id (1)
 
