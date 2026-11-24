@@ -126,7 +126,7 @@ def poly2(X):
     return np.column_stack(cols)
 
 
-def ridge_fit(X, y, lam=40.0):
+def ridge_fit(X, y, lam=200.0):
     X = np.asarray(X, dtype=float)
     y = np.asarray(y, dtype=float)
     mu, sd = X.mean(axis=0), X.std(axis=0) + 1e-8

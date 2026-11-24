@@ -27,9 +27,11 @@ import argparse
 import json
 import os
 import random
+import queue
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -190,11 +192,14 @@ def crossover(a, b, rng, pools, db):
     return child
 
 
-def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4, env_args=None):
-    """Stream arena batch results; stop at `time_budget` seconds if set.
+def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4, env_args=None,
+              no_output_timeout=20.0):
+    """Stream arena batch results; stop at `time_budget` or a stuck job.
 
-    The arena flushes one JSON line per finished job, so progress is visible
-    while the run is still going (no more silent multi-minute waits).
+    A reader thread feeds a queue so the main loop can enforce BOTH budgets
+    while blocked on output. Without the no-output watchdog a single deck that
+    hangs the engine blocks the whole batch forever, and a time budget checked
+    only after each completed line never fires.
     """
     with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as f:
         json.dump(doc, f, ensure_ascii=False)
@@ -211,7 +216,33 @@ def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4, env_args
         p = subprocess.Popen(cmd, cwd=da.ENGINE_DIR, stdout=subprocess.PIPE,
                              stderr=err_f, text=True, encoding="utf-8",
                              errors="replace", bufsize=1)
-        for line in p.stdout:
+        lines = queue.Queue()
+
+        def reader():
+            for raw in p.stdout:
+                lines.put(raw)
+            lines.put(None)
+
+        threading.Thread(target=reader, daemon=True).start()
+        last_line = time.monotonic()
+        while True:
+            try:
+                line = lines.get(timeout=1.0)
+            except queue.Empty:
+                now = time.monotonic()
+                if now - last_line >= no_output_timeout:
+                    print(f"    {label}: no output for {no_output_timeout:.0f}s, "
+                          f"terminating stuck arena", flush=True)
+                    p.terminate()
+                    break
+                if time_budget and now - t0 >= time_budget:
+                    print(f"    {label}: time budget {time_budget:.0f}s reached", flush=True)
+                    p.terminate()
+                    break
+                continue
+            if line is None:
+                break
+            last_line = time.monotonic()
             line = line.strip()
             if not line:
                 continue
@@ -228,7 +259,8 @@ def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4, env_args
                 print(f"    {label}: {done}/{total} jobs, {elapsed:.0f}s, "
                       f"stalls={stalls}/{games}", flush=True)
             if time_budget and elapsed >= time_budget:
-                print(f"    {label}: time budget {time_budget:.0f}s reached, stopping early", flush=True)
+                print(f"    {label}: time budget {time_budget:.0f}s reached, stopping early",
+                      flush=True)
                 p.terminate()
                 break
         p.wait()

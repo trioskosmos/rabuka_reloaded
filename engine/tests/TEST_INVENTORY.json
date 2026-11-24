@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T16:01:57.183012+00:00",
+  "generated_at": "2026-11-24T16:14:40.158843+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1112,
-  "n_tests": 4894,
+  "n_files": 1111,
+  "n_tests": 4890,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -1253,7 +1253,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 4894,
+  "n_test_fns_parsed": 4890,
   "abilities": [
     {
       "idx": 0,
@@ -39574,7 +39574,7 @@
         "multi_name_card_single_slot_one_group_not_three",
         "q225_joint_card_counts_as_one_member"
       ],
-      "covering_test_count": 50,
+      "covering_test_count": 48,
       "direct_tests": [
         "ab1_different_group_moved_to_hand",
         "ab1_empty_stage_moves_one_eligible_card",
@@ -39659,7 +39659,7 @@
         "multi_name_card_single_slot_one_group_not_three",
         "q225_joint_card_counts_as_one_member"
       ],
-      "covering_test_count": 50,
+      "covering_test_count": 48,
       "direct_tests": [
         "ab1_different_group_moved_to_hand",
         "ab1_empty_stage_moves_one_eligible_card",
@@ -45617,7 +45617,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 175,
+      "covering_test_count": 172,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -45728,7 +45728,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 175,
+      "covering_test_count": 172,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -45839,7 +45839,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 175,
+      "covering_test_count": 172,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -62600,7 +62600,6 @@
         "kanan_live_success_timing",
         "link_action_codec_roundtrip",
         "ll_bp2001_cannot_be_baton_touched_out",
-        "loopback_full_match_stays_in_lockstep",
         "loopback_transport_moves_packets_both_ways",
         "mijuku_dreamer_no_refresh_no_bonus",
         "mijuku_dreamer_refresh_condition_scores",
@@ -62619,9 +62618,10 @@
         "tiny_stars_duplicate_kanon_with_keke_select_second",
         "tiny_stars_duplicate_keke",
         "tiny_stars_duplicate_keke_select_second",
-        "tiny_stars_kanon_only"
+        "tiny_stars_kanon_only",
+        "tiny_stars_keke_only"
       ],
-      "covering_test_count": 32,
+      "covering_test_count": 31,
       "direct_tests": [
         "mijuku_dreamer_no_refresh_no_bonus",
         "mijuku_dreamer_refresh_condition_scores",

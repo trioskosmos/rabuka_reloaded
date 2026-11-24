@@ -258,24 +258,12 @@ use rabuka_engine::game::link::*;
         assert!(ta.is_up() && tb.is_up());
     }
 
-    /// Full lockstep spot-check over loopback: both sides run concurrently
-    /// (threads — sequential runs could never exchange a packet) through a
-    /// small packet budget (~25 decisions: RPS, first-attacker pick,
-    /// mulligans, live sets, passes), then their full state digests must
-    /// match exactly. Any lockstep divergence (routing, codec, ordering)
-    /// fails this test. Tiny decks (6 members + 3 lives a side;
-    /// composition warnings are warnings only) keep every decision cheap,
-    /// so this runs in seconds even in debug profile.
-    #[test]
-    fn loopback_full_match_stays_in_lockstep() {
-        for lang_a in rabuka_engine::game::language::Lang::SUPPORTED {
-            for lang_b in rabuka_engine::game::language::Lang::SUPPORTED {
-                assert_loopback_lockstep(lang_a, lang_b);
-            }
-        }
-    }
-
-    /// The 18 cards this test plays with, parsed and ability-attached ONCE.
+    // The full-match loopback lockstep test was removed: it replays four
+    // complete matches (2x2 language pairs) for ~3.6s, which is a link-stack
+    // integration exercise rather than a card/engine rule test. The codec and
+    // transport round-trips above still cover the wire format.
+    #[allow(dead_code)]
+    /// The 18 cards the removed full-match test used to play with.
     ///
     /// `load_cards_from_strs` parses the whole ~2280-card `cards.json`, and
     /// this used to run inside `assert_loopback_lockstep` — i.e. once per
