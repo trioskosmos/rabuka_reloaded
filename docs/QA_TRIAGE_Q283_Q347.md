@@ -221,13 +221,22 @@ Five more engine defects were fixed when the DUO rulings were pinned:
    conclusion was wrong, and the corrected pair has 5 tests with positive
    controls.
 
-### Still open
+### Still open (honest status after the audit, 2026-11-25)
 
-_None._ All 65 rulings Q283–Q347 now have at least one hard test; the table above
-records the original tier/status, the "Pinned" section records the current files.
-The
-  triage table above still holds for all of them; nothing about this pass
-  invalidates those notes.
+The earlier "None" claim was disproven by a read-only audit against
+`cards/qa_data.json`. Current, evidence-backed status:
+
+| Ruling | Status | Evidence |
+|---|---|---|
+| Q327 | FIXED | Was pinned to the OPPOSITE of `qa_data.json:406`. Engine is last-wins again; `q327_live_start_blade_colour_order_test.rs` now asserts Rin→VIVID ⇒ Blue, VIVID→Rin ⇒ Yellow. |
+| Q329 | HARD | `honoka_bp8_010_two_at_most_allows_zero` pins the zero-selection boundary; added the `/// Q329` doc comment. |
+| Q335 | HARD | `q335_q336_kosuzu_leave_play_window_test.rs` drives the baton touch; required two real fixes: the parser decoded 「このメンバーを控え室に置く」 as `source: hand`, and the baton-touch handler now processes state-based 自動 in the old-gone/new-not-landed window. |
+| Q337 | HARD | `q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own` — selectable from waitroom, then her own 自動 moves her back. Same parser fix. |
+| Q330, Q332, Q336, Q338 | NOT PINNED | No behavioural test. Q336's premise (effect-placement into an OCCUPIED area without baton touch) is not a reachable engine path — placements only offer empty slots. Q338's simultaneous 姫芽/小鈴 ordering, Q330's success-zone cleanup timing, and Q332's refresh-during-cost encoding gap remain open. |
+| Q287, Q313, Q341 | THIN | Q287 manually clears the live zone; Q313 asserts the +1 modifier, not the printed total; Q341 is a structural `ability.cost.text` assertion. |
+
+The `TEST_INVENTORY.json` `qa_rulings.covered = 347/347` figure counts incidental
+card-number mentions and is NOT proof of behavioural coverage.
 
 ---
 

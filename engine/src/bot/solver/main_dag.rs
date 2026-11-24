@@ -28,6 +28,11 @@ use super::variant::{self, GenGuard, GEN_V14, GEN_V15, GEN_V16};
 // and DAG-expansion code where a per-call `std::env::var` would be measurable.
 static HAND_KEY_IDENTITY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 static DAG_WIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// `V15_FAST=1` keeps all three DAG passes but narrows each one (Pass 2 5->3,
+/// follow-ups 5->3, depth-3 roots 3->2, depth-3 follow-ups 4->2). Unlike
+/// `V11_NO_MAIN_DAG` it preserves the shape of v15's search, so it is a usable
+/// cheap surrogate for deck-search screens. Default OFF: v15 is unchanged.
+static DAG_FAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 fn hand_key_identity() -> bool {
     *HAND_KEY_IDENTITY.get_or_init(|| variant::env_flag("V16_HAND_KEY"))
@@ -35,6 +40,10 @@ fn hand_key_identity() -> bool {
 
 fn dag_wide() -> bool {
     *DAG_WIDE.get_or_init(|| variant::env_flag("V16_DAG_WIDE"))
+}
+
+fn dag_fast() -> bool {
+    *DAG_FAST.get_or_init(|| variant::env_flag("V15_FAST"))
 }
 
 /// `(w_power, w_cost, w_color)` development-term weights of the end-of-Main
@@ -1038,8 +1047,9 @@ fn run_dag_world(
     let mut extra_recover = 0usize;
     // `V16_DAG_WIDE=1` spends part of v15's freed budget on a wider in-turn
     // DAG. Default OFF so v15 stays bit-reproducible.
-    let wide = dag_wide();
-    let pass2_top = if wide { 7 } else { 5 };
+    let fast = dag_fast();
+    let wide = dag_wide() && !fast;
+    let pass2_top = if fast { 3 } else if wide { 7 } else { 5 };
     for (idx, item) in root_children.into_iter().enumerate() {
         if idx < pass2_top {
             pass2_nodes.push(item);
@@ -1062,7 +1072,7 @@ fn run_dag_world(
         }
     }
 
-    let max_followups = if wide { 7 } else { 5 };
+    let max_followups = if fast { 3 } else if wide { 7 } else { 5 };
     let mut depth2_children: Vec<(usize, f64, GameState)> = Vec::with_capacity(35);
     for (r_idx, _, node) in pass2_nodes {
         let next_acts = game_setup::generate_possible_actions(&node);
@@ -1118,9 +1128,9 @@ fn run_dag_world(
     // so 3-action turns (e.g. deploy -> baton -> deploy/activate on 6+ energy)
     // are planned end-to-end instead of greedily.
     depth2_children.sort_by(|a, b| b.1.total_cmp(&a.1));
-    depth2_children.truncate(if wide { 4 } else { 3 });
+    depth2_children.truncate(if fast { 2 } else if wide { 4 } else { 3 });
 
-    let max_depth3_followups = if wide { 5 } else { 4 };
+    let max_depth3_followups = if fast { 2 } else if wide { 5 } else { 4 };
     for (r_idx, _, node) in depth2_children {
         let next_acts = game_setup::generate_possible_actions(&node);
         let next_keep = deduplicate_main_actions(&next_acts);

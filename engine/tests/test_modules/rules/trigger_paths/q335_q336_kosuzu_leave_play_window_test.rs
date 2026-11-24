@@ -51,3 +51,11 @@ fn q335_baton_touch_of_last_other_dollchestra_sends_kosuzu_to_waitroom() {
          with no other DOLLCHESTRA member"
     );
 }
+
+// Q336 is NOT pinned here: deploying into an OCCUPIED area without a baton
+// touch is not a reachable path in this engine — effect placements only offer
+// empty slots ("stage is full, cannot place cards"). The ruling's premise
+// (new member already on stage when the old one leaves) therefore cannot be
+// staged behaviourally. Q335 (baton touch → window → 小鈴 leaves) and Q337
+// (effect placement → no other DOLLCHESTRA → 小鈴 leaves) bracket the two
+// reachable cases; Q336 remains an open engine capability gap.
