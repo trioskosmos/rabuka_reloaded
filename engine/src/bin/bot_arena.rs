@@ -3,6 +3,11 @@
 //! Usage: cargo run --release --bin bot_arena -- [p1] [p2] [budget_secs] [deck]
 //!   p1/p2: any name in bot::registry::BotKind::ALL (default: v2 random 10)
 //!
+//!   --batch PATH      JSON matchup batch whose decks are supplied AS DATA,
+//!                     not filenames. Loads the card DB once and plays every
+//!                     job in one process; prints one JSON result line per job.
+//!                     See `run_batch_jobs` below for the file shape.
+//!
 //! How the run length is chosen — in order of preference:
 //!   --games N        fixed count. Reproducible, pairs game-for-game, the only
 //!                    form a paired significance test (--vs) accepts.
@@ -115,6 +120,9 @@ struct Options {
     logs: bool,
     check_p: bool,
     env: Vec<(String, String)>,
+    /// JSON batch of matchups whose decks are supplied as data, not filenames.
+    /// One process loads the card DB once and plays every job in the file.
+    batch: Option<PathBuf>,
 }
 
 impl Options {
@@ -135,6 +143,7 @@ impl Options {
         let mut logs = false;
         let mut check_p = false;
         let mut env: Vec<(String, String)> = Vec::new();
+        let mut batch = None;
         let mut args = args.iter();
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -178,7 +187,7 @@ impl Options {
                 // and measure the fix on a clean run.
                 "--check-p" => check_p = true,
                 "--games" | "--seed" | "--time" | "--game-timeout" | "--jobs" | "--audit"
-                | "--snapshots" | "--compare" | "--outcomes" | "--vs" | "--deck2" => {
+                | "--snapshots" | "--compare" | "--outcomes" | "--vs" | "--deck2" | "--batch" => {
                     let value = args
                         .next()
                         .filter(|v| !v.starts_with("--"))
@@ -194,6 +203,7 @@ impl Options {
                         "--outcomes" => outcomes = Some(PathBuf::from(value)),
                         "--vs" => vs = Some(PathBuf::from(value)),
                         "--deck2" => deck2 = Some(value.clone()),
+                        "--batch" => batch = Some(PathBuf::from(value)),
                         _ => audit = Some(PathBuf::from(value)),
                     }
                 }
@@ -301,6 +311,7 @@ impl Options {
             logs,
             check_p,
             env,
+            batch,
         })
     }
 
@@ -2703,6 +2714,167 @@ fn write_game_log(
     Ok(())
 }
 
+// -- Batch matchups: decks as data -------------------------------------------
+//
+// Normal arena runs resolve decks by *filename* under web_ui/decks. A search
+// that evaluates hundreds of generated decks therefore has to write temp
+// files and spawn a process per candidate: ~1s of startup plus a full card-DB
+// load for every single evaluation. This mode takes the decklists as JSON
+// instead, so one process loads the database once and plays every job.
+//
+// Job file shape:
+//   {"defaults": {"p1":"v15","p2":"v15","games":40,"seed":11,"jobs":12},
+//    "jobs": [{"id":"cand_3","deck1":["PL!S-...", ...],"deck2":{...}}]}
+// A deck is either a flat array of card numbers or {card_no: quantity}.
+// Per-job p1/p2/games/seed/jobs override the defaults.
+// One compact JSON result line is printed per job, flushed immediately, so a
+// long search can read results as they finish.
+
+fn batch_deck_numbers(v: &Value) -> ArenaResult<Vec<String>> {
+    match v {
+        Value::Array(items) => items
+            .iter()
+            .map(|x| {
+                x.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| "batch deck entries must be card-number strings".into())
+            })
+            .collect(),
+        Value::Object(map) => {
+            let mut out = Vec::new();
+            for (card_no, qty) in map {
+                let n = qty.as_u64().ok_or_else(|| {
+                    format!("batch deck quantity for {card_no} must be an integer")
+                })?;
+                for _ in 0..n {
+                    out.push(card_no.clone());
+                }
+            }
+            Ok(out)
+        }
+        _ => Err("batch deck must be an array of card numbers or {card_no: qty}".into()),
+    }
+}
+
+fn batch_bot(name: &str) -> ArenaResult<BotKind> {
+    if !BotKind::ALL.contains(&name) {
+        return Err(format!("unknown bot in batch job: {name}; expected {}", BotKind::ALL.join(", ")).into());
+    }
+    Ok(BotKind::parse(name))
+}
+
+fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
+    let path = options
+        .batch
+        .as_ref()
+        .ok_or_else(|| "batch mode needs --batch PATH".to_string())?;
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let jobs = doc
+        .get("jobs")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "batch file needs a \"jobs\" array".to_string())?;
+    let defaults = doc.get("defaults").cloned().unwrap_or_else(|| json!({}));
+
+    let def_str = |k: &str, fallback: &str| -> String {
+        defaults.get(k).and_then(Value::as_str).unwrap_or(fallback).to_string()
+    };
+    let def_num = |k: &str, fallback: u64| -> u64 {
+        defaults.get(k).and_then(Value::as_u64).unwrap_or(fallback)
+    };
+    let p1_name = def_str("p1", options.p1.name());
+    let p2_name = def_str("p2", options.p2.name());
+    let def_games = def_num("games", options.games.unwrap_or(40) as u64) as u32;
+    let def_seed = def_num("seed", options.seed as u64) as u32;
+    let def_jobs = def_num("jobs", options.jobs as u64) as usize;
+
+    let mut db = fresh_database();
+    let v2_policy = strategy_v2::V2Policy::default();
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+
+    for job in jobs {
+        let id = job.get("id").and_then(Value::as_str).unwrap_or("");
+        let d1v = job
+            .get("deck1")
+            .or_else(|| job.get("deck"))
+            .ok_or_else(|| format!("batch job {id} has no deck1"))?;
+        let d2v = job
+            .get("deck2")
+            .ok_or_else(|| format!("batch job {id} has no deck2"))?;
+        let n1 = batch_deck_numbers(d1v)?;
+        let n2 = batch_deck_numbers(d2v)?;
+        let p1 = batch_bot(job.get("p1").and_then(Value::as_str).unwrap_or(p1_name.as_str()))?;
+        let p2 = batch_bot(job.get("p2").and_then(Value::as_str).unwrap_or(p2_name.as_str()))?;
+        let g = job.get("games").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(def_games);
+        let s = job.get("seed").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(def_seed);
+        let j = job.get("jobs").and_then(Value::as_u64).map(|x| x as usize).unwrap_or(def_jobs);
+
+        let (t1, t2) = build_templates(&mut db, &n1, &n2);
+        let job_options = Options {
+            p1,
+            p2,
+            budget: options.budget,
+            time: None,
+            game_timeout: options.game_timeout,
+            jobs: j,
+            games: Some(g),
+            seed: s,
+            deck: id.to_string(),
+            audit: None,
+            snapshots: None,
+            compare: None,
+            outcomes: None,
+            vs: None,
+            deck2: None,
+            trace: false,
+            logs: false,
+            check_p: false,
+            env: Vec::new(),
+            batch: None,
+        };
+        let m = Matchup {
+            db: &db,
+            t1: &t1,
+            t2: &t2,
+            v2_policy: &v2_policy,
+            p1_kind: p1,
+            p2_kind: p2,
+            neural: None,
+            base_seed: s,
+            game_timeout: options.game_timeout,
+            audit_on: false,
+            trace: false,
+            logs: false,
+            snapshots: None,
+            deck_name: id,
+        };
+        let mut audit = None;
+        let stats = run_and_merge(&job_options, &m, &mut audit)?;
+        let outcomes: Vec<Value> = stats
+            .outcome_rows
+            .iter()
+            .map(|r| json!([r.engine_seed, r.result, r.z1, r.z2, r.turns]))
+            .collect();
+        // serde_json is built with `default-features = false, features = ["alloc"]`,
+        // so `to_writer` (std-only) is unavailable here. Serialize to a String
+        // and write the bytes instead.
+        let record = serde_json::to_string(&json!({
+            "id": id,
+            "games": stats.games,
+            "w": stats.wins[0],
+            "l": stats.wins[1],
+            "draws": stats.draws,
+            "stall": stats.stall_draws,
+            "secs": stats.secs,
+            "outcomes": outcomes,
+        }))?;
+        out.write_all(record.as_bytes())?;
+        out.write_all(b"\n")?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
 fn main() -> ArenaResult<()> {
     // Training default: strip Action display strings + log materialization.
     // `--logs` (options.logs) keeps engine logs for arena file dumps.
@@ -2754,6 +2926,9 @@ fn main() -> ArenaResult<()> {
     }
     rabuka_engine::core::runtime_flags::set_action_display(false);
     rabuka_engine::core::runtime_flags::set_logging_enabled(options.logs || options.audit.is_some());
+    if options.batch.is_some() {
+        return run_batch_jobs(&options);
+    }
     if let Some(path) = &options.compare {
         return compare_path(path);
     }

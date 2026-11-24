@@ -296,3 +296,8 @@ fn q290_fixtures_are_three_distinct_names_of_one_group() {
          the cost payment depends on it"
     );
 }
+
+// Q338 is NOT pinned here: driving 姫芽's 登場 directly leaves 小鈴's 自動
+// un-queued (no simultaneous-auto prompt is raised), so the ruling's premise
+// cannot be reproduced through this path. The printed ordering case needs the
+// さやか 起動 deployment route and remains an open engine/test gap.

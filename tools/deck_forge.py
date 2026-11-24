@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""Construct a deck from scratch by testing it, with no prior deck knowledge.
+
+Inputs are ONLY:
+  * cards/cards.json (card identities and printed stats)
+  * the game's construction rules: 48 members + 12 lives, <=4 copies of each
+    base card number (energy is auto-filled by the engine).
+
+There is no seed decklist, no archetype, no hand-written card ranking and no
+static "fitness" formula. Every generation is scored exclusively by real
+bot_arena games, in a round robin where both seats are played. The arena is
+invoked in --batch mode, so one process loads the card database once and plays
+all matchups (decks go in as JSON data, not temporary files).
+
+Usage (from repo root):
+  py -3 tools/deck_forge.py --generations 4 --population 8 --games 24 \
+      --out forged_deck
+  py -3 tools/deck_forge.py --generations 0 --population 6 --games 16 --verify-only
+"""
+import argparse
+import json
+import os
+import random
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import deck_audit as da  # ARENA_EXE, db loader, norm_no/base_no helpers
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+MEMBERS = 48
+LIVES = 12
+MAX_COPIES = 4
+
+
+def band(card, is_member):
+    if is_member:
+        c = int(card.get("cost") or 0)
+        return 0 if c <= 4 else (1 if c <= 10 else 2)
+    sc = int(card.get("score") or 0)
+    return 0 if sc <= 2 else (1 if sc <= 4 else 2)
+
+
+def build_pools(db):
+    """One representative per base card number, bucketed by type and curve band."""
+    members, lives, seen = {0: [], 1: [], 2: []}, {0: [], 1: [], 2: []}, set()
+    for key, card in db.items():
+        t = card.get("type")
+        if t not in ("メンバー", "ライブ"):
+            continue
+        b = da.base_no(key)
+        if b in seen:
+            continue
+        seen.add(b)
+        no = str(card.get("card_no") or key)
+        if t == "メンバー":
+            members[band(card, True)].append(no)
+        else:
+            lives[band(card, False)].append(no)
+    # Deterministic order so a --seed reproduces the same search space.
+    for pool in list(members.values()) + list(lives.values()):
+        pool.sort()
+    return members, lives
+
+
+def limited_add(deck, counts, no):
+    b = da.base_no(no)
+    if counts.get(b, 0) >= MAX_COPIES:
+        return False
+    deck.append(no)
+    counts[b] = counts.get(b, 0) + 1
+    return True
+
+
+def random_deck(rng, pools, db):
+    """Rejection-sample a legal deck whose lives can be paid by its members."""
+    mem_pools, life_pools = pools
+    for _ in range(400):
+        deck, counts = [], {}
+        # Lives: spread across the three score bands so the sample is not
+        # uniformly garbage. Band choice is random, not a quality ranking.
+        life_weights = [0.35, 0.40, 0.25]
+        for _ in range(LIVES):
+            b = rng.choices([0, 1, 2], weights=life_weights)[0]
+            pool = life_pools[b] or life_pools[rng.randrange(3)]
+            if not limited_add(deck, counts, rng.choice(pool)):
+                break
+        if sum(1 for n in deck if db.get(da.norm_no(n), {}).get("type") == "ライブ") != LIVES:
+            continue
+        for _ in range(MEMBERS):
+            b = rng.choices([0, 1, 2], weights=[0.40, 0.35, 0.25])[0]
+            pool = mem_pools[b] or mem_pools[rng.randrange(3)]
+            if not limited_add(deck, counts, rng.choice(pool)):
+                break
+        if sum(1 for n in deck if db.get(da.norm_no(n), {}).get("type") == "メンバー") != MEMBERS:
+            continue
+        if coverable(deck, db):
+            return deck
+    raise RuntimeError("could not sample a legal deck; pools too small")
+
+
+def coverable(deck, db):
+    """Mechanical viability: every live's required color is supplied by a member."""
+    supply = set()
+    lives = []
+    for no in deck:
+        c = db.get(da.norm_no(no))
+        if not c:
+            continue
+        if c.get("type") == "メンバー":
+            for hk, v in (c.get("base_heart") or {}).items():
+                if int(v or 0) > 0:
+                    supply.add(hk)
+        else:
+            lives.append(c)
+    for c in lives:
+        for hk, v in (c.get("need_heart") or {}).items():
+            # heart0 / heart00 are wild "any color" icons, not a color that a
+            # member has to supply (engine indexes colored needs 1..=6).
+            if int(v or 0) > 0 and hk not in supply and hk not in ("heart0", "heart00"):
+                return False
+    return True
+
+
+def counts_of(deck):
+    out = {}
+    for no in deck:
+        b = da.base_no(no)
+        out[b] = out.get(b, 0) + 1
+    return out
+
+
+def mutate(deck, rng, pools, db):
+    """Swap one occurrence for a random card of the same type and curve band."""
+    out = list(deck)
+    counts = counts_of(out)
+    for _ in range(60):
+        i = rng.randrange(len(out))
+        old = db.get(da.norm_no(out[i]))
+        if not old:
+            continue
+        is_member = old.get("type") == "メンバー"
+        target_band = band(old, is_member)
+        pool = (pools[0] if is_member else pools[1])[target_band]
+        new = rng.choice(pool)
+        if da.base_no(new) == da.base_no(out[i]):
+            continue
+        b = da.base_no(out[i])
+        nb = da.base_no(new)
+        if counts.get(nb, 0) >= MAX_COPIES:
+            continue
+        out[i] = new
+        counts[b] -= 1
+        counts[nb] = counts.get(nb, 0) + 1
+        if coverable(out, db):
+            return out
+    return deck
+
+
+def crossover(a, b, rng, pools, db):
+    """Uniform crossover within each type, preserving member/live counts."""
+    ca, cb = counts_of(a), counts_of(b)
+    ma = [x for x in a if db.get(da.norm_no(x), {}).get("type") == "メンバー"]
+    la = [x for x in a if db.get(da.norm_no(x), {}).get("type") == "ライブ"]
+    mb = [x for x in b if db.get(da.norm_no(x), {}).get("type") == "メンバー"]
+    lb = [x for x in b if db.get(da.norm_no(x), {}).get("type") == "ライブ"]
+    child = [rng.choice(m) for m in zip(ma, mb)] + [rng.choice(l) for l in zip(la, lb)]
+    counts = counts_of(child)
+    if max(counts.values(), default=0) > MAX_COPIES or not coverable(child, db):
+        return None
+    return child
+
+
+def run_batch(doc, exe, fast, label, time_budget=0.0, progress_every=4):
+    """Stream arena batch results; stop at `time_budget` seconds if set.
+
+    The arena flushes one JSON line per finished job, so progress is visible
+    while the run is still going (no more silent multi-minute waits).
+    """
+    with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as f:
+        json.dump(doc, f, ensure_ascii=False)
+        job_path = f.name
+    err_path = job_path + ".err"
+    cmd = [exe, "--batch", job_path]
+    if fast:
+        cmd += ["--env", "V15_FAST"]
+    rows, t0, done = [], time.monotonic(), 0
+    total = len(doc["jobs"])
+    with open(err_path, "w", encoding="utf-8") as err_f:
+        p = subprocess.Popen(cmd, cwd=da.ENGINE_DIR, stdout=subprocess.PIPE,
+                             stderr=err_f, text=True, encoding="utf-8",
+                             errors="replace", bufsize=1)
+        for line in p.stdout:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+            done += 1
+            elapsed = time.monotonic() - t0
+            if done % progress_every == 0 or done == total:
+                print(f"    {label}: {done}/{total} jobs, {elapsed:.0f}s", flush=True)
+            if time_budget and elapsed >= time_budget:
+                print(f"    {label}: time budget {time_budget:.0f}s reached, stopping early", flush=True)
+                p.terminate()
+                break
+        p.wait()
+    with open(err_path, encoding="utf-8", errors="replace") as f:
+        err = f.read()
+    os.remove(job_path)
+    os.remove(err_path)
+    if p.returncode != 0 and not rows:
+        raise RuntimeError(f"arena failed ({p.returncode}): {err[-2000:]}")
+    return rows
+
+
+def batch_evaluate(decks, games, seed, jobs, fast, exe, bot="v15", time_budget=0.0):
+    """Round robin, both seats, via one arena process and one card-DB load."""
+    pair_jobs, index = [], 0
+    for i in range(len(decks)):
+        for j in range(i + 1, len(decks)):
+            for p1_idx, p2_idx in ((i, j), (j, i)):
+                # id encodes the SEATS: deck1 is always the job's P1.
+                pair_jobs.append({
+                    "id": f"{p1_idx}_{p2_idx}_{index}",
+                    "deck1": decks[p1_idx],
+                    "deck2": decks[p2_idx],
+                })
+                index += 1
+    doc = {
+        "defaults": {"p1": bot, "p2": bot, "games": games, "seed": seed, "jobs": jobs},
+        "jobs": pair_jobs,
+    }
+    rows = run_batch(doc, exe, fast, "screen", time_budget)
+    scores = [0.0] * len(decks)
+    for row in rows:
+        i, j, _seat = [int(x) for x in row["id"].split("_")]
+        # Result is from P1's perspective; deck1 is P1 in this job.
+        w, l = int(row["w"]), int(row["l"])
+        if w + l:
+            scores[i] += w
+            scores[j] += l
+    return scores, rows
+
+
+def verify(decks, games, seed, jobs, exe, bot="v15", time_budget=0.0):
+    """Head-to-head of the two finalists, both seats."""
+    jobs_doc = []
+    for d1, d2 in ((decks[0], decks[1]), (decks[1], decks[0])):
+        jobs_doc.append({"id": f"v{len(jobs_doc)}", "deck1": d1, "deck2": d2})
+    doc = {"defaults": {"p1": bot, "p2": bot, "games": games, "seed": seed, "jobs": jobs},
+           "jobs": jobs_doc}
+    return run_batch(doc, exe, False, "verify", time_budget, progress_every=1)
+
+
+def write_deck(path, deck, db):
+    qty = {}
+    for no in deck:
+        qty[no] = qty.get(no, 0) + 1
+    with open(path, "w", encoding="utf-8") as f:
+        for no, q in qty.items():
+            f.write(f"{no} x {q}\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--generations", type=int, default=4)
+    ap.add_argument("--population", type=int, default=8)
+    ap.add_argument("--elite", type=int, default=2)
+    ap.add_argument("--games", type=int, default=24, help="games per seat per pairing (screen)")
+    ap.add_argument("--verify-games", type=int, default=200, help="games per seat for the final duel")
+    ap.add_argument("--seed", type=int, default=11)
+    ap.add_argument("--jobs", type=int, default=12)
+    ap.add_argument("--out", default="forged_deck", help="deck stem to write under web_ui/decks")
+    ap.add_argument("--exe", default=None, help="arena executable (default: deck_audit's release build)")
+    ap.add_argument("--bots", default="v15", help="bot used for both seats (default v15)")
+    ap.add_argument("--no-fast", action="store_true", help="use full v15 for screening too")
+    ap.add_argument("--time-budget", type=float, default=0.0,
+                    help="hard wall-clock cap in seconds for each arena phase (0 = unlimited)")
+    ap.add_argument("--verify-only", action="store_true", help="skip evolution, just verify existing --out")
+    args = ap.parse_args()
+    if args.population < 2:
+        ap.error("--population must be >= 2")
+
+    exe = args.exe or da.ARENA_EXE
+    if not os.path.isfile(exe):
+        ap.error(f"arena executable not found: {exe}")
+    db = da.load_cards()
+    pools = build_pools(db)
+    rng = random.Random(args.seed)
+
+    if args.verify_only:
+        p = os.path.join(da.DECKS_DIR, args.out + ".txt")
+        deck = da.parse_deck(p)
+        flat = []
+        for no, q in deck:
+            flat += [no] * q
+        rows = verify([flat, flat], args.verify_games, args.seed + 999, args.jobs, exe,
+                      args.bots, args.time_budget)
+        print(f"verify {args.out}: {rows[0]['w']}-{rows[0]['l']} (mirror should be 50%)")
+        return
+
+    population = [random_deck(rng, pools, db) for _ in range(args.population)]
+    print(f"Deck Forge: {args.population} random legal decks, {args.generations} generations, "
+          f"{args.games}g/seat/pairing, fast={not args.no_fast}", flush=True)
+    for gen in range(args.generations):
+        t_gen = time.monotonic()
+        scores, _ = batch_evaluate(population, args.games, args.seed + gen,
+                                   args.jobs, not args.no_fast, exe, args.bots,
+                                   args.time_budget)
+        print(f"  gen {gen} screen finished in {time.monotonic() - t_gen:.0f}s", flush=True)
+        order = sorted(range(len(population)), key=lambda i: -scores[i])
+        best = [population[i] for i in order]
+        print(f"gen {gen}: wins={[int(scores[i]) for i in order]} "
+              f"best={scores[order[0]]}", flush=True)
+        if gen == args.generations - 1:
+            population = best
+            break
+        elites = best[:args.elite]
+        nxt = list(elites)
+        while len(nxt) < args.population:
+            if rng.random() < 0.5 and len(elites) >= 2:
+                child = crossover(rng.choice(elites), rng.choice(elites), rng, pools, db)
+                if child is None:
+                    continue
+            else:
+                child = mutate(rng.choice(elites), rng, pools, db)
+            nxt.append(child)
+        population = nxt
+
+    scores, _ = batch_evaluate(population, args.games, args.seed + 500,
+                               args.jobs, not args.no_fast, exe, args.bots, args.time_budget)
+    order = sorted(range(len(population)), key=lambda i: -scores[i])
+    finalists = [population[i] for i in order[:2]]
+    print(f"final screen: {int(scores[order[0]])} vs {int(scores[order[1]])}", flush=True)
+    rows = verify(finalists, args.verify_games, args.seed + 999, args.jobs, exe, args.bots)
+    w, l = int(rows[0]["w"]), int(rows[0]["l"])
+    print(f"{args.bots} final duel: {w}-{l} ({100.0*w/max(1,w+l):.1f}%) over {w+l}g", flush=True)
+    out_path = os.path.join(da.DECKS_DIR, args.out + ".txt")
+    write_deck(out_path, finalists[0], db)
+    print(f"Wrote {out_path}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

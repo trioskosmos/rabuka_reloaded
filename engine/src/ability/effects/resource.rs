@@ -411,8 +411,18 @@ pub(crate) fn execute_gain_surplus_heart(
                 .iter()
                 .find(|s| &s.player_id == pid)
                 .map(|s| {
-                    s.total_hearts.iter().sum::<u8>()
-                        - s.lives.iter().flat_map(|l| l.required.iter()).sum::<u8>()
+                    // A generated (but legal) deck can hold a live whose
+                    // requirement exceeds the hearts in the snapshot; losing
+                    // "all surplus hearts" then means losing none, not a panic.
+                    // Keep the arithmetic in u32 and clamp before narrowing.
+                    let total: u32 = s.total_hearts.iter().map(|&x| u32::from(x)).sum();
+                    let required: u32 = s
+                        .lives
+                        .iter()
+                        .flat_map(|l| l.required.iter())
+                        .map(|&x| u32::from(x))
+                        .sum();
+                    u8::try_from(total.saturating_sub(required)).unwrap_or(u8::MAX)
                 })
                 .unwrap_or(if is_p1 {
                     gs.self_live_surplus_count

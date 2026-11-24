@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T13:20:11.152986+00:00",
+  "generated_at": "2026-11-24T14:07:12.402315+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1127,
-  "n_tests": 4995,
+  "n_files": 1128,
+  "n_tests": 4996,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -337,8 +337,8 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 900,
-    "L1+choice": 97,
+    "L2+choice": 901,
+    "L1+choice": 96,
     "L1": 14,
     "L2": 82
   },
@@ -1271,7 +1271,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 4995,
+  "n_test_fns_parsed": 4996,
   "abilities": [
     {
       "idx": 0,
@@ -1579,6 +1579,7 @@
         "engine/tests/test_modules/rules/scoring/special_blade_heart_rules_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q159_debut_from_discard_self_cost_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/q330_q332_success_zone_trigger_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs",
         "engine/tests/unit_tests/bot_strategy_v7_live_experiment_tests.rs",
         "engine/tests/unit_tests/bot_v7_live_tests.rs"
@@ -1615,7 +1616,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 642,
+      "covering_test_count": 643,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1648,7 +1649,7 @@
         "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "dream_with_you_blade_6_no_score"
       ],
-      "direct_test_count": 146,
+      "direct_test_count": 147,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -22068,7 +22069,8 @@
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/effects/score/per_card/replacement_choose_order_on_live_event_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_debut_recover_and_score_pl_pb2_000_duo_test.rs",
-        "engine/tests/test_modules/rules/conditions/q301_crossroads_reveal_stays_in_hand_test.rs"
+        "engine/tests/test_modules/rules/conditions/q301_crossroads_reveal_stays_in_hand_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/q330_q332_success_zone_trigger_test.rs"
       ],
       "covering_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
@@ -22102,7 +22104,7 @@
         "live_phase_success_zone_replacement_routes_choice_to_player_two",
         "live_score_includes_global_bonus"
       ],
-      "covering_test_count": 79,
+      "covering_test_count": 80,
       "direct_tests": [
         "combined_success_count_includes_zero_score_and_removes_blades_dynamically_pl_s_pb1_009_r",
         "debut_live_topdeck_active_opponent_no_draw",
@@ -22125,6 +22127,7 @@
         "maki_q256_filters_multiple_mus_targets",
         "maki_q256_uses_only_the_cost_revealed_card",
         "many_zero_score_lives_do_not_reach_nine",
+        "q330_miracle_auto_fires_after_yell_and_live_zone_cleanup",
         "reveal_live_card_gets_score_boost",
         "success_score_sum_not_card_count_gates_hearts_pl_bp5_008_r",
         "the_fixtures_carry_exactly_the_icon_under_test",
@@ -22132,10 +22135,9 @@
         "the_recovery_moves_a_mus_live_out_of_the_waitroom",
         "the_score_clause_gains_a_constant_this_harness_never_scans",
         "the_single_card_debut_also_recovers",
-        "three_members_skip_reveal_live_gets_boost",
-        "two_replacements_on_one_live_event_both_recorded"
+        "three_members_skip_reveal_live_gets_boost"
       ],
-      "direct_test_count": 30,
+      "direct_test_count": 31,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -24413,11 +24415,12 @@
       ],
       "base": "PL!-bp8-021",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/rules/trigger_paths/q330_q332_success_zone_trigger_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -24452,11 +24455,12 @@
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
         "edel_scales_with_every_edel_note_card"
       ],
-      "covering_test_count": 201,
+      "covering_test_count": 202,
       "direct_tests": [
-        "nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live"
+        "nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live",
+        "q330_miracle_auto_fires_after_yell_and_live_zone_cleanup"
       ],
-      "direct_test_count": 1,
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
