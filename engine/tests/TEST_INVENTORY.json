@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T15:05:25.517067+00:00",
+  "generated_at": "2026-11-25T15:15:52.799663+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1122,
-  "n_tests": 4957,
+  "n_tests": 4956,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1256,7 +1256,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4957,
+  "n_test_fns_parsed": 4956,
   "abilities": [
     {
       "idx": 0,
@@ -1364,6 +1364,7 @@
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/copied_ability_registration_lifecycle_test.rs",
+        "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
         "engine/tests/test_modules/jidou/energy_watch/energy_placement_blade_excludes_area_move_and_under_member_test.rs",
         "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs",
         "engine/tests/test_modules/jidou/state_watch/own_effect_wait_cheap_opponent_draw_one_q177_test.rs",
@@ -1374,6 +1375,7 @@
         "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs"
       ],
       "covering_tests": [
+        "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
@@ -1402,11 +1404,11 @@
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q174_no_heart04_surplus_ability_does_not_fire",
         "bella_q174_no_member_on_stage_ability_does_not_fire",
-        "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r",
-        "both_sides_cost13_still_only_two_blades"
+        "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r"
       ],
-      "covering_test_count": 465,
+      "covering_test_count": 469,
       "direct_tests": [
+        "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
         "bp4_003_kidou_sends_self_to_waitroom_and_recovers_one_live",
         "center_mus_zero_heart03_no_reduction",
@@ -1435,10 +1437,9 @@
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "fuyumari_edge_exclude_self_from_cost",
         "fuyumari_q63_effect_debut_no_cost_payment",
-        "fuyumari_q63_optional_cost_skipped",
-        "fuyumari_q95_player_chooses_card_from_discard"
+        "fuyumari_q63_optional_cost_skipped"
       ],
-      "direct_test_count": 158,
+      "direct_test_count": 159,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -18705,18 +18706,16 @@
       ],
       "covering_tests": [
         "discard_score_energy_live_recovery_no_live_in_discard_no_selection",
-        "discard_score_energy_live_recovery_p_and_ar_variants_work",
         "discard_score_energy_live_recovery_turn_limit_blocks_second_activation",
         "discard_then_live_recovery_pays_score_energy_or_declines_q214"
       ],
-      "covering_test_count": 4,
+      "covering_test_count": 3,
       "direct_tests": [
         "discard_score_energy_live_recovery_no_live_in_discard_no_selection",
-        "discard_score_energy_live_recovery_p_and_ar_variants_work",
         "discard_score_energy_live_recovery_turn_limit_blocks_second_activation",
         "discard_then_live_recovery_pays_score_energy_or_declines_q214"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

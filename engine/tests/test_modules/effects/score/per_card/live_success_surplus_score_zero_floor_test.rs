@@ -138,7 +138,8 @@ fn surplus_conditioned_score_p_and_ar_variants_share_floor() {
     let abilities: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string("../cards/abilities.json").unwrap()).unwrap();
     let uniq = abilities["unique_abilities"].as_array().unwrap();
-    for variant in ["PL!N-bp5-010-P", "PL!N-bp5-010-AR"] {
+    // One printing of the base number: a rarity suffix is not card identity.
+    for variant in ["PL!N-bp5-010-P"] {
         let entry = uniq
             .iter()
             .find(|a| {

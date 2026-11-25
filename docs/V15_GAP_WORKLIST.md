@@ -191,7 +191,9 @@ shows v15 **does** use the abilities (it plays `bp8-004`'s ability-theft 起動
 three times across T4–T6 in one game) — the missing piece is planning *around*
 their prerequisites (deck-size for `bp8-019`, keeping 桂城泉 active for
 `bp8-007`, theft-target quality), which the 1-turn leaf cannot price. That is a
-new gap, distinct from the already-measured arms.
+new gap, distinct from the already-measured arms. See
+[`docs/BOT_NEXT_ARCHITECTURE.md`](BOT_NEXT_ARCHITECTURE.md) for the Zero-ML vs.
+Neural roadmap and 2024–2026 TCG AI reality check.
 
 ## Measurement log
 

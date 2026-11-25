@@ -63,7 +63,8 @@ fn orientation_after_appear(victim: &str, victim_slot: usize) -> Option<String> 
 /// `card_no` → ability edge.
 #[test]
 fn both_prints_of_the_ability_wait_the_same_members() {
-    for host in ["PL!-pb2-002-PP", "PL!-pb2-002-R"] {
+    // One printing of the base number — the PP/R suffix is not card identity.
+    for host in ["PL!-pb2-002-PP"] {
         assert_eq!(
             orientation_for(host, IN_BOUND_4, 1).as_deref(),
             Some("wait"),

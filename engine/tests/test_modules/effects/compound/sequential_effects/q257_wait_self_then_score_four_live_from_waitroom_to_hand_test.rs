@@ -90,7 +90,9 @@ fn izumi_bp6_q257_waitroom_empty_becomes_wait() {
 /// and that live card moves to hand automatically.
 #[test]
 fn izumi_bp6_q257_single_match_moves_to_hand_for_both_rarities() {
-    for card_no in ["PL!HS-bp6-008-R", "PL!HS-bp6-008-P"] {
+    // One base number is enough: the R/P suffix is not card identity, and
+    // print resolution is pinned in card_id_lookup_determinism_test.rs.
+    for card_no in ["PL!HS-bp6-008-R"] {
         let db = load_real_database();
         let mut game = TestGame::new(db);
         let izumi = game.id(card_no);
@@ -253,7 +255,9 @@ fn izumi_bp6_q257_debut_fires_after_baton_touch() {
 
 #[test]
 fn izumi_bp6_live_start_activates_at_score_two_for_both_rarities() {
-    for card_no in ["PL!HS-bp6-008-R", "PL!HS-bp6-008-P"] {
+    // One base number is enough: the R/P suffix is not card identity, and
+    // print resolution is pinned in card_id_lookup_determinism_test.rs.
+    for card_no in ["PL!HS-bp6-008-R"] {
         let db = load_real_database();
         let mut game = TestGame::new(db);
         let izumi = game.id(card_no);

@@ -86,37 +86,8 @@ fn discard_score_energy_live_recovery_turn_limit_blocks_second_activation() {
     assert_eq!(game.state.player1.hand.cards.len(), before_hand, "hand should not be consumed on blocked second activation");
 }
 
-#[test]
-fn discard_score_energy_live_recovery_p_and_ar_variants_work() {
-    let db = load_real_database();
-    for variant in ["PL!N-bp5-003-P", "PL!N-bp5-003-AR"] {
-        let mut game = TestGame::new(db.clone());
-        let shizuku = game.id(variant);
-        let live_no = live_score_2_no(&db);
-        let live = game.id(&live_no);
-        let filler = game.id("PL!-sd1-010-SD");
-        // Need to put variant on stage (even though P/AR are maybe not stageable 3-cost? but test harness allows)
-        let filler_copy2 = game.new_id("PL!-sd1-010-SD");
-        game.state.player1.stage.stage = [filler, shizuku, filler_copy2];
-        game.state.player1.hand.cards.push(game.id("PL!-sd1-010-SD"));
-        game.state.player1.waitroom.cards.push(live);
-        game.give_energy(5);
-        TurnEngine::execute_main_phase_action(
-            &mut game.state,
-            &ActionType::UseAbility,
-            Some(shizuku),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-        game.select_indices(&[0]);
-        game.select_indices(&[0]);
-        game.select_option(1);
-        assert!(
-            game.state.player1.hand.cards.contains(&live),
-            "{} should also recover live",
-            variant
-        );
-    }
-}
+// The former `p_and_ar_variants_work` test walked two rarity printings of the
+// same base card (PL!N-bp5-003). Per the suite's identity rule a printing suffix
+// is not part of card identity: the recovery behavior is already pinned on the
+// base number by `..._turn_limit_blocks_second_activation`, and print-resolution
+// is covered in `card_id_lookup_determinism_test.rs`.

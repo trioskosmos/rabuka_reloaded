@@ -54,7 +54,11 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       their remaining files moved into `abilities/per_card/` and `abilities/bp08/`;
       `build.rs` regenerated the module tree and the suite stays green.
       (The bulk of the original 130 moves happened in earlier batches.)
-- [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
+- [x] Pruned the remaining per-rarity loops: bp5-003 P/AR, bp6-008 R/P,
+      bp5-010 P/AR, pb2-002 PP/R, sd1-026 SD/SRL, and the interleaved deck
+      cycle that used two printings of bp3-012 as "different" cards. All now
+      drive one base number; print resolution stays in
+      `card_id_lookup_determinism_test.rs`.
 
 ## 5. Real coverage gaps
 - [x] **0 L1/L1+choice abilities remain** (down from 108): all 1097 abilities
@@ -165,3 +169,6 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   action-surface tests for the last four lifecycle gaps; 0/19 missing transitions.
 - 2026-11-26: 4966 passed / 0 failed; 7/7 gates PASS. Retired the last three
   catch-all test buckets into the mechanic taxonomy; no coverage lost.
+- 2026-11-26: 4965 passed / 0 failed; 7/7 gates PASS. Pruned the last redundant
+  rarity-print loops and one interleaved deck that counted two printings as
+  distinct cards; 1097/1097 abilities still referenced.

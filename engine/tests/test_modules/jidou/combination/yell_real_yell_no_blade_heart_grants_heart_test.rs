@@ -138,7 +138,9 @@ fn a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct() {
         "PL!-PR-014-PR",
         "PL!-PR-017-PR",
         "PL!-bp3-012-N",
-        "PL!-bp3-012-PR",
+        // was the PR printing of the same base — not a distinct card identity;
+        // use a different base number to keep the interleaved cycle honest.
+        "PL!-sd1-005-SD",
         FILLER,
     ];
     game.state.player1.main_deck.cards.clear();

@@ -4,7 +4,9 @@ use rabuka_engine::core::types::AbilityTrigger;
 #[test]
 fn pl_sp_sd1_026_sd_srl_nine_energy_grants_one_score() {
     let db = load_real_database();
-    for variant in ["PL!SP-sd1-026-SD", "PL!SP-sd1-026-SRL"] {
+    // The SD/SRL suffix is a printing, not card identity: one base number is
+    // enough here (print resolution is pinned in card_id_lookup_determinism_test.rs).
+    for variant in ["PL!SP-sd1-026-SD"] {
         let mut game = TestGame::new(db.clone());
         let live = game.id(variant);
         game.state.player1.live_card_zone.cards.push(live);
