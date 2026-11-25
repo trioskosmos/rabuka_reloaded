@@ -100,4 +100,9 @@ fn cl1_003_kanan_self_cost_retrieves_only_an_aqours_card() {
         taken, non_aqours,
         "a non-Aqours card was retrieved — the 『Aqours』 group filter is not applied"
     );
+    assert_eq!(
+        game.state.player1.hand.cards.contains(&non_aqours),
+        false,
+        "the non-Aqours candidate stays out of hand entirely"
+    );
 }

@@ -109,7 +109,11 @@ python tools/decklog/scrape_decklog.py fetch --codes-file tools/decklog/codes.tx
 python tools/decklog/scrape_decklog.py build
 ```
 
-`build` is what merges `search_meta.jsonl` into the derived records.
+`build` is what merges `search_meta.jsonl` into the derived records. It reads the
+36.5k small `raw/*.json` files through a 16-thread pool — OneDrive costs ~16 ms
+per file open, which was ~10 minutes serially and ~5 minutes in parallel. Add
+`--no-html` to skip the 36.5k per-deck HTML writes; the bot/search workflow only
+needs `decks.jsonl` and `decks.txt`.
 
 ## Finishing in about 8 hours
 

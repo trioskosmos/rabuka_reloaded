@@ -115,6 +115,11 @@ fn pl_sp_pb1_015_n_paid_discard_looks_five_takes_catchu_card() {
 }
 
 #[test]
+fn pl_sp_pb1_015_n_no_group_match_takes_nothing() {
+    assert_paid_discard_group_look_with_no_match("PL!SP-pb1-015-N");
+}
+
+#[test]
 fn pl_sp_pb1_016_n_paid_discard_looks_five_takes_kaleidoscore_card() {
     let db = load_real_database();
     assert_paid_discard_group_look_reveals_to_hand(db, "PL!SP-pb1-016-N", "PL!SP-bp1-013-PR");

@@ -32,11 +32,19 @@ fn pl_hs_cl1_004_cl_wait_option_waits_cost_two_opponent_member() {
     let me = pl_hs_cl1_004_cl_debut(&mut game);
     let _ = me;
     let enemy = game.id("PL!SP-PR-010-PR");
+    let pricey = game.id("PL!S-bp5-002-R\u{ff0b}"); // cost 11 > 2
+    game.assert_card_identity(pricey, "PL!S-bp5-002-R\u{ff0b}");
     game.state.player2.stage.stage[1] = enemy;
+    game.state.player2.stage.stage[0] = pricey;
     game.select_option(1);
     assert_eq!(
         game.state.mods.get_orientation_modifier(enemy),
         Some("wait"),
         "chose wait -> enemy cost<=2 member waited"
+    );
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(pricey),
+        None,
+        "a cost>2 opponent member is NOT waited"
     );
 }

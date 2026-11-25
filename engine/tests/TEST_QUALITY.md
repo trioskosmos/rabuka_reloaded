@@ -54,7 +54,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (68)
+## drain_zero_may_decline (69)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. State the prompt with `assert_pending_choice_type` / `assert_select_card` before answering it. The `detail` column splits the bucket: 'prompt stated — resolved' rows already name the prompt and are finished; 'prompt NOT stated — review' rows are the real work list and sort first. The live count in the heading is authoritative — the old hardcoded 'work list is now EMPTY / shrank from 61 to 56' prose was a lie as soon as the tests changed, so it was removed_
 
@@ -104,6 +104,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/effects/look_select/unit_filter_look_and_live_only_cost_test.rs` | `PL!SP-pb1-015-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs` | `PL!-sd1-004-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/recover/to_hand/optional_discard_two_split_group_recovery_ginko_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/effects/state/per_card/either_or_state_change_test.rs` | `PL!SP-bp2-007-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/state/wait_activation/pb2_discard_three_distinct_bibi_waits_foe_pl_pb2_018_p_plus_test.rs` | `PL!SP-bp2-005-P` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs` | `PL!-sd1-015-SD,PL!SP-bp2-002-P` | 1 | prompt stated — resolved |
@@ -141,11 +142,13 @@ _prompts answered by ORDINAL position (if step <= 2 { select 2 cards }) instead 
 
 None.
 
-## blind_phase_stepping (0)
+## blind_phase_stepping (1)
 
 _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or losing a step silently shifts the window the test thinks it is standing in; step to the phase by name instead_
 
-None.
+| file | test | line | detail |
+| --- | --- | --- | --- |
+| `engine/tests/test_modules/characterization/zero_tested_action_types_test.rs` | `natsumi_sunshine_paying_nothing_grants_no_score` | 346 |  |
 
 ## similar_cards (56)
 

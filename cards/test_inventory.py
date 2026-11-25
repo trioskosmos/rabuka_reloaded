@@ -1324,12 +1324,14 @@ Q_ABSENCE_ASSERT_RE = re.compile(
     r"|\.is_none\(\)"
     r"|\.is_err\(\)"
     r"|assert_ne!\s*\(\s*[^,]+,\s*None"
-    r"|assert_eq!\s*\([^;]{0,120}?,\s*None\b"
+    # A multi-line `.get(...).copied()` chain before `None` exceeds the old
+    # 120-char span, so this absence form was invisible on chained lookups.
+    r"|assert_eq!\s*\([^;]{0,200}?,\s*None\b"
     # A no-change assertion — `assert_eq!(hand, hand_before)`, `assert_eq!(deck, deck0)`
     # — is the natural way to pin "declining/negative case did nothing". The old
     # pattern only counted zeros/empties, so a whole class of real negatives was
     # invisible to the depth ladder.
-    r"|assert_eq!\s*\([^,]+,\s*[A-Za-z_][A-Za-z0-9_]*(?:_before|0|_0)\s*\)"
+    r"|assert_eq!\s*\([^;]{0,200}?,\s*[A-Za-z_][A-Za-z0-9_]*(?:_before|0|_0)\s*(?:,|\))"
 )
 
 # A file that drives ライブ成功時 through the GATED path, without establishing that

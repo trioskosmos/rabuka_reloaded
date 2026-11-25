@@ -377,6 +377,7 @@ fn rollout_action_v17(sim: &GameState, actions: &[Action], db: &CardDatabase, li
             0 => super::live_game::choose_live_set_v15(sim, actions, db),
             2 => crate::bot::strategy_v8::choose_live_set(sim, actions, db),
             3 => live_solver::choose_live_set_fast_synergy(sim, actions, db),
+            4 => live_solver::choose_live_set_fast_gated(sim, actions, db, true),
             _ => live_solver::choose_live_set_fast(sim, actions, db),
         },
         Phase::Main if !sim.has_pending_choice() => {
@@ -459,7 +460,7 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
         std::env::var("V17_LIVE_MODE")
             .ok()
             .and_then(|s| s.parse().ok())
-            .filter(|&m: &u8| m <= 3)
+            .filter(|&m: &u8| m <= 4)
             .unwrap_or(1)
     );
     let use_halving: bool = super::variant::env_once!(

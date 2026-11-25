@@ -181,3 +181,17 @@ fn pl_n_pb1_024_r_looks_two_reveals_lanzhu_to_hand() {
         "「鐘嵐珠」 member revealed to hand"
     );
 }
+
+#[test]
+fn pl_n_pb1_024_r_wrong_character_stays_out_of_hand() {
+    let mut game = TestGame::new(load_real_database());
+    let seed = resolve_named_member_look_with_seed(
+        &mut game,
+        "PL!N-pb1-024-R",
+        Some("PL!N-bp1-018-N"), // 近江彼方 — not 鐘嵐珠
+    );
+    assert!(
+        !game.state.player1.hand.cards.contains(&seed),
+        "a non-嵐珠 member on top must NOT be revealed to hand"
+    );
+}

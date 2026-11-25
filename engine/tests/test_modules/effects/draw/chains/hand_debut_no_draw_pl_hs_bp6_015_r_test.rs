@@ -13,6 +13,7 @@ fn pl_hs_bp6_015_r_hand_debut_leaves_hand_count_one_lower() {
     game.add_to_hand(me);
     game.give_energy(5);
     let hand_before = game.state.player1.hand.cards.len();
+    let deck_before = game.state.player1.main_deck.cards.len();
     game.play_to_stage(me, MemberArea::Center);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
@@ -24,5 +25,10 @@ fn pl_hs_bp6_015_r_hand_debut_leaves_hand_count_one_lower() {
         game.state.player1.hand.cards.len(),
         hand_before - 1,
         "normal hand debut -> no draw bonus"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before,
+        "the 手札以外 debut gate is unmet: not a single card was drawn"
     );
 }

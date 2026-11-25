@@ -148,6 +148,37 @@ fn self_stage_to_waitroom_look_five_adds_live_to_hand() {
     );
 }
 
+/// Boundary on 「上からカードを5枚見る」: a live card at deck position 6 is
+/// OUTSIDE the looked-at five, so it must not be fetched into hand.
+#[test]
+fn self_stage_to_waitroom_look_five_does_not_reach_the_sixth_card() {
+    let mut game = TestGame::new(load_real_database());
+    let yuiguri = game.id("PL!HS-bp2-013-N");
+    let arriver = game.id("PL!-sd1-002-SD");
+    let sixth_live = game.id(NIJI_LIVE);
+    game.state.player1.main_deck.cards.clear();
+    for _ in 0..5 {
+        game.state.player1.main_deck.cards.push(game.id(FILLER));
+    }
+    game.state.player1.main_deck.cards.push(sixth_live); // position 6
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(game.id(FILLER));
+    }
+    game.state.player1.hand.cards.push(arriver);
+    game.state.player1.stage.set_area(MemberArea::Center, yuiguri);
+    game.play_to_stage_baton(arriver, MemberArea::Center);
+    resolve_auto_choices_accepting_optionals(&mut game);
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&sixth_live),
+        "the live at position 6 is outside the five looked-at cards — not fetched"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.contains(&sixth_live),
+        "and it stays in the deck"
+    );
+}
+
 #[test]
 fn self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade() {
     let db = load_real_database();
@@ -178,6 +209,51 @@ fn self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade() {
     assert!(
         game.state.player1.stage.stage.contains(&target),
         "the buffed member is still the one on stage"
+    );
+}
+
+/// The heart05+blade is paid for by an optional hand discard. Declining it
+/// must leave both modifiers at exactly 0.
+#[test]
+fn self_stage_to_waitroom_declined_discard_grants_nothing() {
+    let mut game = TestGame::new(load_real_database());
+    let sayaka = game.id("PL!HS-bp6-018-N");
+    let arriver = game.id("PL!-sd1-002-SD");
+    let target = game.id("PL!S-sd1-001-SD");
+    game.state.player1.hand.cards.push(game.id(FILLER));
+    game.state.player1.stage.set_area(MemberArea::LeftSide, target);
+    game.state.player1.hand.cards.push(arriver);
+    game.state.player1.stage.set_area(MemberArea::Center, sayaka);
+    game.give_energy(30);
+    game.play_to_stage_baton(arriver, MemberArea::Center);
+
+    let mut guard = 0;
+    while game.has_pending_choice() && guard < 40 {
+        guard += 1;
+        match game.get_pending_choice() {
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            Choice::SelectCard { .. } => game.select_indices(&[]), // decline the optional discard
+            Choice::SelectTarget { target: t, .. } if t == "conditional_optional" => {
+                game.select_choice_option(0); // decline the optional follow-up
+            }
+            Choice::SelectTarget { target: t, .. }
+                if t == "position|destination" || t == "area_select" =>
+            {
+                game.select_generated(0);
+            }
+            other => panic!("unexpected prompt in the declined さやか gate: {other:?}"),
+        }
+    }
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(target, HeartColor::Heart05),
+        0,
+        "declining the discard grants no heart05"
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(target),
+        0,
+        "declining the discard grants no blade"
     );
 }
 

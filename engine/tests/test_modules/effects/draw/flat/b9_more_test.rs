@@ -42,6 +42,37 @@ fn cutie_panther_live_start_reduce_hearts() {
     );
 }
 
+/// No opponent member is waited → the 相手のウェイト状態 condition is unmet,
+/// so the printed heart00 reduction must not apply at all.
+#[test]
+fn cutie_panther_live_start_no_wait_opponent_no_reduction() {
+    use rabuka_engine::card::HeartColor;
+    use rabuka_engine::game_state::Phase;
+    let mut game = TestGame::new(load_real_database());
+    let cutie = game.id("PL!-pb1-030-L");
+    let member = game.id("PL!-sd1-001-SD");
+    let filler = game.id("PL!-sd1-010-SD");
+    let opp = game.id("PL!-sd1-005-SD");
+
+    game.state.player1.stage.stage = [member, -1, -1];
+    game.state.player2.stage.stage = [-1, opp, -1]; // opponent stays ACTIVE
+    game.state.player1.hand.cards.push(cutie);
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(cutie);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
+    game.drain_choices();
+
+    assert_eq!(
+        game.state.mods.get_need_heart_modifier(cutie, HeartColor::Heart00),
+        0,
+        "no waited opponent member → no heart00 reduction"
+    );
+}
+
 /// PL!-pb1-031-L (輝夜の城で踊りたい)
 /// ライブ成功時: 手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、
 /// 『μ's』のメンバーカードを1枚手札に加える。

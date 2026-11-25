@@ -341,6 +341,49 @@ fn natsumi_sunshine_pay_any_energy_for_score() {
     );
 }
 
+/// 「4枚につき＋１」 — declining every optional payment means zero full blocks,
+/// so the live's score modifier must stay at exactly 0.
+#[test]
+fn natsumi_sunshine_paying_nothing_grants_no_score() {
+    let mut game = TestGame::new(load_real_database());
+    let live = game.id("PL!SP-bp5-025-L");
+    let nico = game.id("PL!-sd1-009-SD");
+    let h02_a = game.id("PL!SP-sd1-020-SD");
+    let h02_b = game.id("PL!SP-sd1-020-SD");
+    let filler = game.id("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [nico, h02_a, h02_b];
+    game.state.player1.hand.cards.push(live);
+    game.give_energy(10);
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    for _ in 0..5 {
+        game.pass();
+    }
+    game.set_live_card(live);
+    game.pass();
+    game.pass();
+    game.drain_choices();
+    game.pass();
+    game.pass();
+    game.pass();
+
+    assert!(game.has_pending_choice(), "LiveSuccess must fire");
+    game.drain_choices(); // decline every optional energy payment
+
+    assert_eq!(
+        game.state.mods.get_score_modifier(live),
+        0,
+        "no energy paid → no complete 4-energy block → no score"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        10,
+        "declining the payments leaves all energy active"
+    );
+}
+
 /// ビタミンSUMMER！ (PL!SP-bp2-024-L): Live success — if hand > opponent hand, +1 score.
 #[test]
 fn vitamin_summer_live_success_hand_condition() {

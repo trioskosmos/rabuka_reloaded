@@ -736,8 +736,14 @@ pub fn solve_live_set(
         return (Vec::new(), Vec::new(), mv, 0.0);
     }
 
-    let (mut candidates, _raw_opp) = v8_live::score_candidates(gs, me, db, LiveCfg::default());
-    let opp = belief::build_calibrated_opp_model(gs, me, db);
+    let (mut candidates, _raw_opp) = {
+        let _t = crate::timer::Timer::start("live::cands");
+        v8_live::score_candidates(gs, me, db, LiveCfg::default())
+    };
+    let opp = {
+        let _t = crate::timer::Timer::start("live::belief");
+        belief::build_calibrated_opp_model(gs, me, db)
+    };
     if candidates.is_empty() {
         let mv = table.expected_check_value(0.0, 0, my_succ, i_am_first, &opp);
         return (Vec::new(), Vec::new(), mv, 0.0);
@@ -792,7 +798,10 @@ pub fn solve_live_set(
                 continue;
             }
             live_projected += 1;
-            let proj = project_live_start_full(gs, me, db, &cand.lives, &cand.junk);
+            let proj = {
+                let _t = crate::timer::Timer::start("live::project");
+                project_live_start_full(gs, me, db, &cand.lives, &cand.junk)
+            };
             let p_exact = proj.p_pass;
             if proj.placeable_lives == 0 {
                 // Card's ability forbids placing in success_live_card_zone (e.g. PL!S-bp2-024-L):
@@ -955,22 +964,50 @@ pub fn choose_live_set_fast(gs: &GameState, actions: &[Action], db: &CardDatabas
     emit_live_set(gs, actions, &desired)
 }
 
-/// `V17_LIVE_MODE=3`: fast live-set that unlocks 2-/3-live portfolios **only**
-/// when `has_multi_live_synergy` holds, i.e. the same gate `live_game.rs` uses.
-/// A blanket "turn >= 5" gate measured +2.8 pp on `nijigaku_cup` but −5 pp on
-/// `aqours_cup`/`idou`; the synergy gate is meant to keep the first without the
-/// second, at `choose_live_set_fast` cost on every non-synergy turn.
+/// `V17_LIVE_MODE=3/4`: fast live-set that unlocks 2-/3-live portfolios only
+/// under a gate, instead of never (mode 1) or on a blanket turn rule (the
+/// measured-negative `late_multi` experiment).
+///
+/// * mode 3 (`closeout_gate = false`) — synergy only, i.e. exactly the
+///   `has_multi_live_synergy` predicate `live_game.rs` uses.
+/// * mode 4 (`closeout_gate = true`) — synergy **or** a live already in either
+///   success zone, which is the rest of `live_game.rs`'s `allow_2live`: once
+///   someone is at 1+, a 2-live pair that pools hearts is the only way to close
+///   a score gap in the same phase.
+///
+/// On every other turn it is `choose_live_set_fast`, so a deck with no trigger
+/// cards and no successes is bit-identical to the default arm.
+pub fn choose_live_set_fast_gated(
+    gs: &GameState,
+    actions: &[Action],
+    db: &CardDatabase,
+    closeout_gate: bool,
+) -> Action {
+    let me = gs.active_player_index();
+    let mut include_multi = has_multi_live_synergy(gs, me, db);
+    if closeout_gate && !include_multi {
+        let p = gs.seat_player(me);
+        let opp = gs.seat_player(1 - me);
+        include_multi = !p.success_live_card_zone.cards.is_empty()
+            || !opp.success_live_card_zone.cards.is_empty();
+    }
+    let (lives, junk, _, _) = solve_live_set(gs, me, db, include_multi, 3);
+    let mut desired = lives;
+    desired.extend(junk);
+    emit_live_set(gs, actions, &desired)
+}
+
+/// `V17_LIVE_MODE=3`: synergy-gated fast live-set (see
+/// [`choose_live_set_fast_gated`]). A blanket "turn >= 5" gate measured
+/// +2.8 pp on `nijigaku_cup` but −5 pp on `aqours_cup`/`idou`; this gate is
+/// meant to keep the first without the second, at `choose_live_set_fast` cost
+/// on every non-synergy turn.
 pub fn choose_live_set_fast_synergy(
     gs: &GameState,
     actions: &[Action],
     db: &CardDatabase,
 ) -> Action {
-    let me = gs.active_player_index();
-    let include_multi = has_multi_live_synergy(gs, me, db);
-    let (lives, junk, _, _) = solve_live_set(gs, me, db, include_multi, 3);
-    let mut desired = lives;
-    desired.extend(junk);
-    emit_live_set(gs, actions, &desired)
+    choose_live_set_fast_gated(gs, actions, db, false)
 }
 
 /// Return the exact `(v8_residual, delta_burn)` components for `v11`'s top candidate

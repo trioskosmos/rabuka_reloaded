@@ -113,6 +113,15 @@ fn live_start_optional_group_live_topdeck_offered_with_mixed_ability_cards() {
         game.has_pending_choice(),
         "FIXED: ability fires with correct filter — only non-ライブ開始時 card selectable"
     );
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+    assert!(
+        game.state.player1.live_card_zone.cards.contains(&with_ls),
+        "the live that PRINTED ライブ開始時 is filtered out and stays in the live zone"
+    );
+    assert!(
+        !game.state.player1.live_card_zone.cards.contains(&without_ls),
+        "the other live is the one placed on the deck"
+    );
 }
 
 #[test]

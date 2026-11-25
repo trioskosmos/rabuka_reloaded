@@ -2507,27 +2507,22 @@ fn run_and_merge(
     audit: &mut Option<std::fs::File>,
 ) -> ArenaResult<RunStats> {
     let t0 = std::time::Instant::now();
+    // Wall-clock deadline. It MUST be checked inside the lane loop: before this
+    // fix, `--time` with `--jobs > 1` scheduled a flat 4096 games and played
+    // every one of them, so `--time 90` ran for ~45 minutes and the flag was a
+    // no-op; with `--jobs 1` it instead spun a `while elapsed < budget` loop
+    // pushing indices and then played all of them, which is the same failure
+    // wearing the opposite mask. A 90-second pass therefore took half an hour
+    // and looked like a hang.
+    let deadline: Option<std::time::Instant> = options.games.is_none().then(|| {
+        let budget = options.time.unwrap_or(options.budget);
+        t0 + std::time::Duration::from_secs(budget)
+    });
     let scheduled: Vec<u32> = match options.games {
         Some(count) => (1..=count).collect(),
-        // Wall-clock mode: the sequential loop asked "has the clock run out"
-        // before each game. `--jobs 1` reproduces that exactly by checking
-        // before every game; with lanes it is inherently approximate (several
-        // lanes can pass the check at once), so the run overshoots by at most
-        // one game per lane. It is a screening mode either way.
-        None => {
-            if options.jobs == 1 {
-                let budget = options.time.unwrap_or(options.budget);
-                let mut v = Vec::new();
-                while t0.elapsed().as_secs() < budget {
-                    v.push(v.len() as u32 + 1);
-                }
-                v
-            } else {
-                // Sized so the lanes stop near the budget; a slow bot simply
-                // buys fewer games, which is the whole point of the mode.
-                (1..=4096).collect()
-            }
-        }
+        // Wall-clock mode: the cap is only an upper bound, the deadline is what
+        // ends the run, so a fast bot buys more games and a slow one fewer.
+        None => (1..=20_000).collect(),
     };
 
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -2535,6 +2530,9 @@ fn run_and_merge(
     let lanes = options.jobs.min(scheduled.len().max(1)).max(1);
     if lanes <= 1 {
         for (slot, &game) in slots.iter_mut().zip(&scheduled) {
+            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                break;
+            }
             *slot = Some(play_game(game, m)?);
         }
     } else {
@@ -2552,6 +2550,13 @@ fn run_and_merge(
                 handles.push(scope.spawn(move || -> Result<Vec<(usize, GameRecord)>, String> {
                     let mut out = Vec::new();
                     loop {
+                        // Stop on the wall clock, not on the index cap: several
+                        // lanes can pass this check at once, so a run overshoots
+                        // by at most one game per lane (documented, screening
+                        // mode only).
+                        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                            break;
+                        }
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         if index >= scheduled.len() {
                             break;
@@ -3208,5 +3213,10 @@ fn main() -> ArenaResult<()> {
         eprintln!("trace written to {}", path.display());
     }
     emit(&mut audit, &json!({"event": "run_end", "games": games}))?;
+    // Solver self-time table. Only populated in a `--features profiling` build
+    // (the timers are compiled out otherwise), so this prints nothing in a
+    // normal release run. Use `--jobs 1` for meaningful attribution.
+    #[cfg(feature = "profiling")]
+    rabuka_engine::timer::print_results();
     Ok(())
 }

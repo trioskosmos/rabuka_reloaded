@@ -116,6 +116,7 @@ fn choose_action_with(
         && !no_main_dag
         && !no_main_choice
     {
+        let _t = crate::timer::Timer::start("main::choice");
         return choice_eval::choose_main_choice_action(gs, actions, me);
     }
 
@@ -124,6 +125,7 @@ fn choose_action_with(
         && !gs.has_pending_choice()
         && !no_main_dag
     {
+        let _t = crate::timer::Timer::start("main::dag");
         return match next_eval {
             main_dag::NextTurnEval::BoardProxy => main_dag::choose_main_action(gs, actions, me),
             main_dag::NextTurnEval::ExactLive => {

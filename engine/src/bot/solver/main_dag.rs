@@ -66,6 +66,14 @@ fn dag_faster() -> bool {
     *DAG_FASTER.get_or_init(|| variant::env_flag("V15_FASTER"))
 }
 
+/// `V15_MATCHPOINT=1` (measured neutral, default OFF). Hoisted to a function so
+/// `run_dag_world` can preserve the arm's exact double-evaluation order while the
+/// shipped path evaluates the root leaf once.
+fn matchpoint_on() -> bool {
+    static MATCHPOINT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *MATCHPOINT.get_or_init(|| variant::env_flag("V15_MATCHPOINT"))
+}
+
 /// Pass 1 evaluates every distinct root action with a full leaf call. Keep the
 /// 8 highest static-priority roots plus the 2 cheapest deploys, 2 abilities and
 /// Pass, so cheap curve setup and hand-recovery are still considered.
@@ -469,6 +477,7 @@ pub fn evaluate_end_of_main_rooted(
     me: u8,
     db: &CardDatabase,
 ) -> f64 {
+    let _t = crate::timer::Timer::start("dag::leaf");
     let crossed_refresh = sim.seat_player(me).deck_refreshed_this_turn && !root_refreshed;
     if !crossed_refresh && sim.seat_player(me).main_deck.cards.len() < root_deck.len() {
         let real = core::mem::replace(
@@ -506,23 +515,31 @@ pub fn evaluate_end_of_main_parts(
             (live_solver::evaluate_live_phase_value(st, me, db), 1.0)
         }
     };
-    let (live_v, live_p_cont) = if let Some(rd) = root_deck {
-        if !crossed_refresh && p.main_deck.cards.len() < rd.len() {
-            let mut clean = sim.sim_clone();
-            clean.seat_player_mut(me).main_deck.cards = rd.to_vec().into();
-            eval_live(&clean)
+    let (live_v, live_p_cont) = {
+        let _t = crate::timer::Timer::start("leaf::live");
+        if let Some(rd) = root_deck {
+            if !crossed_refresh && p.main_deck.cards.len() < rd.len() {
+                let mut clean = sim.sim_clone();
+                clean.seat_player_mut(me).main_deck.cards = rd.to_vec().into();
+                eval_live(&clean)
+            } else {
+                eval_live(sim)
+            }
         } else {
             eval_live(sim)
         }
-    } else {
-        eval_live(sim)
     };
 
-    let hearts = v8_model::supply_hearts(sim, me, db) as f64;
-    let blades = v8_model::active_blades(sim, me, db) as f64;
-    let stage_cost = v8_model::stage_cost(sim, me, db) as f64;
-    let opp_blades = v8_model::active_blades(sim, 1 - me, db) as f64;
-    let total_energy = p.energy_zone.cards.len() as f64;
+    let (hearts, blades, stage_cost, opp_blades, total_energy) = {
+        let _t = crate::timer::Timer::start("leaf::board");
+        (
+            v8_model::supply_hearts(sim, me, db) as f64,
+            v8_model::active_blades(sim, me, db) as f64,
+            v8_model::stage_cost(sim, me, db) as f64,
+            v8_model::active_blades(sim, 1 - me, db) as f64,
+            p.energy_zone.cards.len() as f64,
+        )
+    };
 
     // Exact next-turn Baton-ladder reachability:
     // Each member on stage with cost `c` unlocks `next_energy + c` next turn.
@@ -760,7 +777,7 @@ pub fn evaluate_end_of_main_parts(
     // next-turn development only by the ROOT-CENTRED delta and only when the
     // game actually continues (uncentred weighting failed in §4.9).
     static MATCHPOINT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *MATCHPOINT.get_or_init(|| variant::env_flag("V15_MATCHPOINT")) {
+    if *MATCHPOINT.get_or_init(|| matchpoint_on()) {
         let my_succ = sim.seat_player(me).success_live_card_zone.cards.len();
         let opp_succ = sim.seat_player(1 - me).success_live_card_zone.cards.len();
         if my_succ >= 2 || opp_succ >= 2 {
@@ -1291,7 +1308,16 @@ fn run_dag_world(
         .iter()
         .position(|a| a.action_type == ActionType::Pass);
 
-    let root_dev = evaluate_end_of_main_parts(fair_root, Some(&root_deck), root_refreshed, me, db).1;
+    // One leaf evaluation, used twice. This used to be two identical calls
+    // (`evaluate_end_of_main_parts` for the root dev value and
+    // `evaluate_end_of_main` for the root's own score), i.e. a whole extra
+    // Live-Set solve per Main decision — the single most expensive leaf in the
+    // turn, paid twice for no reason. Same numbers, one call.
+    let root_parts = {
+        let _t = crate::timer::Timer::start("dag::root_leaf");
+        evaluate_end_of_main_parts(fair_root, Some(&root_deck), root_refreshed, me, db)
+    };
+    let root_dev = root_parts.1;
     ROOT_DEV.with(|r| *r.borrow_mut() = Some(root_dev));
 
     let root_keep_all = deduplicate_main_actions(actions);
@@ -1301,7 +1327,18 @@ fn run_dag_world(
         root_keep_all
     };
     let mut best_root_idx = pass_idx.unwrap_or(root_keep[0]);
-    let mut best_root_val = evaluate_end_of_main(fair_root, Some(&root_deck), root_refreshed, me, db);
+    // `V15_MATCHPOINT=1` reads `ROOT_DEV` inside the leaf, and the original code
+    // evaluated the root twice ON PURPOSE under that arm: the first call (with
+    // the previous decision's root dev still installed) produced the new
+    // `root_dev`, the second (with it installed) produced the centred score. Keep
+    // that order exactly when the arm is on; the shipped path takes the single
+    // call and simply sums the parts, which is what the second call computed.
+    let mut best_root_val = if matchpoint_on() {
+        ROOT_DEV.with(|r| *r.borrow_mut() = Some(root_dev));
+        evaluate_end_of_main(fair_root, Some(&root_deck), root_refreshed, me, db)
+    } else {
+        root_parts.0 + root_parts.1 + root_parts.2
+    };
 
     // Track the best end-of-Main (val, state) achieved under each distinct root
     // action only when a caller needs per-root terminal states (lookahead / UI).
@@ -1336,12 +1373,24 @@ fn run_dag_world(
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
-        let mut child = fair_root.clone();
-        let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
-        settle_main_clone(&mut child, me);
+        let mut child = {
+            let _t = crate::timer::Timer::start("dag::p1_clone");
+            fair_root.clone()
+        };
+        {
+            let _t = crate::timer::Timer::start("dag::p1_exec");
+            let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
+            settle_main_clone(&mut child, me);
+        }
 
-        let c_key = state_key(&child, me, db);
-        let val = evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db);
+        let c_key = {
+            let _t = crate::timer::Timer::start("dag::state_key");
+            state_key(&child, me, db)
+        };
+        let val = {
+            let _t = crate::timer::Timer::start("dag::p1_leaf");
+            evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db)
+        };
         let is_new = visited.insert(c_key);
         record_root(&mut root_best, r_idx, val, &child);
         if val > best_root_val + 1e-6 {
@@ -1395,7 +1444,10 @@ fn run_dag_world(
     let max_followups = if fast { 3 } else if wide { 7 } else { 5 };
     let mut depth2_children: Vec<(usize, f64, GameState)> = Vec::with_capacity(35);
     for (r_idx, _, node) in pass2_nodes {
-        let next_acts = game_setup::generate_possible_actions(&node);
+        let next_acts = {
+            let _t = crate::timer::Timer::start("dag::gen_actions");
+            game_setup::generate_possible_actions(&node)
+        };
         let next_keep = deduplicate_main_actions(&next_acts);
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()
@@ -1435,7 +1487,10 @@ fn run_dag_world(
 
     let max_depth3_followups = if fast { 2 } else if wide { 5 } else { 4 };
     for (r_idx, _, node) in depth2_children {
-        let next_acts = game_setup::generate_possible_actions(&node);
+        let next_acts = {
+            let _t = crate::timer::Timer::start("dag::gen_actions");
+            game_setup::generate_possible_actions(&node)
+        };
         let next_keep = deduplicate_main_actions(&next_acts);
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()
@@ -1726,7 +1781,10 @@ pub fn top_root_candidates(
     }
 
     for (r_idx, _, node) in pass2_nodes {
-        let next_acts = game_setup::generate_possible_actions(&node);
+        let next_acts = {
+            let _t = crate::timer::Timer::start("dag::gen_actions");
+            game_setup::generate_possible_actions(&node)
+        };
         let next_keep = deduplicate_main_actions(&next_acts);
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()

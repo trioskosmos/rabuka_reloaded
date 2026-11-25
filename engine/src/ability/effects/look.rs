@@ -4,7 +4,7 @@ use super::super::resolver::AbilityResolver;
 use super::super::types::{Choice, ChoiceRoute, ExecutionContext, LookAndSelectStep};
 use super::super::util;
 use crate::ability::queue::ConditionalChoice;
-use crate::card::AbilityEffect;
+use crate::card::{AbilityEffect, AbilityFilter};
 use crate::game_state::GameState;
 use crate::HashMap;
 #[cfg(feature = "no_std")]
@@ -738,6 +738,49 @@ pub fn execute_reveal(
         gs.looked_at_cards
             .retain(|id| filter.matches(&card_db, *id, false));
 
+        // Effect-level 「…能力を持たない」 (e.g. 黒澤ダイヤ ab#0: pick an Aqours
+        // live WITHOUT a ライブ開始時 ability). CardFilter does not carry
+        // `ability_filter`, so filter the candidate pool here; otherwise the
+        // first live in the zone is offered whatever ability it prints.
+        let mut ability_filtered = false;
+        if let Some(af) = effect.ability_filter_any() {
+            ability_filtered = true;
+            let excluded = effect.ability_filter_triggers_any();
+            let has_triggered_ability = |cid: i16| {
+                card_db.get_card(cid).is_some_and(|c| {
+                    c.abilities.iter().any(|ar| {
+                        ar.with_ability(|ability| {
+                            ability.triggers.as_ref().is_some_and(|t| {
+                                excluded
+                                    .as_ref()
+                                    .is_some_and(|ets| ets.iter().any(|et| t.starts_with(&et[..])))
+                            })
+                        })
+                    })
+                })
+            };
+            log::debug!(
+                "[SELECT_ABILITY_FILTER] filter={:?} triggers={:?} before={:?}",
+                af,
+                excluded,
+                gs.looked_at_cards
+            );
+            gs.looked_at_cards.retain(|cid| match af {
+                AbilityFilter::NoAbilityType => !has_triggered_ability(*cid),
+                AbilityFilter::HasAbilityType => has_triggered_ability(*cid),
+                AbilityFilter::NoAbility => card_db
+                    .get_card(*cid)
+                    .is_none_or(|c| c.abilities.is_empty()),
+                AbilityFilter::HasAbility => card_db
+                    .get_card(*cid)
+                    .is_some_and(|c| !c.abilities.is_empty()),
+            });
+            log::debug!(
+                "[SELECT_ABILITY_FILTER] after={:?}",
+                gs.looked_at_cards
+            );
+        }
+
         if effect.exclude_selected_any().unwrap_or(false) && !self.selection.cards.is_empty() {
             gs.looked_at_cards
                 .retain(|id| !self.selection.cards.contains(id));
@@ -809,8 +852,20 @@ pub fn execute_reveal(
         ) else {
             return Ok(());
         };
-        let filtered_indices =
+        let mut filtered_indices =
             Self::select_filtered_indices(gs, source, &target, &card_ids, effect.distinct_any().is_some());
+        // For zone sources (live card zone, etc.) the choice is otherwise
+        // unfiltered and lists every card in the zone. Translate the ability-
+        // filtered look pool back into indices of the original candidates so
+        // the player cannot pick a card the print excludes.
+        if ability_filtered {
+            filtered_indices = Some(
+                gs.looked_at_cards
+                    .iter()
+                    .filter_map(|id| card_ids.iter().position(|cid| cid == id))
+                    .collect(),
+            );
+        }
         self.awaiting.choice = Some(Self::build_select_choice(
             source,
             count,
