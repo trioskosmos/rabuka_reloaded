@@ -40,9 +40,9 @@ fn debut_live_topdeck_place_mus_live_on_deck_top() {
 
     game.play_to_stage(maki, MemberArea::Center);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // The μ's live was moved waitroom→deck_top, then immediately drawn
     // if opponent Wait? No opponent Wait here, so it stays on deck top.
@@ -71,9 +71,9 @@ fn debut_live_topdeck_no_mus_live_in_discard() {
 
     game.play_to_stage(maki, MemberArea::Center);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     let deck_after: Vec<i16> = game.state.player1.main_deck.cards.iter().copied().collect();
     assert_eq!(deck_before, deck_after, "Deck unchanged when no μ's live card in discard");
@@ -108,9 +108,9 @@ fn debut_live_topdeck_no_opponent_wait_no_draw() {
     let deck_before_len = game.state.player1.main_deck.cards.len();
     game.play_to_stage(maki, MemberArea::Center);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Hand: maki removed from hand (1 left), no draw → remains 1
     let hand_after = game.state.player1.hand.cards.len();
@@ -155,9 +155,9 @@ fn debut_live_topdeck_opponent_wait_draws() {
 
     game.play_to_stage(maki, MemberArea::Center);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Move waitroom→deck_top (+1) then draw (-1) → net deck unchanged
     let deck_after = game.state.player1.main_deck.cards.len();
@@ -209,9 +209,7 @@ fn debut_live_topdeck_wait_in_all_positions_triggers() {
         game.give_energy(20);
         let hand_before = game.state.player1.hand.cards.len();
         game.play_to_stage(maki, MemberArea::Center);
-        while game.has_pending_choice() {
-            game.select_indices(&[0]);
-        }
+        game.drain_choices_strict(&["SelectCard"], &[0]);
         assert_eq!(
             game.state.player1.hand.cards.len(),
             hand_before,
@@ -244,9 +242,9 @@ fn debut_live_topdeck_multiple_waits_still_draw_one() {
     game.give_energy(20);
     let deck_before = game.state.player1.main_deck.cards.len();
     game.play_to_stage(maki, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     assert_eq!(
         game.state.player1.main_deck.cards.len(),
         deck_before,
@@ -274,9 +272,9 @@ fn debut_live_topdeck_active_opponent_no_draw() {
     }
     game.give_energy(20);
     game.play_to_stage(maki, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     assert_eq!(game.state.player1.hand.cards.len(), 1, "Active opponent should not trigger draw");
 }
 
@@ -301,9 +299,9 @@ fn debut_live_topdeck_no_mus_but_wait_still_draws() {
     let deck_before = game.state.player1.main_deck.cards.len();
     let hand_before = game.state.player1.hand.cards.len();
     game.play_to_stage(maki, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     // No card to move (skip choice?), then draw → deck -1, hand net 0
     // The move choice may be presented with 0 options and auto-skipped
     assert_eq!(
@@ -331,9 +329,9 @@ fn debut_live_topdeck_empty_deck_still_works() {
     // No cards in deck
     game.give_energy(20);
     game.play_to_stage(maki, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     // After move, deck has 1 (mus_live), then draw consumes it → deck 0, hand has mus_live
     assert_eq!(game.state.player1.main_deck.cards.len(), 0);
     assert!(game.state.player1.hand.cards.contains(&mus_live));
@@ -365,9 +363,9 @@ fn debut_live_topdeck_self_wait_not_enough() {
     }
     game.give_energy(20);
     game.play_to_stage(maki, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // The debut offers a skip-allowed waitroom pick; taking index 0 is the
+    // intended path. Strict dispatch fails on any unexpected prompt kind.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     assert_eq!(
         game.state.player1.hand.cards.len(),
         1,

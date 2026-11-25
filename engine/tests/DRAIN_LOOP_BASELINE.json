@@ -90,18 +90,6 @@
     "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
   ],
-  "engine/tests/test_modules/effects/compound/sequential_effects/debut_group_live_topdeck_waited_opponent_draw_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/compound/sequential_effects/debut_mill_two_live_fourth_from_top_q226_test.rs": [
     "{ safety += 1; game.select_indices(&[]); }"
   ],
@@ -539,17 +527,6 @@
   ],
   "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part3_test.rs": [
     "{ safety += 1; game.select_indices(&[]); }"
-  ],
-  "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs": [
-    "{ guard += 1; game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs": [
     "{ game.select_indices(&[0]); }",

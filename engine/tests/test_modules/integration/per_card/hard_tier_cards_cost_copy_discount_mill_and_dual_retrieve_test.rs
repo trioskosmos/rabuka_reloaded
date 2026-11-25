@@ -28,6 +28,25 @@ fn effective_cost(game: &TestGame, cid: i16) -> i16 {
 
 const FILLER: &str = "PL!N-sd1-010-SD"; // Nijigasaki filler (NOT DOLLCHESTRA/Aqours/Liella)
 
+/// Drain the prompts these abilities raise. Every one is answered with index 0,
+/// but dispatch on the Choice variant so a misrouted or unexpected prompt FAILS
+/// instead of being silently swallowed by a blind `select_indices(&[0])` loop.
+fn drain_taking_first(game: &mut TestGame) {
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 10, "drain_taking_first: runaway prompt");
+        match choice {
+            rabuka_engine::ability::types::Choice::SelectCard { .. }
+            | rabuka_engine::ability::types::Choice::SelectTarget { .. }
+            | rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
+                game.select_indices(&[0]);
+            }
+            other => panic!("unexpected prompt in hard-tier test: {other:?}"),
+        }
+    }
+}
+
 // ====================================================================
 // IDX 227 — PL!HS-bp5-005-R 徒町小鈴 cost-copy mirror (original - 1)
 // ====================================================================
@@ -69,11 +88,7 @@ fn kokoro_high_member_sets_cost_and_grants_heart05() {
         "optional discard gate must be offered"
     );
     game.select_option(0); // accept the discard (this gate lists pay first)
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]); // pick the staged DOLLCHESTRA member
-    }
+    drain_taking_first(&mut game); // pick the staged DOLLCHESTRA member
 
     assert_eq!(
         effective_cost(&game, me),
@@ -97,11 +112,7 @@ fn kokoro_boundary_eleven_exactly_reaches_ten() {
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
     game.select_option(0); // accept (pay-first ordering)
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    drain_taking_first(&mut game);
 
     assert_eq!(effective_cost(&game, me), 10, "11 - 1 = 10");
     assert_eq!(
@@ -121,11 +132,7 @@ fn kokoro_below_threshold_sets_cost_without_heart() {
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
     game.select_option(0); // accept (pay-first ordering)
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    drain_taking_first(&mut game);
 
     assert_eq!(effective_cost(&game, me), 9, "10 - 1 = 9");
     assert_eq!(
@@ -375,11 +382,7 @@ fn kanan_mill_then_debut_exact_cost_plus_two_same_area() {
     game.state.player1.waitroom.cards.push(dia);
 
     game.activate_ability(me);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]); // pay cost, pick sacrifice, pick rebirth
-    }
+    drain_taking_first(&mut game); // pay cost, pick sacrifice, pick rebirth
 
     assert!(
         game.state.player1.waitroom.cards.contains(&chika),
@@ -407,11 +410,7 @@ fn kanan_no_matching_cost_only_the_mill_happens() {
     game.state.player1.waitroom.cards.push(wrong);
 
     game.activate_ability(me);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    drain_taking_first(&mut game);
 
     assert!(
         game.state.player1.waitroom.cards.contains(&chika),
@@ -434,11 +433,7 @@ fn kanan_cannot_mill_itself() {
     game.state.player1.waitroom.cards.push(dia);
 
     game.activate_ability(me);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    drain_taking_first(&mut game);
 
     assert_eq!(
         game.state.player1.stage.stage[1], me,
@@ -491,11 +486,7 @@ fn ddd_option_a_retrieves_any_member_from_waitroom() {
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     game.select_option(1); // pay 1 energy
     game.select_option(0); // option A: member retrieval
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]); // pick the member
-    }
+    drain_taking_first(&mut game); // pick the member
 
     assert!(
         game.state.player1.hand.cards.contains(&mate),
@@ -517,11 +508,7 @@ fn ddd_option_b_requires_two_cards_in_live_zone() {
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     game.select_option(1); // pay
     game.select_option(1); // option B
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    drain_taking_first(&mut game);
 
     assert!(
         !game.state.player1.hand.cards.contains(&hs_live),
@@ -545,11 +532,7 @@ fn ddd_option_b_with_two_live_cards_fetches_hasunosora_live() {
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     game.select_option(1); // pay
     game.select_option(1); // option B
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[0]);
-    }
+    drain_taking_first(&mut game);
 
     assert!(
         game.state.player1.hand.cards.contains(&hs_live),
