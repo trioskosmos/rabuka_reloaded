@@ -315,13 +315,6 @@
   "engine/tests/test_modules/effects/position/area_move/self_control_position_change_test.rs": [
     "{ game.drain_auto_ability_choices(); }"
   ],
-  "engine/tests/test_modules/effects/recover/per_card/live_start_member_count_branches_draw_discard_heart_and_score_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs": [
     "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"

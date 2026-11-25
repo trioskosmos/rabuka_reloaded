@@ -90,8 +90,18 @@ fn live_window_deltas(
     let p2w = game.state.player2.waitroom.cards.len();
 
     advance_to_live_start(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
+    // Answer the live-start prompts with index 0, dispatching on the Choice so
+    // a misrouted prompt fails instead of a blind drain swallowing it.
+    let mut _guard = 0;
+    while let Some(c) = game.state.get_pending_choice().cloned() {
+        _guard += 1;
+        assert!(_guard < 8, "SUNNY DAY SONG: runaway prompt");
+        match c {
+            Choice::SelectCard { .. }
+            | Choice::SelectAutoAbility { .. }
+            | Choice::SelectTarget { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected SUNNY DAY SONG prompt: {other:?}"),
+        }
     }
 
     let live_in_zone = game.state.player1.live_card_zone.cards[0];
@@ -173,8 +183,18 @@ fn sunny_branch3_3_members_score_plus_1() {
     advance_to_live_start(&mut game);
 
     // Handle pending choices: discard choice from branch 1, then heart target from branch 2
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
+    // Answer the live-start prompts with index 0, dispatching on the Choice so
+    // a misrouted prompt fails instead of a blind drain swallowing it.
+    let mut _guard = 0;
+    while let Some(c) = game.state.get_pending_choice().cloned() {
+        _guard += 1;
+        assert!(_guard < 8, "SUNNY DAY SONG: runaway prompt");
+        match c {
+            Choice::SelectCard { .. }
+            | Choice::SelectAutoAbility { .. }
+            | Choice::SelectTarget { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected SUNNY DAY SONG prompt: {other:?}"),
+        }
     }
 
     // Branch 3: score +1 for 3 distinct-name members
@@ -210,8 +230,18 @@ fn sunny_branch3_3_members_duplicate_name_no_score() {
     advance_to_live_start(&mut game);
 
     // Handle pending choices: discard choice from branch 1, then heart target from branch 2
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
+    // Answer the live-start prompts with index 0, dispatching on the Choice so
+    // a misrouted prompt fails instead of a blind drain swallowing it.
+    let mut _guard = 0;
+    while let Some(c) = game.state.get_pending_choice().cloned() {
+        _guard += 1;
+        assert!(_guard < 8, "SUNNY DAY SONG: runaway prompt");
+        match c {
+            Choice::SelectCard { .. }
+            | Choice::SelectAutoAbility { .. }
+            | Choice::SelectTarget { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected SUNNY DAY SONG prompt: {other:?}"),
+        }
     }
 
     let sunny_id = game.state.player1.live_card_zone.cards[0];
@@ -249,8 +279,18 @@ fn sunny_branch2_two_mus_grants_heart() {
     advance_to_live_start(&mut game);
 
     // Handle all pending choices: Branch 1 discard, then Branch 2 heart target
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
+    // Answer the live-start prompts with index 0, dispatching on the Choice so
+    // a misrouted prompt fails instead of a blind drain swallowing it.
+    let mut _guard = 0;
+    while let Some(c) = game.state.get_pending_choice().cloned() {
+        _guard += 1;
+        assert!(_guard < 8, "SUNNY DAY SONG: runaway prompt");
+        match c {
+            Choice::SelectCard { .. }
+            | Choice::SelectAutoAbility { .. }
+            | Choice::SelectTarget { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected SUNNY DAY SONG prompt: {other:?}"),
+        }
     }
 
     // 『μ's』のメンバー1人は…heart03を得る — ONE member, so exactly one of the
@@ -480,8 +520,18 @@ fn sunny_q210_joint_card_counts_as_one_member() {
 
     // Branch 1 fires (1 member = joint card counts as 1).
     // Drain all pending choices using the while-loop pattern from existing tests.
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
+    // Answer the live-start prompts with index 0, dispatching on the Choice so
+    // a misrouted prompt fails instead of a blind drain swallowing it.
+    let mut _guard = 0;
+    while let Some(c) = game.state.get_pending_choice().cloned() {
+        _guard += 1;
+        assert!(_guard < 8, "SUNNY DAY SONG: runaway prompt");
+        match c {
+            Choice::SelectCard { .. }
+            | Choice::SelectAutoAbility { .. }
+            | Choice::SelectTarget { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected SUNNY DAY SONG prompt: {other:?}"),
+        }
     }
 
     // Branch 2 should NOT have fired (count = 1, need >= 2).
