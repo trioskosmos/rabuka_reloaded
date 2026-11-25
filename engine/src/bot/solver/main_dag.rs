@@ -836,9 +836,9 @@ pub fn ranked_main_candidates(
 }
 
 /// O(1) non-recursive `v15`-aligned choice scorer for in-DAG `Debut`/`Activation`
-/// prompts (`V15_FAST_CHOICE=1`): avoids both `strategy_v8` bias and the 30x
-/// recursive leaf explosion of calling `choose_main_choice_action` inside the DAG.
-fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8) -> Action {
+/// prompts (`V15_FAST_CHOICE=1` and `v17` rollouts): avoids both `strategy_v8`
+/// bias and the 30x recursive leaf explosion of calling `choose_main_choice_action`.
+pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8) -> Action {
     let db = &sim.card_database;
     let p = sim.seat_player(me);
     let has_select = acts.iter().any(|a| a.action_type == ActionType::ChoiceSelect);
@@ -916,6 +916,21 @@ fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8) -> Action
         acts[idx].clone()
     } else {
         crate::bot::strategy_v8::choose_action(sim, acts, me)
+    }
+}
+
+/// Always-fast O(1) choice settlement for inner `v17` rollout steps.
+pub(crate) fn settle_main_clone_fast(sim: &mut GameState, me: u8) {
+    for _ in 0..8 {
+        if !sim.has_pending_choice() {
+            break;
+        }
+        let acts = game_setup::generate_possible_actions(sim);
+        if acts.is_empty() {
+            break;
+        }
+        let act = choose_fast_in_dag_choice(sim, &acts, me);
+        let _ = crate::bin_common::execute_and_settle(sim, &act);
     }
 }
 
@@ -1621,7 +1636,7 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
         }
         let mut child = gs.sim_clone();
         let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
-        settle_main_clone(&mut child, me);
+        settle_main_clone_fast(&mut child, me);
         let val = cheap_next_board_score(&child, me, db)
             + live_solver::evaluate_live_phase_value_fast(&child, me, db);
         if val > best_val + 1e-6 {

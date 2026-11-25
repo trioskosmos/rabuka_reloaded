@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T09:15:33.065916+00:00",
+  "generated_at": "2026-11-25T09:55:57.578514+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -337,10 +337,10 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 897,
-    "L1+choice": 97,
-    "L1": 11,
-    "L2": 88
+    "L2+choice": 906,
+    "L1+choice": 88,
+    "L1": 8,
+    "L2": 91
   },
   "qa_rulings": {
     "covered": 347,
@@ -467,8 +467,20 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 64,
+      "count": 67,
       "rows": [
+        {
+          "file": "engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs",
+          "test": "PL!-sd1-004-SD",
+          "line": 1,
+          "detail": "prompt NOT stated — review"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs",
+          "test": "PL!N-PR-003-PR",
+          "line": 1,
+          "detail": "prompt NOT stated — review"
+        },
         {
           "file": "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
           "test": "PL!-bp3-010-N",
@@ -826,6 +838,12 @@
         {
           "file": "engine/tests/test_modules/rules/phases/live_success_rules_test.rs",
           "test": "PL!S-sd1-003-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/targeting/target_selection_test.rs",
+          "test": "PL!N-PR-003-PR",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -16282,10 +16300,10 @@
       ],
       "base": "PL!-bp4-022",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
@@ -24670,10 +24688,10 @@
       ],
       "base": "PL!-bp8-024",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/rules/conditions/q331_duo_is_one_name_for_name_exclusion_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs"
@@ -27578,10 +27596,10 @@
       ],
       "base": "PL!-pb2-017",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/move_cards/under_member/pb2_debut_four_printemps_members_under_pl_pb2_017_p_plus_test.rs"
       ],
@@ -27621,10 +27639,10 @@
       ],
       "base": "PL!-pb2-017",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/move_cards/under_member/pb2_debut_four_printemps_members_under_pl_pb2_017_p_plus_test.rs"
       ],
@@ -34520,10 +34538,10 @@
       ],
       "base": "PL!N-bp8-002",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -36806,10 +36824,10 @@
       ],
       "base": "PL!N-pb1-020",
       "covered": true,
-      "depth": "L1",
+      "depth": "L2",
       "has_assert": true,
       "has_choice": false,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/draw/chains/named_baton_source_draw_then_discard_test.rs"
       ],
@@ -44038,10 +44056,10 @@
       ],
       "base": "PL!SP-pb2-004",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/draw/conditional/score_or_revealed_live_pl_sp_pb2_004_r_test.rs",
         "engine/tests/test_modules/effects/state/per_card/mei_per_distinct_catchu_member_energy_activation_test.rs",
@@ -47600,10 +47618,10 @@
       ],
       "base": "PL!-bp4-011",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_paid_self_wait_center_member_blades_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/pb2_live_start_paid_self_wait_centre_mus_two_blades_pl_pb2_019_n_test.rs"
@@ -49424,10 +49442,10 @@
       ],
       "base": "PL!-bp8-025",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/rules/ver109_bp08_wave12_test.rs"
       ],
@@ -58095,10 +58113,10 @@
       ],
       "base": "PL!N-bp1-029",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/score/card_score/distinct_waitroom_lives_pl_n_bp4_028_l_test.rs",
         "engine/tests/test_modules/rules/conditions/q38_live_card_zone_test.rs"
@@ -69394,10 +69412,10 @@
       ],
       "base": "PL!SP-pb2-035",
       "covered": true,
-      "depth": "L1",
+      "depth": "L2",
       "has_assert": true,
       "has_choice": false,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/constants/position_gated_constant_blades_test.rs"
       ],
@@ -69528,10 +69546,10 @@
       ],
       "base": "PL!SP-pb2-041",
       "covered": true,
-      "depth": "L1",
+      "depth": "L2",
       "has_assert": true,
       "has_choice": false,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/constants/position_gated_constant_blades_test.rs"
       ],

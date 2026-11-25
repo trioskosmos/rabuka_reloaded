@@ -124,7 +124,7 @@ Unlike the Live-Set phase (`vbr15` ≈ 49.75%, ~0 pp ceiling), the **Main phase 
 | `V15_PROBE_OMNISCIENT=1` (100g/seat) | `aqours_cup` | 66–31 (3d) | 52–48 | **118–79 (59.9%)** |
 | `V15_PROBE_OMNISCIENT=1` (100g/seat) | `5CP3Z idou` | 60–40 | 55–43 (2d) | **115–83 (58.1%)** |
 | **Omniscient combined (400g)** | 2 decks | 126–71 | 107–91 | **233–162 (59.0%, +9.0 pp)** |
-| `V15_PROBE_DETS=8` (fair CRN, 50g P1) | `aqours_cup` | 32–14 (4d) | *(running)* | **69.6% decisive as P1** |
+| `V15_PROBE_DETS=8` (100% fair CRN, 50g/seat) | `aqours_cup` | 32–14 (4d) | 20–29 (1d) | **52–43 (54.7%, +4.7 pp)** |
 
 ### 2. Re-measured fixed arms (`v15` vs `v8`, 400g/deck, seed 11 + holdout seed 23)
 

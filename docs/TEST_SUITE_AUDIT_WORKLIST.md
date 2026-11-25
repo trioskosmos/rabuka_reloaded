@@ -38,6 +38,11 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       was flagged as a name mismatch (13 false positives → 3 genuine → 0).
 - [x] Stale hardcoded `SMELL_DOCS` prose ("work list is now EMPTY / shrank 61→56")
       removed; live heading count is authoritative.
+- [x] Absence-assert detector credited `assert_eq!(x, 0)` but not the same
+      assertion with an explanation message. Fixed in `Q_ABSENCE_ASSERT_RE`;
+      12 abilities with real negative tests moved off the inflated L1 backlog
+      (108→96). Example: `PL!SP-pb2-035` was L1 despite explicitly asserting
+      that center/right grant zero blades.
 
 ## 4. Prune / deduplicate / merge
 - [ ] Hoist duplicated local helpers (`fill_decks` 84×, `advance_to_live_*` 109×/70×,
@@ -100,3 +105,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. Final 89 blind-drain sites
   cleared (guard loops + one-line loops + a doc-comment false positive);
   DRAIN_LOOP_BASELINE.json is empty — the ratchet is now a ban.
+- 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. Fixed the message-bearing
+  absence-assert detector; L1 backlog 108→96 with no test edits.

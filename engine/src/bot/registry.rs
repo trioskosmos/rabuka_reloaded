@@ -142,6 +142,11 @@ pub enum BotKind {
     /// `V15_PROBE_OMNISCIENT`). Measures how much Elo remains in Main-phase
     /// multi-turn planning.
     V15Probe,
+    /// **Ladder candidate (`v17`).** `v15` with fast selective full-game CRN
+    /// terminal rollouts on contested Main-phase actions (`V17_DETS`, `V17_GAP`,
+    /// `V17_TOPK`, `V17_PRIOR_W`, `V17_LIVE_MODE`). Same Mulligan, Live-Set,
+    /// and Choice evaluators as `v15` (single variable: Main phase).
+    V17,
     Neural,
     Conductor,
     Random,
@@ -173,6 +178,7 @@ impl BotKind {
         "vbr",
         "vbr15",
         "v15probe",
+        "v17",
         "neural",
         "conductor",
         "random",
@@ -203,6 +209,7 @@ impl BotKind {
             "vbr" => BotKind::Vbr,
             "vbr15" => BotKind::Vbr15,
             "v15probe" => BotKind::V15Probe,
+            "v17" => BotKind::V17,
             "neural" => BotKind::Neural,
             "conductor" => BotKind::Conductor,
             _ => BotKind::Random,
@@ -234,6 +241,7 @@ impl BotKind {
             BotKind::Vbr => "vbr",
             BotKind::Vbr15 => "vbr15",
             BotKind::V15Probe => "v15probe",
+            BotKind::V17 => "v17",
             BotKind::Neural => "neural",
             BotKind::Conductor => "conductor",
             BotKind::Random => "random",
@@ -322,6 +330,7 @@ impl BotKind {
             BotKind::V14 => super::solver::choose_action_v14(gs, actions, me),
             BotKind::V15 | BotKind::Vbr15 => super::solver::choose_action_v15(gs, actions, me),
             BotKind::V15Probe => super::solver::pimc::choose_action_v15_probe(gs, actions, me),
+            BotKind::V17 => super::solver::pimc::choose_action_v17(gs, actions, me),
             BotKind::V16 => super::solver::choose_action_v16(gs, actions, me),
             BotKind::V12 => super::solver::pimc::choose_action(gs, actions, me),
             BotKind::V13 => super::solver::choose_action_exact(gs, actions, me),
@@ -380,7 +389,7 @@ impl BotKind {
                 super::solver::choose_live_set(gs, actions, db)
             }
             BotKind::V14 => super::solver::live_game::choose_live_set(gs, actions, db),
-            BotKind::V15 | BotKind::V16 | BotKind::V15Probe => {
+            BotKind::V15 | BotKind::V16 | BotKind::V15Probe | BotKind::V17 => {
                 super::solver::live_game::choose_live_set_v15(gs, actions, db)
             }
             // EVALUATION ONLY — `vbr` reads the opponent's real board, hand
@@ -442,7 +451,7 @@ impl BotKind {
                 strategy_v8::choose_mulligan(gs, actions, db)
             }
             BotKind::V11 | BotKind::V12 | BotKind::V13 | BotKind::V14 | BotKind::V15
-            | BotKind::V16 | BotKind::Vbr15 | BotKind::V15Probe => {
+            | BotKind::V16 | BotKind::Vbr15 | BotKind::V15Probe | BotKind::V17 => {
                 super::solver::choose_mulligan(gs, actions, db)
             }
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
