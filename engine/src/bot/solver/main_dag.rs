@@ -12,6 +12,7 @@
 //! 3. **Unbiased Pass 2 Ordering**: ranks follow-ups by real board stats
 //!    instead of artificially boosting `UseAbility` over high-blade beaters.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::bot::neural::PolicyNet;
@@ -21,6 +22,13 @@ use crate::card::{CardDatabase, CardType};
 use crate::game_setup::{self, Action, ActionType};
 use crate::game_state::{GameState, Phase};
 
+thread_local! {
+    /// Root development value for the current 3-pass DAG, used to apply a
+    /// ROOT-CENTRED continuation discount on match-point turns.
+    static ROOT_DEV: RefCell<Option<f64>> = const { RefCell::new(None) };
+}
+
+use super::choice_eval;
 use super::live_solver;
 use super::variant::{self, GenGuard, GEN_V14, GEN_V15, GEN_V16};
 
@@ -38,6 +46,10 @@ static DAG_FAST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 /// It keeps the 8 highest static-priority roots plus the 2 cheapest deploys,
 /// 2 abilities and Pass, so curve setup is not thrown away. Default OFF.
 static DAG_FASTER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// `V15_DOUBLE_BATON=1` enables the two-anchor next-turn reachability term.
+/// Paired A/B on three decks was neutral (p = 1.00 / 0.85 / 0.25), so the
+/// shipped policy stays unchanged and this remains a re-runnable arm.
+static DOUBLE_BATON_REACH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 fn hand_key_identity() -> bool {
     *HAND_KEY_IDENTITY.get_or_init(|| variant::env_flag("V16_HAND_KEY"))
@@ -537,7 +549,9 @@ pub fn evaluate_end_of_main_parts(
         db.get_card(cid)
             .is_some_and(|c| c.ability.contains("2人のメンバーとバトンタッチ"))
     });
-    let next_budget = if has_double_baton {
+    let double_baton_reach = has_double_baton
+        && *DOUBLE_BATON_REACH.get_or_init(|| variant::env_flag("V15_DOUBLE_BATON"));
+    let next_budget = if double_baton_reach {
         single_budget + second_stage_cost
     } else {
         single_budget
@@ -606,7 +620,7 @@ pub fn evaluate_end_of_main_parts(
     };
     // A two-anchor unlock is only possible via double baton; reward it even
     // when the single-anchor budget cannot reach that cost (the 22-cost line).
-    let double_baton_unlock_bonus = if has_double_baton
+    let double_baton_unlock_bonus = if double_baton_reach
         && second_stage_cost > 0
         && best_unlocked_hand_cost > single_budget
         && best_unlocked_hand_cost <= next_budget
@@ -675,6 +689,22 @@ pub fn evaluate_end_of_main_parts(
         0.0
     };
 
+    // `V15_WAITROOM=1`: a waitroom holding recoverable cheap members is a
+    // real next-turn resource for 登場/起動 engines; the flat leaf otherwise
+    // prices every waiting card identically.
+    static WAITROOM: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let waitroom_recover = if *WAITROOM.get_or_init(|| variant::env_flag("V15_WAITROOM")) {
+        p.waitroom
+            .cards
+            .iter()
+            .filter_map(|&cid| db.get_card(cid))
+            .filter(|c| c.card_type == CardType::Member && c.cost.unwrap_or(0) <= 4)
+            .count() as f64
+            * 0.004
+    } else {
+        0.0
+    };
+
     // Board power in score-band units (hearts + 0.75 * blades) + stage cost ladder
     // + Baton reachability + color synergy with hand/deck lives.
     let board_power = hearts + 0.75 * blades;
@@ -696,8 +726,53 @@ pub fn evaluate_end_of_main_parts(
         }
         return (live_v, learned, 0.0);
     }
-    let _ = live_p_cont;
+    // `V15_MATCHPOINT=1`: at 千秋楽 the game often ends this turn, so price
+    // next-turn development only by the ROOT-CENTRED delta and only when the
+    // game actually continues (uncentred weighting failed in §4.9).
+    static MATCHPOINT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *MATCHPOINT.get_or_init(|| variant::env_flag("V15_MATCHPOINT")) {
+        let my_succ = sim.seat_player(me).success_live_card_zone.cards.len();
+        let opp_succ = sim.seat_player(1 - me).success_live_card_zone.cards.len();
+        if my_succ >= 2 || opp_succ >= 2 {
+            if let Some(root_dev) = ROOT_DEV.with(|r| *r.borrow()) {
+                return (live_v, live_p_cont * (dev_v - root_dev), 0.0);
+            }
+        }
+    }
     (live_v, dev_v, hand_v)
+}
+
+/// Cheap ordering score for Pass 2/3 follow-ups. `V15_FOLLOWUP_ORDER=1`
+/// keeps curve/ability bias but also credits recovery, look/dig, untap and
+/// ramp abilities so cheap engine pieces are not pruned before evaluation.
+fn followup_priority(action: &Action, db: &CardDatabase) -> i32 {
+    static ENGINE_BIAS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let card = action
+        .parameters
+        .as_ref()
+        .and_then(|p| p.card_id)
+        .and_then(|cid| db.get_card(cid));
+    let mut prio = card
+        .map(|c| i32::from(c.cost.unwrap_or(0)) + i32::from(c.blade) * 2)
+        .unwrap_or(0);
+    if action.action_type == ActionType::UseAbility {
+        prio += 6;
+    }
+    if *ENGINE_BIAS.get_or_init(|| variant::env_flag("V15_FOLLOWUP_ORDER")) {
+        if let Some(c) = card {
+            let ab: &str = &c.ability;
+            if ["手札に加える", "上から", "アクティブにする", "控え室から", "エネルギーデッキから"]
+                .iter()
+                .any(|kw| ab.contains(kw))
+            {
+                prio += 4;
+            }
+            if c.cost.unwrap_or(0) <= 2 {
+                prio += 2;
+            }
+        }
+    }
+    prio
 }
 
 /// Run `v15`'s exact 3-pass Main DAG and return all distinct root actions
@@ -733,6 +808,11 @@ pub fn ranked_main_candidates(
 /// Settle any immediate `Debut` / `Activation` pending choices on a clone inside
 /// Main search using the fast choice handler (never looping > 4 steps).
 pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
+    // `V15_MAIN_CHOICE=1`: resolve in-DAG Main choices with v15's own
+    // continuation-aware evaluator instead of the legacy v8 heuristic, so
+    // searchers / recovery / discard choices are priced consistently.
+    static MAIN_CHOICE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let v15_choice = *MAIN_CHOICE.get_or_init(|| variant::env_flag("V15_MAIN_CHOICE"));
     for _ in 0..4 {
         if !sim.has_pending_choice() {
             break;
@@ -741,7 +821,11 @@ pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
         if acts.is_empty() {
             break;
         }
-        let act = crate::bot::strategy_v8::choose_action(sim, &acts, me);
+        let act = if v15_choice {
+            choice_eval::choose_main_choice_action(sim, &acts, me)
+        } else {
+            crate::bot::strategy_v8::choose_action(sim, &acts, me)
+        };
         let _ = crate::bin_common::execute_and_settle(sim, &act);
     }
 }
@@ -1081,6 +1165,9 @@ fn run_dag_world(
         .iter()
         .position(|a| a.action_type == ActionType::Pass);
 
+    let root_dev = evaluate_end_of_main_parts(fair_root, Some(&root_deck), root_refreshed, me, db).1;
+    ROOT_DEV.with(|r| *r.borrow_mut() = Some(root_dev));
+
     let root_keep_all = deduplicate_main_actions(actions);
     let root_keep = if dag_faster() {
         narrow_dag_roots(&root_keep_all, actions, db, pass_idx)
@@ -1140,6 +1227,26 @@ fn run_dag_world(
         }
     }
 
+    // `V15_CENTER_SETUP=1`: with a Center-gated finisher in hand/deck, prefer
+    // placing the T2 anchor in Center so it is not stranded in slot 0.
+    static CENTER_SETUP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *CENTER_SETUP.get_or_init(|| variant::env_flag("V15_CENTER_SETUP")) {
+        let center_gated = fair_root.seat_player(me).hand.cards.iter().chain(root_deck.iter())
+            .any(|&cid| db.get_card(cid).is_some_and(|c| c.ability.contains("センター")));
+        if center_gated {
+            for item in &mut root_children {
+                if actions[item.0]
+                    .parameters
+                    .as_ref()
+                    .and_then(|p| p.stage_area_index)
+                    == Some(1)
+                {
+                    item.1 += 0.01;
+                }
+            }
+        }
+    }
+
     // Pass 2: expand top-5 root branches purely by Pass-1 value, PLUS up to 2
     // net-energy-efficient setup plays (e.g. Baton into energy-untapping 7-cost
     // Emma), PLUS up to 2 hand-gaining `UseAbility` branches (e.g. 2-cost
@@ -1187,25 +1294,8 @@ fn run_dag_world(
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()
             .filter(|&i| next_acts[i].action_type != ActionType::Pass)
-            .map(|i| {
-                let card_opt = next_acts[i]
-                    .parameters
-                    .as_ref()
-                    .and_then(|p| p.card_id)
-                    .and_then(|cid| db.get_card(cid));
-                let stat_score = if let Some(c) = card_opt {
-                    i32::from(c.cost.unwrap_or(0)) + i32::from(c.blade) * 2
-                } else {
-                    0
-                };
-                // Fair priority: high-stat deploys compete equally with activations.
-                let prio = if next_acts[i].action_type == ActionType::UseAbility {
-                    stat_score + 6
-                } else {
-                    stat_score
-                };
-                (i, prio)
-            })
+            .map(|i| (i, followup_priority(&next_acts[i], db)))
+
             .collect();
         scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
         scored_next.truncate(max_followups);
@@ -1244,24 +1334,7 @@ fn run_dag_world(
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()
             .filter(|&i| next_acts[i].action_type != ActionType::Pass)
-            .map(|i| {
-                let card_opt = next_acts[i]
-                    .parameters
-                    .as_ref()
-                    .and_then(|p| p.card_id)
-                    .and_then(|cid| db.get_card(cid));
-                let stat_score = if let Some(c) = card_opt {
-                    i32::from(c.cost.unwrap_or(0)) + i32::from(c.blade) * 2
-                } else {
-                    0
-                };
-                let prio = if next_acts[i].action_type == ActionType::UseAbility {
-                    stat_score + 6
-                } else {
-                    stat_score
-                };
-                (i, prio)
-            })
+            .map(|i| (i, followup_priority(&next_acts[i], db)))
             .collect();
         scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
         scored_next.truncate(max_depth3_followups);
@@ -1284,6 +1357,7 @@ fn run_dag_world(
         }
     }
 
+    ROOT_DEV.with(|r| *r.borrow_mut() = None);
     DagWorld {
         root_best,
         best_root_idx,
@@ -1551,22 +1625,7 @@ pub fn top_root_candidates(
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()
             .filter(|&i| next_acts[i].action_type != ActionType::Pass)
-            .map(|i| {
-                let card_opt = next_acts[i]
-                    .parameters
-                    .as_ref()
-                    .and_then(|p| p.card_id)
-                    .and_then(|cid| db.get_card(cid));
-                let stat_score = card_opt
-                    .map(|c| i32::from(c.cost.unwrap_or(0)) + i32::from(c.blade) * 2)
-                    .unwrap_or(0);
-                let prio = if next_acts[i].action_type == ActionType::UseAbility {
-                    stat_score + 6
-                } else {
-                    stat_score
-                };
-                (i, prio)
-            })
+            .map(|i| (i, followup_priority(&next_acts[i], db)))
             .collect();
         scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
         scored_next.truncate(4);

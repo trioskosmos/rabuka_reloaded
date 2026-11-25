@@ -267,6 +267,11 @@ fn izumi_bp6_live_start_activates_at_score_two_for_both_rarities() {
         trigger_izumi_live_start(&mut game, izumi);
 
         assert!(!is_waited(&game, izumi), "{card_no} score 2");
+        assert_eq!(
+            game.state.mods.get_orientation_modifier(izumi),
+            None,
+            "{card_no}: at score 2 the wait modifier is removed entirely"
+        );
     }
 }
 

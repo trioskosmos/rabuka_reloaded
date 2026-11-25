@@ -1,8 +1,1 @@
-{
-  "engine/tests/test_modules/effects/score/card_score/live_start_empty_zone_all_lily_white_pl_pb1_029_srl_test.rs": [
-    "empty_stage_is_recorded_as_vacuous"
-  ],
-  "engine/tests/test_modules/effects/state/wait_activation/pb2_live_start_bibi_only_waits_opponent_cost_two_pl_pb2_024_n_test.rs": [
-    "an_empty_own_stage_satisfies_bibi_only_vacuously"
-  ]
-}
+{}

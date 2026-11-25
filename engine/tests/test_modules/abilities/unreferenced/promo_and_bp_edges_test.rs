@@ -278,6 +278,7 @@ fn bp3_010_debut_look_five_takes_one_live_and_discards_the_rest() {
     game.state.player1.hand.cards.push(game.new_id("PL!-sd1-010-SD"));
 
     game.play_to_stage(me, MemberArea::Center);
+    game.assert_pending_choice_type("SelectCard", "bp3-010: optional cost first");
     let mut guard = 0;
     while let Some(choice) = game.state.get_pending_choice().cloned() {
         guard += 1;

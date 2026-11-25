@@ -121,18 +121,19 @@ fn pb1_007_insufficient_hand_blocked() {
     // Hand has only 2 but need 3
     hand_with_n(&mut game, 2);
     let res = game.try_activate_ability(me);
-    // Engine should reject activation due to insufficient cost
-    assert!(res.is_err() || !game.has_pending_choice(), "should be blocked or err, got {:?}", res);
-    // If it did prompt, it would require 3 but hand only 2 -> cannot select 3
-    if game.has_pending_choice() {
-        assert_eq!(game.pending_choice_count(), 3);
-        // Try selecting 2 should fail? The choice requires exactly 3, selecting 2 should error or not advance
-        // We just verify it doesn't retrieve
-        let mus_live = game.id("PL!-sd1-020-SD");
-        game.state.player1.waitroom.cards.push(mus_live);
-        assert!(!game.state.player1.hand.cards.contains(&mus_live));
-        game.drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[]);
-    }
+    // The printed cost is three hand cards but only two are present, so the
+    // activation must be REFUSED — no prompt, no state change. Pin that outcome
+    // rather than accepting "err OR no prompt", which passed either way.
+    assert!(res.is_err(), "insufficient hand must refuse activation, got {res:?}");
+    assert!(
+        !game.has_pending_choice(),
+        "a refused activation must not offer a choice"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        2,
+        "the unpayable cost must not consume any hand cards"
+    );
 }
 
 // Non-μ's live not retrieved even with lilywhite

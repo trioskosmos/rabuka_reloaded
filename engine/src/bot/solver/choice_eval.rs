@@ -97,7 +97,22 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
         )
     };
 
-    let hand_val = p.hand.cards.len() as f64 * 0.025;
+    // A flat per-card value made recovering a 15-cost finisher identical to
+    // recovering a dead 2-cost vanilla. Price the actual cards instead.
+    let hand_val: f64 = p
+        .hand
+        .cards
+        .iter()
+        .filter_map(|cid| db.get_card(*cid))
+        .map(|c| match c.card_type {
+            CardType::Live => 0.06,
+            CardType::Energy => 0.02,
+            CardType::Member => {
+                0.015 + 0.0005 * f64::from(c.cost.unwrap_or(0))
+                    + if c.ability.trim().is_empty() { 0.0 } else { 0.01 }
+            }
+        })
+        .sum();
     let energy_val = p.energy_zone.active_count() as f64 * 0.015;
     let opp_blades_pen = v8_model::active_blades(sim, 1 - me, db) as f64 * 0.015;
     macro_val + hand_val + energy_val - opp_blades_pen
@@ -117,7 +132,17 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
     let _rng = RngGuard::new();
     let db = &gs.card_database;
 
-    let mut seen: HashSet<(u8, Option<i16>, Option<u8>)> = HashSet::with_capacity(actions.len());
+    // Modal ChoiceOption prompts carry card_id=None, so (type, card_id, area)
+    // collapsed distinct choices into one. Include every decision-bearing field.
+    let mut seen: HashSet<(
+        u8,
+        Option<i16>,
+        Option<u8>,
+        Option<usize>,
+        Option<Vec<usize>>,
+        Option<usize>,
+        Option<bool>,
+    )> = HashSet::with_capacity(actions.len());
     let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(12));
     for (idx, act) in actions.iter().enumerate() {
         let p = act.parameters.as_ref();
@@ -125,6 +150,10 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
             crate::bot::encoding::action_type_index(&act.action_type),
             p.and_then(|x| x.card_id),
             p.and_then(|x| x.stage_area_index),
+            p.and_then(|x| x.card_index),
+            p.and_then(|x| x.card_indices.as_ref()).map(|v| v.to_vec()),
+            p.and_then(|x| x.ability_index),
+            p.and_then(|x| x.use_baton_touch),
         );
         if !seen.insert(key) {
             continue;
@@ -143,7 +172,9 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
     let mut best_val = f64::NEG_INFINITY;
 
     for &idx in &candidates {
-        let mut sim = gs.sim_clone();
+        // Fair-shuffled root: a look/draw choice must not peek at the real
+        // deck order. main_dag uses the same root for its search.
+        let mut sim = main_dag::make_fair_search_root(gs, me);
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
         let val = eval_performance_state(&sim, me, db);
         if val > best_val {

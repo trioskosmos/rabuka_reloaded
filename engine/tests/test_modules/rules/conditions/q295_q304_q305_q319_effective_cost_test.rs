@@ -75,9 +75,12 @@ fn q305_chisato_discount_applies_to_a_play_time_cost_ten_triple() {
     game.state.mods.set_cost_modifier(triple, 10);
     assert_eq!(game.db.get_card(triple).and_then(|c| c.cost), Some(15));
     assert_eq!(game.state.mods.get_cost_modifier_set(triple), Some(10));
-    game.state.player1.hand.cards.push(
-        game.id("PL!S-bp7-005-R"), // one of the three named hand cards
-    );
+    // PL!S-bp7-005 has P / P+ / R+ / SEC prints but NO bare "-R". Using the
+    // nonexistent literal silently fell back to another print. Use a real one
+    // and pin identity so a transposition fails loudly.
+    let named = game.new_id("PL!S-bp7-005-R＋");
+    game.assert_card_identity(named, "PL!S-bp7-005-R＋");
+    game.state.player1.hand.cards.push(named);
     assert_eq!(
         compute_play_cost(&game.state, triple, &game.db),
         8,

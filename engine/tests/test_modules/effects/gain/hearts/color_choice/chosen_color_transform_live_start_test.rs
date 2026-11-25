@@ -75,7 +75,7 @@ fn lanzhu_pl_n_pb1_036_n_bystander_keeps_its_original_hearts() {
     let bystander = game.id_ref("PL!-sd1-010-SD");
 
     fire_live_start(&mut game, me);
-    assert!(game.has_pending_choice(), "color choice offered");
+    game.assert_pending_choice_type("SelectHeartColor", "the heart-colour choice is offered");
     game.select_option(2);
 
     assert_eq!(multiplier(&game, me), Some(HeartColor::Heart06));

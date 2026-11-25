@@ -1,0 +1,69 @@
+# Rust test suite audit — working checklist
+
+Source: data-backed audit of `engine/tests/` (987 files, ~4,928 `#[test]` fns, ~213k LOC).
+Mark items off **only after** the full gate is green (`cargo test --test run_all` +
+`py -3 cards/refresh.py --check`). Every completed item names its commit.
+
+## Baseline (measured)
+- [x] 900/900 cards referenced, 1093/1093 abilities referenced (L0 saturated)
+- [x] 0 `no_assert`, `no_drive`, `placeholder`, `blind_phase_stepping`,
+      `duplicate_stage_id`, `unpinned_similar_cards`
+- NOTE: "347/347 QA rulings covered" counts incidental mentions — real ruling
+  status is in `docs/QA_TRIAGE_Q283_Q347.md` (several remain partial/open).
+
+## 3. Test quality debt — quick wins
+- [x] `unresolvable_card_id`: `PL!S-bp7-005-R` → real `PL!S-bp7-005-R＋` + identity pin
+- [x] `drain_zero_may_decline` unstated (`promo_and_bp_edges_test.rs`, bp3-010)
+- [x] `pendency_only` ×2 (`chosen_color_transform_live_start_test.rs`,
+      `s_cl1_005_look_top_optional_deck_bottom_test.rs`) — both now state prompt kind
+- [x] `assert_only_negative` (`ver109_bp08_test.rs` maki gate) — added positive control
+- [x] `count_inequality_only` ×2 (`performance_snapshot_audit_test.rs` exact effect text,
+      `ability_vm_tests.rs` exact table coverage)
+- [x] `SOFT_GUARD_BASELINE.json` → **0 sites** (both guards replaced with strict dispatch;
+      baseline emptied)
+- [x] `NAME_MISMATCH_BASELINE.json` → **0 sites** — detector fixed (it only looked
+      at the first assertion; a precondition denial followed by a positive assert
+      was a false positive). The 3 genuine survivors got positive restatements.
+- [x] `DEFECT_NAME_BASELINE.json` → **0 sites** — 2 "vacuous" names renamed to
+      describe their actual boundary test; one band assertion pinned to its exact value.
+- [x] `WRITING_TESTS.md` stale `cargo test --lib` guidance fixed
+
+## Detectors
+- [x] Soft-guard/drain-loop ratchets converted from per-file COUNTS to SITE IDENTITIES
+      (a fixed site + a new one in the same file no longer cancels out). Verified by
+      injecting a guard and observing a `NEW soft guard` failure.
+- [x] Site identity uses CONTENT, not line number — an edit above a site used to
+      shift its line and make an unchanged site look newly added. And fixed a
+      detector flaw where a DENYING first assertion followed by a positive assert
+      was flagged as a name mismatch (13 false positives → 3 genuine → 0).
+- [x] Stale hardcoded `SMELL_DOCS` prose ("work list is now EMPTY / shrank 61→56")
+      removed; live heading count is authoritative.
+
+## 4. Prune / deduplicate / merge
+- [ ] Hoist duplicated local helpers (`fill_decks` 84×, `advance_to_live_*` 109×/70×,
+      `trigger_auto` 27×, …) into `engine/tests/helpers/`
+- [ ] Split mega files: `ver109_bp08_test.rs` (6.1k LOC), `real_card_phase_walkthrough…` (3.9k),
+      `parser_issues_e2e{,_part2,_part3}` (2.8k combined)
+- [ ] Merge paired `_test.rs` + `_edges_test.rs` and same-card duplicate files
+- [ ] Move 130 catch-all-bucket files into the mechanic taxonomy; retire
+      `abilities/{unreferenced,bp08_ungated}` buckets
+- [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
+
+## 5. Real coverage gaps
+- [ ] 108 L1/L1+choice abilities need negative/boundary tests (bp8 46, pb2 13, pb1 9,
+      bp7 9, bp5 7) — partially worked: recent batches added ~20 boundary pins
+- [ ] 45 abilities `direct_test_count == 0` (30 buried in `ver109_bp08_test.rs`)
+- [x] `PL!-bp8-003` gain_ability lifecycle revocation — covered by Q326 baton-price tests
+      (the +1 grant is withdrawn when the source stops being waited)
+- [ ] 9 `look_and_select` + `discard_remaining` `heart_colors` stranding risks —
+      assert non-selected looked cards reach waitroom and `looked_at_cards` is empty
+- [ ] Multi-ability combo coverage for 179 cards (thin Jidou C rows listed in audit)
+- [ ] Non-ability subsystem unit tests: `bot/`, `turn/`, `choice_renderer`, `timer`,
+      `pool_alloc`, `replay` (bot tests were REMOVED in a prior pruning pass per user)
+
+## 6. Drain-loop burn-down
+- [ ] `DRAIN_LOOP_BASELINE.json`: 345 sites / 154 files → ratchet down; regenerate after each batch
+
+## Verification log
+- 2026-11-25: 4920 passed / 0 failed; 7/7 gates PASS. All 7 quick-win smells cleared;
+  SOFT_GUARD / NAME_MISMATCH / DEFECT_NAME / DEFERRAL baselines all at 0.

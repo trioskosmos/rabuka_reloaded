@@ -24,22 +24,17 @@ _trigger event hand-pushed with no real ability resolution in the same fn (weake
 
 None.
 
-## pendency_only (2)
+## pendency_only (0)
 
 _has_pending_choice asserted without choice identity (pending_choice_type/summary/answer) or outcome asserts_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/effects/gain/hearts/color_choice/chosen_color_transform_live_start_test.rs` | `lanzhu_pl_n_pb1_036_n_bystander_keeps_its_original_hearts` | 70 |  |
-| `engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs` | `cl1_005_declining_leaves_the_deck_untouched` | 78 |  |
+None.
 
-## assert_only_negative (1)
+## assert_only_negative (0)
 
 _every assertion is a bare is_err()/is_none() — some guard fired, but nothing says which, so a regression tripping a different guard still passes_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `maki_activation_is_gated_on_being_in_the_discard` | 3202 |  |
+None.
 
 ## assert_only_counts (0)
 
@@ -65,7 +60,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
-| `engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs` | `PL!-bp3-010-N` | 1 | prompt NOT stated — review |
+| `engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs` | `PL!-bp3-010-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs` | `PL!SP-bp5-013-N` | 1 | prompt stated — resolved |
@@ -223,19 +218,14 @@ _the same card INSTANCE in two stage slots (`stage.stage = [filler, y, filler]`)
 
 None.
 
-## count_inequality_only (2)
+## count_inequality_only (0)
 
 _every assertion is an INEQUALITY on a count and there is no assert_eq anywhere — a band, not a value, so 1 card and 9 both pass; pin the number the card prints_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs` | `audit_rule_log_shows_considered_abilities` | 1141 | 1 inequality assertion(s) on a count, vs baseline |
-| `engine/tests/unit_tests/ability_vm_tests.rs` | `every_offset_slice_is_within_the_blob` | 49 | 1 inequality assertion(s) on a count, vs baseline |
+None.
 
-## unresolvable_card_id (1)
+## unresolvable_card_id (0)
 
 _a card-number literal that is not in the database — either written inline in a `game.id("…")` or bound to a name (`const X: &str = "…"` / `let x: &str = "…"`), because const-bound card numbers are the dominant idiom here and the call-site form alone cannot see them. get_card_id's lenient fallback silently substitutes a DIFFERENT PRINT of the same card, so the test stages the wrong card and passes: `PL!SP-bp1-014-PR` resolved to `PL!SP-bp1-014-N` and left a "three DISTINCT names" premise unpinned_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs` | `<literal>` | 79 | PL!S-bp7-005-R |
+None.

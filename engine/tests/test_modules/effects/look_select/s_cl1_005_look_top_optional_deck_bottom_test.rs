@@ -86,9 +86,9 @@ fn cl1_005_declining_leaves_the_deck_untouched() {
 
     fire_trigger(&mut game, yoh, AbilityTrigger::LiveStart, "ライブ開始時");
 
-    assert!(
-        game.has_pending_choice(),
-        "the optional reposition must be offered as a choice"
+    game.assert_pending_choice_type(
+        "SelectCard",
+        "the optional reposition must be offered as a SelectCard",
     );
     // Observed: declining is an empty selection on the looked-at prompt.
     game.select_indices(&[]);

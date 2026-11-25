@@ -1,8 +1,1 @@
-{
-  "engine/tests/helpers/mod.rs": [
-    "217: if game.has_pending_choice() {"
-  ],
-  "engine/tests/test_modules/effects/compound/cost_and_effect/live_success_success_count_scales_cost_and_lilywhite_live_retrieval_pl_pb1_007_test.rs": [
-    "127: if game.has_pending_choice() {"
-  ]
-}
+{}

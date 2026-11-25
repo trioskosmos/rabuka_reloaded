@@ -9,6 +9,13 @@ use crate::card::{CardDatabase, CardType, HeartColor};
 use crate::game_setup::{Action, ActionType};
 use crate::game_state::GameState;
 
+/// `V15_MULLIGAN_FIX=1`: credit ability/starter quality and dual-2 openings,
+/// and classify early lives by actual heart requirement instead of score.
+fn guide_fixes() -> bool {
+    static FIX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FIX.get_or_init(|| crate::bot::solver::variant::env_flag("V15_MULLIGAN_FIX"))
+}
+
 /// Exact hypergeometric probability of drawing at least 1 success in `draws`
 /// draws without replacement from a deck of size `n` containing `k` successes.
 pub fn p_hit_at_least_one(n: usize, k: usize, draws: usize) -> f64 {
@@ -108,7 +115,20 @@ fn classify_card(cid: i16, db: &CardDatabase) -> CardRole {
                 is_t1_member: false,
                 is_t2_member: false,
                 is_t3_member: false,
-                is_early_live: score <= 4,
+                is_early_live: if guide_fixes() {
+                    card.need_heart
+                        .as_ref()
+                        .map(|nh| {
+                            nh.hearts
+                                .iter()
+                                .map(|&(_, cnt)| i32::from(cnt))
+                                .sum::<i32>()
+                                <= 6
+                        })
+                        .unwrap_or(score <= 4)
+                } else {
+                    score <= 4
+                },
                 is_any_live: true,
                 is_cannot_live: false,
                 cost: 0,
@@ -270,12 +290,37 @@ pub fn best_mulligan_mask(gs: &GameState, me: u8, db: &CardDatabase) -> u32 {
         let excess_live = kept_any_l.saturating_sub(2) as f64 * 0.30;
         let excess_t1 = kept_t1.saturating_sub(2) as f64 * 0.12;
         let cannot_live_pen = kept_cannot_live as f64 * 0.25;
+        let guide_bonus = if guide_fixes() {
+            let mut starter_quality = 0.0f64;
+            for (i, r) in hand_roles.iter().enumerate() {
+                if (mask & (1u32 << i)) != 0 || !r.is_t1_member {
+                    continue;
+                }
+                if let Some(card) = db.get_card(hand[i]) {
+                    let ab: &str = &card.ability;
+                    if ["手札に加える", "上から", "アクティブにする", "控え室から",
+                        "エネルギーデッキから"]
+                        .iter()
+                        .any(|kw| ab.contains(kw))
+                    {
+                        starter_quality += 0.12;
+                    }
+                    starter_quality += 0.02 * f64::from(card.blade);
+                }
+            }
+            // Guides distinguish a deliberate 2+2 opening from a lone 4-cost.
+            let dual2 = if kept_t1 >= 2 { 0.15 } else { 0.0 };
+            starter_quality + dual2
+        } else {
+            0.0
+        };
 
         // Curve-weighted objective: T1 play is essential (3.5), T2 baton/curve (2.0),
         // T2 passable live (1.8), T3 finisher (0.8), plus color synergy and T1->T2 Baton bridge.
         let score = 3.5 * p_t1 + 2.0 * p_t2 + 1.8 * p_live + 0.8 * p_t3
             + 0.22 * best_color_match
             + baton_bridge_bonus
+            + guide_bonus
             - excess_t3
             - excess_live
             - excess_t1

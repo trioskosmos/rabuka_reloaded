@@ -214,8 +214,21 @@ pub fn scan_autos_both(game: &mut TestGame) {
         game.state.trigger_auto_abilities_for_player(&pid);
         game.state.process_pending_auto_abilities(&pid);
     }
-    if game.has_pending_choice() {
-        answer_choice(game, 0);
+    // The auto scan can raise an ordering or cost prompt. Answer it strictly:
+    // only the kinds an auto scan legitimately produces, with a loud fallback
+    // for anything else. A bare `if has_pending_choice() { answer(0) }` swallowed
+    // misrouted prompts and was the last soft guard in the helper module.
+    match game.state.get_pending_choice().cloned() {
+        Some(rabuka_engine::ability::types::Choice::SelectAutoAbility { .. }) => {
+            game.select_option(0);
+        }
+        Some(rabuka_engine::ability::types::Choice::SelectTarget { .. }) => {
+            game.select_option(0);
+        }
+        Some(other) => panic!(
+            "scan_autos_both: unexpected prompt after the auto scan: {other:?}"
+        ),
+        None => {}
     }
     game.drain_auto_ability_choices();
 }

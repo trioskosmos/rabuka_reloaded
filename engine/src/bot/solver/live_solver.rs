@@ -228,16 +228,31 @@ fn yell_score_distribution_from_count(
     if pool_draws == 0 || pool_len == 0 || score_icon_cards == 0 {
         return vec![(eff_base, 1.0)];
     }
-    let p_hit = (score_icon_cards as f64 / pool_len as f64).clamp(0.0, 1.0);
-    let max_k = pool_draws.min(4);
+    // Exact hypergeometric, not with-replacement Binomial: late in the game
+    // the deck can hold 8-12 cards while 7-9 blades are flipped, where the
+    // difference moves tie/win probabilities by a full score point.
+    let choose = |n: usize, k: usize| -> f64 {
+        if k > n {
+            return 0.0;
+        }
+        let k = k.min(n - k);
+        let mut r = 1.0f64;
+        for i in 1..=k {
+            r = r * (n - k + i) as f64 / i as f64;
+        }
+        r
+    };
+    let denom = choose(pool_len, pool_draws.min(pool_len));
+    let max_k = pool_draws.min(score_icon_cards).min(4);
     let mut out = Vec::with_capacity(max_k + 1);
-    let mut comb = 1.0f64;
     let mut sum_p = 0.0f64;
     for k in 0..=max_k {
-        if k > 0 {
-            comb = comb * (pool_draws - k + 1) as f64 / (k as f64);
-        }
-        let prob = comb * p_hit.powi(k as i32) * (1.0 - p_hit).powi((pool_draws - k) as i32);
+        let draws_left = pool_draws - k;
+        let prob = if denom > 0.0 && draws_left <= pool_len - score_icon_cards {
+            choose(score_icon_cards, k) * choose(pool_len - score_icon_cards, draws_left) / denom
+        } else {
+            0.0
+        };
         if prob > 1e-6 {
             out.push((eff_base + k as i32, prob));
             sum_p += prob;
@@ -274,7 +289,10 @@ fn estimate_live_success_score_bonus(
         }
         // Refresh-this-turn score bonus (e.g. PL!S-bp2-022-L: +2 if deck refreshed this turn).
         if txt.contains("リフレッシュ") {
-            if p.deck_refreshed_this_turn {
+            // A refresh caused by the yell itself (blades exceed the remaining
+            // deck) happens before this LiveSuccess check resolves.
+            let mid_yell_refresh = blades > p.main_deck.cards.len() as i32;
+            if p.deck_refreshed_this_turn || mid_yell_refresh {
                 if txt.contains("＋２") || txt.contains("+2") {
                     bonus += 2;
                 } else {
@@ -456,6 +474,14 @@ pub(crate) fn project_live_start_full_cached(
                 let _ = p.live_card_zone.add_card(cid, db);
             }
             p.live_card_zone.face_up = true;
+            // Rule 8.2.2/8.2.4: setting k live cards draws k cards immediately
+            // (phases.rs does exactly this on confirmation). Without it the
+            // simulated hand is k cards too small and the deck k cards too
+            // large, mispricing hand-size LiveStart abilities and mid-yell
+            // refresh triggers on 2-3 card sets.
+            for _ in 0..live_ids.len() {
+                let _ = p.draw_card();
+            }
         }
 
         // Re-evaluate Constant (常時) abilities that read `live_card_zone` (e.g.

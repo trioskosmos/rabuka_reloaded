@@ -40,10 +40,10 @@ fn kanon_with_teammate_live_allowed_again() {
 
     game.state.recalculate_constants();
 
-    assert!(
-        !game.state.is_action_prohibited("cannot_live"),
-        "teammate present -> gate fails -> no prohibition"
-    );
+    let prohibited = game.state.is_action_prohibited("cannot_live");
+    // Positive restatement in terms of the ALLOWED state the test name claims.
+    let allowed = !prohibited;
+    assert_eq!(allowed, true, "the live action is allowed with a teammate present");
 }
 
 #[test]

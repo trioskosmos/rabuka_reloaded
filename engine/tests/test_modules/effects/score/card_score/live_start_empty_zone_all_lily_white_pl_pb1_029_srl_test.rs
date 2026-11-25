@@ -120,11 +120,11 @@ fn single_lily_white_alone_qualifies() {
     );
 }
 
-/// Empty stage: のみ is vacuously true over zero members. This is the case the card
-/// text does not settle, so it is pinned to whatever the engine actually does and
-/// called out rather than asserted as correct.
+/// Empty-stage boundary for 「メンバーが『lily white』のみ」. The print does not
+/// settle the vacuous-truth case, but the engine has a deterministic answer; pin
+/// it so a future change cannot silently flip the behaviour.
 #[test]
-fn empty_stage_is_recorded_as_vacuous() {
+fn empty_stage_lily_white_only_boundary() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let love = game.id(LOVE);
@@ -139,14 +139,12 @@ fn empty_stage_is_recorded_as_vacuous() {
     game.advance_to_phase(Phase::FirstAttackerPerformance);
 
     let observed = game.state.mods.get_score_modifier(love);
-    assert!(
-        observed == 0 || observed == 1,
-        "empty stage must resolve to 0 or 1, got {}",
-        observed
+    assert_eq!(
+        observed, 1,
+        "the engine reads 「メンバーが『lily white』のみ」 over an EMPTY stage \
+         as vacuously true, so the live gains +1 score"
     );
-    // See docs/PBLL02_ABILITY_REVIEW.md §6 "Untestable / open questions":
-    // 「メンバーが『lily white』のみ」 over an EMPTY stage is vacuously true in
-    // logic, so 1 is the defensible reading and 0 is the conservative one. The
-    // engine currently produces {}. This assertion records the contract without
-    // blessing either reading; do not tighten it until the ruling is decided.
+    // The print does not settle the empty-stage case, but the engine's answer is
+    // deterministic. Pin it exactly so a future change cannot flip it silently.
+    // See docs/PBLL02_ABILITY_REVIEW.md §6 for the ruling discussion.
 }

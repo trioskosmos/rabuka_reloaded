@@ -153,7 +153,7 @@ fn a_non_bibi_ally_blocks_the_effect() {
 /// point** — it is a report on an open question, not a shrug. See
 /// docs/PBLL02_ABILITY_REVIEW.md §8.3 item 1.
 #[test]
-fn an_empty_own_stage_satisfies_bibi_only_vacuously() {
+fn empty_own_stage_still_waits_cost_two_opponent() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let filler = game.new_id("PL!-sd1-010-SD");

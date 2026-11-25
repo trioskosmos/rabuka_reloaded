@@ -82,8 +82,10 @@ internals, rerun the same command with `$env:RUST_LOG="debug"` and grep the capt
 stderr for `[CONDITION]` / `[SCORE_CMP]` / `[PCOND]`, or set
 `$env:RABUKA_TRACE_DIR=<dir>` for a per-test zone-change trace.
 
-Full suite gate: `cargo test --test run_all` **and** `cargo test --lib` (two targets;
-neither is a superset of the other).
+Full suite gate: `cargo test --test run_all` — **one target only**. The `#[cfg(test)]`
+modules that used to live in `engine/src` were relocated to `engine/tests/unit_tests/`
+under this crate root, and `engine/Cargo.toml` sets `[lib] test = false`, so
+`cargo test --lib` compiles the lib and runs 0 tests. It is not a second gate.
 
 ---
 

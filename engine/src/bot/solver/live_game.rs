@@ -60,6 +60,25 @@ fn score_band_for_hearts(hearts: f64) -> i32 {
     best
 }
 
+/// Board advantage fed to the macro-value table. `V15_BOARD_ADV=1` adds an
+/// energy-lead term so a ramp deck ahead on energy is not scored as merely
+/// "behind on hearts/blades" and forced into a risk-seeking posture.
+fn board_advantage(gs: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let p = gs.seat_player(me);
+    let opp = gs.seat_player(1 - me);
+    let my_power = v8_model::supply_hearts(gs, me, db) as f64
+        + 0.72 * v8_model::active_blades(gs, me, db) as f64;
+    let opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
+        + 0.72 * v8_model::active_blades(gs, 1 - me, db) as f64;
+    let mut adv = (my_power - opp_power) / 24.0;
+    static ENERGY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ENERGY.get_or_init(|| variant::env_flag("V15_BOARD_ADV")) {
+        let delta = p.energy_zone.cards.len() as i32 - opp.energy_zone.cards.len() as i32;
+        adv += (delta.clamp(-8, 8) as f64 / 8.0) * 0.02;
+    }
+    adv.clamp(-0.14, 0.14)
+}
+
 struct OppArchetype {
     p_pass: f64,
     score_dist: Vec<(i32, f64)>,
@@ -843,7 +862,7 @@ fn solve_live_set_adversarial_inner(
         + 0.72 * v8_model::active_blades(gs, me, db) as f64;
     let opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
         + 0.72 * v8_model::active_blades(gs, 1 - me, db) as f64;
-    let board_adv = ((my_power - opp_power) / 24.0).clamp(-0.14, 0.14);
+    let board_adv = board_advantage(gs, me, db);
     let table = MacroValueTable::for_board_advantage(board_adv);
 
     let max_slots = usize::from(3u8.saturating_sub(p.live_card_set_limit_reduction));
@@ -1002,11 +1021,31 @@ fn solve_live_set_adversarial_inner(
         || (late_band && gs.turn_number >= 5 && max_single_score < 5);
     if !no_multi && max_slots >= 2 && all_live_slots.len() >= 2 && allow_2live {
         let mut seen_pairs: Vec<(i16, i16)> = Vec::new();
-        for i in 0..all_live_slots.len() {
-            for j in (i + 1)..all_live_slots.len() {
-                if seen_pairs.len() >= 6 {
-                    break;
-                }
+        // `V15_PAIR_ORDER=1`: cheap pairs used to exhaust the cap, starving
+        // high-score closeout pairs. Consider 8 pairs ranked by printed score.
+        let score_order = variant::env_once!(
+            bool,
+            std::env::var("V15_PAIR_ORDER").as_deref() == Ok("1")
+        );
+        let pair_cap = if score_order { 8 } else { 6 };
+        let mut order: Vec<(usize, usize)> = (0..all_live_slots.len())
+            .flat_map(|i| ((i + 1)..all_live_slots.len()).map(move |j| (i, j)))
+            .collect();
+        if score_order {
+            order.sort_unstable_by_key(|&(i, j)| {
+                let s = |idx: usize| {
+                    db.get_card(all_live_slots[idx].1)
+                        .map(|c| i32::from(c.get_score()))
+                        .unwrap_or(0)
+                };
+                -(s(i) + s(j))
+            });
+        }
+        for (i, j) in order {
+            if seen_pairs.len() >= pair_cap {
+                break;
+            }
+            {
                 let (c1, c2) = if all_live_slots[i].1 <= all_live_slots[j].1 {
                     (all_live_slots[i].1, all_live_slots[j].1)
                 } else {
@@ -1427,7 +1466,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
         + 0.72 * v8_model::active_blades(gs, me, db) as f64;
     let opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
         + 0.72 * v8_model::active_blades(gs, 1 - me, db) as f64;
-    let board_adv = ((my_power - opp_power) / 24.0).clamp(-0.14, 0.14);
+    let board_adv = board_advantage(gs, me, db);
     let table = MacroValueTable::for_board_advantage(board_adv);
 
     let max_slots = usize::from(3u8.saturating_sub(p.live_card_set_limit_reduction));
@@ -1845,7 +1884,7 @@ pub fn ranked_live_portfolios(
         + 0.72 * v8_model::active_blades(gs, me, db) as f64;
     let opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
         + 0.72 * v8_model::active_blades(gs, 1 - me, db) as f64;
-    let board_adv = ((my_power - opp_power) / 24.0).clamp(-0.14, 0.14);
+    let board_adv = board_advantage(gs, me, db);
     let table = MacroValueTable::for_board_advantage(board_adv);
 
     let max_slots = usize::from(3u8.saturating_sub(p.live_card_set_limit_reduction));

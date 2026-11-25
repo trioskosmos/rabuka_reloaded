@@ -59,4 +59,13 @@ use rabuka_engine::ability::vm::*;
             );
             start = end;
         }
+        // Pin the exact total too: the offset table must cover the WHOLE blob,
+        // not merely stay within it. A truncated table would pass every
+        // per-slice bound check above while silently dropping trailing abilities.
+        assert_eq!(
+            start,
+            blob.len(),
+            "OFFSET_DELTAS covers {start} bytes but the blob is {} — trailing abilities would be unreachable",
+            blob.len()
+        );
     }

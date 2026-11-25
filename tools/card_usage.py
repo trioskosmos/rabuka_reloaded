@@ -59,7 +59,7 @@ def run_trace(deck, games, seed, jobs, bot, exe=None):
             if not cno or cno == "pass":
                 continue
             target = offered if is_option else chosen
-            key = da.norm_no(cno)
+            key = da.base_no(cno)  # P and P+ are the same card identity
             entry = target.setdefault(key, {"n": 0, "games": set(), "turns": []})
             entry["n"] += 1
             entry["games"].add(row[0])
@@ -95,7 +95,7 @@ def main():
     entries = da.parse_deck(os.path.join(da.DECKS_DIR, args.deck + ".txt"))
     deck_cards = {}
     for cno, q in entries:
-        deck_cards[da.norm_no(cno)] = (cno, q, db.get(da.norm_no(cno)))
+        deck_cards[da.base_no(cno)] = (cno, q, db.get(da.norm_no(cno)))
 
     exe = args.exe or da.ARENA_EXE
     print(f"Card usage: {args.deck}, {args.games}g/seat, bot={args.bot}"

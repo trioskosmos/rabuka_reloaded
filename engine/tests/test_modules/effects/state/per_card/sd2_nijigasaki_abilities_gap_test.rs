@@ -269,6 +269,11 @@ fn ai_pay_activates_a_waited_member() {
         !is_waited(&g, waited),
         "017: paying the energy activates the waited stage member"
     );
+    assert_eq!(
+        g.state.mods.get_orientation_modifier(waited),
+        Some("active"),
+        "the member's orientation is now active, not merely 'not waited'"
+    );
 }
 
 #[test]

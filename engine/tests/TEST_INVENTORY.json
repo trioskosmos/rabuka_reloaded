@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T04:29:07.438988+00:00",
+  "generated_at": "2026-11-25T05:41:44.980343+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -447,32 +447,12 @@
       "rows": []
     },
     "pendency_only": {
-      "count": 2,
-      "rows": [
-        {
-          "file": "engine/tests/test_modules/effects/gain/hearts/color_choice/chosen_color_transform_live_start_test.rs",
-          "test": "lanzhu_pl_n_pb1_036_n_bystander_keeps_its_original_hearts",
-          "line": 70,
-          "detail": ""
-        },
-        {
-          "file": "engine/tests/test_modules/effects/look_select/s_cl1_005_look_top_optional_deck_bottom_test.rs",
-          "test": "cl1_005_declining_leaves_the_deck_untouched",
-          "line": 78,
-          "detail": ""
-        }
-      ]
+      "count": 0,
+      "rows": []
     },
     "assert_only_negative": {
-      "count": 1,
-      "rows": [
-        {
-          "file": "engine/tests/test_modules/rules/ver109_bp08_test.rs",
-          "test": "maki_activation_is_gated_on_being_in_the_discard",
-          "line": 3202,
-          "detail": ""
-        }
-      ]
+      "count": 0,
+      "rows": []
     },
     "assert_only_counts": {
       "count": 0,
@@ -493,7 +473,7 @@
           "file": "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
           "test": "PL!-bp3-010-N",
           "line": 1,
-          "detail": "prompt NOT stated — review"
+          "detail": "prompt stated — resolved"
         },
         {
           "file": "engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs",
@@ -1237,32 +1217,12 @@
       "rows": []
     },
     "count_inequality_only": {
-      "count": 2,
-      "rows": [
-        {
-          "file": "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
-          "test": "audit_rule_log_shows_considered_abilities",
-          "line": 1141,
-          "detail": "1 inequality assertion(s) on a count, vs baseline"
-        },
-        {
-          "file": "engine/tests/unit_tests/ability_vm_tests.rs",
-          "test": "every_offset_slice_is_within_the_blob",
-          "line": 49,
-          "detail": "1 inequality assertion(s) on a count, vs baseline"
-        }
-      ]
+      "count": 0,
+      "rows": []
     },
     "unresolvable_card_id": {
-      "count": 1,
-      "rows": [
-        {
-          "file": "engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs",
-          "test": "<literal>",
-          "line": 79,
-          "detail": "PL!S-bp7-005-R"
-        }
-      ]
+      "count": 0,
+      "rows": []
     }
   },
   "n_test_fns_parsed": 4911,
@@ -26049,7 +26009,7 @@
         "an_unspaced_card_matches_the_spaced_group_name",
         "both_clauses_broken_scores_nothing",
         "each_type_filter_matches_only_its_own_type",
-        "empty_stage_is_recorded_as_vacuous",
+        "empty_stage_lily_white_only_boundary",
         "empty_success_zone_and_all_lily_white_stage_scores_plus_one",
         "empty_success_zone_grants_nothing",
         "empty_success_zone_scores_zero",
@@ -26064,7 +26024,7 @@
         "a_spaced_card_matches_the_unspaced_group_name",
         "an_unrecognized_type_filter_matches_nothing",
         "each_type_filter_matches_only_its_own_type",
-        "empty_stage_is_recorded_as_vacuous",
+        "empty_stage_lily_white_only_boundary",
         "lily_white_cards_in_hand_do_not_count",
         "mixed_zone_counts_only_mus_score_icon_cards",
         "mixed_zone_counts_only_the_lily_white_cards",
@@ -27405,7 +27365,7 @@
         "a_non_lily_white_member_blocks_the_bonus",
         "a_non_mus_unit_also_breaks_exclusivity",
         "both_clauses_broken_scores_nothing",
-        "empty_stage_is_recorded_as_vacuous",
+        "empty_stage_lily_white_only_boundary",
         "empty_success_zone_and_all_lily_white_stage_scores_plus_one",
         "single_lily_white_alone_qualifies",
         "two_lily_white_members_still_score_only_one"
@@ -49721,13 +49681,13 @@
         "a_non_bibi_ally_blocks_the_effect",
         "all_bibi_stage_leaves_a_cost_four_opponent_member_alone",
         "all_bibi_stage_waits_a_cost_two_opponent_member",
-        "an_empty_own_stage_satisfies_bibi_only_vacuously",
-        "an_opponent_member_above_the_cost_bound_is_not_waited"
+        "an_opponent_member_above_the_cost_bound_is_not_waited",
+        "empty_own_stage_still_waits_cost_two_opponent"
       ],
       "covering_test_count": 5,
       "direct_tests": [
-        "an_empty_own_stage_satisfies_bibi_only_vacuously",
-        "an_opponent_member_above_the_cost_bound_is_not_waited"
+        "an_opponent_member_above_the_cost_bound_is_not_waited",
+        "empty_own_stage_still_waits_cost_two_opponent"
       ],
       "direct_test_count": 2,
       "is_null": false,
@@ -49768,7 +49728,7 @@
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
         "both_clauses_broken_scores_nothing",
-        "empty_stage_is_recorded_as_vacuous",
+        "empty_stage_lily_white_only_boundary",
         "empty_success_zone_and_all_lily_white_stage_scores_plus_one",
         "empty_zone_grants_nothing",
         "mixed_under_counts_only_bibi_members",

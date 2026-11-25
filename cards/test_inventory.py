@@ -622,8 +622,20 @@ def count_name_assertion_mismatches():
                 continue
             if LABELLED_PRECONDITION_RE.search(head):
                 continue
-            if DENYING_FIRST_ASSERT_RE.match(head):
-                out.setdefault(rel, []).append(name)
+            if not DENYING_FIRST_ASSERT_RE.match(head):
+                continue
+            # A DENYING first assertion is only a real mismatch when it is the
+            # ONLY kind of assertion in the body. Tests routinely open with a
+            # precondition denial ("the card left the deck") and then positively
+            # assert the named effect ("it is in hand"). Flagging those was a
+            # false positive that produced 13 grandfathered names. Look at the
+            # WHOLE body: a single non-denying assert_eq!/assert! means the name
+            # is honoured.
+            asserts = re.findall(r"\bassert(?:_eq|_ne)?!\s*\(", body)
+            denying = [a for a in re.finditer(r"\bassert!\s*\(\s*!|\bassert_eq!\s*\([^,()]+,\s*(false|0)\s*[,)]", body)]
+            if len(asserts) > len(denying):
+                continue
+            out.setdefault(rel, []).append(name)
     return out
 
 
@@ -735,9 +747,10 @@ def count_soft_guards():
         text = path.read_text(encoding="utf-8", errors="replace")
         sites = []
         for m in SOFT_GUARD_RE.finditer(text):
-            line = text.count("\n", 0, m.start()) + 1
+            # Content-based identity, NOT line number: editing code above a site
+            # shifts its line and would otherwise make an unchanged site look NEW.
             snippet = " ".join(m.group(0).split())[:120]
-            sites.append(f"{line}: {snippet}")
+            sites.append(snippet)
         if sites:
             out[str(path.relative_to(ROOT)).replace("\\", "/")] = sites
     return out
@@ -787,8 +800,11 @@ def count_drain_loops():
             body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
             body = re.sub(r"//[^\n]*", "", body)
             if not DRAIN_NAMING_RE.search(body):
-                line = text.count("\n", 0, m.start()) + 1
-                sites.append(f"{line}: blind drain")
+                # Content identity, not line number: use a short normalised
+                # excerpt of the loop body so an edit above cannot shift the
+                # identity and make an unchanged site look new.
+                ident = " ".join(body.split())[:160] or "blind drain"
+                sites.append(ident)
         if sites:
             out[str(path.relative_to(ROOT)).replace("\\", "/")] = sites
     return out

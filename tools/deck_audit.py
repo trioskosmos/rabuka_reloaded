@@ -300,13 +300,16 @@ def run_gauntlet(deck_name: str, opponents, games_per_seat: int, seed: int, jobs
 
 def audit_cards(entries, db):
     """Per-card synergy & dead-weight scorer for a decklist."""
-    # Aggregate distinct entries
+    # Aggregate by CARD identity, not printing: `P` and `P＋` are one card
+    # (same number, different art). norm_no keeps the trailing '+', so it is
+    # for database lookups only; base_no is the identity key for quantities.
     qty_by_no = {}
     for cno, qty in entries:
-        k = norm_no(cno)
-        qty_by_no[k] = qty_by_no.get(k, 0) + qty
+        k = base_no(cno)
+        qty_by_no.setdefault(k, [cno, 0])[1] += qty
 
-    cards = [(k, qty, db.get(k)) for k, qty in qty_by_no.items() if db.get(k)]
+    cards = [(k, q, db.get(norm_no(disp)))
+             for k, (disp, q) in qty_by_no.items() if db.get(norm_no(disp))]
     main_cards = [(k, q, c) for k, q, c in cards if c.get("type") in ("メンバー", "ライブ")]
     lives = [(k, q, c) for k, q, c in main_cards if c.get("type") == "ライブ"]
 

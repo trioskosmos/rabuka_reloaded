@@ -1188,9 +1188,10 @@ fn audit_rule_log_shows_considered_abilities() {
         game.state.rule_log.iter().any(|l| {
             l.contains("log_ability_considered")
                 && l.contains("高坂穂乃果")
-                && l.len() > "P1 高坂穂乃果: [[log_ability_considered:passed=result_pass]] ".len()
+                // The line ends with the printed effect text, not a bare verdict.
+                && l.trim_end().ends_with("ブレード}}を得る")
         }),
-        "honoka's rule log line must carry the effect text:\n{}",
+        "honoka's rule log line must carry the printed effect text:\n{}",
         dump()
     );
 }

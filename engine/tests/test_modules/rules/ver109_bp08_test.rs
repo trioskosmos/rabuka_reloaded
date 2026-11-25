@@ -3215,6 +3215,15 @@ fn maki_activation_is_gated_on_being_in_the_discard() {
         game.try_activate_ability(on_stage).is_err(),
         "「このカードが控え室にある場合のみ起動できる」 — not from stage"
     );
+    // Positive control: the SAME card in the waitroom DOES activate. Without
+    // this, two is_err() calls could pass against a build where no activation
+    // ever succeeds.
+    let in_waitroom = game.new_id(W7_MAKI);
+    game.add_to_discard(in_waitroom);
+    assert!(
+        game.try_activate_ability(in_waitroom).is_ok(),
+        "「このカードが控え室にある場合のみ起動できる」 — from the waitroom it works"
+    );
 }
 
 #[test]
