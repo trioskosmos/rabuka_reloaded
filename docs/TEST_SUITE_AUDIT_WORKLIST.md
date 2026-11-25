@@ -55,12 +55,13 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
 
 ## 5. Real coverage gaps
-- [ ] 76 L1+choice abilities still need credited negative/boundary tests
-      (down from 108). This batch: two detector fixes (message-bearing and
-      nested-comma absence assertions), identity pins for `PL!S-bp5-002` /
-      `PL!SP-bp4-006` whose negatives were two helpers deep, plus explicit
-      zero assertions for bp8-007, N-bp8-025, HS-bp8-002 and N-bp7-025.
-      Pure L1 is now 0; 1093/1093 abilities remain referenced.
+- [ ] 74 L1+choice abilities still need credited negative/boundary tests
+      (down from 108). Two detector fixes (message-bearing and nested-comma
+      absence assertions), identity pins for `PL!S-bp5-002` / `PL!SP-bp4-006`
+      whose negatives were two helpers deep, explicit zero assertions for
+      bp8-007, N-bp8-025, HS-bp8-002, N-bp7-025, an empty-deck boundary for
+      N-bp8-012, and if/else-shaped gate pins in `gate_boundaries_test.rs`.
+      Pure L1 is 0; 1093/1093 abilities remain referenced.
 - [ ] 45 abilities `direct_test_count == 0` (30 buried in `ver109_bp08_test.rs`)
 - [x] `PL!-bp8-003` gain_ability lifecycle revocation — covered by Q326 baton-price tests
       (the +1 grant is withdrawn when the source stops being waited)
@@ -113,3 +114,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. Fixed nested-comma absence
   assertions and pinned four real negative boundaries; backlog 96→76, pure
   L1 count 2→0.
+- 2026-11-25: 4928 passed / 0 failed; 7/7 gates PASS. Added the N-bp8-012
+  empty-deck negative and explicit if/else gate assertions; L1+choice 76→74.

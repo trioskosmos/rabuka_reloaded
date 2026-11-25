@@ -447,7 +447,7 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
             .ok()
             .and_then(|s| s.parse().ok())
             .filter(|&n: &usize| (1..=64).contains(&n))
-            .unwrap_or(12)
+            .unwrap_or(14)
     );
     let prior_w: f64 = super::variant::env_once!(
         f64,
@@ -460,6 +460,10 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
             .and_then(|s| s.parse().ok())
             .filter(|&m: &u8| m <= 2)
             .unwrap_or(1)
+    );
+    let use_halving: bool = super::variant::env_once!(
+        bool,
+        std::env::var("V17_HALVING").as_deref() != Ok("0")
     );
 
     let ranked = main_dag::ranked_main_candidates(gs, actions, me);
@@ -483,27 +487,68 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
         .map(|d| determinize_fair(gs, me, d as u64 + 1))
         .collect();
 
-    let mut best_idx = cands[0].0;
-    let mut best_score = f64::NEG_INFINITY;
-    let mut best_prior = cands[0].1;
-
-    for &(act_idx, prior_v) in &cands {
+    let eval_slice = |act_idx: usize, range: std::ops::Range<usize>| -> f64 {
         let mut sum_v = 0.0f64;
-        for (d_i, det_base) in dets.iter().enumerate() {
+        for d_i in range {
             crate::rng::seed(
                 ((start_turn as u32).wrapping_mul(1009))
                     ^ ((d_i as u32).wrapping_mul(65537))
                     ^ (me as u32).wrapping_mul(131),
             );
-            let mut sim = det_base.clone();
+            let mut sim = dets[d_i].clone();
             if crate::bin_common::execute_and_settle(&mut sim, &actions[act_idx]).is_ok() {
                 sum_v += rollout_full_game_v17(&mut sim, me, start_turn, 12, live_mode);
             } else {
                 sum_v -= 1.0;
             }
         }
-        let mean_v = sum_v / (n_dets as f64);
-        let score = mean_v + prior_w * (prior_v - top_prior);
+        sum_v
+    };
+
+    // Successive halving when >= 3 candidates and >= 8 dets: evaluate half the
+    // worlds on all candidates, keep the top 2, and spend the second half of
+    // the CRN budget only on the finalists.
+    let (stage1, do_halve) = if use_halving && cands.len() >= 3 && n_dets >= 8 {
+        (n_dets / 2, true)
+    } else {
+        (n_dets, false)
+    };
+
+    let mut stage1_scores: Vec<(usize, f64, f64)> = cands
+        .iter()
+        .map(|&(act_idx, prior_v)| {
+            let s1 = eval_slice(act_idx, 0..stage1);
+            let sc = (s1 / stage1 as f64) + prior_w * (prior_v - top_prior);
+            (act_idx, prior_v, sc)
+        })
+        .collect();
+
+    if do_halve {
+        stage1_scores.sort_by(|a, b| b.2.total_cmp(&a.2));
+        let top2 = &stage1_scores[..2];
+        let mut best_idx = top2[0].0;
+        let mut best_score = f64::NEG_INFINITY;
+        let mut best_prior = top2[0].1;
+        for &(act_idx, prior_v, s1_sc) in top2 {
+            let s1_sum = (s1_sc - prior_w * (prior_v - top_prior)) * (stage1 as f64);
+            let s2_sum = eval_slice(act_idx, stage1..n_dets);
+            let mean_v = (s1_sum + s2_sum) / (n_dets as f64);
+            let score = mean_v + prior_w * (prior_v - top_prior);
+            if score > best_score + 1e-9
+                || ((score - best_score).abs() <= 1e-9 && prior_v > best_prior)
+            {
+                best_score = score;
+                best_prior = prior_v;
+                best_idx = act_idx;
+            }
+        }
+        return actions[best_idx].clone();
+    }
+
+    let mut best_idx = stage1_scores[0].0;
+    let mut best_score = stage1_scores[0].2;
+    let mut best_prior = stage1_scores[0].1;
+    for &(act_idx, prior_v, score) in &stage1_scores[1..] {
         if score > best_score + 1e-9
             || ((score - best_score).abs() <= 1e-9 && prior_v > best_prior)
         {

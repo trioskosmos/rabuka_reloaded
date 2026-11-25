@@ -4665,6 +4665,30 @@ fn ranju_bp8_012_live_success_draws_exactly_one() {
     );
 }
 
+/// Negative boundary: ライブ成功時 draw 1 with an EMPTY deck. The draw cannot
+/// produce a card, and must not fabricate one or leave a pending look.
+#[test]
+fn ranju_bp8_012_empty_deck_draws_nothing() {
+    let mut game = setup();
+    let ranju = game.id(W9_RANJU);
+    game.add_to_stage(MemberArea::Center, ranju);
+    game.state.player1.main_deck.cards.clear();
+
+    let hand0 = game.state.player1.hand.cards.len();
+    fire_trigger(&mut game, ranju, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    game.drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[0]);
+
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        hand0,
+        "no deck cards → the 1-card draw adds nothing to hand"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.is_empty(),
+        "and the deck stays empty"
+    );
+}
+
 #[test]
 fn karin_bp8_016_debut_waits_a_blade_two_member() {
     let mut game = setup();

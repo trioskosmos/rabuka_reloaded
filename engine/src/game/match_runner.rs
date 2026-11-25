@@ -71,9 +71,16 @@ pub(crate) fn ai_pick_action_bot(
     // fine there and keeps the same no-rollback guarantee.)
     if !gs.has_pending_choice() {
         match gs.current_phase {
-            Phase::RockPaperScissors | Phase::ChooseFirstAttacker => {
+            Phase::RockPaperScissors => {
                 let i = rng::rand_range(acts.len());
                 return Some(acts[i].clone());
+            }
+            Phase::ChooseFirstAttacker => {
+                if kind == crate::bot::registry::BotKind::Random {
+                    let i = rng::rand_range(acts.len());
+                    return Some(acts[i].clone());
+                }
+                return Some(kind.choose_first_attacker(gs, acts));
             }
             _ => {}
         }

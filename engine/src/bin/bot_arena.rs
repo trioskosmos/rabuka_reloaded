@@ -2213,13 +2213,13 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
         // A measured asymmetry under the default is therefore not evidence
         // about the order's value until re-run under `random`.
         if gs.current_phase == Phase::ChooseFirstAttacker {
-            // The DEFAULT path must stay bit-identical to the historical
-            // S6 rule: RPS winner takes second, and the LOSER picks
-            // UNIFORMLY at random over both actions. Collapsing that random
-            // pick into a deterministic ChooseFirstAttacker changes the
-            // baseline win rate (it moved 57.0% -> 58.25% when tried), which
-            // would silently invalidate every measurement recorded against
-            // it. Only the explicit ARENA_ATTACKER_ORDER modes may override.
+            // Fixed 2026-11-25: `decision_player(&gs)` always returned `player1`
+            // during `ChooseFirstAttacker`, so `won_rps` was false whenever P2
+            // won RPS (giving P1 Second Attacker 75% of games and P2 only 25%).
+            // Now the actual RPS winner (`gs.rps_winner`) chooses via the bot
+            // registry (`choose_first_attacker`), making P1 and P2 symmetric
+            // (50/50). Set `ARENA_ATTACKER_ORDER=legacy` to reproduce the old
+            // 75/25 behaviour, or `first`/`second`/`random`/`flip`.
             let mode = std::env::var("ARENA_ATTACKER_ORDER").unwrap_or_default();
             let pick = |want_second: bool| {
                 let target = if want_second {
@@ -2227,26 +2227,36 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
                 } else {
                     rabuka_engine::game_setup::ActionType::ChooseFirstAttacker
                 };
-                actions.iter().find(|a| a.action_type == target).unwrap_or(&actions[0])
+                actions
+                    .iter()
+                    .find(|a| a.action_type == target)
+                    .unwrap_or(&actions[0])
+                    .clone()
             };
+            let rps_winner_idx = if gs.rps_winner == Some(2) { 1 } else { 0 };
             let a = match mode.as_str() {
                 "first" => pick(false),
                 "second" => pick(true),
-                "random" => &actions[rng.range(actions.len())],
-                "flip" => {
-                    let won_rps = gs.rps_winner == Some(if policy_is_p1 { 1 } else { 2 });
-                    pick(!won_rps)
-                }
-                _ => {
+                "random" => actions[rng.range(actions.len())].clone(),
+                "flip" => pick(false),
+                "legacy" => {
                     let won_rps = gs.rps_winner == Some(if policy_is_p1 { 1 } else { 2 });
                     if won_rps {
                         pick(true)
                     } else {
-                        &actions[rng.range(actions.len())]
+                        actions[rng.range(actions.len())].clone()
+                    }
+                }
+                _ => {
+                    let winner_kind = [m.p1_kind, m.p2_kind][rps_winner_idx];
+                    if winner_kind == BotKind::Random {
+                        actions[rng.range(actions.len())].clone()
+                    } else {
+                        winner_kind.choose_first_attacker(&gs, &actions)
                     }
                 }
             };
-            decisions.execute(&mut events, &mut gs, &actions, a)?;
+            decisions.execute(&mut events, &mut gs, &actions, &a)?;
             continue;
         }
 

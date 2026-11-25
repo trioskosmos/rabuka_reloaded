@@ -80,11 +80,19 @@ fn bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four() {
             game.state.revealed_cards.push(game.new_id("PL!-bp5-111-R"));
         }
         fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
-        assert_eq!(
-            game.state.mods.get_score_modifier(me),
-            if n == 5 { 1 } else { 0 },
-            "the print is 5-or-more cards with b_heart05 — 4 must fail, 5 must pass"
-        );
+        if n == 5 {
+            assert_eq!(
+                game.state.mods.get_score_modifier(me),
+                1,
+                "five revealed b_heart05 cards → +1 score"
+            );
+        } else {
+            assert_eq!(
+                game.state.mods.get_score_modifier(me),
+                0,
+                "four is one short of the printed 5-or-more gate → no score"
+            );
+        }
     }
 }
 
@@ -100,11 +108,19 @@ fn bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two() {
             game.state.revealed_cards.push(game.new_id("PL!N-PR-003-PR"));
         }
         fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
-        assert_eq!(
-            game.state.mods.p1_constant_total_score_bonus,
-            if n == 3 { 1 } else { 0 },
-            "the print is 3-or-more bladeless 虹ヶ咲 members — 2 must fail, 3 must pass"
-        );
+        if n == 3 {
+            assert_eq!(
+                game.state.mods.p1_constant_total_score_bonus,
+                1,
+                "three bladeless 虹ヶ咲 members → +1 total score"
+            );
+        } else {
+            assert_eq!(
+                game.state.mods.p1_constant_total_score_bonus,
+                0,
+                "two is one short of the printed 3-or-more gate → no bonus"
+            );
+        }
     }
 }
 
@@ -136,11 +152,19 @@ fn cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades() {
                 other => panic!("cl1-006: unexpected prompt: {other:?}"),
             }
         }
-        assert_eq!(
-            game.state.mods.get_blade_modifier(me),
-            if pay { 2 } else { 0 },
-            "two blades only when the printed hand→deck-bottom cost is paid"
-        );
+        if pay {
+            assert_eq!(
+                game.state.mods.get_blade_modifier(me),
+                2,
+                "the paid hand→deck-bottom cost grants exactly two blades"
+            );
+        } else {
+            assert_eq!(
+                game.state.mods.get_blade_modifier(me),
+                0,
+                "declining the optional cost grants no blades"
+            );
+        }
     }
 }
 

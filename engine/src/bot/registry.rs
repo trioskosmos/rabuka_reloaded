@@ -465,4 +465,36 @@ impl BotKind {
             BotKind::Azalea => strategy_azalea::choose_mulligan(gs, actions, db),
         }
     }
+
+    /// Turn-order election (`Phase::ChooseFirstAttacker`) after winning RPS.
+    ///
+    /// Competitive LoveCa doctrine (S6): the RPS winner takes **Second Attacker**
+    /// so they observe the First Attacker's face-down Live-Set count (Rule 8.2.2)
+    /// before committing. Routing this through the bot registry fixes the
+    /// historical `bot_arena` asymmetry where `decision_player` was stuck on P1
+    /// (giving P1 Second Attacker 75% of the time and P2 only 25%).
+    pub fn choose_first_attacker(self, _gs: &GameState, actions: &[Action]) -> Action {
+        let want = match self {
+            BotKind::Random => return actions.first().cloned().unwrap_or(Action {
+                description: "choose_second_attacker".into(),
+                description_ja: None,
+                action_type: ActionType::ChooseSecondAttacker,
+                parameters: None,
+                selected: None,
+            }),
+            _ => ActionType::ChooseSecondAttacker,
+        };
+        actions
+            .iter()
+            .find(|a| a.action_type == want)
+            .or_else(|| actions.first())
+            .cloned()
+            .unwrap_or(Action {
+                description: "choose_second_attacker".into(),
+                description_ja: None,
+                action_type: ActionType::ChooseSecondAttacker,
+                parameters: None,
+                selected: None,
+            })
+    }
 }

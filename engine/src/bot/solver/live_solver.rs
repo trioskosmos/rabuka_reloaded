@@ -928,10 +928,16 @@ pub fn evaluate_live_phase_value_fast(gs: &GameState, me: u8, db: &CardDatabase)
     val
 }
 
-/// Fast live-set selector for inner `v12` PIMC rollout steps.
+/// Fast live-set selector for inner `v12`/`v17` PIMC rollout steps.
+/// Enables multi-live closeouts on match-point or late turns (`turn >= 5`) so
+/// full-game rollouts accurately price 2-live finish lines without slowing down
+/// early turns.
 pub fn choose_live_set_fast(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
     let me = gs.active_player_index();
-    let (lives, junk, _, _) = solve_live_set(gs, me, db, false, 3);
+    let my_succ = gs.seat_player(me).success_live_card_zone.cards.len();
+    let opp_succ = gs.seat_player(1 - me).success_live_card_zone.cards.len();
+    let late_multi = my_succ >= 2 || opp_succ >= 2 || gs.turn_number >= 5;
+    let (lives, junk, _, _) = solve_live_set(gs, me, db, late_multi, 3);
     let mut desired = lives;
     desired.extend(junk);
     emit_live_set(gs, actions, &desired)
