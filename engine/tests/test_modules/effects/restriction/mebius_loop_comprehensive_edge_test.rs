@@ -26,6 +26,23 @@ fn advance_victory(game: &mut TestGame) {
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveVictoryDetermination);
 }
 
+/// Drain the prompts raised during these live windows. All of them are
+/// mandatory `SelectCard` picks; dispatch on the Choice variant so a misrouted
+/// prompt fails loudly instead of a blind `[0]` swallowing it.
+fn drain_mebius_prompts(game: &mut TestGame) {
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 10, "drain_mebius_prompts: runaway prompt");
+        match choice {
+            rabuka_engine::ability::types::Choice::SelectCard { .. } => {
+                game.select_indices(&[0]);
+            }
+            other => panic!("unexpected prompt in mebius test: {other:?}"),
+        }
+    }
+}
+
 // Single mebius still blocks both when scores tied (both succeed with equal totals)
 #[test]
 fn mebius_single_copy_blocks_both_when_tied() {
@@ -51,9 +68,9 @@ fn mebius_single_copy_blocks_both_when_tied() {
     game.pass();
     game.set_live_card(other_live_p2);
     advance_victory(&mut game);
-    while game.has_pending_choice() { game.select_indices(&[0]); }
+    drain_mebius_prompts(&mut game);
     advance_victory(&mut game);
-    while game.has_pending_choice() { game.select_indices(&[0]); }
+    drain_mebius_prompts(&mut game);
     game.pass();
     // Both should be blocked (neither in success)
     assert!(!game.state.player1.success_live_card_zone.cards.contains(&mebius_p1));
@@ -82,9 +99,15 @@ fn mebius_no_block_when_scores_untied_both_succeed() {
     game.set_live_card(fail_live_p2);
     game.pass();
     game.pass();
-    while game.has_pending_choice() { game.select_indices(&[]); }
+    // There may be no prompt here; if one is raised it is an optional pick we
+    // decline. Dispatch on the variant and panic on anything unexpected.
+    match game.state.get_pending_choice().cloned() {
+        Some(rabuka_engine::ability::types::Choice::SelectCard { .. }) => game.select_indices(&[]),
+        None => {}
+        other => panic!("unexpected prompt before victory: {other:?}"),
+    }
     advance_victory(&mut game);
-    while game.has_pending_choice() { game.select_indices(&[0]); }
+    drain_mebius_prompts(&mut game);
     game.pass();
     let mut p1_total = None;
     let mut p2_total = None;
@@ -117,9 +140,9 @@ fn mebius_restriction_expires_next_live() {
     game.pass();
     game.set_live_card(mebius_p2);
     advance_victory(&mut game);
-    while game.has_pending_choice() { game.select_indices(&[0]); }
+    drain_mebius_prompts(&mut game);
     advance_victory(&mut game);
-    while game.has_pending_choice() { game.select_indices(&[0]); }
+    drain_mebius_prompts(&mut game);
     game.pass();
     // First tied live blocked
     assert!(!game.state.player1.success_live_card_zone.cards.contains(&mebius_p1));
@@ -133,9 +156,7 @@ fn mebius_restriction_expires_next_live() {
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
     game.set_live_card(next_live);
     game.advance_to_phase(rabuka_engine::game_state::Phase::Active);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_mebius_prompts(&mut game);
     // The symptom of a live still under the old restriction is being STUCK in
     // the live zone: the second live must have been resolved either way.
     assert!(
@@ -178,7 +199,7 @@ fn mebius_tie_when_both_fail_still_restricts() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
     advance_victory(&mut game);
-    while game.has_pending_choice() { game.select_indices(&[0]); }
+    drain_mebius_prompts(&mut game);
     game.pass();
     // P1's mebius succeeded, P2 failed -> totals 2 vs 0 untied, so not blocked; P1 should be in success
     // This is actually untied case, not tie-both-fail. For tie-both-fail we need both lives fail with 0-0.

@@ -14,6 +14,25 @@ fn advance_to_turn2(game: &mut TestGame) {
     }
 }
 
+/// Drain the double-baton prompts: the `double_baton_touch` area-pair choice
+/// and the later deployment/draw picks. Dispatch on the Choice variant so an
+/// unexpected prompt fails instead of being swallowed by a blind `[0]` drain.
+fn drain_baton_prompts(game: &mut TestGame) {
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 10, "drain_baton_prompts: runaway prompt");
+        match choice {
+            rabuka_engine::ability::types::Choice::SelectTarget { .. }
+            | rabuka_engine::ability::types::Choice::SelectCard { .. }
+            | rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
+                game.select_indices(&[0]);
+            }
+            other => panic!("unexpected prompt in double-baton test: {other:?}"),
+        }
+    }
+}
+
 /// Q193: Baton touch inserts into a vacated area (player chooses which of two).
 /// Q194: Baton touch requires both members from PREVIOUS turns.
 /// Basic flow: play with baton touch -> 2 members replaced, draw 2 + deploy.
@@ -165,9 +184,7 @@ fn sumire_no_baton_touch_no_draw() {
     )
     .expect("play without baton touch");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_baton_prompts(&mut game);
 
     // Sumire was removed from hand to play. If draw effect doesn't trigger, hand stays at hand_before - 1.
     assert_eq!(
@@ -219,9 +236,7 @@ fn sumire_q194_locked_member_excluded_from_double_baton() {
     )
     .expect("play with baton touch");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_baton_prompts(&mut game);
 
     // Only 1 baton touch (center unlocked). LeftSide was locked → only 1 member replaced.
     // ab#1 should NOT trigger because min_baton_touch_count=2
@@ -283,9 +298,7 @@ fn sumire_only_one_occupied_area_triggers_single_baton_touch() {
     )
     .expect("play with baton touch");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_baton_prompts(&mut game);
 
     assert_eq!(
         game.state.baton_touch_count_p1, 1,
@@ -335,9 +348,7 @@ fn sumire_double_baton_to_left_does_not_activate_debut() {
     )
     .expect("play with double baton via card_indices");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_baton_prompts(&mut game);
 
     // Double baton occurred (2 replacements)
     assert_eq!(game.state.baton_touch_count_p1, 2, "Double baton occurred");
@@ -438,9 +449,7 @@ fn sumire_single_baton_stays_single_no_auto_promote() {
     )
     .expect("play with single baton");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_baton_prompts(&mut game);
 
     // Only 1 baton touch — no auto-promotion
     assert_eq!(
@@ -566,9 +575,7 @@ fn sumire_double_baton_integration_via_string_path() {
     )
     .expect("double baton via string-parsed action_type should succeed");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_baton_prompts(&mut game);
 
     assert_eq!(
         game.state.baton_touch_count_p1, 2,
@@ -632,9 +639,7 @@ fn sumire_explicit_double_baton_via_card_indices() {
     )
     .expect("explicit double baton via card_indices");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_baton_prompts(&mut game);
 
     assert_eq!(game.state.baton_touch_count_p1, 2, "2 baton touches");
     assert_eq!(
@@ -724,9 +729,7 @@ fn sumire_explicit_double_baton_to_left_no_debut() {
     )
     .expect("explicit double baton to Left");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_baton_prompts(&mut game);
 
     assert_eq!(game.state.baton_touch_count_p1, 2, "2 baton touches");
 

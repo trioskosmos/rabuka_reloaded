@@ -382,16 +382,6 @@
   "engine/tests/test_modules/effects/recover/to_hand/total_energy_gated_live_recovery_test.rs": [
     "{ safety += 1; game.dbg_events(5); game.select_indices(&[]); }"
   ],
-  "engine/tests/test_modules/effects/restriction/mebius_loop_comprehensive_edge_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/score/card_score/live_start_center_cost_comparison_live_score_test.rs": [
     "{ game.select_indices(&[]); }"
   ],
@@ -539,16 +529,6 @@
     "{ g.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/yell_discard_liella_live_grants_two_extra_yells_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/rules/baton/double_baton_touch_draw_deploy_q193_q194_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
   ],
