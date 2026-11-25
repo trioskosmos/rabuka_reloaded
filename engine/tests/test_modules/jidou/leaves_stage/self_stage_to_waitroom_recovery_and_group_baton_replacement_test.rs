@@ -209,3 +209,30 @@ fn group_baton_replacement_places_energy_under_arriving_member() {
         "the card placed under the arriving member is the energy card"
     );
 }
+
+/// The printed condition names a 虹ヶ咲 arriving member. A non-虹ヶ咲 baton
+/// replacement must leave the energy in the deck and nothing under the newcomer.
+#[test]
+fn non_nijigasaki_arriver_gets_no_energy_under() {
+    let mut game = TestGame::new(load_real_database());
+    let setsuna = game.id("PL!N-bp7-019-N");
+    let arriver = game.id("PL!-sd1-002-SD"); // μ's member — not 虹ヶ咲
+    let energy = game.id(ENERGY);
+    game.state.player1.energy_deck.cards.push(energy);
+
+    replace_member_by_baton_touch(&mut game, setsuna, arriver, MemberArea::Center);
+    resolve_auto_choices_accepting_optionals(&mut game);
+
+    assert!(
+        game.state.player1.waitroom.cards.contains(&setsuna),
+        "the baton touch still happened"
+    );
+    assert!(
+        game.state.player1.stage.under_cards[1].is_empty(),
+        "no energy is placed under a non-虹ヶ咲 arriving member"
+    );
+    assert!(
+        game.state.player1.energy_deck.cards.contains(&energy),
+        "and the energy stays in the energy deck"
+    );
+}

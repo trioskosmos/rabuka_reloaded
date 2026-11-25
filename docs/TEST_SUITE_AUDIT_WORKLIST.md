@@ -55,7 +55,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
 
 ## 5. Real coverage gaps
-- [ ] 29 L1+choice abilities still need credited negative/boundary tests
+- [ ] 28 L1+choice abilities still need credited negative/boundary tests
       (down from 108). A further detector fix credits helpers that reach a card
       through a file-level `const ...: &str = "..."` binding — the docstring
       already promised this, but the helper check only looked for literals.
@@ -125,3 +125,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   occupied-live-zone negatives for N-bp8-018 / N-bp8-021; L1+choice 74→72.
 - 2026-11-25: 4930 passed / 0 failed; 7/7 gates PASS. Fixed const-bound helper
   attribution (the documented promise) — L1+choice 72→29 without test edits.
+- 2026-11-25: 4931 passed / 0 failed; 7/7 gates PASS. Added the non-虹ヶ咲
+  baton-arriver negative for N-bp7-019; L1+choice 29→28.

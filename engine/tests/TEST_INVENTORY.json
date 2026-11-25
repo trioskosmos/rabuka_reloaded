@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T10:56:05.509767+00:00",
+  "generated_at": "2026-11-25T11:04:20.618627+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -8,7 +8,7 @@
     "unique_abilities": 1093
   },
   "n_files": 1119,
-  "n_tests": 4921,
+  "n_tests": 4922,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -337,9 +337,9 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 965,
+    "L2+choice": 966,
     "L2": 99,
-    "L1+choice": 29
+    "L1+choice": 28
   },
   "qa_rulings": {
     "covered": 347,
@@ -1258,7 +1258,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4921,
+  "n_test_fns_parsed": 4922,
   "abilities": [
     {
       "idx": 0,
@@ -1600,7 +1600,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 647,
+      "covering_test_count": 648,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1633,7 +1633,7 @@
         "discard_two_debut_retrigger_activates_both_chosen_debut_abilities",
         "distinct_stage_costs_constant_blade_uses_modified_cost"
       ],
-      "direct_test_count": 163,
+      "direct_test_count": 164,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33425,7 +33425,7 @@
         "hanayo_skip_optional_cost_no_effect",
         "kanata_another_groups_blade_heart_less_member_does_not_offer_choice"
       ],
-      "covering_test_count": 111,
+      "covering_test_count": 112,
       "direct_tests": [
         "a_low_score_live_from_another_group_is_not_recovered",
         "cooking_accept_gives_heart01_to_all_niji_members",
@@ -34934,16 +34934,17 @@
       ],
       "base": "PL!N-bp7-019",
       "covered": true,
-      "depth": "L1+choice",
+      "depth": "L2+choice",
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/self_stage_to_waitroom_recovery_and_group_baton_replacement_test.rs"
       ],
       "covering_tests": [
         "group_baton_replacement_places_energy_under_arriving_member",
+        "non_nijigasaki_arriver_gets_no_energy_under",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
         "play_time_named_discard_accept_with_ten_energy_pays_ten",
         "play_time_named_discard_accept_with_ten_energy_reaches_stage",
@@ -34970,12 +34971,13 @@
         "self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade",
         "self_stage_to_waitroom_recovers_group_live"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 27,
       "direct_tests": [
         "group_baton_replacement_places_energy_under_arriving_member",
+        "non_nijigasaki_arriver_gets_no_energy_under",
         "play_time_named_discard_combinatorial_variant_fuzz"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -41268,6 +41270,7 @@
         "neo_sky_live_start_draws_three_and_places_them_in_chosen_order",
         "neo_sky_live_start_requires_every_area_to_be_nijigasaki",
         "neo_sky_live_start_selects_three_from_larger_hand_before_ordering",
+        "non_nijigasaki_arriver_gets_no_energy_under",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
         "pl_pr_020_pr_live_total_eight_grants_constant_score_ability",
         "pl_sp_bp5_023_l_live_success_single_success_card_grants_no_score",
@@ -41279,10 +41282,9 @@
         "self_stage_to_waitroom_recovers_group_live",
         "series_level_and_unit_level_groups_resolve_by_different_routes",
         "sp_bp4_006_live_success_with_three_distinct_liella_revealed_retrieves_liella_live_to_hand",
-        "start_true_dreams_q66_opponent_no_card_score_higher",
-        "three_distinct_liella_names_plus_a_liella_live_retrieves_exactly_that_live"
+        "start_true_dreams_q66_opponent_no_card_score_higher"
       ],
-      "covering_test_count": 33,
+      "covering_test_count": 34,
       "direct_tests": [
         "a_qualifying_total_off_centre_grants_nothing",
         "a_total_of_exactly_eight_grants_the_bonus",
@@ -53386,6 +53388,7 @@
       ],
       "covering_tests": [
         "group_baton_replacement_places_energy_under_arriving_member",
+        "non_nijigasaki_arriver_gets_no_energy_under",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
         "self_stage_to_waitroom_draw_two_discard_one_leaves_one_card_in_hand",
         "self_stage_to_waitroom_draws_then_discards_the_exact_two_cards",
@@ -53393,7 +53396,7 @@
         "self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade",
         "self_stage_to_waitroom_recovers_group_live"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 8,
       "direct_tests": [
         "self_stage_to_waitroom_look_five_adds_live_to_hand"
       ],
@@ -53500,6 +53503,7 @@
         "exactly_two_members_grants",
         "group_baton_replacement_places_energy_under_arriving_member",
         "member_name_constants_selective_gain",
+        "non_nijigasaki_arriver_gets_no_energy_under",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
         "self_stage_to_waitroom_draw_two_discard_one_leaves_one_card_in_hand",
         "self_stage_to_waitroom_draws_then_discards_the_exact_two_cards",
@@ -53507,7 +53511,7 @@
         "self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade",
         "self_stage_to_waitroom_recovers_group_live"
       ],
-      "covering_test_count": 10,
+      "covering_test_count": 11,
       "direct_tests": [
         "member_name_constants_selective_gain",
         "self_stage_to_waitroom_draw_two_discard_one_leaves_one_card_in_hand"
@@ -55054,6 +55058,7 @@
       ],
       "covering_tests": [
         "group_baton_replacement_places_energy_under_arriving_member",
+        "non_nijigasaki_arriver_gets_no_energy_under",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
         "self_stage_to_waitroom_draw_two_discard_one_leaves_one_card_in_hand",
         "self_stage_to_waitroom_draws_then_discards_the_exact_two_cards",
@@ -55061,7 +55066,7 @@
         "self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade",
         "self_stage_to_waitroom_recovers_group_live"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 8,
       "direct_tests": [
         "self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade"
       ],
@@ -55101,6 +55106,7 @@
         "exactly_two_members_grants",
         "group_baton_replacement_places_energy_under_arriving_member",
         "member_name_constants_selective_gain",
+        "non_nijigasaki_arriver_gets_no_energy_under",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
         "rurino_stage_to_waitroom_watcher_draws_exactly_two",
         "self_stage_to_waitroom_draw_two_discard_one_leaves_one_card_in_hand",
@@ -55109,7 +55115,7 @@
         "self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade",
         "self_stage_to_waitroom_recovers_group_live"
       ],
-      "covering_test_count": 11,
+      "covering_test_count": 12,
       "direct_tests": [
         "member_name_constants_selective_gain",
         "rurino_stage_to_waitroom_watcher_draws_exactly_two",
@@ -61008,6 +61014,7 @@
         "ai_option_1_with_no_energy_cards_offers_no_target_resolution",
         "ai_two_distinct_diverdiva_offers_choice",
         "group_baton_replacement_places_energy_under_arriving_member",
+        "non_nijigasaki_arriver_gets_no_energy_under",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
         "self_stage_to_waitroom_draw_two_discard_one_leaves_one_card_in_hand",
         "self_stage_to_waitroom_draws_then_discards_the_exact_two_cards",
@@ -61015,7 +61022,7 @@
         "self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade",
         "self_stage_to_waitroom_recovers_group_live"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 15,
       "direct_tests": [
         "ai_option_1_selects_non_first_nijigasaki_target",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
@@ -67329,7 +67336,7 @@
         "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05"
       ],
-      "covering_test_count": 370,
+      "covering_test_count": 371,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "a_real_card_with_the_named_colour_still_matches",
