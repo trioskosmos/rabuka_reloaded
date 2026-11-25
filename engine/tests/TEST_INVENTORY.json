@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-24T17:49:07.045987+00:00",
+  "generated_at": "2026-11-25T04:02:44.461056+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1116,
-  "n_tests": 4907,
+  "n_files": 1117,
+  "n_tests": 4911,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -338,8 +338,8 @@
   },
   "depth_counts": {
     "L2+choice": 905,
-    "L1+choice": 94,
-    "L1": 14,
+    "L1+choice": 97,
+    "L1": 11,
     "L2": 80
   },
   "qa_rulings": {
@@ -1265,7 +1265,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 4907,
+  "n_test_fns_parsed": 4911,
   "abilities": [
     {
       "idx": 0,
@@ -21265,6 +21265,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
         "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
@@ -21316,7 +21317,7 @@
         "dress_code_reduces_one_for_a_single_colour",
         "dress_code_reduces_one_heart0_per_included_colour"
       ],
-      "covering_test_count": 137,
+      "covering_test_count": 141,
       "direct_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
         "all_members_excluded_no_reduction",
@@ -21342,14 +21343,14 @@
         "love_wing_bell_removed_from_success_zone_loses_blade",
         "member_with_both_excluded_and_non_excluded_colors_counts",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
+        "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
         "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
         "one_non_excluded_member_reduces_1",
         "pl_bp5_014_n_debut_look_four_takes_member_with_heart06",
         "pl_n_sd2_012_no_group_match_takes_nothing",
-        "pl_sp_pb1_016_n_no_group_match_takes_nothing",
-        "poppin_mixed_revealed_picks_niji_only"
+        "pl_sp_pb1_016_n_no_group_match_takes_nothing"
       ],
-      "direct_test_count": 41,
+      "direct_test_count": 42,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29892,6 +29893,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -29926,9 +29928,11 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 206,
+      "direct_tests": [
+        "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29956,6 +29960,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -29990,9 +29995,11 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 206,
+      "direct_tests": [
+        "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -34351,14 +34358,18 @@
       ],
       "base": "PL!N-bp7-025",
       "covered": true,
-      "depth": "L1",
+      "depth": "L1+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs"
       ],
       "covering_tests": [
+        "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction",
+        "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
+        "n_sd2_026_blade_four_member_gains_two_heart02",
         "q271_ab0_niji_member_gains_blade",
         "q271_ab0_non_niji_member_no_blade",
         "q271_blade_hearts_do_not_add_a_color",
@@ -34367,11 +34378,14 @@
         "q271_no_revealed_cards_no_score",
         "q271_one_card_with_three_base_hearts_scores",
         "q271_three_distinct_base_hearts_scores",
-        "q271_two_base_hearts_no_score"
+        "q271_two_base_hearts_no_score",
+        "sp_bp7_024_score_plus_one_only_at_two_or_more_energy_lead"
       ],
-      "covering_test_count": 9,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 13,
+      "direct_tests": [
+        "n_bp7_025_live_start_grants_one_blade_to_one_niji_member"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -34394,14 +34408,18 @@
       ],
       "base": "PL!N-bp7-025",
       "covered": true,
-      "depth": "L1",
+      "depth": "L1+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs"
       ],
       "covering_tests": [
+        "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction",
+        "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
+        "n_sd2_026_blade_four_member_gains_two_heart02",
         "q271_ab0_niji_member_gains_blade",
         "q271_ab0_non_niji_member_no_blade",
         "q271_blade_hearts_do_not_add_a_color",
@@ -34410,11 +34428,14 @@
         "q271_no_revealed_cards_no_score",
         "q271_one_card_with_three_base_hearts_scores",
         "q271_three_distinct_base_hearts_scores",
-        "q271_two_base_hearts_no_score"
+        "q271_two_base_hearts_no_score",
+        "sp_bp7_024_score_plus_one_only_at_two_or_more_energy_lead"
       ],
-      "covering_test_count": 9,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 13,
+      "direct_tests": [
+        "n_bp7_025_live_start_grants_one_blade_to_one_niji_member"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -37256,9 +37277,11 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_four_blade_group_member_gain_two_heart02_test.rs"
       ],
       "covering_tests": [
+        "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction",
         "live_start_four_blade_group_heart02_below_4_blades_not_eligible",
         "live_start_four_blade_group_heart02_current_blade_modifiers_count",
         "live_start_four_blade_group_heart02_exactly_4_blades_eligible",
@@ -37266,11 +37289,16 @@
         "live_start_four_blade_group_heart02_no_eligible_member_no_effect",
         "live_start_four_blade_group_heart02_single_eligible_gains_2_heart02",
         "live_start_four_blade_group_heart02_waited_member_still_eligible",
-        "live_start_four_blade_group_heart02_wrong_group_not_eligible"
+        "live_start_four_blade_group_heart02_wrong_group_not_eligible",
+        "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
+        "n_sd2_026_blade_four_member_gains_two_heart02",
+        "sp_bp7_024_score_plus_one_only_at_two_or_more_energy_lead"
       ],
-      "covering_test_count": 8,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 12,
+      "direct_tests": [
+        "n_sd2_026_blade_four_member_gains_two_heart02"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -42932,14 +42960,19 @@
       ],
       "base": "PL!SP-bp7-024",
       "covered": true,
-      "depth": "L1",
+      "depth": "L1+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
         "engine/tests/test_modules/effects/score/card_score/own_energy_ahead_live_success_live_score_test.rs"
       ],
       "covering_tests": [
+        "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction",
+        "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
+        "n_sd2_026_blade_four_member_gains_two_heart02",
+        "sp_bp7_024_score_plus_one_only_at_two_or_more_energy_lead",
         "we_will_both_zero_no_score",
         "we_will_diff_1_no_score",
         "we_will_diff_3_gains_score",
@@ -42948,9 +42981,11 @@
         "we_will_high_margin_gains_score",
         "we_will_less_no_score"
       ],
-      "covering_test_count": 7,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 11,
+      "direct_tests": [
+        "sp_bp7_024_score_plus_one_only_at_two_or_more_energy_lead"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
