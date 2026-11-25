@@ -18,6 +18,24 @@
 /// - 0 EdelNote members: no effect
 use crate::helpers::*;
 
+/// Drain the blade/heart assignment prompts with strict dispatch on the Choice
+/// variant, so a misrouted prompt fails instead of a blind `[0]` swallow.
+fn drain_assignments(game: &mut TestGame) {
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 10, "drain_assignments: runaway prompt");
+        match choice {
+            rabuka_engine::ability::types::Choice::SelectCard { .. }
+            | rabuka_engine::ability::types::Choice::SelectTarget { .. }
+            | rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
+                game.select_indices(&[0]);
+            }
+            other => panic!("unexpected prompt in Edelied test: {other:?}"),
+        }
+    }
+}
+
 fn advance_to_live_start(game: &mut TestGame) {
     let mut passes = 0;
     while !game.has_pending_choice() && passes < 20 {
@@ -53,9 +71,7 @@ fn edelnote_two_members_different_names() {
     game.state.player2.is_first_attacker = false;
 
     advance_to_live_start(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_assignments(&mut game);
 
     let b1 = game.state.mods.get_blade_modifier(edel1);
     let b2 = game.state.mods.get_blade_modifier(edel2);
@@ -112,9 +128,7 @@ fn edelnote_single_member() {
     game.state.player2.is_first_attacker = false;
 
     advance_to_live_start(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_assignments(&mut game);
 
     let blade = game.state.mods.get_blade_modifier(edel1);
     let heart = game
@@ -149,9 +163,7 @@ fn edelnote_no_members() {
     game.state.player2.is_first_attacker = false;
 
     advance_to_live_start(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_assignments(&mut game);
     // No EdelNote members → no modifiers should be applied
     assert!(
         game.state.mods.blade_modifiers.is_empty(),
@@ -191,9 +203,7 @@ fn edelnote_three_members_two_same_name() {
     game.state.player2.is_first_attacker = false;
 
     advance_to_live_start(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_assignments(&mut game);
 
     let got_blade = [
         game.state.mods.get_blade_modifier(edel1),
@@ -255,9 +265,7 @@ fn edelnote_two_same_name() {
     game.state.player2.is_first_attacker = false;
 
     advance_to_live_start(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_assignments(&mut game);
 
     let b1 = game.state.mods.get_blade_modifier(same1);
     let b2 = game.state.mods.get_blade_modifier(same2);
@@ -316,9 +324,7 @@ fn edelnote_name_based_exclusion() {
         "3 members: should prompt to select blade target"
     );
     game.select_indices(&[0]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_assignments(&mut game);
 
     // edel1 got blades, edel2 got heart, edel3 (same name) gets nothing
     assert_eq!(

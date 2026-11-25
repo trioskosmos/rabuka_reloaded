@@ -8,6 +8,26 @@ fn advance_live(game: &mut TestGame) {
     }
 }
 
+/// Drain prompts with strict dispatch on the Choice variant. These rulings
+/// raise several kinds (effect picks, position picks, auto-ordering); each is
+/// answered with index 0, and an unexpected kind fails loudly instead of being
+/// swallowed by a blind drain.
+fn drain_ruling_prompts(game: &mut TestGame) {
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 20, "drain_ruling_prompts: runaway prompt");
+        match choice {
+            rabuka_engine::ability::types::Choice::SelectCard { .. }
+            | rabuka_engine::ability::types::Choice::SelectTarget { .. }
+            | rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
+                game.select_indices(&[0]);
+            }
+            other => panic!("unexpected prompt in Q203/Q204/Q218 test: {other:?}"),
+        }
+    }
+}
+
 fn setup_eternalize_base(game: &mut TestGame) -> (i16, i16) {
     let live = game.id("PL!N-pb1-042-L");
     let filler = game.id("PL!-sd1-010-SD");
@@ -26,9 +46,7 @@ fn run_live_with_eternalize(game: &mut TestGame, live: i16) {
     game.set_live_card(live);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_ruling_prompts(game);
 }
 
 /// Q204: Eternalize Love!! — 2+ 虹ヶ咲 members on stage → heart requirement reduced by 3 heart00.
@@ -57,9 +75,7 @@ fn eternalize_q204_two_niko_hearts_reduced() {
     game.set_live_card(live);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_ruling_prompts(&mut game);
 
     let needs_mod = game.state.mods.need_heart_modifiers.get(&live);
     assert!(
@@ -102,9 +118,7 @@ fn eternalize_q204_zero_niko_hearts_unchanged() {
     game.set_live_card(live);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_ruling_prompts(&mut game);
 
     // card_count_condition counts ALL members without group filtering.
     // With only 1 member (< threshold 2), the condition fails → no modifier.
@@ -451,10 +465,11 @@ fn cara_q203_non_nijigasaki_activation_gives_nothing() {
     game.state.player1.stage.stage[0] = hasu_emma;
     let active_before = game.state.player1.energy_zone.active_count();
     fire_debut(&mut game, hasu_emma);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_indices(&[]);
+    // Decline any optional prompts from the debut with strict dispatch.
+    match game.state.get_pending_choice().cloned() {
+        Some(rabuka_engine::ability::types::Choice::SelectCard { .. }) => game.select_indices(&[]),
+        None => {}
+        other => panic!("unexpected prompt after Hasunosora debut: {other:?}"),
     }
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
@@ -495,9 +510,7 @@ fn chika_q218_no_ability_cost_reduced() {
     game.play_to_stage(chika, rabuka_engine::zones::MemberArea::Center);
 
     // Drain any debut choices
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    drain_ruling_prompts(&mut game);
 
     // Now play filler (no abilities, cost 4). Chika's permanent should reduce cost by 1.
     let energy_before = game.state.player1.energy_zone.active_count();

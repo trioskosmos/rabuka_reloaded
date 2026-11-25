@@ -74,14 +74,6 @@
   "engine/tests/test_modules/effects/compound/sequential_effects/debut_mill_two_live_fourth_from_top_q226_test.rs": [
     "{ safety += 1; game.select_indices(&[]); }"
   ],
-  "engine/tests/test_modules/effects/compound/sequential_effects/live_start_two_different_named_edelnote_members_gain_blades_and_heart06_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/compound/sequential_effects/place_energy_under_self_then_draw_and_gain_heart_pl_n_bp5_012_r_test.rs": [
     "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
@@ -498,13 +490,6 @@
   ],
   "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part3_test.rs": [
     "{ safety += 1; game.select_indices(&[]); }"
-  ],
-  "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ guard += 1; game.select_indices(&[]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/jidou/combination/hs_pb1_003_turn2_second_discard_event_grants_again_test.rs": [
     "{ guard += 1; game.select_indices(&[0]); }"
