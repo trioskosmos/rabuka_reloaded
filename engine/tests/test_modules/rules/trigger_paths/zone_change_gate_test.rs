@@ -101,9 +101,7 @@ fn riko_aqours_live_leaving_live_zone_offers_deck_placement() {
         g.pending_choice_summary()
     );
     crate::helpers::answer_choice(&mut g, 0);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectCard", "SelectAutoAbility", "SelectTarget"]);
 
     // The live card went to the deck (top or bottom) — either way out of the waitroom.
     assert!(
@@ -189,9 +187,7 @@ fn riko_responds_only_to_own_side_live_zone() {
         g.pending_choice_summary()
     );
     crate::helpers::answer_choice(&mut g, 0);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectCard", "SelectAutoAbility", "SelectTarget"]);
     assert!(g.state.player2.main_deck.cards.contains(&live_p2));
 }
 
@@ -218,9 +214,7 @@ fn reina_fires_after_non_blade_member_left_live_zone() {
         AbilityTrigger::LiveStart,
         "ライブ開始時",
     );
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectCard", "SelectAutoAbility", "SelectTarget"]);
 
     assert_eq!(
         g.state.player1.hand.cards.len(),
@@ -274,9 +268,7 @@ fn reina_silent_when_blade_heart_member_left_live_zone() {
         AbilityTrigger::LiveStart,
         "ライブ開始時",
     );
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectCard", "SelectAutoAbility", "SelectTarget"]);
 
     assert_eq!(
         g.state.player1.hand.cards.len(),

@@ -63,7 +63,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `pool_alloc`, `replay` (bot tests were REMOVED in a prior pruning pass per user)
 
 ## 6. Drain-loop burn-down
-- [ ] `DRAIN_LOOP_BASELINE.json`: 252 sites / 143 files (from 345/154) — 93 sites cleared.
+- [ ] `DRAIN_LOOP_BASELINE.json`: 230 sites / 138 files (from 345/154) — 115 sites cleared.
       Replaced `while has_pending_choice() { select([0]) }` with strict
       `drain_choices_strict(&[], &[])` (no prompt expected), `(&["SelectCard"], &[0])`,
       or a `match Choice` helper with a loud fallback.
@@ -86,3 +86,6 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   (6 Edelied, 5 Q203/Q204/Q218) via strict Choice dispatch; baseline 268→257.
 - 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 5 more blind-drain sites
   (SUNNY DAY SONG branch file) via strict Choice dispatch; baseline 257→252.
+- 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 22 more blind-drain sites
+  (positionability 5, abilityless-cost 5, zone-change-gate 4, wait-activation 4,
+  energy-return-score 4) via strict Choice dispatch; baseline 252→230.

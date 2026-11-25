@@ -1,8 +1,23 @@
 use crate::helpers::*;
+use rabuka_engine::ability::types::Choice;
 use rabuka_engine::core::types::AbilityTrigger;
 
 const LIVE_START: &str = "ライブ開始時";
 const FILLER: &str = "PL!-sd1-010-SD";
+
+/// Answer the "return an energy card?" offer with option 1 (decline), while
+/// naming the prompt kind so a misrouted prompt fails instead of being drained.
+fn drain_energy_return_prompt(game: &mut TestGame) {
+    let mut guard = 0;
+    while let Some(c) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 10, "energy-return prompt: runaway");
+        match c {
+            Choice::SelectTarget { .. } => game.select_option(1),
+            other => panic!("unexpected energy-return prompt: {other:?}"),
+        }
+    }
+}
 
 fn setup_pl_s_bp7_023_l_energy_return_score(game: &mut TestGame) -> i16 {
     let filler = game.new_id(FILLER);
@@ -39,11 +54,7 @@ fn pl_s_bp7_023_l_return_energy_opponent_one_ahead_grants_one_score() {
     give_pl_s_bp7_023_l_opponent_active_energy(&mut game, 1);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveStart, LIVE_START);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_option(1);
-    }
+    drain_energy_return_prompt(&mut game);
 
     assert_eq!(
         game.state.mods.get_score_modifier(live),
@@ -65,11 +76,7 @@ fn pl_s_bp7_023_l_return_energy_opponent_two_ahead_grants_two_score() {
     give_pl_s_bp7_023_l_opponent_active_energy(&mut game, 2);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveStart, LIVE_START);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_option(1);
-    }
+    drain_energy_return_prompt(&mut game);
 
     assert_eq!(
         game.state.mods.get_score_modifier(live),
@@ -86,11 +93,7 @@ fn pl_s_bp7_023_l_tied_energy_after_return_grants_no_score() {
     give_pl_s_bp7_023_l_opponent_active_energy(&mut game, 0);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveStart, LIVE_START);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_option(1);
-    }
+    drain_energy_return_prompt(&mut game);
 
     assert_eq!(
         game.state.mods.get_score_modifier(live),
@@ -153,11 +156,7 @@ fn pl_s_bp7_023_l_one_aqours_member_fails_the_two_member_gate() {
     give_pl_s_bp7_023_l_opponent_active_energy(&mut game, 2);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveStart, LIVE_START);
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 10 {
-        guard += 1;
-        game.select_option(1);
-    }
+    drain_energy_return_prompt(&mut game);
 
     assert_eq!(
         game.state.mods.get_score_modifier(live),

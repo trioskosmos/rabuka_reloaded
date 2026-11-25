@@ -78,13 +78,6 @@
     "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
   ],
-  "engine/tests/test_modules/effects/cost_mod/activation_discount/abilityless_member_play_cost_reduction_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/cost_mod/per_card/wien_yell_count_test.rs": [
     "{ game.select_indices(&[]); guard += 1; }"
   ],
@@ -150,13 +143,6 @@
     "{ safety += 1; game.try_select_indices(&[0]).unwrap_or_default(); }",
     "{ safety += 1; game.try_select_indices(&[0]).unwrap_or_default(); }",
     "{ safety += 1; game.try_select_indices(&[0]).unwrap_or_default(); }"
-  ],
-  "engine/tests/test_modules/effects/draw/flat/position_ability_test.rs": [
-    "{ game.select_option(1); }",
-    "{ game.select_option(1); }",
-    "{ game.select_option(1); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/draw/flat/turn1_energy_draw_discard_pl_sp_bp1_009_r_test.rs": [
     "{ steps += 1; answer_choice(game, 0); }"
@@ -380,12 +366,6 @@
   "engine/tests/test_modules/effects/score/card_score/optional_energy_return_comparison_pl_sp_bp7_027_l_test.rs": [
     "{ guard += 1; game.select_indices(&[0]); }"
   ],
-  "engine/tests/test_modules/effects/score/card_score/return_energy_deficit_score_pl_s_bp7_023_l_test.rs": [
-    "{ guard += 1; game.select_option(1); }",
-    "{ guard += 1; game.select_option(1); }",
-    "{ guard += 1; game.select_option(1); }",
-    "{ guard += 1; game.select_option(1); }"
-  ],
   "engine/tests/test_modules/effects/score/card_score/waited_members_pl_n_sd2_027_p_test.rs": [
     "{ game.select_indices(&[0]); }"
   ],
@@ -425,12 +405,6 @@
   ],
   "engine/tests/test_modules/effects/state/per_card/sd2_nijigasaki_abilities_gap_test.rs": [
     "{ g.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/state/wait_activation/cost_and_blade_filtered_opponent_wait_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/state/wait_activation/debut_low_blade_wait_immunity_test.rs": [
     "{ g.select_indices(&[0]); }"
@@ -530,11 +504,5 @@
   ],
   "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs": [
     "{ answer_choice(&mut game, 0); }"
-  ],
-  "engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs": [
-    "{ g.select_indices(&[0]); }",
-    "{ g.select_indices(&[0]); }",
-    "{ g.select_indices(&[0]); }",
-    "{ g.select_indices(&[0]); }"
   ]
 }

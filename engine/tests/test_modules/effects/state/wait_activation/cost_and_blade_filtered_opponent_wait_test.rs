@@ -42,9 +42,8 @@ fn sayaka_hs_pb1_010_debut_with_cost_ten_member_waits_cost_four_opponent() {
     game.state.player2.stage.stage[0] = cheap;
 
     trigger_auto(&mut game, sayaka, AbilityTrigger::Debut, "登場");
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // These trigger helpers raise no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         is_waited(&game, cheap),
@@ -63,9 +62,8 @@ fn sayaka_hs_pb1_010_debut_without_cost_ten_member_leaves_opponent_active() {
     game.state.player2.stage.stage[0] = cheap;
 
     trigger_auto(&mut game, sayaka, AbilityTrigger::Debut, "登場");
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // These trigger helpers raise no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         !is_waited(&game, cheap),
@@ -86,9 +84,8 @@ fn sayaka_hs_pb1_010_debut_with_cost_ten_member_excludes_cost_five_opponent() {
     game.state.player2.stage.stage[0] = pricey;
 
     trigger_auto(&mut game, sayaka, AbilityTrigger::Debut, "登場");
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // These trigger helpers raise no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         !is_waited(&game, pricey),
@@ -117,9 +114,8 @@ fn natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponen
         AbilityTrigger::LiveStart,
         "ライブ開始時",
     );
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // These trigger helpers raise no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         is_waited(&game, low),

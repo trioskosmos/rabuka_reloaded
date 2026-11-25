@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T06:48:26.640768+00:00",
+  "generated_at": "2026-11-25T08:37:11.453555+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -337,10 +337,10 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 905,
+    "L2+choice": 903,
     "L1+choice": 97,
     "L1": 11,
-    "L2": 80
+    "L2": 82
   },
   "qa_rulings": {
     "covered": 347,
@@ -42722,9 +42722,9 @@
       ],
       "base": "PL!SP-bp7-009",
       "covered": true,
-      "depth": "L2+choice",
+      "depth": "L2",
       "has_assert": true,
-      "has_choice": true,
+      "has_choice": false,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/constants/side_position_constant_heart02_positive_test.rs",
@@ -42768,9 +42768,9 @@
       ],
       "base": "PL!SP-bp7-009",
       "covered": true,
-      "depth": "L2+choice",
+      "depth": "L2",
       "has_assert": true,
-      "has_choice": true,
+      "has_choice": false,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/constants/side_position_constant_heart02_positive_test.rs",

@@ -15,9 +15,8 @@ fn abilityless_member_play_cost_reduction_applies_to_no_ability_member() {
     game.state.player1.hand.cards.push(chika);
     game.give_energy(chika_cost + filler_cost + 5);
     game.play_to_stage(chika, rabuka_engine::zones::MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Chika's play raises no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
 
     let energy_before = game.state.player1.energy_zone.active_count();
     game.state.player1.hand.cards.push(filler);
@@ -41,9 +40,8 @@ fn abilityless_member_play_no_reduction_for_member_with_ability() {
     game.state.player1.hand.cards.push(chika);
     game.give_energy(chika_cost + target_cost + 5);
     game.play_to_stage(chika, rabuka_engine::zones::MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Chika's play raises no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
 
     let energy_before = game.state.player1.energy_zone.active_count();
     game.state.player1.hand.cards.push(has_ability);
@@ -70,9 +68,8 @@ fn abilityless_member_play_cost_four_pays_three_energy() {
     game.state.player1.hand.cards.push(chika);
     game.give_energy(chika_cost + 4 + 5);
     game.play_to_stage(chika, rabuka_engine::zones::MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Chika's play raises no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
 
     let energy_before = game.state.player1.energy_zone.active_count();
     game.state.player1.hand.cards.push(no_ability);
@@ -97,13 +94,11 @@ fn abilityless_member_play_cost_reduction_stacks() {
     game.state.player1.hand.cards.push(chika2);
     game.give_energy(chika_cost * 2 + 4 + 5);
     game.play_to_stage(chika, rabuka_engine::zones::MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Chika's play raises no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
     game.play_to_stage(chika2, rabuka_engine::zones::MemberArea::LeftSide);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Chika's play raises no prompt; fail loudly if that ever changes.
+    game.drain_choices_strict(&[], &[]);
 
     let energy_before = game.state.player1.energy_zone.active_count();
     game.state.player1.hand.cards.push(filler);

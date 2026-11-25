@@ -18,6 +18,20 @@ fn hand_size(game: &TestGame) -> usize {
     game.state.player1.hand.cards.len()
 }
 
+/// Coco's optional-cost offer: option 1 declines the 2-energy payment.
+/// Naming the prompt kind keeps a misrouted prompt from being silently drained.
+fn drain_coco_cost_prompt(game: &mut TestGame) {
+    let mut guard = 0;
+    while let Some(c) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 8, "Coco optional-cost prompt: runaway");
+        match c {
+            rabuka_engine::ability::types::Choice::SelectTarget { .. } => game.select_option(1),
+            other => panic!("unexpected Coco prompt: {other:?}"),
+        }
+    }
+}
+
 fn coco_id(game: &TestGame) -> i16 {
     game.id("PL!SP-bp1-002-R\u{ff0b}")
 }
@@ -39,9 +53,7 @@ fn coco_left_side_draws() {
 
     let hand_before = hand_size(&game);
     game.play_to_stage(coco, MemberArea::LeftSide);
-    while game.has_pending_choice() {
-        game.select_option(1);
-    }
+    drain_coco_cost_prompt(&mut game);
 
     let hand_after = hand_size(&game);
     assert!(
@@ -63,9 +75,7 @@ fn coco_center_does_not_draw() {
 
     let hand_before = hand_size(&game);
     game.play_to_stage(coco, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_option(1);
-    }
+    drain_coco_cost_prompt(&mut game);
 
     let hand_after = hand_size(&game);
     assert_eq!(
@@ -88,9 +98,7 @@ fn coco_right_side_does_not_draw() {
 
     let hand_before = hand_size(&game);
     game.play_to_stage(coco, MemberArea::RightSide);
-    while game.has_pending_choice() {
-        game.select_option(1);
-    }
+    drain_coco_cost_prompt(&mut game);
 
     let hand_after = hand_size(&game);
     assert_eq!(
@@ -121,9 +129,7 @@ fn chisato_left_side_draws_and_discards() {
         "Chisato on Left: ability should have triggered (pending choice expected)"
     );
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectCard", "SelectAutoAbility"]);
 
     let hand_after = hand_size(&game);
     assert_eq!(
@@ -154,9 +160,7 @@ fn chisato_right_side_draws_and_discards() {
         "Chisato on Right: ability should have triggered (pending choice expected)"
     );
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectCard", "SelectAutoAbility"]);
 
     let hand_after = hand_size(&game);
     assert_eq!(
