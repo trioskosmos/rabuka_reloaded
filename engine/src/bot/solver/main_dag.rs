@@ -808,11 +808,10 @@ pub fn ranked_main_candidates(
 /// Settle any immediate `Debut` / `Activation` pending choices on a clone inside
 /// Main search using the fast choice handler (never looping > 4 steps).
 pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
-    // `V15_MAIN_CHOICE=1`: resolve in-DAG Main choices with v15's own
-    // continuation-aware evaluator instead of the legacy v8 heuristic, so
-    // searchers / recovery / discard choices are priced consistently.
-    static MAIN_CHOICE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let v15_choice = *MAIN_CHOICE.get_or_init(|| variant::env_flag("V15_MAIN_CHOICE"));
+    // A previous arm used the full v15 choice evaluator here; that recurses
+    // into a leaf evaluation for every pending choice in every DAG node and
+    // measured ~30x slower, so it was removed. Top-level Main choices already
+    // use `choice_eval::choose_main_choice_action` in solver/mod.rs.
     for _ in 0..4 {
         if !sim.has_pending_choice() {
             break;
@@ -821,11 +820,7 @@ pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
         if acts.is_empty() {
             break;
         }
-        let act = if v15_choice {
-            choice_eval::choose_main_choice_action(sim, &acts, me)
-        } else {
-            crate::bot::strategy_v8::choose_action(sim, &acts, me)
-        };
+        let act = crate::bot::strategy_v8::choose_action(sim, &acts, me);
         let _ = crate::bin_common::execute_and_settle(sim, &act);
     }
 }
