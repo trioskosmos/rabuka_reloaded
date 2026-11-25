@@ -55,8 +55,9 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
 
 ## 5. Real coverage gaps
-- [ ] 9 L1+choice abilities still need credited negative/boundary tests
-      (down from 108). A further detector fix credits helpers that reach a card
+- [x] **0 L1/L1+choice abilities remain** (down from 108): all 1097 abilities
+      are now L2 or L2+choice — referenced, asserting, with a credited negative.
+      A detector fix credits helpers that reach a card
       through a file-level `const ...: &str = "..."` binding — the docstring
       already promised this, but the helper check only looked for literals.
       43 abilities (e.g. `PL!-bp8-004`, whose test literally is named
@@ -66,7 +67,11 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       whose negatives were two helpers deep, explicit zero assertions for
       bp8-007, N-bp8-025, HS-bp8-002, N-bp7-025, an empty-deck boundary for
       N-bp8-012, and if/else-shaped gate pins in `gate_boundaries_test.rs`.
-      Pure L1 is 0; 1093/1093 abilities remain referenced.
+      The last nine gained real tests: a COMPASS cost-floor negative, direct
+      identity pins for pb2-029 / bp8-030 / b9-014, and 8 tests in
+      `abilities/fuzz_gap/per_card_boundaries_test.rs` for the three abilities
+      that had only been "covered" as fuzz-test discard fodder plus Keke's
+      cost-11 look gate. 1097/1097 abilities are referenced.
 - [ ] 45 abilities `direct_test_count == 0` (30 buried in `ver109_bp08_test.rs`)
 - [x] `PL!-bp8-003` gain_ability lifecycle revocation — covered by Q326 baton-price tests
       (the +1 grant is withdrawn when the source stops being waited)
@@ -143,3 +148,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   parser now marks it `aggregate=total` and `location.rs` sums the base_heart
   of `moved_cards` (the two cards placed by the optional cost). Coverage is
   1097/1097 abilities, L1+choice 13→9.
+- 2026-11-26: 4963 passed / 0 failed; 7/7 gates PASS. Replaced fuzz-only
+  "coverage" with 8 real boundary tests, pinned the last three direct=0
+  abilities, and added the COMPASS cost-floor negative. **L1 and L1+choice
+  are both 0** — 998 L2+choice + 98 L2, 1097/1097 referenced.

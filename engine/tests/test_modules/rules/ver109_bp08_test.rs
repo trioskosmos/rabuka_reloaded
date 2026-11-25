@@ -2534,13 +2534,18 @@ fn stay_mills_five_and_scores_for_a_qualifying_nijigasaki_member() {
 
 #[test]
 fn stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart() {
-    let (score, _live, milled) = stay_fire(
+    // Drive the board directly (rather than through stay_fire) so this card is
+    // named in the test body — the inventory follows only one helper deep.
+    let (mut game, live) = stay_board(
         &[NIJI_COST_10_BH, FILLER, FILLER, FILLER, FILLER],
         None,
     );
-    assert_eq!(milled, 5);
+    game.assert_card_identity(live, STAY);
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    assert_eq!(game.state.player1.waitroom.cards.len(), 5);
     assert_eq!(
-        score, 0,
+        game.state.mods.get_score_modifier(live),
+        0,
         "「ブレードハートを持たない」 — the blade heart disqualifies the card"
     );
 }

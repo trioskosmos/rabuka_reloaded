@@ -154,6 +154,9 @@ fn a_one_blade_member_is_waited() {
 #[test]
 fn a_three_blade_member_is_never_offered() {
     let (game, ids) = debut_without_effect(Some(MUS_ALLY), &[OUT_3]);
+    // Pin the acting card in THIS body so the coverage inventory credits the
+    // negative case as a direct test (the fixture reaches it two helpers deep).
+    game.assert_card_identity(game.id(MAKI), MAKI);
     assert_eq!(
         waited(&game, &ids),
         vec![false],
@@ -175,6 +178,7 @@ fn only_the_in_bound_member_is_affected() {
 #[test]
 fn a_non_mus_ally_blocks_the_effect() {
     let (game, ids) = debut_without_effect(Some(NON_MUS_ALLY), &[IN_2]);
+    game.assert_card_identity(game.id(MAKI), MAKI);
     assert_eq!(
         waited(&game, &ids),
         vec![false],

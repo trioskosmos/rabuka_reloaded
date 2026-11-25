@@ -733,6 +733,39 @@ fn issue12_compass_can_activate_sayaka_p_plus_live_start_again_q243() {
     assert_eq!(guard, 1, "COMPASS selected Sayaka P+ and resolved her LiveStart");
 }
 
+/// COMPASS only re-activates a cost>=10 DOLLCHESTRA member. A cost-4 one is
+/// not a candidate, so no LiveStart replay happens at all.
+#[test]
+fn issue12_compass_cost_four_dollchestra_member_is_not_replayed() {
+    let mut game = TestGame::new(load_real_database());
+    let compass = game.id("PL!HS-pb1-028-L");
+    let cheap = game.id("PL!HS-bp2-008-R"); // DOLLCHESTRA, cost 4 < 10
+    game.assert_card_identity(cheap, "PL!HS-bp2-008-R");
+
+    game.state.player1.stage.stage[1] = cheap;
+    game.state.player1.hand.cards.push(compass);
+    fill_decks(&mut game);
+    advance_to_live_card_set_p1(&mut game);
+    game.set_live_card(compass);
+    advance_to_live_start(&mut game);
+
+    let mut replays = 0;
+    let mut guard = 0;
+    while game.has_pending_choice() && guard < 20 {
+        guard += 1;
+        if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
+            replays += 1;
+        }
+        game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
+    }
+    assert_eq!(replays, 0, "no cost>=10 DOLLCHESTRA member → no ability replay");
+    assert_eq!(
+        game.state.mods.get_heart_modifier(cheap, rabuka_engine::card::HeartColor::Heart05),
+        0,
+        "and the cheap member gains no hearts"
+    );
+}
+
 #[test]
 fn q206_waited_emma_reduces_baton_cost_to_fifteen() {
     let db = load_real_database();

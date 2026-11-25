@@ -28,6 +28,34 @@ fn area_without_swap_grants_no_blades() {
     );
 }
 
+/// 自動/ターン1回 (PL!HS-bp5-014): when this member moves areas, gain +1 blade
+/// until live end. Both the move and the no-move case are pinned here.
+#[test]
+fn hs_bp5_014_area_move_grants_one_blade() {
+    let mut game = TestGame::new(load_real_database());
+    let me = game.id("PL!HS-bp5-014-N");
+    game.assert_card_identity(me, "PL!HS-bp5-014-N");
+    stage_member_and_swap_area(&mut game, me, MemberArea::Center);
+    assert_eq!(
+        blade_modifier(&game, me),
+        1,
+        "an area move grants exactly +1 blade"
+    );
+}
+
+#[test]
+fn hs_bp5_014_no_area_move_grants_no_blade() {
+    let mut game = TestGame::new(load_real_database());
+    let me = game.id("PL!HS-bp5-014-N");
+    game.add_to_stage(MemberArea::LeftSide, me);
+    game.state.recalculate_constants();
+    assert_eq!(
+        blade_modifier(&game, me),
+        0,
+        "no area-move event → the 自動 never fires"
+    );
+}
+
 #[test]
 fn area_swap_grants_self_heart02() {
     let db = load_real_database();

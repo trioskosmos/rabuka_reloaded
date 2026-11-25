@@ -77,6 +77,14 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
 - [!] **S10. Energy/colour-blind `board_adv`.** Added shared `board_advantage()`
   and `V15_BOARD_ADV=1` (default OFF) to add a bounded energy-lead term.
   Colour alignment is still only priced in `main_dag`'s leaf, not here. A/B pending.
+- [ ] **S13. BP08 prerequisite planning (NEW).** Reading BP08 games shows v15
+  executes the abilities (e.g. `PL!HS-bp8-004`'s ability-theft 起動 on T4/T5/T6)
+  but its leaf prices only resulting hearts/blades/stage cost. It cannot plan
+  around the conditions those cards need: deck ≥35 for `bp8-019`'s +2 score,
+  keeping 桂城泉 active for `bp8-007`'s activation lock, flashing 徒町小鈴 for
+  `bp8-001`'s +2 energy, or choosing a high-value 登場 to steal. None of the
+  existing neutral arms addresses this. Need a targeted, separately measured
+  arm before touching the shipped policy.
 - [ ] **S11. Stochastic root noise.** `make_fair_search_root` uses one shuffle;
   a `look-top-N` or `draw` root can be accepted/rejected on one permutation.
   Deferred: full-DAG 4-world CRN was already measured neutral (§4.9), and a
@@ -161,6 +169,25 @@ Ablations confirming mechanism:
 - Switching rollout live-set to `v8` (`V17_LIVE_MODE=2` on `aqours_cup`): **101–97 (51.0%)** vs `L1` (`choose_live_set_fast`) **103–95 (52.0%)**.
 - Late-game `include_multi` in `choose_live_set_fast` + Successive Halving (`D14`): helped `nijigaku_cup` (**111–88 = 55.8%**) but regressed `aqours_cup` (**94–104 = 47.5%**) and `5CP3Z idou` (**88–111 = 44.2%**); both reverted/default OFF so `v17` keeps the 426–368 (53.65%) default.
 - Fixed `bot_arena.rs` `ChooseFirstAttacker` P1/P2 symmetry bug (`policy_is_p1` was stuck `true`, giving P1 Second Attacker 75% of games) and wired `BotKind::choose_first_attacker` into `registry.rs` + `match_runner.rs`: `v15 vs v15` on `aqours_cup` (200g) is now **P1 100 – P2 97 (50.8%)** vs **109–88 (55.3%)** previously.
+
+## BP08-specific arm A/B (worst/best BP08 decks, 200 games/seat, paired)
+
+| Arm | `bp8_1YCV04` | `bp8_2K6640` | `bp8_8BQ0C` | Result |
+|---|---:|---:|---:|---|
+| `V15_PAIR_ORDER` | +0.5 pp (0/1) | 0 (0/0) | 0 (0/0) | neutral |
+| `V15_FOLLOWUP_ORDER` | +0.5 pp (0/1) | −1.0 (2/0) | 0 (2/2) | neutral |
+| `V15_MULLIGAN_FIX` | +2.0 (16/20) | +0.5 (27/28) | −3.0 (38/32) | mixed, no win |
+| `V15_BOARD_ADV` | −1.0 (2/0) | 0 | −0.5 | neutral |
+| `V15_CENTER_SETUP` | 0 | 0 | 0 | no effect |
+| `V15_WAITROOM` | 0 | **−6.5 pp (19/6, p=0.015)** | +1.5 | harmful on the search deck |
+| `V15_MATCHPOINT` | +2.0 (12/16) | 0 | −1.5 | neutral |
+
+No arm unlocks the BP08 search decks; all stay default OFF. Reading the games
+shows v15 **does** use the abilities (it plays `bp8-004`'s ability-theft 起動
+three times across T4–T6 in one game) — the missing piece is planning *around*
+their prerequisites (deck-size for `bp8-019`, keeping 桂城泉 active for
+`bp8-007`, theft-target quality), which the 1-turn leaf cannot price. That is a
+new gap, distinct from the already-measured arms.
 
 ## Measurement log
 
