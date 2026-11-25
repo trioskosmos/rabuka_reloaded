@@ -53,6 +53,7 @@ fn live_start_optional_bottom_mill_removes_bottom_card_from_deck() {
     // The optional-cost choice is ["No", "Yes"] — accept with option 1.
     let mut guard = 0;
     while game.has_pending_choice() && guard < 4 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game.select_option(1);
         guard += 1;
     }

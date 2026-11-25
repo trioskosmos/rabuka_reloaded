@@ -49,6 +49,7 @@ fn q148_blade_total_active_members() {
 
     let mut safety = 0;
     while game.has_pending_choice() && safety < 30 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectHeartColor"]);
         safety += 1;
         game.try_select_indices(&[0]).unwrap_or_default();
     }
@@ -97,6 +98,7 @@ fn q148_blade_total_includes_waited_member() {
 
     let mut safety = 0;
     while game.has_pending_choice() && safety < 30 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectHeartColor"]);
         safety += 1;
         game.try_select_indices(&[0]).unwrap_or_default();
     }
@@ -144,6 +146,7 @@ fn q148_blade_total_below_threshold() {
 
     let mut safety = 0;
     while game.has_pending_choice() && safety < 30 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectHeartColor"]);
         safety += 1;
         game.try_select_indices(&[0]).unwrap_or_default();
     }

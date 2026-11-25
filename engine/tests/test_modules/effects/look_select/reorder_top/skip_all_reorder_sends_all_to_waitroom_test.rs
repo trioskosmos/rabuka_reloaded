@@ -24,6 +24,7 @@ fn pl_hs_bp2_003_r_live_start_skip_reorder_sends_all_three_to_waitroom() {
     game.select_option(0);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 12 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         guard += 1;
         game.select_indices(&[]);
     }

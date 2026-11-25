@@ -124,6 +124,7 @@ fn sp_bp1_007_debut_noop_when_waitroom_has_no_live_card() {
 
     let mut safety = 0;
     while game.has_pending_choice() && safety < 30 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         safety += 1;
         game.dbg_events(5);
         game.select_indices(&[]);

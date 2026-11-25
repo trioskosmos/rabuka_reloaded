@@ -50,6 +50,7 @@ fn pl_hs_cl1_012_cl_tied_scores_retrieve_expensive_revealed_member_not_cheap_mem
     );
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         guard += 1;
         game.select_indices(&[0]);
     }

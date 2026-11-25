@@ -105,6 +105,7 @@ fn fire_debut_accept(game: &mut TestGame, me: i16) {
     game.select_option(0);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         guard += 1;
         game.select_indices(&[0]);
     }

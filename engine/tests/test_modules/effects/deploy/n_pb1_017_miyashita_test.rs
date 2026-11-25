@@ -17,7 +17,10 @@ fn miyashita_pay_2e_deploys() {
     game.play_to_stage(miya, MemberArea::Center);
     assert!(game.has_pending_choice(), "pay 2E prompt");
     game.select_option(1);
-    let mut s=0; while game.has_pending_choice() && s<5 { s+=1; game.select_indices(&[0]); }
+    let mut s=0; while game.has_pending_choice() && s<5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectPosition"]);
+        s+=1; game.select_indices(&[0]);
+    }
     assert!(game.state.player1.stage.stage.contains(&miya_hand));
 }
 #[test]
@@ -35,7 +38,10 @@ fn miyashita_skip_no_deploy() {
     game.play_to_stage(miya, MemberArea::Center);
     assert!(game.has_pending_choice());
     game.select_option(0);
-    while game.has_pending_choice() { game.select_indices(&[]); }
+    while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
+        game.select_indices(&[]);
+    }
     assert!(game.state.player1.hand.cards.contains(&miya_hand));
 }
 #[test]
@@ -52,7 +58,15 @@ fn miyashita_no_eligible_no_deploy() {
     game.play_to_stage(miya, MemberArea::Center);
     assert!(game.has_pending_choice());
     game.select_option(1);
-    let mut s=0; while game.has_pending_choice() && s<5 { s+=1; let _=game.try_select_indices(&[]); let _=game.try_select_indices(&[0]); }
+    // The old double-`try_` loop discarded both Results and answered twice per
+    // iteration. This bounded loop names the prompt kinds and declines them,
+    // failing loudly on anything unexpected.
+    let mut s=0;
+    while game.has_pending_choice() && s<5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
+        s+=1;
+        game.select_indices(&[]);
+    }
     assert!(game.state.player1.hand.cards.contains(&filler));
 }
 #[test]

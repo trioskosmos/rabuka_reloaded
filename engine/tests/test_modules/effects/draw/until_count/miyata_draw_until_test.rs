@@ -31,6 +31,7 @@ fn fill_deck(game: &mut TestGame, n: usize) {
 fn drain(game: &mut TestGame) {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[]);
         guard += 1;
     }

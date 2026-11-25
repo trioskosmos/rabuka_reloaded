@@ -34,6 +34,7 @@ fn pl_s_bp5_019_l_two_own_success_cards_retrieve_two_revealed_members() {
     game.select_indices(&[0, 1]);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectCard"]);
         guard += 1;
         game.select_indices(&[0]);
     }

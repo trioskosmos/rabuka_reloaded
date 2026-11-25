@@ -223,6 +223,7 @@ fn eli_bp5_no_eligible_look_discards_all() {
     // Drain look choices (with no eligible, engine may auto-discard)
     let mut safety = 0;
     while game.has_pending_choice() && safety < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         safety += 1;
         game.select_indices(&[]);
     }
@@ -263,6 +264,7 @@ fn eli_bp5_look_select_optional_skip_keeps_hand() {
     // Drain look choices, skip optional select even though eligible exists
     let mut safety = 0;
     while game.has_pending_choice() && safety < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         safety += 1;
         game.select_indices(&[]);
     }

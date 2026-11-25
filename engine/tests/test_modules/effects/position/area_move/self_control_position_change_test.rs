@@ -41,6 +41,7 @@ fn seira_area_move_wait_blocked_by_immunity() {
     game.activate_ability(seira);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectPosition"]);
         guard += 1;
         let t = game.pending_choice_type();
         match t.as_deref() {
@@ -77,6 +78,7 @@ fn advance_to_live_start(game: &mut TestGame, live_card: i16) {
     game.pass(); // LiveCardSetP2
     game.pass(); // LiveStart
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectPosition"]);
         game.drain_auto_ability_choices();
     }
 }

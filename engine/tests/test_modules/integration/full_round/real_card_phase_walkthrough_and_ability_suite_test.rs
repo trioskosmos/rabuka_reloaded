@@ -1030,6 +1030,7 @@ fn ayumu_live_start_triggers() {
 
     // Pay the cost: discard the named copy (handling sequential prompts)
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_indices(&[0]);
     }
 
@@ -2880,6 +2881,7 @@ fn turn_limit_prevents_second_activation() {
     game.activate_ability(chika);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         guard += 1;
         match game.get_pending_choice() {
             rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[0]),
@@ -2905,6 +2907,7 @@ fn turn_limit_prevents_second_activation() {
     }
     let mut guard2 = 0;
     while game.has_pending_choice() && guard2 < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         guard2 += 1;
         game.select_indices(&[]);
     }

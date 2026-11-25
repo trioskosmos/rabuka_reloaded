@@ -160,6 +160,7 @@ fn one_energy_live_success_with_zero_energy_neither_pays_nor_draws() {
         "ライブ成功時",
     );
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectTarget"]);
         game.select_option(1);
     }
     // Answer what cannot be declined, decline what can: a mandatory

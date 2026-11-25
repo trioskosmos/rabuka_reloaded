@@ -80,6 +80,7 @@ fn hanao_declining_the_banking_returns_the_looked_card_to_the_deck() {
     let mut guard = 0;
     let mut declined = 0;
     while game.has_pending_choice() && guard < 6 {
+        game.assert_choice_kind(&["SelectCard", "SelectHeartColor"]);
         guard += 1;
         game.select_indices(&[]);
         declined += 1;
@@ -128,6 +129,7 @@ fn hanao_accepting_the_banking_sends_the_card_to_the_waitroom() {
     let mut guard = 0;
     let mut answered = 0;
     while game.has_pending_choice() && guard < 6 {
+        game.assert_choice_kind(&["SelectCard", "SelectHeartColor"]);
         guard += 1;
         game.select_indices(&[0]);
         answered += 1;

@@ -49,6 +49,7 @@ fn baton_touch_live_recovery_source(game: &mut TestGame, ginko: i16) {
     game.play_to_stage_baton(ginko, MemberArea::Center);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
         guard += 1;
     }

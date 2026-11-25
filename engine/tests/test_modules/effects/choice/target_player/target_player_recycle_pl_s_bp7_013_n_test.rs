@@ -25,6 +25,7 @@ fn pl_s_bp7_013_n_choose_self_recycles_members_preserves_live() {
     }
     let mut picked = 0;
     while game.has_pending_choice() && picked < 4 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         let idxs: Vec<usize> = game
             .state
             .player1
@@ -105,6 +106,7 @@ fn pl_s_bp7_013_n_choose_opponent_active_player_selects_recycled_members() {
     );
     let mut picked = 0;
     while game.has_pending_choice() && picked < 4 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         let filtered_idxs = match game.state.get_pending_choice() {
             Some(rabuka_engine::ability::types::Choice::SelectCard {
                 filtered_indices: Some(idxs),

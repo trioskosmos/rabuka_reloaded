@@ -91,6 +91,7 @@ fn s2_pb1_006_opponent_drag_arms_per_move() {
     game.try_play_to_stage_for(Side::P2, mover1, MemberArea::Center)
         .expect("p2 debut of mover1");
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         answer_choice(&mut game, 0);
     }
     scan_autos_both(&mut game);

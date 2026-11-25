@@ -113,6 +113,7 @@ fn group_gated_debut_saintsnow_stage_formation_change_grants_blade() {
     // Drive the formation-change moves (each member picks a destination).
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget", "SelectPosition"]);
         guard += 1;
         let t = game.pending_choice_type();
         // For position/destination selections choose a real move; otherwise skip.
@@ -159,6 +160,7 @@ fn group_gated_debut_non_group_member_no_formation() {
     // Drain anything that appears.
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget", "SelectPosition"]);
         guard += 1;
         game.select_indices(&[]);
     }
@@ -185,6 +187,7 @@ fn group_gated_formation_no_move_no_blade() {
     // Choose "stay" destinations for every member (no movement).
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget", "SelectPosition"]);
         guard += 1;
         let t = game.pending_choice_type();
         match t.as_deref() {

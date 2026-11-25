@@ -63,6 +63,7 @@ fn dia_keeps_one_on_bottom_rest_to_waitroom() {
     let mut guard = 0;
     let mut selected = false;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectCard"]);
         guard += 1;
         if !selected {
             game.select_indices(&[0]);

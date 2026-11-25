@@ -28,6 +28,7 @@ fn wwd_pl_sp_bp7_027_l_accept_energy_return_while_ahead_grants_score_bonus() {
     game.select_option(1);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectTarget"]);
         guard += 1;
         game.select_indices(&[0]);
     }

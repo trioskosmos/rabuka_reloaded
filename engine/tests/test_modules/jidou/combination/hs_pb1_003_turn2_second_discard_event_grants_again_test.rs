@@ -70,6 +70,7 @@ fn trigger_auto(game: &mut TestGame) {
     game.state.process_pending_auto_abilities(&pid);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 8 {
+        game.assert_choice_kind(&[]);
         guard += 1;
         game.select_indices(&[0]);
     }

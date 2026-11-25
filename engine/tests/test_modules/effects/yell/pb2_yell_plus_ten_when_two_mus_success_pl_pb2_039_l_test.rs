@@ -101,6 +101,7 @@ fn cheer_checks_with(zone: &[&str]) -> u8 {
     game.state.process_pending_auto_abilities(&pid);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&[]);
         game.select_indices(&[]);
         guard += 1;
     }

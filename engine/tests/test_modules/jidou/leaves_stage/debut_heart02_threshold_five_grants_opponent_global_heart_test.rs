@@ -17,7 +17,10 @@ fn s_bp5_010_with_5_heart02_triggers_global() {
     game.give_energy(15);
     for _ in 0..5 { let f=game.id("PL!-sd1-010-SD"); game.state.player1.main_deck.cards.push(f); }
     game.play_to_stage(chika, MemberArea::RightSide);
-    while game.has_pending_choice() { game.select_indices(&[]); }
+    while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
+        game.select_indices(&[]);
+    }
     assert!(game.state.player1.stage.stage.contains(&chika));
 }
 #[test]

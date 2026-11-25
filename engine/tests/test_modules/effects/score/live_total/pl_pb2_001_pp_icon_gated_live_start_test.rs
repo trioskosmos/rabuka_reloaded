@@ -99,6 +99,7 @@ fn run(zone: &[&str], waitroom: &[&str]) -> Ran {
     game.state.process_pending_auto_abilities(&pid);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 6 {
+        game.assert_choice_kind(&[]);
         game.select_indices(&[0]);
         guard += 1;
     }

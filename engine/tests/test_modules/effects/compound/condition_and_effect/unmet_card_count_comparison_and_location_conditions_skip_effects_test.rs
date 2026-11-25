@@ -104,6 +104,7 @@ fn location_condition_negative_too_few_cards() {
     let _ = game.try_activate_ability(emma);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         guard += 1;
         game.select_indices(&[]);
     }

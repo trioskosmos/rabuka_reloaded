@@ -49,6 +49,7 @@ fn issue4_izumi_self_gains_heart_with_other_member_on_stage() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
@@ -83,6 +84,7 @@ fn issue4_izumi_no_other_member_no_heart() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
@@ -122,6 +124,7 @@ fn issue6_you_timed_heart_zero_for_setup_members() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectHeartColor") | Some("SelectHeartType") => game.select_indices(&[0]),
@@ -165,6 +168,7 @@ fn issue7_mifune_live_start_select_and_check() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
         } else {
@@ -206,6 +210,7 @@ fn issue9_karin_select_from_discard_place_on_deck() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
         } else {
@@ -228,6 +233,7 @@ fn issue9_karin_select_from_discard_place_on_deck() {
 fn drain_choices(game: &mut TestGame) {
     let mut safety = 0;
     while game.has_pending_choice() && safety < 30 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         safety += 1;
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
@@ -284,6 +290,7 @@ fn karin_edge_0_waited_members() {
 fn drain_with_select_first(game: &mut TestGame) {
     let mut safety = 0;
     while game.has_pending_choice() && safety < 30 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         safety += 1;
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
@@ -416,6 +423,7 @@ fn karin_edge_2_waited_2_niji_select_both() {
 
     let mut safety = 0;
     while game.has_pending_choice() && safety < 30 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         safety += 1;
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
@@ -574,6 +582,7 @@ fn issue11_shizuku_score_floor_at_zero() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
         } else {
@@ -610,6 +619,7 @@ fn issue12_compass_activate_dollchestra_live_start() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
         } else {
@@ -647,6 +657,7 @@ fn issue12_compass_can_activate_sayaka_live_start_again_q243() {
 
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         guard += 1;
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_option(1);
@@ -696,6 +707,7 @@ fn issue12_compass_can_activate_sayaka_p_plus_live_start_again_q243() {
 
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         guard += 1;
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_option(1);
@@ -839,6 +851,7 @@ fn issue13_mia_shared_colour_grants_one_blade() {
     game.play_to_stage(mia, MemberArea::Center);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
             game.select_indices(&[]);
         } else {
@@ -864,6 +877,7 @@ fn issue13_mia_shared_colour_grants_one_blade() {
 fn saikou_drain(game: &mut TestGame) {
     let mut safety = 0;
     while game.has_pending_choice() && safety < 20 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget", "SelectHeartColor"]);
         safety += 1;
         game.select_indices(&[]);
     }

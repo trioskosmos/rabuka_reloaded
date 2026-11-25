@@ -108,6 +108,7 @@ fn setup_mari_with_waitroom(game: &mut TestGame, bottom_card: i16, extra_waitroo
 fn accept_optional_discard(game: &mut TestGame) {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 6 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game.select_option(1);
         guard += 1;
     }
@@ -205,6 +206,7 @@ fn mari_skip_optional_discard_moves_nothing() {
     // Decline the optional discard: ["No","Yes"] → option 0.
     let mut guard = 0;
     while game.has_pending_choice() && guard < 6 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game.select_option(0);
         guard += 1;
     }

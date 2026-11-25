@@ -158,6 +158,7 @@ fn izumi_bp5_look_no_eligible_auto_discards() {
     // No eligible in top 5 (all filler), should auto-discard 5 to waitroom and end
     let mut safety = 0;
     while game.has_pending_choice() && safety < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         safety += 1;
         game.select_indices(&[]);
     }

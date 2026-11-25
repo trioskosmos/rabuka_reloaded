@@ -67,6 +67,7 @@ fn live_start_discard_reactivate_heart_activates_wait_both_gain_heart04() {
 
     // Optional cost: discard 2 cards. Say yes.
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0, 1]);
     }
 
@@ -188,6 +189,7 @@ fn live_start_discard_reactivate_heart_no_wait_members_no_heart() {
     trigger_discard_reactivate_heart_live_start(&mut game, emma);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0, 1]);
     }
 
@@ -224,6 +226,7 @@ fn live_start_discard_reactivate_heart_alone_no_other_members_no_heart() {
     trigger_discard_reactivate_heart_live_start(&mut game, emma);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0, 1]);
     }
 
@@ -259,6 +262,7 @@ fn live_start_discard_reactivate_heart_active_member_not_affected() {
     trigger_discard_reactivate_heart_live_start(&mut game, emma);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0, 1]);
     }
     // Observed: only one wait member is eligible → the change_state leg

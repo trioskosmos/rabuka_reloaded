@@ -99,6 +99,7 @@ fn debut_mill_two_live_fourth_q226_no_live_in_discard_no_prompt() {
     // Drain any pending (if appears, skip)
     let mut safety = 0;
     while game.has_pending_choice() && safety < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         safety += 1;
         game.select_indices(&[]);
     }

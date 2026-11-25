@@ -28,6 +28,7 @@ fn himeno_front_3_opponents_select_left_moves_to_center() {
     game.play_to_stage(himeno, MemberArea::Center);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game.select_option(0);
     }
 
@@ -55,6 +56,7 @@ fn himeno_front_1_opponent_at_left_moves_to_center() {
     game.play_to_stage(himeno, MemberArea::Center);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game.select_option(0);
     }
 
@@ -84,6 +86,7 @@ fn himeno_front_on_left_opponent_moves_to_right() {
     game.play_to_stage(himeno, MemberArea::LeftSide);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game.select_option(0);
     }
 
@@ -111,6 +114,7 @@ fn himeno_front_on_right_opponent_moves_to_left() {
     game.play_to_stage(himeno, MemberArea::RightSide);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         // First option is "left" (index 0), which IS the front of right.
         // Select "center" (index 1) as the source instead.
         game.select_option(1);

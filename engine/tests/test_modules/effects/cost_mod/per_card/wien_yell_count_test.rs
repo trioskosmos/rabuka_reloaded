@@ -35,6 +35,7 @@ fn advance_past_live_start(game: &mut TestGame) {
     game.pass();
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[]);
         guard += 1;
     }

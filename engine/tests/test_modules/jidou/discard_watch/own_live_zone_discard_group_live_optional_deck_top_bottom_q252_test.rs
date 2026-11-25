@@ -114,6 +114,7 @@ fn own_live_zone_discard_optional_deck_e2e_heart_failure_triggers() {
     // deck-top/bottom placement → ACCEPT it ([0]) so she relocates the live.
     for _ in 0..8 {
         while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectCard", "SelectTarget"]);
             game.select_indices(&[0]);
         }
         game.pass();
@@ -159,6 +160,7 @@ fn own_live_zone_discard_optional_deck_e2e_heart_success_no_trigger() {
     game.set_live_card(hpt);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectCard", "SelectTarget"]);
         assert!(
             game.pending_choice_type().is_some(),
             "live-setup prompt must carry a choice identity"
@@ -227,6 +229,7 @@ fn own_live_zone_discard_optional_deck_e2e_cannot_live_triggers() {
 
     // Handle any remaining pending choices (position selection etc.)
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectCard", "SelectTarget"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectPosition") => {
                 game.select_indices(&[0]);

@@ -291,26 +291,34 @@ pub fn best_mulligan_mask(gs: &GameState, me: u8, db: &CardDatabase) -> u32 {
         let excess_t1 = kept_t1.saturating_sub(2) as f64 * 0.12;
         let cannot_live_pen = kept_cannot_live as f64 * 0.25;
         let guide_bonus = if guide_fixes() {
-            let mut starter_quality = 0.0f64;
+            let mut best_starter = 0.0f64;
+            let mut kept_cost2 = 0usize;
             for (i, r) in hand_roles.iter().enumerate() {
                 if (mask & (1u32 << i)) != 0 || !r.is_t1_member {
                     continue;
                 }
+                if r.cost <= 2 {
+                    kept_cost2 += 1;
+                }
                 if let Some(card) = db.get_card(hand[i]) {
                     let ab: &str = &card.ability;
+                    let mut q = 0.015 * f64::from(card.blade);
                     if ["手札に加える", "上から", "アクティブにする", "控え室から",
                         "エネルギーデッキから"]
                         .iter()
                         .any(|kw| ab.contains(kw))
                     {
-                        starter_quality += 0.12;
+                        q += 0.08;
                     }
-                    starter_quality += 0.02 * f64::from(card.blade);
+                    if q > best_starter {
+                        best_starter = q;
+                    }
                 }
             }
-            // Guides distinguish a deliberate 2+2 opening from a lone 4-cost.
-            let dual2 = if kept_t1 >= 2 { 0.15 } else { 0.0 };
-            starter_quality + dual2
+            // Genuine 2+2 opening: two members with cost <= 2 (playable together
+            // on T1's 4 energy), NOT two 4-cost members!
+            let dual2 = if kept_cost2 >= 2 { 0.14 } else { 0.0 };
+            best_starter + dual2
         } else {
             0.0
         };

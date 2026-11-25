@@ -17,6 +17,7 @@ fn tomari_sp_bp7_022_activation_with_energy_returns_one_energy_and_leaves_center
     game.activate_ability(me);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget", "SelectPosition"]);
         guard += 1;
         game.select_indices(&[0]);
     }

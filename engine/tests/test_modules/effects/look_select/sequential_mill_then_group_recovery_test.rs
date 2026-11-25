@@ -121,6 +121,7 @@ fn resolve_with_milled(game: &mut TestGame, milled: &[&str]) -> (Pools, Pools) {
     game.select_indices(&[0]);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 6 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         guard += 1;
         game.select_indices(&[0]);
     }

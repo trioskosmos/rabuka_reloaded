@@ -20,6 +20,7 @@ fn pl_sp_pb2_007_r_paid_three_energy_recovers_liella_live() {
     game.select_option(1);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         guard += 1;
         game.select_indices(&[0]);
     }

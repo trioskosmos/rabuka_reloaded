@@ -126,6 +126,7 @@ fn play_and_answer(game: &mut TestGame, card: i16) {
     game.play_to_stage(card, MemberArea::Center);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 8 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         guard += 1;
         game.select_indices(&[0]);
     }

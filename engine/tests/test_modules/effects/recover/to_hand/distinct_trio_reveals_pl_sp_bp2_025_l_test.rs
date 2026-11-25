@@ -24,6 +24,7 @@ fn pl_sp_bp2_025_l_two_distinct_trio_names_retrieve_revealed_card_to_hand() {
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         guard += 1;
         game.select_indices(&[0]);
     }

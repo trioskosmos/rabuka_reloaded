@@ -40,6 +40,7 @@ fn pl_s_bp6_007_r_energy_cost_grants_aqours_constant_score_abilities() {
     );
     let mut guard = 0;
     while game.has_pending_choice() && guard < 8 {
+        game.assert_choice_kind(&["SelectCard", "SelectTarget"]);
         guard += 1;
         match game.pending_choice_type().as_deref() {
             Some("SelectTarget") => game.select_option(0),
@@ -82,6 +83,7 @@ fn hanamaru_q_constant_score_success_threshold_matrix() {
         );
         let mut guard = 0;
         while game.has_pending_choice() && guard < 8 {
+        game.assert_choice_kind(&["SelectCard", "SelectTarget"]);
             guard += 1;
             game.select_indices(&[0, 1]);
         }

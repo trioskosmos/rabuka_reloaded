@@ -225,6 +225,7 @@ fn cl1008_self_to_waitroom_retrieves_hasunosora() {
     // Drain the retrieval selection prompt.
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         guard += 1;
         game.select_indices(&[0]);
     }

@@ -41,9 +41,11 @@ fn dia_choose_blade() {
     game.state.player1.stage.stage = [aqours, -1, filler];
     debut_play(&mut game, dia, 15, MemberArea::Center);
     while game.state.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_option(0);
     }
     while game.state.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_indices(&[0]);
     }
 
@@ -69,6 +71,7 @@ fn bouken_three_options() {
     advance_to_live_card_set_p1(&mut game);
 
     while game.state.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         if let Some(ref pc) = game.state.get_pending_choice_json() {
             if let Some(opts) = pc
                 .as_object()
@@ -437,6 +440,7 @@ fn bouken_gain_ability_draws_on_live_success() {
 
     // The LiveStart choice should appear
     while game.state.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_option(0);
     }
 
@@ -504,6 +508,7 @@ fn bouken_gain_ability_no_draw_on_failed_live() {
     trigger_ability(&mut game, bouken, "ライブ開始時");
 
     while game.state.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_option(0);
     }
 

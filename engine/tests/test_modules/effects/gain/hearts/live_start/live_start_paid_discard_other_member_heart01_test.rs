@@ -26,6 +26,7 @@ fn pl_bp4_013_n_paid_discard_grants_other_member_heart01() {
     game.select_option(0);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         guard += 1;
         game.select_indices(&[0]);
     }

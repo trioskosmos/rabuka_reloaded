@@ -631,6 +631,7 @@ impl TestGame {
                 return;
             }
             while self.has_pending_choice() {
+        self.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
                 self.select_indices(&[0]);
             }
         }

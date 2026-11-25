@@ -171,6 +171,7 @@ fn q278_ability_placed_card_and_joint_are_counted_at_live_start() {
     game.activate_ability(shizuku);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 8 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[0]);
         guard += 1;
     }

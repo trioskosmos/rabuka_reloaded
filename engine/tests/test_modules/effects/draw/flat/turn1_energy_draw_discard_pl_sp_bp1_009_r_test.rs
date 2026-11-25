@@ -38,6 +38,7 @@ fn activate_resolving_choices(game: &mut TestGame, card_id: i16) {
         .expect("activation failed");
     let mut steps = 0;
     while game.has_pending_choice() && steps < 15 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         steps += 1;
         answer_choice(game, 0);
     }

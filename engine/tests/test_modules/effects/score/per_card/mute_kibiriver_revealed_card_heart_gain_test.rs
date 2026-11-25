@@ -34,6 +34,7 @@ fn mute_kibiriver_normal_flow() {
 
     // Handle pending choice — select a card
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         let acts = game.generated_actions();
         if !acts.is_empty() {
             game.select_generated(0);
@@ -126,6 +127,7 @@ fn mute_kibiriver_no_kasumi_in_revealed_no_selection() {
     // Reveal 4 filler, no Kasumi to select → should have no SelectCard or auto-skip
     // The ability should still discard the 4 revealed
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         let acts = game.generated_actions();
         if !acts.is_empty() { game.select_generated(0); } else { game.select_indices(&[]); }
         game.drain_auto_ability_choices();
@@ -177,7 +179,8 @@ fn mute_kibiriver_multiple_kasumi_in_revealed_select_one() {
     game.state.process_pending_auto_abilities(&pid);
     assert!(game.has_pending_choice(), "should have selection with multiple Kasumi");
     game.select_indices(&[0]);
-    while game.has_pending_choice() { game.select_indices(&[]); game.drain_auto_ability_choices(); }
+    while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]); game.select_indices(&[]); game.drain_auto_ability_choices(); }
     assert!(!game.has_pending_choice());
     // 「公開したカードをすべて控え室に置く」 — ALL revealed cards, so both
     // Kasumi (selected and not) and both fillers land there. Identity first,

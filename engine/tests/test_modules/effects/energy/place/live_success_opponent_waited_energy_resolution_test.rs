@@ -129,6 +129,7 @@ fn live_success_places_one_waited_energy_card_for_the_opponent() {
         probe.set_live_card(live);
         probe.advance_to_phase(Phase::Active);
         while probe.has_pending_choice() {
+        probe.assert_choice_kind(&["SelectAutoAbility"]);
             probe.select_indices(&[0]);
         }
         assert!(

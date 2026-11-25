@@ -27,6 +27,7 @@ fn setup_p1_deck(game: &mut TestGame, live_ids: &[i16]) {
 /// Decline skippable prompts; accept mandatory selections (first option).
 fn answer_prompts(game: &mut TestGame) {
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         let actions = rabuka_engine::game_setup::generate_possible_actions(&game.state);
         if actions
             .iter()
@@ -113,6 +114,7 @@ fn live_success_recovery_removes_only_revealed_live_leaving_zero_score_modifier_
     // Process all pending choices: auto-skip yell-triggered abilities,
     // but explicitly select a card for Kanan's non-optional move.
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         let actions = rabuka_engine::game_setup::generate_possible_actions(&game.state);
         let has_skip = actions
             .iter()

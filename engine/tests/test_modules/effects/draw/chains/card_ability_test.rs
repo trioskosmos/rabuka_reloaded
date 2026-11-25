@@ -134,6 +134,7 @@ fn rurino_ozora_only_selects_mirakura_cards() {
     // Resolve any pending choices (select first eligible card each time)
     let mut safety = 0;
     while game.has_pending_choice() && safety < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_indices(&[0]);
         safety += 1;
     }
@@ -184,6 +185,7 @@ fn rurino_ozora_optional_cost_no_payment() {
 
     // Handle auto-ability + cost choice: decline the optional cost
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[0]),
             Some("SelectCard") => game.select_indices(&[]), // decline cost
@@ -1055,6 +1057,7 @@ fn play_mia_select_option(game: &mut TestGame, mia_id: i16, option_index: usize)
     game.play_to_stage(mia_id, rabuka_engine::zones::MemberArea::Center);
     let mut safety = 0;
     while game.has_pending_choice() && safety < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[0]),
             Some("SelectTarget") => game.select_option(option_index as i16),

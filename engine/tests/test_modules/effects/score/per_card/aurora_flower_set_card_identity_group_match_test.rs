@@ -118,6 +118,7 @@ fn aoku_haruka_live_start_scores_with_aurora_in_discard() {
     game.pass();
     game.pass();
     while game.has_pending_choice() {
+        game.assert_choice_kind(&[]);
         game.select_option(0);
     }
 
@@ -164,6 +165,7 @@ fn aoku_haruka_live_start_no_score_when_aurora_missing() {
     game.pass();
     game.pass();
     while game.has_pending_choice() {
+        game.assert_choice_kind(&[]);
         game.select_option(0);
     }
 
@@ -212,6 +214,7 @@ fn aoku_haruka_live_start_fails_with_only_non_suzu_live_cards() {
     game.pass();
     game.pass();
     while game.has_pending_choice() {
+        game.assert_choice_kind(&[]);
         game.select_option(0);
     }
 

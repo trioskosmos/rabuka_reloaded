@@ -64,6 +64,7 @@ fn run(waitroom: &[&str], success: &[&str]) -> (i32, bool, Vec<i16>) {
     game.activate_ability(me);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 5 {
+        game.assert_choice_kind(&[]);
         game.select_indices(&[0]);
         guard += 1;
     }

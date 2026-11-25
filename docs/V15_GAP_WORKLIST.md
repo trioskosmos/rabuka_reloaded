@@ -8,8 +8,10 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
 ## Tier 1 — concrete bugs
 
 - [x] **B1. `project_live_start_full_cached` missing Rule 8.2.2 draw-on-set.**
-  Fixed: after setting `k` lives, draw `k` cards (mirrors `phases.rs`), so hand
-  size and `main_deck.len()` are correct for LiveStart hand-size checks and
+  Fixed: uses `make_fair_search_root` (no deck-order peeking) and draws
+  `live_hand_indices.len() + junk_hand_indices.len()` cards (previously only
+  drew `live_ids.len()` and read real deck order), so hand size and
+  `main_deck.len()` are fair and exact for LiveStart hand-size checks and
   mid-yell refresh.
 - [x] **B2. `choice_eval::choose_choice_action` blind spots.** Fixed:
   card-quality hand value instead of `hand.len()*0.025`; dedup key now includes
@@ -105,10 +107,39 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
 | `V15_MATCHPOINT` | 55.0→55.5 (15/16, p=1.00) | 57.0→57.5 (10/11, p=1.00) | neutral |
 | `V15_DOUBLE_BATON` (earlier batch) | 15/16 p=1.00 | 13/15 p=0.85 | neutral |
 
-No arm clears the bar. All stay default OFF; `V15_MAIN_CHOICE` was removed for
-a 30× slowdown. The conclusion of the whole review is that v15's current
-1-turn leaf is a flat local optimum: rule-correctness bug fixes (B1/B2/B4/S8)
-can be shipped, but every strategic "improvement" measured neutral or worse.
+No arm cleared promotion in the earlier 200g/seat pass — **however**, a follow-up
+code audit (2026-11-25) found concrete bugs in several of those arms (`V15_WAITROOM`
+was computed and never added to `dev_v`, `V15_CENTER_SETUP` ran after Pass 1 already
+chose `best_root_idx`, `V15_MULLIGAN_FIX` credited two 4-costs as a `2+2` opening,
+and B1 only drew `live_ids.len()` from the unshuffled real deck).
+
+## Follow-up audit, bug fixes & Main-phase ceiling probe (2026-11-25)
+
+### 1. Main-phase ceiling probe (`v15probe` vs `v15`, both seats)
+Unlike the Live-Set phase (`vbr15` ≈ 49.75%, ~0 pp ceiling), the **Main phase has
++8–10 pp of real headroom** left on the table:
+
+| Probe | Deck | P1 (`v15probe`) | P2 (`v15probe`) | Both Seats |
+|---|---|---:|---:|---:|
+| `V15_PROBE_OMNISCIENT=1` (100g/seat) | `aqours_cup` | 66–31 (3d) | 52–48 | **118–79 (59.9%)** |
+| `V15_PROBE_OMNISCIENT=1` (100g/seat) | `5CP3Z idou` | 60–40 | 55–43 (2d) | **115–83 (58.1%)** |
+| **Omniscient combined (400g)** | 2 decks | 126–71 | 107–91 | **233–162 (59.0%, +9.0 pp)** |
+| `V15_PROBE_DETS=8` (fair CRN, 50g P1) | `aqours_cup` | 32–14 (4d) | *(running)* | **69.6% decisive as P1** |
+
+### 2. Re-measured fixed arms (`v15` vs `v8`, 400g/deck, seed 11 + holdout seed 23)
+
+| Arm | `aqours_cup` | `5CP3Z idou` | `nijigaku_cup` | Total | Δ vs Base |
+|---|---:|---:|---:|---:|---:|
+| **`v15` Base (seed 11)** | 301–97 | 294–106 | 279–120 | **874–323 (73.02%)** | — |
+| **`V15_WAITROOM=1` (seed 11, wired into `dev_v`)** | **307–91** | **299–99** | **293–104** | **899–294 (75.36%)** | **+2.34 pp (+25 wins)** |
+| **`V15_WAITROOM=1` (holdout seed 23)** | **303–96** (vs 300–99) | 288–112 (vs 294–106) | **297–100** (vs 293–106) | **888–308** (vs 887–311) | **+0.25 pp** (pooled 2,400g: **+1.27 pp**, 5/6 cells positive) |
+| **`V15_MULLIGAN_FIX=1` (seed 11, `cost<=2` fix)** | **310–88** | 290–110 | **283–116** | **883–314 (73.77%)** | **+0.75 pp** |
+| **`V15_FAST_CHOICE=1` (seed 11, O(1) in-DAG)** | 301–97 (25.8s vs 52.5s) | 290–110 (11.1s vs 15.3s) | 275–123 (15.5s vs 47.8s) | **866–330 (72.41%)** | −0.61 pp, **2.2× faster** |
+| **`V15_CENTER_SETUP=1` (seed 11, wired into `dev_v`)** | 301–97 | 295–105 | 279–120 | **875–322 (73.10%)** | +0.08 pp |
+
+All arms remain default OFF pending full 6-deck both-seats validation. The strategic
+takeaway is clear: **1-turn linear `dev_v` nudges cap out at ~1–2 pp**, while
+**multi-turn Main-phase planning (`v15probe`) has +8–10 pp of real Elo headroom**.
 
 ## Measurement log
 

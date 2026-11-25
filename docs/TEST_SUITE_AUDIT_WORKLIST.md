@@ -63,10 +63,12 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `pool_alloc`, `replay` (bot tests were REMOVED in a prior pruning pass per user)
 
 ## 6. Drain-loop burn-down
-- [ ] `DRAIN_LOOP_BASELINE.json`: 89 sites / 61 files (from 345/154) — 256 sites cleared.
-      Replaced `while has_pending_choice() { select([0]) }` with strict
-      `drain_choices_strict(&[], &[])` (no prompt expected), `(&["SelectCard"], &[0])`,
-      or a `match Choice` helper with a loud fallback.
+- [x] `DRAIN_LOOP_BASELINE.json`: **0 sites / 0 files** (from 345/154) — all 345
+      blind drains cleared. Replaced `while has_pending_choice() { select([0]) }`
+      with `drain_choices_strict` (no prompt expected), `drain_choices_taking`
+      (named allow-list, first option per prompt kind), or the `assert_choice_kind`
+      gate inside guard-based loops. The empty baseline now acts as a ban: any
+      new blind drain is a ratchet violation.
 
 ## Verification log
 - 2026-11-25: 4920 passed / 0 failed; 7/7 gates PASS. All 7 quick-win smells cleared;
@@ -95,3 +97,6 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 75 more blind-drain sites
   (51 files) — guard-based loops gained the new `assert_choice_kind` gate and
   uniform loops moved to named strict drains; baseline 164→89.
+- 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. Final 89 blind-drain sites
+  cleared (guard loops + one-line loops + a doc-comment false positive);
+  DRAIN_LOOP_BASELINE.json is empty — the ratchet is now a ban.

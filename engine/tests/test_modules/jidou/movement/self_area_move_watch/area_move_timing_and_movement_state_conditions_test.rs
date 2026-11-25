@@ -29,6 +29,7 @@ fn advance_to_live_start(game: &mut TestGame, live_card: i16) {
     game.pass(); // LiveCardSetP2
     game.pass(); // LiveStart
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.drain_auto_ability_choices();
     }
 }

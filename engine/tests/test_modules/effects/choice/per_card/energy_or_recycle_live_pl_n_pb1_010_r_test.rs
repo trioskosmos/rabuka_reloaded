@@ -54,6 +54,7 @@ fn pl_n_pb1_010_r_energy_option_activates_exactly_one_energy() {
         "登場",
     );
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_choice_option(0);
     }
 
@@ -127,6 +128,7 @@ fn pl_n_pb1_010_r_recycle_live_option_puts_a_chosen_live_on_the_deck_top() {
     game.add_to_hand(member);
     game.play_to_stage(member, MemberArea::Center);
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_choice_option(1);
     }
 

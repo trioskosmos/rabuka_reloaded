@@ -23,6 +23,7 @@ fn mei_bp7_018_n_paid_live_discard_looks_five_and_takes_one() {
 
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         guard += 1;
         game.select_indices(&[0]);
     }

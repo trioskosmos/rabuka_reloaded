@@ -442,7 +442,9 @@ pub(crate) fn project_live_start_full_cached(
     }
 
     let sim_owned: Option<GameState> = if needs_live_start_sim(gs, me, db, &live_ids) {
-        let mut sim = gs.sim_clone();
+        // Fair-shuffled root so Rule 8.2.2 draw-on-set and LiveStart draw/peek
+        // abilities never read the real top of `main_deck`.
+        let mut sim = super::main_dag::make_fair_search_root(gs, me);
         let me_id = sim.seat_player(me).id.clone();
 
         let mut remove_indices: Vec<usize> =
@@ -463,6 +465,7 @@ pub(crate) fn project_live_start_full_cached(
 
         remove_indices.sort_unstable_by(|a, b| b.cmp(a));
         remove_indices.dedup();
+        let set_draw_count = remove_indices.len();
         {
             let p = sim.seat_player_mut(me);
             for hi in remove_indices {
@@ -474,12 +477,10 @@ pub(crate) fn project_live_start_full_cached(
                 let _ = p.live_card_zone.add_card(cid, db);
             }
             p.live_card_zone.face_up = true;
-            // Rule 8.2.2/8.2.4: setting k live cards draws k cards immediately
-            // (phases.rs does exactly this on confirmation). Without it the
-            // simulated hand is k cards too small and the deck k cards too
-            // large, mispricing hand-size LiveStart abilities and mid-yell
-            // refresh triggers on 2-3 card sets.
-            for _ in 0..live_ids.len() {
+            // Rule 8.2.2/8.2.4: setting k cards (lives AND junk) draws k cards
+            // immediately before Performance starts, keeping net hand size intact
+            // and shrinking `main_deck.len()` by k for mid-yell refresh checks.
+            for _ in 0..set_draw_count {
                 let _ = p.draw_card();
             }
         }

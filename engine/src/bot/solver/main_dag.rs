@@ -704,6 +704,35 @@ pub fn evaluate_end_of_main_parts(
         0.0
     };
 
+    // `V15_CENTER_SETUP=1`: with a Center-gated finisher in hand/deck, reward
+    // keeping our Baton anchor in Center (slot 1) inside `dev_v` itself so
+    // Pass 1 actually breaks slot ties toward Center instead of slot 0.
+    static CENTER_SETUP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let center_setup_bonus = if *CENTER_SETUP.get_or_init(|| variant::env_flag("V15_CENTER_SETUP")) {
+        let center_cid = p.stage.stage[1];
+        if center_cid >= 0 {
+            let center_gated = p
+                .hand
+                .cards
+                .iter()
+                .chain(deck_ref.iter())
+                .any(|&cid| db.get_card(cid).is_some_and(|c| c.ability.contains("センター")));
+            if center_gated {
+                let c_cost = db
+                    .get_card(center_cid)
+                    .and_then(|c| c.cost)
+                    .unwrap_or(0) as f64;
+                0.006 + 0.0005 * c_cost
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+
     // Board power in score-band units (hearts + 0.75 * blades) + stage cost ladder
     // + Baton reachability + color synergy with hand/deck lives.
     let board_power = hearts + 0.75 * blades;
@@ -717,6 +746,8 @@ pub fn evaluate_end_of_main_parts(
         + w_color * best_hand_color_match
         + 0.025 * deck_color_match
         + 0.065 * total_energy
+        + waitroom_recover
+        + center_setup_bonus
         - 0.020 * opp_blades;
 
     if let Some(learned) = learned_value_term(sim, me, db) {
@@ -804,14 +835,96 @@ pub fn ranked_main_candidates(
     out
 }
 
+/// O(1) non-recursive `v15`-aligned choice scorer for in-DAG `Debut`/`Activation`
+/// prompts (`V15_FAST_CHOICE=1`): avoids both `strategy_v8` bias and the 30x
+/// recursive leaf explosion of calling `choose_main_choice_action` inside the DAG.
+fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8) -> Action {
+    let db = &sim.card_database;
+    let p = sim.seat_player(me);
+    let has_select = acts.iter().any(|a| a.action_type == ActionType::ChoiceSelect);
+    if !has_select {
+        return crate::bot::strategy_v8::choose_action(sim, acts, me);
+    }
+
+    let is_discard = acts.iter().any(|a| {
+        let d = a.description.to_lowercase();
+        d.contains("discard") || d.contains("控え室") || d.contains("cost")
+    });
+    let max_stage_cost = p
+        .stage
+        .stage
+        .iter()
+        .filter(|&&c| c >= 0)
+        .filter_map(|&c| db.get_card(c).and_then(|card| card.cost))
+        .map(i32::from)
+        .max()
+        .unwrap_or(0);
+    let next_budget = p.energy_zone.cards.len() as i32 + 1 + max_stage_cost;
+    let hand_lives = p
+        .hand
+        .cards
+        .iter()
+        .filter(|&&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
+        .count();
+
+    let mut best_idx: Option<usize> = None;
+    let mut best_score = f64::NEG_INFINITY;
+    for (i, a) in acts.iter().enumerate() {
+        if a.action_type != ActionType::ChoiceSelect {
+            continue;
+        }
+        let Some(cid) = a.parameters.as_ref().and_then(|x| x.card_id) else {
+            continue;
+        };
+        let Some(card) = db.get_card(cid) else { continue };
+        let util = match card.card_type {
+            CardType::Live => {
+                if hand_lives == 0 {
+                    1.0
+                } else if hand_lives == 1 {
+                    0.75
+                } else {
+                    0.35
+                }
+            }
+            CardType::Energy => 0.45,
+            CardType::Member => {
+                let c = i32::from(card.cost.unwrap_or(0));
+                let has_ab = !card.ability.trim().is_empty();
+                let mut u = if c > max_stage_cost && c <= next_budget {
+                    0.90 + if has_ab { 0.08 } else { 0.0 }
+                } else if c > next_budget && c <= next_budget + 3 {
+                    0.50
+                } else if c <= max_stage_cost && !has_ab {
+                    0.12
+                } else {
+                    0.35 + 0.02 * f64::from(card.blade)
+                };
+                if has_ab {
+                    u += 0.05;
+                }
+                u
+            }
+        };
+        let sc = if is_discard { -util } else { util };
+        if sc > best_score {
+            best_score = sc;
+            best_idx = Some(i);
+        }
+    }
+    if let Some(idx) = best_idx {
+        acts[idx].clone()
+    } else {
+        crate::bot::strategy_v8::choose_action(sim, acts, me)
+    }
+}
+
 /// Settle any immediate `Debut` / `Activation` pending choices on a clone inside
-/// Main search using the fast choice handler (never looping > 4 steps).
+/// Main search using the fast choice handler (never looping > 8 steps).
 pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
-    // A previous arm used the full v15 choice evaluator here; that recurses
-    // into a leaf evaluation for every pending choice in every DAG node and
-    // measured ~30x slower, so it was removed. Top-level Main choices already
-    // use `choice_eval::choose_main_choice_action` in solver/mod.rs.
-    for _ in 0..4 {
+    static FAST_CHOICE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let use_fast = *FAST_CHOICE.get_or_init(|| variant::env_flag("V15_FAST_CHOICE"));
+    for _ in 0..8 {
         if !sim.has_pending_choice() {
             break;
         }
@@ -819,7 +932,11 @@ pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
         if acts.is_empty() {
             break;
         }
-        let act = crate::bot::strategy_v8::choose_action(sim, &acts, me);
+        let act = if use_fast {
+            choose_fast_in_dag_choice(sim, &acts, me)
+        } else {
+            crate::bot::strategy_v8::choose_action(sim, &acts, me)
+        };
         let _ = crate::bin_common::execute_and_settle(sim, &act);
     }
 }
@@ -1218,26 +1335,6 @@ fn run_dag_world(
         }
         if is_new && child.current_phase == Phase::Main && !child.has_pending_choice() {
             root_children.push((r_idx, val, child));
-        }
-    }
-
-    // `V15_CENTER_SETUP=1`: with a Center-gated finisher in hand/deck, prefer
-    // placing the T2 anchor in Center so it is not stranded in slot 0.
-    static CENTER_SETUP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *CENTER_SETUP.get_or_init(|| variant::env_flag("V15_CENTER_SETUP")) {
-        let center_gated = fair_root.seat_player(me).hand.cards.iter().chain(root_deck.iter())
-            .any(|&cid| db.get_card(cid).is_some_and(|c| c.ability.contains("センター")));
-        if center_gated {
-            for item in &mut root_children {
-                if actions[item.0]
-                    .parameters
-                    .as_ref()
-                    .and_then(|p| p.stage_area_index)
-                    == Some(1)
-                {
-                    item.1 += 0.01;
-                }
-            }
         }
     }
 

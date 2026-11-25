@@ -87,6 +87,7 @@ fn optional_discard_look_five_selects_unit_live_q82_pr_012() {
     );
     game.select_indices(&[0]); // select identity
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[]);
     } // resolve remaining
 

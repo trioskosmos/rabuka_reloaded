@@ -32,6 +32,7 @@ fn pl_hs_bp6_013_r_wait_flow(game: &mut TestGame, _trig: &str, trigger: AbilityT
     game.state.process_pending_auto_abilities(&pid);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         guard += 1;
         game.select_indices(&[0]);
     }

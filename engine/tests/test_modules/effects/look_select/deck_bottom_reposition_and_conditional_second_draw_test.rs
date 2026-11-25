@@ -143,6 +143,7 @@ fn chika_repositions_the_examined_card_to_the_fourth_from_the_top() {
     game.play_to_stage(chika, MemberArea::Center);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 6 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         guard += 1;
         game.select_indices(&[0]);
     }

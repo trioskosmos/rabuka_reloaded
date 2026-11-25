@@ -95,6 +95,7 @@ fn resolve_with_top(top: &[&str]) -> (Pools, Pools, TestGame) {
     game.select_indices(&[0]);
     let mut guard = 0;
     while game.has_pending_choice() && guard < 6 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
         guard += 1;
     }

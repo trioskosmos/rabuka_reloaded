@@ -27,7 +27,11 @@ fn shizuku_pay_2e_deploys_shizuku() {
     game.select_option(1); // pay
     // After pay, a SelectCard asks WHICH Shizuku to deploy.
     let mut safety=0;
-    while game.has_pending_choice() && safety<5 { safety+=1; game.select_indices(&[0]); }
+    while game.has_pending_choice() && safety<5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectPosition"]);
+        safety+=1;
+        game.select_indices(&[0]);
+    }
     assert!(
         game.state.player1.stage.stage.contains(&shizuku_hand),
         "「ステージに登場させる」 — after paying, the 桜坂しずく member must be ON STAGE. \
@@ -55,6 +59,7 @@ fn shizuku_skip_pay_no_deploy() {
     // Bounded: an unbounded drain here would hang the suite rather than fail.
     let mut safety = 0;
     while game.has_pending_choice() && safety < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         safety += 1;
         game.select_indices(&[]);
     }
@@ -63,15 +68,10 @@ fn shizuku_skip_pay_no_deploy() {
 }
 /// The hand holds no eligible 桜坂しずく, so nothing can be deployed.
 ///
-/// This test previously asserted almost nothing. Its cleanup loop was
-///
-/// ```ignore
-/// while game.has_pending_choice() && safety<5 { let _ = game.try_select_indices(&[]); let _ = game.try_select_indices(&[0]); }
-/// ```
-///
-/// which discarded BOTH `Result`s and attempted BOTH answers unconditionally on every
-/// iteration, so it could neither report a failure nor guarantee progress — the second
-/// call ran even when the first had already answered the prompt. The one assertion it
+/// This test previously asserted almost nothing. Its cleanup loop attempted BOTH
+/// answers unconditionally on every iteration and discarded BOTH `Result`s, so it
+/// could neither report a failure nor guarantee progress — the second call ran
+/// even when the first had already answered the prompt. The one assertion it
 /// reached, `hand contains filler`, was already true because the filler was never a
 /// candidate for the deploy.
 ///
@@ -93,6 +93,7 @@ fn shizuku_no_eligible_shizuku_no_deploy() {
     // 桜坂しずく, so there is no candidate: any SelectCard it offers must be declined.
     let mut safety = 0;
     while game.has_pending_choice() && safety < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         safety += 1;
         match game.pending_choice_type().as_deref() {
             Some("SelectCard") => game.select_indices(&[]),
