@@ -2833,7 +2833,12 @@ def build_inventory():
                 helpers = {
                     h
                     for h, hb in helper_bodies.get(rel, {}).items()
-                    if any(c in hb for c in cards) or base in hb
+                    if any(c in hb for c in cards)
+                    or base in hb
+                    or any(
+                        re.search(r"\b" + re.escape(a) + r"\b", hb)
+                        for a in aliases
+                    )
                 }
                 for name, body in fn_bodies.get(rel, {}).items():
                     if (

@@ -24,7 +24,7 @@ A card with multiple abilities counts as **covered** if *any* is touched; check 
 - **Distinct cards (base identity):** 900
 - **Cards referenced in tests (L0):** 900 / 900  (900/900)
 - **Abilities on a referenced card:** 1093 / 1093
-- **Depth (inferred):** L1+choice: 72, L2: 99, L2+choice: 922
+- **Depth (inferred):** L1+choice: 29, L2: 99, L2+choice: 965
 
 ## By trigger type
 
@@ -129,9 +129,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; check 
 
 | Depth | Count |
 |---|---|
-| L1+choice | 72 |
+| L1+choice | 29 |
 | L2 | 99 |
-| L2+choice | 922 |
+| L2+choice | 965 |
 
 ## Untested abilities (gap)
 
@@ -155,25 +155,25 @@ Highest-risk category: requires a full live phase with another ability resolving
 |---|---|---|---|---|
 | `PL!-bp6-020` | group_condition | L2+choice | 13/17 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のステージのセンターエリアにいる『μ's』のメンバーの{{live_start.png/ライブ開始時}}能力が解決したとき、そのメンバーをポジショ |
 | `PL!-bp6-020` | compound | L2+choice | 13/17 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のステージのセンターエリアにいる『μ's』のメンバーの{{live_success.png/ライブ成功時}}能力が解決したとき、そのメンバーがこの |
-| `PL!N-bp5-030` | compound | L2+choice | 18/27 | {{jidou.png/自動}}自分のステージにいるメンバーの{{live_start.png/ライブ開始時}}能力が解決するたび、そのメンバーが{{icon_all.png/ハート}}を持たない場合、ライブ終了時まで、 |
-| `PL!N-bp5-030` | location_condition | L2+choice | 18/27 | {{jidou.png/自動}}自分のステージにいるメンバーの{{live_success.png/ライブ成功時}}能力が解決するたび、カードを1枚引く。 |
+| `PL!N-bp5-030` | compound | L2+choice | 21/27 | {{jidou.png/自動}}自分のステージにいるメンバーの{{live_start.png/ライブ開始時}}能力が解決するたび、そのメンバーが{{icon_all.png/ハート}}を持たない場合、ライブ終了時まで、 |
+| `PL!N-bp5-030` | location_condition | L2+choice | 21/27 | {{jidou.png/自動}}自分のステージにいるメンバーの{{live_success.png/ライブ成功時}}能力が解決するたび、カードを1枚引く。 |
 
 ### B. Jidou gated on effect causes (`効果によって` / `対戦相手の効果でも発動する`)  (15)
 
 | Card | Condition | Depth | Tests | Text |
 |---|---|---|---|---|
-| `PL!-pb2-015` | state_change_condition | L1+choice | 0/21 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分の『BiBi』のカードの効果によって、相手のステージにいるメンバーがウェイト状態になったとき、以下から1つを選ぶ。 ・自分のステージにいる『BiB |
-| `PL!HS-bp8-018` | movement:area_move | L1+choice | 0/203 | {{jidou.png/自動}}{{turn1.png/ターン1回}}エールによって公開された自分のカードが、自分のカードの効果によっていずれかの領域に移動したとき、このカードのスコアを＋１する。 |
+| `PL!-pb2-015` | state_change_condition | L2+choice | 1/21 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分の『BiBi』のカードの効果によって、相手のステージにいるメンバーがウェイト状態になったとき、以下から1つを選ぶ。 ・自分のステージにいる『BiB |
 | `PL!SP-bp7-016` | movement:energy_placed | L2+choice | 3/7 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のカードの効果によって、自分のエネルギー置き場にエネルギーが置かれたとき、ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!SP-pb1-020` | movement:area_move | L2+choice | 4/17 | {{jidou.png/自動}}このメンバーがエリアを移動するたび、カードを1枚引く。 (対戦相手のカードの効果でも発動する。) |
 | `PL!SP-sd2-012` | movement:area_move | L2+choice | 4/20 | {{jidou.png/自動}}{{turn1.png/ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{heart_02.png/heart02}}を得る。 (対戦相手のカードの効果でも発動する。 |
 | `PL!SP-sd2-022` | movement:area_move | L2+choice | 4/20 | {{jidou.png/自動}}{{turn1.png/ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{heart_03.png/heart03}}を得る。 (対戦相手のカードの効果でも発動する。 |
-| `PL!-pb2-011` | compound | L2 | 6/12 | {{jidou.png/自動}}相手のステージにいるメンバーが自分のカードの効果によってウェイト状態になるたび、このメンバーの下に置かれているカードが2枚以下の場合、自分の控え室にある『BiBi』のメンバーカード1枚をこ |
-| `PL!-pb2-021` | or_condition | L2+choice | 6/44 | {{jidou.png/自動}}{{turn1.png/ターン1回}}このメンバーが、自分のカードの能力のコストを支払うためか、自分のカードの効果によってウェイト状態になったとき、このメンバーをアクティブにし、ライブ終了 |
+| `PL!HS-bp8-018` | movement:area_move | L2+choice | 5/203 | {{jidou.png/自動}}{{turn1.png/ターン1回}}エールによって公開された自分のカードが、自分のカードの効果によっていずれかの領域に移動したとき、このカードのスコアを＋１する。 |
 | `PL!SP-pb1-006` | or_condition | L2+choice | 7/33 | {{jidou.png/自動}}このメンバーが登場か、エリアを移動するたび、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 (対戦相手のカードの効果 |
 | `PL!SP-sd2-011` | movement:area_move | L2+choice | 7/18 | {{jidou.png/自動}}{{turn1.png/ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 (対戦相手のカードの効果でも発動する。) |
+| `PL!-pb2-021` | or_condition | L2+choice | 8/44 | {{jidou.png/自動}}{{turn1.png/ターン1回}}このメンバーが、自分のカードの能力のコストを支払うためか、自分のカードの効果によってウェイト状態になったとき、このメンバーをアクティブにし、ライブ終了 |
 | `PL!SP-bp4-016` | movement:energy_placed | L2+choice | 8/15 | {{jidou.png/自動}}カードの効果によって自分のエネルギー置き場にエネルギーカードが置かれるたび、ライブ終了時まで、{{heart_06.png/heart06}}を得る。(相手のカードの効果でも発動する。) |
 | `PL!SP-sd2-002` | movement:area_move | L2+choice | 11/20 | {{jidou.png/自動}}{{turn1.png/ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{heart_06.png/heart06}}を得る。 (対戦相手のカードの効果でも発動する。 |
+| `PL!-pb2-011` | compound | L2 | 12/12 | {{jidou.png/自動}}相手のステージにいるメンバーが自分のカードの効果によってウェイト状態になるたび、このメンバーの下に置かれているカードが2枚以下の場合、自分の控え室にある『BiBi』のメンバーカード1枚をこ |
 | `PL!-pb1-015` | state_change_condition | L2+choice | 14/22 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のカードの効果によって、相手のステージにいるアクティブ状態のコスト4以下のメンバーがウェイト状態になったとき、カードを1枚引く。 |
 | `PL!SP-bp5-004` | movement:energy_placed | L2+choice | 23/29 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のカードの効果によって、このメンバーがエリアを移動するか自分のエネルギー置き場にエネルギーが置かれたとき、カードを1枚引き、ライブ終了時まで、{{ |
 | `PL!SP-bp7-005` | movement:energy_placed | L2+choice | 26/41 | {{jidou.png/自動}}{{turn2.png/ターン2回}}自分のカードの効果によって、自分のエネルギー置き場にエネルギーが置かれたとき、ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
@@ -184,43 +184,43 @@ Highest-risk category: requires a full live phase with another ability resolving
 
 | Card | Partners | Depth | Tests |
 |---|---|---|---|
-| `PL!HS-bp8-001` | #400:登場 | L1+choice | 0/206 |
 | `PL!N-bp8-030` | #914:ライブ成功時 | L1+choice | 0/203 |
 | `PL!HS-bp8-014` | #805:登場 | L2+choice | 2/203 |
 | `PL!N-bp8-011` | #483:ライブ成功時 | L2+choice | 3/22 |
 | `PL!N-pb1-012` | #505:ライブ成功時 | L2+choice | 3/19 |
-| `PL!-PR-023` | #685:起動 | L2+choice | 3/9 |
-| `PL!N-bp7-031` | #901:ライブ成功時 | L2+choice | 3/13 |
 | `PL!N-sd2-010` | #929:登場 | L2+choice | 3/28 |
-| `PL!-pb2-004` | #348:常時 | L2+choice | 4/34 |
+| `PL!HS-bp8-001` | #400:登場 | L2+choice | 5/206 |
 | `PL!SP-bp7-008` | #611:起動 | L2+choice | 5/29 |
-| `PL!-pb2-011` | #357:常時 | L2 | 6/12 |
 | `PL!HS-bp8-005` | #406:常時 | L2+choice | 6/218 |
-| `PL!HS-pb1-001` | #413:ライブ開始時 | L2+choice | 6/43 |
-| `PL!HS-pb1-009` | #426:ライブ開始時 | L2+choice | 6/15 |
 | `PL!SP-pb2-011` | #647:ライブ開始時 | L2+choice | 6/26 |
-| `PL!-bp8-005` | #49:ライブ開始時 | L2+choice | 7/209 |
+| `PL!HS-pb1-001` | #413:ライブ開始時 | L2+choice | 8/43 |
 | `PL!SP-pb2-006` | #639:常時 | L2+choice | 8/35 |
 | `PL!S-bp2-007` | #128:ライブ開始時 | L2+choice | 9/26 |
+| `PL!-PR-023` | #685:起動 | L2+choice | 9/9 |
 | `PL!-bp5-004` | #38:起動 | L2+choice | 10/11 |
 | `PL!SP-sd2-002` | #657:起動 | L2+choice | 11/20 |
-| `PL!S-bp5-111` | #139:起動 | L2+choice | 11/38 |
+| `PL!HS-pb1-009` | #426:ライブ開始時 | L2+choice | 11/15 |
+| `PL!-bp8-005` | #49:ライブ開始時 | L2+choice | 12/209 |
+| `PL!-pb2-011` | #357:常時 | L2 | 12/12 |
 | `PL!-bp6-020` | #705:自動 | L2+choice | 13/17 |
 | `PL!-bp6-020` | #704:自動 | L2+choice | 13/17 |
+| `PL!N-bp7-031` | #901:ライブ成功時 | L2+choice | 13/13 |
 | `PL!-pb1-015` | #334:ライブ開始時 | L2+choice | 14/22 |
+| `PL!S-bp5-111` | #139:起動 | L2+choice | 14/38 |
 | `PL!SP-bp7-001` | #607:常時 | L2+choice | 15/21 |
 | `PL!N-bp3-005` | #88:ライブ開始時 | L2+choice | 16/48 |
-| `PL!N-bp7-011` | #115:常時, #116:ライブ成功時 | L2+choice | 16/31 |
 | `PL!HS-bp5-003` | #68:ライブ開始時 | L2+choice | 18/65 |
-| `PL!N-bp5-030` | #888:自動 | L2+choice | 18/27 |
-| `PL!N-bp5-030` | #887:自動 | L2+choice | 18/27 |
-| `PL!SP-bp5-005` | #176:起動 | L2+choice | 21/23 |
-| `PL!HS-pb1-003` | #416:登場 | L2+choice | 22/64 |
+| `PL!N-bp7-011` | #115:常時, #116:ライブ成功時 | L2+choice | 20/31 |
+| `PL!N-bp5-030` | #888:自動 | L2+choice | 21/27 |
+| `PL!N-bp5-030` | #887:自動 | L2+choice | 21/27 |
+| `PL!SP-bp5-005` | #176:起動 | L2+choice | 23/23 |
+| `PL!-pb2-004` | #348:常時 | L2+choice | 24/34 |
 | `PL!SP-bp7-005` | #183:自動 | L2+choice | 26/41 |
 | `PL!SP-bp7-005` | #182:自動 | L2+choice | 26/41 |
+| `PL!HS-pb1-003` | #416:登場 | L2+choice | 27/64 |
 | `PL!N-bp4-026` | #873:自動 | L2+choice | 30/38 |
 | `PL!N-bp4-026` | #872:自動 | L2+choice | 30/38 |
-| `PL!S-bp6-002` | #141:ライブ開始時 | L2+choice | 46/60 |
+| `PL!S-bp6-002` | #141:ライブ開始時 | L2+choice | 52/60 |
 
 ## Specific-requirement abilities — thin coverage
 
@@ -232,7 +232,7 @@ That result is about *what* an ability does, not *how long* a grant it creates s
 
 ## Lifecycle-constrained abilities — grant survival untested
 
-The `gain_ability` / `gain_ability_from_source` / `invalidate_ability` / `suppress_ability_trigger` actions (16 abilities with ≥1 direct test) do not resolve into the game state and stop. They MUTATE persistent ability state that outlives the resolution and is re-derived by a later scan, so a test that drives them once cannot see how the grant behaves the second time.
+The `gain_ability` / `gain_ability_from_source` / `invalidate_ability` / `suppress_ability_trigger` actions (19 abilities with ≥1 direct test) do not resolve into the game state and stop. They MUTATE persistent ability state that outlives the resolution and is re-derived by a later scan, so a test that drives them once cannot see how the grant behaves the second time.
 
 Three transitions, each of which shipped as a real defect while the depth ladder above read `L2+choice`:
 
@@ -246,9 +246,12 @@ This is a heuristic over test SOURCE, not a proof that a property holds. It cred
 
 | Card | Action | Depth | Tests | Missing | Evidence for the rest |
 |---|---|---|---|---|---|
-| `PL!-bp8-003` | gain_ability | L1+choice | 3/210 | revocation | idempotence: driver in loop; surface: action list read |
+| `LL-bp8-001` | gain_ability_from_source | L2+choice | 2/203 | revocation, surface | idempotence: driver in loop |
+| `PL!-pb2-005` | gain_ability | L2+choice | 6/6 | revocation | idempotence: driver in loop |
+| `PL!-bp8-003` | gain_ability | L2+choice | 5/210 | revocation | idempotence: resolve x2, driver in loop; surface: action list read |
+| `PL!N-bp8-031` | gain_ability | L1+choice | 1/203 | revocation | idempotence: driver in loop |
 
-**1 of 16** lifecycle-constrained abilities have at least one transition with no test reaching it; 15 are fully covered.
+**4 of 19** lifecycle-constrained abilities have at least one transition with no test reaching it; 15 are fully covered.
 
 ## Official QA rulings (cards/qa_data.json)
 

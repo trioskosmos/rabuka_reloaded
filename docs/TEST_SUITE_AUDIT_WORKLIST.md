@@ -55,8 +55,13 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
 
 ## 5. Real coverage gaps
-- [ ] 72 L1+choice abilities still need credited negative/boundary tests
-      (down from 108). Two detector fixes (message-bearing and nested-comma
+- [ ] 29 L1+choice abilities still need credited negative/boundary tests
+      (down from 108). A further detector fix credits helpers that reach a card
+      through a file-level `const ...: &str = "..."` binding — the docstring
+      already promised this, but the helper check only looked for literals.
+      43 abilities (e.g. `PL!-bp8-004`, whose test literally is named
+      `..._a_blade_heart_member_is_not_a_legal_cost`) were being undercounted.
+      Earlier fixes (message-bearing and nested-comma
       absence assertions), identity pins for `PL!S-bp5-002` / `PL!SP-bp4-006`
       whose negatives were two helpers deep, explicit zero assertions for
       bp8-007, N-bp8-025, HS-bp8-002, N-bp7-025, an empty-deck boundary for
@@ -118,3 +123,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   empty-deck negative and explicit if/else gate assertions; L1+choice 76→74.
 - 2026-11-25: 4930 passed / 0 failed; 7/7 gates PASS. Added declined-reveal and
   occupied-live-zone negatives for N-bp8-018 / N-bp8-021; L1+choice 74→72.
+- 2026-11-25: 4930 passed / 0 failed; 7/7 gates PASS. Fixed const-bound helper
+  attribution (the documented promise) — L1+choice 72→29 without test edits.
