@@ -63,9 +63,15 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `pool_alloc`, `replay` (bot tests were REMOVED in a prior pruning pass per user)
 
 ## 6. Drain-loop burn-down
-- [ ] `DRAIN_LOOP_BASELINE.json`: 345 sites / 154 files → ratchet down; regenerate after each batch
+- [ ] `DRAIN_LOOP_BASELINE.json`: 318 sites / 152 files (from 345/154) — 27 sites cleared
+      by replacing `while has_pending_choice() { select([0]) }` with strict
+      `drain_choices_strict(&[], &[])` (no prompt expected) or `(&["SelectCard"], &[0])`.
 
 ## Verification log
 - 2026-11-25: 4920 passed / 0 failed; 7/7 gates PASS. All 7 quick-win smells cleared;
   SOFT_GUARD / NAME_MISMATCH / DEFECT_NAME / DEFERRAL baselines all at 0.
 - 2026-11-25: 4924 passed / 0 failed; 7/7 gates PASS. 4 more L1→L2 boundary pins.
+- 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 3 more BP08 boundary pins
+  (hs-bp8-013, hs-bp8-016, pb8-008). All added under abilities/bp08_ungated/.
+- 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 27 blind-drain sites cleared
+  (17 in q236/q237 file, 10 in umi reveal file) by strict no-prompt assertions.

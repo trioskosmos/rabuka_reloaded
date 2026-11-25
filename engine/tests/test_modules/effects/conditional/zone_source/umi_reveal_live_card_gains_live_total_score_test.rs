@@ -68,9 +68,8 @@ fn q176_reveal_live_card_gains_plus1_score() {
 
     game.activate_ability(umi);
     // 1 card in hand, count=1 → engine auto-selects, no pending choice
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
         game.state.mods.p1_constant_total_score_bonus,
@@ -91,9 +90,8 @@ fn q176_reveal_non_live_card_no_score_modifier() {
     game.give_energy(3);
 
     game.activate_ability(umi);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
         game.state.mods.p1_constant_total_score_bonus,
@@ -115,9 +113,8 @@ fn q176_use_limit_blocks_second_activation_same_turn() {
     game.give_energy(6);
 
     game.activate_ability(umi);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Two cards in hand → a SelectCard reveal prompt is raised; take one.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     // Prove the FIRST activation happened, or the second refusal is vacuous.
     let turn = game.state.turn_number;
     assert!(
@@ -169,9 +166,8 @@ fn q176_revealed_card_stays_in_hand() {
     game.give_energy(3);
 
     game.activate_ability(umi);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
         game.state.player1.hand.len(),
@@ -196,9 +192,8 @@ fn q176_score_modifier_persists_through_phase_changes() {
     game.give_energy(3);
 
     game.activate_ability(umi);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
 
     game.state.recalculate_constants();
     assert_eq!(game.state.mods.p1_constant_total_score_bonus, 1);
@@ -223,9 +218,8 @@ fn q176_score_modifier_cleared_when_member_leaves_stage() {
     game.give_energy(3);
 
     game.activate_ability(umi);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
     assert_eq!(game.state.mods.p1_constant_total_score_bonus, 1, "Should have +1");
 
     game.state.player1.stage.stage[1] = -1;
@@ -262,9 +256,8 @@ fn q176_opponent_picks_exactly_one_from_many_cards() {
     }
 
     game.select_indices(&[2]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
     assert_eq!(
         game.state.player1.hand.len(),
         5,
@@ -289,9 +282,8 @@ fn q176_choice_path_pick_live_from_mixed_hand() {
     game.activate_ability(umi);
     assert!(game.has_pending_choice(), "3 cards → choice needed");
     game.select_indices(&[1]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
         game.state.mods.p1_constant_total_score_bonus,
@@ -325,9 +317,8 @@ fn q176_choice_path_pick_non_live_from_mixed_hand() {
 
     game.activate_ability(umi);
     game.select_indices(&[0]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
         game.state.mods.p1_constant_total_score_bonus,
@@ -355,9 +346,8 @@ fn q176_picked_card_tracked_in_revealed_cards() {
 
     game.activate_ability(umi);
     game.select_indices(&[1]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single-card reveal auto-selects — NO prompt should be raised.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         game.state.revealed_cards.contains(&card_b),

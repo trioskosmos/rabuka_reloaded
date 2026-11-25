@@ -58,9 +58,11 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
   rewards a deliberate 2+2 opening, and classes early lives by actual
   `need_heart <= 6` instead of `score <= 4`. T2→T3 bridge and
   first/second-attacker awareness still pending. A/B pending.
-- [!] **S6. Waitroom economy / deck thinning / refresh timing.** `dev_v` has
-  no waitroom recovery or blade-density terms; `JunkCtx` ignores distance to
-  refresh; mid-yell refresh bonus blind (B4).
+- [!] **S6. Waitroom economy / deck thinning / refresh timing.** Added
+  `V15_WAITROOM=1` (default OFF) crediting recoverable cheap members in the
+  waitroom; measured **inert** (0/0 discordant on both decks). Mid-yell refresh
+  bonus blind fixed in B4. `JunkCtx` refresh-distance and blade-density terms
+  not attempted.
 - [!] **S7. Multi-live pair ordering.** Pairs sorted by `need_sum` ascending
   and capped at 6, so high-score closeout pairs were starved. Added
   `V15_PAIR_ORDER=1` (default OFF) to rank pairs by printed score and raise the
@@ -112,5 +114,6 @@ can be shipped, but every strategic "improvement" measured neutral or worse.
 
 - 2026-11-25: full `cargo test --test run_all` green at 4,920 before B1/B2/B3.
 - 2026-11-25: full suite green at 4,920 with all arms compiled.
+- 2026-11-25: final full `cargo test --test run_all` **4,927 passed, 0 failed** after removing the slow `V15_MAIN_CHOICE` arm.
 - 2026-11-25: `V15_DOUBLE_BATON` paired A/B: 15/16 (p=1.00), 13/15 (p=0.85),
   3/0 (p=0.25) → neutral, arm gated OFF.

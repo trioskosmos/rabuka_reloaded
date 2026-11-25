@@ -56,9 +56,9 @@ fn hinoshita_q236_name_contains_all_matches() {
     // Exactly 1 live card in hand → auto-select (no choice for reveal).
     // Exactly 1 matching card in waitroom → auto-select (no choice for recovery).
     // So has_pending_choice() should be false.
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     // Q236: Target should be in hand
     assert!(
@@ -102,9 +102,7 @@ fn hinoshita_q236_name_contains_all_matches_for_all_rarities() {
         let energy_before = game.state.player1.energy_zone.active_count();
 
         game.activate_ability(hino);
-        while game.has_pending_choice() {
-            game.select_indices(&[0]);
-        }
+        game.drain_choices_strict(&[], &[]);
 
         assert!(
             game.state.player1.hand.cards.contains(&target),
@@ -143,9 +141,9 @@ fn hinoshita_q237_name_contains_all_no_match() {
 
     game.activate_ability(hino);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     // Q237: Target should NOT be recoverable
     assert!(
@@ -194,9 +192,7 @@ fn hinoshita_q237_no_name_match_for_all_rarities() {
         let energy_before = game.state.player1.energy_zone.active_count();
 
         game.activate_ability(hino);
-        while game.has_pending_choice() {
-            game.select_indices(&[0]);
-        }
+        game.drain_choices_strict(&[], &[]);
 
         assert!(
             !game.state.player1.hand.cards.contains(&target),
@@ -234,9 +230,9 @@ fn hinoshita_no_matching_live_in_discard_fails() {
 
     game.activate_ability(hino);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     // wrong_live should NOT be in hand
     assert!(
@@ -297,9 +293,9 @@ fn hinoshita_reveal_choice_keeps_card_in_hand() {
 
     // Second choice: select which card to recover from waitroom
     // (Only 1 match, so this auto-selects — no choice)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     // Target recovered
     assert!(
@@ -349,9 +345,9 @@ fn hinoshita_multiple_waitroom_matches_prompts_choice() {
     );
     game.select_indices(&[0]); // pick first match
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     // Exactly 1 card should have been moved to hand
     let hand_has_a = game.state.player1.hand.cards.contains(&target_a);
@@ -411,9 +407,9 @@ fn hinoshita_use_limit_once_per_turn() {
     );
     game.select_indices(&[0]);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     let first_hand_count = game.state.player1.hand.cards.len();
     assert!(
@@ -449,9 +445,9 @@ fn hinoshita_no_live_card_in_hand_fails() {
 
     // The ability processes asynchronously — cost fails (no card to reveal).
     // No choices should appear (cost never paid, effect never starts).
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     // Target should stay in waitroom (no card moved)
     assert!(
@@ -488,9 +484,9 @@ fn butterfly_to_butterfly_wing_matches() {
     game.give_energy(2);
 
     game.activate_ability(hino);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         game.state.player1.hand.cards.contains(&target),
@@ -519,9 +515,9 @@ fn butterfly_wing_to_butterfly_no_match() {
     game.give_energy(2);
 
     game.activate_ability(hino);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         !game.state.player1.hand.cards.contains(&target),
@@ -557,9 +553,9 @@ fn dream_believers_to_105_matches() {
     game.give_energy(2);
 
     game.activate_ability(hino);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         game.state.player1.hand.cards.contains(&target),
@@ -587,9 +583,9 @@ fn dream_believers_105_to_base_no_match() {
     game.give_energy(2);
 
     game.activate_ability(hino);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         !game.state.player1.hand.cards.contains(&target),
@@ -622,9 +618,9 @@ fn dream_believers_104_to_105_no_match() {
     game.give_energy(2);
 
     game.activate_ability(hino);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         !game.state.player1.hand.cards.contains(&target),
@@ -657,9 +653,9 @@ fn dream_believers_105_to_104_no_match() {
     game.give_energy(2);
 
     game.activate_ability(hino);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         !game.state.player1.hand.cards.contains(&target),
@@ -695,9 +691,9 @@ fn link_to_the_future_to_104_matches() {
     game.give_energy(2);
 
     game.activate_ability(hino);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         game.state.player1.hand.cards.contains(&target),
@@ -725,9 +721,9 @@ fn link_to_the_future_104_to_base_no_match() {
     game.give_energy(2);
 
     game.activate_ability(hino);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Single reveal + single waitroom match auto-select, so NO prompt should
+    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
+    game.drain_choices_strict(&[], &[]);
 
     assert!(
         !game.state.player1.hand.cards.contains(&target),
