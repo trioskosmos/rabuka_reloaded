@@ -293,9 +293,12 @@ fn q346_the_two_card_discard_is_not_waived() {
     }
 
     game.activate_ability(nagi);
-    // 1. the 起動's cost: discard pb1-020 (hand index 0).
+    // 1. the 起動's cost: discard pb1-020 (hand index 0). State the prompt kind
+    //    so a wrong prompt cannot silently accept [0].
+    game.assert_pending_choice_type("SelectCard", "Q346: 起動 cost discard");
     game.select_indices(&[0]);
     // 2. the gained ability's optional 2-card discard: take it.
+    game.assert_pending_choice_type("SelectCard", "Q346: gained 登場's optional discard");
     game.select_indices(&[0, 1]);
     // 3. the tutor's own selections, if any.
     game.drain_choices();

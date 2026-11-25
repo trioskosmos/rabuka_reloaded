@@ -1,156 +1,655 @@
 {
-  "engine/tests/helpers/mod.rs": 1,
-  "engine/tests/test_modules/characterization/bp7_character_name_condition_test.rs": 2,
-  "engine/tests/test_modules/effects/ability_mod/energy_cost_aqours_score_pl_s_bp6_007_r_test.rs": 1,
-  "engine/tests/test_modules/effects/ability_mod/full_distinct_group_stage_grants_yell_live_score_test.rs": 3,
-  "engine/tests/test_modules/effects/choice/pb2_activate_bibi_or_two_energy_pl_pb2_015_p_plus_test.rs": 1,
-  "engine/tests/test_modules/effects/choice/pb2_repeatable_three_option_choice_per_lily_white_live_pl_pb2_016_p_plus_test.rs": 1,
-  "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs": 4,
-  "engine/tests/test_modules/effects/choice/per_card/energy_or_recycle_live_pl_n_pb1_010_r_test.rs": 2,
-  "engine/tests/test_modules/effects/choice/target_player/opponent_routed_optional_discard_choice_test.rs": 1,
-  "engine/tests/test_modules/effects/choice/target_player/target_player_recycle_pl_s_bp7_013_n_test.rs": 1,
-  "engine/tests/test_modules/effects/compound/condition_and_effect/unmet_card_count_comparison_and_location_conditions_skip_effects_test.rs": 1,
-  "engine/tests/test_modules/effects/compound/cost_and_effect/center_wait_discard_other_group_cost_plus_two_same_area_deploy_edges_test.rs": 7,
-  "engine/tests/test_modules/effects/compound/cost_and_effect/center_wait_discard_other_group_cost_plus_two_same_area_deploy_test.rs": 8,
-  "engine/tests/test_modules/effects/compound/cost_and_effect/discard_chosen_heart_reveal_five_group_search_blades_test.rs": 2,
-  "engine/tests/test_modules/effects/compound/cost_and_effect/discard_mill_live_recovery_pl_hs_pb1_004_r_test.rs": 2,
-  "engine/tests/test_modules/effects/compound/cost_and_effect/hand_only_self_discard_draw_group_blade_q196_test.rs": 1,
-  "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs": 4,
-  "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_bottom_mill_named_recovery_source_test.rs": 1,
-  "engine/tests/test_modules/effects/compound/cost_and_effect/nahone_live_start_same_name_test.rs": 2,
-  "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs": 1,
-  "engine/tests/test_modules/effects/compound/per_card/zone_scoped_score_bonus_and_heart_modifier_pl_n_bp4_027_l_test.rs": 3,
-  "engine/tests/test_modules/effects/compound/sequential_effects/debut_group_live_topdeck_waited_opponent_draw_test.rs": 10,
-  "engine/tests/test_modules/effects/compound/sequential_effects/debut_mill_two_live_fourth_from_top_q226_test.rs": 1,
-  "engine/tests/test_modules/effects/compound/sequential_effects/live_start_two_different_named_edelnote_members_gain_blades_and_heart06_test.rs": 6,
-  "engine/tests/test_modules/effects/compound/sequential_effects/place_energy_under_self_then_draw_and_gain_heart_pl_n_bp5_012_r_test.rs": 2,
-  "engine/tests/test_modules/effects/conditional/zone_source/umi_reveal_live_card_gains_live_total_score_test.rs": 10,
-  "engine/tests/test_modules/effects/cost_mod/activation_discount/abilityless_member_play_cost_reduction_test.rs": 5,
-  "engine/tests/test_modules/effects/cost_mod/per_card/wien_yell_count_test.rs": 1,
-  "engine/tests/test_modules/effects/cost_mod/required_hearts/baton_arrivals_required_hearts_reduction_test.rs": 1,
-  "engine/tests/test_modules/effects/deck_order/restore/both_waitrooms_member_restore_threshold_q242_test.rs": 2,
-  "engine/tests/test_modules/effects/deploy/lower_cost_baton_optional_low_cost_hand_deploy_test.rs": 1,
-  "engine/tests/test_modules/effects/deploy/n_pb1_015_shizuku_test.rs": 3,
-  "engine/tests/test_modules/effects/deploy/n_pb1_017_miyashita_test.rs": 3,
-  "engine/tests/test_modules/effects/deploy/waitroom_low_cost_pl_hs_bp6_016_r_test.rs": 2,
-  "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs": 1,
-  "engine/tests/test_modules/effects/draw/chains/draw_discard_pl_hs_bp6_030_l_test.rs": 1,
-  "engine/tests/test_modules/effects/draw/chains/hand_debut_no_draw_pl_hs_bp6_015_r_test.rs": 1,
-  "engine/tests/test_modules/effects/draw/chains/live_success_draw_then_discard_test.rs": 1,
-  "engine/tests/test_modules/effects/draw/chains/self_wait_draw_discard_pl_n_bp7_023_n_test.rs": 1,
-  "engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs": 2,
-  "engine/tests/test_modules/effects/draw/conditional/live_start_energy_return_ren_draw_pl_sp_bp7_026_l_test.rs": 1,
-  "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs": 2,
-  "engine/tests/test_modules/effects/draw/flat/miyashita_ai_pb1_test.rs": 2,
-  "engine/tests/test_modules/effects/draw/flat/optional_energy_live_success_draw_test.rs": 1,
-  "engine/tests/test_modules/effects/draw/flat/per_own_stage_member_draw_then_discard_q146_test.rs": 4,
-  "engine/tests/test_modules/effects/draw/flat/position_ability_test.rs": 5,
-  "engine/tests/test_modules/effects/draw/flat/turn1_energy_draw_discard_pl_sp_bp1_009_r_test.rs": 1,
-  "engine/tests/test_modules/effects/draw/until_count/miyata_draw_until_test.rs": 1,
-  "engine/tests/test_modules/effects/energy/energy_zone_active_wait_select_test.rs": 2,
-  "engine/tests/test_modules/effects/energy/place/live_success_opponent_waited_energy_resolution_test.rs": 3,
-  "engine/tests/test_modules/effects/energy/place/pr_energy_place_cost_test.rs": 2,
-  "engine/tests/test_modules/effects/energy/place/seven_liella_reveals_pl_sp_pr_018_pr_test.rs": 2,
-  "engine/tests/test_modules/effects/energy/under_member/energy_under_original_blade_limit_opponent_wait_test.rs": 3,
-  "engine/tests/test_modules/effects/energy/wait_self_activate_pl_n_pb1_006_r_test.rs": 3,
-  "engine/tests/test_modules/effects/gain/blades/constants/success_score_comparison_pl_bp4_018_n_test.rs": 3,
-  "engine/tests/test_modules/effects/gain/blades/live_start/left_area_moved_blades_pl_sp_bp4_017_n_test.rs": 1,
-  "engine/tests/test_modules/effects/gain/blades/per_card/hazuki_activate_discard_per_liella_member_blade_test.rs": 1,
-  "engine/tests/test_modules/effects/gain/blades/per_card/q148_waited_member_blade_total_test.rs": 3,
-  "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs": 3,
-  "engine/tests/test_modules/effects/gain/blades/under_member/q278_q279_joint_card_under_member_blade_test.rs": 1,
-  "engine/tests/test_modules/effects/gain/hearts/constants/ten_energy_constant_heart06_threshold_boundary_test.rs": 3,
-  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_convert_selected_member_heart_color_test.rs": 4,
-  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs": 3,
-  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs": 2,
-  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_paid_discard_other_member_heart01_test.rs": 1,
-  "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs": 2,
-  "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/deck_bottom_reposition_and_conditional_second_draw_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/heart_colour_choice_and_optional_banking_test.rs": 2,
-  "engine/tests/test_modules/effects/look_select/pb2_kidou_look_three_take_printemps_member_pl_pb2_026_n_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/pin_top/per_group_member_look_pin_reveal_score_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/reorder_top/skip_all_reorder_sends_all_to_waitroom_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/reveal/look_four_take_live_with_heart_requirement_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/reveal/optional_live_discard_look_five_take_one_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs": 2,
-  "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_group_member_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_heart05_or_heart06_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/search_deck/optional_discard_look_five_take_unit_live_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/search_deck/reveal_from_deck_until_chosen_type_found_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/sequential_mill_then_group_recovery_test.rs": 1,
-  "engine/tests/test_modules/effects/look_select/unit_filter_look_and_live_only_cost_test.rs": 1,
-  "engine/tests/test_modules/effects/mill/discard_cost_mill_then_arise_recovery_test.rs": 2,
-  "engine/tests/test_modules/effects/position/area_move/energy_return_cost_position_change_test.rs": 1,
-  "engine/tests/test_modules/effects/position/area_move/formation_change_test.rs": 2,
-  "engine/tests/test_modules/effects/position/area_move/group_only_debut_formation_move_subunit_gain_blades_test.rs": 1,
-  "engine/tests/test_modules/effects/position/area_move/himeno_debut_opponent_member_moved_to_own_front_area_test.rs": 4,
-  "engine/tests/test_modules/effects/position/area_move/self_control_position_change_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/per_card/live_start_member_count_branches_draw_discard_heart_and_score_test.rs": 5,
-  "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs": 2,
-  "engine/tests/test_modules/effects/recover/per_card/live_success_blocks_both_success_zones_when_scores_tied_q36_test.rs": 3,
-  "engine/tests/test_modules/effects/recover/to_hand/baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/to_hand/discard_cost_mill_then_member_recovery_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/to_hand/distinct_trio_reveals_pl_sp_bp2_025_l_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/to_hand/energy_discard_live_recovery_pl_sp_sd2_006_sd2_test.rs": 2,
-  "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/to_hand/heart01_filtered_live_recovery_pl_pr_004_pr_test.rs": 2,
-  "engine/tests/test_modules/effects/recover/to_hand/optional_energy_live_recovery_pl_sp_pb2_007_r_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/to_hand/pb2_kidou_self_to_waitroom_recover_mus_live_then_energy_per_mus_pl_pb2_007_pp_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs": 17,
-  "engine/tests/test_modules/effects/recover/to_hand/success_score_live_pl_bp6_013_n_test.rs": 2,
-  "engine/tests/test_modules/effects/recover/to_hand/success_zone_revealed_members_pl_s_bp5_019_l_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/to_hand/three_5yncri5e_live_pl_sp_bp7_019_n_test.rs": 2,
-  "engine/tests/test_modules/effects/recover/to_hand/tied_score_reveals_pl_hs_cl1_012_cl_test.rs": 1,
-  "engine/tests/test_modules/effects/recover/to_hand/total_energy_gated_live_recovery_test.rs": 1,
-  "engine/tests/test_modules/effects/restriction/mebius_loop_comprehensive_edge_test.rs": 8,
-  "engine/tests/test_modules/effects/score/card_score/live_start_center_cost_comparison_live_score_test.rs": 1,
-  "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs": 1,
-  "engine/tests/test_modules/effects/score/card_score/mirakura_stage_threshold_pl_hs_bp5_021_l_test.rs": 2,
-  "engine/tests/test_modules/effects/score/card_score/optional_energy_return_comparison_pl_sp_bp7_027_l_test.rs": 1,
-  "engine/tests/test_modules/effects/score/card_score/return_energy_deficit_score_pl_s_bp7_023_l_test.rs": 4,
-  "engine/tests/test_modules/effects/score/card_score/waited_members_pl_n_sd2_027_p_test.rs": 1,
-  "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs": 1,
-  "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs": 3,
-  "engine/tests/test_modules/effects/score/per_card/live_success_remaining_yell_live_score_q253_test.rs": 2,
-  "engine/tests/test_modules/effects/score/per_card/mute_kibiriver_revealed_card_heart_gain_test.rs": 3,
-  "engine/tests/test_modules/effects/state/per_card/ability_index_execution_test.rs": 1,
-  "engine/tests/test_modules/effects/state/per_card/emma_place_energy_under_self_then_activate_two_test.rs": 1,
-  "engine/tests/test_modules/effects/state/per_card/kanata_nijigasaki_appeared_activate_two_energy_test.rs": 1,
-  "engine/tests/test_modules/effects/state/per_card/konata_ability_order_draw_and_activate_energy_test.rs": 3,
-  "engine/tests/test_modules/effects/state/per_card/nijigasaki_bp1_006_promoted_pay_two_draw_one_test.rs": 1,
-  "engine/tests/test_modules/effects/state/per_card/sd2_nijigasaki_abilities_gap_test.rs": 1,
-  "engine/tests/test_modules/effects/state/wait_activation/cost_and_blade_filtered_opponent_wait_test.rs": 4,
-  "engine/tests/test_modules/effects/state/wait_activation/debut_low_blade_wait_immunity_test.rs": 1,
-  "engine/tests/test_modules/effects/state/wait_activation/debut_opponent_chooses_active_member_wait_q189_test.rs": 2,
-  "engine/tests/test_modules/effects/state/wait_activation/kanata_active_phase_restriction_and_live_success_self_wait_test.rs": 1,
-  "engine/tests/test_modules/effects/state/wait_activation/low_blade_opponent_wait_pl_hs_bp6_013_r_test.rs": 1,
-  "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_debut_recover_and_score_pl_pb2_000_duo_test.rs": 3,
-  "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_touch_liella_blades_pl_sp_pb2_000_duo_test.rs": 2,
-  "engine/tests/test_modules/effects/state/wait_activation/self_discard_target_wait_pl_bp6_010_n_test.rs": 1,
-  "engine/tests/test_modules/effects/state/wait_activation/self_wait_and_nijigasaki_activation_test.rs": 1,
-  "engine/tests/test_modules/effects/state/wait_activation/sp_bp5_choice_energy_test.rs": 2,
-  "engine/tests/test_modules/effects/state/wait_activation/wondermates_group_filter_negatives_test.rs": 3,
-  "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs": 1,
-  "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs": 2,
-  "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs": 3,
-  "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part3_test.rs": 1,
-  "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs": 9,
-  "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs": 5,
-  "engine/tests/test_modules/jidou/combination/hs_pb1_003_turn2_second_discard_event_grants_again_test.rs": 1,
-  "engine/tests/test_modules/jidou/discard_watch/own_live_zone_discard_group_live_optional_deck_top_bottom_q252_test.rs": 2,
-  "engine/tests/test_modules/jidou/leaves_stage/debut_heart02_threshold_five_grants_opponent_global_heart_test.rs": 1,
-  "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_move_timing_and_movement_state_conditions_test.rs": 1,
-  "engine/tests/test_modules/jidou/title_once/dive_ab0_does_not_arm_without_own_main_phase_discard_to_hand_test.rs": 2,
-  "engine/tests/test_modules/jidou/title_once/dive_in_live_zone_only_ab1_grants_blade_test.rs": 3,
-  "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/yell_discard_liella_live_grants_two_extra_yells_test.rs": 2,
-  "engine/tests/test_modules/rules/baton/double_baton_touch_draw_deploy_q193_q194_test.rs": 8,
-  "engine/tests/test_modules/rules/conditions/condition_evaluation_test.rs": 1,
-  "engine/tests/test_modules/rules/conditions/q38_live_card_zone_test.rs": 3,
-  "engine/tests/test_modules/rules/targeting/target_selection_test.rs": 1,
-  "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs": 1,
-  "engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs": 2,
-  "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs": 1,
-  "engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs": 4
+  "engine/tests/helpers/mod.rs": [
+    "620: blind drain"
+  ],
+  "engine/tests/test_modules/characterization/bp7_character_name_condition_test.rs": [
+    "110: blind drain",
+    "207: blind drain"
+  ],
+  "engine/tests/test_modules/effects/ability_mod/energy_cost_aqours_score_pl_s_bp6_007_r_test.rs": [
+    "84: blind drain"
+  ],
+  "engine/tests/test_modules/effects/ability_mod/full_distinct_group_stage_grants_yell_live_score_test.rs": [
+    "20: blind drain",
+    "24: blind drain",
+    "30: blind drain"
+  ],
+  "engine/tests/test_modules/effects/choice/pb2_activate_bibi_or_two_energy_pl_pb2_015_p_plus_test.rs": [
+    "182: blind drain"
+  ],
+  "engine/tests/test_modules/effects/choice/pb2_repeatable_three_option_choice_per_lily_white_live_pl_pb2_016_p_plus_test.rs": [
+    "128: blind drain"
+  ],
+  "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs": [
+    "43: blind drain",
+    "46: blind drain",
+    "439: blind drain",
+    "506: blind drain"
+  ],
+  "engine/tests/test_modules/effects/choice/per_card/energy_or_recycle_live_pl_n_pb1_010_r_test.rs": [
+    "56: blind drain",
+    "129: blind drain"
+  ],
+  "engine/tests/test_modules/effects/choice/target_player/opponent_routed_optional_discard_choice_test.rs": [
+    "293: blind drain"
+  ],
+  "engine/tests/test_modules/effects/choice/target_player/target_player_recycle_pl_s_bp7_013_n_test.rs": [
+    "27: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/condition_and_effect/unmet_card_count_comparison_and_location_conditions_skip_effects_test.rs": [
+    "106: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/cost_and_effect/center_wait_discard_other_group_cost_plus_two_same_area_deploy_edges_test.rs": [
+    "77: blind drain",
+    "106: blind drain",
+    "132: blind drain",
+    "169: blind drain",
+    "215: blind drain",
+    "256: blind drain",
+    "313: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/cost_and_effect/center_wait_discard_other_group_cost_plus_two_same_area_deploy_test.rs": [
+    "46: blind drain",
+    "196: blind drain",
+    "238: blind drain",
+    "291: blind drain",
+    "348: blind drain",
+    "393: blind drain",
+    "447: blind drain",
+    "495: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/cost_and_effect/discard_chosen_heart_reveal_five_group_search_blades_test.rs": [
+    "36: blind drain",
+    "183: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/cost_and_effect/discard_mill_live_recovery_pl_hs_pb1_004_r_test.rs": [
+    "23: blind drain",
+    "66: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/cost_and_effect/hand_only_self_discard_draw_group_blade_q196_test.rs": [
+    "41: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs": [
+    "69: blind drain",
+    "190: blind drain",
+    "226: blind drain",
+    "261: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_bottom_mill_named_recovery_source_test.rs": [
+    "55: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/cost_and_effect/nahone_live_start_same_name_test.rs": [
+    "303: blind drain",
+    "859: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs": [
+    "853: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/per_card/zone_scoped_score_bonus_and_heart_modifier_pl_n_bp4_027_l_test.rs": [
+    "17: blind drain",
+    "21: blind drain",
+    "26: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/sequential_effects/debut_group_live_topdeck_waited_opponent_draw_test.rs": [
+    "43: blind drain",
+    "74: blind drain",
+    "111: blind drain",
+    "158: blind drain",
+    "212: blind drain",
+    "247: blind drain",
+    "277: blind drain",
+    "304: blind drain",
+    "334: blind drain",
+    "368: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/sequential_effects/debut_mill_two_live_fourth_from_top_q226_test.rs": [
+    "101: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/sequential_effects/live_start_two_different_named_edelnote_members_gain_blades_and_heart06_test.rs": [
+    "56: blind drain",
+    "115: blind drain",
+    "152: blind drain",
+    "194: blind drain",
+    "258: blind drain",
+    "319: blind drain"
+  ],
+  "engine/tests/test_modules/effects/compound/sequential_effects/place_energy_under_self_then_draw_and_gain_heart_pl_n_bp5_012_r_test.rs": [
+    "166: blind drain",
+    "172: blind drain"
+  ],
+  "engine/tests/test_modules/effects/conditional/zone_source/umi_reveal_live_card_gains_live_total_score_test.rs": [
+    "71: blind drain",
+    "94: blind drain",
+    "118: blind drain",
+    "172: blind drain",
+    "199: blind drain",
+    "226: blind drain",
+    "265: blind drain",
+    "292: blind drain",
+    "328: blind drain",
+    "358: blind drain"
+  ],
+  "engine/tests/test_modules/effects/cost_mod/activation_discount/abilityless_member_play_cost_reduction_test.rs": [
+    "18: blind drain",
+    "44: blind drain",
+    "73: blind drain",
+    "100: blind drain",
+    "104: blind drain"
+  ],
+  "engine/tests/test_modules/effects/cost_mod/per_card/wien_yell_count_test.rs": [
+    "37: blind drain"
+  ],
+  "engine/tests/test_modules/effects/cost_mod/required_hearts/baton_arrivals_required_hearts_reduction_test.rs": [
+    "13: blind drain"
+  ],
+  "engine/tests/test_modules/effects/deck_order/restore/both_waitrooms_member_restore_threshold_q242_test.rs": [
+    "10: blind drain",
+    "376: blind drain"
+  ],
+  "engine/tests/test_modules/effects/deploy/lower_cost_baton_optional_low_cost_hand_deploy_test.rs": [
+    "53: blind drain"
+  ],
+  "engine/tests/test_modules/effects/deploy/n_pb1_015_shizuku_test.rs": [
+    "30: blind drain",
+    "57: blind drain",
+    "69: blind drain"
+  ],
+  "engine/tests/test_modules/effects/deploy/n_pb1_017_miyashita_test.rs": [
+    "20: blind drain",
+    "38: blind drain",
+    "55: blind drain"
+  ],
+  "engine/tests/test_modules/effects/deploy/waitroom_low_cost_pl_hs_bp6_016_r_test.rs": [
+    "37: blind drain",
+    "60: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs": [
+    "136: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/chains/draw_discard_pl_hs_bp6_030_l_test.rs": [
+    "15: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/chains/hand_debut_no_draw_pl_hs_bp6_015_r_test.rs": [
+    "18: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/chains/live_success_draw_then_discard_test.rs": [
+    "23: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/chains/self_wait_draw_discard_pl_n_bp7_023_n_test.rs": [
+    "60: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs": [
+    "26: blind drain",
+    "63: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/conditional/live_start_energy_return_ren_draw_pl_sp_bp7_026_l_test.rs": [
+    "47: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs": [
+    "104: blind drain",
+    "169: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/flat/miyashita_ai_pb1_test.rs": [
+    "28: blind drain",
+    "66: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/flat/optional_energy_live_success_draw_test.rs": [
+    "162: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/flat/per_own_stage_member_draw_then_discard_q146_test.rs": [
+    "39: blind drain",
+    "89: blind drain",
+    "137: blind drain",
+    "202: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/flat/position_ability_test.rs": [
+    "42: blind drain",
+    "66: blind drain",
+    "91: blind drain",
+    "124: blind drain",
+    "157: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/flat/turn1_energy_draw_discard_pl_sp_bp1_009_r_test.rs": [
+    "40: blind drain"
+  ],
+  "engine/tests/test_modules/effects/draw/until_count/miyata_draw_until_test.rs": [
+    "33: blind drain"
+  ],
+  "engine/tests/test_modules/effects/energy/energy_zone_active_wait_select_test.rs": [
+    "51: blind drain",
+    "83: blind drain"
+  ],
+  "engine/tests/test_modules/effects/energy/place/live_success_opponent_waited_energy_resolution_test.rs": [
+    "78: blind drain",
+    "133: blind drain",
+    "197: blind drain"
+  ],
+  "engine/tests/test_modules/effects/energy/place/pr_energy_place_cost_test.rs": [
+    "54: blind drain",
+    "160: blind drain"
+  ],
+  "engine/tests/test_modules/effects/energy/place/seven_liella_reveals_pl_sp_pr_018_pr_test.rs": [
+    "27: blind drain",
+    "57: blind drain"
+  ],
+  "engine/tests/test_modules/effects/energy/under_member/energy_under_original_blade_limit_opponent_wait_test.rs": [
+    "105: blind drain",
+    "137: blind drain",
+    "323: blind drain"
+  ],
+  "engine/tests/test_modules/effects/energy/wait_self_activate_pl_n_pb1_006_r_test.rs": [
+    "32: blind drain",
+    "69: blind drain",
+    "106: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/blades/constants/success_score_comparison_pl_bp4_018_n_test.rs": [
+    "27: blind drain",
+    "58: blind drain",
+    "93: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/blades/live_start/left_area_moved_blades_pl_sp_bp4_017_n_test.rs": [
+    "21: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/blades/per_card/hazuki_activate_discard_per_liella_member_blade_test.rs": [
+    "160: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/blades/per_card/q148_waited_member_blade_total_test.rs": [
+    "51: blind drain",
+    "99: blind drain",
+    "146: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs": [
+    "61: blind drain",
+    "118: blind drain",
+    "175: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/blades/under_member/q278_q279_joint_card_under_member_blade_test.rs": [
+    "173: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/hearts/constants/ten_energy_constant_heart06_threshold_boundary_test.rs": [
+    "32: blind drain",
+    "63: blind drain",
+    "97: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_convert_selected_member_heart_color_test.rs": [
+    "42: blind drain",
+    "108: blind drain",
+    "162: blind drain",
+    "344: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs": [
+    "125: blind drain",
+    "179: blind drain",
+    "225: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs": [
+    "48: blind drain",
+    "101: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_paid_discard_other_member_heart01_test.rs": [
+    "28: blind drain"
+  ],
+  "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs": [
+    "56: blind drain",
+    "108: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs": [
+    "65: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/deck_bottom_reposition_and_conditional_second_draw_test.rs": [
+    "145: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/heart_colour_choice_and_optional_banking_test.rs": [
+    "82: blind drain",
+    "130: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/pb2_kidou_look_three_take_printemps_member_pl_pb2_026_n_test.rs": [
+    "97: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/pin_top/per_group_member_look_pin_reveal_score_test.rs": [
+    "18: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs": [
+    "451: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/reorder_top/skip_all_reorder_sends_all_to_waitroom_test.rs": [
+    "26: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/reveal/look_four_take_live_with_heart_requirement_test.rs": [
+    "107: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/reveal/optional_live_discard_look_five_take_one_test.rs": [
+    "25: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs": [
+    "225: blind drain",
+    "265: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_group_member_test.rs": [
+    "160: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_heart05_or_heart06_test.rs": [
+    "19: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/search_deck/optional_discard_look_five_take_unit_live_test.rs": [
+    "89: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/search_deck/reveal_from_deck_until_chosen_type_found_test.rs": [
+    "50: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/sequential_mill_then_group_recovery_test.rs": [
+    "123: blind drain"
+  ],
+  "engine/tests/test_modules/effects/look_select/unit_filter_look_and_live_only_cost_test.rs": [
+    "128: blind drain"
+  ],
+  "engine/tests/test_modules/effects/mill/discard_cost_mill_then_arise_recovery_test.rs": [
+    "32: blind drain",
+    "65: blind drain"
+  ],
+  "engine/tests/test_modules/effects/position/area_move/energy_return_cost_position_change_test.rs": [
+    "19: blind drain"
+  ],
+  "engine/tests/test_modules/effects/position/area_move/formation_change_test.rs": [
+    "78: blind drain",
+    "106: blind drain"
+  ],
+  "engine/tests/test_modules/effects/position/area_move/group_only_debut_formation_move_subunit_gain_blades_test.rs": [
+    "161: blind drain"
+  ],
+  "engine/tests/test_modules/effects/position/area_move/himeno_debut_opponent_member_moved_to_own_front_area_test.rs": [
+    "30: blind drain",
+    "57: blind drain",
+    "86: blind drain",
+    "113: blind drain"
+  ],
+  "engine/tests/test_modules/effects/position/area_move/self_control_position_change_test.rs": [
+    "79: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/per_card/live_start_member_count_branches_draw_discard_heart_and_score_test.rs": [
+    "93: blind drain",
+    "176: blind drain",
+    "213: blind drain",
+    "252: blind drain",
+    "483: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs": [
+    "242: blind drain",
+    "246: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/per_card/live_success_blocks_both_success_zones_when_scores_tied_q36_test.rs": [
+    "78: blind drain",
+    "83: blind drain",
+    "196: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test.rs": [
+    "51: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/discard_cost_mill_then_member_recovery_test.rs": [
+    "186: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/distinct_trio_reveals_pl_sp_bp2_025_l_test.rs": [
+    "26: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/energy_discard_live_recovery_pl_sp_sd2_006_sd2_test.rs": [
+    "36: blind drain",
+    "63: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs": [
+    "227: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/heart01_filtered_live_recovery_pl_pr_004_pr_test.rs": [
+    "34: blind drain",
+    "55: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/optional_energy_live_recovery_pl_sp_pb2_007_r_test.rs": [
+    "22: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/pb2_kidou_self_to_waitroom_recover_mus_live_then_energy_per_mus_pl_pb2_007_pp_test.rs": [
+    "66: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs": [
+    "59: blind drain",
+    "105: blind drain",
+    "146: blind drain",
+    "197: blind drain",
+    "237: blind drain",
+    "300: blind drain",
+    "352: blind drain",
+    "414: blind drain",
+    "452: blind drain",
+    "491: blind drain",
+    "522: blind drain",
+    "560: blind drain",
+    "590: blind drain",
+    "625: blind drain",
+    "660: blind drain",
+    "698: blind drain",
+    "728: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/success_score_live_pl_bp6_013_n_test.rs": [
+    "47: blind drain",
+    "64: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/success_zone_revealed_members_pl_s_bp5_019_l_test.rs": [
+    "36: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/three_5yncri5e_live_pl_sp_bp7_019_n_test.rs": [
+    "21: blind drain",
+    "48: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/tied_score_reveals_pl_hs_cl1_012_cl_test.rs": [
+    "52: blind drain"
+  ],
+  "engine/tests/test_modules/effects/recover/to_hand/total_energy_gated_live_recovery_test.rs": [
+    "126: blind drain"
+  ],
+  "engine/tests/test_modules/effects/restriction/mebius_loop_comprehensive_edge_test.rs": [
+    "54: blind drain",
+    "56: blind drain",
+    "85: blind drain",
+    "87: blind drain",
+    "120: blind drain",
+    "122: blind drain",
+    "136: blind drain",
+    "181: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/card_score/live_start_center_cost_comparison_live_score_test.rs": [
+    "28: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs": [
+    "31: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/card_score/mirakura_stage_threshold_pl_hs_bp5_021_l_test.rs": [
+    "55: blind drain",
+    "99: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/card_score/optional_energy_return_comparison_pl_sp_bp7_027_l_test.rs": [
+    "30: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/card_score/return_energy_deficit_score_pl_s_bp7_023_l_test.rs": [
+    "43: blind drain",
+    "69: blind drain",
+    "90: blind drain",
+    "157: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/card_score/waited_members_pl_n_sd2_027_p_test.rs": [
+    "42: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs": [
+    "101: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs": [
+    "120: blind drain",
+    "166: blind drain",
+    "214: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/per_card/live_success_remaining_yell_live_score_q253_test.rs": [
+    "29: blind drain",
+    "115: blind drain"
+  ],
+  "engine/tests/test_modules/effects/score/per_card/mute_kibiriver_revealed_card_heart_gain_test.rs": [
+    "36: blind drain",
+    "128: blind drain",
+    "180: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/per_card/ability_index_execution_test.rs": [
+    "88: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/per_card/emma_place_energy_under_self_then_activate_two_test.rs": [
+    "94: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/per_card/kanata_nijigasaki_appeared_activate_two_energy_test.rs": [
+    "24: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/per_card/konata_ability_order_draw_and_activate_energy_test.rs": [
+    "52: blind drain",
+    "84: blind drain",
+    "109: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/per_card/nijigasaki_bp1_006_promoted_pay_two_draw_one_test.rs": [
+    "26: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/per_card/sd2_nijigasaki_abilities_gap_test.rs": [
+    "361: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/cost_and_blade_filtered_opponent_wait_test.rs": [
+    "45: blind drain",
+    "66: blind drain",
+    "89: blind drain",
+    "120: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/debut_low_blade_wait_immunity_test.rs": [
+    "19: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/debut_opponent_chooses_active_member_wait_q189_test.rs": [
+    "26: blind drain",
+    "53: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/kanata_active_phase_restriction_and_live_success_self_wait_test.rs": [
+    "47: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/low_blade_opponent_wait_pl_hs_bp6_013_r_test.rs": [
+    "34: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_debut_recover_and_score_pl_pb2_000_duo_test.rs": [
+    "288: blind drain",
+    "362: blind drain",
+    "420: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_touch_liella_blades_pl_sp_pb2_000_duo_test.rs": [
+    "253: blind drain",
+    "314: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/self_discard_target_wait_pl_bp6_010_n_test.rs": [
+    "15: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/self_wait_and_nijigasaki_activation_test.rs": [
+    "93: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/sp_bp5_choice_energy_test.rs": [
+    "269: blind drain",
+    "356: blind drain"
+  ],
+  "engine/tests/test_modules/effects/state/wait_activation/wondermates_group_filter_negatives_test.rs": [
+    "107: blind drain",
+    "155: blind drain",
+    "188: blind drain"
+  ],
+  "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs": [
+    "103: blind drain"
+  ],
+  "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs": [
+    "1032: blind drain",
+    "2907: blind drain"
+  ],
+  "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs": [
+    "353: blind drain",
+    "400: blind drain",
+    "448: blind drain"
+  ],
+  "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part3_test.rs": [
+    "866: blind drain"
+  ],
+  "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs": [
+    "73: blind drain",
+    "101: blind drain",
+    "125: blind drain",
+    "379: blind drain",
+    "411: blind drain",
+    "438: blind drain",
+    "495: blind drain",
+    "521: blind drain",
+    "549: blind drain"
+  ],
+  "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs": [
+    "29: blind drain",
+    "60: blind drain",
+    "105: blind drain",
+    "455: blind drain",
+    "498: blind drain"
+  ],
+  "engine/tests/test_modules/jidou/combination/hs_pb1_003_turn2_second_discard_event_grants_again_test.rs": [
+    "72: blind drain"
+  ],
+  "engine/tests/test_modules/jidou/discard_watch/own_live_zone_discard_group_live_optional_deck_top_bottom_q252_test.rs": [
+    "116: blind drain",
+    "121: blind drain"
+  ],
+  "engine/tests/test_modules/jidou/leaves_stage/debut_heart02_threshold_five_grants_opponent_global_heart_test.rs": [
+    "20: blind drain"
+  ],
+  "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_move_timing_and_movement_state_conditions_test.rs": [
+    "31: blind drain"
+  ],
+  "engine/tests/test_modules/jidou/title_once/dive_ab0_does_not_arm_without_own_main_phase_discard_to_hand_test.rs": [
+    "230: blind drain",
+    "239: blind drain"
+  ],
+  "engine/tests/test_modules/jidou/title_once/dive_in_live_zone_only_ab1_grants_blade_test.rs": [
+    "27: blind drain",
+    "48: blind drain",
+    "75: blind drain"
+  ],
+  "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/yell_discard_liella_live_grants_two_extra_yells_test.rs": [
+    "55: blind drain",
+    "144: blind drain"
+  ],
+  "engine/tests/test_modules/rules/baton/double_baton_touch_draw_deploy_q193_q194_test.rs": [
+    "168: blind drain",
+    "222: blind drain",
+    "286: blind drain",
+    "338: blind drain",
+    "441: blind drain",
+    "569: blind drain",
+    "635: blind drain",
+    "727: blind drain"
+  ],
+  "engine/tests/test_modules/rules/conditions/condition_evaluation_test.rs": [
+    "310: blind drain"
+  ],
+  "engine/tests/test_modules/rules/conditions/q38_live_card_zone_test.rs": [
+    "90: blind drain",
+    "133: blind drain",
+    "136: blind drain"
+  ],
+  "engine/tests/test_modules/rules/targeting/target_selection_test.rs": [
+    "10: blind drain"
+  ],
+  "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs": [
+    "93: blind drain"
+  ],
+  "engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs": [
+    "186: blind drain",
+    "208: blind drain"
+  ],
+  "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs": [
+    "93: blind drain"
+  ],
+  "engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs": [
+    "104: blind drain",
+    "192: blind drain",
+    "221: blind drain",
+    "277: blind drain"
+  ]
 }

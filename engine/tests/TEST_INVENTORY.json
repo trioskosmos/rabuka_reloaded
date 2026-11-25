@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T04:02:44.461056+00:00",
+  "generated_at": "2026-11-25T04:29:07.438988+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -496,12 +496,6 @@
           "detail": "prompt NOT stated — review"
         },
         {
-          "file": "engine/tests/test_modules/rules/conditions/q345_q346_gained_debut_ability_without_cost_test.rs",
-          "test": "PL!HS-bp5-008-R",
-          "line": 1,
-          "detail": "prompt NOT stated — review"
-        },
-        {
           "file": "engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs",
           "test": "PL!S-sd1-003-SD",
           "line": 1,
@@ -839,6 +833,12 @@
         },
         {
           "file": "engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs",
+          "test": "PL!HS-bp5-008-R",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/conditions/q345_q346_gained_debut_ability_without_cost_test.rs",
           "test": "PL!HS-bp5-008-R",
           "line": 1,
           "detail": "prompt stated — resolved"

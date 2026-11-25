@@ -724,14 +724,23 @@ def write_name_baselines():
 
 
 def count_soft_guards():
-    """Per-file counts of soft-guard `if` sites across the test corpus."""
-    counts = {}
+    """Per-file SITE IDENTITIES of soft-guard `if` sites across the test corpus.
+
+    Returns {rel_path: [site, ...]} rather than counts. A count-only ratchet let
+    a developer fix one guarded site and add a different one in the same file
+    without the total changing; keyed sites make a swap visible.
+    """
+    out = {}
     for path in sorted((ROOT / "engine" / "tests").rglob("*.rs")):
         text = path.read_text(encoding="utf-8", errors="replace")
-        n = len(SOFT_GUARD_RE.findall(text))
-        if n:
-            counts[str(path.relative_to(ROOT)).replace("\\", "/")] = n
-    return counts
+        sites = []
+        for m in SOFT_GUARD_RE.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            snippet = " ".join(m.group(0).split())[:120]
+            sites.append(f"{line}: {snippet}")
+        if sites:
+            out[str(path.relative_to(ROOT)).replace("\\", "/")] = sites
+    return out
 
 
 def drain_loop_body(text, start):
@@ -766,10 +775,10 @@ def count_drain_loops():
     ratchet asks for and are not counted — see the comment on DRAIN_LOOP_RE for
     why counting them made the number unreachable.
     """
-    counts = {}
+    out = {}
     for path in sorted((ROOT / "engine" / "tests").rglob("*.rs")):
         text = path.read_text(encoding="utf-8", errors="replace")
-        n = 0
+        sites = []
         for m in DRAIN_LOOP_RE.finditer(text):
             body = drain_loop_body(text, m.end())
             # Comments mention "assert" and "match" while explaining why the loop
@@ -778,10 +787,11 @@ def count_drain_loops():
             body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
             body = re.sub(r"//[^\n]*", "", body)
             if not DRAIN_NAMING_RE.search(body):
-                n += 1
-        if n:
-            counts[str(path.relative_to(ROOT)).replace("\\", "/")] = n
-    return counts
+                line = text.count("\n", 0, m.start()) + 1
+                sites.append(f"{line}: blind drain")
+        if sites:
+            out[str(path.relative_to(ROOT)).replace("\\", "/")] = sites
+    return out
 
 
 def load_soft_guard_baseline():
@@ -791,22 +801,33 @@ def load_soft_guard_baseline():
 
 
 def check_soft_guard_ratchet():
-    """Returns a list of human-readable violations (empty == OK)."""
+    """Returns a list of human-readable violations (empty == OK).
+
+    Both sides are now per-file SITE LISTS (line + snippet), not counts. A
+    count-only ratchet let a fixed site and a new site in the same file cancel
+    out; this catches any new site regardless of the total.
+    """
     current = count_soft_guards()
     baseline = load_soft_guard_baseline()
     violations = []
-    for path, n in sorted(current.items()):
-        allowed = baseline.get(path, 0)
-        if n > allowed:
+    for path, sites in sorted(current.items()):
+        allowed = baseline.get(path, [])
+        # Legacy count-shaped baselines still compare by length so this change
+        # is not a silent ratchet bypass; regeneration upgrades them to sites.
+        if isinstance(allowed, int):
+            allowed = [f"legacy:{i}" for i in range(allowed)]
+        new = [s for s in sites if s not in allowed]
+        if new:
             violations.append(
-                f"{path}: {n} soft guards (baseline allows {allowed}). "
+                f"{path}: {len(new)} NEW soft guard(s) {new[:3]} "
+                "(baseline allows none of these). "
                 "Use drain_choices_strict / dispatch-on-choice instead "
                 "(WRITING_TESTS.md §H); update "
                 "engine/tests/SOFT_GUARD_BASELINE.json ONLY when a guarded "
                 "site is genuinely legitimate."
             )
     for path in sorted(baseline):
-        if path not in current and baseline[path] > 0:
+        if path not in current and baseline[path]:
             print(
                 f"SOFT GUARD ratchet: {path} dropped to 0 — remove it from "
                 "the baseline (python cards/test_inventory.py --update-softguard-baseline)"
@@ -815,14 +836,14 @@ def check_soft_guard_ratchet():
 
 
 def write_soft_guard_baseline():
-    counts = count_soft_guards()
+    sites = count_soft_guards()
     SOFT_GUARD_BASELINE.write_text(
-        json.dumps(counts, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(sites, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    total = sum(counts.values())
+    total = sum(len(v) for v in sites.values())
     print(
         f"Wrote {SOFT_GUARD_BASELINE.relative_to(ROOT)} "
-        f"({len(counts)} files, {total} soft-guard sites baselined)"
+        f"({len(sites)} files, {total} soft-guard sites baselined)"
     )
 
 
@@ -833,11 +854,15 @@ def check_drain_loop_ratchet():
         return []
     baseline = json.loads(DRAIN_LOOP_BASELINE.read_text(encoding="utf-8"))
     violations = []
-    for path, n in sorted(current.items()):
-        allowed = baseline.get(path, 0)
-        if n > allowed:
+    for path, sites in sorted(current.items()):
+        allowed = baseline.get(path, [])
+        if isinstance(allowed, int):
+            allowed = [f"legacy:{i}" for i in range(allowed)]
+        new = [s for s in sites if s not in allowed]
+        if new:
             violations.append(
-                f"{path}: {n} BLIND choice-drain loops (baseline allows {allowed}). "
+                f"{path}: {len(new)} NEW BLIND choice-drain loop(s) {new[:3]} "
+                "(baseline allows none of these). "
                 "A `while has_pending_choice()` loop that answers every prompt "
                 "with a fixed index cannot tell a mistyped prompt from a correct "
                 "answer, nor a skipped prompt from a mandatory one. Replace it with "
@@ -849,7 +874,7 @@ def check_drain_loop_ratchet():
                 "genuinely legitimate."
             )
     for path in sorted(baseline):
-        if path not in current and baseline[path] > 0:
+        if path not in current and baseline[path]:
             print(
                 f"DRAIN LOOP ratchet: {path} dropped to 0 — remove it from the "
                 "baseline (python cards/test_inventory.py --update-drain-loop-baseline)"
@@ -858,14 +883,14 @@ def check_drain_loop_ratchet():
 
 
 def write_drain_loop_baseline():
-    counts = count_drain_loops()
+    sites = count_drain_loops()
     DRAIN_LOOP_BASELINE.write_text(
-        json.dumps(counts, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(sites, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    total = sum(counts.values())
+    total = sum(len(v) for v in sites.values())
     print(
         f"Wrote {DRAIN_LOOP_BASELINE.relative_to(ROOT)} "
-        f"({len(counts)} files, {total} drain-loop sites baselined)"
+        f"({len(sites)} files, {total} drain-loop sites baselined)"
     )
 
 
@@ -2378,7 +2403,7 @@ SMELL_DOCS = {
     "assert_only_counts": "every assertion is about a count/size (len/count/>=1) — '3 options were offered' can hold while the 3 are the wrong 3",
     "live_success_no_premise": "file CALLS trigger_live_success_abilities but never asserts the state of the ライブ成功時 window it dispatches through. That path checks `should_trigger_live_success`, so a live which failed silently dispatches nothing — and a NEGATIVE assertion in such a file then passes whether or not the ability does anything. The remedy is NOT always 'assert the window is open': a test of the heart requirement itself depends on the window being CLOSED, so each site must assert the state it actually relies on. Files built on `fire_trigger` are NOT flagged: it calls `trigger_auto_ability` directly and forces the dispatch, so there is no window to state. The fix is to assert `should_trigger_live_success` (or the performance snapshot) for the state the test depends on. See the comment above for the four scopings that were wrong first, and note that a live's `heart0` requirement is a COLORLESS WILDCARD satisfied by any colour, not a literal colour",
     "live_success_impossible_live": "file CALLS trigger_live_success_abilities on a live whose printed need_heart no stage in the pool can satisfy — a requirement above what ANY single member prints, and only three members fit on a stage. Such a live's ライブ成功時 is unreachable, so the test is vacuous BY CONSTRUCTION, which is strictly stronger than a missing premise: adding a should_trigger_live_success assertion here would just fail. The remedy is to inject synthetic hearts deliberately (a heart00 wildcard, which the engine treats as an unbounded wildcard in the PROVIDED hearts, as the files in live_success_no_premise do) or to pick a live the pool can satisfy. The card set itself was flagged for review on the strength of a WRONG BOUND: the check originally compared a requirement against the best SINGLE member, so it called 46 of the 291 lives carrying a need_heart (15.8%) unplayable when only three slots exist per stage and three members sum. PL!N-bp4-025-L (heart05 8) is the clearest case: the best single member prints 4 and 17 members print 4 or more, so two of them reach 8. Recomputed against three slots the pool has ZERO provably unplayable lives, so there is no card-data problem here to chase. The bound is now a stage ceiling (3x the best single print per colour). The check is a LOWER BOUND — necessary, not sufficient, since three slots can still conflict across colours — so 'not reported' means 'not provably unplayable'",
-    "drain_zero_may_decline": "file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. `assert_select_card(zone, n, allow_skip)` states the prompt. EXPECTED YIELD WAS LOW and measured, not hoped: 30 of these files assert absence directly about a look or selection, and the first two read were exemplars that already stated the prompt. Read a row as 'spend five minutes here', not as a list of that many problems. The `detail` column splits the bucket: **prompt stated — resolved** rows call one of the harness helpers that names the prompt (pending_choice_type / assert_select_card / pending_choice_summary / …), which is exactly the remedy, so they are finished; **prompt NOT stated — review** rows are the real work list and sort first. That work list is now EMPTY — every remaining row reads resolved (the bucket itself also shrank, from 61 to 56, because five files stopped draining with a raw `select_indices(&[0])` at all) — so the detector is a regression tripwire from here on: a new review row means somebody added a test that drains `[0]` against an absence assertion without naming the prompt it is answering",
+    "drain_zero_may_decline": "file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. State the prompt with `assert_pending_choice_type` / `assert_select_card` before answering it. The `detail` column splits the bucket: 'prompt stated — resolved' rows already name the prompt and are finished; 'prompt NOT stated — review' rows are the real work list and sort first. The live count in the heading is authoritative — the old hardcoded 'work list is now EMPTY / shrank from 61 to 56' prose was a lie as soon as the tests changed, so it was removed",
     "placeholder": "#[ignore], assert!(true), todo!() or unimplemented!() left in a test",
     "similar_cards": "confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly",
     "unpinned_similar_cards": "confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity pin — a transposed print would pass silently; add assert_card_identity to close it",

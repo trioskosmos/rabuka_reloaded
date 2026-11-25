@@ -515,17 +515,33 @@ pub fn evaluate_end_of_main_parts(
 
     // Exact next-turn Baton-ladder reachability:
     // Each member on stage with cost `c` unlocks `next_energy + c` next turn.
-    let max_stage_cost = p
+    // A double-baton card (e.g. 22-cost 平安名すみれ, or the pb2 duos) may
+    // instead replace TWO members, so it unlocks `next_energy + c1 + c2`.
+    // Both anchors must survive from this turn (Q194), which the next-turn
+    // advance already guarantees by clearing `deployed_this_turn`.
+    let mut stage_costs: Vec<i32> = p
         .stage
         .stage
         .iter()
         .filter(|&&c| c >= 0)
         .filter_map(|&c| db.get_card(c).and_then(|card| card.cost))
         .map(i32::from)
-        .max()
-        .unwrap_or(0);
+        .collect();
+    stage_costs.sort_unstable_by(|a, b| b.cmp(a));
+    let max_stage_cost = stage_costs.first().copied().unwrap_or(0);
+    let second_stage_cost = stage_costs.get(1).copied().unwrap_or(0);
     let next_energy = p.energy_zone.cards.len() as i32 + 1;
-    let next_budget = next_energy + max_stage_cost;
+    let single_budget = next_energy + max_stage_cost;
+    let deck_for_double = root_deck.unwrap_or(&p.main_deck.cards);
+    let has_double_baton = p.hand.cards.iter().chain(deck_for_double.iter()).any(|&cid| {
+        db.get_card(cid)
+            .is_some_and(|c| c.ability.contains("2人のメンバーとバトンタッチ"))
+    });
+    let next_budget = if has_double_baton {
+        single_budget + second_stage_cost
+    } else {
+        single_budget
+    };
 
     // Check highest-cost member in HAND that this stage actually unlocks next turn!
     let has_multi_live_payoff = p.stage.stage.iter().any(|&cid| {
@@ -567,7 +583,7 @@ pub fn evaluate_end_of_main_parts(
     // playing a 4-cost anchor on T1 (unlocking 9-costs in deck) beats a 2-cost (stranding them).
     let mut deck_unlocked_weight = 0.0f64;
     let deck_ref = root_deck.unwrap_or(&p.main_deck.cards);
-    if !deck_ref.is_empty() && max_stage_cost < 13 {
+    if !deck_ref.is_empty() && next_budget < 13 {
         let mut unlocked_high = 0usize;
         for &cid in deck_ref {
             if let Some(card) = db.get_card(cid) {
@@ -585,6 +601,17 @@ pub fn evaluate_end_of_main_parts(
     let hand_unlock_bonus = if best_unlocked_hand_cost > next_energy {
         // Directly rewards unlocking a member in hand that would otherwise be unplayable next turn!
         0.0075 * (best_unlocked_hand_cost as f64)
+    } else {
+        0.0
+    };
+    // A two-anchor unlock is only possible via double baton; reward it even
+    // when the single-anchor budget cannot reach that cost (the 22-cost line).
+    let double_baton_unlock_bonus = if has_double_baton
+        && second_stage_cost > 0
+        && best_unlocked_hand_cost > single_budget
+        && best_unlocked_hand_cost <= next_budget
+    {
+        0.005 * (best_unlocked_hand_cost as f64)
     } else {
         0.0
     };
@@ -656,6 +683,7 @@ pub fn evaluate_end_of_main_parts(
         + w_cost * stage_cost
         + 0.010 * (max_stage_cost as f64)
         + hand_unlock_bonus
+        + double_baton_unlock_bonus
         + deck_unlocked_weight
         + w_color * best_hand_color_match
         + 0.025 * deck_color_match

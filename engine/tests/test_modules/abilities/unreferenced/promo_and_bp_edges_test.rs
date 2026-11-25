@@ -284,7 +284,16 @@ fn bp3_010_debut_look_five_takes_one_live_and_discards_the_rest() {
         assert!(guard < 10, "bp3-010: runaway prompt");
         match choice {
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => game.select_option(1),
-            rabuka_engine::ability::types::Choice::SelectCard { .. } => game.select_indices(&[0]),
+            // State the prompt kind before taking [0]. The first SelectCard is
+            // the optional 「手札を1枚」 cost (zone=hand, skippable); the later
+            // one is the mandatory looked-at live pick.
+            rabuka_engine::ability::types::Choice::SelectCard { zone, .. } => {
+                assert!(
+                    ["hand", "deck_top", "looked_at"].contains(&zone.as_str()),
+                    "bp3-010: unexpected SelectCard zone {:?}", zone
+                );
+                game.select_indices(&[0]);
+            }
             other => panic!("bp3-010: unexpected prompt: {other:?}"),
         }
     }
