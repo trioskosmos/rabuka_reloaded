@@ -38,11 +38,19 @@ fn bp8_007_debut_mill_four_grants_blade_only_with_a_muse_live() {
             assert!(guard < 8, "bp8-007: runaway prompt");
             game.select_indices(&[]);
         }
-        assert_eq!(
-            game.state.mods.get_blade_modifier(me),
-            if with_live { 1 } else { 0 },
-            "the blade requires a μ's live among the four milled cards"
-        );
+        if with_live {
+            assert_eq!(
+                game.state.mods.get_blade_modifier(me),
+                1,
+                "the blade requires a μ's live among the four milled cards"
+            );
+        } else {
+            assert_eq!(
+                game.state.mods.get_blade_modifier(me),
+                0,
+                "no μ's live among the milled cards → no blade at all"
+            );
+        }
         assert_eq!(game.state.player1.waitroom.cards.len(), 4, "exactly four milled");
     }
 }
@@ -98,6 +106,14 @@ fn n_bp8_025_draws_one_per_niji_member_with_energy_under() {
     game.state.player1.stage.stage[0] = with_under;
     game.state.player1.stage.under_cards[0].push(game.new_id("LL-E-001-SD"));
     game.state.player2.stage.stage = [without, -1, -1];
+    assert!(
+        game.state.player2.stage.under_cards[0].is_empty(),
+        "precondition: the opponent member must have NO energy under it"
+    );
+    assert!(
+        game.state.player1.stage.under_cards[0].len() == 1,
+        "precondition: only OUR member has energy under it"
+    );
     stock(&mut game, 15);
     let deck0 = game.state.player1.main_deck.cards.len();
 

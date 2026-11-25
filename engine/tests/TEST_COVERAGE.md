@@ -24,7 +24,7 @@ A card with multiple abilities counts as **covered** if *any* is touched; check 
 - **Distinct cards (base identity):** 900
 - **Cards referenced in tests (L0):** 900 / 900  (900/900)
 - **Abilities on a referenced card:** 1093 / 1093
-- **Depth (inferred):** L1: 8, L1+choice: 88, L2: 91, L2+choice: 906
+- **Depth (inferred):** L1+choice: 76, L2: 99, L2+choice: 918
 
 ## By trigger type
 
@@ -129,10 +129,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; check 
 
 | Depth | Count |
 |---|---|
-| L1 | 8 |
-| L1+choice | 88 |
-| L2 | 91 |
-| L2+choice | 906 |
+| L1+choice | 76 |
+| L2 | 99 |
+| L2+choice | 918 |
 
 ## Untested abilities (gap)
 

@@ -108,6 +108,9 @@ fn two_distinct_names_retrieve_nothing_however_many_copies_are_revealed() {
          (got {distinct:?})"
     );
 
+    // Pin the exact card in THIS test body (not just in the shared fixture) so
+    // the coverage inventory credits the positive and negative cases as direct.
+    game.assert_card_identity(game.id(KEKE), KEKE);
     fire_trigger(&mut game, keke, AbilityTrigger::LiveSuccess, "ライブ成功時");
 
     assert_eq!(
@@ -159,6 +162,9 @@ fn three_names_that_are_not_liella_retrieve_nothing() {
     let keke = stage_and_reveal(&mut game, &revealed);
     let hand_before = game.state.player1.hand.cards.len();
 
+    // Pin the exact card in THIS test body (not just in the shared fixture) so
+    // the coverage inventory credits the positive and negative cases as direct.
+    game.assert_card_identity(game.id(KEKE), KEKE);
     fire_trigger(&mut game, keke, AbilityTrigger::LiveSuccess, "ライブ成功時");
 
     assert_eq!(
@@ -188,6 +194,9 @@ fn threshold_met_but_no_liella_live_revealed_retrieves_no_card_at_all() {
     let hand_before = game.state.player1.hand.cards.len();
     let revealed_before = game.state.revealed_cards.len();
 
+    // Pin the exact card in THIS test body (not just in the shared fixture) so
+    // the coverage inventory credits the positive and negative cases as direct.
+    game.assert_card_identity(game.id(KEKE), KEKE);
     fire_trigger(&mut game, keke, AbilityTrigger::LiveSuccess, "ライブ成功時");
 
     assert_eq!(
@@ -215,6 +224,9 @@ fn three_distinct_liella_names_plus_a_liella_live_retrieves_exactly_that_live() 
     let keke = stage_and_reveal(&mut game, &[a, b, c, live]);
     let hand_before = game.state.player1.hand.cards.len();
 
+    // Pin the exact card in THIS test body (not just in the shared fixture) so
+    // the coverage inventory credits the positive and negative cases as direct.
+    game.assert_card_identity(game.id(KEKE), KEKE);
     fire_trigger(&mut game, keke, AbilityTrigger::LiveSuccess, "ライブ成功時");
 
     assert_eq!(

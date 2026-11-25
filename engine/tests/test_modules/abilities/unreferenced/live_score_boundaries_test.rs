@@ -24,6 +24,16 @@ fn hs_bp8_002_cost_five_per_four_blades_and_cost_reduction() {
         2,
         "cost 11 → two full blocks of 5 → exactly 2 blades"
     );
+    // Negative boundary: a member below cost 5 gets no blade block at all.
+    let low = game.new_id("PL!-sd1-010-SD"); // cost 4
+    game.assert_card_identity(low, "PL!-sd1-010-SD");
+    game.state.player1.stage.stage[0] = low;
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.get_blade_modifier(low),
+        0,
+        "cost 4 is below the first full block of 5 → no blade"
+    );
 }
 
 #[test]
@@ -59,6 +69,17 @@ fn n_bp7_025_live_start_grants_one_blade_to_one_niji_member() {
     assert!(
         blades.iter().all(|(id, b)| *id == outsider || *b <= 1),
         "no member gets more than one blade"
+    );
+    // The other 虹ヶ咲 member and the non-虹ヶ咲 member are both excluded.
+    assert_eq!(
+        game.state.mods.get_blade_modifier(niji_b),
+        0,
+        "「1人」 — the unselected 虹ヶ咲 member gets no blade"
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(outsider),
+        0,
+        "a non-虹ヶ咲 member is not a candidate at all"
     );
 }
 

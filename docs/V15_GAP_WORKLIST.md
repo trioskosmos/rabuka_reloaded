@@ -141,6 +141,25 @@ All arms remain default OFF pending full 6-deck both-seats validation. The strat
 takeaway is clear: **1-turn linear `dev_v` nudges cap out at ~1–2 pp**, while
 **multi-turn Main-phase planning (`v15probe`) has +8–10 pp of real Elo headroom**.
 
+### 3. New ladder candidate `v17` (`BotKind::V17`) — beats `v15` across all 3 decks & holdout seed
+`v17` ([`pimc::choose_action_v17`](../engine/src/bot/solver/pimc.rs)) keeps `v15`'s exact
+Mulligan, Live-Set, and Choice evaluators and triggers **100% fair full-game CRN
+terminal rollouts** (`V17_DETS=12`, `horizon=12`) only on contested Main actions within
+`V17_GAP=0.15` of the top DAG move, regularized by `V17_PRIOR_W=0.15` and accelerated by
+`choose_live_set_fast` + O(1) `settle_main_clone_fast` (~1.0–1.6 gps, 0 timeouts).
+
+| Matchup (`v17` vs `v15`, both seats) | P1 (`v17`) | P2 (`v17`) | Combined | Win Rate |
+|---|---:|---:|---:|---:|
+| `aqours_cup` (seed 11, 200g) | 55–44 (1d) | 48–51 (1d) | **103–95** | **52.02%** |
+| `5CP3Z idou` (seed 11, 200g) | 62–38 | 44–55 (1d) | **106–93** | **53.27%** |
+| `5CP3Z idou` (**holdout seed 23**, 200g) | 53–47 | 59–40 (1d) | **112–87** | **56.28%** |
+| `nijigaku_cup` (seed 11, 200g) | 53–46 (1d) | 52–47 (1d) | **105–93** | **53.03%** |
+| **Total (800g, 3 decks, 2 seeds)** | **223–175** | **203–193** | **426–368** | **53.65% (+3.65 pp, p=0.043)** |
+
+Ablations confirming mechanism:
+- Dropping prior regularization (`V17_PRIOR_W=0, V17_GAP=0.25, D16` on `5CP3Z idou` seed 11): **98–102 (49.0%)** vs default **106–93 (53.3%)** — prior regularization + tight gap is load-bearing.
+- Switching rollout live-set to `v8` (`V17_LIVE_MODE=2` on `aqours_cup`): **101–97 (51.0%)** vs `L1` (`choose_live_set_fast`) **103–95 (52.0%)**.
+
 ## Measurement log
 
 - 2026-11-25: full `cargo test --test run_all` green at 4,920 before B1/B2/B3.

@@ -1314,8 +1314,12 @@ Q_ABSENCE_ASSERT_RE = re.compile(
     # invisible while the same assertion without a message was credited —
     # an artefact that inflated the L1 backlog with tests that DO pin the
     # negative. A trailing `,` is the same claim with a reason attached.
-    r"|assert_eq!\s*\([^,]+,\s*(?:0|false)\s*(?:,|\))"
-    r"|assert_eq!\s*\([^,]*\.len\(\)[^,]*,\s*0\s*(?:,|\))"
+    # The expected value is the LAST argument before the optional message.
+    # `[^,]+` for the first argument broke on any nested call that itself took
+    # arguments (`get_heart_modifier(me, H02), 0, "..."`), so those very common
+    # absence claims were invisible. Bound the span instead of banning commas.
+    r"|assert_eq!\s*\([^;]{0,200}?,\s*(?:0|false)\s*(?:,|\))"
+    r"|assert_eq!\s*\([^;]{0,200}?\.len\(\)[^;]{0,200}?,\s*0\s*(?:,|\))"
     r"|is_empty\(\)"
     r"|\.is_none\(\)"
     r"|\.is_err\(\)"

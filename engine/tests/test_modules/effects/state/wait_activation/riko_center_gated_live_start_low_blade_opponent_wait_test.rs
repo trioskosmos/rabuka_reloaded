@@ -77,6 +77,9 @@ fn run_live_start(game: &mut TestGame) {
 fn riko_equal_cost_both_occupied_triggers() {
     let mut game = TestGame::new(load_real_database());
     setup_riko_at_center(&mut game);
+    // Pin the exact printing (R＋, full-width) in each test body so the coverage
+    // inventory credits this card's positive AND negative cases as direct.
+    game.assert_card_identity(riko(&game), "PL!S-bp5-002-R\u{ff0b}");
 
     game.state.player1.stage.stage[0] = aqours_cost4(&game); // cost=4
     game.state.player1.stage.stage[2] = aqours_cost4(&game); // cost=4
@@ -96,6 +99,9 @@ fn riko_equal_cost_both_occupied_triggers() {
 fn riko_equal_cost_waits_all_repeated_opponent_instances() {
     let mut game = TestGame::new(load_real_database());
     setup_riko_at_center(&mut game);
+    // Pin the exact printing (R＋, full-width) in each test body so the coverage
+    // inventory credits this card's positive AND negative cases as direct.
+    game.assert_card_identity(riko(&game), "PL!S-bp5-002-R\u{ff0b}");
     game.state.player1.stage.stage[0] = aqours_cost4(&game);
     game.state.player1.stage.stage[2] = aqours_cost4(&game);
     let opponent_a = game.new_id("PL!S-bp2-002-R");
@@ -124,6 +130,9 @@ fn riko_equal_cost_waits_all_repeated_opponent_instances() {
 fn riko_different_costs_no_trigger() {
     let mut game = TestGame::new(load_real_database());
     setup_riko_at_center(&mut game);
+    // Pin the exact printing (R＋, full-width) in each test body so the coverage
+    // inventory credits this card's positive AND negative cases as direct.
+    game.assert_card_identity(riko(&game), "PL!S-bp5-002-R\u{ff0b}");
 
     game.state.player1.stage.stage[0] = aqours_cost4(&game); // cost=4
     game.state.player1.stage.stage[2] = aqours_cost2(&game); // cost=2
@@ -147,6 +156,9 @@ fn riko_different_costs_no_trigger() {
 fn riko_left_empty_no_trigger() {
     let mut game = TestGame::new(load_real_database());
     setup_riko_at_center(&mut game);
+    // Pin the exact printing (R＋, full-width) in each test body so the coverage
+    // inventory credits this card's positive AND negative cases as direct.
+    game.assert_card_identity(riko(&game), "PL!S-bp5-002-R\u{ff0b}");
 
     // Left empty, right has a card
     game.state.player1.stage.stage[2] = aqours_cost4(&game);
@@ -170,6 +182,9 @@ fn riko_left_empty_no_trigger() {
 fn riko_right_empty_no_trigger() {
     let mut game = TestGame::new(load_real_database());
     setup_riko_at_center(&mut game);
+    // Pin the exact printing (R＋, full-width) in each test body so the coverage
+    // inventory credits this card's positive AND negative cases as direct.
+    game.assert_card_identity(riko(&game), "PL!S-bp5-002-R\u{ff0b}");
 
     game.state.player1.stage.stage[0] = aqours_cost4(&game);
     // Right empty
@@ -193,6 +208,9 @@ fn riko_right_empty_no_trigger() {
 fn riko_both_empty_no_trigger() {
     let mut game = TestGame::new(load_real_database());
     setup_riko_at_center(&mut game);
+    // Pin the exact printing (R＋, full-width) in each test body so the coverage
+    // inventory credits this card's positive AND negative cases as direct.
+    game.assert_card_identity(riko(&game), "PL!S-bp5-002-R\u{ff0b}");
 
     let opp = filler_hand(&game);
     game.state.player2.stage.stage[1] = opp;
@@ -213,6 +231,9 @@ fn riko_both_empty_no_trigger() {
 fn riko_same_cost_different_cards_triggers() {
     let mut game = TestGame::new(load_real_database());
     setup_riko_at_center(&mut game);
+    // Pin the exact printing (R＋, full-width) in each test body so the coverage
+    // inventory credits this card's positive AND negative cases as direct.
+    game.assert_card_identity(riko(&game), "PL!S-bp5-002-R\u{ff0b}");
 
     game.state.player1.stage.stage[0] = aqours_cost2(&game); // cost=2
     game.state.player1.stage.stage[2] = aqours_cost2(&game); // cost=2
