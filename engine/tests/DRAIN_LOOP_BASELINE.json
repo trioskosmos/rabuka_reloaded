@@ -39,25 +39,6 @@
   "engine/tests/test_modules/effects/compound/condition_and_effect/unmet_card_count_comparison_and_location_conditions_skip_effects_test.rs": [
     "{ guard += 1; game.select_indices(&[]); }"
   ],
-  "engine/tests/test_modules/effects/compound/cost_and_effect/center_wait_discard_other_group_cost_plus_two_same_area_deploy_edges_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/compound/cost_and_effect/center_wait_discard_other_group_cost_plus_two_same_area_deploy_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/compound/cost_and_effect/discard_chosen_heart_reveal_five_group_search_blades_test.rs": [
     "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"

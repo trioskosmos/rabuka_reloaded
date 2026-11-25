@@ -63,7 +63,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `pool_alloc`, `replay` (bot tests were REMOVED in a prior pruning pass per user)
 
 ## 6. Drain-loop burn-down
-- [ ] `DRAIN_LOOP_BASELINE.json`: 299 sites / 150 files (from 345/154) — 46 sites cleared.
+- [ ] `DRAIN_LOOP_BASELINE.json`: 284 sites / 148 files (from 345/154) — 61 sites cleared.
       Replaced `while has_pending_choice() { select([0]) }` with strict
       `drain_choices_strict(&[], &[])` (no prompt expected), `(&["SelectCard"], &[0])`,
       or a `match Choice` helper with a loud fallback.
@@ -78,3 +78,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   (17 in q236/q237 file, 10 in umi reveal file) by strict no-prompt assertions.
 - 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 19 more blind-drain sites
   (10 debut-group-live, 9 hard-tier per-card) via strict dispatch; baseline 318→299.
+- 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 15 more blind-drain sites
+  (8+7 paired center-wait-discard files) via strict SelectCard dispatch; baseline 299→284.

@@ -74,9 +74,9 @@ fn center_other_member_cost_plus_two_deploy_no_other_member_on_stage() {
     game.give_energy(15);
 
     game.activate_ability(yoshiko);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + stage pick are SelectCard prompts; name the kind so a
+    // misrouted prompt fails instead of being silently swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     assert_eq!(
         game.player().stage.stage,
@@ -103,9 +103,9 @@ fn center_other_member_cost_plus_two_deploy_only_non_aqours_on_stage() {
     game.give_energy(15);
 
     game.activate_ability(yoshiko);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + stage pick are SelectCard prompts; name the kind so a
+    // misrouted prompt fails instead of being silently swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     assert_eq!(
         game.player().stage.stage,
@@ -129,9 +129,9 @@ fn center_other_member_cost_plus_two_deploy_multiple_aqours_choice() {
     game.give_energy(15);
 
     game.activate_ability(yoshiko);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + stage pick are SelectCard prompts; name the kind so a
+    // misrouted prompt fails instead of being silently swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // One Aqours member should be in discard (the one we selected via indices[0])
     // With stage = [chika, yoshiko, riko], indices[0] selects LeftSide = chika
@@ -166,9 +166,9 @@ fn center_other_member_cost_plus_two_deploy_sacrifice_and_summon_cost_plus_two_t
     game.give_energy(15);
 
     game.activate_ability(yoshiko);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + stage pick are SelectCard prompts; name the kind so a
+    // misrouted prompt fails instead of being silently swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // chika (cost 9) sacrificed from LeftSide (stage[0]) → vacated
     // dia (cost 11 = 9+2) deployed to LeftSide (stage[0]) per "そのメンバーがいたエリア"
@@ -212,9 +212,9 @@ fn center_other_member_cost_plus_two_deploy_sacrifice_from_full_stage_other_memb
     game.give_energy(15);
 
     game.activate_ability(yoshiko);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + stage pick are SelectCard prompts; name the kind so a
+    // misrouted prompt fails instead of being silently swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // chika sacrificed from Left → Left vacated → dia deploys to Left
     // riko at Right stays unchanged
@@ -253,9 +253,9 @@ fn center_other_member_cost_plus_two_deploy_once_per_turn_second_activation_fail
     // First activation should succeed
     let r1 = game.try_activate_ability(yoshiko);
     assert!(r1.is_ok(), "first activation should succeed");
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + stage pick are SelectCard prompts; name the kind so a
+    // misrouted prompt fails instead of being silently swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Second activation should fail (use_limit: 1)
     let r2 = game.try_activate_ability(yoshiko);
@@ -310,9 +310,9 @@ fn center_other_member_cost_plus_two_deploy_no_matching_cost_in_discard() {
     game.give_energy(15);
 
     game.activate_ability(yoshiko);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + stage pick are SelectCard prompts; name the kind so a
+    // misrouted prompt fails instead of being silently swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // chika was sacrificed, but no cost-11 Aqours in discard → nothing summoned
     assert!(

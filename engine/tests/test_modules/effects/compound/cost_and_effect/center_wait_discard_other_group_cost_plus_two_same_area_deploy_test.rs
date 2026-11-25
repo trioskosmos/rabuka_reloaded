@@ -43,9 +43,9 @@ fn center_wait_discard_cost_plus_two_deploy_basic_success() {
     game.activate_ability(yoshiko);
 
     // Handle all pending choices: cost (hand discard) + effect (stage member selection)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + effect stage-pick are both SelectCard prompts; name the
+    // kind so a misrouted prompt fails instead of being swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Verify cost: Yoshiko WAITED (orientation, not merely present), hand
     // card discarded. "Still on stage" alone passes even if the engine
@@ -193,9 +193,9 @@ fn center_wait_discard_cost_plus_two_deploy_no_other_aqours_on_stage() {
     game.activate_ability(yoshiko);
 
     // Handle cost choice (hand discard)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + effect stage-pick are both SelectCard prompts; name the
+    // kind so a misrouted prompt fails instead of being swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Verify cost was paid but effect had no valid targets
     assert!(
@@ -235,9 +235,7 @@ fn center_wait_discard_cost_plus_two_deploy_selects_valid_target_among_wrong_gro
     game.activate_ability(yoshiko);
 
     // Handle all pending choices: cost + effect (stage member selection)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]); // Select Chika (only Aqours on stage)
-    }
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Verify cost paid
     assert!(
@@ -288,9 +286,7 @@ fn center_wait_discard_cost_plus_two_deploy_cost_calculation() {
     game.activate_ability(yoshiko);
 
     // Handle all pending choices: cost + effect (stage→Chika selected) + conditional summon
-    while game.has_pending_choice() {
-        game.select_indices(&[0]); // Select Chika (only Aqours on stage besides self)
-    }
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Effect action 1: Chika moved from stage to discard
     assert!(
@@ -345,9 +341,9 @@ fn center_wait_discard_cost_plus_two_deploy_use_limit() {
     game.activate_ability(yoshiko);
 
     // Handle all choices for the first ability (cost discard + stage selection + possible discard selection)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + effect stage-pick are both SelectCard prompts; name the
+    // kind so a misrouted prompt fails instead of being swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     let initial_hand_size_after_first = game.player().hand.cards.len();
 
@@ -390,11 +386,9 @@ fn center_wait_discard_cost_plus_two_deploy_exclude_self() {
     game.activate_ability(yoshiko);
 
     // Handle all pending choices: cost + effect (stage member selection) + conditional summon
-    while game.has_pending_choice() {
-        // Stage choice: only Chika (Aqours, not self) is available
-        // Discard choice: Dia (cost 11 = Chika cost 9 + 2) auto-resolves (1 candidate)
-        game.select_indices(&[0]);
-    }
+    // Stage choice: only Chika (Aqours, not self) is available.
+    // Discard choice: Dia (cost 11 = Chika cost 9 + 2) auto-resolves (1 candidate).
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Verify Yoshiko is still on stage in wait state, not moved by main effect
     assert!(
@@ -444,9 +438,9 @@ fn center_wait_discard_cost_plus_two_deploy_cost_reference_uses_sacrificed_not_s
     game.give_energy(15);
 
     game.activate_ability(yoshiko);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + effect stage-pick are both SelectCard prompts; name the
+    // kind so a misrouted prompt fails instead of being swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Verify: the correct +2 card was summoned (cost 11 = Chika 9 + 2), NOT cost-15
     // Dia should be deployed to left side (where Chika was)
@@ -492,9 +486,9 @@ fn center_wait_discard_cost_plus_two_deploy_no_valid_target_after_sacrifice() {
     game.give_energy(15);
 
     game.activate_ability(yoshiko);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    // Cost discard + effect stage-pick are both SelectCard prompts; name the
+    // kind so a misrouted prompt fails instead of being swallowed.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
 
     // Chika was sacrificed (first action always runs)
     assert!(
