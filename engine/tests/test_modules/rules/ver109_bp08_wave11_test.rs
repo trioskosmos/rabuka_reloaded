@@ -929,6 +929,44 @@ fn kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits() {
     );
 }
 
+/// Negative for the optional reveal: with no cost≥11 bladeless 虹ヶ咲 member
+/// in hand, declining the gate must leave the opponent active and the deck alone.
+#[test]
+fn kotori_bp8_018_declining_the_reveal_waits_nobody() {
+    let mut game = setup();
+    let hanayo = game.id("PL!N-bp8-018-N");
+    let victim = game.id("PL!-PR-001-PR"); // cost 4 ≤ 11, so only the gate can stop it
+    game.add_to_stage(MemberArea::Center, hanayo);
+    game.add_to_hand(game.id(FILLER)); // cost 4 — below the printed 11
+    game.state.player2.stage.stage[1] = victim;
+    let deck0 = game.state.player1.main_deck.cards.len();
+    fire_live_start(&mut game, hanayo);
+    loop {
+        if !game.has_pending_choice() {
+            break;
+        }
+        let choice = game.get_pending_choice().clone();
+        match choice {
+            Choice::SelectCard { zone, allow_skip, .. } if zone == "hand" => {
+                assert!(allow_skip, "「公開してもよい」 is skippable");
+                game.select_indices(&[]); // decline
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            other => panic!("unexpected prompt in the declined 彼方 gate: {other:?}"),
+        }
+    }
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(victim),
+        None,
+        "no reveal → no cost≤11 opponent member is waited"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck0,
+        "and nothing was placed at the deck bottom"
+    );
+}
+
 #[test]
 fn rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit() {
     let mut game = setup();
@@ -961,6 +999,39 @@ fn rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit() {
         game.state.player1.live_card_set_limit_reduction,
         1,
         "「次のライブカードセットフェイズで…上限が1枚減る」"
+    );
+}
+
+/// Negative for 「ライブカード置き場にカードがない場合」: when a live card is
+/// already present, the 起動 must not recover another one from the discard.
+#[test]
+fn rina_bp8_021_does_not_recover_when_a_live_is_already_present() {
+    let mut game = setup();
+    let rina = game.id("PL!N-bp8-021-N");
+    let live = game.id(NIJI_LIVE_2);
+    game.add_to_stage(MemberArea::Center, rina);
+    game.add_to_discard(live);
+    game.state.player1.live_card_zone.cards.push(game.id("PL!-sd1-020-SD"));
+    game.give_energy(20);
+    assert!(game.try_activate_ability(rina).is_ok(), "the 起動 is still available");
+    loop {
+        if !game.has_pending_choice() {
+            break;
+        }
+        let choice = game.get_pending_choice().clone();
+        match choice {
+            Choice::SelectCard { zone, .. } if zone == "hand" => game.select_indices(&[0]),
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            other => panic!("unexpected prompt in the gated 璃奈 起動: {other:?}"),
+        }
+    }
+    assert!(
+        !game.state.player1.live_card_zone.cards.contains(&live),
+        "the live-card zone was occupied, so the discard live is NOT recovered"
+    );
+    assert!(
+        game.state.player1.discard.cards.contains(&live),
+        "and it stays in the discard"
     );
 }
 
