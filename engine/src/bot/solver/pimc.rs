@@ -447,7 +447,7 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
             .ok()
             .and_then(|s| s.parse().ok())
             .filter(|&n: &usize| (1..=64).contains(&n))
-            .unwrap_or(14)
+            .unwrap_or(12)
     );
     let prior_w: f64 = super::variant::env_once!(
         f64,
@@ -463,7 +463,7 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
     );
     let use_halving: bool = super::variant::env_once!(
         bool,
-        std::env::var("V17_HALVING").as_deref() != Ok("0")
+        super::variant::env_flag("V17_HALVING")
     );
 
     let ranked = main_dag::ranked_main_candidates(gs, actions, me);

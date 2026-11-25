@@ -159,6 +159,8 @@ terminal rollouts** (`V17_DETS=12`, `horizon=12`) only on contested Main actions
 Ablations confirming mechanism:
 - Dropping prior regularization (`V17_PRIOR_W=0, V17_GAP=0.25, D16` on `5CP3Z idou` seed 11): **98–102 (49.0%)** vs default **106–93 (53.3%)** — prior regularization + tight gap is load-bearing.
 - Switching rollout live-set to `v8` (`V17_LIVE_MODE=2` on `aqours_cup`): **101–97 (51.0%)** vs `L1` (`choose_live_set_fast`) **103–95 (52.0%)**.
+- Late-game `include_multi` in `choose_live_set_fast` + Successive Halving (`D14`): helped `nijigaku_cup` (**111–88 = 55.8%**) but regressed `aqours_cup` (**94–104 = 47.5%**) and `5CP3Z idou` (**88–111 = 44.2%**); both reverted/default OFF so `v17` keeps the 426–368 (53.65%) default.
+- Fixed `bot_arena.rs` `ChooseFirstAttacker` P1/P2 symmetry bug (`policy_is_p1` was stuck `true`, giving P1 Second Attacker 75% of games) and wired `BotKind::choose_first_attacker` into `registry.rs` + `match_runner.rs`: `v15 vs v15` on `aqours_cup` (200g) is now **P1 100 – P2 97 (50.8%)** vs **109–88 (55.3%)** previously.
 
 ## Measurement log
 
