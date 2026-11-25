@@ -144,12 +144,13 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 
 None.
 
-## similar_cards (55)
+## similar_cards (56)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
+| `engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs` | `<file>` | 1 | PL!HS-bp1-020-L, PL!HS-bp8-020-L |
 | `engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs` | `<file>` | 1 | PL!-bp3-010-N, PL!-bp4-010-N |
 | `engine/tests/test_modules/effects/compound/condition_and_effect/live_start_boosted_miraku_draws_and_reduces_need_heart_pl_hs_pb1_029_l_test.rs` | `<file>` | 1 | PL!HS-PR-005-PR, PL!HS-bp1-005-PR |
 | `engine/tests/test_modules/effects/compound/cost_and_effect/baton_touch_self_to_waitroom_recovers_liella_member_pl_sp_pb2_006_test.rs` | `<file>` | 1 | PL!SP-pb1-001-R, PL!SP-pb2-001-R |

@@ -28,7 +28,6 @@ thread_local! {
     static ROOT_DEV: RefCell<Option<f64>> = const { RefCell::new(None) };
 }
 
-use super::choice_eval;
 use super::live_solver;
 use super::variant::{self, GenGuard, GEN_V14, GEN_V15, GEN_V16};
 

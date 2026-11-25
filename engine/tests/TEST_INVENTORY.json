@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T06:13:34.622148+00:00",
+  "generated_at": "2026-11-25T06:26:59.239817+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
     "total_abilities": 2347,
     "unique_abilities": 1093
   },
-  "n_files": 1118,
-  "n_tests": 4915,
+  "n_files": 1119,
+  "n_tests": 4918,
   "total_cards": 900,
   "covered_cards": 900,
   "abilities_on_covered": 1093,
@@ -874,8 +874,14 @@
       "rows": []
     },
     "similar_cards": {
-      "count": 55,
+      "count": 56,
       "rows": [
+        {
+          "file": "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!HS-bp1-020-L, PL!HS-bp8-020-L"
+        },
         {
           "file": "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
           "test": "<file>",
@@ -1225,7 +1231,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4915,
+  "n_test_fns_parsed": 4918,
   "abilities": [
     {
       "idx": 0,
@@ -2027,6 +2033,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/characterization/corpus_decode_coverage_test.rs",
         "engine/tests/test_modules/characterization/prohibition_layer_characterization_test.rs",
         "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
@@ -2085,7 +2092,7 @@
         "compound_dododo_tied_score_with_hasunosora_fails",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "covering_test_count": 185,
+      "covering_test_count": 188,
       "direct_tests": [
         "ability_filter_mixed_one_null_one_livestart_gains",
         "ability_filter_no_ability_live_gains",
@@ -2099,6 +2106,7 @@
         "daydream_mermaid_q191_niji_in_success_pick_both",
         "ddd_option_b_requires_two_cards_in_live_zone",
         "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
+        "hs_bp8_016_live_success_recovers_score_three_or_less_hasunosora_live",
         "izumi_bp6_live_start_activates_at_score_two_for_both_rarities",
         "izumi_bp6_live_start_ignores_opponents_score_two",
         "n_bp3_004_activation_rest_and_discard_recovers_niji_live",
@@ -2115,10 +2123,9 @@
         "pl_hs_pb1_004_r_declined_discard_skips_mill_and_live_recovery",
         "pl_hs_pb1_004_r_paid_discard_mills_three_recovers_cerise_bouquet_live",
         "pl_s_bp5_017_n_live_start_heart05_total_four_grants_heart05",
-        "q290_a_met_condition_activates_energy_and_takes_the_live_card",
-        "q290_fixtures_are_three_distinct_names_of_one_group"
+        "q290_a_met_condition_activates_energy_and_takes_the_live_card"
       ],
-      "direct_test_count": 45,
+      "direct_test_count": 46,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -16286,6 +16293,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/success_zone_live_card_count_alternative_test.rs"
       ],
@@ -16295,19 +16303,23 @@
         "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
+        "hs_bp8_013_live_start_grants_three_blades_only_with_dollchestra_live",
+        "hs_bp8_016_live_success_recovers_score_three_or_less_hasunosora_live",
         "nagisa_effect_expires_on_clear",
         "nagisa_not_at_center_does_not_fire",
         "nagisa_one_card_gets_plus_one",
         "nagisa_two_cards_gets_plus_two",
-        "nagisa_zero_cards_nothing_happens"
+        "nagisa_zero_cards_nothing_happens",
+        "pb8_008_live_success_takes_a_mus_card_from_yell_reveal"
       ],
-      "covering_test_count": 10,
+      "covering_test_count": 13,
       "direct_tests": [
         "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
+        "hs_bp8_016_live_success_recovers_score_three_or_less_hasunosora_live",
         "nagisa_effect_expires_on_clear",
         "nagisa_two_cards_gets_plus_two"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21225,6 +21237,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch2_test.rs",
+        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
         "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
         "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
@@ -21278,7 +21291,7 @@
         "dress_code_ignores_a_moved_card_with_no_heart_colours",
         "dress_code_reduces_one_for_a_single_colour"
       ],
-      "covering_test_count": 145,
+      "covering_test_count": 148,
       "direct_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
         "all_members_excluded_no_reduction",
@@ -21308,10 +21321,10 @@
         "n_bp8_014_bottomdeck_bladeless_member_grants_two_blades",
         "nico_bp8_025_withholds_the_heart_leg_against_a_two_heart_member",
         "one_non_excluded_member_reduces_1",
-        "pl_bp5_014_n_debut_look_four_takes_member_with_heart06",
-        "pl_n_sd2_012_no_group_match_takes_nothing"
+        "pb8_008_live_success_takes_a_mus_card_from_yell_reveal",
+        "pl_bp5_014_n_debut_look_four_takes_member_with_heart06"
       ],
-      "direct_test_count": 43,
+      "direct_test_count": 44,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -24387,6 +24400,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -24421,9 +24435,11 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 205,
+      "direct_tests": [
+        "pb8_008_live_success_takes_a_mus_card_from_yell_reveal"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -54740,6 +54756,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -54774,9 +54791,11 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 205,
+      "direct_tests": [
+        "hs_bp8_013_live_start_grants_three_blades_only_with_dollchestra_live"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -54937,6 +54956,7 @@
       "has_choice": true,
       "has_negative": false,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -54971,9 +54991,11 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 202,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 205,
+      "direct_tests": [
+        "hs_bp8_016_live_success_recovers_score_three_or_less_hasunosora_live"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -55126,6 +55148,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -55160,11 +55183,12 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 202,
+      "covering_test_count": 205,
       "direct_tests": [
+        "hs_bp8_013_live_start_grants_three_blades_only_with_dollchestra_live",
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
-      "direct_test_count": 1,
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -55191,6 +55215,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -55225,11 +55250,12 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 202,
+      "covering_test_count": 205,
       "direct_tests": [
+        "hs_bp8_013_live_start_grants_three_blades_only_with_dollchestra_live",
         "nozomi_gate_rejects_a_live_card_of_another_group"
       ],
-      "direct_test_count": 1,
+      "direct_test_count": 2,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

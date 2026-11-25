@@ -51,7 +51,8 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 
 ## 5. Real coverage gaps
 - [ ] 108 L1/L1+choice abilities need negative/boundary tests (bp8 46, pb2 13, pb1 9,
-      bp7 9, bp5 7) — partially worked: recent batches added ~20 boundary pins
+      bp7 9, bp5 7) — partially worked: recent batches added ~30 boundary pins.
+      Depth moved from 905→905 L2+choice but L1 dropped 14→11.
 - [ ] 45 abilities `direct_test_count == 0` (30 buried in `ver109_bp08_test.rs`)
 - [x] `PL!-bp8-003` gain_ability lifecycle revocation — covered by Q326 baton-price tests
       (the +1 grant is withdrawn when the source stops being waited)
@@ -67,3 +68,4 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 ## Verification log
 - 2026-11-25: 4920 passed / 0 failed; 7/7 gates PASS. All 7 quick-win smells cleared;
   SOFT_GUARD / NAME_MISMATCH / DEFECT_NAME / DEFERRAL baselines all at 0.
+- 2026-11-25: 4924 passed / 0 failed; 7/7 gates PASS. 4 more L1→L2 boundary pins.
