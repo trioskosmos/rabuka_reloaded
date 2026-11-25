@@ -55,7 +55,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
 
 ## 5. Real coverage gaps
-- [ ] 74 L1+choice abilities still need credited negative/boundary tests
+- [ ] 72 L1+choice abilities still need credited negative/boundary tests
       (down from 108). Two detector fixes (message-bearing and nested-comma
       absence assertions), identity pins for `PL!S-bp5-002` / `PL!SP-bp4-006`
       whose negatives were two helpers deep, explicit zero assertions for
@@ -116,3 +116,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   L1 count 2→0.
 - 2026-11-25: 4928 passed / 0 failed; 7/7 gates PASS. Added the N-bp8-012
   empty-deck negative and explicit if/else gate assertions; L1+choice 76→74.
+- 2026-11-25: 4930 passed / 0 failed; 7/7 gates PASS. Added declined-reveal and
+  occupied-live-zone negatives for N-bp8-018 / N-bp8-021; L1+choice 74→72.

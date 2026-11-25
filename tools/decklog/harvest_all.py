@@ -183,8 +183,12 @@ def phase_codes(args):
 
         have = set(codes)
         stop = args.max_codes or total
-        start_page = 1 + (len(have) // per_page)
-        print(f"starting from page {start_page} (already have {len(have)} codes)")
+        # `build_param` orders by date (newest first), so page 1 is the newest
+        # end of the site. The old formula started at len(have)/per_page,
+        # i.e. the OLDEST end, and walked forward into already-known decks.
+        start_page = 1
+        print(f"starting from page {start_page} (newest first; already have "
+              f"{len(have)} codes)")
 
         cf = CODES.open("a", encoding="utf-8")
         mf = META.open("a", encoding="utf-8")
@@ -195,6 +199,7 @@ def phase_codes(args):
 
         page = start_page
         added = 0
+        consecutive_known = 0
         try:
             while page <= pages and len(have) < stop:
                 got = s.post(f"/recipesearch/{page}", {"param": build_param()})
@@ -203,12 +208,14 @@ def phase_codes(args):
                     page += 1
                     continue
 
+                added_this_page = 0
                 with ThreadPoolExecutor(max_workers=args.detail_concurrency) as pool:
                     for item, code, _ in pool.map(resolve, items):
                         if not code or code in have:
                             continue
                         have.add(code)
                         added += 1
+                        added_this_page += 1
                         cf.write(code + "\n")
                         mf.write(json.dumps({
                             "code": code, "enc": item.get("enc"),
@@ -226,6 +233,16 @@ def phase_codes(args):
                     rate = s.reqs / max(1, (page - start_page + 1))
                     print(f"  page {page}/{pages}  codes={len(have)} (+{added})  "
                           f"reqs={s.reqs}")
+
+                # Once three consecutive newest-first pages contain only known
+                # codes, we have caught up with the existing harvest.
+                if added_this_page == 0:
+                    consecutive_known += 1
+                    if consecutive_known >= 3:
+                        print(f"reached already-harvested region at page {page}; stopping")
+                        break
+                else:
+                    consecutive_known = 0
 
                 page += 1
                 if page % RECYCLE_EVERY == 0:

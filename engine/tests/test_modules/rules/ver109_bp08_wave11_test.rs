@@ -1010,6 +1010,8 @@ fn rina_bp8_021_does_not_recover_when_a_live_is_already_present() {
     let rina = game.id("PL!N-bp8-021-N");
     let live = game.id(NIJI_LIVE_2);
     game.add_to_stage(MemberArea::Center, rina);
+    game.add_to_hand(game.new_id(FILLER));
+    game.add_to_hand(game.new_id(FILLER));
     game.add_to_discard(live);
     game.state.player1.live_card_zone.cards.push(game.id("PL!-sd1-020-SD"));
     game.give_energy(20);
@@ -1030,7 +1032,7 @@ fn rina_bp8_021_does_not_recover_when_a_live_is_already_present() {
         "the live-card zone was occupied, so the discard live is NOT recovered"
     );
     assert!(
-        game.state.player1.discard.cards.contains(&live),
+        game.state.player1.waitroom.cards.contains(&live),
         "and it stays in the discard"
     );
 }

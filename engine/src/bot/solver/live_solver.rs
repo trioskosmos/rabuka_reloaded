@@ -928,10 +928,46 @@ pub fn evaluate_live_phase_value_fast(gs: &GameState, me: u8, db: &CardDatabase)
     val
 }
 
+/// True when the board or hand carries an explicit multi-live trigger
+/// (`ライブ中のカードが`, e.g. Lanzhu / Eutopia). This is the exact predicate
+/// `live_game.rs` uses to unlock 2-/3-live portfolios in `v15`'s Live-Set
+/// evaluator, exposed here so the *fast* rollout live-set can apply the same
+/// gate instead of a blanket turn-number rule.
+pub fn has_multi_live_synergy(gs: &GameState, me: u8, db: &CardDatabase) -> bool {
+    let p = gs.seat_player(me);
+    p.stage.stage.iter().any(|&cid| {
+        cid >= 0
+            && db
+                .get_card(cid)
+                .is_some_and(|c| c.ability.contains("ライブ中のカードが"))
+    }) || p.hand.cards.iter().any(|&cid| {
+        db.get_card(cid)
+            .is_some_and(|c| c.ability.contains("ライブ中のカードが"))
+    })
+}
+
 /// Fast live-set selector for inner `v12`/`v17` PIMC rollout steps.
 pub fn choose_live_set_fast(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
     let me = gs.active_player_index();
     let (lives, junk, _, _) = solve_live_set(gs, me, db, false, 3);
+    let mut desired = lives;
+    desired.extend(junk);
+    emit_live_set(gs, actions, &desired)
+}
+
+/// `V17_LIVE_MODE=3`: fast live-set that unlocks 2-/3-live portfolios **only**
+/// when `has_multi_live_synergy` holds, i.e. the same gate `live_game.rs` uses.
+/// A blanket "turn >= 5" gate measured +2.8 pp on `nijigaku_cup` but −5 pp on
+/// `aqours_cup`/`idou`; the synergy gate is meant to keep the first without the
+/// second, at `choose_live_set_fast` cost on every non-synergy turn.
+pub fn choose_live_set_fast_synergy(
+    gs: &GameState,
+    actions: &[Action],
+    db: &CardDatabase,
+) -> Action {
+    let me = gs.active_player_index();
+    let include_multi = has_multi_live_synergy(gs, me, db);
+    let (lives, junk, _, _) = solve_live_set(gs, me, db, include_multi, 3);
     let mut desired = lives;
     desired.extend(junk);
     emit_live_set(gs, actions, &desired)
