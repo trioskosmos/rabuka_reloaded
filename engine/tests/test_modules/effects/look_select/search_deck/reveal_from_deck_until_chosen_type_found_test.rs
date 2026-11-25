@@ -48,6 +48,7 @@ fn activate_and_choose_type(game: &mut TestGame, honoka: i16, type_option: i16) 
     );
     game.select_option(type_option);
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.select_indices(&[0]);
     }
 }

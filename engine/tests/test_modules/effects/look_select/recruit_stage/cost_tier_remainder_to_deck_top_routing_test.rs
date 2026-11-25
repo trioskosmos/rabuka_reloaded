@@ -55,6 +55,7 @@ fn issue12_proof_look_and_select_cost_20plus() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectCard") => game.select_indices(&[0]),
@@ -346,6 +347,7 @@ fn issue12_proof_look_and_select_cost_30plus() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             Some("SelectCard") => game.select_indices(&[0]),
@@ -389,6 +391,7 @@ fn proof_cost_below_20_no_effect() {
     advance_to_live_start(&mut game);
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => game.select_indices(&[]),
             _ => panic!("unreachable: no other prompt kind is expected here"),
@@ -449,6 +452,7 @@ fn proof_cost_20plus_draws_card() {
     // Proof's look-and-select creates a SelectCard choice 竊・pick index 0.
     let hand_after_setup = game.state.player1.hand.cards.len();
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 

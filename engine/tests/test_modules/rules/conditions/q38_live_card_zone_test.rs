@@ -88,6 +88,7 @@ fn eutopia_q38_three_live_cards_score_plus_2() {
     game.pass(); // LiveCardSetP2 → FirstAttackerPerformance
 
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectTarget"]);
         game.select_indices(&[0]);
     }
 
@@ -131,9 +132,11 @@ fn rainbow_q38_member_on_stage_per_live_card_blade() {
 
     // Pay optional energy (1) for Rainbow's LiveStart ability
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectTarget"]);
         game.select_option(1);
     }
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectTarget"]);
         game.select_indices(&[0]);
     }
 

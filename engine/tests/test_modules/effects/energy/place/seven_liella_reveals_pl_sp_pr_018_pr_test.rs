@@ -26,6 +26,7 @@ fn pl_sp_pr_018_pr_seven_liella_reveals_add_one_energy_on_live_success() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
     assert_eq!(
@@ -56,6 +57,7 @@ fn pl_sp_pr_018_pr_six_liella_reveals_add_no_energy() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
     assert_eq!(game.state.player1.energy_zone.cards.len(), zone_before);

@@ -24,9 +24,7 @@ fn dive_live_zone_only_ab1_triggers() {
     let pid = g.state.player1.id.clone();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert_eq!(blade_mod(&g, niji), 2, "ab#1: blade+2 from live zone");
 }
@@ -45,9 +43,7 @@ fn dive_not_in_live_zone_no_trigger() {
     let pid = g.state.player1.id.clone();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert_eq!(
         blade_mod(&g, niji),
@@ -72,9 +68,7 @@ fn dive_no_niji_no_target() {
     let pid = g.state.player1.id.clone();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectAutoAbility"]);
 
     // ab#1 fires but has no Nijigasaki target → no-op.
     assert_eq!(

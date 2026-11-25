@@ -24,6 +24,7 @@ fn nijigasaki_bp1_006r_pay_two_draw_one() {
     game.try_activate_ability(member)
         .expect("activation should succeed with 2 energy");
     while game.has_pending_choice() {
+        game.assert_choice_kind(&[]);
         game.select_indices(&[0]);
     }
 

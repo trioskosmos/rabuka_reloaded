@@ -308,6 +308,7 @@ fn both_players_get_own_live_start_effects() {
     game.set_live_card(p2_card);
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveVictoryDetermination);
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[0]);
     }
     drain_auto_choices(&mut game);

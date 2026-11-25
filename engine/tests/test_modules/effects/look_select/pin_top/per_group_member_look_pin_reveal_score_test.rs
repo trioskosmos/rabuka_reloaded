@@ -16,6 +16,7 @@ fn look_per_group_member_discards_remainder_without_score_for_member_reveal() {
     g.give_energy(5);
     trigger_printed_ability_and_resolve_choices(&mut g, l, "ライブ開始時");
     while g.has_pending_choice() {
+        g.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         g.select_indices(&[0]);
     }
     // Deck was all fillers (no live card): the reveal cannot grant score.

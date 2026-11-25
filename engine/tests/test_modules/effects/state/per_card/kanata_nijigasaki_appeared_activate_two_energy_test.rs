@@ -22,6 +22,7 @@ use crate::helpers::*;
 fn activate_and_drain(game: &mut TestGame, konata: i16) {
     game.activate_ability(konata);
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 }

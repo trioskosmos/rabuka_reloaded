@@ -40,6 +40,7 @@ fn pl_n_sd2_027_p_declined_wait_grants_no_score_and_three_waited_members_grant_t
         other => panic!("unexpected choice type {other:?}"),
     }
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectTarget"]);
         game.select_indices(&[0]);
     }
     assert_eq!(

@@ -31,6 +31,7 @@ fn honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_ar
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectCard"]);
         game.select_indices(&[0]);
     }
 
@@ -64,6 +65,7 @@ fn honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectCard"]);
         game.select_indices(&[0]);
     }
 

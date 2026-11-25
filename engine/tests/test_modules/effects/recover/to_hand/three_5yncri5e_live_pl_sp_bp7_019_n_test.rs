@@ -20,6 +20,7 @@ fn pl_sp_bp7_019_n_three_5yncri5e_members_recover_waitroom_live() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
     assert!(
@@ -47,6 +48,7 @@ fn pl_sp_bp7_019_n_only_two_5yncri5e_members_do_not_recover_live() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
     assert!(

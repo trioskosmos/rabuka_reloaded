@@ -45,6 +45,7 @@ fn kanata_does_not_block_manual_ability_activation() {
     );
     game.activate_ability(other);
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 }

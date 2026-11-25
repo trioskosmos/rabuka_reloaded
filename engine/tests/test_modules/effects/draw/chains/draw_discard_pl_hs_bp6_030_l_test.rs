@@ -14,6 +14,7 @@ fn pl_hs_bp6_030_l_draws_then_discards_the_only_hand_card() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&[]);
         game.select_indices(&[0]);
     }
     assert!(

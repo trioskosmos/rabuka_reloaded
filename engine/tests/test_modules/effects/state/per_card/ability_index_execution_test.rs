@@ -86,6 +86,7 @@ fn execute_action_honors_ability_index_for_dual_activation_member() {
     // look_at leaves an "choose order" pending choice; the 4 cards return
     // to the deck only after resolving it.
     while game2.has_pending_choice() {
+        game2.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game2.select_indices(&[0]);
     }
 

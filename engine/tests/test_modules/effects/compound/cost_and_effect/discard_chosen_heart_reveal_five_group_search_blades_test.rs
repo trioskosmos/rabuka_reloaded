@@ -33,9 +33,7 @@ fn fill_deck(game: &mut TestGame, player: &str, count: usize) {
 /// 起動 ability: activate → handle all pending choices until resolved.
 fn activate_and_resolve(game: &mut TestGame, card: i16) {
     game.activate_ability(card);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectHeartColor"]);
 }
 
 /// 条件充足: デッキ上5枚が全て同一カード(heart01あり) → μ's選択カードが手札に加わり、ブレード+3
@@ -180,9 +178,7 @@ fn chosen_heart_reveal_five_second_activation_preserves_hand_count() {
     // Second activation — should fail (use_limit: 1)
     let result = game.try_activate_ability(maki);
     if result.is_ok() {
-        while game.has_pending_choice() {
-            game.select_indices(&[0]);
-        }
+        game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectHeartColor"]);
     }
     let hand_after_second = game.state.player1.hand.cards.len();
 

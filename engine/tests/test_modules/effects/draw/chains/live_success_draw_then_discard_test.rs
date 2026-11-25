@@ -20,9 +20,7 @@ fn s_pb1_024_live_success_empty_hand_draws_two_discards_two() {
     let waitroom_before = game.state.player1.waitroom.cards.len();
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectCard"]);
 
     assert_eq!(
         game.state.player1.hand.cards.len(),

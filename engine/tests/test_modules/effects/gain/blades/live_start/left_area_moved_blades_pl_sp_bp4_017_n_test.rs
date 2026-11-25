@@ -20,6 +20,7 @@ fn pl_sp_bp4_017_n_left_area_moved_this_turn_grants_two_blades() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&[]);
         game.select_indices(&[0]);
     }
 

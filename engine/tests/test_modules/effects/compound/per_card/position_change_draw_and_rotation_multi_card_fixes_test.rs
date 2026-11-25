@@ -850,9 +850,7 @@ fn keke_look_select_liella_no_blade_heart_excluded() {
     game.play_to_stage(keke, MemberArea::Center);
 
     // Drain all choices
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
 
     // After all choices resolved, liella_no_bh should have been discarded
     // since it's Liella! but lacks blade_heart.

@@ -48,6 +48,7 @@ fn seed_decks(g: &mut TestGame) {
 /// pay-or-skip (SelectTarget "pay_optional_cost") prompt.
 fn drain(g: &mut TestGame, pay: bool) {
     while g.has_pending_choice() {
+        g.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         match g.pending_choice_type().as_deref() {
             Some("SelectTarget") => g.select_option(if pay { 1 } else { 0 }),
             Some("SelectCard") | Some("SelectPosition") => g.select_indices(&[0]),
@@ -364,6 +365,7 @@ fn setsuna_debut_gains_heart05() {
     g.set_live_card(live);
     g.advance_to_phase(rabuka_engine::game_state::Phase::Active);
     while g.has_pending_choice() {
+        g.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         g.select_indices(&[0]);
     }
     assert_eq!(

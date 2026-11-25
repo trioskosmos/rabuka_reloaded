@@ -251,6 +251,7 @@ fn a_double_baton_debut_draws_one_per_member_it_displaced() {
     );
     let mut g = 0;
     while game.has_pending_choice() && g < 6 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[0]);
         g += 1;
     }
@@ -312,6 +313,7 @@ fn the_blade_half_also_reads_the_displaced_members() {
     );
     let mut g = 0;
     while game.has_pending_choice() && g < 6 {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[0]);
         g += 1;
     }

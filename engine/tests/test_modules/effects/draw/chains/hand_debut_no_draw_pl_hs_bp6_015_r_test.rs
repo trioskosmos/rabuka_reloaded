@@ -17,6 +17,7 @@ fn pl_hs_bp6_015_r_hand_debut_leaves_hand_count_one_lower() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[0]);
     }
     assert_eq!(

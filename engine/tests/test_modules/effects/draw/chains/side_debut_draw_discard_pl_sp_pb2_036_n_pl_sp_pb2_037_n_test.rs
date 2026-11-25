@@ -25,6 +25,7 @@ fn pl_sp_pb2_036_n_right_side_debut_drawn_cards_reach_hand_without_blade_modifie
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 
@@ -62,6 +63,7 @@ fn pl_sp_pb2_037_n_left_side_debut_draws_two_leaving_one_known_hand_card() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 

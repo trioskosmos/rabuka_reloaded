@@ -290,9 +290,7 @@ fn serasu_edelnote_appear_triggers_opponent_wait() {
         Some("p2"),
         "Wait-member choice should be routed to opponent"
     );
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // Verify: waiting does not remove members from the stage — BOTH stay.
     assert!(

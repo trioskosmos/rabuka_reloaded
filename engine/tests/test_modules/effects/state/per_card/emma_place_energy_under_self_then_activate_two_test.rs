@@ -92,6 +92,7 @@ fn emma_bp5_q215_all_energy_already_active_activates_nothing() {
     game.activate_ability(emma);
     game.select_energy_from_zone(1);
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 
@@ -125,6 +126,7 @@ fn emma_bp5_q215_only_wait_energy_available() {
     game.activate_ability(emma);
     let mut guard = 0;
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         guard += 1;
         assert!(guard <= 5, "runaway energy-selection prompts");
         assert_eq!(

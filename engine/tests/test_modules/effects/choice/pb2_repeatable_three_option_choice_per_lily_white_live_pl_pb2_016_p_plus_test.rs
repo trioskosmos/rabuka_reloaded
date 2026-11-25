@@ -126,6 +126,7 @@ fn the_choice_is_presented_and_selecting_an_option_runs_it() {
     game.select_option(1);
     let mut g = 0;
     while game.has_pending_choice() && g < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game.select_indices(&[0]);
         g += 1;
     }

@@ -75,9 +75,7 @@ fn opponent_energy_deltas(set_live: bool) -> (usize, usize, Option<String>, bool
     // Step past the whole live, BY NAME: the effect is a ライブ成功時, and a fixed
     // walk could sit on either side of that window.
     game.advance_to_phase(Phase::Active);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     let placed = game.state.player2.energy_zone.cards.last().copied();
     let orientation = placed.and_then(|c| {
@@ -194,9 +192,7 @@ fn genki_live_success_effect_fired_directly_places_waited_energy() {
         AbilityTrigger::LiveSuccess,
         "ライブ成功時",
     );
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert_eq!(
         game.state.player2.energy_zone.cards.len(),

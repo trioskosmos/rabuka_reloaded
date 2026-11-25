@@ -36,6 +36,7 @@ fn drain(game: &mut TestGame) {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectPosition"]);
         game.select_indices(&[0]);
     }
     assert!(
@@ -59,6 +60,7 @@ fn pl_hs_bp6_016_r_activation_moves_low_cost_hasunosora_member_from_waitroom_to_
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectPosition"]);
         game.select_indices(&[0]);
     }
     assert!(

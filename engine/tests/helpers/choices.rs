@@ -382,6 +382,23 @@ impl TestGame {
         );
     }
 
+    /// Assert that the currently pending prompt is one of the named kinds.
+    ///
+    /// This is the in-loop counterpart to `drain_choices_taking`: it lets a guard-
+    /// based drain keep its exact answer (`select_indices(&[0])`, a fixed option,
+    /// etc.) while *naming* the prompts it is answering, so an unexpected kind
+    /// fails here instead of being swallowed by a fixed-index answer.
+    pub fn assert_choice_kind(&self, allowed: &[&str]) {
+        let ty = self
+            .pending_choice_type()
+            .unwrap_or_else(|| "Unknown".into());
+        assert!(
+            allowed.contains(&ty.as_str()),
+            "assert_choice_kind: unexpected prompt {ty} (allowed: {allowed:?})\n{}",
+            self.pending_choice_summary()
+        );
+    }
+
     pub fn drain_auto_ability_choices(&mut self) {
         self.trace.set_quiet(true);
         while let Some(choice) = self.state.get_pending_choice() {

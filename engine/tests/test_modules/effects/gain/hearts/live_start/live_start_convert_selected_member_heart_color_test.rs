@@ -39,9 +39,7 @@ fn pl_hs_bp5_021_l_single_hasunosora_member_heart01_conversion() {
     game.set_live_card(live_card);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     assert!(
         game.state.mods.heart_color_multiplier.contains_key(&member),
         "Member should have heart_color_multiplier"
@@ -105,9 +103,7 @@ fn pl_hs_bp5_021_l_multiple_hasunosora_members_only_selected_converted() {
     game.set_live_card(live_card);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     let count: usize = game.state.mods.heart_color_multiplier.len();
     assert_eq!(
         count, 1,
@@ -159,9 +155,7 @@ fn pl_hs_bp5_021_l_no_hasunosora_member_no_heart_conversion() {
     game.set_live_card(live_card);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     assert!(
         game.state.mods.heart_color_multiplier.is_empty(),
         "heart_color_multiplier should be empty when no 蓮ノ空 members on stage"
@@ -341,9 +335,7 @@ fn pl_hs_bp5_021_l_heart01_conversion_preserves_exact_total() {
     game.set_live_card(live_card);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     let stage_hearts = game.state.player1.calculate_stage_hearts(
         &game.state.card_database,
         &game.state.mods.heart_color_multiplier,

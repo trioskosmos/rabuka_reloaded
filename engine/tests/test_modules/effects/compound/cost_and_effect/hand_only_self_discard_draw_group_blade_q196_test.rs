@@ -38,9 +38,7 @@ fn hand_only_self_discard_draw_q196_draw_after_discard_cost() {
     )
     .expect("activate ability");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert_eq!(
         game.state.player1.energy_zone.active_count(),

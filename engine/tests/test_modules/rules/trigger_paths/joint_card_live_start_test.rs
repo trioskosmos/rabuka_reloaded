@@ -91,6 +91,7 @@ fn test_bp1_live_start_pay_cost_gains_score_three() {
 
     // Select all 3 matching cards (indices in the choice list)
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         game.try_select_indices(&[0, 1, 2]).unwrap();
     }
 

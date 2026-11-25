@@ -13,6 +13,7 @@ fn pl_bp6_010_n_cost_limit_wait_blocked_by_wait_immunity() {
     g.play_to_stage(honoka, MemberArea::RightSide);
     g.activate_ability(honoka);
     while g.has_pending_choice() {
+        g.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         g.select_indices(&[0]);
     }
     assert!(

@@ -286,6 +286,7 @@ fn the_recovery_moves_a_mus_live_out_of_the_waitroom() {
     );
     let mut g = 0;
     while game.has_pending_choice() && g < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
         g += 1;
     }
@@ -360,6 +361,7 @@ fn the_live_end_score_bonus_needs_a_cost_total_of_fifteen() {
     );
     let mut g = 0;
     while game.has_pending_choice() && g < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
         g += 1;
     }
@@ -418,6 +420,7 @@ fn the_single_card_debut_also_recovers() {
     );
     let mut g = 0;
     while game.has_pending_choice() && g < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
         g += 1;
     }

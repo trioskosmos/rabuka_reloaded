@@ -180,6 +180,7 @@ fn option_one_activates_the_bibi_member() {
     game.select_option(0);
     let mut g = 0;
     while game.has_pending_choice() && g < 5 {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectTarget"]);
         game.select_indices(&[0]);
         g += 1;
     }

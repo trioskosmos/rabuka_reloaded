@@ -45,6 +45,7 @@ fn retrieval_then_dive_placement_then_blade_grant() {
     // SelectTarget is DIVE! ab#1's blade-target pick.
     let mut guard = 0;
     while g.has_pending_choice() {
+        g.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         guard += 1;
         assert!(guard <= 12, "runaway prompt loop");
         let ty = g.pending_choice_type().unwrap_or_default();
@@ -184,6 +185,7 @@ fn determination_cascade_p1_failure_relocation_p2_success() {
     // reach each LiveCardSet phase, then determination.
     let seen = |g: &mut TestGame| {
         while g.has_pending_choice() {
+        g.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
             g.select_indices(&[0]);
         }
     };

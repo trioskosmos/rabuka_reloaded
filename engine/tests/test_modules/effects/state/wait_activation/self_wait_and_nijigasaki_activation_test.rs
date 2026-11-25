@@ -91,6 +91,7 @@ fn wondermates_n_sd2_025_live_start_waited_nijigasaki_activates_and_retains_abil
         "ライブ開始時",
     );
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[0]);
     }
 

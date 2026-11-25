@@ -51,6 +51,7 @@ fn lower_cost_baton_hand_deploy_baton_touch_places_cheap_member_on_stage() {
     game.select_indices(&[0]); // select cheap from hand
     // Resolve any remaining choices (positioning sub-choice, etc.)
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectPosition"]);
         game.select_option(0);
     }
 

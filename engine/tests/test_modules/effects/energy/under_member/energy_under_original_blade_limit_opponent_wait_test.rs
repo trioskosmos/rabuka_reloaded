@@ -104,6 +104,7 @@ fn activate_karin(game: &mut TestGame, karin: i16) -> usize {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
     let center_idx = game
@@ -136,6 +137,7 @@ fn energy_under_original_blade_limit_cost_moves_one_energy_from_zone_under_membe
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 
@@ -322,6 +324,7 @@ fn energy_under_original_blade_limit_single_candidate_auto_waited() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 20 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
     assert_eq!(

@@ -46,6 +46,7 @@ fn pl_bp6_013_n_success_score_nine_recovers_mus_live_to_hand() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[0]);
     }
     assert!(
@@ -63,6 +64,7 @@ fn pl_bp6_013_n_empty_success_zone_does_not_recover_live() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[0]);
     }
     assert!(

@@ -8,6 +8,7 @@ fn process_abilities(game: &mut TestGame) {
     rabuka_engine::turn::TurnEngine::trigger_live_start_abilities(&mut game.state, &player_id);
     game.state.process_pending_auto_abilities(&player_id);
     while game.state.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
         game.state.process_pending_auto_abilities(&player_id);
     }

@@ -22,6 +22,7 @@ fn pl_hs_pb1_004_r_paid_discard_mills_three_recovers_cerise_bouquet_live() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 
@@ -65,6 +66,7 @@ fn pl_hs_pb1_004_r_declined_discard_skips_mill_and_live_recovery() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 

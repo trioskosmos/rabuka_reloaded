@@ -33,6 +33,7 @@ fn pl_pr_004_pr_recovers_live_requiring_at_least_three_heart01() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 
@@ -54,6 +55,7 @@ fn pl_pr_004_pr_does_not_recover_live_below_three_heart01() {
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
         guard += 1;
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 

@@ -17,6 +17,7 @@ fn debut_all_low_blade_members_wait_respects_opponent_effect_immunity() {
     g.play_to_stage(katsuraki, MemberArea::Center);
 
     while g.has_pending_choice() {
+        g.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
         g.select_indices(&[0]);
     }
 

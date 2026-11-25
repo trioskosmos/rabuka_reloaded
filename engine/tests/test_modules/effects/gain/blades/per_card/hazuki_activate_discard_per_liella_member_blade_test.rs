@@ -158,6 +158,7 @@ fn q233_declined_optional_energy_allows_second_trigger_same_turn() {
         assert!(game.has_pending_choice(), "{card_no}: second trigger prompt");
         game.select_option(1);
         while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectCard", "SelectTarget"]);
             game.select_indices(&[0]);
         }
 

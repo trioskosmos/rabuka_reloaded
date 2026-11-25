@@ -101,10 +101,7 @@ fn kaguya_live_success_cheer_recover() {
     // After live performance, cheer-revealed cards should be in revealed_cards
     // If the member was cheer-revealed, the ability should add it to hand
     // Handle all pending choices (cost + revealed_cards selection)
-    while game.has_pending_choice() {
-        // Select the first option whenever prompted
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // Verify: the μ's member card was recovered to hand by the LiveSuccess ability
     assert!(

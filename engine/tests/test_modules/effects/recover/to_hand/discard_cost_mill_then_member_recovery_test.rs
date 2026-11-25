@@ -69,6 +69,7 @@ fn rina_n_bp1_009_the_recovered_member_can_be_one_the_mill_just_discarded() {
     // comes before any cost prompt, because this ability has no cost.
     let mut guard = 0;
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         guard += 1;
         assert!(guard < 10, "prompts did not settle");
         game.select_indices(&[0]);
@@ -184,6 +185,7 @@ fn rina_n_bp1_009_debut_discard_cost_mills_two_then_recovers_member() {
     // The retrieval step prompts "select member from waitroom" only AFTER
     // the mill resolves — drain every pending choice in order.
     while game.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility", "SelectCard"]);
         game.select_indices(&[0]);
     }
 

@@ -63,7 +63,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `pool_alloc`, `replay` (bot tests were REMOVED in a prior pruning pass per user)
 
 ## 6. Drain-loop burn-down
-- [ ] `DRAIN_LOOP_BASELINE.json`: 164 sites / 112 files (from 345/154) — 181 sites cleared.
+- [ ] `DRAIN_LOOP_BASELINE.json`: 89 sites / 61 files (from 345/154) — 256 sites cleared.
       Replaced `while has_pending_choice() { select([0]) }` with strict
       `drain_choices_strict(&[], &[])` (no prompt expected), `(&["SelectCard"], &[0])`,
       or a `match Choice` helper with a loud fallback.
@@ -92,3 +92,6 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 66 more blind-drain sites
   (29 files, uniform `[0]` bodies) via evidence-based `drain_choices_taking`
   / `drain_choices_strict`; baseline 230→164.
+- 2026-11-25: 4927 passed / 0 failed; 7/7 gates PASS. 75 more blind-drain sites
+  (51 files) — guard-based loops gained the new `assert_choice_kind` gate and
+  uniform loops moved to named strict drains; baseline 164→89.

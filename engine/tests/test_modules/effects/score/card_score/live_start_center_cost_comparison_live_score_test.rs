@@ -26,6 +26,7 @@ fn fill_both_decks(game: &mut TestGame, filler: i16) {
 
 fn drain_auto_choices(game: &mut TestGame) {
     while game.state.has_pending_choice() {
+        game.assert_choice_kind(&["SelectAutoAbility"]);
         game.select_indices(&[]);
     }
 }
