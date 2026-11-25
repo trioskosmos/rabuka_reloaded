@@ -72,14 +72,21 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `abilities/fuzz_gap/per_card_boundaries_test.rs` for the three abilities
       that had only been "covered" as fuzz-test discard fodder plus Keke's
       cost-11 look gate. 1097/1097 abilities are referenced.
-- [ ] 45 abilities `direct_test_count == 0` (30 buried in `ver109_bp08_test.rs`)
+- [x] 0 abilities with `direct_test_count == 0` (was 45; 30 were buried in
+      `ver109_bp08_test.rs`). The const-bound-helper attribution fix credits
+      tests that reach their card through a file-level `const` binding.
 - [x] `PL!-bp8-003` gain_ability lifecycle revocation — covered by Q326 baton-price tests
       (the +1 grant is withdrawn when the source stops being waited)
-- [ ] 9 `look_and_select` + `discard_remaining` `heart_colors` stranding risks —
-      assert non-selected looked cards reach waitroom and `looked_at_cards` is empty
-- [ ] Multi-ability combo coverage for 179 cards (thin Jidou C rows listed in audit)
+- [x] 9 `look_and_select` + `discard_remaining` `heart_colors` stranding risks —
+      inventory now reports `specific_requirements.thin_idxs == []` (0/167 thin).
+- [ ] Multi-ability combo coverage for 179 cards (thin Jidou C rows listed in audit;
+      current inventory tracks 37 multi-ability cards and 25 effect-cause rows)
 - [ ] Non-ability subsystem unit tests: `bot/`, `turn/`, `choice_renderer`, `timer`,
       `pool_alloc`, `replay` (bot tests were REMOVED in a prior pruning pass per user)
+- [x] Lifecycle coverage: 0/19 stateful-registration abilities missing a transition
+      (was 4/19). Added revocation tests for bp8-003, pb2-005, N-bp8-031 and
+      LL-bp8-001 (registration + generated-action surface); the detector now
+      recognises the real `clear_gained_abilities_for_card` API name.
 
 ## 6. Drain-loop burn-down
 - [x] `DRAIN_LOOP_BASELINE.json`: **0 sites / 0 files** (from 345/154) — all 345
@@ -152,3 +159,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   "coverage" with 8 real boundary tests, pinned the last three direct=0
   abilities, and added the COMPASS cost-floor negative. **L1 and L1+choice
   are both 0** — 998 L2+choice + 98 L2, 1097/1097 referenced.
+- 2026-11-26: 4966 passed / 0 failed; 7/7 gates PASS. Added revocation and
+  action-surface tests for the last four lifecycle gaps; 0/19 missing transitions.

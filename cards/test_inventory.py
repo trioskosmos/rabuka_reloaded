@@ -291,7 +291,9 @@ LIFECYCLE_RESOLVE_RE = re.compile(
 #       ライブ終了时报 grants end and is by far the most common path here.
 LIFECYCLE_ZONEXIT_RE = re.compile(
     r"\bon_cards_left_zones\b"
-    r"|\bclear_gained_abilities\b"
+    # The real GameState API is `clear_gained_abilities_for_card`; requiring a
+    # word boundary after `abilities` made every call to it invisible.
+    r"|\bclear_gained_abilities"
     r"|\bclear_all_for_card\b"
     r"|\bexecute_main_phase_action\b"
 )

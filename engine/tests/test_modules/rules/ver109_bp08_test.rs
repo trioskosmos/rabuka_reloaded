@@ -722,6 +722,44 @@ fn the_copy_ignores_a_member_of_an_unnamed_character() {
     );
 }
 
+/// The copied abilities must reach the actual action list, and revoking the
+/// registration must remove both the sources and the offered actions.
+#[test]
+fn ll_copy_surface_and_revocation() {
+    let mut game = setup();
+    let ll = game.id(LL_JOINT);
+    game.assert_card_identity(ll, LL_JOINT);
+    game.add_to_stage(MemberArea::Center, ll);
+    let donor = game.id(NICO_START);
+    game.state.player1.stage.under_cards[1].push(donor);
+    game.state.recalculate_constants();
+
+    assert!(
+        game.state
+            .gained_ability_sources
+            .get(&ll)
+            .is_some_and(|srcs| srcs.contains(&donor)),
+        "precondition: the named donor is registered as a source"
+    );
+    assert!(
+        !rabuka_engine::game_setup::generate_possible_actions(&game.state).is_empty(),
+        "the copied 起動 must appear in the actions a player can actually take"
+    );
+
+    // Remove the donor from under the card (the printed source condition), then
+    // revoke: with no donor left, re-deriving must not restore the copy.
+    game.state.player1.stage.under_cards[1].retain(|id| *id != donor);
+    game.state.clear_gained_abilities_for_card(ll);
+    game.state.recalculate_constants();
+    assert!(
+        game.state
+            .gained_ability_sources
+            .get(&ll)
+            .map_or(true, |srcs| srcs.is_empty()),
+        "donor gone + revoked registration → no copied source remains"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // 9. PL!N-bp8-001-P — one energy under this member AND one under another
 //    『虹ヶ咲』 member
@@ -1795,7 +1833,7 @@ fn eutopia_grants_nothing_when_two_members_tie_for_most_hearts() {
 
 #[test]
 fn eutopia_gained_constant_really_adds_one_to_the_live_total_score() {
-    let (mut game, _, _, live) = eutopia_board(&[HEART6_A, FILLER], &[HEART5]);
+    let (mut game, own, _, live) = eutopia_board(&[HEART6_A, FILLER], &[HEART5]);
     // The board itself can carry unrelated constant score bonuses; pin the
     // DELTA contributed by the freshly gained 常時, not an absolute zero.
     let before = game.state.mods.p1_constant_total_score_bonus;
@@ -1805,6 +1843,19 @@ fn eutopia_gained_constant_really_adds_one_to_the_live_total_score() {
         game.state.mods.p1_constant_total_score_bonus,
         before + 1,
         "the gained 「常時 ライブの合計スコアを＋１する」 must add exactly one"
+    );
+
+    // The grant is live-scoped: revoking the registration must remove the +1.
+    assert!(
+        game.state.gained_abilities.contains_key(&own[0]),
+        "precondition: the +1 sits on the unique most-hearts member"
+    );
+    game.state.clear_gained_abilities_for_card(own[0]);
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        before,
+        "revoked grant → the live-total score bonus is gone"
     );
 }
 

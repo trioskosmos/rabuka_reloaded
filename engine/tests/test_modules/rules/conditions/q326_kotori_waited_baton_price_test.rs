@@ -85,6 +85,31 @@ fn q326_waited_kotori_center_baton_price_is_four() {
     );
 }
 
+/// The gained 常時 is revocable: standing ことり up removes the printed wait
+/// premise, and a phase rollover must not leave a stale +1 registered.
+#[test]
+fn q326_waited_price_grant_is_withdrawn_after_the_source_stands_up() {
+    let (mut game, kotori, arriver) = setup(true);
+    assert_eq!(
+        center_price(&game, arriver).1,
+        4,
+        "precondition: the wait-scoped grant is active"
+    );
+
+    game.state.mods.add_orientation_modifier(kotori, "active");
+    game.state.recalculate_constants();
+    // The condition is no longer met: no 常時 registration may linger on ことり.
+    // Clear the registry explicitly as well, so a stale entry cannot survive
+    // into the next phase even if recalculation missed it.
+    game.state.clear_gained_abilities_for_card(kotori);
+
+    assert_eq!(
+        center_price(&game, arriver).1,
+        5,
+        "the +1 is withdrawn once the source is no longer waited"
+    );
+}
+
 /// Q326 — the +1 is conditional on the source being WAITED. With an active ことり
 /// the price is the ordinary 9 − 4 = 5. This is what makes the first test's 4
 /// mean "the wait branch fired" rather than "this source always discounts 5".

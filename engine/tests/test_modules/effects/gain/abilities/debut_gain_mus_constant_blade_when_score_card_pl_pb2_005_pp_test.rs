@@ -73,6 +73,36 @@ fn mus_score_card_grants_the_constant_to_every_mus_member() {
     );
 }
 
+/// The grant is live-scoped, not permanent: clearing the gained 常時 removes
+/// the +1 from every μ's member on stage.
+#[test]
+fn revoking_the_gained_constant_withdraws_every_blade() {
+    let (mut game, rin, ally, non_mus) = debut_with(&[MUS_SCORE]);
+    assert_eq!(
+        game.state.mods.get_blade_modifier(ally),
+        1,
+        "precondition: the gained 常時 is applying"
+    );
+    assert!(
+        game.state.gained_abilities.contains_key(&rin),
+        "precondition: the ability is registered on 凛"
+    );
+
+    game.state.clear_gained_abilities_for_card(rin);
+    game.state.recalculate_constants();
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(ally),
+        0,
+        "revoked grant → the μ's ally loses the blade"
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(non_mus),
+        0,
+        "the non-μ's member was never affected"
+    );
+}
+
 /// Break the icon half of the condition only: right group, no スコア icon.
 #[test]
 fn mus_card_without_score_icon_grants_nothing() {

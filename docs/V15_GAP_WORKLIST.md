@@ -83,8 +83,11 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
   around the conditions those cards need: deck ≥35 for `bp8-019`'s +2 score,
   keeping 桂城泉 active for `bp8-007`'s activation lock, flashing 徒町小鈴 for
   `bp8-001`'s +2 energy, or choosing a high-value 登場 to steal. None of the
-  existing neutral arms addresses this. Need a targeted, separately measured
-  arm before touching the shipped policy.
+  existing neutral arms addresses this. Added `V15_BP8_COND=1` (small leaf
+  bonus while a deck-size-gated live is still payable); paired A/B changed
+  **0 of 200 games on each of the three decks**, so it never affects a decision
+  and stays OFF. S13 remains open — the prerequisite effect is real in the
+  card text, but a coarse leaf bonus is not the lever.
 - [ ] **S11. Stochastic root noise.** `make_fair_search_root` uses one shuffle;
   a `look-top-N` or `draw` root can be accepted/rejected on one permutation.
   Deferred: full-DAG 4-world CRN was already measured neutral (§4.9), and a
@@ -181,6 +184,7 @@ Ablations confirming mechanism:
 | `V15_CENTER_SETUP` | 0 | 0 | 0 | no effect |
 | `V15_WAITROOM` | 0 | **−6.5 pp (19/6, p=0.015)** | +1.5 | harmful on the search deck |
 | `V15_MATCHPOINT` | +2.0 (12/16) | 0 | −1.5 | neutral |
+| `V15_BP8_COND` | 0 (0/0) | 0 (0/0) | 0 (0/0) | no decision changed |
 
 No arm unlocks the BP08 search decks; all stay default OFF. Reading the games
 shows v15 **does** use the abilities (it plays `bp8-004`'s ability-theft 起動

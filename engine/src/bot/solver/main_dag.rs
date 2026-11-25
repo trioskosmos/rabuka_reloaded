@@ -672,6 +672,24 @@ pub fn evaluate_end_of_main_parts(
         deck_unlocked_weight = (unlocked_high as f64 / deck_ref.len() as f64) * 0.095;
     }
 
+    // `V15_BP8_COND=1`: several BP08 live cards score +1/+2 only while the
+    // main deck stays above a printed size threshold (e.g. `デッキにカードが
+    // 35枚以上`). The flat leaf cannot see that condition, so it happily mills
+    // the deck down on the turn the bonus was about to pay.
+    static BP8_COND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let bp8_cond_bonus = if *BP8_COND.get_or_init(|| variant::env_flag("V15_BP8_COND")) {
+        let has_deck_size_live = p.hand.cards.iter().chain(deck_ref.iter())
+            .filter_map(|&cid| db.get_card(cid))
+            .any(|c| c.card_type == CardType::Live && c.ability.contains("デッキにカードが"));
+        if has_deck_size_live && p.main_deck.cards.len() >= 35 {
+            0.02
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+
     let hand_unlock_bonus = if best_unlocked_hand_cost > next_energy {
         // Directly rewards unlocking a member in hand that would otherwise be unplayable next turn!
         0.0075 * (best_unlocked_hand_cost as f64)
@@ -801,6 +819,7 @@ pub fn evaluate_end_of_main_parts(
         + w_cost * stage_cost
         + 0.010 * (max_stage_cost as f64)
         + hand_unlock_bonus
+        + bp8_cond_bonus
         + double_baton_unlock_bonus
         + deck_unlocked_weight
         + w_color * best_hand_color_match
