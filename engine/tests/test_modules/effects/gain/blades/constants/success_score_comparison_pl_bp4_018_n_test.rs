@@ -24,9 +24,7 @@ fn pl_bp4_018_n_higher_own_success_score_grants_blades() {
     fill_decks(&mut game, filler);
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.state
         .player1
         .success_live_card_zone
@@ -55,9 +53,7 @@ fn pl_bp4_018_n_higher_opponent_success_score_no_blades() {
     fill_decks(&mut game, filler);
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.state
         .player1
         .success_live_card_zone
@@ -90,9 +86,7 @@ fn pl_bp4_018_n_success_score_changes_update_blades_strictly_greater() {
     fill_decks(&mut game, filler);
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     assert_eq!(
         game.state.mods.get_blade_modifier(card),
         0,

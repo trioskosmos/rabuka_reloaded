@@ -300,9 +300,7 @@ fn q30_multiple_same_name_only_one_buffed() {
     assert!(game.has_pending_choice());
     game.select_indices(&[0]);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     let heart1 = get_heart04(&game, nahone1);
     let heart2 = get_heart04(&game, nahone2);
@@ -856,9 +854,7 @@ fn other_same_name_not_buffed() {
     assert!(game.has_pending_choice());
     game.select_indices(&[0]);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     let heart1 = get_heart04(&game, nahone1);
     let heart2 = get_heart04(&game, nahone2);

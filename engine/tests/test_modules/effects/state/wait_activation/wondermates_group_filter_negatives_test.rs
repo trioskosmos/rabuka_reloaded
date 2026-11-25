@@ -104,9 +104,7 @@ fn wondermates_activates_a_nijigasaki_member_and_never_the_outsider() {
     game.state.mods.add_orientation_modifier(outsider, "wait");
 
     trigger(&mut game, wondermates);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert!(
         is_active(&game, first) || is_active(&game, second),
@@ -152,9 +150,7 @@ fn wondermates_activates_nothing_when_no_nijigasaki_member_is_staged() {
 
     trigger(&mut game, wondermates);
     let offered = game.pending_choice_summary();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert!(
         !is_active(&game, outsider) && !is_active(&game, second_outsider),
@@ -185,9 +181,7 @@ fn wondermates_leaves_an_already_active_nijigasaki_member_alone() {
     game.state.mods.add_orientation_modifier(outsider, "wait");
 
     trigger(&mut game, wondermates);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert!(
         !is_active(&game, outsider),

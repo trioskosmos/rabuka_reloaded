@@ -7,9 +7,7 @@ fn play_q242_debut(game: &mut TestGame, card_id: i16) {
     game.give_energy(13);
     game.state.player1.hand.cards.push(card_id);
     game.play_to_stage(card_id, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 }
 
 /// 百生吟子 ab#0, both halves of 「自身と相手はそれぞれ」 with the threshold NOT met.
@@ -373,9 +371,7 @@ fn q242_real_debut_moves_each_players_members_to_their_own_deck_bottom() {
     game.give_energy(13);
     game.state.player1.hand.cards.push(q242);
     game.play_to_stage(q242, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert_eq!(game.db.get_card(q242).unwrap().card_no.as_ref(), "PL!HS-pb1-012-R");
     assert_eq!(game.state.player1.stage.stage[1], q242);

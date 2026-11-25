@@ -205,9 +205,7 @@ fn determination_cascade_p1_failure_relocation_p2_success() {
         }
         g.pass();
     }
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
 
     // Per-seat divergence at the SAME determination:
     assert!(

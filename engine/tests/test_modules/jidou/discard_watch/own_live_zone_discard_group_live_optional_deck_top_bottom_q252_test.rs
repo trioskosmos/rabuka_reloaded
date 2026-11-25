@@ -118,9 +118,7 @@ fn own_live_zone_discard_optional_deck_e2e_heart_failure_triggers() {
         }
         game.pass();
     }
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectCard", "SelectTarget"]);
 
     // Riko's effect moved the failed live onto her deck (top); later natural
     // draws in the loop may pull it into hand — either way it must NOT be

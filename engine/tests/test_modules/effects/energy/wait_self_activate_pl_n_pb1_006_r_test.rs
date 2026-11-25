@@ -29,9 +29,7 @@ fn pl_n_pb1_006_r_wait_self_activates_one_energy() {
     }
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     let energy_before = game.state.player1.energy_zone.active_count();
     game.activate_ability(card);
     assert_eq!(
@@ -66,9 +64,7 @@ fn pl_n_pb1_006_r_activates_wait_energy_without_changing_card_count() {
     }
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.state.player1.energy_zone.set_active_count(0);
     let active_before = game.state.player1.energy_zone.active_count();
     let total_before = game.state.player1.energy_zone.cards.len();
@@ -103,9 +99,7 @@ fn pl_n_pb1_006_r_reactivated_member_can_activate_energy_three_times() {
     fill_decks(&mut game, filler);
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     let energy_before = game.state.player1.energy_zone.active_count();
     for i in 0..3 {
         game.activate_ability(card);

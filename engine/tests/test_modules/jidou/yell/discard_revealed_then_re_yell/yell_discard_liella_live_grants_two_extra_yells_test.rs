@@ -52,9 +52,7 @@ fn pb2_020_yell_discards_liella_live_for_two_extra_yells() {
         "optional discard of the Liella! live prompted"
     );
     game.select_indices(&[0]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectCard"]);
 
     assert!(
         game.state.player1.waitroom.cards.contains(&live),
@@ -141,9 +139,7 @@ fn pb2_020_use_limit_blocks_second_yell() {
     fire_yell_watchers(&mut game);
     assert!(game.has_pending_choice(), "first yell prompts");
     game.select_indices(&[0]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectCard"]);
     let revealed_after_first = game.state.revealed_cards.len();
 
     fire_yell_watchers(&mut game);

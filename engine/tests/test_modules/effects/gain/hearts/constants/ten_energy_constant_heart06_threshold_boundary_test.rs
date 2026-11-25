@@ -29,9 +29,7 @@ fn pl_sp_bp5_016_n_energy_at_least_ten_grants_heart06() {
     fill_decks(&mut game, filler);
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.give_energy(4);
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
@@ -60,9 +58,7 @@ fn pl_sp_bp5_016_n_energy_below_ten_no_heart06() {
     fill_decks(&mut game, filler);
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.state.player1.energy_zone.cards.truncate(5);
     game.state.player1.energy_zone.set_active_count(5);
     assert!(
@@ -94,9 +90,7 @@ fn pl_sp_bp5_016_n_live_phase_evaluates_energy_threshold_constant() {
     fill_decks(&mut game, filler);
     game.state.player1.hand.cards.push(card);
     game.play_to_stage(card, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.give_energy(5);
     game.state.player1.hand.cards.push(live_card);
     game.state.player2.hand.cards.push(filler_live);

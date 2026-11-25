@@ -75,14 +75,10 @@ fn mebius_blocks_both_success_zones_on_tied_live() {
     game.set_live_card(mebius_p2);
 
     advance_to_live_victory(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     advance_to_live_victory(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     // One more pass finalizes victory determination (winner placement).
     game.pass();
 
@@ -193,9 +189,7 @@ fn mebius_does_not_fire_on_untied_scores() {
     game.drain_choices();
 
     advance_to_live_victory(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     // One more pass finalizes victory determination (winner placement),
     // matching live_success_rules_test::both_players_live_score_compared.
     game.pass();

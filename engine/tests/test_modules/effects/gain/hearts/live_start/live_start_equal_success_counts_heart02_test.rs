@@ -122,9 +122,7 @@ fn setsuna_unequal_success_cards_no_heart() {
     game.pass();
 
     // Condition should fail: P1 has 2 success cards, P2 has 1 (not equal)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
     let mod_val = game
         .state
         .mods
@@ -176,9 +174,7 @@ fn setsuna_surplus_heart_draw_2_discard_1_net_plus_1() {
     game.pass(); // LiveVictoryDetermination → triggers LiveSuccess
 
     // Resolve choices (discard 1 from hand after drawing 2)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // Advance to next turn
     game.pass();
@@ -222,9 +218,7 @@ fn setsuna_surplus_heart_draw_and_discard_net_plus_1() {
     game.pass();
     game.pass();
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
     game.pass();
 
     let hand = game.state.player1.hand.cards.len();

@@ -23,9 +23,7 @@ fn debut_opponent_wait_is_blocked_by_wait_immunity() {
     game.add_to_hand(nico);
     game.give_energy(10);
     game.play_to_stage(nico, MemberArea::Center);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
 
     assert!(
         !is_waited(&game, p2_kanan),
@@ -50,9 +48,7 @@ fn debut_opponent_waits_only_active_member_q189() {
 
     // Debut fires: opponent waits 1 of their own active members
     // (with only 1 eligible target, the effect auto-resolves)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
 
     // Verify the member is now in wait state (stays on stage)
     assert!(

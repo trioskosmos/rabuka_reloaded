@@ -227,18 +227,14 @@ fn ab1_rescan_after_flags_cleared_does_not_double_grant() {
     let pid = g.state.player1.id.clone();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
     assert_eq!(blade_mod(&g, niji), 2, "first grant gives exactly blade+2");
 
     // Movement flags consumed/cleared — rescan must be silent.
     g.state.clear_recently_moved_batch();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
-    while g.has_pending_choice() {
-        g.select_indices(&[0]);
-    }
+    g.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
     assert_eq!(
         blade_mod(&g, niji),
         2,

@@ -25,9 +25,7 @@ fn miyashita_ai_cost10_appears_elsewhere_triggers_draw() {
     game.give_energy(12);
 
     game.play_to_stage(cost10, rabuka_engine::zones::MemberArea::RightSide);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     // Hand started at 2 cards [cost10, filler].
     // After playing cost10 to empty slot: hand = [filler] (1 card).
@@ -63,9 +61,7 @@ fn miyashita_ai_q197_baton_touch_replaced_does_not_trigger() {
     game.give_energy(12);
 
     game.play_to_stage_baton(cost10, rabuka_engine::zones::MemberArea::LeftSide);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     // Hand started at 2 cards [cost10, filler].
     // After playing cost10 via baton touch (replaces Ai): hand = [filler] (1 card).

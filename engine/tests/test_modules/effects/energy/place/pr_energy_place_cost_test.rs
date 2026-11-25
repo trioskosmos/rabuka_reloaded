@@ -51,9 +51,7 @@ fn pr_energy_place_pay_cost_energy_in_wait() {
 
     // 登場 ability fires: first an auto-ability choice, then cost choice
     // Handle all pending choices
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // Verify: energy card placed in energy zone
     let energy_after = game.player().energy_zone.cards.len();
@@ -157,9 +155,7 @@ fn pr_energy_place_source_from_energy_deck() {
     .expect("play to stage");
 
     // Handle auto-ability + cost choices
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     let final_energy_zone_size = game.player().energy_zone.cards.len();
     assert!(

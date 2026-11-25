@@ -45,9 +45,7 @@ fn pl_s_bp7_024_l_lone_aqours_member_hearts_become_heart04() {
     game.state.player1.stage.stage[1] = other;
 
     fire_pl_s_bp7_024_l_live_start(&mut game, live);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectCard"]);
 
     assert!(
         has_pl_s_bp7_024_l_heart04_transform(&game, aqours),
@@ -98,9 +96,7 @@ fn pl_s_bp7_024_l_no_aqours_member_no_transform() {
     game.state.player1.stage.stage[0] = other;
 
     fire_pl_s_bp7_024_l_live_start(&mut game, live);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectCard"]);
 
     assert!(
         !has_pl_s_bp7_024_l_heart04_transform(&game, other),

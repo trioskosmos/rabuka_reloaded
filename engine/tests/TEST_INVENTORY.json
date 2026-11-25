@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T08:37:11.453555+00:00",
+  "generated_at": "2026-11-25T08:52:54.480048+00:00",
   "stats": {
     "total_cards": 2872,
     "cards_with_abilities": 1816,
@@ -337,10 +337,10 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 903,
+    "L2+choice": 897,
     "L1+choice": 97,
     "L1": 11,
-    "L2": 82
+    "L2": 88
   },
   "qa_rulings": {
     "covered": 347,
@@ -467,7 +467,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 65,
+      "count": 64,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
@@ -520,12 +520,6 @@
         {
           "file": "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
           "test": "PL!N-sd1-001-SD",
-          "line": 1,
-          "detail": "prompt stated — resolved"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs",
-          "test": "PL!S-bp5-007-R",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -14247,9 +14241,9 @@
       ],
       "base": "PL!SP-bp4-005",
       "covered": true,
-      "depth": "L2+choice",
+      "depth": "L2",
       "has_assert": true,
-      "has_choice": true,
+      "has_choice": false,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs"
@@ -14290,9 +14284,9 @@
       ],
       "base": "PL!SP-bp4-005",
       "covered": true,
-      "depth": "L2+choice",
+      "depth": "L2",
       "has_assert": true,
-      "has_choice": true,
+      "has_choice": false,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs"
@@ -31638,9 +31632,9 @@
       ],
       "base": "PL!HS-pb1-012",
       "covered": true,
-      "depth": "L2+choice",
+      "depth": "L2",
       "has_assert": true,
-      "has_choice": true,
+      "has_choice": false,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/deck_order/restore/both_waitrooms_member_restore_threshold_q242_test.rs"
@@ -47782,9 +47776,9 @@
       ],
       "base": "PL!-bp4-018",
       "covered": true,
-      "depth": "L2+choice",
+      "depth": "L2",
       "has_assert": true,
-      "has_choice": true,
+      "has_choice": false,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/constants/success_score_comparison_pl_bp4_018_n_test.rs"
@@ -58986,9 +58980,9 @@
       ],
       "base": "PL!N-bp4-027",
       "covered": true,
-      "depth": "L2+choice",
+      "depth": "L2",
       "has_assert": true,
-      "has_choice": true,
+      "has_choice": false,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/per_card/zone_scoped_score_bonus_and_heart_modifier_pl_n_bp4_027_l_test.rs"
@@ -67729,9 +67723,9 @@
       ],
       "base": "PL!SP-bp5-016",
       "covered": true,
-      "depth": "L2+choice",
+      "depth": "L2",
       "has_assert": true,
-      "has_choice": true,
+      "has_choice": false,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/constants/ten_energy_constant_heart06_test.rs",

@@ -545,7 +545,7 @@ Triggers: 常時 — 52/52 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!-bp4-018` | L2+choice | 3 | {{jyouji.png/常時}}自分の成功ライブカード置き場にあるカードのスコアの合計が相手より高いかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
+| `PL!-bp4-018` | L2 | 3 | {{jyouji.png/常時}}自分の成功ライブカード置き場にあるカードのスコアの合計が相手より高いかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 
 ### variant: {'text': '自分の成功ライブカード置き場にカードがないかぎり', 'target': 'self', 'location': 'success_live_card_zone', 'card_type': 'live_card', 'negation': True, 'type': 'location_condition'} — 1 abilities
 
@@ -569,8 +569,8 @@ Triggers: 常時 — 52/52 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!SP-bp5-016` | L2+choice | 4 | {{jyouji.png/常時}}自分のエネルギーが10枚以上あるかぎり、{{heart_06.png/heart06}}{{heart_06.png/heart06}}を得る。 |
-| `PL!SP-bp4-005` | L2+choice | 3 | {{jyouji.png/常時}}自分のエネルギーが10枚以上あるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
+| `PL!SP-bp5-016` | L2 | 4 | {{jyouji.png/常時}}自分のエネルギーが10枚以上あるかぎり、{{heart_06.png/heart06}}{{heart_06.png/heart06}}を得る。 |
+| `PL!SP-bp4-005` | L2 | 3 | {{jyouji.png/常時}}自分のエネルギーが10枚以上あるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 
 ### variant: {'type': 'card_count_condition', 'count': 15, 'operator': '>=', 'text': '自分と相手のエネルギーの合計が15枚以上あるかぎり', 'target': 'both', 'location': 'energy_zone', 'aggregate': 'total', 'scope': 'both'} — 1 abilities
 
@@ -1325,7 +1325,7 @@ Triggers: 登場 — 9/9 L0-covered.
 | `PL!HS-bp8-012` | L1+choice | 202 | {{toujyou.png/登場}}自分の控え室にあるすべてのメンバーカードをシャッフルし、デッキの下に置く。これにより『スリーズブーケ』のメンバーカードが3枚以上デッキの下に置かれた場合、ライブ終了時まで、{{heart_04.png/heart04}}{{ |
 | `PL!SP-bp2-001` | L2+choice | 79 | {{toujyou.png/登場}}自分のステージにいる『Liella!』のメンバー1人のすべての{{live_start.png/ライブ開始時}}能力を、ライブ終了時まで、無効にしてもよい。これにより無効にした場合、自分の控え室から『Liella!』のカード |
 | `PL!S-bp7-007` | L2+choice | 12 | {{toujyou.png/登場}}自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。これによって「津島善子」か「黒澤ルビィ」を手札に加えた場合、そのカードを自分のステージのメンバーのいないエリアに登場させてもよい。 |
-| `PL!HS-pb1-012` | L2+choice | 8 | {{toujyou.png/登場}}自分と相手はそれぞれ、自身の控え室にあるすべてのメンバーカードをシャッフルし、自身のデッキの下に置く。これにより自分と相手のカードが合計20枚以上デッキの下に置かれた場合、自分の控え室からライブカードを1枚手札に加え、ライブ |
+| `PL!HS-pb1-012` | L2 | 8 | {{toujyou.png/登場}}自分と相手はそれぞれ、自身の控え室にあるすべてのメンバーカードをシャッフルし、自身のデッキの下に置く。これにより自分と相手のカードが合計20枚以上デッキの下に置かれた場合、自分の控え室からライブカードを1枚手札に加え、ライブ |
 | `PL!S-bp7-012` | L2+choice | 8 | {{toujyou.png/登場}}自分のステージに『Aqours』か『Saint Snow』のメンバーのみがいる場合、フォーメーションチェンジしてもよい。この効果によって『Saint Snow』のメンバーが移動した場合、ライブ終了時まで、{{icon_bla |
 | `PL!S-bp7-001` | L2+choice | 7 | {{toujyou.png/登場}}手札を1枚控え室に置いてもよい：自分の控え室からコスト10以上のメンバーカードを1枚手札に加える。これにより「桜内梨子」か「渡辺 曜」を手札に加えた場合、ライブ終了時まで、{{icon_blade.png/ブレード}}{{i |
 | `PL!SP-pb2-013` | L2+choice | 7 | {{toujyou.png/登場}}手札の『KALEIDOSCORE』のカードを1枚控え室に置いてもよい：自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。これにより控え室に置いたカードがブレードハートを持たない場合、カードを1枚引く。 |

@@ -75,9 +75,7 @@ fn stay_in_place_no_new_move() {
     );
     game.select_indices(&[2]); // right → right (stay)
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectTarget"]);
 
     assert!(!game.has_pending_choice(), "All done");
     assert_eq!(
@@ -103,9 +101,7 @@ fn one_moves_two_stay() {
     assert!(game.has_pending_choice(), "Second choice");
     game.select_option(1); // b (center) → center (stay)
                            // Third choice may/may not exist
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectTarget"]);
 
     assert!(!game.has_pending_choice(), "All done");
     assert_eq!(

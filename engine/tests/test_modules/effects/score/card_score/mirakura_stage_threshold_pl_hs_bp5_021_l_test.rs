@@ -52,9 +52,7 @@ fn pl_hs_bp5_021_l_three_mirakura_members_grant_score_bonus() {
     game.set_live_card(live_card);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     let score_mod = game.state.mods.get_score_modifier(live_card);
     // 3人ならスコアを＋１する — exactly +1. `>= 1` also passes if the grant were
     // made per member, which is the shape this threshold exists to exclude.
@@ -96,9 +94,7 @@ fn pl_hs_bp5_021_l_one_mirakura_member_no_score_bonus() {
     game.set_live_card(live_card);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     let score_mod = game.state.mods.get_score_modifier(live_card);
     assert_eq!(
         score_mod, 0,

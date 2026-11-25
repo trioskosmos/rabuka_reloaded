@@ -166,9 +166,7 @@ fn mijuku_dreamer_refresh_via_mill_gets_bonus() {
     game.state.player1.deck_refreshed_this_turn = false;
 
     game.activate_ability(hanayo);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     assert!(
         game.state.player1.deck_refreshed_this_turn,

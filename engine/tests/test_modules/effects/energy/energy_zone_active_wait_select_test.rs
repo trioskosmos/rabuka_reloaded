@@ -48,9 +48,7 @@ fn under_member_remove_waited_keeps_active_count() {
 
     // Indices 18,19 are waited (active prefix is 0..3).
     game.select_indices(&[18, 19]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
@@ -80,9 +78,7 @@ fn under_member_remove_active_decrements_counter() {
     mixed_zone_kasumi(&mut game);
 
     game.select_indices(&[0, 1]);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     assert_eq!(
         game.state.player1.energy_zone.active_count(),

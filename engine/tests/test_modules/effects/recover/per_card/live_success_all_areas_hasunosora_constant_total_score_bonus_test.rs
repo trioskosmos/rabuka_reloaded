@@ -239,13 +239,9 @@ fn live_victory_p1_wins_with_global_bonus_p2_without() {
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(live);
     advance_to_live_start(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     advance_to_live_victory(&mut game);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.pass();
 
     // P1 wins (score=1 > P2 score=0)

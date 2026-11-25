@@ -9,11 +9,6 @@
   "engine/tests/test_modules/effects/ability_mod/energy_cost_aqours_score_pl_s_bp6_007_r_test.rs": [
     "{ guard += 1; game.select_indices(&[0, 1]); }"
   ],
-  "engine/tests/test_modules/effects/ability_mod/full_distinct_group_stage_grants_yell_live_score_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/choice/pb2_activate_bibi_or_two_energy_pl_pb2_015_p_plus_test.rs": [
     "{ game.select_indices(&[0]); g += 1; }"
   ],
@@ -59,34 +54,17 @@
   "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_bottom_mill_named_recovery_source_test.rs": [
     "{ game.select_option(1); guard += 1; }"
   ],
-  "engine/tests/test_modules/effects/compound/cost_and_effect/nahone_live_start_same_name_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs": [
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/compound/per_card/zone_scoped_score_bonus_and_heart_modifier_pl_n_bp4_027_l_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/compound/sequential_effects/debut_mill_two_live_fourth_from_top_q226_test.rs": [
     "{ safety += 1; game.select_indices(&[]); }"
-  ],
-  "engine/tests/test_modules/effects/compound/sequential_effects/place_energy_under_self_then_draw_and_gain_heart_pl_n_bp5_012_r_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/cost_mod/per_card/wien_yell_count_test.rs": [
     "{ game.select_indices(&[]); guard += 1; }"
   ],
   "engine/tests/test_modules/effects/cost_mod/required_hearts/baton_arrivals_required_hearts_reduction_test.rs": [
     "{ guard += 1; game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/deck_order/restore/both_waitrooms_member_restore_threshold_q242_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/deploy/lower_cost_baton_optional_low_cost_hand_deploy_test.rs": [
     "{ game.select_option(0); }"
@@ -128,11 +106,6 @@
     "{ guard += 1; game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/draw/flat/miyashita_ai_pb1_test.rs": [
-    "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/draw/flat/optional_energy_live_success_draw_test.rs": [
@@ -150,17 +123,9 @@
   "engine/tests/test_modules/effects/draw/until_count/miyata_draw_until_test.rs": [
     "{ game.select_indices(&[]); guard += 1; }"
   ],
-  "engine/tests/test_modules/effects/energy/energy_zone_active_wait_select_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/energy/place/live_success_opponent_waited_energy_resolution_test.rs": [
     "{ game.select_indices(&[0]); }",
     "{ probe.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/energy/place/pr_energy_place_cost_test.rs": [
-    "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/energy/place/seven_liella_reveals_pl_sp_pr_018_pr_test.rs": [
@@ -171,16 +136,6 @@
     "{ guard += 1; game.select_indices(&[0]); }",
     "{ guard += 1; game.select_indices(&[0]); }",
     "{ guard += 1; game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/energy/wait_self_activate_pl_n_pb1_006_r_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/gain/blades/constants/success_score_comparison_pl_bp4_018_n_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/gain/blades/live_start/left_area_moved_blades_pl_sp_bp4_017_n_test.rs": [
     "{ guard += 1; game.select_indices(&[0]); }"
@@ -193,18 +148,8 @@
     "{ safety += 1; game.try_select_indices(&[0]).unwrap_or_default(); }",
     "{ safety += 1; game.try_select_indices(&[0]).unwrap_or_default(); }"
   ],
-  "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/gain/blades/under_member/q278_q279_joint_card_under_member_blade_test.rs": [
     "{ game.select_indices(&[0]); guard += 1; }"
-  ],
-  "engine/tests/test_modules/effects/gain/hearts/constants/ten_energy_constant_heart06_threshold_boundary_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_convert_selected_member_heart_color_test.rs": [
     "{ game.select_indices(&[0]); }",
@@ -212,21 +157,8 @@
     "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
   ],
-  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_paid_discard_other_member_heart01_test.rs": [
     "{ guard += 1; game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs": [
     "{ guard += 1; if !selected { game.select_indices(&[0]); selected = true; } else { game.select_indices(&[]); } }"
@@ -285,10 +217,6 @@
   "engine/tests/test_modules/effects/position/area_move/energy_return_cost_position_change_test.rs": [
     "{ guard += 1; game.select_indices(&[0]); }"
   ],
-  "engine/tests/test_modules/effects/position/area_move/formation_change_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/position/area_move/group_only_debut_formation_move_subunit_gain_blades_test.rs": [
     "{ guard += 1; game.select_indices(&[]); }"
   ],
@@ -300,15 +228,6 @@
   ],
   "engine/tests/test_modules/effects/position/area_move/self_control_position_change_test.rs": [
     "{ game.drain_auto_ability_choices(); }"
-  ],
-  "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/recover/per_card/live_success_blocks_both_success_zones_when_scores_tied_q36_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/recover/to_hand/baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test.rs": [
     "{ game.select_indices(&[0]); guard += 1; }"
@@ -359,10 +278,6 @@
   "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs": [
     "{ game.select_indices(&[0]); game.state.process_pending_auto_abilities(&player_id); }"
   ],
-  "engine/tests/test_modules/effects/score/card_score/mirakura_stage_threshold_pl_hs_bp5_021_l_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/score/card_score/optional_energy_return_comparison_pl_sp_bp7_027_l_test.rs": [
     "{ guard += 1; game.select_indices(&[0]); }"
   ],
@@ -395,11 +310,6 @@
   "engine/tests/test_modules/effects/state/per_card/kanata_nijigasaki_appeared_activate_two_energy_test.rs": [
     "{ game.select_indices(&[0]); }"
   ],
-  "engine/tests/test_modules/effects/state/per_card/konata_ability_order_draw_and_activate_energy_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/state/per_card/nijigasaki_bp1_006_promoted_pay_two_draw_one_test.rs": [
     "{ game.select_indices(&[0]); }"
   ],
@@ -408,10 +318,6 @@
   ],
   "engine/tests/test_modules/effects/state/wait_activation/debut_low_blade_wait_immunity_test.rs": [
     "{ g.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/state/wait_activation/debut_opponent_chooses_active_member_wait_q189_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/effects/state/wait_activation/kanata_active_phase_restriction_and_live_success_self_wait_test.rs": [
     "{ game.select_indices(&[0]); }"
@@ -434,26 +340,12 @@
   "engine/tests/test_modules/effects/state/wait_activation/self_wait_and_nijigasaki_activation_test.rs": [
     "{ game.select_indices(&[0]); }"
   ],
-  "engine/tests/test_modules/effects/state/wait_activation/sp_bp5_choice_energy_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/effects/state/wait_activation/wondermates_group_filter_negatives_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs": [
     "{ game.select_indices(&[]); guard += 1; }"
   ],
   "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs": [
     "{ game.select_indices(&[0]); }",
     "{ guard2 += 1; game.select_indices(&[]); }"
-  ],
-  "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part3_test.rs": [
     "{ safety += 1; game.select_indices(&[]); }"
@@ -462,7 +354,6 @@
     "{ guard += 1; game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/jidou/discard_watch/own_live_zone_discard_group_live_optional_deck_top_bottom_q252_test.rs": [
-    "{ game.select_indices(&[0]); }",
     "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/jidou/leaves_stage/debut_heart02_threshold_five_grants_opponent_global_heart_test.rs": [
@@ -471,18 +362,10 @@
   "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_move_timing_and_movement_state_conditions_test.rs": [
     "{ game.drain_auto_ability_choices(); }"
   ],
-  "engine/tests/test_modules/jidou/title_once/dive_ab0_does_not_arm_without_own_main_phase_discard_to_hand_test.rs": [
-    "{ g.select_indices(&[0]); }",
-    "{ g.select_indices(&[0]); }"
-  ],
   "engine/tests/test_modules/jidou/title_once/dive_in_live_zone_only_ab1_grants_blade_test.rs": [
     "{ g.select_indices(&[0]); }",
     "{ g.select_indices(&[0]); }",
     "{ g.select_indices(&[0]); }"
-  ],
-  "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/yell_discard_liella_live_grants_two_extra_yells_test.rs": [
-    "{ game.select_indices(&[0]); }",
-    "{ game.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/rules/conditions/condition_evaluation_test.rs": [
     "{ game.select_indices(&[0]); }"
@@ -499,7 +382,6 @@
     "{ game.try_select_indices(&[0, 1, 2]).unwrap(); }"
   ],
   "engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs": [
-    "{ g.select_indices(&[0]); }",
     "{ g.select_indices(&[0]); }"
   ],
   "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs": [

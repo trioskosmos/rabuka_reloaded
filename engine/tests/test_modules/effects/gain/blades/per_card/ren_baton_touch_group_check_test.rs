@@ -58,9 +58,7 @@ fn ren_baton_touch_from_liella_places_energy() {
     )
     .expect("play with baton touch");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     // ab#0: 2 energy cards placed in wait state from energy deck. Exact, and the
     // comment above already says 2 — ">= +2" would also clear a bar if the
@@ -115,9 +113,7 @@ fn ren_baton_touch_from_non_liella_no_energy() {
     )
     .expect("play with baton touch");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     // ab#0 should NOT trigger because baton-touched from non-Liella! member
     // The group_names check in engine should reject this
@@ -172,9 +168,7 @@ fn ren_baton_touch_liella_insufficient_energy_no_effect() {
     )
     .expect("play with baton touch");
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     assert_eq!(
         game.state.player1.energy_zone.cards.len(),

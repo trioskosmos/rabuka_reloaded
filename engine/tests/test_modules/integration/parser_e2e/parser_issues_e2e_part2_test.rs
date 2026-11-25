@@ -350,9 +350,7 @@ fn issue8_honoka_live_score_dynamic() {
     trigger_honoka_live_success(&mut game, honoka);
 
     // Process choices: cost (select 1 card from hand), then look_and_select (select 1 from looked_at)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // live_score=1 + 2 = 3 cards looked at → 1 to hand, 2 to waitroom
     // Plus the cost fodder (1) was discarded to pay the cost
@@ -397,9 +395,7 @@ fn issue8_honoka_live_score_2() {
 
     trigger_honoka_live_success(&mut game, honoka);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // score=2 + 2 = 4 cards looked at → 1 to hand, 3 to waitroom
     assert_eq!(
@@ -445,9 +441,7 @@ fn issue8_honoka_live_score_1_plus_2() {
 
     trigger_honoka_live_success(&mut game, honoka);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // (1+2)+2 = 5 cards looked at → 1 to hand, 4 to waitroom
     assert_eq!(

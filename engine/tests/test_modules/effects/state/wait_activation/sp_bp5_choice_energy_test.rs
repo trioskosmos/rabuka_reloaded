@@ -266,9 +266,7 @@ fn sp_bp5_choice_energy_decline_cost_no_effect() {
         "even with the energy available the cost is optional, so it is offered"
     );
     game.select_option(0); // skip
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
 
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
@@ -353,9 +351,7 @@ fn sp_bp5_choice_energy_decline_payment_has_no_follow_up_effect() {
         "the pay-or-skip gate comes first"
     );
     game.select_option(0); // skip the cost
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(opponent),

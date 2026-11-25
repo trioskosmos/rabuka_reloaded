@@ -14,18 +14,12 @@ fn run_live_full(game: &mut TestGame, live_id: i16) {
     game.set_live_card(live_id);
     game.pass(); // LiveCardSetFirstAttacker → LiveCardSetSecondAttacker
     game.pass(); // LiveCardSetSecondAttacker → FirstAttackerPerformance (fires LiveStart)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_strict(&[], &[]);
     game.pass(); // FirstAttackerPerformance → SecondAttackerPerformance (executes performance)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_strict(&[], &[]);
     game.pass(); // SecondAttackerPerformance → LiveVictoryDetermination
     game.pass(); // LiveVictoryDetermination → Active (finalizes snapshot)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_strict(&[], &[]);
 }
 
 fn setup_game() -> TestGame {

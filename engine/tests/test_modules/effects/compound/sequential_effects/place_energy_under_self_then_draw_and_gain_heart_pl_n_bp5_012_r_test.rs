@@ -163,15 +163,11 @@ fn rin_activate_across_turns() {
     game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveVictoryDetermination);
     // Handle LiveSuccess under_member selection (select any available cards)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
     game.pass(); // → Active (turn 2)
     game.pass(); // → Energy
     game.pass(); // → Draw
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
     game.pass(); // → Main (turn 2)
 
     game.give_energy(5);

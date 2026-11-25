@@ -53,9 +53,7 @@ fn izumi_grants_heart06_to_member_with_heart06_only() {
     game.play_to_stage(izumi, rabuka_engine::zones::MemberArea::Center);
 
     // Resolve any pending choices (e.g. SelectTarget)
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     let h_target = game
         .state
@@ -105,9 +103,7 @@ fn izumi_no_valid_target_no_effect() {
     game.play_to_stage(izumi, rabuka_engine::zones::MemberArea::Center);
 
     // Resolve any pending choices
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 
     let h_activator = game
         .state

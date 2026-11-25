@@ -49,9 +49,7 @@ fn konata_q77_self_appearance_activates_energy() {
 
     game.activate_ability_index(konata, ENERGY_ABILITY_IDX);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // ab should fire: discard 1 from hand → activate 2 energy
     // Net active change: +2
@@ -81,9 +79,7 @@ fn konata_no_appearance_condition_fails() {
 
     game.activate_ability_index(konata, ENERGY_ABILITY_IDX);
 
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     // No member appeared this turn → condition fails, no energy activated
     // (the discard cost may still be charged — printed text pays it first).
@@ -106,9 +102,7 @@ fn konata_use_limit_blocks_second_activation() {
     // First activation
     let active_before = game.state.player1.energy_zone.active_count();
     game.activate_ability_index(konata, ENERGY_ABILITY_IDX);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard"]);
 
     let active_after_first = game.state.player1.energy_zone.active_count();
     assert_eq!(

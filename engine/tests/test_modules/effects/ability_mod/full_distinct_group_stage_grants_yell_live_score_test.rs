@@ -17,19 +17,13 @@ fn run_live_through_victory(game: &mut TestGame, live_id: i16) {
     game.set_live_card(live_id);
     game.pass();
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.pass();
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
     game.pass();
     assert_eq!(game.state.current_phase, Phase::LiveVictoryDetermination);
     TurnEngine::execute_live_victory_determination(&mut game.state);
-    while game.has_pending_choice() {
-        game.select_indices(&[0]);
-    }
+    game.drain_choices_taking(&["SelectAutoAbility"]);
 }
 
 fn setup_stage_with_3_aqours(game: &mut TestGame) -> (i16, Vec<i16>) {
