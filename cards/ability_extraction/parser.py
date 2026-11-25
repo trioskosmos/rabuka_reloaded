@@ -6145,6 +6145,12 @@ def _infer_group_type(condition, text):
 
 def _infer_location_card_type(condition, text):
     condition["type"] = "location_condition"
+    # 「（デッキの下に置いた）メンバーカードが持つハートの総数がN以上」 — the
+    # comparison is over a HEART TOTAL, not a card count. The engine reads
+    # aggregate=total on a deck-location condition as the heart sum of the
+    # cards just moved by the optional cost (PL!N-PR-037 ab#0).
+    if "ハートの総数" in text or ("ハート" in text and "総数" in text):
+        condition["aggregate"] = "total"
 
 
 def _infer_location_position_type(condition, text):

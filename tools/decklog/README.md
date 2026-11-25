@@ -317,6 +317,28 @@ Both produced wrong answers before they were handled:
    plausible for a site with a visible heart counter. Treat it as absent, not as a
    popularity signal.
 
+### Clean train set
+
+`python tools/decklog/make_train_set.py` filters the 36,500-deck harvest to
+**35,648 engine-loadable standard lists**. It drops duplicate codes, non-`S`
+regulations, wrong totals, decks containing card numbers absent from
+`cards/cards.json`, mains that aren't 48 members + 12 lives, and >4 copies of a
+base card number (energy is exempt per rules 6.1.1.2/3). Output:
+`train_decks.jsonl` (full records) and `train_codes.txt`.
+
+All 12 previously missing promo cards were added to `cards/cards.json` using
+the **official card-list API**, not guessed stats:
+
+```
+GET https://llofficial-cardgame.com/manage/card-list-user/list
+    ?keyword=<card_no>&keyword_type=no&page=1&per_page=15&sort=new
+```
+
+It returns exact `cost`, `heart01..heart06`, `attack` (blade count), `text`,
+and `text_html`. Card list totals are still available from
+`/manage/card-list-user/createSearchForm`. No card numbers are now unknown in
+the harvest, and the clean set grew from 35,648 to **35,660** decks.
+
 ### Clustering
 
 Exact-combo dedupe is not enough, because most real duplication is *near*-duplicate: the

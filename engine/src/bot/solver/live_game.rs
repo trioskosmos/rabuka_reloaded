@@ -63,21 +63,48 @@ fn score_band_for_hearts(hearts: f64) -> i32 {
 /// Board advantage fed to the macro-value table. `V15_BOARD_ADV=1` adds an
 /// energy-lead term so a ramp deck ahead on energy is not scored as merely
 /// "behind on hearts/blades" and forced into a risk-seeking posture.
-fn board_advantage(gs: &GameState, me: u8, db: &CardDatabase) -> f64 {
-    let p = gs.seat_player(me);
-    let opp = gs.seat_player(1 - me);
-    let my_power = v8_model::supply_hearts(gs, me, db) as f64
-        + 0.72 * v8_model::active_blades(gs, me, db) as f64;
-    let opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
-        + 0.72 * v8_model::active_blades(gs, 1 - me, db) as f64;
+/// Raw board components for both seats, computed once per leaf.
+///
+/// `supply_hearts` and `active_blades` each rebuild a full stage fold (hearts go
+/// through `stats_pipeline::stage_hearts`, which allocates a `HeartMap`). The
+/// v14 leaf used to compute the same four numbers THREE times — once for
+/// `my_power`/`opp_power`, again inside `board_advantage`, and again for the
+/// `include_multi` gate — i.e. 10 folds where 4 are needed. This is that one
+/// computation.
+#[derive(Clone, Copy)]
+struct BoardStats {
+    my_hearts: i32,
+    my_blades: i32,
+    opp_hearts: i32,
+    opp_blades: i32,
+}
+
+fn board_stats(gs: &GameState, me: u8, db: &CardDatabase) -> BoardStats {
+    BoardStats {
+        my_hearts: v8_model::supply_hearts(gs, me, db),
+        my_blades: v8_model::active_blades(gs, me, db),
+        opp_hearts: v8_model::supply_hearts(gs, 1 - me, db),
+        opp_blades: v8_model::active_blades(gs, 1 - me, db),
+    }
+}
+
+fn board_advantage_from(st: &BoardStats, gs: &GameState, me: u8) -> f64 {
+    let my_power = f64::from(st.my_hearts) + 0.72 * f64::from(st.my_blades);
+    let opp_power = f64::from(st.opp_hearts) + 0.72 * f64::from(st.opp_blades);
     let mut adv = (my_power - opp_power) / 24.0;
     static ENERGY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *ENERGY.get_or_init(|| variant::env_flag("V15_BOARD_ADV")) {
-        let delta = p.energy_zone.cards.len() as i32 - opp.energy_zone.cards.len() as i32;
+        let delta = gs.seat_player(me).energy_zone.cards.len() as i32
+            - gs.seat_player(1 - me).energy_zone.cards.len() as i32;
         adv += (delta.clamp(-8, 8) as f64 / 8.0) * 0.02;
     }
     adv.clamp(-0.14, 0.14)
 }
+
+fn board_advantage(gs: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    board_advantage_from(&board_stats(gs, me, db), gs, me)
+}
+
 
 struct OppArchetype {
     p_pass: f64,
@@ -901,6 +928,7 @@ fn solve_live_set_adversarial_inner(
     let mut portfolios: Vec<CandidatePortfolio> = Vec::with_capacity(distinct_lives.len() + 8);
     let old_deck_avg = variant::env_once!(bool, std::env::var("V14_OLD_DECK_AVG").as_deref() == Ok("1"));
     let junk_ctx = if !old_deck_avg {
+        let _t = crate::timer::Timer::start("v14::junk");
         Some(JunkCtx::build(gs, me, db))
     } else {
         None
@@ -1462,11 +1490,9 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
     let opp_succ = opp_player.success_live_card_zone.cards.len();
     let i_am_first = p.is_first_attacker;
 
-    let my_power = v8_model::supply_hearts(gs, me, db) as f64
-        + 0.72 * v8_model::active_blades(gs, me, db) as f64;
-    let opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
-        + 0.72 * v8_model::active_blades(gs, 1 - me, db) as f64;
-    let board_adv = board_advantage(gs, me, db);
+    let st = board_stats(gs, me, db);
+    let my_power = st.my_hearts as f64 + 0.72 * st.my_blades as f64;
+    let board_adv = board_advantage_from(&st, gs, me);
     let table = MacroValueTable::for_board_advantage(board_adv);
 
     let max_slots = usize::from(3u8.saturating_sub(p.live_card_set_limit_reduction));
@@ -1474,7 +1500,10 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
         return (table.value(my_succ, opp_succ, i_am_first), 1.0);
     }
 
-    let opp = belief::build_calibrated_opp_model(gs, me, db);
+    let opp = {
+        let _t = crate::timer::Timer::start("v14::belief");
+        belief::build_calibrated_opp_model(gs, me, db)
+    };
     let p_opp = opp.pass_prob.clamp(0.0, 1.0);
     let mut opp_dist: Vec<(i32, f64)> = Vec::with_capacity(8);
     for (s, &pr) in opp.score_dist.iter().enumerate() {
@@ -1518,6 +1547,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
     // Fold candidate
     let old_deck_avg = variant::env_once!(bool, std::env::var("V14_OLD_DECK_AVG").as_deref() == Ok("1"));
     let junk_ctx = if !old_deck_avg {
+        let _t = crate::timer::Timer::start("v14::junk");
         Some(JunkCtx::build(gs, me, db))
     } else {
         None
@@ -1649,6 +1679,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
 
     // Project all distinct 1-live candidates in hand (typically 1..=3).
     for &(li, _cid, _) in &distinct_lives {
+        let _t = crate::timer::Timer::start("v14::proj1");
         let lives_after = total_hand_lives.saturating_sub(1);
         let (junk, gain) = if let Some(ref ctx) = junk_ctx {
             ctx.select(max_slots.saturating_sub(1), lives_after, false)
@@ -1710,8 +1741,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
         || opp_succ >= 1
         || (my_power >= 7.5 && all_live_slots.len() >= 3);
     let include_multi = total_hand_lives >= 2
-        && (has_multi_trigger
-            || (v8_model::supply_hearts(gs, me, db) + v8_model::active_blades(gs, me, db) >= 9));
+        && (has_multi_trigger || (st.my_hearts + st.my_blades >= 9));
 
     if include_multi && max_slots >= 2 && all_live_slots.len() >= 2 && allow_2live {
         let mut seen_pairs: Vec<(i16, i16)> = Vec::new();

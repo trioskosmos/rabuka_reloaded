@@ -1808,6 +1808,21 @@ fn eutopia_gained_constant_really_adds_one_to_the_live_total_score() {
     );
 }
 
+/// The grant needs a UNIQUE most-hearts member across both stages. Two tied
+/// heart06 members produce no unique winner, so no constant is granted at all.
+#[test]
+fn eutopia_tied_most_hearts_grants_no_constant() {
+    let (mut game, _, _, live) = eutopia_board(&[HEART6_A, HEART6_A], &[HEART5]);
+    let before = game.state.mods.p1_constant_total_score_bonus;
+    fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.p1_constant_total_score_bonus,
+        before,
+        "a tie for most hearts has no unique winner → no score constant is gained"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // 21. PL!N-bp8-029-L Circle of Love — ライブ成功時: surplus-heart scoring
 // ---------------------------------------------------------------------------

@@ -729,6 +729,44 @@ fn karin_bp8_006_debut_takes_one_nijigasaki_card_from_the_five_looked_at() {
     );
 }
 
+/// Declining the optional hand discard must skip the five-card look entirely:
+/// the seeded 虹ヶ咲 member stays in the deck and never reaches hand.
+#[test]
+fn karin_bp8_006_declined_cost_takes_nothing() {
+    let mut game = setup();
+    let karin = game.id("PL!N-bp8-006-P");
+    let take = game.id(NIJI_A);
+    game.add_to_hand(karin);
+    game.add_to_hand(game.new_id(FILLER));
+    game.give_energy(20);
+    game.state.player1.main_deck.cards.insert(0, game.new_id(FILLER));
+    game.state.player1.main_deck.cards.insert(1, take);
+    game.play_to_stage(karin, MemberArea::Center);
+
+    loop {
+        if !game.has_pending_choice() {
+            break;
+        }
+        match game.get_pending_choice().clone() {
+            Choice::SelectCard { zone, allow_skip, .. } if zone == "hand" => {
+                assert!(allow_skip, "「置いてもよい」 is skippable");
+                game.select_indices(&[]); // decline
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            other => panic!("unexpected prompt in the declined 彼方 debut: {other:?}"),
+        }
+    }
+
+    assert!(
+        !game.state.player1.hand.cards.contains(&take),
+        "declining the cost skips the look: no 虹ヶ咲 member is taken"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.contains(&take),
+        "and the seeded card stays in the deck"
+    );
+}
+
 #[test]
 fn emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent() {
     let mut game = setup();
@@ -763,6 +801,39 @@ fn emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent() {
         game.state.mods.get_orientation_modifier(victim),
         Some("wait"),
         "the cost≤2 opponent member was waited"
+    );
+}
+
+/// The ウェイト clause is bounded by 「コスト2以下」: a cost-11 opponent
+/// member must remain active even though a cheaper colleague is waited.
+#[test]
+fn emma_bp8_008_does_not_wait_a_cost_eleven_opponent_member() {
+    let mut game = setup();
+    let emma = game.id("PL!N-bp8-008-P");
+    let niji = game.id(NIJI_A);
+    let cheap = game.id(COST_TWO_MEMBER);
+    let pricey = game.id("PL!S-bp5-002-R\u{ff0b}"); // cost 11 > 2
+    game.assert_card_identity(pricey, "PL!S-bp5-002-R\u{ff0b}");
+    game.add_to_stage(MemberArea::Center, niji);
+    game.state.player2.stage.stage[1] = cheap;
+    game.state.player2.stage.stage[0] = pricey;
+    game.add_to_hand(emma);
+    game.give_energy(20);
+    assert!(game.try_activate_ability(emma).is_ok(), "the 起動 must be available");
+    loop {
+        if !game.has_pending_choice() {
+            break;
+        }
+        match game.get_pending_choice().clone() {
+            Choice::SelectCard { zone, .. } if zone == "stage" => game.select_indices(&[1]),
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
+            other => panic!("unexpected prompt in the cost-bounded エマ gate: {other:?}"),
+        }
+    }
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(pricey),
+        None,
+        "cost 11 exceeds the printed 2-or-less bound → stays active"
     );
 }
 

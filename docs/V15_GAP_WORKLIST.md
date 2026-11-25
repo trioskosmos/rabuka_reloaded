@@ -164,6 +164,22 @@ Ablations confirming mechanism:
 
 ## Measurement log
 
+- 2026-11-26: **v15 speed pass (zero-strength-change).** First real attribution
+  via a `--features profiling` build + `bot_arena` timer dump: `main::dag` 59.5%
+  / `main::choice` 37.6% of solver time; inside the DAG the leaf is 36% and
+  `leaf::live` is 99% of it; `proj::sim` (Live-Phase projection) is 54% of
+  `leaf::live` while the exact DP is **0.8%** and the opponent model **0.4%**.
+  Shipped: one root leaf instead of two, one `stage_hearts` fold instead of two
+  (`v8_model::hearts_and_pool`), one board scan instead of ten
+  (`BoardStats`/`board_advantage_from`), recycled speculative `GameState`s
+  (`main_dag::SIM_POOL`). Measured `aqours_cup` 100g `v15 vs v15`:
+  **13.2 s → 9.2 s (1.43×)** with byte-identical play (50–48–2, 4,287 actions);
+  `idou` 200g ≈7.9 s → **6.3 s**; `nijigaku` 200g **18.0 s**. Details and the
+  strength-comparison caveat in `docs/MATH_SOLVER_DESIGN.md` §4.11.
+- 2026-11-26: `bot_arena --time SECS` was **broken** with `--jobs > 1`: it
+  scheduled a flat 4096 games and ignored the clock (`--jobs 1` instead spun the
+  budget away building the index list). Fixed by checking a real deadline inside
+  the lane loop; time mode remains a screening tool (no pairing, no `--vs`).
 - 2026-11-25: full `cargo test --test run_all` green at 4,920 before B1/B2/B3.
 - 2026-11-25: full suite green at 4,920 with all arms compiled.
 - 2026-11-25: final full `cargo test --test run_all` **4,927 passed, 0 failed** after removing the slow `V15_MAIN_CHOICE` arm.

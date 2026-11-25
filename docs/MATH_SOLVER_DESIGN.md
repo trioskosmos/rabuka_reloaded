@@ -441,6 +441,117 @@ Every arm below was tested head-to-head against `v15` (paired, both seats):
   - Full release run (8 decks, 3 generations): gen-0 best rate 0.59; later gauntlet generations **0.59** (the champion's carry, unchanged — no challenger beat it), full-v15 finalist screen 55.6% vs 52.8%, final duel **37–23 (61.7%)**. Against `aqours_cup`: **7–53 (11.7%)** — worse than the small debug run's 20%. More generations did not help: mutation/crossover from a single elite collapsed diversity (non-elite rates fell 0.50 → 0.40 → 0.35).
   - Diversity fix: 3 fresh random immigrants per generation plus a rotating 2-elite gauntlet changed the trajectory — generation best rates **0.59 → 0.65 → 0.65 → 0.75**, full-v15 finalist screen 58.9% vs 52.8%, final duel **36–24 (60%)**, and benchmark vs `aqours_cup` **16–44 (26.7%)** over 60g. That is +15 pp over the frozen-champion run and +6.7 pp over the earlier 1-generation result, confirming that **diversity, not speed, was the second bottleneck**.
 
+## 4.11 Where v15's time actually goes, and the zero-strength-change speedups (2026-11-25/26)
+
+### First real attribution (not a guess)
+
+`bot_arena` now dumps the engine's self-time table at the end of a run in a
+`--features profiling` build (`rabuka_engine::timer::print_results()`), and the
+solver's hot path carries `Timer` labels (`main::dag`, `main::choice`,
+`dag::leaf`, `leaf::live`, `v14::proj1`, `proj::sim`, `proj::dp`,
+`v14::belief`, `v14::junk`, `dag::p1_exec`, `dag::state_key`,
+`dag::gen_actions`). The timers compile out completely when the feature is off,
+so a normal release run pays nothing.
+
+Measured `v15 vs v15`, `aqours_cup`, 4 games, `--jobs 1`, debug+profiling build
+(46.3 s of instrumented top level; **ratios** are what transfer, absolute µs are
+not):
+
+| Depth-1 | share |
+|---|---:|
+| `main::dag` | **59.5%** |
+| `main::choice` | **37.6%** |
+| everything else (live-set phase, mulligan, engine) | ~3% |
+
+Inside `main::dag`:
+
+| Region | share of `main::dag` |
+|---|---:|
+| `dag::leaf` (1,241 calls, ≈12 per decision) | 36% |
+| — of which `leaf::live` (`evaluate_live_phase_value_v14_ext`) | **99% of the leaf** |
+| — — `proj::sim` (LiveStart projection: clone + shuffle + abilities) | 54% of `leaf::live` |
+| — — — engine `execute_and_settle` inside it | 21% of `leaf::live` |
+| — — `v14::proj1` (per-live portfolio loop) | 41% of `leaf::live` |
+| — — `proj::dp` (exact hypergeometric pass DP) | **0.8%** |
+| — — `v14::belief` | **0.4%** |
+| — — `v14::junk` | **0.7%** |
+| `dag::p1_exec` (engine execute + settle per root) | 12% |
+
+Three conclusions that killed the obvious optimisations:
+
+1. **The maths is free; the simulation is the cost.** The exact hypergeometric
+   DP (`proj::dp`, 0.8%) and the calibrated opponent model (`v14::belief`, 0.4%)
+   are rounding errors. Anyone optimising "the solver's probability code" would
+   have spent a week for 1%. `v15` is expensive because it *plays the Live
+   phase* once per portfolio per leaf — 2,129 projections per 1,241 leaves.
+2. **`main::choice` is a second solver, not a detail.** It is 37.6% of the run
+   and it is the same leaf called up to 12× (candidates) × 7 (candidate +
+   follow-ups) times. Any leaf-level saving is doubled there.
+3. **`V15_FAST` (13%) and `V15_FASTER` were the wrong lever.** Narrowing the
+   DAG touches Pass 2/3, which together are a minority of the DAG; Pass 1's
+   full root sweep and the leaf it calls dominate.
+
+### Shipped speedups (all bit-identical play)
+
+Every change below removes duplicated *computation*, not search: the same
+decisions on the same seeds produce the same games (`2–2 / 189 actions` before
+and after on the 4-game debug cell).
+
+- **One root leaf instead of two.** `run_dag_world` called
+  `evaluate_end_of_main_parts` (for `root_dev`) and then `evaluate_end_of_main`
+  (for the root's own score) on the *same* state — a whole extra Live-Phase
+  solve per Main decision. The parts are now computed once and summed. The
+  `V15_MATCHPOINT=1` arm keeps its original double-evaluation order, because
+  under that arm the second call is deliberately re-centred on the new root dev.
+- **One `stage_hearts` fold per leaf, not two.**
+  `v8_model::hearts_and_pool` returns the scalar heart total and the 8-slot pool
+  from a single fold; `supply_hearts` and `board_pool` were each rebuilding the
+  same `BaseHeart` (`get_available_hearts` is a one-line delegation to
+  `stats_pipeline::stage_hearts`).
+- **One board scan per Live-phase leaf, not ten.**
+  `evaluate_live_phase_value_v14_ext` computed `supply_hearts`/`active_blades`
+  for both seats for `my_power`, again inside `board_advantage`, and again for
+  the `include_multi` gate — 10 folds where 4 are needed. Now `board_stats`
+  computes them once and `board_advantage_from` takes the result.
+- **Recycled speculative `GameState`s.** `main_dag` keeps a thread-local pool of
+  4 states; `make_fair_search_root`/`project_live_start_full_cached` take one and
+  hand it back, so the clone reuses each field's `Vec`/`HashMap` capacity
+  (`GameState` is `#[derive(Clone)]`, so `clone_from` is field-wise). The
+  Live-Phase projection is the solver's largest allocation site.
+
+### Measured effect (release, 12 lanes, `--seed 11`)
+
+Identical play, faster clock — the same 100-game `v15 vs v15` `aqours_cup` cell
+returns **50–48–2 / 4,287 actions / avg 5.1 turns** before and after:
+
+| Cell | before | after | speedup |
+|---|---:|---:|---:|
+| `aqours_cup` 100g | 13.2 s (7.6 gps) | **9.2 s (10.9 gps)** | **1.43×** |
+| `aqours_cup` 200g | ≈26 s | **16.5 s (12.1 gps)** | ~1.6× |
+| `5CP3Z idou` 200g | ≈7.9 s | **6.3 s (31.6 gps)** | ~1.25× |
+| `nijigaku_cup` 200g | — | **18.0 s (11.1 gps)** | — |
+
+**Caveat, stated because it matters:** these runs overlap a concurrent
+regeneration of `cards/cards.json` (00:04) and `cards/abilities.json` (00:21) in
+this working tree, so the `v15 vs v8` strength check taken in the same window
+(`842–354 = 70.2%` over 3 decks × 400g, and `aqours_cup` seeds 23/37 at
+`285–113` / `295–105`) is **not** comparable to the §4.10 baseline of
+`874–323 = 73.02%`: that baseline predates both the B1/B2 correctness fixes and
+this card-data regeneration. The mirror cell above is the clean control — same
+actions, same result, 1.43× the clock — and every shipped change is a duplicate
+computation removed, not a search narrowing.
+
+### What this rules out for the next round
+
+- Optimising the probability code (`proj::dp` 0.8%, `v14::belief` 0.4%,
+  `v14::junk` 0.7%) is worthless.
+- `V15_FAST`-style narrowing (13%) touches Pass 2/3, the minority of the DAG.
+- The remaining 2× is in **how many** leaf evaluations happen
+  (`main::choice` alone is 37.6%), which is a breadth question, not a code
+  question — it needs a measured arm (e.g. cap the continuation playout at 3
+  instead of 6) and an A/B, not a micro-optimisation.
+
+
 ---
 
 ## 5. Known Remaining Gaps

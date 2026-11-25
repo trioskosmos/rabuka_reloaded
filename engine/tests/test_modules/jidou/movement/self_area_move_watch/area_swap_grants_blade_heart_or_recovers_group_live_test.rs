@@ -13,6 +13,21 @@ fn area_swap_grants_self_two_blades() {
     assert_eq!(blade_modifier(&game, target), 2, "嵐千砂都 should gain 2 blades on area move");
 }
 
+/// The ＋２ blades are printed on 「エリアを移動したとき」. Simply staging the
+/// member without an area swap must grant nothing.
+#[test]
+fn area_without_swap_grants_no_blades() {
+    let mut game = TestGame::new(load_real_database());
+    let target = game.id("PL!SP-bp7-014-N");
+    game.add_to_stage(MemberArea::LeftSide, target);
+    game.state.recalculate_constants();
+    assert_eq!(
+        blade_modifier(&game, target),
+        0,
+        "no area move event → the +2 blade watcher never fires"
+    );
+}
+
 #[test]
 fn area_swap_grants_self_heart02() {
     let db = load_real_database();

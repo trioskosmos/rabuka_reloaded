@@ -494,6 +494,35 @@ impl<'a> ConditionContext<'a> {
                 }
                 _ => None,
             }
+        } else if Zone::from_str(location) == Some(Zone::Deck) && !self.moved_cards.is_empty() {
+            // 「これによりデッキの下に置いたメンバーカードが持つハートの総数がN以上」
+            // (PL!N-PR-037 ab#0): the gate is the HEART TOTAL of the cards just
+            // placed by the optional cost, not the number of members in the
+            // whole deck. `moved_cards` is that exact cost-placed batch.
+            let card_db = &self.game_state.card_database;
+            let total: u8 = self
+                .moved_cards
+                .iter()
+                .filter_map(|&cid| card_db.get_card(cid))
+                .map(|card| {
+                    card.base_heart
+                        .as_ref()
+                        .map(|bh| bh.hearts.values_sum())
+                        .unwrap_or(0)
+                })
+                .sum();
+            log::debug!(
+                "[HEART_TOTAL_MOVED] moved={:?} total={} threshold={:?} op={:?}",
+                self.moved_cards,
+                total,
+                condition.get_count(),
+                condition.get_operator()
+            );
+            Some(compare_counts(
+                condition.get_operator(),
+                total,
+                condition.get_count().unwrap_or(0),
+            ))
         } else if Zone::from_str(location) == Some(Zone::Stage)
             && condition.get_group_names().is_some()
             && condition.get_card_type() == Some(crate::card::ConditionCardType::MemberCard)

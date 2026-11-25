@@ -375,7 +375,47 @@ impl V16LiveGuard {
 /// abilities inside Main search CANNOT peek at the real top of deck, while
 /// keeping the exact remaining-deck multiset intact for hypergeometric DP.
 pub(crate) fn make_fair_search_root(gs: &GameState, me: u8) -> GameState {
-    let mut sim = gs.sim_clone();
+    let mut sim = take_pooled_sim(gs);
+    shuffle_fair_deck(&mut sim, gs, me);
+    sim
+}
+
+thread_local! {
+    /// Recycled speculative `GameState`s. `GameState` is `#[derive(Clone)]`, so
+    /// `clone_from` reuses each field's `Vec`/`HashMap` capacity instead of
+    /// allocating a fresh set. The Live-Phase projection takes one of these per
+    /// portfolio (≈2 per leaf, ≈12 leaves per Main decision), which made it the
+    /// single largest allocation site in the solver.
+    ///
+    /// The pool is capped at 4: deeper nesting (a projection inside a
+    /// projection) is rare, and an unbounded pool would just pin memory.
+    static SIM_POOL: RefCell<Vec<GameState>> = const { RefCell::new(Vec::new()) };
+}
+
+fn take_pooled_sim(gs: &GameState) -> GameState {
+    let mut sim = SIM_POOL
+        .with(|p| p.borrow_mut().pop())
+        .unwrap_or_else(|| gs.sim_clone());
+    sim.clone_from(gs);
+    sim.bound_sim_bookkeeping();
+    sim
+}
+
+/// Hand a speculative state back for reuse. Callers that cannot recycle simply
+/// drop it; the pool then refills on the next `take`.
+pub(crate) fn recycle_sim(sim: GameState) {
+    SIM_POOL.with(|p| {
+        let mut b = p.borrow_mut();
+        if b.len() < 4 {
+            b.push(sim);
+        }
+    });
+}
+
+/// Deterministically permute `me`'s `main_deck.cards` inside `sim` so simulated
+/// draw/mill/look abilities cannot peek at the real top of deck, while keeping
+/// the exact remaining-deck multiset intact for the hypergeometric DP.
+fn shuffle_fair_deck(sim: &mut GameState, gs: &GameState, me: u8) {
     let mut state = (u64::from(gs.turn_number) << 32)
         ^ (u64::from(me) << 24)
         ^ (gs.action_history.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
@@ -392,7 +432,6 @@ pub(crate) fn make_fair_search_root(gs: &GameState, me: u8) -> GameState {
         let j = (next_u64(&mut state) as usize) % (i + 1);
         deck.swap(i, j);
     }
-    sim
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -530,10 +569,15 @@ pub fn evaluate_end_of_main_parts(
         }
     };
 
-    let (hearts, blades, stage_cost, opp_blades, total_energy) = {
+    let (hearts, board_hearts, blades, stage_cost, opp_blades, total_energy) = {
         let _t = crate::timer::Timer::start("leaf::board");
+        // One `stage_hearts` fold serves both the scalar heart total and the
+        // 8-slot pool the colour-match term below needs; they used to be two
+        // separate folds of the same map.
+        let (hearts, pool) = v8_model::hearts_and_pool(sim, me, db);
         (
-            v8_model::supply_hearts(sim, me, db) as f64,
+            hearts as f64,
+            pool,
             v8_model::active_blades(sim, me, db) as f64,
             v8_model::stage_cost(sim, me, db) as f64,
             v8_model::active_blades(sim, 1 - me, db) as f64,
@@ -649,7 +693,6 @@ pub fn evaluate_end_of_main_parts(
     // Color-aware board synergy: reward stage heart colors that actually match
     // the specific colored requirements of lives in hand (and remaining deck)
     // so multi-color decks build toward passable live colors for next turn.
-    let board_hearts = v8_model::board_pool(sim, me, db);
     let no_nh_mods = sim.mods.need_heart_modifiers.is_empty();
     let color_match_ratio = |cid: i16, card: &crate::card::Card| -> f64 {
         let mut total_req = 0i32;

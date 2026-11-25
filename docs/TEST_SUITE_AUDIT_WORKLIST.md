@@ -55,7 +55,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
 
 ## 5. Real coverage gaps
-- [ ] 13 L1+choice abilities still need credited negative/boundary tests
+- [ ] 9 L1+choice abilities still need credited negative/boundary tests
       (down from 108). A further detector fix credits helpers that reach a card
       through a file-level `const ...: &str = "..."` binding — the docstring
       already promised this, but the helper check only looked for literals.
@@ -134,3 +134,12 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   clause was silently ignored and the first live in the zone was offered.
   Also added declined-cost / wrong-character / pay-nothing negatives and two
   more absence-detector span fixes; L1+choice 28→13.
+- 2026-11-26: 4952 passed / 0 failed; 7/7 gates PASS. **New PR cards:** 12 new
+  cards (4 with new abilities) added to `cards.json`; regenerated the card blob
+  and abilities bytecode, fetched 12 missing images, and added 8 behavioral
+  tests (both sides of every printed gate) in
+  `abilities/new_pr_cards/promo_pr_abilities_test.rs`. **Engine/parser fix:**
+  PL!N-PR-037's 「ハートの総数が12以上」 was parsed as a deck CARD count — the
+  parser now marks it `aggregate=total` and `location.rs` sums the base_heart
+  of `moved_cards` (the two cards placed by the optional cost). Coverage is
+  1097/1097 abilities, L1+choice 13→9.

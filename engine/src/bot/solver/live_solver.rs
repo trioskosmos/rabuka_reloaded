@@ -442,6 +442,7 @@ pub(crate) fn project_live_start_full_cached(
     }
 
     let sim_owned: Option<GameState> = if needs_live_start_sim(gs, me, db, &live_ids) {
+        let _t = crate::timer::Timer::start("proj::sim");
         // Fair-shuffled root so Rule 8.2.2 draw-on-set and LiveStart draw/peek
         // abilities never read the real top of `main_deck`.
         let mut sim = super::main_dag::make_fair_search_root(gs, me);
@@ -595,34 +596,42 @@ pub(crate) fn project_live_start_full_cached(
                             .map(crate::turn::live::blade_color_to_heart)
                     }) == c.override_color))
     });
-    let (score_dist, p_pass) = if let Some(c) = cache_valid {
-        let sd = yell_score_distribution_from_count(total_score, n_draws, c.deck_len, c.score_icon_cards);
-        let pp = match v10_live_solver::exact_pass_probability_from_categories(
-            &c.cats,
-            c.deck_len,
-            n_draws,
-            &board,
-            &need,
-        ) {
-            Some(p) => p,
-            None => exact_pass_probability_with_refresh(sim_ref, me, db, &board, &need, blades),
-        };
-        (sd, pp)
-    } else {
-        (
-            yell_score_distribution(sim_ref, me, db, total_score, blades),
-            exact_pass_probability_with_refresh(sim_ref, me, db, &board, &need, blades),
-        )
+    let (score_dist, p_pass) = {
+        let _t = crate::timer::Timer::start("proj::dp");
+        if let Some(c) = cache_valid {
+            let sd = yell_score_distribution_from_count(total_score, n_draws, c.deck_len, c.score_icon_cards);
+            let pp = match v10_live_solver::exact_pass_probability_from_categories(
+                &c.cats,
+                c.deck_len,
+                n_draws,
+                &board,
+                &need,
+            ) {
+                Some(p) => p,
+                None => exact_pass_probability_with_refresh(sim_ref, me, db, &board, &need, blades),
+            };
+            (sd, pp)
+        } else {
+            (
+                yell_score_distribution(sim_ref, me, db, total_score, blades),
+                exact_pass_probability_with_refresh(sim_ref, me, db, &board, &need, blades),
+            )
+        }
     };
 
-    ProjectedCheck {
+    let out = ProjectedCheck {
         p_pass,
         score_dist,
         placeable_lives,
         unplaceable_lives,
         max_printed_score,
         has_live_success_value,
+    };
+    // Hand the speculative clone back for reuse (see `main_dag::recycle_sim`).
+    if let Some(sim) = sim_owned {
+        super::main_dag::recycle_sim(sim);
     }
+    out
 }
 
 /// Build extra 2-live and 3-live candidate portfolios (deduplicated by card_id

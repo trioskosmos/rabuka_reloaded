@@ -108710,5 +108710,303 @@
         "name": "幻日のヨハネ"
       }
     ]
+  },
+  "LL-PR-010-PR": {
+    "card_no": "LL-PR-010-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/LL-PR-010-PR.png",
+    "name": "上原歩夢&日野下花帆",
+    "name_key": "上原歩夢&日野下花帆",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！シリーズ",
+    "rare": "PR",
+    "faq": [],
+    "_img": "img/cards/PR/LL-PR-010-PR.png",
+    "rare_list": [
+      {
+        "card_no": "LL-PR-010-PR",
+        "name": "上原歩夢&日野下花帆"
+      }
+    ]
+  },
+  "LL-PR-011-PR": {
+    "card_no": "LL-PR-011-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/LL-PR-011-PR.png",
+    "name": "矢澤にこ&宮下 愛&セラス 柳田 リリエンフェルト",
+    "name_key": "矢澤にこ&宮下愛&セラス柳田リリエンフェルト",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！シリーズ",
+    "rare": "PR",
+    "faq": [],
+    "_img": "img/cards/PR/LL-PR-011-PR.png",
+    "rare_list": [
+      {
+        "card_no": "LL-PR-011-PR",
+        "name": "矢澤にこ&宮下 愛&セラス 柳田 リリエンフェルト"
+      }
+    ]
+  },
+  "PL!SP-PR-037-PR": {
+    "card_no": "PL!SP-PR-037-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-037-PR.png",
+    "name": "唐 可可",
+    "name_key": "唐可可",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "CatChu!",
+    "rare": "PR",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-037-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-037-PR",
+        "name": "唐 可可"
+      },
+      {
+        "card_no": "PL!SP-PR-037-PR＋",
+        "name": "唐 可可"
+      }
+    ]
+  },
+  "PL!SP-PR-037-PR＋": {
+    "card_no": "PL!SP-PR-037-PR＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-037-PR2.png",
+    "name": "唐 可可",
+    "name_key": "唐可可",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "CatChu!",
+    "rare": "PR+",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-037-PR2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-037-PR",
+        "name": "唐 可可"
+      },
+      {
+        "card_no": "PL!SP-PR-037-PR＋",
+        "name": "唐 可可"
+      }
+    ]
+  },
+  "PL!N-PR-041-PR＋": {
+    "card_no": "PL!N-PR-041-PR＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-041-PR2.png",
+    "name": "優木せつ菜",
+    "name_key": "優木せつ菜",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "unit": "QU4RTZ",
+    "rare": "PR+",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-041-PR2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-041-PR＋",
+        "name": "優木せつ菜"
+      }
+    ]
+  },
+  "PL!-bp3-001-PR": {
+    "card_no": "PL!-bp3-001-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!-bp3-001-PR.png",
+    "name": "高坂穂乃果",
+    "name_key": "高坂穂乃果",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！",
+    "unit": "Printemps",
+    "rare": "PR",
+    "cost": 13,
+    "base_heart": {
+      "heart01": 2,
+      "heart03": 2,
+      "heart06": 2
+    },
+    "blade": 3,
+    "blade_heart": {
+      "b_heart03": 1
+    },
+    "ability": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにする：カードを1枚引き、手札を1枚控え室に置く。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）\n{{live_start.png|ライブ開始時}}自分のステージにいるメンバーを1人までアクティブにする。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!-bp3-001-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!-bp3-001-PR",
+        "name": "高坂穂乃果"
+      }
+    ]
+  },
+  "PL!SP-PR-033-PR": {
+    "card_no": "PL!SP-PR-033-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-033-PR.png",
+    "name": "嵐 千砂都",
+    "name_key": "嵐千砂都",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "Liella!",
+    "rare": "PR",
+    "cost": 9,
+    "base_heart": {
+      "heart02": 1,
+      "heart03": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-033-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-033-PR",
+        "name": "嵐 千砂都"
+      }
+    ]
+  },
+  "PL!SP-PR-034-PR": {
+    "card_no": "PL!SP-PR-034-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-034-PR.png",
+    "name": "葉月 恋",
+    "name_key": "葉月恋",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "Liella!",
+    "rare": "PR",
+    "cost": 9,
+    "base_heart": {
+      "heart03": 1,
+      "heart05": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-034-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-034-PR",
+        "name": "葉月 恋"
+      }
+    ]
+  },
+  "PL!SP-PR-035-PR": {
+    "card_no": "PL!SP-PR-035-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-035-PR.png",
+    "name": "鬼塚冬毬",
+    "name_key": "鬼塚冬毬",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "Liella!",
+    "rare": "PR",
+    "cost": 11,
+    "base_heart": {
+      "heart03": 2,
+      "heart05": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-035-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-035-PR",
+        "name": "鬼塚冬毬"
+      }
+    ]
+  },
+  "PL!N-PR-037-PR": {
+    "card_no": "PL!N-PR-037-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-037-PR.png",
+    "name": "近江彼方",
+    "name_key": "近江彼方",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "unit": "QU4RTZ",
+    "rare": "PR",
+    "cost": 7,
+    "base_heart": {
+      "heart03": 1,
+      "heart06": 1
+    },
+    "blade": 2,
+    "blade_heart": null,
+    "ability": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-037-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-037-PR",
+        "name": "近江彼方"
+      }
+    ]
+  },
+  "PL!N-PR-038-PR": {
+    "card_no": "PL!N-PR-038-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-038-PR.png",
+    "name": "天王寺璃奈",
+    "name_key": "天王寺璃奈",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "unit": "QU4RTZ",
+    "rare": "PR",
+    "cost": 9,
+    "base_heart": {
+      "heart03": 1,
+      "heart05": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-038-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-038-PR",
+        "name": "天王寺璃奈"
+      }
+    ]
+  },
+  "PL!N-PR-039-PR": {
+    "card_no": "PL!N-PR-039-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-039-PR.png",
+    "name": "ミア・テイラー",
+    "name_key": "ミア・テイラー",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "unit": "QU4RTZ",
+    "rare": "PR",
+    "cost": 11,
+    "base_heart": {
+      "heart03": 2,
+      "heart05": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-039-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-039-PR",
+        "name": "ミア・テイラー"
+      }
+    ]
   }
 }

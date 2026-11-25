@@ -1954,6 +1954,37 @@ pub fn supply_hearts(gs: &GameState, me: u8, db: &CardDatabase) -> i32 {
     .sum()
 }
 
+/// [`supply_hearts`] and [`board_pool`] from ONE `stage_hearts` fold.
+///
+/// Both were computing the identical `BaseHeart` — `get_available_hearts` is a
+/// one-line delegation to `stats_pipeline::stage_hearts` — and the Main-DAG
+/// leaf paid for both on every one of its ~12 leaf calls per decision. One fold
+/// produces the same two numbers: the scalar sum is exactly `supply_hearts`,
+/// and the 8-slot fold is exactly `board_pool` (`Orange` has index 8 and is
+/// deliberately outside the pool, but still counts in the sum, which is what
+/// `supply_hearts` did).
+pub fn hearts_and_pool(gs: &GameState, me: u8, db: &CardDatabase) -> (i32, Pool) {
+    let p = gs.seat_player(me);
+    let base = stats_pipeline::stage_hearts(
+        &p.stage.stage,
+        db,
+        &gs.mods.heart_override,
+        &gs.mods.heart_copy,
+        &gs.mods.heart_color_multiplier,
+        &gs.mods.heart_modifiers,
+    );
+    let mut hearts = 0i32;
+    let mut pool: Pool = [0; 8];
+    for (color, count) in &base.hearts {
+        hearts += i32::from(*count);
+        let idx = color.index();
+        if idx < 8 {
+            pool[idx] = pool[idx].saturating_add(i16::from(*count));
+        }
+    }
+    (hearts, pool)
+}
+
 /// Continuous companion to [`score_ceiling`], in the SAME unit: score bands.
 ///
 /// The integer band was the right idea in the wrong execution. Measured over
