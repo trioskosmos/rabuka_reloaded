@@ -52,10 +52,72 @@ fn q335_baton_touch_of_last_other_dollchestra_sends_kosuzu_to_waitroom() {
     );
 }
 
-// Q336 is NOT pinned here: deploying into an OCCUPIED area without a baton
-// touch is not a reachable path in this engine — effect placements only offer
-// empty slots ("stage is full, cannot place cards"). The ruling's premise
-// (new member already on stage when the old one leaves) therefore cannot be
-// staged behaviourally. Q335 (baton touch → window → 小鈴 leaves) and Q337
-// (effect placement → no other DOLLCHESTRA → 小鈴 leaves) bracket the two
-// reachable cases; Q336 remains an open engine capability gap.
+/// Q336 — the complement of Q335: deploying another DOLLCHESTRA member into
+/// 綴理's occupied area WITHOUT baton touch (paying full cost, rule 10.5.1
+/// sending 綴理 to the waitroom after the arriver lands) creates NO transient
+/// window without another DOLLCHESTRA member, so 小鈴 MUST stay on stage.
+#[test]
+fn q336_non_baton_occupied_deploy_keeps_kosuzu_on_stage() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let kosuzu = game.new_id(KOSUZU);
+    let tsuzuri = game.new_id(TSUZURI);
+    let arriver = game.new_id(TSUZURI_ARRIVER);
+    game.assert_card_identity(kosuzu, KOSUZU);
+    game.assert_card_identity(arriver, TSUZURI_ARRIVER);
+
+    let arriver_cost = game
+        .db
+        .get_card(arriver)
+        .and_then(|c| c.cost)
+        .expect("premise: arriver must have a printed cost");
+    game.state.player1.stage.stage = [kosuzu, tsuzuri, -1];
+    game.add_to_hand(arriver);
+    game.give_energy(20);
+    let active_energy_before = game.state.player1.energy_zone.active_count();
+
+    // Verify the engine's action generator offers the non-baton occupied-area
+    // play (`use_baton_touch == Some(false)`) at full cost, and execute it.
+    let actions = rabuka_engine::game_setup::generate_possible_actions(&game.state);
+    let no_baton_action = actions
+        .into_iter()
+        .find(|a| {
+            a.action_type == rabuka_engine::game_setup::ActionType::PlayMemberToStage
+                && a.parameters.as_ref().is_some_and(|p| {
+                    p.card_id == Some(arriver)
+                        && p.stage_area_index == Some(MemberArea::Center.to_index() as u8)
+                        && p.use_baton_touch == Some(false)
+                })
+        })
+        .expect("Q336: get_available_actions must offer a non-baton occupied-area play");
+    assert_eq!(
+        no_baton_action.parameters.as_ref().and_then(|p| p.final_cost),
+        Some(arriver_cost),
+        "Q336: non-baton play into an occupied area must be priced at full cost (no baton discount)"
+    );
+
+    rabuka_engine::game_setup::execute_action(&mut game.state, &no_baton_action)
+        .expect("Q336: non-baton occupied-area play must succeed");
+    drain(&mut game);
+
+    assert_eq!(
+        active_energy_before - game.state.player1.energy_zone.active_count(),
+        arriver_cost,
+        "Q336: full energy cost must be paid (not discounted by 綴理's cost)"
+    );
+    assert!(
+        !game.state.player1.stage.stage.contains(&tsuzuri)
+            && game.state.player1.waitroom.cards.contains(&tsuzuri),
+        "premise: 綴理 was sent to the waitroom by rule 10.5.1"
+    );
+    assert!(
+        game.state.player1.stage.stage.contains(&arriver),
+        "premise: arriver landed in Center"
+    );
+    assert!(
+        game.state.player1.stage.stage.contains(&kosuzu)
+            && !game.state.player1.waitroom.cards.contains(&kosuzu),
+        "Q336: 小鈴 must STAY on stage — deploying without baton touch never \
+         creates a state with no other DOLLCHESTRA member on stage"
+    );
+}

@@ -45,6 +45,12 @@ const NAGI_PB: &str = "PL!HS-pb1-020-N";
 /// A 『蓮ノ空』 live card, for Q346's 「控え室にライブカードが3枚以上」 gate.
 const HASUNOSORA_LIVE: &str = "PL!HS-bp1-020-L";
 
+/// A cost≥9 『蓮ノ空』 member — eligible target for 桂城 泉's post-colon look-5.
+const HASUNOSORA_COST9: &str = "PL!HS-bp1-011-N";
+
+/// A 『スリーズブーケ』 member — eligible target for 百生吟子 pb1-020's post-colon tutor.
+const BOUQUET_MEMBER: &str = "PL!HS-pb1-001-R";
+
 /// Stage 吟子 and put `target` in hand, then run the 起動 and answer every
 /// prompt.  `live_in_waitroom` stocks the waitroom with that many 『蓮ノ空』 live
 /// cards, which is Q346's gate.
@@ -85,69 +91,126 @@ fn run_kidou(target: &str, live_in_waitroom: usize) -> TestGame {
 
 /// Q341: 「能力内の「:」の前にあたる内容が該当します。」
 ///
-/// Pinned against the parse rather than against prose, because the four rulings
-/// below all depend on where the boundary sits: 桂城 泉's wait-and-discard is
-/// LEFT of the colon (a cost, so Q345 skips it), while 百生吟子 `pb1-020`'s
-/// 「手札を2枚控え室に置いてもよい。そうした場合」 is RIGHT of it (not a cost,
-/// so Q346 keeps it optional and keeps the ability resolving).
+/// Behavioural proof of the syntactic colon boundary through 百生吟子's 起動
+/// (「その【登場】能力をコストを支払わずに発動させる」):
+///
+/// 1. **Left of the colon (`IZUMI`)**: 「このメンバーをウェイトにし、手札を1枚控え室に
+///    置いてもよい：」 sits left of the colon, so the waiver skips BOTH the self-wait
+///    and the hand discard, while the post-colon deck-top-5 optional take still runs.
+/// 2. **Right of the colon (`NAGI_PB`)**: 「手札を2枚控え室に置いてもよい。そうした場合」
+///    has no colon before it, so it is effect — NOT cost. The waiver does NOT skip it:
+///    the optional 2-card hand discard prompt is still offered and, when paid, fetches
+///    the 『スリーズブーケ』 member from the waitroom.
 #[test]
 fn q341_the_colon_decides_what_is_a_cost() {
     let db = load_real_database();
-    let game = TestGame::new(db);
 
-    let cost_text = |card_no: &str| -> Option<String> {
-        let card = game
-            .db
-            .get_card(game.id(card_no))
-            .unwrap_or_else(|| panic!("{card_no} not in cards.json"));
-        for ability_ref in &card.abilities {
-            let owned;
-            let ability = rabuka_engine::resolve_ability!(ability_ref, owned);
-            if !ability.has_trigger(rabuka_engine::triggers::TriggerKind::Debut) {
-                continue;
-            }
-            let Some(effect) = ability.effect.as_ref() else {
-                continue;
-            };
-            // The cost lives on the ABILITY, not the effect.
-            if let Some(cost) = ability.cost.as_ref() {
-                return Some(cost.text.to_string());
-            }
-            let _ = effect;
-            return None;
+    // ── Half 1: Pre-colon clauses (IZUMI) are waived; post-colon effect runs ──
+    {
+        let mut game = TestGame::new(db.clone());
+        let nagi = game.new_id(NAGI);
+        let izumi = game.new_id(IZUMI);
+        let spare1 = game.new_id("PL!-sd1-010-SD");
+        let spare2 = game.new_id("PL!-sd1-010-SD");
+        let target_member = game.new_id(HASUNOSORA_COST9);
+        let filler = game.id("PL!-sd1-010-SD");
+
+        game.assert_card_identity(nagi, NAGI);
+        game.assert_card_identity(izumi, IZUMI);
+        game.state.player1.stage.stage = [-1, nagi, -1];
+        game.state.player1.main_deck.cards.clear();
+        // Put the eligible cost≥9 蓮ノ空 member at top of deck, followed by 19 fillers.
+        game.state.player1.main_deck.cards.push(target_member);
+        for _ in 0..19 {
+            game.state.player1.main_deck.cards.push(filler);
         }
-        panic!("{card_no} must print a 登場 ability");
-    };
+        game.state.player1.waitroom.cards.clear();
+        game.state.player1.hand.cards = vec![izumi, spare1, spare2].into();
 
-    // 桂城 泉: 「このメンバーをウェイトにし、手札を1枚控え室に置いてもよい：」
-    // — both halves are LEFT of the colon, so both are cost.
-    let izumi = cost_text(IZUMI).expect("桂城 泉 must print a 登場 cost");
-    assert!(
-        izumi.contains("ウェイト") && izumi.contains("手札を1枚控え室に置いてもよい"),
-        "Q341: 桂城 泉's cost must be BOTH the self-wait and the hand discard — \
-         they sit left of the colon; got {izumi:?}"
-    );
-    assert!(
-        !izumi.contains("デッキの上からカードを5枚見る"),
-        "Q341: the deck-top-5 instruction is RIGHT of the colon, so it is \
-         effect, not cost; got {izumi:?}"
-    );
+        game.activate_ability(nagi);
+        // 1) Pay the 起動's own cost by discarding IZUMI (index 0).
+        game.assert_pending_choice_type("SelectCard", "Q341: 起動 cost discard prompt");
+        game.select_indices(&[0]);
+        // 2) IZUMI's pre-colon wait + hand-discard MUST be waived — the very next
+        //    prompt must be the post-colon look-5 optional take (not a hand discard).
+        assert_ne!(
+            game.state.mods.get_orientation_modifier(nagi).as_deref(),
+            Some("wait"),
+            "Q341: IZUMI's pre-colon self-wait is a cost and must be waived"
+        );
+        assert_eq!(
+            game.state.player1.hand.cards.as_slice(),
+            &[spare1, spare2],
+            "Q341: IZUMI's pre-colon hand discard is a cost and must be waived"
+        );
+        game.assert_pending_choice_type("SelectCard", "Q341: IZUMI post-colon look-5 prompt");
+        game.select_indices(&[0]); // take target_member from the looked-at 5
+        game.drain_choices_strict(&[], &[]);
 
-    // 大沢瑠璃乃: 「手札を3枚まで控え室に置いてもよい：」 — a cost.
-    let rurino = cost_text(RURINO).expect("大沢瑠璃乃 must print a 登場 cost");
-    assert!(
-        rurino.contains("手札を3枚まで控え室に置いてもよい"),
-        "Q341: 大沢瑠璃乃's hand discard sits left of the colon, so it is a \
-         cost; got {rurino:?}"
-    );
+        assert!(
+            game.state.player1.hand.cards.contains(&target_member),
+            "Q341: IZUMI's post-colon look-5 effect must still resolve and add the target to hand"
+        );
+        assert_eq!(
+            game.state.player1.hand.cards.len(),
+            3,
+            "Q341: hand must hold both untouched spares plus the tutored cost≥9 member"
+        );
+    }
 
-    // 百生吟子 pb1-020: 「…手札を2枚控え室に置いてもよい。そうした場合、…」 —
-    // NO colon, so there is no cost at all.
-    assert!(
-        cost_text(NAGI_PB).is_none(),
-        "Q341: 百生吟子 pb1-020 prints no 「：」, so its hand discard is NOT a \
-         cost — it is an optional instruction inside the effect"
-    );
+    // ── Half 2: Post-colon optional discard (NAGI_PB) is NOT a cost, NOT waived ──
+    {
+        let mut game = TestGame::new(db);
+        let nagi = game.new_id(NAGI);
+        let nagi_pb = game.new_id(NAGI_PB);
+        let spare1 = game.new_id("PL!-sd1-010-SD");
+        let spare2 = game.new_id("PL!-sd1-010-SD");
+        let bouquet = game.new_id(BOUQUET_MEMBER);
+        let filler = game.id("PL!-sd1-010-SD");
+
+        game.assert_card_identity(nagi_pb, NAGI_PB);
+        game.state.player1.stage.stage = [-1, nagi, -1];
+        game.state.player1.main_deck.cards.clear();
+        for _ in 0..10 {
+            game.state.player1.main_deck.cards.push(filler);
+        }
+        game.state.player1.waitroom.cards.clear();
+        for _ in 0..3 {
+            let live = game.new_id(HASUNOSORA_LIVE);
+            game.state.player1.waitroom.cards.push(live);
+        }
+        game.state.player1.waitroom.cards.push(bouquet);
+        game.state.player1.hand.cards = vec![nagi_pb, spare1, spare2].into();
+
+        game.activate_ability(nagi);
+        // 1) Pay the 起動's own cost by discarding NAGI_PB (index 0).
+        game.assert_pending_choice_type("SelectCard", "Q341: 起動 cost discard prompt");
+        game.select_indices(&[0]);
+        // 2) NAGI_PB's 「手札を2枚控え室に置いてもよい」 sits AFTER the colon (no colon),
+        //    so it is NOT waived — the player is still prompted to discard 2 hand cards.
+        game.assert_pending_choice_type(
+            "SelectCard",
+            "Q341: NAGI_PB post-colon optional 2-card discard prompt",
+        );
+        game.select_indices(&[0, 1]);
+        // 3) Having paid the post-colon optional discard, the tutor prompts are offered
+        //    (1 『スリーズブーケ』 member + 1 live card from waitroom).
+        game.assert_pending_choice_type("SelectCard", "Q341: NAGI_PB follow-up member tutor prompt");
+        game.select_indices(&[0]);
+        game.assert_pending_choice_type("SelectCard", "Q341: NAGI_PB follow-up live tutor prompt");
+        game.select_indices(&[0]);
+        game.drain_choices_strict(&[], &[]);
+
+        assert!(
+            !game.state.player1.hand.cards.contains(&spare1)
+                && !game.state.player1.hand.cards.contains(&spare2),
+            "Q341: NAGI_PB's post-colon discard is NOT a cost, so paying it consumes both spares"
+        );
+        assert!(
+            game.state.player1.hand.cards.contains(&bouquet),
+            "Q341: after paying NAGI_PB's post-colon discard, the follow-up tutor must resolve"
+        );
+    }
 }
 
 

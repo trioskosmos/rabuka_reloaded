@@ -1270,8 +1270,9 @@ impl TurnEngine {
         won: bool,
         must_skip: bool,
         place_index: Option<usize>,
-    ) -> Vec<i16> {
+    ) -> (Option<i16>, Vec<i16>) {
         let card_count = player.live_card_zone.cards.len();
+        let mut placed_in_success = None;
         let mut moved_to_waitroom = Vec::new();
         if won && !must_skip && card_count > 0 {
             // Place a card that is LEGAL for the success zone. `place_index`
@@ -1282,6 +1283,7 @@ impl TurnEngine {
                 Some(i) => {
                     let card_id = player.live_card_zone.cards.remove(i);
                     player.success_live_card_zone.cards.push(card_id);
+                    placed_in_success = Some(card_id);
                 }
                 None => {
                     log::debug!(
@@ -1294,7 +1296,7 @@ impl TurnEngine {
         let remaining = core::mem::take(&mut player.live_card_zone.cards);
         moved_to_waitroom.extend_from_slice(&remaining);
         player.waitroom.cards.extend(remaining);
-        moved_to_waitroom
+        (placed_in_success, moved_to_waitroom)
     }
 
     /// Index of the first card in `player.live_card_zone` that may legally be
@@ -1450,21 +1452,53 @@ impl TurnEngine {
             }
         }
 
-        let mut moved_to_waitroom = Self::process_player_live_result(
+        let (p1_placed, p1_waitroom) = Self::process_player_live_result(
             &mut game_state.player1,
             player1_won,
             p1_must_skip,
             p1_place,
         );
-        moved_to_waitroom.extend(Self::process_player_live_result(
+        let (p2_placed, p2_waitroom) = Self::process_player_live_result(
             &mut game_state.player2,
             player2_won,
             p2_must_skip,
             p2_place,
-        ));
+        );
 
-        if !moved_to_waitroom.is_empty() {
-            game_state.set_recently_moved_batch(moved_to_waitroom.into(), Some("live_card_zone"));
+        let mut moved_cards = Vec::new();
+        if let Some(cid) = p1_placed {
+            moved_cards.push(cid);
+        }
+        if let Some(cid) = p2_placed {
+            moved_cards.push(cid);
+        }
+        moved_cards.extend(p1_waitroom);
+        moved_cards.extend(p2_waitroom);
+
+        Self::cleanup_and_trigger_post_live_placement_autos(game_state, moved_cards);
+    }
+
+    /// Q330: sweep any remaining yell/resolution-zone cards to the waitroom and
+    /// clear the reveal buffer BEFORE triggering post-live-placement 自動
+    /// abilities (such as `PL!-bp8-021-L` それは僕たちの奇跡).
+    pub(crate) fn cleanup_and_trigger_post_live_placement_autos(
+        game_state: &mut GameState,
+        moved_cards: Vec<i16>,
+    ) {
+        let p1_id = game_state.player1.id.clone();
+        let p2_id = game_state.player2.id.clone();
+        let res_before = game_state.resolution_zone.cards.len();
+        let rev_before = game_state.revealed_cards.len();
+        Self::check_invalid_resolution_zone(game_state);
+        game_state.clear_revealed_cards();
+        log::debug!(
+            "[LVD_POST_PLACEMENT] moved={:?} swept_res_zone={} cleared_revealed={}",
+            moved_cards,
+            res_before,
+            rev_before
+        );
+        if !moved_cards.is_empty() {
+            game_state.set_recently_moved_batch(moved_cards.into(), Some("live_card_zone"));
 
             // Scan and queue triggers for both players
             Self::trigger_auto_abilities_for_player(game_state, &p1_id);
@@ -1602,11 +1636,13 @@ impl TurnEngine {
     }
 
     /// Handle the result of a live success zone card choice.
+    /// Returns all cards moved out of `live_card_zone` (the chosen card plus
+    /// the remaining cards sent to waitroom) so post-placement autos can fire.
     pub(crate) fn handle_live_success_choice(
         game_state: &mut GameState,
         selected_index: usize,
         player_id: &str,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<i16>, String> {
         let is_p1 = player_id == game_state.player1.id;
         let is_p2 = player_id == game_state.player2.id;
         if !is_p1 && !is_p2 {
@@ -1651,6 +1687,9 @@ impl TurnEngine {
             player.waitroom.cards.push(card_id);
         }
         let remaining = core::mem::take(&mut player.live_card_zone.cards);
+        let mut moved = Vec::with_capacity(1 + remaining.len());
+        moved.push(card_id);
+        moved.extend_from_slice(&remaining);
         player.waitroom.cards.extend(remaining);
         log::debug!(
             "[LIVE_SUCCESS_CHOICE] player={} card={} success_count={}",
@@ -1672,7 +1711,7 @@ impl TurnEngine {
             category: "live_result".into(),
             metadata: None,
         });
-        Ok(())
+        Ok(moved)
     }
 
     /// Q68/Rule: "cannot_live" discards live cards during performance.

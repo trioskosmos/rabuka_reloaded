@@ -27,6 +27,9 @@ pub(crate) fn is_baton_action(gs: &GameState, me: u8, a: &Action) -> bool {
     if p.use_baton_touch == Some(true) {
         return true;
     }
+    if p.use_baton_touch == Some(false) {
+        return false;
+    }
     baton_from_params(gs, me, p)
 }
 

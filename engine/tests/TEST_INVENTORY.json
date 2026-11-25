@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T15:15:52.799663+00:00",
+  "generated_at": "2026-11-25T15:54:10.281907+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1122,
-  "n_tests": 4956,
+  "n_tests": 4957,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -461,7 +461,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 69,
+      "count": 71,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
@@ -824,6 +824,12 @@
           "detail": "prompt stated — resolved"
         },
         {
+          "file": "engine/tests/test_modules/rules/conditions/q341_q343_cost_is_before_the_colon_test.rs",
+          "test": "PL!HS-bp1-011-N,PL!HS-bp5-008-R",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
           "file": "engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs",
           "test": "PL!HS-bp5-008-R",
           "line": 1,
@@ -862,6 +868,12 @@
         {
           "file": "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs",
           "test": "PL!N-sd1-001-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/trigger_paths/q330_q332_success_zone_trigger_test.rs",
+          "test": "PL!-bp8-021-L",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -1256,7 +1268,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4956,
+  "n_test_fns_parsed": 4957,
   "abilities": [
     {
       "idx": 0,
@@ -1406,7 +1418,7 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r"
       ],
-      "covering_test_count": 469,
+      "covering_test_count": 470,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
@@ -1439,7 +1451,7 @@
         "fuyumari_q63_effect_debut_no_cost_payment",
         "fuyumari_q63_optional_cost_skipped"
       ],
-      "direct_test_count": 159,
+      "direct_test_count": 160,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2154,7 +2166,7 @@
         "pl_hs_pb1_004_r_declined_discard_skips_mill_and_live_recovery",
         "pl_hs_pb1_004_r_paid_discard_mills_three_recovers_cerise_bouquet_live"
       ],
-      "direct_test_count": 58,
+      "direct_test_count": 59,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -4312,7 +4324,8 @@
       "covering_files": [
         "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/paid_discard_filtered_look_reveal_to_hand_test.rs",
-        "engine/tests/test_modules/rules/baton/baton_touch_replacement_name_and_cost_gate_test.rs"
+        "engine/tests/test_modules/rules/baton/baton_touch_replacement_name_and_cost_gate_test.rs",
+        "engine/tests/test_modules/rules/conditions/q341_q343_cost_is_before_the_colon_test.rs"
       ],
       "covering_tests": [
         "bp3_010_debut_look_five_takes_one_live_and_discards_the_rest",
@@ -4332,15 +4345,19 @@
         "pr023_yell_with_three_same_group_members_grants_heart01_and_heart04",
         "pr027_live_success_takes_a_cost_two_member_from_yell_reveal",
         "pr036_debut_mills_the_waitroom_shortfall_and_may_top_deck_one_live",
+        "q341_the_colon_decides_what_is_a_cost",
+        "q343_the_only_card_moved_is_the_one_the_kidou_discarded",
+        "q343_unpayable_hand_cost_means_no_draw",
         "s_bp6_012_debut_mills_exactly_five_to_waitroom"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 21,
       "direct_tests": [
         "bp3_010_debut_look_five_takes_one_live_and_discards_the_rest",
         "pl_hs_bp1_011_pr_paid_discard_looks_five_reveals_live_to_hand",
-        "pl_hs_bp2_008_r_baton_expensive_dollchestra_no_fire_no_blades"
+        "pl_hs_bp2_008_r_baton_expensive_dollchestra_no_fire_no_blades",
+        "q341_the_colon_decides_what_is_a_cost"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -7806,6 +7823,7 @@
       "direct_tests": [
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
+        "q341_the_colon_decides_what_is_a_cost",
         "q343_the_only_card_moved_is_the_one_the_kidou_discarded",
         "q343_unpayable_hand_cost_means_no_draw",
         "q345_no_cost_prompt_is_offered",
@@ -7817,7 +7835,7 @@
         "q346_three_live_cards_offers_the_optional_two_card_discard",
         "q346_two_live_cards_means_nothing_happens"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -7888,6 +7906,7 @@
       "direct_tests": [
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
+        "q341_the_colon_decides_what_is_a_cost",
         "q343_the_only_card_moved_is_the_one_the_kidou_discarded",
         "q343_unpayable_hand_cost_means_no_draw",
         "q345_no_cost_prompt_is_offered",
@@ -7899,7 +7918,7 @@
         "q346_three_live_cards_offers_the_optional_two_card_discard",
         "q346_two_live_cards_means_nothing_happens"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -17794,7 +17813,6 @@
         "per_other_unit_member_constant_blades_excludes_self_and_wrong_unit",
         "play_time_named_discard_with_extra_unrelated_cards_still_offers_choice",
         "proof_cost_below_20_no_effect",
-        "q341_the_colon_decides_what_is_a_cost",
         "q343_the_only_card_moved_is_the_one_the_kidou_discarded",
         "q343_unpayable_hand_cost_means_no_draw",
         "rurino_bp1_discard_0_draw_0",
@@ -17803,9 +17821,10 @@
         "rurino_bp1_limited_to_3_with_more_in_hand",
         "s2_pb1_006_opponent_drag_arms_per_move",
         "s9_lki_survives_sequential_stage_move_and_ignores_current_stage_card",
-        "sayaka_activation_charges_energy_and_terminates"
+        "sayaka_activation_charges_energy_and_terminates",
+        "sayaka_unaffordable_not_offered_and_press_rejected"
       ],
-      "direct_test_count": 34,
+      "direct_test_count": 33,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30848,16 +30867,17 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "deploy_cost2_redirects_to_budget_card"
       ],
-      "covering_test_count": 220,
+      "covering_test_count": 221,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "playable_once_a_dollchestra_member_is_staged",
         "q335_baton_touch_of_last_other_dollchestra_sends_kosuzu_to_waitroom",
+        "q336_non_baton_occupied_deploy_keeps_kosuzu_on_stage",
         "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own",
         "q338_sayaka_deploys_hime_both_autos_pending_player_orders_them"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30922,16 +30942,17 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "deploy_cost2_redirects_to_budget_card"
       ],
-      "covering_test_count": 220,
+      "covering_test_count": 221,
       "direct_tests": [
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "playable_once_a_dollchestra_member_is_staged",
         "q335_baton_touch_of_last_other_dollchestra_sends_kosuzu_to_waitroom",
+        "q336_non_baton_occupied_deploy_keeps_kosuzu_on_stage",
         "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own",
         "q338_sayaka_deploys_hime_both_autos_pending_player_orders_them"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -31246,6 +31267,7 @@
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part3_test.rs",
         "engine/tests/test_modules/jidou/combination/hs_pb1_001_jidou_activated_energy_funds_live_start_payment_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/ally_member_debut_pay_energy_or_center_ally_blade_test.rs",
+        "engine/tests/test_modules/rules/conditions/q341_q343_cost_is_before_the_colon_test.rs",
         "engine/tests/test_modules/rules/conditions/q345_q346_gained_debut_ability_without_cost_test.rs"
       ],
       "covering_tests": [
@@ -31280,7 +31302,7 @@
         "karin_edge_non_niji_not_selectable",
         "karin_edge_not_opponent_waitroom"
       ],
-      "covering_test_count": 44,
+      "covering_test_count": 47,
       "direct_tests": [
         "hana_001_ally_appears_choice_shows",
         "hana_001_non_matching_ally_no_trigger",
@@ -31289,9 +31311,10 @@
         "hs_pb1_001_declining_jidou_leaves_live_start_unable_to_pay",
         "hs_pb1_001_jidou_activated_energy_is_exactly_what_live_start_pays",
         "issue12_compass_activate_dollchestra_live_start",
+        "q341_the_colon_decides_what_is_a_cost",
         "q346_the_two_card_discard_is_not_waived"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": 2,
       "watches_abilities": false,
@@ -31324,6 +31347,7 @@
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part3_test.rs",
         "engine/tests/test_modules/jidou/combination/hs_pb1_001_jidou_activated_energy_funds_live_start_payment_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/ally_member_debut_pay_energy_or_center_ally_blade_test.rs",
+        "engine/tests/test_modules/rules/conditions/q341_q343_cost_is_before_the_colon_test.rs",
         "engine/tests/test_modules/rules/conditions/q345_q346_gained_debut_ability_without_cost_test.rs"
       ],
       "covering_tests": [
@@ -31358,7 +31382,7 @@
         "karin_edge_non_niji_not_selectable",
         "karin_edge_not_opponent_waitroom"
       ],
-      "covering_test_count": 44,
+      "covering_test_count": 47,
       "direct_tests": [
         "hana_001_ally_appears_choice_shows",
         "hana_001_non_matching_ally_no_trigger",
@@ -31367,9 +31391,10 @@
         "hs_pb1_001_declining_jidou_leaves_live_start_unable_to_pay",
         "hs_pb1_001_jidou_activated_energy_is_exactly_what_live_start_pays",
         "issue12_compass_activate_dollchestra_live_start",
+        "q341_the_colon_decides_what_is_a_cost",
         "q346_the_two_card_discard_is_not_waived"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

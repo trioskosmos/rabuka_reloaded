@@ -195,6 +195,22 @@ new gap, distinct from the already-measured arms. See
 [`docs/BOT_NEXT_ARCHITECTURE.md`](BOT_NEXT_ARCHITECTURE.md) for the Zero-ML vs.
 Neural roadmap and 2024–2026 TCG AI reality check.
 
+## Next-architecture triage (see `BOT_NEXT_ARCHITECTURE.md`)
+
+- **Z3 (v17 on BP08, 120 games/seat, paired): neutral/mixed.** `bp8_2K6640`
+  60.0→53.3% (24/16 discordant, p=0.27), `bp8_1YCV04` 45.0→50.8% (15/22,
+  p=0.32), `bp8_NQ51N` 50.8→53.3% (19/22, p=0.76). No deck improves
+  significantly, so existing full-game rollouts do not recover the BP08 gap.
+- **Z1 implemented as `V15_CHOICE_BRANCH=1` (default OFF):** Pass 1 expands up
+  to 4 distinct pending-choice options instead of collapsing them through
+  `strategy_v8`, with a full choice-key dedupe (modal choices with
+  `card_id=None` are preserved). A/B pending.
+- **Z5 (cross-deck belief) deprioritised:** omniscient `vbr15` ~0 pp implies the
+  opponent hidden-information ceiling is saturated.
+- **Neural Role B rejected for now:** card-id embeddings cannot generalise to
+  BP09 and require fixed-meta fine-tuning; Role A (ID-free residual/rollout
+  helper) is the only defensible neural track if zero-ML plateaus.
+
 ## Measurement log
 
 - 2026-11-26: **v15 speed pass (zero-strength-change).** First real attribution

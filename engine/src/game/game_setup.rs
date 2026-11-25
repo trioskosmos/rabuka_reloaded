@@ -2102,6 +2102,11 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                                             None
                                         },
 stage_area_index: Some(slot.u8_count()),
+                                        use_baton_touch: if area.is_baton_touch {
+                                            Some(true)
+                                        } else {
+                                            None
+                                        },
                                         // available_areas is decision data for baton
                                         // vision (is_baton_touch on the chosen
                                         // stage_area), so it is built in every
@@ -2138,6 +2143,73 @@ stage_area_index: Some(slot.u8_count()),
                                     ));
                                 }
                                 actions.push(a);
+                            }
+                            // Q336: Legal non-baton play into an occupied area (Rule 9.6.2 +
+                            // 10.5.1) — pay full `effective_cost`, place the arriver on stage,
+                            // and rule-action the old occupant to waitroom without opening the
+                            // baton-touch transient window. Offered whenever the slot is
+                            // occupied, not deployed-this-turn locked, and full cost is affordable.
+                            let occupied_slot = stage_card_ids[slot] != -1;
+                            if occupied_slot
+                                && !active_player
+                                    .is_area_locked(crate::zones::MemberArea::ALL[slot])
+                                && active_energy_count >= effective_cost
+                            {
+                                let full_cost_str = if display {
+                                    effective_cost.to_string()
+                                } else {
+                                    String::new()
+                                };
+                                let mut nb = make_action_params(
+                                    ActionType::PlayMemberToStage,
+                                    action_desc!(
+                                        "E{} {} → {} (no baton)",
+                                        effective_cost,
+                                        card.name,
+                                        area_label
+                                    ),
+                                    ActionParameters {
+                                        card_id: Some(*card_id),
+                                        card_index: Some(hand_index),
+                                        card_name: if cfg!(not(feature = "profiling")) && display {
+                                            Some(card.name.to_string())
+                                        } else {
+                                            None
+                                        },
+                                        card_no: if cfg!(not(feature = "profiling")) && display {
+                                            Some(card.card_no.to_string())
+                                        } else {
+                                            None
+                                        },
+                                        base_cost: Some(card_cost),
+                                        final_cost: Some(effective_cost),
+                                        stage_area: if display {
+                                            Some(AREA_NAMES[slot].to_string())
+                                        } else {
+                                            None
+                                        },
+                                        stage_area_index: Some(slot.u8_count()),
+                                        use_baton_touch: Some(false),
+                                        available_areas: available_areas.as_ref().map(Arc::clone),
+                                        double_baton_pairs: if cfg!(feature = "profiling")
+                                            || !display
+                                        {
+                                            None
+                                        } else {
+                                            display_pairs.clone()
+                                        },
+                                        ..make_params()
+                                    },
+                                );
+                                if display {
+                                    nb.description_ja = Some(action_desc!(
+                                        "E{} {} → {} (バトンなし)",
+                                        full_cost_str,
+                                        card.name,
+                                        area_label_ja
+                                    ));
+                                }
+                                actions.push(nb);
                             }
                         }
                         if let Some(ref pairs) = double_baton_pairs {

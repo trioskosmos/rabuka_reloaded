@@ -378,7 +378,7 @@ pub fn move_card_from_hand_to_stage(
         &mut self,
         hand_index: usize,
         stage_area: crate::zones::MemberArea,
-        use_baton_touch: bool,
+        use_baton_touch: Option<bool>,
         card_db: &CardDatabase,
         replaced_member_cost_mod: i16,
         computed_play_cost: u8,
@@ -417,45 +417,51 @@ pub fn move_card_from_hand_to_stage(
             let mut baton_touch_replaced_cost: Option<u8> = None;
 
             // Determine if baton touch should be used:
-            // 1. If use_baton_touch parameter is explicitly set to true, OR
-            // 2. If the target area is occupied (auto-detect baton touch scenario)
-            let should_use_baton_touch =
-                use_baton_touch || self.stage.get_area(stage_area).is_some();
+            // - Some(true)  => explicit baton touch (requires occupied area)
+            // - Some(false) => explicit NON-baton play (Q336: full cost even into an
+            //                  occupied area; old occupant leaves by rule action 10.5.1
+            //                  after the new member arrives, with no transient empty slot)
+            // - None        => legacy auto-detect (occupied area => baton touch)
+            let occupied = self.stage.get_area(stage_area).is_some();
+            let should_use_baton_touch = match use_baton_touch {
+                Some(explicit) => explicit,
+                None => occupied,
+            };
+
+            // Rule 9.6.2.1.2.1: Cannot specify an area where a member deployed
+            // this turn currently exists (applies to both baton and non-baton plays
+            // into an occupied area).
+            if occupied && self.is_area_locked(stage_area) {
+                self.hand.cards.insert(hand_index, card_id);
+                return Err("Cannot play into occupied area: area is locked this turn".to_string());
+            }
 
             let baton_touch_used = if should_use_baton_touch {
                 if let Some(existing_member) = self.stage.get_area(stage_area) {
-                    // Rule 9.6.2.1.2.1: Cannot specify an area where a member deployed this turn currently exists.
-                    // The check follows the member (R3/R4), not the area.
+                    // Get the member card ID and cost first
+                    let member_card_id = existing_member;
+                    let base_cost = card_db
+                        .get_card(member_card_id)
+                        .map(|c| c.cost.unwrap_or(1))
+                        .unwrap_or(1);
+                    // Include cost modifiers from constant abilities (e.g. +3 cost).
+                    // Resolved by the caller (from &game_state.mods) and passed in
+                    // to avoid cloning the entire GameModifiers per action.
+                    let cost_mod = replaced_member_cost_mod;
+                    let replaced_member_cost =
+                        crate::constants::floored_cost(base_cost, cost_mod);
 
-                    if self.is_area_locked(stage_area) {
-                        self.hand.cards.insert(hand_index, card_id);
-                        return Err("Cannot baton touch: area is locked this turn".to_string());
-                    } else {
-                        // Get the member card ID and cost first
-                        let member_card_id = existing_member;
-                        let base_cost = card_db
-                            .get_card(member_card_id)
-                            .map(|c| c.cost.unwrap_or(1))
-                            .unwrap_or(1);
-                        // Include cost modifiers from constant abilities (e.g. +3 cost).
-                        // Resolved by the caller (from &game_state.mods) and passed in
-                        // to avoid cloning the entire GameModifiers per action.
-                        let cost_mod = replaced_member_cost_mod;
-                        let replaced_member_cost =
-                            crate::constants::floored_cost(base_cost, cost_mod);
+                    // Store the replaced member cost for later use
+                    baton_touch_replaced_cost = Some(replaced_member_cost);
 
-                        // Store the replaced member cost for later use
-                        baton_touch_replaced_cost = Some(replaced_member_cost);
+                    // Rule 9.6.2.3.2: Reduce cost by member's cost (baton touch)
+                    cost_to_pay = cost_to_pay.saturating_sub(replaced_member_cost);
 
-                        // Rule 9.6.2.3.2: Reduce cost by member's cost (baton touch)
-                        cost_to_pay = cost_to_pay.saturating_sub(replaced_member_cost);
+                    // Check if player has sufficient active energy to pay the reduced cost (or if cost is 0 for equal/lower cost baton touch)
+                    let active_energy_count = self.energy_zone.active_count();
 
-                        // Check if player has sufficient active energy to pay the reduced cost (or if cost is 0 for equal/lower cost baton touch)
-                        let active_energy_count = self.energy_zone.active_count();
-
-                        // Allow baton touch if cost_to_pay is 0 (equal/lower cost) OR if there's sufficient energy to pay the reduced cost
-                        cost_to_pay == 0 || (cost_to_pay > 0 && active_energy_count >= cost_to_pay)
-                    }
+                    // Allow baton touch if cost_to_pay is 0 (equal/lower cost) OR if there's sufficient energy to pay the reduced cost
+                    cost_to_pay == 0 || (cost_to_pay > 0 && active_energy_count >= cost_to_pay)
                 } else {
                     // No member in target area, can't baton touch
 

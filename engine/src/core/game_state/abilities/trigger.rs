@@ -35,6 +35,9 @@ enum AutoScanZone {
     Live(&'static str),
     /// In a hand, energy zone or 控え室 — the moved-card loop owns it.
     OffBoard(&'static str),
+    /// In the success live card zone — only triggers 自動 abilities scoped to
+    /// `success_live_card_zone` placement (e.g. Q330 `PL!-bp8-021-L`).
+    SuccessLive(&'static str),
     /// In no zone this scan can see.
     Unknown,
 }
@@ -49,7 +52,7 @@ impl AutoScanZone {
     /// The owning player's short id, when the card is the moved-card loop's to scan.
     fn off_board_owner(self) -> Option<&'static str> {
         match self {
-            AutoScanZone::OffBoard(p) => Some(p),
+            AutoScanZone::OffBoard(p) | AutoScanZone::SuccessLive(p) => Some(p),
             _ => None,
         }
     }
@@ -72,6 +75,11 @@ impl GameState {
         for (player, id) in [(&self.player1, "p1"), (&self.player2, "p2")] {
             if player.live_card_zone.cards.contains(&card_id) {
                 return AutoScanZone::Live(id);
+            }
+        }
+        for (player, id) in [(&self.player1, "p1"), (&self.player2, "p2")] {
+            if player.success_live_card_zone.cards.contains(&card_id) {
+                return AutoScanZone::SuccessLive(id);
             }
         }
         for (player, id) in [(&self.player1, "p1"), (&self.player2, "p2")] {
@@ -932,6 +940,26 @@ impl GameState {
                                 continue;
                             }
                             if let Some(ref effect) = ability.effect {
+                                // A card still sitting in `live_card_zone` must NOT fire an 自動
+                                // scoped to `success_live_card_zone` placement (Q330 `PL!-bp8-021-L`);
+                                // that fires only from the moved-card `SuccessLive` scan once the
+                                // card actually enters `success_live_card_zone`.
+                                if effect
+                                    .condition
+                                    .as_ref()
+                                    .and_then(|c| c.get_location())
+                                    .is_some_and(|loc| {
+                                        Zone::from_str(loc) == Some(Zone::SuccessLiveZone)
+                                    })
+                                {
+                                    log::debug!(
+                                        "[AUTO_LIVE_SKIP_SUCCESS_ZONE] card={} ({}) ab#{} still in live_card_zone",
+                                        card_id,
+                                        card.card_no,
+                                        ability_idx
+                                    );
+                                    continue;
+                                }
                                 // Live card scan -- uses the same event-based
                                     // condition check as the stage loop, without its
                                     // debug log. Deliberately NOT shared with the
@@ -1013,6 +1041,39 @@ impl GameState {
                             .as_ref()
                             .is_some_and(|t| &**t == crate::triggers::AUTO)
                         {
+                            // Resolution-watchers (「…能力が解決したとき」) arm ONLY via
+                            // the post-resolution hook, never from a zone-move scan.
+                            if ability
+                                .effect
+                                .as_ref()
+                                .is_some_and(|e| Self::effect_is_ability_resolution_watcher(e))
+                            {
+                                continue;
+                            }
+                            // A card in `success_live_card_zone` may only trigger an 自動
+                            // whose condition explicitly scopes to `success_live_card_zone`
+                            // placement (Q330 `PL!-bp8-021-L`), so yell/live-zone watchers
+                            // on other live cards never fire when placed in the success zone.
+                            if matches!(zone, AutoScanZone::SuccessLive(_)) {
+                                let is_success_zone_auto = ability
+                                    .effect
+                                    .as_ref()
+                                    .and_then(|e| e.condition.as_ref())
+                                    .and_then(|c| c.get_location())
+                                    .is_some_and(|loc| {
+                                        Zone::from_str(loc) == Some(Zone::SuccessLiveZone)
+                                    });
+                                log::debug!(
+                                    "[AUTO_SUCCESS_ZONE] card={} ({}) ab#{} match={}",
+                                    moved_card_id,
+                                    card.card_no,
+                                    ability_idx,
+                                    is_success_zone_auto
+                                );
+                                if !is_success_zone_auto {
+                                    continue;
+                                }
+                            }
                             if let Some(ref effect) = ability.effect {
                                 if let Some(ref condition) = effect.condition {
                                     // Appearance conditions are for cards ON stage

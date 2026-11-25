@@ -1352,7 +1352,7 @@ impl super::TurnEngine {
         stage_area: Option<crate::zones::MemberArea>,
         use_baton_touch: Option<bool>,
     ) -> Result<(), String> {
-        let use_baton_touch = use_baton_touch.unwrap_or(false);
+        let use_baton_touch_opt = use_baton_touch;
 
         // Clear stale PLAY-scoped baton touch state from any previous action
         // this turn. Turn-scoped history (arriving ids, per-player counts)
@@ -1507,11 +1507,20 @@ impl super::TurnEngine {
             .move_card_from_hand_to_stage(
                 hand_index,
                 area,
-                use_baton_touch,
+                use_baton_touch_opt,
                 &card_db,
                 replaced_member_cost_mod,
                 computed_play_cost,
             )?;
+        log::debug!(
+            "[PLAY_MEMBER] card={} area={:?} req_baton={:?} baton_used={} replaced={:?} cost_paid={}",
+            card_id,
+            area,
+            use_baton_touch_opt,
+            baton_touch_used,
+            replaced_member_id,
+            cost_paid
+        );
         game_state.baton_touch_zero_cost = baton_touch_used && cost_paid == 0;
         game_state.baton_touch_replaced_member_cost = replaced_member_cost;
         game_state.baton_touch_replaced_member_id = replaced_member_id;
@@ -1573,6 +1582,24 @@ impl super::TurnEngine {
             // but do NOT process yet — let them queue before appearance triggers.
             Self::trigger_auto_abilities_for_player(game_state, &player_id);
             Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
+        } else if let Some(replaced_id) = replaced_member_id {
+            // Q336: non-baton play into an occupied area. The new member is ALREADY
+            // on stage when rule 10.5.1 sends the old occupant (+ its under-cards)
+            // to waitroom, so there is NO transient empty-slot window (unlike Q335).
+            game_state.push_movement_event_typed(
+                replaced_id,
+                crate::types::ZoneId::Stage,
+                crate::types::ZoneId::Waitroom,
+                None,
+                &player_id,
+                false,
+            );
+            game_state.record_under_card_recycling(
+                &player_id,
+                &baton_member_under,
+                &baton_energy_under,
+                None,
+            );
         }
 
         // Phase 2: record appearance and debut triggers

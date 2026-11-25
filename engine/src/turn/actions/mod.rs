@@ -979,8 +979,18 @@ impl super::TurnEngine {
                     }
                     _ => return Err("Wrong choice type".to_string()),
                 };
-                super::TurnEngine::handle_live_success_choice(game_state, *card_index, &player_id)?;
+                let moved = super::TurnEngine::handle_live_success_choice(
+                    game_state,
+                    *card_index,
+                    &player_id,
+                )?;
                 game_state.ability_queue.complete_current();
+                if !game_state.game_ended {
+                    super::TurnEngine::cleanup_and_trigger_post_live_placement_autos(
+                        game_state,
+                        moved,
+                    );
+                }
                 return Ok(());
             }
         }
@@ -2175,7 +2185,7 @@ impl super::TurnEngine {
         moved
     }
 
-    fn check_invalid_resolution_zone(game_state: &mut GameState) {
+    pub(crate) fn check_invalid_resolution_zone(game_state: &mut GameState) {
         let cards = core::mem::take(&mut game_state.resolution_zone.cards);
         let owners = core::mem::take(&mut game_state.resolution_zone.owners);
         if cards.is_empty() {

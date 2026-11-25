@@ -851,6 +851,36 @@ pub fn evaluate_end_of_main_parts(
     (live_v, dev_v, hand_v)
 }
 
+/// Distinct legal options for a pending Main-phase choice, keeping every field
+/// that changes the decision (modal choices carry `card_id=None`).
+fn dedup_choice_indices(actions: &[Action], cap: usize) -> Vec<usize> {
+    let mut seen: HashSet<(
+        u8, Option<i16>, Option<u8>, Option<usize>, Option<Vec<usize>>,
+        Option<usize>, Option<bool>, Option<bool>,
+    )> = HashSet::new();
+    let mut out = Vec::new();
+    for (idx, act) in actions.iter().enumerate() {
+        let p = act.parameters.as_ref();
+        let key = (
+            crate::bot::encoding::action_type_index(&act.action_type),
+            p.and_then(|x| x.card_id),
+            p.and_then(|x| x.stage_area_index),
+            p.and_then(|x| x.card_index),
+            p.and_then(|x| x.card_indices.as_ref()).map(|v| v.to_vec()),
+            p.and_then(|x| x.ability_index),
+            act.selected,
+            p.and_then(|x| x.use_baton_touch),
+        );
+        if seen.insert(key) {
+            out.push(idx);
+            if out.len() >= cap {
+                break;
+            }
+        }
+    }
+    out
+}
+
 /// Cheap ordering score for Pass 2/3 follow-ups. `V15_FOLLOWUP_ORDER=1`
 /// keeps curve/ability bias but also credits recovery, look/dig, untap and
 /// ramp abilities so cheap engine pieces are not pruned before evaluation.
@@ -1435,32 +1465,58 @@ fn run_dag_world(
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
-        let mut child = {
+        // `V15_CHOICE_BRANCH=1`: a root action that opens a choice is expanded
+        // into several distinct choice branches instead of being collapsed to
+        // one v8 pick. This is the BP08 ability-theft / modal-登場 lever.
+        static CHOICE_BRANCH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let choice_branch = *CHOICE_BRANCH.get_or_init(|| variant::env_flag("V15_CHOICE_BRANCH"));
+
+        let mut base_child = {
             let _t = crate::timer::Timer::start("dag::p1_clone");
             fair_root.clone()
         };
         {
             let _t = crate::timer::Timer::start("dag::p1_exec");
-            let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
-            settle_main_clone(&mut child, me);
+            let _ = crate::bin_common::execute_and_settle(&mut base_child, &actions[r_idx]);
         }
 
-        let c_key = {
-            let _t = crate::timer::Timer::start("dag::state_key");
-            state_key(&child, me, db)
-        };
-        let val = {
-            let _t = crate::timer::Timer::start("dag::p1_leaf");
-            evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db)
-        };
-        let is_new = visited.insert(c_key);
-        record_root(&mut root_best, r_idx, val, &child);
-        if val > best_root_val + 1e-6 {
-            best_root_val = val;
-            best_root_idx = r_idx;
+        let mut branch_states: Vec<GameState> = Vec::new();
+        let mut explicitly_branched = false;
+        if choice_branch && base_child.has_pending_choice() {
+            let choice_acts = game_setup::generate_possible_actions(&base_child);
+            for ci in dedup_choice_indices(&choice_acts, 4) {
+                let mut branch = base_child.clone();
+                let _ = crate::bin_common::execute_and_settle(&mut branch, &choice_acts[ci]);
+                settle_main_clone(&mut branch, me);
+                if branch.current_phase == Phase::Main && !branch.has_pending_choice() {
+                    branch_states.push(branch);
+                    explicitly_branched = true;
+                }
+            }
         }
-        if is_new && child.current_phase == Phase::Main && !child.has_pending_choice() {
-            root_children.push((r_idx, val, child));
+        if !explicitly_branched {
+            settle_main_clone(&mut base_child, me);
+            branch_states.push(base_child);
+        }
+
+        for mut child in branch_states {
+            let c_key = {
+                let _t = crate::timer::Timer::start("dag::state_key");
+                state_key(&child, me, db)
+            };
+            let val = {
+                let _t = crate::timer::Timer::start("dag::p1_leaf");
+                evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db)
+            };
+            let is_new = explicitly_branched || visited.insert(c_key);
+            record_root(&mut root_best, r_idx, val, &child);
+            if val > best_root_val + 1e-6 {
+                best_root_val = val;
+                best_root_idx = r_idx;
+            }
+            if is_new && child.current_phase == Phase::Main && !child.has_pending_choice() {
+                root_children.push((r_idx, val, child));
+            }
         }
     }
 

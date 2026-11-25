@@ -436,10 +436,9 @@ impl TestGame {
                 Some(idx),
             )
         } else {
-            // Area-carrying (play-to-stage) calls pass Some(false) as the
-            // trailing flag; all other actions pass None. Matches every
-            // historical per-action call site.
-            let flag = area.map(|_| false);
+            // Pass `None` so occupied areas auto-detect baton touch (`play_to_stage_baton`);
+            // explicit non-baton occupied plays use `play_to_stage_no_baton` (`Some(false)`).
+            let flag = None;
             TurnEngine::execute_main_phase_action(
                 &mut self.state,
                 action,
@@ -484,6 +483,21 @@ impl TestGame {
     pub fn play_to_stage_baton(&mut self, card_id: i16, area: MemberArea) {
         self.try_play_to_stage(card_id, area)
             .expect("play_to_stage_baton failed");
+    }
+
+    /// Play a member into an occupied area WITHOUT baton touch (Q336, Rule 9.6.2
+    /// + 10.5.1): pays full cost, places the new member on stage, and sends the
+    /// old occupant to the waitroom by rule action with no transient empty slot.
+    pub fn play_to_stage_no_baton(&mut self, card_id: i16, area: MemberArea) {
+        TurnEngine::execute_main_phase_action(
+            &mut self.state,
+            &ActionType::PlayMemberToStage,
+            Some(card_id),
+            None,
+            Some(area),
+            Some(false),
+        )
+        .expect("play_to_stage_no_baton failed");
     }
 
     /// Play a member as a TWO-member baton touch, replacing the members in `area_a` and

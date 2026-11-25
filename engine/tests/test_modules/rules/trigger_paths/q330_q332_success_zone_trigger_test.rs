@@ -10,51 +10,98 @@
 //! only the no-refresh case is exercised by the wave11 tests.
 
 use crate::helpers::*;
-use rabuka_engine::turn::TurnEngine;
+use rabuka_engine::ability::types::Choice;
+use rabuka_engine::card::HeartColor;
+use rabuka_engine::types::Phase;
 
 const MIRACLE: &str = "PL!-bp8-021-L";
 const OTHER_LIVE: &str = "PL!-bp3-019-L";
+const MUS_MEMBER: &str = "PL!-sd1-002-SD"; // 絢瀬 絵里 (μ's, blade=1, no abilities)
 
-/// Q330 — at the moment それは僕たちの奇跡's 自動 resolves, the yell-revealed
-/// cards and the other live-zone card must already be in the waiting room.
+/// Q330 — at the moment それは僕たちの奇跡's 自動 resolves, BOTH the yell-revealed
+/// cards AND the other live-zone card must already be in the waiting room (and
+/// `resolution_zone` / `revealed_cards` must already be empty).
 #[test]
 fn q330_miracle_auto_fires_after_yell_and_live_zone_cleanup() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..40 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-
-    let miracle = game.id(MIRACLE);
-    let other = game.id(OTHER_LIVE);
-    let yell_card = game.new_id("PL!-sd1-002-SD"); // a member revealed by yell
+    let performer = game.new_id(MUS_MEMBER);
+    let miracle = game.new_id(MIRACLE);
+    let other = game.new_id(OTHER_LIVE);
+    let mus_hit = game.new_id(MUS_MEMBER);
     game.assert_card_identity(miracle, MIRACLE);
 
-    // Both lives are in the live zone; a yell has revealed a card.
-    game.state.player1.live_card_zone.cards.push(miracle);
-    game.state.player1.live_card_zone.cards.push(other);
-    game.state.revealed_cards.push(yell_card);
+    // Stage one μ's member with 1 blade (so yell flips a real card from the
+    // deck) and enough Heart01 + Heart06 hearts so both live cards pass.
+    game.state.player1.stage.stage = [-1, performer, -1];
+    game.state
+        .mods
+        .add_heart_modifier(performer, HeartColor::Heart01, 4);
+    game.state
+        .mods
+        .add_heart_modifier(performer, HeartColor::Heart06, 4);
 
-    // Simulate a won performance: moves the live cards to success / waitroom
-    // and enqueues the 自動 on それは僕たちの奇跡.
-    TurnEngine::move_live_to_success_and_handle_wins(&mut game.state, true, false);
-    // With two lives in the zone the engine asks which one succeeds. Strict
-    // dispatch: the only legitimate prompt here is the success-zone pick.
+    // Stock both decks so phase draws, live-set refills, yell flips, and
+    // 奇跡's look-4 all draw real cards without refreshing.
+    game.state.player1.main_deck.cards.clear();
+    game.state.player2.main_deck.cards.clear();
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    // Put a μ's member near the top so 奇跡's look-4 always finds a target
+    // after the live-set draws (2) and yell flip (1).
+    game.state.player1.main_deck.cards[3] = mus_hit;
+
+    game.state.player1.hand.cards = vec![miracle, other].into();
+
+    // Real phase walk: Main → LiveCardSetFirstAttacker → set both lives →
+    // FirstAttackerPerformance (yell happens here) → SecondAttackerPerformance →
+    // LiveVictoryDetermination.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(miracle);
+    game.set_live_card(other);
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+    // Execute LiveVictoryDetermination — with two passing lives this pauses on
+    // `SelectLiveSuccess`.
+    game.pass();
+
+    let yell_cards = game.state.player1.last_resolution_cards.clone();
+    assert!(
+        !yell_cards.is_empty(),
+        "Q330 premise: P1 must have revealed at least one card by yell during performance"
+    );
+
+    // Pick それは僕たちの奇跡 for the success zone.
     match game.state.get_pending_choice().cloned() {
-        Some(rabuka_engine::ability::types::Choice::SelectLiveSuccess { options, .. }) => {
-            let idx = game.state.player1.live_card_zone.cards
-                .iter().position(|&c| c == miracle)
+        Some(Choice::SelectLiveSuccess { options, .. }) => {
+            let idx = game
+                .state
+                .player1
+                .live_card_zone
+                .cards
+                .iter()
+                .position(|&c| c == miracle)
                 .expect("Q330: 奇跡 must be selectable for the success zone");
-            let opt = options.iter().position(|o| o.card_index as usize == idx)
+            let opt = options
+                .iter()
+                .position(|o| o.card_index == idx)
                 .expect("Q330: the live-success options must name 奇跡's slot");
             game.select_option(opt as i16);
         }
-        None => {}
-        other => panic!("Q330: unexpected prompt for the success zone: {other:?}"),
+        other => panic!("Q330: expected SelectLiveSuccess prompt, got {other:?}"),
     }
 
-    // The cleanup MUST have happened before the 自動 resolves.
+    // 奇跡's 自動 (「このカードが成功ライブカード置き場に置かれたとき…デッキの上から4枚見る」)
+    // must now be resolving with its look-4 `SelectCard` prompt open.
+    game.assert_pending_choice_type(
+        "SelectCard",
+        "Q330: 奇跡's success-zone 自動 must open its look-4 SelectCard prompt",
+    );
+
+    // AT THIS EXACT MOMENT (while the 自動 is resolving), both halves of Q330
+    // must already be cleaned up:
     assert!(
         game.state
             .player1
@@ -65,17 +112,32 @@ fn q330_miracle_auto_fires_after_yell_and_live_zone_cleanup() {
     );
     assert!(
         game.state.player1.waitroom.cards.contains(&other),
-        "Q330: the other live-zone card is in the waiting room when the 自動 fires"
+        "Q330: the other live-zone card must already be in the waiting room when the 自動 resolves"
     );
     assert!(
         game.state.player1.live_card_zone.cards.is_empty(),
-        "Q330: live zone is empty at resolution"
+        "Q330: live zone must be empty when the 自動 resolves"
     );
-    // NOTE: the yell-revealed half of Q330 (「エールで公開されたカード…) is
-    // NOT pinned here. `move_live_to_success_and_handle_wins` only clears the
-    // reveal buffer at the later LVD phase transition
-    // (`phases.rs::clear_revealed_cards`), so this path cannot show those
-    // cards in the waiting room at the 自動's resolution. The live-zone half is
-    // pinned above; the reveal half remains an open test gap.
-    let _ = yell_card;
+    for &yc in &yell_cards {
+        assert!(
+            game.state.player1.waitroom.cards.contains(&yc),
+            "Q330: yell-revealed card {yc} must already be in the waiting room when the 自動 resolves"
+        );
+    }
+    assert!(
+        game.state.resolution_zone.cards.is_empty(),
+        "Q330: resolution_zone must be empty when the 自動 resolves"
+    );
+    assert!(
+        game.state.revealed_cards.is_empty(),
+        "Q330: revealed_cards must be cleared before the 自動 resolves"
+    );
+
+    // Finish resolving 奇跡's look-4 by taking the μ's member.
+    game.select_indices(&[0]);
+    game.drain_choices_strict(&[], &[]);
+    assert!(
+        game.state.player1.hand.cards.contains(&mus_hit),
+        "Q330: taking the μ's member from 奇跡's look-4 puts it in hand"
+    );
 }

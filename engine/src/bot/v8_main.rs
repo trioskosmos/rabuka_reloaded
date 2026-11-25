@@ -672,6 +672,9 @@ pub(crate) fn is_baton(gs: &GameState, me: u8, action: &Action) -> bool {
     if params.use_baton_touch == Some(true) || params.card_indices.is_some() {
         return true;
     }
+    if params.use_baton_touch == Some(false) {
+        return false;
+    }
     let Some(area_name) = params.stage_area.as_deref() else {
         return params
             .available_areas
