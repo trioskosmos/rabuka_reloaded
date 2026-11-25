@@ -60,10 +60,10 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
-| `engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs` | `PL!N-PR-003-PR` | 1 | prompt NOT stated — review |
+| `engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs` | `PL!N-PR-003-PR` | 1 | prompt NOT stated — review |
 | `engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs` | `PL!-sd1-004-SD` | 1 | prompt NOT stated — review |
 | `engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs` | `PL!N-PR-003-PR` | 1 | prompt NOT stated — review |
-| `engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs` | `PL!-bp3-010-N` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs` | `PL!-bp3-010-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs` | `PL!SP-bp5-013-N` | 1 | prompt stated — resolved |
@@ -156,8 +156,8 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
-| `engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs` | `<file>` | 1 | PL!HS-bp1-020-L, PL!HS-bp8-020-L |
-| `engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs` | `<file>` | 1 | PL!-bp3-010-N, PL!-bp4-010-N |
+| `engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs` | `<file>` | 1 | PL!HS-bp1-020-L, PL!HS-bp8-020-L |
+| `engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs` | `<file>` | 1 | PL!-bp3-010-N, PL!-bp4-010-N |
 | `engine/tests/test_modules/effects/compound/condition_and_effect/live_start_boosted_miraku_draws_and_reduces_need_heart_pl_hs_pb1_029_l_test.rs` | `<file>` | 1 | PL!HS-PR-005-PR, PL!HS-bp1-005-PR |
 | `engine/tests/test_modules/effects/compound/cost_and_effect/baton_touch_self_to_waitroom_recovers_liella_member_pl_sp_pb2_006_test.rs` | `<file>` | 1 | PL!SP-pb1-001-R, PL!SP-pb2-001-R |
 | `engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs` | `<file>` | 1 | PL!SP-bp2-008-R, PL!SP-pb1-008-R |

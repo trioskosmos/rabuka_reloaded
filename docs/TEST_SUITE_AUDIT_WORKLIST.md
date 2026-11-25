@@ -50,8 +50,10 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - [ ] Split mega files: `ver109_bp08_test.rs` (6.1k LOC), `real_card_phase_walkthrough…` (3.9k),
       `parser_issues_e2e{,_part2,_part3}` (2.8k combined)
 - [ ] Merge paired `_test.rs` + `_edges_test.rs` and same-card duplicate files
-- [ ] Move 130 catch-all-bucket files into the mechanic taxonomy; retire
-      `abilities/{unreferenced,bp08_ungated}` buckets
+- [x] Retired the `abilities/{unreferenced,bp08_ungated,fuzz_gap}` buckets —
+      their remaining files moved into `abilities/per_card/` and `abilities/bp08/`;
+      `build.rs` regenerated the module tree and the suite stays green.
+      (The bulk of the original 130 moves happened in earlier batches.)
 - [ ] Prune redundant per-rarity loops (26 files) — keep only in `card_id_lookup_determinism_test.rs`
 
 ## 5. Real coverage gaps
@@ -161,3 +163,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   are both 0** — 998 L2+choice + 98 L2, 1097/1097 referenced.
 - 2026-11-26: 4966 passed / 0 failed; 7/7 gates PASS. Added revocation and
   action-surface tests for the last four lifecycle gaps; 0/19 missing transitions.
+- 2026-11-26: 4966 passed / 0 failed; 7/7 gates PASS. Retired the last three
+  catch-all test buckets into the mechanic taxonomy; no coverage lost.

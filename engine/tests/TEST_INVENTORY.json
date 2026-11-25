@@ -1,13 +1,13 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T14:58:00.453749+00:00",
+  "generated_at": "2026-11-25T15:05:25.517067+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1123,
+  "n_files": 1122,
   "n_tests": 4957,
   "total_cards": 904,
   "covered_cards": 904,
@@ -464,7 +464,7 @@
       "count": 69,
       "rows": [
         {
-          "file": "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+          "file": "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
           "test": "PL!N-PR-003-PR",
           "line": 1,
           "detail": "prompt NOT stated — review"
@@ -482,7 +482,7 @@
           "detail": "prompt NOT stated — review"
         },
         {
-          "file": "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+          "file": "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
           "test": "PL!-bp3-010-N",
           "line": 1,
           "detail": "prompt stated — resolved"
@@ -902,13 +902,13 @@
       "count": 56,
       "rows": [
         {
-          "file": "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
+          "file": "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
           "test": "<file>",
           "line": 1,
           "detail": "PL!HS-bp1-020-L, PL!HS-bp8-020-L"
         },
         {
-          "file": "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+          "file": "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
           "test": "<file>",
           "line": 1,
           "detail": "PL!-bp3-010-N, PL!-bp4-010-N"
@@ -1313,7 +1313,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_cost_reveal_five_conditional_mus_search_pl_bp6_006_test.rs",
@@ -1495,7 +1495,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/characterization/zero_tested_action_types_test.rs",
         "engine/tests/test_modules/effects/ability_mod/reveal_hand_cost_total_grants_score_resolution_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
@@ -1838,7 +1838,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/characterization/character_condition_fix_test.rs",
         "engine/tests/test_modules/characterization/logging_test.rs",
         "engine/tests/test_modules/effects/ability_mod/genki_zenkai_invalidates_own_live_success_test.rs",
@@ -2061,7 +2061,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
         "engine/tests/test_modules/characterization/corpus_decode_coverage_test.rs",
         "engine/tests/test_modules/characterization/prohibition_layer_characterization_test.rs",
         "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
@@ -3425,7 +3425,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/live_success_resolved_moved_own_center_group_gain_live_score_q255_test.rs"
       ],
       "covering_tests": [
@@ -4309,7 +4309,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/paid_discard_filtered_look_reveal_to_hand_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_replacement_name_and_cost_gate_test.rs"
       ],
@@ -5486,7 +5486,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -5561,7 +5561,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -13062,7 +13062,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_member_count_branches_draw_discard_heart_and_score_test.rs",
         "engine/tests/test_modules/jidou/discard_watch/deck_to_discard_self_recovery_yell_refresh_q269_q277_test.rs",
         "engine/tests/test_modules/jidou/discard_watch/real_mill_optional_discard_recover_self_test.rs",
@@ -16735,8 +16735,8 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/success_zone_live_card_count_alternative_test.rs"
       ],
       "covering_tests": [
@@ -17307,7 +17307,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
         "engine/tests/test_modules/effects/ability_mod/chisato_bp5_test.rs",
         "engine/tests/test_modules/effects/ability_mod/energy_cost_aqours_score_pl_s_bp6_007_r_test.rs",
@@ -17661,7 +17661,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/center_highest_cost_constant_heart03_edges_test.rs"
       ],
       "covering_tests": [
@@ -18487,7 +18487,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs",
@@ -20735,7 +20735,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/helpers/assertions.rs",
-        "engine/tests/test_modules/abilities/fuzz_gap/per_card_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/deficit_mill_live_topdeck_pl_n_pr_032_pr_test.rs",
         "engine/tests/test_modules/effects/draw/conditional/area_moved_pl_sp_sd2_003_sd2_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_center_liella_set_blade_three_test.rs",
@@ -21706,11 +21706,11 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch2_test.rs",
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
-        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch2_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/live_score_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/stage_all_areas_pl_n_bp4_031_l_test.rs",
@@ -23073,7 +23073,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_cost_reveal_five_conditional_mus_search_pl_bp6_006_test.rs",
         "engine/tests/test_modules/rules/conditions/q300_maki_reveal_five_heart_color_bounds_test.rs"
       ],
@@ -23756,7 +23756,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/other_subunit_member_heart05_constant_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_other_group_member_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
@@ -23837,7 +23837,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/other_subunit_member_heart05_constant_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_other_group_member_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
@@ -24429,7 +24429,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/draw/chains/live_success_draw_then_discard_test.rs"
       ],
       "covering_tests": [
@@ -24481,7 +24481,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -24756,7 +24756,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch2_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch2_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -24823,7 +24823,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -28701,7 +28701,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/deficit_mill_live_topdeck_pl_n_pr_032_pr_test.rs"
       ],
       "covering_tests": [
@@ -30518,7 +30518,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/live_score_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -30589,7 +30589,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/live_score_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -32857,7 +32857,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/constant_ability_edge_cases_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_conditions_exact_counts_and_names_test.rs"
       ],
@@ -32915,7 +32915,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/promo_and_bp_edges_test.rs",
+        "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs"
       ],
       "covering_tests": [
@@ -33439,7 +33439,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/fuzz_gap/per_card_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/energy_or_recycle_live_pl_n_pb1_010_r_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/discard_placed_group_live_or_blade_condition_test.rs",
         "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs",
@@ -35070,7 +35070,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/live_score_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs"
       ],
       "covering_tests": [
@@ -35129,7 +35129,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/live_score_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs"
       ],
       "covering_tests": [
@@ -35618,7 +35618,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -35883,7 +35883,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch2_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch2_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -38089,7 +38089,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/live_score_boundaries_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_four_blade_group_member_gain_two_heart02_test.rs"
       ],
       "covering_tests": [
@@ -41663,7 +41663,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/fuzz_gap/per_card_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs"
       ],
       "covering_tests": [
@@ -43865,7 +43865,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/unreferenced/live_score_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/live_score_boundaries_test.rs",
         "engine/tests/test_modules/effects/score/card_score/own_energy_ahead_live_success_live_score_test.rs"
       ],
       "covering_tests": [
@@ -50408,7 +50408,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -50477,7 +50477,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -51803,8 +51803,8 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/fuzz_gap/per_card_boundaries_test.rs",
         "engine/tests/test_modules/abilities/new_pr_cards/promo_pr_abilities_test.rs",
+        "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
         "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
@@ -51979,8 +51979,8 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/fuzz_gap/per_card_boundaries_test.rs",
         "engine/tests/test_modules/abilities/new_pr_cards/promo_pr_abilities_test.rs",
+        "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
         "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
@@ -56054,7 +56054,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -56257,7 +56257,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -56470,7 +56470,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -56541,7 +56541,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch3_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -61908,7 +61908,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch2_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch2_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -62984,7 +62984,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/fuzz_gap/per_card_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs"
       ],
       "covering_tests": [
@@ -63353,7 +63353,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/boundary_batch2_test.rs",
+        "engine/tests/test_modules/abilities/bp08/boundary_batch2_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_discard_color_choice_heart_test.rs",
         "engine/tests/test_modules/effects/look_select/heart_colour_choice_and_optional_banking_test.rs"
       ],
@@ -64980,7 +64980,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs"
       ],
@@ -66248,7 +66248,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/fuzz_gap/per_card_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs"
       ],
       "covering_tests": [
@@ -66808,7 +66808,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/bp08_ungated/gate_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/s_cl1_006_optional_hand_bottom_two_blades_test.rs"
       ],
       "covering_tests": [
@@ -69153,7 +69153,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/abilities/fuzz_gap/per_card_boundaries_test.rs",
+        "engine/tests/test_modules/abilities/per_card/per_card_boundaries_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs"
       ],
       "covering_tests": [
