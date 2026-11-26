@@ -387,22 +387,28 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
     // per ability; on `no_std` that is two decodes per ability
     // at load.
     let mut auto_abilities: HashMap<i16, Vec<u16>> = HashMap::default();
-    let mut constant_cards: crate::HashSet<i16> = crate::HashSet::default();
     let mut trigger_indices: HashMap<i16, super::card::TriggerAbilityIndex> =
         HashMap::default();
     let mut suppress_cards: crate::HashSet<i16> = crate::HashSet::default();
     let mut discard_abilities: HashMap<i16, Vec<u16>> = HashMap::default();
-    let mut cannot_play_ids: Vec<bool> = Vec::new();
-    let mut block_start_ids: Vec<bool> = Vec::new();
+    let mut card_flags: Vec<u8> = Vec::new();
     for (id, card) in cards.iter().enumerate().filter_map(|(id, slot)| {
         slot.as_ref().map(|card| (id as i16, card))
     }) {
         let indexes = super::card::build_ability_indexes(card);
+        let mut flags = 0u8;
+        if card.is_live() {
+            flags |= super::card::CARD_FLAG_LIVE;
+        }
+        if card.is_energy() {
+            flags |= super::card::CARD_FLAG_ENERGY;
+        }
         if !indexes.auto.is_empty() {
             auto_abilities.insert(id, indexes.auto);
+            flags |= super::card::CARD_FLAG_AUTO;
         }
         if indexes.constant {
-            constant_cards.insert(id);
+            flags |= super::card::CARD_FLAG_CONSTANT;
         }
         if !indexes.board.is_empty() {
             trigger_indices.insert(id, indexes.board);
@@ -412,31 +418,22 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         }
         if !indexes.discard.is_empty() {
             discard_abilities.insert(id, indexes.discard);
+            flags |= super::card::CARD_FLAG_DISCARD;
+        }
+        if indexes.cannot_play {
+            flags |= super::card::CARD_FLAG_CANNOT_PLAY;
+        }
+        if indexes.block_start {
+            flags |= super::card::CARD_FLAG_BLOCK_START;
+        }
+        if indexes.double_baton {
+            flags |= super::card::CARD_FLAG_DOUBLE_BATON;
         }
         let i = id.max(0) as usize;
-        if i >= cannot_play_ids.len() {
-            cannot_play_ids.resize(i + 1, false);
-            block_start_ids.resize(i + 1, false);
+        if i >= card_flags.len() {
+            card_flags.resize(i + 1, 0);
         }
-        cannot_play_ids[i] = indexes.cannot_play;
-        block_start_ids[i] = indexes.block_start;
-    }
-
-    // Same type bits as the JSON loader — see `CardDatabase::index_card_types`. Built
-    // BEFORE the struct literal because it reads `card_no_to_id`, which is moved in
-    // below; `Card` carries no id field, so the id comes from that map.
-    let mut live_ids: Vec<bool> = Vec::new();
-    let mut energy_ids: Vec<bool> = Vec::new();
-    for (id, card) in cards.iter().enumerate().filter_map(|(id, slot)| {
-        slot.as_ref().map(|card| (id as i16, card))
-    }) {
-        let i = (id.max(0)) as usize;
-        if i >= live_ids.len() {
-            live_ids.resize(i + 1, false);
-            energy_ids.resize(i + 1, false);
-        }
-        live_ids[i] = card.is_live();
-        energy_ids[i] = card.is_energy();
+        card_flags[i] = flags;
     }
 
     let mut database = super::card::CardDatabase {
@@ -447,15 +444,11 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         cards,
         card_no_to_id,
         auto_abilities,
-        constant_cards,
         trigger_indices,
         suppress_cards,
         discard_abilities,
         next_id,
-        live_ids,
-        energy_ids,
-        cannot_play_ids,
-        block_start_ids,
+        card_flags,
         card_group_bits: Vec::new(),
     };
     // Dense per-card canonical-group bitset — the same second pass

@@ -147,6 +147,15 @@ pub enum BotKind {
     /// `V17_TOPK`, `V17_PRIOR_W`, `V17_LIVE_MODE`). Same Mulligan, Live-Set,
     /// and Choice evaluators as `v15` (single variable: Main phase).
     V17,
+    /// **`v18` — policy-consistent realized-outcome rollout.** Same prior,
+    /// gap, determinizations and prior weight as `v17`, but the rollout's first
+    /// Main action uses the full `main_dag::choose_main_action`, its first
+    /// pending Main choice uses `choice_eval::choose_main_choice_action`, the
+    /// live set always uses `choose_live_set_v15`, and the terminal leaf prices
+    /// realized successes / remaining deck depth / abilities that actually
+    /// fired instead of the cheap `stage_cost_diff` proxy. `v17` is the
+    /// single-variable ablation (`v18` with all continuations forced fast).
+    V18,
     Neural,
     Conductor,
     Random,
@@ -179,6 +188,7 @@ impl BotKind {
         "vbr15",
         "v15probe",
         "v17",
+        "v18",
         "neural",
         "conductor",
         "random",
@@ -210,6 +220,7 @@ impl BotKind {
             "vbr15" => BotKind::Vbr15,
             "v15probe" => BotKind::V15Probe,
             "v17" => BotKind::V17,
+            "v18" => BotKind::V18,
             "neural" => BotKind::Neural,
             "conductor" => BotKind::Conductor,
             _ => BotKind::Random,
@@ -242,6 +253,7 @@ impl BotKind {
             BotKind::Vbr15 => "vbr15",
             BotKind::V15Probe => "v15probe",
             BotKind::V17 => "v17",
+            BotKind::V18 => "v18",
             BotKind::Neural => "neural",
             BotKind::Conductor => "conductor",
             BotKind::Random => "random",
@@ -331,6 +343,7 @@ impl BotKind {
             BotKind::V15 | BotKind::Vbr15 => super::solver::choose_action_v15(gs, actions, me),
             BotKind::V15Probe => super::solver::pimc::choose_action_v15_probe(gs, actions, me),
             BotKind::V17 => super::solver::pimc::choose_action_v17(gs, actions, me),
+            BotKind::V18 => super::solver::pimc::choose_action_v18(gs, actions, me),
             BotKind::V16 => super::solver::choose_action_v16(gs, actions, me),
             BotKind::V12 => super::solver::pimc::choose_action(gs, actions, me),
             BotKind::V13 => super::solver::choose_action_exact(gs, actions, me),
@@ -389,7 +402,7 @@ impl BotKind {
                 super::solver::choose_live_set(gs, actions, db)
             }
             BotKind::V14 => super::solver::live_game::choose_live_set(gs, actions, db),
-            BotKind::V15 | BotKind::V16 | BotKind::V15Probe | BotKind::V17 => {
+            BotKind::V15 | BotKind::V16 | BotKind::V15Probe | BotKind::V17 | BotKind::V18 => {
                 super::solver::live_game::choose_live_set_v15(gs, actions, db)
             }
             // EVALUATION ONLY — `vbr` reads the opponent's real board, hand
@@ -451,7 +464,7 @@ impl BotKind {
                 strategy_v8::choose_mulligan(gs, actions, db)
             }
             BotKind::V11 | BotKind::V12 | BotKind::V13 | BotKind::V14 | BotKind::V15
-            | BotKind::V16 | BotKind::Vbr15 | BotKind::V15Probe | BotKind::V17 => {
+            | BotKind::V16 | BotKind::Vbr15 | BotKind::V15Probe | BotKind::V17 | BotKind::V18 => {
                 super::solver::choose_mulligan(gs, actions, db)
             }
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {

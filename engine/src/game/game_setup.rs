@@ -1685,24 +1685,6 @@ fn double_baton_options(
 
 /// Whether `card` has a play_baton_touch effect that can replace more than one
 /// member at a time.
-fn has_double_baton(card: &Card) -> bool {
-    // `peek()` — read-only, and this runs once per hand card per action
-    // generation. `resolved_abilities()` would pay an `Arc::clone` per ability
-    // purely to test two fields; the `resolve()` arm covers a not-yet-decoded
-    // slot.
-    let mut owned;
-    for ar in &card.abilities {
-        let ability = crate::resolve_ability!(ar, owned);
-        if ability.effect.as_ref().is_some_and(|ef| {
-            ef.action == crate::ability::enums::ActionType::PlayBatonTouch
-                && ef.count.unwrap_or(1) > 1
-        }) {
-            return true;
-        }
-    }
-    false
-}
-
 /// What the main phase found for one stage area while considering one hand
 /// member card: whether it can be placed there, at what price, and whether the
 /// placement is a baton touch.
@@ -1960,7 +1942,7 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
                     };
 
                     // Check if this card has play_baton_touch with count > 1 (double baton)
-                    let double_baton_pairs = if has_double_baton(card) {
+                    let double_baton_pairs = if game_state.card_database.has_double_baton_ability(*card_id) {
                         let pairs = double_baton_options(
                             game_state,
                             active_player,

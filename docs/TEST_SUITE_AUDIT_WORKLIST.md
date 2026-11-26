@@ -75,7 +75,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       N-bp8-012, and if/else-shaped gate pins in `gate_boundaries_test.rs`.
       The last nine gained real tests: a COMPASS cost-floor negative, direct
       identity pins for pb2-029 / bp8-030 / b9-014, and 8 tests in
-      `abilities/fuzz_gap/per_card_boundaries_test.rs` for the three abilities
+      `abilities/per_card/per_card_boundaries_test.rs` for the three abilities
       that had only been "covered" as fuzz-test discard fodder plus Keke's
       cost-11 look gate. 1097/1097 abilities are referenced.
 - [x] 0 abilities with `direct_test_count == 0` (was 45; 30 were buried in
@@ -172,3 +172,7 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - 2026-11-26: 4965 passed / 0 failed; 7/7 gates PASS. Pruned the last redundant
   rarity-print loops and one interleaved deck that counted two printings as
   distinct cards; 1097/1097 abilities still referenced.
+- 2026-11-26: 4992 passed / 0 failed; 7/7 gates PASS (after the QA final wave
+  and engine refactors in 2e16d75b..5d3c2b19). Synced
+  `docs/QA_TRIAGE_Q283_Q347.md`: Q330/Q336/Q341 are HARD (behavioral tests +
+  engine fixes), Q287 remains PARTIAL; corrected the moved fuzz-gap test path.

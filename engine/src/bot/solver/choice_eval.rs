@@ -31,6 +31,78 @@ pub fn is_choice_prompt(gs: &GameState, actions: &[Action]) -> bool {
     })
 }
 
+/// `V15_COST_COND_BONUS=1` (default OFF): price a hand-discard cost by whether
+/// the discarded card satisfies the effect's `source: "preceding_moved"` gate.
+///
+/// bp8-004 起動 pays "discard any 1 hand card" and THEN checks whether that card
+/// is a cost≤13 Hasunosora member to steal its 登場 ability. The cost prompt is
+/// correctly unfiltered (the printed cost says 「手札を1枚」), so the bot may
+/// legally discard a live card or an off-group member — but the flat end-state
+/// evaluator cannot see the gained ability, so it keeps the qualifying member
+/// and wastes the activation. Measured: 2 of 4 thefts in 10 BP08 games failed
+/// this way. Rewarding a card that actually passes the printed gate makes the
+/// paid cost realise its payoff.
+pub(crate) fn cost_condition_bonus(gs: &GameState, action: &Action) -> f64 {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| super::variant::env_flag("V15_COST_COND_BONUS")) {
+        return 0.0;
+    }
+    let Some(cond) = gs
+        .ability_queue
+        .current_entry()
+        .and_then(|e| e.ability.effect.as_ref())
+        .and_then(|e| e.condition.as_ref())
+    else {
+        return 0.0;
+    };
+    let Some(common) = cond.common() else {
+        return 0.0;
+    };
+    if common.source.as_deref() != Some("preceding_moved")
+        || (common.group_names.is_none()
+            && common.cost_limit.is_none()
+            && common.card_type.is_none())
+    {
+        return 0.0;
+    }
+    let Some(cid) = action.parameters.as_ref().and_then(|p| p.card_id) else {
+        return 0.0;
+    };
+    let Some(card) = gs.card_database.get_card(cid) else {
+        return 0.0;
+    };
+    let type_ok = common.card_type.as_ref().is_none_or(|t| match t.as_str() {
+        "member_card" => card.is_member(),
+        "live_card" => card.is_live(),
+        "energy_card" => card.is_energy(),
+        _ => true,
+    });
+    let group_ok = common.group_names.as_ref().is_none_or(|groups| {
+        groups.iter().any(|g| {
+            crate::ability::util::card_matches_group_str(&gs.card_database, cid, Some(g))
+        })
+    });
+    let cost_ok = common.cost_limit.is_none_or(|lim| {
+        let v = i32::from(card.cost.unwrap_or(0));
+        let l = i32::from(lim);
+        match common
+            .cost_limit_operator
+            .unwrap_or(crate::core::card::condition::Operator::Lte)
+        {
+            crate::core::card::condition::Operator::Lte => v <= l,
+            crate::core::card::condition::Operator::Lt => v < l,
+            crate::core::card::condition::Operator::Gte => v >= l,
+            crate::core::card::condition::Operator::Gt => v > l,
+            crate::core::card::condition::Operator::Eq => v == l,
+        }
+    });
+    if type_ok && group_ok && cost_ok {
+        0.4
+    } else {
+        0.0
+    }
+}
+
 fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
     let p = sim.seat_player(me);
     let opp = sim.seat_player(1 - me);
@@ -176,7 +248,8 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
         // deck order. main_dag uses the same root for its search.
         let mut sim = main_dag::make_fair_search_root(gs, me);
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
-        let val = eval_performance_state(&sim, me, db);
+        let val = eval_performance_state(&sim, me, db)
+            + cost_condition_bonus(gs, &actions[idx]);
         if val > best_val {
             best_val = val;
             best_idx = idx;
@@ -240,6 +313,7 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
         let mut sim = fair_root.clone();
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
         main_dag::settle_main_clone(&mut sim, me);
+        let bonus = cost_condition_bonus(gs, &actions[idx]);
         let mut val =
             main_dag::evaluate_end_of_main(&sim, Some(&root_deck), root_refreshed, me, db);
 
@@ -293,8 +367,9 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
             }
         }
 
-        if val > best_val {
-            best_val = val;
+        let scored = val + bonus;
+        if scored > best_val {
+            best_val = scored;
             best_idx = idx;
         }
     }

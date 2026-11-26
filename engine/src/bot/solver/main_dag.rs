@@ -446,6 +446,13 @@ struct MainStateKey {
     waitroom_len: u8,
     score_mods: u16,
     hand_sig: u64,
+    // `V15_STATE_KEY_FULL` only: deck length (BP08 `deck >= N` conditions),
+    // effective stage cost total (`bp8-002/020` thresholds) and the opponent's
+    // public stage (locks / position-dependent effects).
+    deck_len: u8,
+    stage_cost_total: u16,
+    opp_stage: [i16; 3],
+    opp_success: u8,
 }
 
 fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
@@ -477,6 +484,26 @@ fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
     } else {
         0
     };
+    static FULL_KEY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let full = *FULL_KEY.get_or_init(|| variant::env_flag("V15_STATE_KEY_FULL"));
+    let deck_len = if full {
+        p.main_deck.cards.len().min(u8::MAX as usize) as u8
+    } else {
+        0
+    };
+    let stage_cost_total = if full {
+        v8_model::stage_cost(gs, me, db).clamp(0, u16::MAX as i32) as u16
+    } else {
+        0
+    };
+    let opp = gs.seat_player(1 - me);
+    let opp_stage = if full { opp.stage.stage } else { [-1, -1, -1] };
+    let opp_success = if full {
+        opp.success_live_card_zone.cards.len().min(u8::MAX as usize) as u8
+    } else {
+        0
+    };
+
     MainStateKey {
         stage: p.stage.stage,
         wait_mask,
@@ -488,6 +515,10 @@ fn state_key(gs: &GameState, me: u8, db: &CardDatabase) -> MainStateKey {
         cannot_live: gs.cannot_live_players.contains(&p.id),
         waitroom_len: p.waitroom.cards.len() as u8,
         score_mods: (gs.mods.heart_modifiers.len() + gs.mods.blade_modifiers.len()) as u16,
+        deck_len,
+        stage_cost_total,
+        opp_stage,
+        opp_success,
     }
 }
 
@@ -811,6 +842,32 @@ pub fn evaluate_end_of_main_parts(
         0.0
     };
 
+    // `V15_REALIZED_PAYOFF=1` (default OFF): price payoffs that only exist AFTER
+    // a pending cost choice resolves. The flat leaf sees hearts/blades/cost but
+    // not a stolen 登場 ability (bp8-004) nor a stage member re-entered by the
+    // bp8-008 bounce (which re-triggers bp6-007-P's auto-weight). Both are real
+    // state facts on a settled clone, so credit them directly rather than
+    // guessing from the printed ability text.
+    static REALIZED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let realized_payoff = if *REALIZED.get_or_init(|| variant::env_flag("V15_REALIZED_PAYOFF")) {
+        let mut v = 0.0f64;
+        for &cid in p.stage.stage.iter().filter(|&&c| c >= 0) {
+            if sim
+                .gained_abilities
+                .get(&cid)
+                .is_some_and(|texts| !texts.is_empty())
+            {
+                v += 0.05;
+            }
+            if sim.recently_moved_cards().is_some_and(|m| m.contains(&cid)) {
+                v += 0.03;
+            }
+        }
+        v
+    } else {
+        0.0
+    };
+
     // Board power in score-band units (hearts + 0.75 * blades) + stage cost ladder
     // + Baton reachability + color synergy with hand/deck lives.
     let board_power = hearts + 0.75 * blades;
@@ -827,6 +884,7 @@ pub fn evaluate_end_of_main_parts(
         + 0.065 * total_energy
         + waitroom_recover
         + center_setup_bonus
+        + realized_payoff
         - 0.020 * opp_blades;
 
     if let Some(learned) = learned_value_term(sim, me, db) {
@@ -1015,7 +1073,14 @@ pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8
                 u
             }
         };
-        let sc = if is_discard { -util } else { util };
+        let mut sc = if is_discard { -util } else { util };
+        // Z6: keep the in-DAG cost choice aligned with the top-level one.
+        // Without this, the leaf values a theft action as if v15 were going
+        // to discard its cheapest card, so the gained 登場 ability stays
+        // invisible even though the top-level choice would take it.
+        if is_discard {
+            sc += super::choice_eval::cost_condition_bonus(sim, a);
+        }
         if sc > best_score {
             best_score = sc;
             best_idx = Some(i);
@@ -1066,6 +1131,37 @@ pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
 }
 
 fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
+    // `V15_DEDUP_BATON=1` (default OFF): the shipped key omits `use_baton_touch`
+    // and `card_index`, so a free baton-touch deploy of the same card can be
+    // collapsed into its full-cost twin (or vice versa). `dedup_choice_indices`
+    // already keeps these fields; make root dedup consistent under this arm.
+    static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *FULL.get_or_init(|| variant::env_flag("V15_DEDUP_BATON")) {
+        let mut full_seen: HashSet<(
+            u8,
+            Option<i16>,
+            Option<u8>,
+            Option<usize>,
+            Option<bool>,
+            Option<usize>,
+        )> = HashSet::with_capacity(actions.len());
+        let mut full_keep: Vec<usize> = Vec::with_capacity(actions.len());
+        for (idx, act) in actions.iter().enumerate() {
+            let p = act.parameters.as_ref();
+            let key = (
+                crate::bot::encoding::action_type_index(&act.action_type),
+                p.and_then(|x| x.card_id),
+                p.and_then(|x| x.stage_area_index),
+                p.and_then(|x| x.ability_index),
+                p.and_then(|x| x.use_baton_touch),
+                p.and_then(|x| x.card_index),
+            );
+            if full_seen.insert(key) {
+                full_keep.push(idx);
+            }
+        }
+        return full_keep;
+    }
     let mut seen: HashSet<(u8, Option<i16>, Option<u8>, Option<usize>)> =
         HashSet::with_capacity(actions.len());
     let mut keep: Vec<usize> = Vec::with_capacity(actions.len());
@@ -1354,6 +1450,31 @@ fn choose_main_action_with(
 
     let _rng = RngGuard::new();
     let db = &gs.card_database;
+    // Permanent diagnostic: `V15_TRACE_VALUES=1` + RUST_LOG=debug prints the
+    // root candidate values and decomposition for one decision. Off by default.
+    static TRACE_VALUES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *TRACE_VALUES.get_or_init(|| variant::env_flag("V15_TRACE_VALUES")) {
+        for &(idx, total, lv, dv, hv) in ranked_main_candidates(gs, actions, me).iter().take(8) {
+            let a = actions.get(idx);
+            let cno = a
+                .and_then(|x| x.parameters.as_ref())
+                .and_then(|p| p.card_id)
+                .and_then(|cid| db.get_card(cid))
+                .map(|c| c.card_no.to_string())
+                .unwrap_or_else(|| "-".into());
+            // eprintln (not log::debug): SearchQuietGuard silences log macros
+            // on this path. Diagnostic only; env-gated, never shipped ON.
+            eprintln!(
+                "V15VAL t{} me{} idx={} act={} card={} total={:.4} live={:.4} dev={:.4} hand={:.4}",
+                gs.turn_number,
+                me,
+                idx,
+                a.map(|x| format!("{:?}", x.action_type)).unwrap_or_else(|| "?".into()),
+                cno,
+                total, lv, dv, hv
+            );
+        }
+    }
     let fair_root = make_fair_search_root(gs, me);
     let root_hand_len = fair_root.seat_player(me).hand.cards.len();
 
@@ -1504,10 +1625,44 @@ fn run_dag_world(
                 let _t = crate::timer::Timer::start("dag::state_key");
                 state_key(&child, me, db)
             };
-            let val = {
+            let mut val = {
                 let _t = crate::timer::Timer::start("dag::p1_leaf");
                 evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db)
             };
+            // `V15_RECOVER_LIVE=1` (default OFF): the sacrifice-to-recover 起動
+            // family (pb2-035, pb2-016, PR-026, sd1-009, bp8-017, …) is offered
+            // ~200 times across the BP08 audits and taken only ~20. The leaf
+            // sees the lost stage body but the recovered live card is worth
+            // only 0.012 in hand_v. Credit ONLY a live card that actually
+            // reached hand in this simulated child, so a failed recovery gets
+            // nothing (unlike the old static V15_WAITROOM arm, which hurt 2K).
+            static RECOVER_LIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *RECOVER_LIVE.get_or_init(|| variant::env_flag("V15_RECOVER_LIVE"))
+                && actions[r_idx].action_type == ActionType::UseAbility
+            {
+                let is_live = |cid: i16| {
+                    db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live)
+                };
+                let root_lives = fair_root
+                    .seat_player(me)
+                    .hand
+                    .cards
+                    .iter()
+                    .copied()
+                    .filter(|&cid| is_live(cid))
+                    .count();
+                let child_lives = child
+                    .seat_player(me)
+                    .hand
+                    .cards
+                    .iter()
+                    .copied()
+                    .filter(|&cid| is_live(cid))
+                    .count();
+                if child_lives > root_lives {
+                    val += 0.03 * f64::from((child_lives - root_lives) as u32);
+                }
+            }
             let is_new = explicitly_branched || visited.insert(c_key);
             record_root(&mut root_best, r_idx, val, &child);
             if val > best_root_val + 1e-6 {

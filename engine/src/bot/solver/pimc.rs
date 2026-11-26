@@ -562,3 +562,218 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
 
     actions[best_idx].clone()
 }
+
+// ---------------------------------------------------------------------------
+// v18 — policy-consistent realized-outcome rollout
+// ---------------------------------------------------------------------------
+//
+// `v17` reranked near-tie roots with a rollout whose actor was the *same*
+// biased fast leaf as the root (`choose_main_action_fast`), so extra rollouts
+// only replayed the root's own mistake. `v18` keeps the v17 prior, candidate
+// filter, determinizations and prior weight, but spends its continuation
+// budget on the FIRST subsequent Main action and the FIRST pending Main choice
+// with the full v15 evaluators, then falls back to the fast actors. The leaf
+// prices realized facts (settled successes, remaining deck depth, abilities
+// that actually fired) instead of the cheap stage-cost/hand proxy.
+//
+// `full_main` / `full_choice` are per-rollout, not per-game: exactly one
+// faithful Main action and one faithful Main choice are consumed per
+// determinization, which bounds the cost at a small constant over v17.
+
+fn rollout_action_v18(
+    sim: &GameState,
+    actions: &[Action],
+    db: &CardDatabase,
+    full_main: &mut bool,
+    full_choice: &mut bool,
+) -> Action {
+    if actions.len() <= 1 {
+        return actions[0].clone();
+    }
+    let actor = sim.active_player_index();
+    match sim.current_phase {
+        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => {
+            super::live_game::choose_live_set_v15(sim, actions, db)
+        }
+        Phase::Main => {
+            if sim.has_pending_choice() {
+                if choice_eval::is_choice_prompt(sim, actions) && *full_choice {
+                    *full_choice = false;
+                    choice_eval::choose_main_choice_action(sim, actions, actor)
+                } else {
+                    main_dag::choose_fast_in_dag_choice(sim, actions, actor)
+                }
+            } else if *full_main {
+                *full_main = false;
+                main_dag::choose_main_action(sim, actions, actor)
+            } else {
+                main_dag::choose_main_action_fast(sim, actions, actor)
+            }
+        }
+        Phase::FirstAttackerPerformance
+        | Phase::SecondAttackerPerformance
+        | Phase::LiveVictoryDetermination
+            if choice_eval::is_choice_prompt(sim, actions) =>
+        {
+            choice_eval::choose_choice_action(sim, actions, actor)
+        }
+        _ => main_dag::choose_fast_in_dag_choice(sim, actions, actor),
+    }
+}
+
+/// Terminal leaf for `v18`. On a decisive terminal result the ±1 from
+/// [`eval_rollout_leaf`] is kept verbatim. At the 12-turn horizon the cheap
+/// `stage_cost_diff`/`hand_diff` terms are removed and replaced with facts the
+/// rollout actually realized.
+fn eval_rollout_leaf_v18(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let base = eval_rollout_leaf(sim, me, db);
+    if sim.game_result != GameResult::Ongoing {
+        return base;
+    }
+    let p = sim.seat_player(me);
+    let opp = sim.seat_player(1 - me);
+    let sc_diff = (v8_model::stage_cost(sim, me, db) - v8_model::stage_cost(sim, 1 - me, db)) as f64;
+    let hand_diff = (p.hand.cards.len() as i32 - opp.hand.cards.len() as i32) as f64;
+    let succ_diff = (p.success_live_card_zone.cards.len() as i32
+        - opp.success_live_card_zone.cards.len() as i32) as f64;
+    let deck_diff = (p.main_deck.cards.len() as i32 - opp.main_deck.cards.len() as i32) as f64;
+
+    // Abilities that actually fired on the settled board: a gained ability or
+    // a stage member re-entered by a bounce is real state, not printed-text
+    // guesswork. Only stage cards are credited so unplayed hand cards cannot
+    // earn a phantom bonus.
+    let mut fired = 0.0f64;
+    for &cid in p.stage.stage.iter().filter(|&&c| c >= 0) {
+        if sim
+            .gained_abilities
+            .get(&cid)
+            .is_some_and(|texts| !texts.is_empty())
+        {
+            fired += 1.0;
+        }
+        if sim.recently_moved_cards().is_some_and(|m| m.contains(&cid)) {
+            fired += 0.5;
+        }
+    }
+
+    base - 0.012 * sc_diff - 0.008 * hand_diff
+        + 0.03 * succ_diff
+        + 0.004 * deck_diff.clamp(-40.0, 40.0)
+        + 0.04 * fired
+}
+
+fn rollout_full_game_v18(sim: &mut GameState, me: u8, start_turn: u8, max_turns_ahead: u8) -> f64 {
+    let db = sim.card_database.clone();
+    let target_turn = start_turn.saturating_add(max_turns_ahead);
+    let mut full_main = true;
+    let mut full_choice = true;
+    for _ in 0..400 {
+        if sim.game_result != GameResult::Ongoing || sim.turn_number >= target_turn {
+            break;
+        }
+        let acts = game_setup::generate_possible_actions(sim);
+        if acts.is_empty() {
+            break;
+        }
+        let chosen = rollout_action_v18(sim, &acts, &db, &mut full_main, &mut full_choice);
+        if crate::bin_common::execute_and_settle(sim, &chosen).is_err() {
+            break;
+        }
+    }
+    eval_rollout_leaf_v18(sim, me, &db)
+}
+
+/// **`v18` (`BotKind::V18`) — policy-consistent realized-outcome rollout.**
+///
+/// Single-variable arm against `v17`: identical prior (`V18_TOPK` default 3,
+/// `V18_GAP` default 0.15, `V18_DETS` default 12, `V18_PRIOR_W` default 0.15)
+/// and identical fair-CRN determinizations, but the rollout continuation and
+/// terminal leaf are faithful rather than fast/biased.
+pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    // `V18_ABLATION_V17=1` makes this seat play mathematically identical `v17`
+    // (same prior, candidates, determinizations, fast actors, fast leaf), so a
+    // `--vs` paired run of v18-off vs v18-on is a single-variable measurement
+    // of the faithful continuation and realized leaf.
+    if super::variant::env_flag("V18_ABLATION_V17") {
+        return choose_action_v17(gs, actions, me);
+    }
+    if gs.current_phase != Phase::Main || gs.has_pending_choice() || actions.len() <= 1 {
+        return super::choose_action_v15(gs, actions, me);
+    }
+
+    let topk: usize = super::variant::env_once!(
+        usize,
+        std::env::var("V18_TOPK")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (2..=6).contains(&n))
+            .unwrap_or(3)
+    );
+    let gap: f64 = super::variant::env_once!(
+        f64,
+        super::variant::env_f64("V18_GAP", 0.15, 0.0, 2.0)
+    );
+    let n_dets: usize = super::variant::env_once!(
+        usize,
+        std::env::var("V18_DETS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (1..=32).contains(&n))
+            .unwrap_or(12)
+    );
+    let prior_w: f64 = super::variant::env_once!(
+        f64,
+        super::variant::env_f64("V18_PRIOR_W", 0.15, 0.0, 2.0)
+    );
+
+    let ranked = main_dag::ranked_main_candidates(gs, actions, me);
+    if ranked.len() <= 1 {
+        return actions[ranked.first().map(|r| r.0).unwrap_or(0)].clone();
+    }
+    let top_prior = ranked[0].1;
+    let cands: Vec<(usize, f64)> = ranked
+        .into_iter()
+        .filter(|r| (top_prior - r.1) <= gap)
+        .take(topk)
+        .map(|r| (r.0, r.1))
+        .collect();
+    if cands.len() <= 1 {
+        return actions[cands[0].0].clone();
+    }
+
+    let _rng = RngGuard::new();
+    let start_turn = gs.turn_number;
+    let dets: Vec<GameState> = (0..n_dets)
+        .map(|d| determinize_fair(gs, me, d as u64 + 1))
+        .collect();
+
+    let mut best_idx = cands[0].0;
+    let mut best_score = f64::NEG_INFINITY;
+    let mut best_prior = cands[0].1;
+    for &(act_idx, prior_v) in &cands {
+        let mut sum_v = 0.0f64;
+        for (d_i, det_base) in dets.iter().enumerate() {
+            crate::rng::seed(
+                ((start_turn as u32).wrapping_mul(1009))
+                    ^ ((d_i as u32).wrapping_mul(65537))
+                    ^ (me as u32).wrapping_mul(131),
+            );
+            let mut sim = det_base.clone();
+            if crate::bin_common::execute_and_settle(&mut sim, &actions[act_idx]).is_ok() {
+                sum_v += rollout_full_game_v18(&mut sim, me, start_turn, 12);
+            } else {
+                sum_v -= 1.0;
+            }
+        }
+        let score = (sum_v / (n_dets as f64)) + prior_w * (prior_v - top_prior);
+        if score > best_score + 1e-9
+            || ((score - best_score).abs() <= 1e-9 && prior_v > best_prior)
+        {
+            best_score = score;
+            best_prior = prior_v;
+            best_idx = act_idx;
+        }
+    }
+
+    actions[best_idx].clone()
+}

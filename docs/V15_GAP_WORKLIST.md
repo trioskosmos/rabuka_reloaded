@@ -195,21 +195,442 @@ new gap, distinct from the already-measured arms. See
 [`docs/BOT_NEXT_ARCHITECTURE.md`](BOT_NEXT_ARCHITECTURE.md) for the Zero-ML vs.
 Neural roadmap and 2024–2026 TCG AI reality check.
 
+## Strong-decks value reading (subagent, re-mapped values)
+
+- Both strong decks win on **card identity**, not on fine-grained value:
+  8BQ0C L147 (winner) played `bp7-007-P` at **2.3639 vs Pass 1.4433**
+  (Δ0.92); 16WAQ8 L111 (winner) played `bp6-007-P` at **1.8041 vs 1.2128**
+  (Δ0.59). These are the clear calls.
+- 16WAQ8 nonetheless lives on near-ties: 8/10 valued decisions <0.1 apart,
+  median 0.0123. Its decisive `bp8-008-SEC` 起動 at L85 ranked **2.5593 vs
+  2.5565** for a plain deploy (Δ0.0028) — the replay that feeds
+  `bp6-007-P`'s auto-weight is worth ~zero in the leaf.
+- `bp8-017-N[ab0]` (sacrifice → recover a live) at 8BQ0C L151 ranked 1.4109,
+  only 0.0659 over Pass; the recovered score-3 live became the winner's
+  second success. Recovery's downstream score is invisible to one turn.
+- **Root dedup bug candidate:** `deduplicate_main_actions` (`main_dag.rs:1106`)
+  keys on `(type, card_id, stage_area, ability_index)` and omits
+  `use_baton_touch` / `card_index`, while `dedup_choice_indices` keeps them.
+  The audit shows actions for the same card at `final_cost 0` (baton) and
+  `final_cost 4` in one list (8BQ0C L101/L111). New default-off arm
+  `V15_DEDUP_BATON=1` adds those fields; A/B MEASURED and retested (see
+  verdict summary). Behavioural check:
+  inert in the 8BQ0C and 16WAQ8 one-game audits, but in 1YCV04 it flips the
+  T5 decision from `UseAbility PR-026-PR` to a baton-touch `bp8-015-N` deploy
+  (and shifts the following 20 decisions). Which is better is undecided until
+  the win-rate A/B finishes.
+
+## Weak-decks value reading (subagent, corrected join)
+
+Harness caveat found and fixed: `V15VAL idx=` indexes `available_actions`,
+**not** the hand, so an audit join on `card_index` paired cards with the wrong
+values. `valblocks.py` now parses value blocks directly (totals descend inside
+a block); its numbers reproduce the subagent's hand-corrected read exactly.
+
+Near-ties (`total`, gap to best distinct runner-up):
+- `bp8_1YCV04` L105 T4: Pass 2.4172 vs `bp8-004` theft 2.4144 — **gap 0.0028**,
+  live/dev near-identical.
+- L137 T5: `PR-026` recover-live 0.7191 vs deploy 0.7123 — **0.0068**.
+- L157 T5: Pass 2.7137 vs `bp8-004` theft 2.7057 — **0.0080**, identical
+  live/dev; the gap is exactly the hand-cost drop, so the copied 登場 is worth
+  zero.
+- L67 T2: exact **3-way tie at 0.3575** between Pass and two recover-live
+  abilities, resolved to Pass by index order.
+- `bp8_2K6640` L101 T4: deploy 2.4347 vs `N-bp8-017` recover-live 2.3971 —
+  **0.0376**, with **identical `hand_v` 0.1180** despite the ability adding a
+  live card.
+
+Payoffs invisible to the decomposition: `bp8-015` deck-top-2 reorder, the
+「add a live from waitroom」 起動 family, `bp8-004`'s copied 登場, and
+`bp2-003`'s look-3 reorder. All are priced only through later turns. The
+entire pending-choice layer is outside `V15VAL` (`main_dag.rs:1389` routes it to
+`strategy_v8`), so no value numbers exist for those decisions.
+
+Three concrete arms proposed but NOT implemented (awaiting measurement):
+`V15_DIG_CREDIT` (credit realized look/search), `V15_COPY_DEBUT_CREDIT`
+(price the copied 登場 on `bp8-004`), `V15_LIVE_PAYOFF_TIEBREAK` (+0.02–0.04
+per live actually added, only as a near-tie tie-break). Guard: the existing
+static `V15_WAITROOM` arm *hurt* 2K6640 59.5→53.0 (p=0.015), so the credit must
+be tied to a realized card gain, not waitroom occupancy.
+
+## V15_DEDUP_BATON A/B (200 games/seat, seed 11, four decks)
+
+```
+bp8_8BQ0C  disc=4/5  p=1.00000 rate=56.0->56.5
+bp8_16WAQ8 disc=6/6  p=1.00000 rate=52.0->52.0
+bp8_1YCV04 disc=3/11 p=0.05737 rate=47.5->51.5
+bp8_2K6640 disc=6/7  p=1.00000 rate=58.0->58.5
+```
+
+Independently re-verified from the paired CSVs. **Neutral**: no deck reaches
+p<0.05, three are flat, no regressions. The weak deck shows a +4.0 pp trend
+(11 candidate-only vs 3 baseline-only flips) that just misses significance —
+the only arm so far with a consistent *positive* direction on 1YCV04. Stays
+default OFF. **Large-N retest (500 games/seat, same deck):** seed 29
+`disc=14/15 p=1.0000 rate=50.2->50.4` (flat), seed 47
+`disc=18/6 p=0.02266 rate=50.2->47.8` (**significant harm**). The +4 pp trend
+was seed-specific noise; the arm does NOT reproduce and stays OFF.
+
+## Delayed-payoff corpus scan (subagent, read-only)
+
+- **Biggest invisible family: live-success score bonuses.** `estimate_live_success_score_bonus`
+  (`live_solver.rs:273-328`) recognises only `リフレッシュ` and `ALLブレード`.
+  ~36% of committed lives in the audits carry a different score clause — e.g.
+  `PL!-bp8-022-L` +1 if ≥5 revealed cards carry `b_heart05` (**39 commits**),
+  `PL!N-bp8-029-L` +1 per 2 surplus heart02 cap +3 (16), `PL!N-bp3-026-L`
+  +1/+2 by success-zone scores (13). These must be added to `total_score`
+  BEFORE the pass probability and score distribution are computed, not as a
+  flat dev nudge (which is why `V15_BP8_COND` was inert).
+- **Not a gap:** live-START score modifiers (`bp8-019` deck≥35 +2, `bp8-023`
+  +3 per Edel Note in success) ARE read through `mods.effective_score`
+  (`live_solver.rs:556`). Do not re-chase those.
+- Counts of deferred-payoff shapes in the corpus: ライブ成功時 157 cards,
+  ライブ終了時まで 282, 控え室から 242, 枚数条件 62, バトンタッチ-gated 38,
+  好きな順番でデッキの上に置く (reorder) 25, 次のターン 8.
+- **Game-level proof of missed payoffs:** `PL!HS-bp8-020-L` +1 at stage cost≥30
+  failed **6/6** times in `theft_base` (two at 29/30 — one cost point short),
+  each with an engine `gate BLOCK … action=modify_score`. `PL!N-bp8-019-N`
+  +1 heart failed 2/2; in g2t5 the 3-member precondition WAS met but the
+  chosen heart colour was wrong. On the two 29/30 cases the stage base cost was
+  24 and the printed +5 can only reach 29, so the miss was board-limited, not
+  a wrong +5 target — no planner arm warranted. Conversely `sd2-003-SD2`'s −2 cost worked
+  three turns later, `-pb2-035-N`'s recovered live was set and won in MB4MA,
+  and `bp6-007-P`'s auto-weight fired one decision after entry.
+
+`V15_LIVESUCCESS_SCORE` was implemented then REMOVED: the `b_heart05 ≥5`
+density estimate is inert because the decks that commit `PL!-bp8-022-L`
+have **0–1** `b_heart05` cards out of 72 (measured with
+`bheart05_density.py`). The 39 "committed lives" are real but their bonus
+condition is unsatisfiable in those decks — no payoff was ever available.
+
+## Under-utilized abilities across all nine decks (`declined_abilities.py`)
+
+Offered-vs-taken for printed 起動 abilities (offers / takes / declines):
+- `PL!-pb2-022-N` (sacrifice → recover a **member**): 86 / 14 / 72
+- `PL!-pb2-035-N` (recover a **live**): 52 / 6 / 46
+- `PL!SP-pb2-016-R` (recover a live): 46 / 2 / 44
+- `PL!HS-PR-026-PR` (recover a live): 36 / 1 / 35
+- `PL!N-PR-009-RM` (recover a live): 28 / 4 / 24
+- `PL!HS-sd1-009-SD` 23/3, `sd1-015-SD` 21/1, `N-bp8-017-N` 25/7,
+  `N-bp7-021-N` 15/0, `N-bp8-021-N` 13/1
+
+Across the nine decks, the UseAbility/play ratio does **not** correlate with
+win rate (r = −0.18): 16WAQ8 activates most (0.245) and NQ51N least (0.094)
+yet both win >59%. Under-activation is a real pricing gap but not the cause of
+the strong/weak split.
+
+The whole "sacrifice → recover from waitroom" family is offered ~250 times
+and taken ~35 (≈14%). Caveat: the audit view does not expose the waitroom, so
+"declined" is not proof a recoverable card existed. The leaf prices a recovered
+live at only 0.012 in `hand_v`, and Pass-1 values sit within 0.0068–0.0659 of
+the sacrifice. Note the existing Pass-2 rescue keeps up to 2 hand-gaining
+`UseAbility` branches, but Pass-1 still picks the winner.
+
+New default-off arm `V15_RECOVER_LIVE=1`: +0.03 per live card that ACTUALLY
+reached hand in the simulated child of a `UseAbility` root action. Realized-only
+by design — the earlier static `V15_WAITROOM` arm hurt 2K6640 by 6.5 pp.
+Behavioural check (debug, seed 11): 1YCV04 changed 31 valued decisions, while
+2K6640 and 16WAQ8 were bit-identical — so the realized-only guard works.
+A/B result (200 games/seat, seed 11): 1YCV04 0/3 p=0.25 (47.0→48.5),
+2K6640 1/0 p=1.0 (58.0→57.5), 16WAQ8 0/0 p=1.0, 8BQ0C 5/1 p=0.21875
+(56.0→54.0). **Neutral / slight negative** — the realized credit does not
+turn the ~14% recovery activation rate into wins. Stays OFF.
+
+## V15_REALIZED_PAYOFF (implemented, A/B measured — see below)
+
+Default-off leaf term that credits payoffs which only exist AFTER a pending cost
+choice resolves: `+0.05` per staged member with a non-empty `gained_abilities`
+entry (bp8-004 theft) and `+0.03` per staged member also in
+`recently_moved_cards()` (bp8-008 replay re-entry, which re-triggers bp6-007-P's
+auto-weight). Both are real facts on a settled clone, so this prices the
+*realized* effect rather than guessing from ability text. Motivation: the
+bp8-008 起動 ranks 2.5593 vs 2.5565 for a plain deploy, and 16WAQ8 wins on
+0.0123 median margins. Behavioural check (debug, seed 11): inert on 16WAQ8 (identical values), but
+on 1YCV04 T4 the `bp8-004` theft leaf rises from 2.4144 to **2.4644** —
+exactly the +0.05 gained-ability credit — and now outranks Pass. A/B result (200 games/seat, seed 11): 16WAQ8 0/0 p=1.0, 1YCV04 **5/16
+p=0.02660 rate=47.5->53.0 (+5.5 pp)**, 8BQ0C 0/0 p=1.0, 2K6640 12/9
+p=0.66362 rate=58.0->56.5. Pooled 17/25 p=0.27996 (+1.0 pp over 800 games).
+The weak-deck gain is real and localized but does not survive Bonferroni
+across 4 decks (0.1064); large-N retest: seed 29 `disc=14/14 p=1.0 rate=50.2->50.2` (flat), seed 47
+`disc=14/24 p=0.14331 rate=50.2->52.2` (positive but not significant). The
++5.5 pp gain does not reproduce; arm stays **OFF**.
+
+## What IS priced (positive check)
+
+`choice_eval::eval_performance_state` reads `get_score_set_modifier` /
+`get_score_modifier` when summing live scores (`choice_eval.rs:74-81`), so
+live-start score bonuses that the engine applies as modifiers (e.g.
+`bp8-019` +2 while deck≥35 and a Sumire is staged, `bp8-020` +1 at total
+cost≥30) ARE visible to the check EV once they fire. The blind spot is not
+score modifiers; it is effects that change future board/turn structure without
+becoming a modifier (stolen 登場, replay-triggered autos, deck reorder,
+recovered live cards).
+
+## Energy-usage check (`pass_with_energy.py`)
+
+Across the nine audits, ~40% of Pass decisions have active energy left, but
+only 10–25% of those have an affordable `PlayMemberToStage` alternative. The
+one striking case (16WAQ8 g1t4: Pass with 7 energy and 15 affordable plays)
+resolves one decision later into a baton-touch `bp6-007-P` deploy and a 6-energy
+spend — not wasted energy. No bot change from this angle.
+
+## Measurement budget (measured, not guessed)
+
+Release `bot_arena`, 200 games on `bp8_1YCV04`, `--jobs 8`: **27.3 s wall clock**
+(~0.14 s/game). A paired 200-games/seat A/B ≈ 55 s/deck; a 1000-games/seat
+single-deck retest ≈ 4.5 min. Multi-seed validation at N=1000 is therefore
+cheap — the bottleneck is deciding what to test, not compute. From
+`MATH_SOLVER_DESIGN.md:456-492`, ~99% of leaf cost is LiveStart projection,
+and `main::choice` is 37.6% of runtime; probability code is <1%, so optimizing
+the maths cannot help strength or speed materially.
+
+## Arm verdict summary (all measured on BP08 decks)
+
+| Arm | Effect | Verdict | Default |
+|---|---|---|---|
+| `V15_CHOICE_BRANCH` | expand up to 4 pending-choice options | neutral (p=.50/.21/.23) | OFF |
+| `V15_STATE_KEY_FULL` | deck/cost/opponent in transposition key | inert (0/0 in 600 games) | OFF |
+| `V15_COST_COND_BONUS` | price `preceding_moved` cost gates | neutral (3/600 games) | OFF |
+| `V15_DEDUP_BATON` | keep baton/card index in root dedup | non-reproducing; harmful at N=500 | OFF |
+| `V15_REALIZED_PAYOFF` | credit realized stolen ability / replay | weak-deck gain did not reproduce | OFF |
+| `V15_RECOVER_LIVE` | credit a live actually added to hand | neutral / slight negative | OFF |
+| `V14_W_COST=0.010` | lower stage-cost weight | neutral (p≥.69) | OFF |
+| `V14_W_POWER=0.045` | higher board-power weight | neutral (p=1.0) | OFF |
+| `V15_BP8_COND` | deck-size live bonus | inert (0/200/deck) | OFF |
+| `V15_MATCHPOINT` | root-centred continuation at match point | neutral | OFF |
+| `V15_WAITROOM` | static waitroom credit | neutral / harmful on 2K | OFF |
+
+## Conclusions from the nine-deck game reading
+
+1. **v15 is a flat local optimum.** Every generic lever tried on these decks —
+   Z1 choice branching, Z2 full state key, Z6 cost-gate bonus, lower stage-cost
+   weight, higher board-power weight, and the earlier SPSA/matchpoint/waitroom
+   arms — is neutral or inert under paired A/B. Root actions are frequently
+   near-ties (median gap 0.012–0.16 between the best two distinct actions).
+2. **Deck construction, not policy, separates strong from weak.** The nine
+   decks' round-robin win% correlates −0.64 with average played cost and −0.70
+   with game length. Coherent same-unit cheap decks finish in 4.6–5.2 turns;
+   the incoherent 24/4/20 deck drags to 7.0. v15 still beats v8 56.9–84.7% on
+   the weak decks, so it is playing its cards, just slowly.
+3. **Static deck scoring is not a reliable proxy.** The optimizer's highest
+   static gain (+5.99, mid-band repair) produced 104 vs 95 wins over 200
+   paired games — a slight loss. `candidate_pool` additionally cannot cross
+   cost bands and rejects every live with heart00 "orphan" supply.
+4. **The only payoff leak found is payoff pricing, not parser support.** All
+   17 BP08 abilities decode to typed effects. Z6 fixes the one measured case
+   (theft discarding a non-qualifying card) but does not move win rate, so the
+   remaining gains must come from larger structural changes, not more knobs.
+
 ## Next-architecture triage (see `BOT_NEXT_ARCHITECTURE.md`)
 
 - **Z3 (v17 on BP08, 120 games/seat, paired): neutral/mixed.** `bp8_2K6640`
   60.0→53.3% (24/16 discordant, p=0.27), `bp8_1YCV04` 45.0→50.8% (15/22,
   p=0.32), `bp8_NQ51N` 50.8→53.3% (19/22, p=0.76). No deck improves
   significantly, so existing full-game rollouts do not recover the BP08 gap.
-- **Z1 implemented as `V15_CHOICE_BRANCH=1` (default OFF):** Pass 1 expands up
-  to 4 distinct pending-choice options instead of collapsing them through
+- **Z1 `V15_CHOICE_BRANCH=1` (default OFF) — MEASURED NEUTRAL:** Pass 1 expands
+  up to 4 distinct pending-choice options instead of collapsing them through
   `strategy_v8`, with a full choice-key dedupe (modal choices with
-  `card_id=None` are preserved). A/B pending.
+  `card_id=None` are preserved). Mixed −3.0 / +4.5 / −4.5 pp, all p > 0.2.
+- **Z2 `V15_STATE_KEY_FULL=1` (default OFF) — MEASURED INERT:** transposition
+  key optionally includes main-deck length, effective stage-cost total and the
+  opponent's public stage/success counts — the three fields `bp8-019`,
+  `bp8-002/020` and `bp8-007` depend on. Zero discordant pairs in 600 games.
+- **Parser support ruled out (background audit):** all 17 abilities on the ten
+  BP08 cards in `bp8_1YCV04` decode to typed effects with executor arms; none is
+  `Custom`/`DoNothing`. `bp8-004` ability theft is unusually well pinned by
+  Q341–Q346 tests. Only `bp8-002` ab#1 (ライブ開始時 +5 cost → activate → draw)
+  and `bp8-007` ab#1 (look-5 heart06 live tutor) lack card-specific behavioural
+  tests (shared/parser-level coverage only). The weak-deck symptom is therefore
+  a **bot evaluation** gap, not an engine no-op.
+- **Action-value trace (`V15_TRACE_VALUES`, diagnostic-only):** at T5 the
+  `bp8-004` theft was ranked `total=0.7191 (live=-0.6492, dev=1.2583,
+  hand=0.1100)` against a deploy at `0.7123` — a 0.0068 margin decided by a
+  `dev_v` that cannot see the stolen ability. T4/T2 show similar near-ties.
+- **Z6 implemented as `V15_COST_COND_BONUS=1` (default OFF):** a hand-discard
+  cost followed by an effect gated on `source: "preceding_moved"` now gives a
+  +0.4 bonus to discarding a card that actually satisfies that gate (type /
+  group / cost-limit). This targets the measured `bp8-004` theft waste: the
+  printed cost is 「手札を1枚」 (unfiltered), but only a cost≤13 Hasunosora
+  **member** yields the stolen 登場 ability. The flat evaluator could not see
+  the gained ability and kept the qualifying member. **Behavioural check
+  (debug, 10 games, seed 11):** theft-cost validity went from **2/4 → 4/4** —
+  baseline discarded `pb1-009-R` (off-group) and `pb1-030-L` (live card); the
+  arm discarded `bp8-005-R` / `bp8-007-P` (qualifying Hasunosora members).
+  This is choice correctness, not a win-rate claim; release A/B MEASURED
+  NEUTRAL (3 discordant pairs in 600 games, all p=1.0).
+  The same bonus is now applied inside `choose_fast_in_dag_choice` for discard
+  costs, so the DAG's own leaf valuation no longer assumes a junk discard.
+  Game-reader diff (`game_reader.py --diff`, 448 paired decisions): Z6 changed
+  2 theft-cost choices and the 13 downstream decisions of g5t6. Concrete:
+  g5t5 baseline L1069 discarded `HS-pb1-030-L` (a **live** card, gate fails);
+  arm L1067 discarded `HS-bp8-007-P` (cost-13 Hasunosora member, gate passes)
+  and the stolen 登場 resolved on the next choice. g1t6 L179 changed index
+  5→2. A hand-built audit reader lives at `%TEMP%\game_reader.py` and prints
+  chosen action/card, alternatives and hand/energy deltas; use `--diff` to
+  line up two audit runs.
+  Scope audit: only **3 abilities in the whole corpus** carry a
+  `preceding_moved` condition with type/group/cost filters — `bp5-003` ab#1
+  (μ's → look 4 take 2), `bp8-004` ab#1 (the theft) and `bp7-006` ab#1
+  (Nijigasaki → energy/blades). All three gate a positive payoff, so the
+  bonus is directionally safe.
+- **Deck experiment (`bp8_1YCV04_mid`):** replaced `4× bp1-002-R (cost 11)` with
+  `4× bp5-012-N (cost 5)` to repair the 24/4/20 curve. Seat-A 100 games:
+  first attempt had a confound (11 energy cards in the variant instead of 12),
+  so its first seat results are DISCARDED. File corrected to 72 cards; clean
+  paired rerun: original 104 wins, mid 95 (1 draw) out of 200 — **neutral /
+  slight negative (~4.5 pp, p≈0.3)**. The optimizer's +5.99 static score did
+  not translate into wins; static deck scoring is not a reliable proxy here.
+- **Weak-deck optimizer gap (background analysis):** `candidate_pool` locks
+  swaps to the same cost band, so it cannot repair the 24/4/20 curve; it also
+  treats heart00 (yell) as an orphan colour, which eliminated all 15
+  same-group/same-curve live candidates. Highest-value missed swaps:
+  `4× bp1-002-R(cost 11) → 4× BP5-012-N(cost 5)` (+5.99 static, mid band
+  4→8, `p_t2` 52.8→79.0) and `4× bp8-005-R(cost 0) → 4× BP8-012-N(cost 7)`
+  (+2.57). These are deck experiments, not engine arms.
 - **Z5 (cross-deck belief) deprioritised:** omniscient `vbr15` ~0 pp implies the
   opponent hidden-information ceiling is saturated.
 - **Neural Role B rejected for now:** card-id embeddings cannot generalise to
   BP09 and require fixed-meta fine-tuning; Role A (ID-free residual/rollout
   helper) is the only defensible neural track if zero-ML plateaus.
+
+## Trace findings (bp8_1YCV04, 10 games / 3-game CSV)
+
+- Cross-deck check: in `bp8_285TFW` both thefts discarded `bp8-012-N` (HS
+  member, cost 7) — valid. So the invalid-cost waste is deck-dependent: it
+  appears when the hand has no qualifying Hasunosora member, not always.
+- **`bp8-004` theft cost is picked INVALIDLY in 2 of 4 activations.** The printed
+  cost is a Hasunosora (`蓮ノ空`) **member**, cost ≤13. g1t6 discarded
+  `PL!-pb1-009-R` (Love Live!/BiBi member) and g5t5 discarded
+  `PL!HS-pb1-030-L` (Hasunosora but a **live** card); both were rejected, no
+  stolen ability resolved. g5t6/g8t5 correctly discarded `PL!HS-bp8-007-P`
+  (cost-13 HS member) and did steal. → bot choice filter bug, not an engine no-op.
+- **`bp8-008` 起動** — CORRECTED: the bounce/replay DOES fire one decision after
+  the cost prompt (g5t6 stage `008/015-N/004 → 008/007-P/004`; g7t5
+  `008/015-N/pb2-016 → 008/007-P/pb2-016`; g10t5 `007/008/None → 007/008/007`).
+  The earlier "no payoff" read was an off-by-one in the audit. The ability is
+  fine; only its leaf value is coarse.
+- **`bp8-001` +2 energy** never fired in 10 games — expected: only 8/48 deck
+  copies are スリーズブーケ, so P(all 3 milled) ≈ 0.3%. Not a bug.
+- **`bp8-006`** paid the optional cost 23/24 times and always took "gain a
+  heart" over the deck filter; **`bp8-007`** always took a card from the top-5
+  (never skipped). v15 consistently pays optional costs.
+
+## Moves taken / not taken (audit reading, bp8_1YCV04)
+
+- **`bp8-004` theft cost**: 4 activations; 2 discarded an ineligible card
+  (`pb1-009-R` off-group, `pb1-030-L` a live card) and gained nothing. Z6 fixes
+  the choice; no engine change needed.
+- **`bp8-008` 起動**: 3 activations, all paid the discard. The bounce/replay DOES
+  happen on the *following* decision (stage `015-N → 007-P` etc.) — not a dead
+  ability. Its leaf value is just coarse.
+- **`pb2-016-R` / `PR-026-PR` 起動** (sacrifice a staged member → recover a live
+  from waitroom) was offered repeatedly and declined every time in game 1; the
+  value trace ranks it 0.06–1.53 below a deploy. The audit view does not expose
+  waitroom contents, so whether a live was actually recoverable is unproven —
+  do NOT turn this into a change without a trace that pins the waitroom.
+- **`bp8-006`**: optional cost paid 23/24; the 2-option branch always took
+  「gain a heart」 over the deck-reorder line.
+- **`bp8-007`**: top-5 look taken in 6/9 plays, never skipped; 3 plays had no
+  qualifying heart06 live in the window.
+- **Mulligan** (86 decisions): lives are dropped heavily (`bp8-019-L` 49 drops)
+  while expensive members are kept (`bp8-007` 9, `bp8-002` 8, `bp1-002` 7) —
+  consistent with an expensive-payoff deck, not an obvious misplay.
+- **Action values** (`V15_TRACE_VALUES`, 1 game): `dev_v` dominates totals
+  (≈1.25–1.82) while `live_v` is often negative; the theft/deploy near-tie at
+  T5 was 0.0068. Declined-ability gaps range 0.06–1.53 pp of value.
+
+## Cross-deck move audit (5 games/deck, `%TEMP%\deck_behavior.py`)
+
+| deck | v15 RR win% | avg turns | plays | avg/mid played cost | UseAbility | ChoiceSkip |
+|---|---:|---:|---:|---:|---:|---:|
+| `bp8_8BQ0C` | 68.3 | 5.2 | 70 | 5.33 / 4 | 16 | 7 |
+| `bp8_16WAQ8` | 63.6 | 4.8 | 49 | 6.55 / 4 | 12 | 20 |
+| `bp8_RGV00` | 39.4 | 5.0 | 62 | 7.55 / 9 | 14 | 0 |
+| `bp8_2K6640` | 26.5 | 5.0 | 61 | 6.48 / 5 | 7 | 16 |
+| `bp8_1YCV04` | 16.7 | 7.0 | 147 | 6.83 / 4 | 30 | 1 |
+| `bp8_NQ51N` | 59.7 | 4.6 | 64 | 4.83 / 2 | 6 | 3 |
+| `bp8_MB4MA` | 61.9 | 4.8 | 65 | 4.48 / 2 | 5 | 1 |
+| `bp8_19RX9A` | 54.7 | 4.6 | 62 | 4.90 / 3 | 12 | 2 |
+| `bp8_285TFW` | 54.6 | 4.8 | 60 | 5.68 / 4 | 4 | 4 |
+
+Implications:
+- The weak deck's signature is **7.0-turn games** (others 4.8–5.2) and 17
+  plays of cost-17 finishers. v8 loses to v15 on the same decks (56.9–84.7%),
+  so the bot is not failing to play the cards — the deck's 24/4/20 curve is.
+- Across all nine audited decks, round-robin win% correlates negatively with
+  both avg played cost (r = −0.64) and game length (r = −0.70). Suggestive
+  (n=9, still not significant) but consistent: deck speed dominates v15's results,
+  and none of the generic leaf knobs move it.
+- Skip rate varies wildly by deck (1YCV04 1 skip in 10 games vs 16WAQ8 20
+  in 5), so v15 CAN decline optional costs; not a hard-coded pay bias.
+- `bp8_16WAQ8` activates `bp8-008-SEC` ab#1 nine times in five games — the
+  bounce/replay engine is a real source of its strength, and its leaf value
+  is still coarse in v15.
+
+## Quantified value margins (`value_margins.py`, 1 game/deck)
+
+Median gap between the best and second-best DISTINCT root action (same action
+type + card collapsed): `bp8_8BQ0C` 0.153 (38% of valued decisions <0.1),
+`bp8_16WAQ8` 0.0123 (80% <0.1), `bp8_1YCV04` 0.149 (25%), `bp8_2K6640` 0.157
+(25%). The coherent Edel Note deck lives almost entirely on near-ties — which
+is why generic leaf knobs move 0–5 games out of 120. Targeted payoff pricing
+(the Z6 cost gate) is the only arm so far that changes a decision by a whole
+card identity rather than by noise.
+
+## Z6 A/B result (200 games/seat, both seats, seed 11)
+
+```
+V15_COST_COND_BONUS  bp8_1YCV04  disc=2/1 p=1.00000 rate=46.5->46.0
+V15_COST_COND_BONUS  bp8_2K6640  disc=1/0 p=1.00000 rate=58.0->57.5
+V15_COST_COND_BONUS  bp8_8BQ0C   disc=0/0 p=1.00000 rate=56.0->56.0
+```
+
+**Neutral**: only 3 discordant pairs across 600 games, no significant result.
+The arm fixes a real choice error (2/4 thefts wasted → 4/4 valid in the
+behavioural audit) but that error almost never decides a game. Per the
+worklist rule it stays **default OFF**; shipped v15 is unchanged. Treat it as
+a correctness fix with no strength gain, like B1/B2.
+
+## Leaf-weight A/B (N=120/seat, seed 11, three BP08 decks)
+
+```
+V14_W_COST=0.010  1YCV04 disc=2/4 p=0.6875 rate=45.0->46.7
+V14_W_COST=0.010  8BQ0C  disc=5/4 p=1.0000 rate=56.7->55.8
+V14_W_COST=0.010  16WAQ8 disc=2/3 p=1.0000 rate=49.2->50.0
+V14_W_POWER=0.045 1YCV04 disc=2/2 p=1.0000 rate=45.0->45.0
+V14_W_POWER=0.045 8BQ0C  disc=3/2 p=1.0000 rate=56.7->55.8
+V14_W_POWER=0.045 16WAQ8 disc=0/1 p=1.0000 rate=49.2->50.0
+```
+
+Both **neutral**: win deltas ≤ ±1.7 pp, mixed direction, all p ≥ 0.69. This
+rules out the simplest "prefer cheaper/faster board" knob as the lever behind
+the strong decks' 4.8–5.2 turn games. Defaults unchanged.
+
+## Z1/Z2 A/B result (200 games/seat, both seats, seed 11)
+
+```
+V15_CHOICE_BRANCH   bp8_1YCV04  disc=30/24 p=0.49662 rate=47.5->44.5
+V15_CHOICE_BRANCH   bp8_2K6640  disc=16/25 p=0.21102 rate=58.5->63.0
+V15_CHOICE_BRANCH   bp8_8BQ0C   disc=27/18 p=0.23269 rate=56.0->51.5
+V15_STATE_KEY_FULL  bp8_1YCV04  disc=0/0  p=1.00000 rate=47.5->47.5
+V15_STATE_KEY_FULL  bp8_2K6640  disc=0/0  p=1.00000 rate=58.5->58.5
+V15_STATE_KEY_FULL  bp8_8BQ0C   disc=0/0  p=1.00000 rate=56.0->56.0
+```
+
+Verdicts: **Z1 neutral** (mixed −3.0 / +4.5 / −4.5 pp, none significant),
+**Z2 inert** (zero discordant pairs in 600 games — the extra key fields never
+changed a decision). Both stay default OFF; shipped v15 unchanged. The zero
+discordance on Z2 also confirms the harness is deterministic, so Z1's
+discordance is a real flag effect, not run noise. Independently re-verified
+with `%TEMP%\verify_ab.py` (reads the paired outcomes CSVs and recomputes exact
+McNemar) — discordant counts and p-values match exactly.
+
+## Concurrent-tree caveat
+
+Another session is rewriting the 自動 (`jidou`) trigger system in
+`engine/src/ability/**` while this work is in flight. Any test failure or
+compile break in `ability/` is theirs until proven otherwise; re-check the
+tree with `git log/status` before diagnosing. Do not edit those files here.
 
 ## Measurement log
 

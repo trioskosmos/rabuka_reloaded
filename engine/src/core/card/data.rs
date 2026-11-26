@@ -595,6 +595,9 @@ pub(crate) struct AbilityIndexes {
     /// ability (ver.1.09 / `PL!HS-bp8-007-P`). Lets `start_ability_activation_suppressed`
     /// skip non-restricting cards in O(1) without allocating or resolving abilities.
     pub(crate) block_start: bool,
+    /// Whether the card carries a `PlayBatonTouch` ability with `count > 1`
+    /// (double baton). Replaces the per-hand-card `has_double_baton` loop.
+    pub(crate) double_baton: bool,
 }
 
 /// Build [`AbilityIndexes`] for `card` in one pass.
@@ -614,6 +617,7 @@ pub(crate) fn build_ability_indexes(card: &Card) -> AbilityIndexes {
         discard: Vec::new(),
         cannot_play: false,
         block_start: false,
+        double_baton: false,
     };
     for (ability_index, ar) in card.abilities.iter().enumerate() {
         let ability = ar.resolve();
@@ -646,6 +650,11 @@ pub(crate) fn build_ability_indexes(card: &Card) -> AbilityIndexes {
             if ef.action == crate::ability::enums::ActionType::SuppressAbilityTrigger {
                 indexes.suppress = true;
             }
+            if ef.action == crate::ability::enums::ActionType::PlayBatonTouch
+                && ef.count.unwrap_or(1) > 1
+            {
+                indexes.double_baton = true;
+            }
             match ef.restriction_type_any() {
                 Some("cannot_play") => indexes.cannot_play = true,
                 Some("block_start_abilities")
@@ -666,6 +675,18 @@ pub(crate) fn build_ability_indexes(card: &Card) -> AbilityIndexes {
     }
     indexes
 }
+
+/// Packed per-card boolean flags stored in [`CardDatabase::card_flags`] (1 byte
+/// per card ID, ~2 KB total — fits in L1 cache and replaces 4 separate
+/// `Vec<bool>`s plus HashMap/HashSet negative-lookup misses on hot loops).
+pub const CARD_FLAG_LIVE: u8 = 1 << 0;
+pub const CARD_FLAG_ENERGY: u8 = 1 << 1;
+pub const CARD_FLAG_AUTO: u8 = 1 << 2;
+pub const CARD_FLAG_CONSTANT: u8 = 1 << 3;
+pub const CARD_FLAG_DISCARD: u8 = 1 << 4;
+pub const CARD_FLAG_CANNOT_PLAY: u8 = 1 << 5;
+pub const CARD_FLAG_BLOCK_START: u8 = 1 << 6;
+pub const CARD_FLAG_DOUBLE_BATON: u8 = 1 << 7;
 
 #[derive(Debug, Clone)]
 
@@ -691,9 +712,6 @@ pub struct CardDatabase {
     /// consults it to skip whole cards whose abilities can never fire. 135 of the pool's
     /// 1574 members qualify, so a typical board skips most of them.
     pub auto_abilities: HashMap<i16, Vec<u16>>,
-    /// Card ids carrying at least one **常時** ability. See
-    /// [CardDatabase::has_constant_ability].
-    pub constant_cards: HashSet<i16>,
     /// Per-card ability indices for the board trigger kinds
     /// (登場 / ライブ開始時 / ライブ成功時). See
     /// [`TriggerAbilityIndex`].
@@ -734,12 +752,11 @@ pub struct CardDatabase {
     /// `check_duplicate_members`, `check_orphaned_under_cards` and the resolution-zone
     /// cleanup measured WITHIN NOISE, because those loops only execute when there are
     /// pending duplicates or orphans to move.
-    pub live_ids: Vec<bool>,
-    pub energy_ids: Vec<bool>,
-    /// Dense per-card flag for `restriction_type == "cannot_play"` abilities.
-    pub cannot_play_ids: Vec<bool>,
-    /// Dense per-card flag for 常時 `restriction_type == "block_start_abilities"` abilities.
-    pub block_start_ids: Vec<bool>,
+    /// Packed L1-cache-friendly per-card bitflags (`CARD_FLAG_*`), indexed by
+    /// dense card id. Replaces `live_ids`, `energy_ids`, `constant_cards`,
+    /// `cannot_play_ids`, `block_start_ids`, and guards `auto_abilities` /
+    /// `discard_abilities` HashMap misses with a single byte load.
+    pub card_flags: Vec<u8>,
     /// Dense per-card bitset over the five canonical groups (see
     /// [`crate::ability::util::CANONICAL_GROUPS`]): bit `i` is set
     /// when the card matches canonical group `i` via any path
@@ -756,46 +773,62 @@ pub struct CardDatabase {
 }
 
 impl CardDatabase {
-    /// Is `card_id` a ライブ card? Array index; see [`Self::live_ids`].
+    #[inline]
+    fn card_flag(&self, card_id: i16) -> u8 {
+        self.card_flags
+            .get(card_id.max(0).usize_count())
+            .copied()
+            .unwrap_or(0)
+    }
+
+    #[inline]
+    fn ensure_flag_slot(&mut self, card_id: i16) -> &mut u8 {
+        let i = card_id.max(0).usize_count();
+        if i >= self.card_flags.len() {
+            self.card_flags.resize(i + 1, 0);
+        }
+        &mut self.card_flags[i]
+    }
+
+    /// Is `card_id` a ライブ card? O(1) L1-cached bitflag check.
     #[inline]
     pub fn is_live_card(&self, card_id: i16) -> bool {
-        self.live_ids.get(card_id.max(0).usize_count()).copied() == Some(true)
+        (self.card_flag(card_id) & CARD_FLAG_LIVE) != 0
     }
 
-    /// Is `card_id` an energy card? Array index; see [`Self::energy_ids`].
+    /// Is `card_id` an energy card? O(1) L1-cached bitflag check.
     #[inline]
     pub fn is_energy_card(&self, card_id: i16) -> bool {
-        self.energy_ids
-            .get(card_id.max(0).usize_count())
-            .copied() == Some(true)
+        (self.card_flag(card_id) & CARD_FLAG_ENERGY) != 0
     }
 
-    /// Does `card_id` carry any `cannot_play` restriction ability? O(1) array index.
+    /// Does `card_id` carry any `cannot_play` restriction ability? O(1) bitflag check.
     #[inline]
     pub fn has_cannot_play_ability(&self, card_id: i16) -> bool {
-        self.cannot_play_ids
-            .get(card_id.max(0).usize_count())
-            .copied()
-            == Some(true)
+        (self.card_flag(card_id) & CARD_FLAG_CANNOT_PLAY) != 0
     }
 
-    /// Does `card_id` carry any 常時 `block_start_abilities` restriction? O(1) array index.
+    /// Does `card_id` carry any 常時 `block_start_abilities` restriction? O(1) bitflag check.
     #[inline]
     pub fn has_block_start_ability(&self, card_id: i16) -> bool {
-        self.block_start_ids
-            .get(card_id.max(0).usize_count())
-            .copied()
-            == Some(true)
+        (self.card_flag(card_id) & CARD_FLAG_BLOCK_START) != 0
+    }
+
+    /// Does `card_id` carry any double-baton (`PlayBatonTouch` count > 1) ability? O(1) bitflag check.
+    #[inline]
+    pub fn has_double_baton_ability(&self, card_id: i16) -> bool {
+        (self.card_flag(card_id) & CARD_FLAG_DOUBLE_BATON) != 0
     }
 
     fn index_card_types(&mut self, card_id: i16, card: &Card) {
-        let i = card_id.max(0).usize_count();
-        if i >= self.live_ids.len() {
-            self.live_ids.resize(i + 1, false);
-            self.energy_ids.resize(i + 1, false);
+        let slot = self.ensure_flag_slot(card_id);
+        *slot &= !(CARD_FLAG_LIVE | CARD_FLAG_ENERGY);
+        if card.is_live() {
+            *slot |= CARD_FLAG_LIVE;
         }
-        self.live_ids[i] = card.is_live();
-        self.energy_ids[i] = card.is_energy();
+        if card.is_energy() {
+            *slot |= CARD_FLAG_ENERGY;
+        }
     }
 
     pub fn new() -> Self {
@@ -804,49 +837,31 @@ impl CardDatabase {
             card_no_to_id: HashMap::default(),
             normalized_no_to_id: HashMap::default(),
             auto_abilities: HashMap::default(),
-            constant_cards: HashSet::default(),
             trigger_indices: HashMap::default(),
             suppress_cards: HashSet::default(),
             discard_abilities: HashMap::default(),
-            live_ids: Vec::new(),
-            energy_ids: Vec::new(),
-            cannot_play_ids: Vec::new(),
-            block_start_ids: Vec::new(),
+            card_flags: Vec::new(),
             card_group_bits: Vec::new(),
             next_id: 0,
         }
     }
 
     /// The **自動** ability indices of a card, in ability order.
-    ///
-    /// The AUTO scan (`trigger_auto_abilities_for_player_with_event`) runs four times per
-    /// card play and walked every ability of every card on the stage, resolving each one
-    /// and string-comparing its trigger. Of the pool's 1574 members only **135** carry a
-    /// 自動 at all, so most of that work could never produce a trigger. Indexing the
-    /// INDICES as well as the cards takes the remaining per-card loop down to just the
-    /// abilities that can fire, which removes the `triggers == "自動"` comparison from
-    /// the innermost loop entirely.
-    ///
-    /// This halved the 自動 system's share of engine time: 706 ms of 14.0 s instrumented
-    /// (5.0%) down to 277 ms (2.0%).
     #[inline]
     pub fn auto_ability_indices(&self, card_id: i16) -> &[u16] {
+        if (self.card_flag(card_id) & CARD_FLAG_AUTO) == 0 {
+            return &[];
+        }
         self.auto_abilities
             .get(&card_id)
             .map(|v| v.as_slice())
             .unwrap_or(&[])
     }
 
-    /// Does this card carry ANY **常時** ability?
-    ///
-    /// Used by the `recalculate_constants` fast path. 255 cards carry a 常時 and a
-    /// 40-card deck averages 3.9 of them, but a deck is not a board: only the stage
-    /// slots, hands and live zones are in play, so most games have a 常時 on the board
-    /// only a fraction of the time. `recalculate_constants` runs ~520k times per 80-game
-    /// bench at 4.7 µs each, and with no 常時 in play it has nothing to derive.
+    /// Does this card carry ANY **常時** ability? O(1) L1-cached bitflag check.
     #[inline]
     pub fn has_constant_ability(&self, card_id: i16) -> bool {
-        self.constant_cards.contains(&card_id)
+        (self.card_flag(card_id) & CARD_FLAG_CONSTANT) != 0
     }
 
     /// Does this card carry ANY `SuppressAbilityTrigger`
@@ -882,30 +897,24 @@ impl CardDatabase {
     /// action-generation call.
     #[inline]
     pub fn discard_ability_indices(&self, card_id: i16) -> &[u16] {
+        if (self.card_flag(card_id) & CARD_FLAG_DISCARD) == 0 {
+            return &[];
+        }
         self.discard_abilities
             .get(&card_id)
             .map(|v| v.as_slice())
             .unwrap_or(&[])
     }
 
-    /// Index a card's abilities into `auto_abilities`,
-    /// `constant_cards`, `trigger_indices`, `suppress_cards`
-    /// and `discard_abilities` in a single pass (see
-    /// [`build_ability_indexes`]).
-    ///
-    /// `resolve()` here, not `peek()`: at load time no decode
-    /// slot has been populated, so `peek()` is `None` for
-    /// every ability and the index would come out EMPTY —
-    /// which reads as a clean index and silently disables
-    /// every 自動. The `Arc` cost is irrelevant: this runs
-    /// once per card at startup, not on a hot path.
     fn index_abilities(&mut self, card_id: i16, card: &Card) {
         let indexes = build_ability_indexes(card);
+        let mut flags = 0u8;
         if !indexes.auto.is_empty() {
             self.auto_abilities.insert(card_id, indexes.auto);
+            flags |= CARD_FLAG_AUTO;
         }
         if indexes.constant {
-            self.constant_cards.insert(card_id);
+            flags |= CARD_FLAG_CONSTANT;
         }
         if !indexes.board.is_empty() {
             self.trigger_indices.insert(card_id, indexes.board);
@@ -915,14 +924,19 @@ impl CardDatabase {
         }
         if !indexes.discard.is_empty() {
             self.discard_abilities.insert(card_id, indexes.discard);
+            flags |= CARD_FLAG_DISCARD;
         }
-        let i = card_id.max(0).usize_count();
-        if i >= self.cannot_play_ids.len() {
-            self.cannot_play_ids.resize(i + 1, false);
-            self.block_start_ids.resize(i + 1, false);
+        if indexes.cannot_play {
+            flags |= CARD_FLAG_CANNOT_PLAY;
         }
-        self.cannot_play_ids[i] = indexes.cannot_play;
-        self.block_start_ids[i] = indexes.block_start;
+        if indexes.block_start {
+            flags |= CARD_FLAG_BLOCK_START;
+        }
+        if indexes.double_baton {
+            flags |= CARD_FLAG_DOUBLE_BATON;
+        }
+        let slot = self.ensure_flag_slot(card_id);
+        *slot = (*slot & (CARD_FLAG_LIVE | CARD_FLAG_ENERGY)) | flags;
     }
 
     /// Create a copy of an existing card with a new unique ID.
@@ -946,27 +960,8 @@ impl CardDatabase {
         if self.has_suppress_ability(template_id) {
             self.suppress_cards.insert(copy_id);
         }
-        if self.has_constant_ability(template_id) {
-            self.constant_cards.insert(copy_id);
-        }
-        // A copy has the template's TYPE, so it inherits the type bits — the same way it
-        // inherits the ability indices above. Without this the new id reads as neither
-        // live nor energy, and `check_invalid_energy_cards` would mill it straight back
-        // out of the energy zone.
-        let t = template_id.max(0).usize_count();
-        let i = copy_id.max(0).usize_count();
-        if i >= self.live_ids.len() {
-            self.live_ids.resize(i + 1, false);
-            self.energy_ids.resize(i + 1, false);
-        }
-        self.live_ids[i] = self.live_ids.get(t).copied() == Some(true);
-        self.energy_ids[i] = self.energy_ids.get(t).copied() == Some(true);
-        if i >= self.cannot_play_ids.len() {
-            self.cannot_play_ids.resize(i + 1, false);
-            self.block_start_ids.resize(i + 1, false);
-        }
-        self.cannot_play_ids[i] = self.cannot_play_ids.get(t).copied() == Some(true);
-        self.block_start_ids[i] = self.block_start_ids.get(t).copied() == Some(true);
+        let template_flags = self.card_flag(template_id);
+        *self.ensure_flag_slot(copy_id) = template_flags;
         // The copy carries the template's printed data, so it
         // inherits the template's canonical-group membership
         // bit-for-bit. Only when the bitset is in sync with the

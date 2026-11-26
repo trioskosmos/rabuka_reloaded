@@ -232,11 +232,13 @@ The earlier "None" claim was disproven by a read-only audit against
 | Q329 | HARD | `honoka_bp8_010_two_at_most_allows_zero` pins the zero-selection boundary; added the `/// Q329` doc comment. |
 | Q335 | HARD | `q335_q336_kosuzu_leave_play_window_test.rs` drives the baton touch; required two real fixes: the parser decoded 「このメンバーを控え室に置く」 as `source: hand`, and the baton-touch handler now processes state-based 自動 in the old-gone/new-not-landed window. |
 | Q337 | HARD | `q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own` — selectable from waitroom, then her own 自動 moves her back. Same parser fix. |
-| Q330 | PARTIAL | `q330_q332_success_zone_trigger_test.rs` pins the live-zone half (奇跡 in success zone, other live in waitroom, live zone empty). The yell-reveal half is not reachable through this path (the reveal buffer clears at the later LVD transition). |
+| Q330 | HARD | `q330_q332_success_zone_trigger_test.rs` walks a real live/victory transition and asserts, while 奇跡's look-4 prompt is open, BOTH halves: the other live-zone card and the yell-revealed cards are already in the waiting room and the live zone is empty. Engine fix moved resolution-zone yell cards to waitroom before the auto fires. |
 | Q332 | FIXED + PINNED | Deck-bottom COST moves now allow an empty deck (Rule 10.2.1) and refresh immediately after the cost commits. `q332_refresh_during_live_start_cost_skips_the_waitroom_leg` pins leg 1 running and leg 2 skipped. |
 | Q338 | PINNED | `q338_sayaka_deploys_hime_both_autos_pending_player_orders_them` — さやか's 起動 deploys 姫芽; both 姫芽's 登場 and 小鈴's 自動 appear in the simultaneous-auto prompt; resolving 姫芽 first lets her tutor while 小鈴 is staged. |
-| Q336 | NOT PINNED | Its premise (effect-placement into an OCCUPIED area without baton touch) is not a reachable engine path — placements only offer empty slots. |
-| Q287, Q341 | THIN | Q287 manually clears the live zone; Q341 is a structural `ability.cost.text` assertion (its behavioural consequences are pinned by Q343/Q345/Q346). Q313 is now hard — `q313_printed_total_is_ten` asserts the printed total 10. |
+| Q336 | HARD | `q336_non_baton_occupied_deploy_keeps_kosuzu_on_stage` checks the generated action offers a non-baton play into 綴理's occupied slot at FULL cost, executes it (rule 10.5.1 sends 綴理 to waitroom after the arriver lands), and asserts 小鈴 stays on stage — no transient "no other DOLLCHESTRA" window. Engine fix added the non-baton occupied-area play path. |
+| Q287 | PARTIAL | `q287_live_zone_emptied_other_live_starts_test.rs` drives the real live-start scan and resolves the ordering prompt, but still models the emptied live zone by clearing it manually rather than through a game action. |
+| Q341 | HARD | `q341_the_colon_decides_what_is_a_cost` now drives the 起動 behaviorally: 桂城 泉's pre-colon self-wait + hand discard are waived when the gained 登場 fires, while the post-colon look-5 optional take is still offered. No longer a structural `ability.cost.text` assertion. |
+| Q313 | HARD | `q313_printed_total_is_ten` asserts the printed total 10. |
 
 The `TEST_INVENTORY.json` `qa_rulings.covered = 347/347` figure counts incidental
 card-number mentions and is NOT proof of behavioural coverage.
