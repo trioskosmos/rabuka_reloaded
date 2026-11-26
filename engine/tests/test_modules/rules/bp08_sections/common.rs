@@ -16,6 +16,7 @@ pub const W7_DOLL_LIVE: &str = "PL!HS-bp2-023-L";
 pub const W7_MIRA_LIVE: &str = "PL!HS-bp8-021-L"; // みらくらぱーく！ live, score 2
 pub const W7_HASU_LIVE_3: &str = "PL!HS-bp6-026-L";
 pub const W7_HASU_LIVE_4: &str = "PL!HS-bp2-024-L";
+pub const W7_HASU_LIVE_6: &str = "PL!HS-bp5-019-L"; // 蓮ノ空 live, score 6
 pub const W7_HASU_MEMBER_11: &str = "PL!HS-bp1-001-R";
 pub const W7_HASU_MEMBER_15: &str = "PL!HS-bp6-007-R";
 pub const W7_HASU_MEMBER_4: &str = "PL!HS-bp1-013-N";

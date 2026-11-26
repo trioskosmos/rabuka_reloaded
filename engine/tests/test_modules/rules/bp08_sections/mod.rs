@@ -3,6 +3,7 @@
 pub mod common;
 pub mod hanaho_test;
 pub mod hanayo_yell_test;
+pub mod izumi_test;
 pub mod kotori_test;
 pub mod maki_test;
 pub mod nico_test;
