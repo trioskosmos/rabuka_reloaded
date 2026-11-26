@@ -50,8 +50,12 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `helpers::fill_decks_default`. The remaining duplicates are non-identical
       fixtures (10/12/20/30/60-card decks, per-player variants) and need
       case-by-case review rather than a blind replacement.
-- [ ] Split mega files: `ver109_bp08_test.rs` (6.1k LOC), `real_card_phase_walkthrough…` (3.9k),
-      `parser_issues_e2e{,_part2,_part3}` (2.8k combined)
+- [ ] Split mega files — **started**: section 25 (PL!N-bp8-030-L Stay, 5 tests)
+      moved from `ver109_bp08_test.rs` to `ver109_bp08_stay_test.rs`; full suite
+      stays green. A second extraction (アイシイ) was reverted rather than left
+      duplicated because the exact block removal didn't match. Remaining: the
+      other ~36 sections of `ver109_bp08_test.rs`, `real_card_phase_walkthrough…`
+      and `parser_issues_e2e{,_part2,_part3}`.
 - [x] Merged both remaining `_test`/`_edges_test` pairs (heart03 cost boundary,
       Yoshiko cost+2 deploy) into their base files; build.rs regenerated the
       module tree and all gates stay green.
@@ -99,6 +103,8 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       area move firing only the watcher on the card that actually moved.
       Not exhaustive across all 37 multi-ability cards, but the force-chain
       pattern is now pinned and no gate remains open here.
+- 2026-11-26: 5008 passed / 0 failed; 7/7 gates PASS. First mega-file split:
+  Stay section moved to `ver109_bp08_stay_test.rs`.
 - [x] Non-ability subsystem unit tests: `turn/` already had choice-resume and
       mulligan tests; added `replay_observer_tests` (3), `choice_renderer_tests`
       (4, with a mock `PlatformUi`) and `subsystem_alloc_timer_tests` (2, pool

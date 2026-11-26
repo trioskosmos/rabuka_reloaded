@@ -719,6 +719,41 @@ pub fn evaluate_end_of_main_parts(
     });
     let live_cap = if has_multi_live_payoff { 3 } else { 2 };
 
+    let no_nh_mods = sim.mods.need_heart_modifiers.is_empty();
+    let color_match_ratio = |cid: i16, card: &crate::card::Card| -> f64 {
+        let mut total_req = 0i32;
+        let mut covered = 0i32;
+        if no_nh_mods {
+            if let Some(ref nh) = card.need_heart {
+                for &(hc, cnt) in &nh.hearts {
+                    let idx = hc.index();
+                    if (1..=6).contains(&idx) {
+                        let req = i32::from(cnt);
+                        total_req += req;
+                        covered += req.min(i32::from(board_hearts[idx].max(0)));
+                    }
+                }
+            }
+        } else {
+            let need = v8_model::life_need(sim, cid);
+            for c in 1..=6 {
+                let req = i32::from(need[c].max(0));
+                total_req += req;
+                covered += req.min(i32::from(board_hearts[c].max(0)));
+            }
+        }
+        if total_req <= 0 {
+            return 0.0;
+        }
+        let rem = (total_req - covered).max(0);
+        covered += rem.min(i32::from(board_hearts[7].max(0)));
+        covered as f64 / total_req as f64
+    };
+
+    static HAND_LIVE_QUALITY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let use_live_quality =
+        *HAND_LIVE_QUALITY.get_or_init(|| variant::env_flag("V15_HAND_LIVE_QUALITY"));
+
     let mut best_unlocked_hand_cost = 0i32;
     let mut lives = 0usize;
     let mut hand_v = 0.0f64;
@@ -727,7 +762,14 @@ pub fn evaluate_end_of_main_parts(
         match card.card_type {
             CardType::Live => {
                 lives += 1;
-                hand_v += if lives <= live_cap { 0.045 } else { 0.012 };
+                if use_live_quality {
+                    let sc = f64::from(card.get_score().max(0)).min(8.0);
+                    let cm = color_match_ratio(cid, card);
+                    let base = if lives <= live_cap { 0.035 } else { 0.010 };
+                    hand_v += base + 0.004 * sc * (0.4 + 0.6 * cm);
+                } else {
+                    hand_v += if lives <= live_cap { 0.045 } else { 0.012 };
+                }
             }
             CardType::Member => {
                 let c = i32::from(card.cost.unwrap_or(0));
@@ -801,37 +843,6 @@ pub fn evaluate_end_of_main_parts(
     // Color-aware board synergy: reward stage heart colors that actually match
     // the specific colored requirements of lives in hand (and remaining deck)
     // so multi-color decks build toward passable live colors for next turn.
-    let no_nh_mods = sim.mods.need_heart_modifiers.is_empty();
-    let color_match_ratio = |cid: i16, card: &crate::card::Card| -> f64 {
-        let mut total_req = 0i32;
-        let mut covered = 0i32;
-        if no_nh_mods {
-            if let Some(ref nh) = card.need_heart {
-                for &(hc, cnt) in &nh.hearts {
-                    let idx = hc.index();
-                    if (1..=6).contains(&idx) {
-                        let req = i32::from(cnt);
-                        total_req += req;
-                        covered += req.min(i32::from(board_hearts[idx].max(0)));
-                    }
-                }
-            }
-        } else {
-            let need = v8_model::life_need(sim, cid);
-            for c in 1..=6 {
-                let req = i32::from(need[c].max(0));
-                total_req += req;
-                covered += req.min(i32::from(board_hearts[c].max(0)));
-            }
-        }
-        if total_req <= 0 {
-            return 0.0;
-        }
-        let rem = (total_req - covered).max(0);
-        covered += rem.min(i32::from(board_hearts[7].max(0)));
-        covered as f64 / total_req as f64
-    };
-
     let mut best_hand_color_match = 0.0f64;
     for &cid in &p.hand.cards {
         if let Some(card) = db.get_card(cid) {
@@ -1082,8 +1093,11 @@ pub fn ranked_main_candidates(
 }
 
 /// O(1) non-recursive `v15`-aligned choice scorer for in-DAG `Debut`/`Activation`
-/// prompts (`V15_FAST_CHOICE=1` and `v17` rollouts): avoids both `strategy_v8`
-/// bias and the 30x recursive leaf explosion of calling `choose_main_choice_action`.
+/// prompts (`V15_FAST_CHOICE=1`, `V15_SMART_PICK=1`, and `v17` rollouts):
+/// extends the leaf's hand-card usefulness model (live score × passability/color
+/// match, member Baton-ladder unlock + immediate playability) directly to card
+/// selection, avoiding both `strategy_v6`'s blind spots and the 30x recursive
+/// leaf explosion of calling `choose_main_choice_action`.
 pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8) -> Action {
     let db = &sim.card_database;
     let p = sim.seat_player(me);
@@ -1092,10 +1106,25 @@ pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8
         return crate::bot::strategy_v8::choose_action(sim, acts, me);
     }
 
-    let is_discard = acts.iter().any(|a| {
-        let d = a.description.to_lowercase();
-        d.contains("discard") || d.contains("控え室") || d.contains("cost")
-    });
+    // Determine whether this SelectCard prompt is a discard/cost (pick WORST)
+    // or a gain/recovery/tutor (pick BEST) from the typed Choice::SelectCard,
+    // rather than Action::description (which is just the card name).
+    // Stage-target prompts (buff/bounce/rest) are not hand-card choices — let
+    // strategy_v8 simulate them.
+    let is_discard = match sim.get_pending_choice() {
+        Some(crate::ability::types::Choice::SelectCard { zone, .. }) => {
+            match zone.as_str() {
+                "waitroom" | "looked_at" | "deck" | "main_deck" => false,
+                "hand" => true,
+                _ => return crate::bot::strategy_v8::choose_action(sim, acts, me),
+            }
+        }
+        _ => return crate::bot::strategy_v8::choose_action(sim, acts, me),
+    };
+
+    let (total_hearts, board_hearts) = v8_model::hearts_and_pool(sim, me, db);
+    let blades = v8_model::active_blades(sim, me, db);
+    let active_energy = p.energy_zone.active_count() as i32;
     let max_stage_cost = p
         .stage
         .stage
@@ -1119,32 +1148,83 @@ pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8
         if a.action_type != ActionType::ChoiceSelect {
             continue;
         }
-        let Some(cid) = a.parameters.as_ref().and_then(|x| x.card_id) else {
+        let Some(params) = a.parameters.as_ref() else {
+            continue;
+        };
+        if params.disabled == Some(true) {
+            continue;
+        }
+        let Some(cid) = params.card_id else {
             continue;
         };
         let Some(card) = db.get_card(cid) else { continue };
         let util = match card.card_type {
             CardType::Live => {
-                if hand_lives == 0 {
-                    1.0
-                } else if hand_lives == 1 {
-                    0.75
-                } else {
-                    0.35
+                // Price lives by printed score × passability on our current board
+                // (hearts + yell blades) + colored heart match, matching what
+                // `live_solver` and `evaluate_end_of_main_parts` reward.
+                let need = v8_model::life_need(sim, cid);
+                let mut total_req = 0i32;
+                let mut color_req = 0i32;
+                let mut color_cov = 0i32;
+                for c in 1..=6 {
+                    let req = i32::from(need[c].max(0));
+                    color_req += req;
+                    color_cov += req.min(i32::from(board_hearts[c].max(0)));
                 }
+                for c in 0..=7 {
+                    total_req += i32::from(need[c].max(0));
+                }
+                let rem_color = (color_req - color_cov).max(0);
+                color_cov += rem_color.min(i32::from(board_hearts[7].max(0)));
+                let color_match = if color_req > 0 {
+                    color_cov as f64 / color_req as f64
+                } else {
+                    1.0
+                };
+                // Heart deficit: both total-heart shortfall and unfulfilled colored hearts.
+                let total_def = (total_req - total_hearts).max(0);
+                let color_def = (color_req - color_cov).max(0);
+                let deficit = total_def.max(color_def);
+                let pass_factor = if deficit <= 0 {
+                    1.0
+                } else if deficit <= blades {
+                    (1.0 - 0.55 * (deficit as f64 / blades.max(1) as f64)).clamp(0.25, 0.95)
+                } else {
+                    0.12 + 0.15 * color_match
+                };
+                let sc = f64::from(card.get_score().max(1)).min(8.0);
+                // When discarding from hand with only 1 live left, protect it
+                // strongly (never burn the last live in hand, matching v6).
+                let live_base = if is_discard && hand_lives <= 1 {
+                    2.0
+                } else if hand_lives == 0 {
+                    0.85
+                } else if hand_lives == 1 {
+                    0.55
+                } else {
+                    0.20
+                };
+                // Score × passability dominates choice between competing lives:
+                // e.g. passable 6pt (+0.60) >> passable 1pt (+0.10) >> unpassable 8pt (+0.15).
+                live_base + 0.11 * sc * pass_factor + 0.06 * color_match
             }
             CardType::Energy => 0.45,
             CardType::Member => {
                 let c = i32::from(card.cost.unwrap_or(0));
                 let has_ab = !card.ability.trim().is_empty();
                 let mut u = if c > max_stage_cost && c <= next_budget {
-                    0.90 + if has_ab { 0.08 } else { 0.0 }
-                } else if c > next_budget && c <= next_budget + 3 {
-                    0.50
+                    // Directly unlocks our next-turn Baton ladder: prefer higher-cost boss.
+                    0.85 + 0.015 * (c as f64) + if has_ab { 0.08 } else { 0.0 }
+                } else if c <= active_energy && c > 2 {
+                    // Immediately playable this turn for real board upgrade.
+                    0.60 + 0.015 * (c as f64) + 0.02 * f64::from(card.blade)
+                } else if c > next_budget && c <= next_budget + 4 {
+                    0.45 + 0.010 * (c as f64)
                 } else if c <= max_stage_cost && !has_ab {
-                    0.12
+                    0.12 + 0.01 * (c as f64)
                 } else {
-                    0.35 + 0.02 * f64::from(card.blade)
+                    0.30 + 0.015 * (c as f64) + 0.02 * f64::from(card.blade)
                 };
                 if has_ab {
                     u += 0.05;
@@ -1191,7 +1271,9 @@ pub(crate) fn settle_main_clone_fast(sim: &mut GameState, me: u8) {
 /// Main search using the fast choice handler (never looping > 8 steps).
 pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
     static FAST_CHOICE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static SMART_PICK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let use_fast = *FAST_CHOICE.get_or_init(|| variant::env_flag("V15_FAST_CHOICE"));
+    let use_smart = *SMART_PICK.get_or_init(|| variant::env_flag("V15_SMART_PICK"));
     for _ in 0..8 {
         if !sim.has_pending_choice() {
             break;
@@ -1200,7 +1282,9 @@ pub(crate) fn settle_main_clone(sim: &mut GameState, me: u8) {
         if acts.is_empty() {
             break;
         }
-        let act = if use_fast {
+        let act = if use_fast
+            || (use_smart && acts.iter().any(|a| a.action_type == ActionType::ChoiceSelect))
+        {
             choose_fast_in_dag_choice(sim, &acts, me)
         } else {
             crate::bot::strategy_v8::choose_action(sim, &acts, me)

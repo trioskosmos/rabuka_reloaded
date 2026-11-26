@@ -156,7 +156,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/characterization/zero_tested_action_types_test.rs` | `natsumi_sunshine_paying_nothing_grants_no_score` | 346 |  |
 
-## similar_cards (58)
+## similar_cards (57)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -215,7 +215,6 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-011-N, PL!HS-bp8-011-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-019-L, PL!HS-bp8-019-L |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp6-004-P, PL!HS-bp8-004-P |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-002-P, PL!N-bp8-002-P |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-003-P, PL!N-bp8-003-P |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-016-N, PL!N-bp8-016-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-023-N, PL!N-bp8-023-N |
