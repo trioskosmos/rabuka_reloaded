@@ -884,7 +884,15 @@ impl OppModel {
     }
 
     pub fn build(gs: &GameState, me: u8, db: &CardDatabase) -> Self {
-        Self::build_with(gs, me, db, commitment_of(gs, me))
+        Self::build_with(gs, me, db, commitment_of(gs, me), false)
+    }
+
+    /// v15 solver only: cap the assumed opponent live requirement by what their
+    /// public board can plausibly reach. v8 keeps the original `2 * set_size`
+    /// bar so paired A/B against v8 is not contaminated by the arm.
+    pub fn build_for_solver(gs: &GameState, me: u8, db: &CardDatabase) -> Self {
+        let cap_bar = variant::env_flag("V15_OPP_BAR");
+        Self::build_with(gs, me, db, commitment_of(gs, me), cap_bar)
     }
 
     /// Build the model, given whether the opponent's zone is readable.
@@ -893,6 +901,7 @@ impl OppModel {
         me: u8,
         db: &CardDatabase,
         commitment: Commitment,
+        cap_bar: bool,
     ) -> Self {
         let (_, opp) = gs.seated_pair(me);
         let observed = opp.live_card_zone.cards.len();
@@ -1135,7 +1144,25 @@ impl OppModel {
         // board rather than being a flat rate: a second attacker with a big
         // board commits more reliably than one with an empty stage.
         let target = (2 * set_size).clamp(1, SCORE_SLOTS - 1).i32_count();
-        let bar = score_median_hearts(target);
+        let mut bar = score_median_hearts(target);
+        let my_successes = gs.seat_player(me).success_live_card_zone.cards.len();
+        if cap_bar && bar >= 10 && my_successes >= 1 && success >= 1 {
+            // A set of N cards is usually ONE live plus N-1 junk, not an N-live
+            // combo worth 2N points. Deriving the assumed live requirement from
+            // `2 * set_size` therefore explodes for the common 3-card set
+            // (bar = score_median_hearts(6) = 14 hearts), making `clears` assert
+            // the opponent cannot pass even when their public board easily
+            // clears a 2-point live. Cap the bar by the score their board can
+            // plausibly reach (already summarised in `score_dist`), which keeps
+            // a rational-opponent model: they choose a live within their supply.
+            let expected_score: f64 = score_dist
+                .iter()
+                .enumerate()
+                .map(|(s, &p)| s as f64 * p)
+                .sum();
+            let cap = score_median_hearts(expected_score.round() as i32).max(2);
+            bar = bar.min(cap);
+        }
         // `V8_PRESSURE`: their pass probability as a function of the score WE
         // publish, indexed by our total. Computed now, resolved after `clears`.
         //

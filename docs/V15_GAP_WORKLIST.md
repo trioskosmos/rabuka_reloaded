@@ -160,6 +160,49 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
   Centralised into `followup_priority`; added `V15_FOLLOWUP_ORDER=1` (default
   OFF) crediting recovery/look/untap/ramp ability text and cheap cost-2 cards.
   A/B pending.
+- [!] **S14. `opp_pass = 0` from `bar = score_median_hearts(2 * set_size)`
+  (found by game-reading 2026-11-26, measured NEUTRAL — stays OFF).** Reading
+  `hasunosora_cup` G1 T3 (P2 at `1-2` match point, holding `PL!HS-bp2-025-L`
+  score 3 with `p_pass = 0.944`): v15 chose the score-1 `PL!HS-PR-012-PR`
+  instead. `V15_TRACE_SET=1` showed `p_opp=0.000` — the calibrated opponent
+  model derived `bar = score_median_hearts(2*3) = 14` hearts for the first
+  attacker's 3-card set, so `clears` asserted an automatic opponent fold even
+  though their 6-heart / 3-blade board cleared a 2-point live (they scored).
+  With `p_opp=0` the score comparison is dead, so a 94% score-3 live is valued
+  *below* a 100% score-1 live. `V15_OPP_BAR=1` caps the bar by the score their
+  public `score_dist` can plausibly reach (`bar >= 10` only) via a new
+  v15-only `OppModel::build_for_solver` (v8 keeps the original bar so paired
+  A/B is clean). The arm flips the exact decision to the score-3 live, but
+  paired both-seats A/B (`v15 vs v8`, 200g/seat × 5 decks, seed 11) is flat:
+  final late-game-only arm (`bar >= 10 && both successes >= 1`) pooled
+  **72.40%→72.55% (+0.15 pp, 11/−8, p=0.6476)**; the ungated cap was −0.15 pp
+  (p=0.76) and the all-bars cap −0.50 pp (p=0.30). Kept default OFF per the
+  arm rule. The permanent
+  `V15_TRACE_SET=1` diagnostic (prints every live-set portfolio's `p_opp`,
+  `p_pass`, score distribution and value to stderr) stays in the code.
+
+## Japanese guide cross-check (2026-11-26)
+
+Read miya_duel「ラブカの基本的なプレイについて」(温存 / score-band doctrine),
+kasiwamoti「教科書」「本気で強くなりたい人に向けて」(先取 tempo / per-turn
+score curves), miumi「よくある盤面のライブ成功確率」, 信綱「ラブカの基本のき」,
+the official comprehensive rules v1.09 and wikiwiki. Already modelled:
+score→heart bands (1pt 3–4, 2pt 5–6 = `SCORE_MEDIAN`); exact live-success from
+the actual deck's blade-heart mix (`FlipSampler` / `exact_pass_probability_with_refresh`);
+reading the opponent's max score from their public hearts/blades (`OppModel.score_dist`);
+ALL set lives must pass (portfolio `p_pass`); 千秋楽 tie cannot place at 2 and
+the sole placer takes first (`tie_next_scores`, rule 8.4.13); the 3-card
+face-down bluff + junk draw (`max_slots = 3`, forced junk); the second-attacker
+information advantage (`commitment_of`). Remaining gaps are (a) the bot is
+deck-agnostic — guides memorise per-deck score curves (果林 `2→3→6→7`,
+エマ `1→3→5→9→15`) and per-deck mulligan keeps (S5); (b) lead-tempo — guides say
+a 1-point lead buys a whole hand-fixing / conservation turn. Tested
+`V15_LEAD_FILTER` (`filter_credit × 1.5` when ahead): pooled 72.40→72.50%
+(+0.10 pp, 14/−12, p=0.845) — neutral, reverted. S14 is the third gap: the
+guide says read the opponent's score off their board, but `bar = 14` asserted
+an automatic fold. Fixes on these knobs are neutral, so the live-phase model is
+at a local optimum for the current leaf; further gains likely need a
+deck-specific game plan rather than another scalar knob.
 
 ## Do not re-chase (already measured flat/negative)
 

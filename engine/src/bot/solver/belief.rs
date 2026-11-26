@@ -316,7 +316,7 @@ pub fn opponent_blade_yield_posterior(gs: &GameState, me: u8, db: &CardDatabase)
 /// 2. Visible opponent stage `LiveStart` score-buff threat (`ライブ開始時` + `スコアを＋`)
 ///    shifted gently onto `opp.score_dist` so `v11` is not blindsided by +1/+2 buffs.
 pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> OppModel {
-    let mut opp = OppModel::build(gs, me, db);
+    let mut opp = OppModel::build_for_solver(gs, me, db);
     let (post_yield, n_obs) = opponent_blade_yield_posterior(gs, me, db);
     if n_obs >= 4 && opp.pass_prob > 0.0 && opp.pass_prob < 1.0 {
         // Gently shift opponent pass probability by posterior yield ratio relative to 0.70 baseline.
