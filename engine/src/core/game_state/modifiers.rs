@@ -2473,6 +2473,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             self.card_appearance_source
                 .push((card_id, source.to_string()));
         }
+        self.emit_event(super::GameEvent::MemberAppeared { card_id });
     }
 
     pub fn has_card_appeared_this_turn(&self, card_id: i16) -> bool {
@@ -2721,6 +2722,9 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             );
             self.turn_area_movements.push(event.clone());
             self.position_change_occurred_this_turn = true;
+            self.emit_event(super::GameEvent::AreaMoved {
+                card_id: moved_card_id,
+            });
             // Opponent-caused trigger arm: 「(対戦相手のカードの効果でも
             // 発動する。)」 — when the CAUSER is not the moved card's owner,
             // arm that owner's marked watchers right here, while the cause

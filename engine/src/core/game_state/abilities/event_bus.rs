@@ -2,6 +2,7 @@ use crate::ability::condition::ConditionContext;
 use crate::ability::enums::Zone;
 use crate::card::{Condition, WatchEvent, WatchMask};
 use crate::core::constants::CountCast;
+use crate::core::game_state::state_changes::RecordedState;
 use crate::core::game_state::{AbilityTrigger, GameState};
 use crate::core::player::PlayerId;
 use smallvec::SmallVec;
@@ -18,8 +19,10 @@ use smallvec::SmallVec;
 ///    explicitly onto `GameState::pending_events`, matched once against
 ///    subscribers, and consumed.
 /// 2. **Event-mask-gated dispatch** (`dispatch_event_scan`) computes the active
-///    [`WatchMask`] for the current mutation batch and evaluates **only**
-///    abilities whose `watch_mask()` intersects `active_mask`.
+///    [`WatchMask`] for the current mutation batch (combining emitted
+///    `OrientationChanged` / `MemberAppeared` / `AreaMoved` events with active
+///    batch windows) and evaluates **only** abilities whose `watch_mask()`
+///    intersects `active_mask`.
 ///
 /// See `docs/JIDOU_EVENT_BUS.md` for architecture and the 95-ability map.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +33,16 @@ pub enum GameEvent {
     /// `owner_seat`'s main deck refreshed (Rule 10.2.2.1: waitroom shuffled onto
     /// empty main deck).
     DeckRefreshed { owner_seat: u8 },
+    /// A card's orientation changed (`active ↔ wait` / `rest`).
+    OrientationChanged {
+        card_id: i16,
+        from: RecordedState,
+        to: RecordedState,
+    },
+    /// A member appeared / debuted on stage.
+    MemberAppeared { card_id: i16 },
+    /// A member moved between stage areas (`stage → stage`).
+    AreaMoved { card_id: i16 },
 }
 
 impl GameState {
@@ -54,30 +67,50 @@ impl GameState {
         }
     }
 
-    /// Drain all pending [`GameEvent`]s and enqueue matching pure-push `自動`
-    /// abilities into `ability_queue`. Returns the number of entries enqueued.
-    pub fn flush_events(&mut self) -> usize {
+    /// Drain all pending [`GameEvent`]s, enqueue matching pure-push `自動`
+    /// abilities into `ability_queue`, and return `(enqueued, pushed_mask)`.
+    fn flush_events_with_mask(&mut self) -> (usize, WatchMask) {
         self.collect_pending_player_events();
         if self.pending_events.is_empty() {
-            return 0;
+            return (0, WatchMask::EMPTY);
         }
         let events = core::mem::take(&mut self.pending_events);
         let queued_before = self.ability_queue.len();
+        let mut pushed_mask = WatchMask::EMPTY;
         for event in events {
-            self.dispatch_game_event(event);
+            pushed_mask |= self.dispatch_game_event(event);
         }
         let enqueued = self.ability_queue.len().saturating_sub(queued_before);
-        log::debug!("[EVENT_BUS] flush complete enqueued={}", enqueued);
-        enqueued
+        log::debug!(
+            "[EVENT_BUS] flush complete enqueued={} pushed_mask={:?}",
+            enqueued,
+            pushed_mask
+        );
+        (enqueued, pushed_mask)
     }
 
-    fn dispatch_game_event(&mut self, event: GameEvent) {
+    /// Drain all pending [`GameEvent`]s and enqueue matching pure-push `自動`
+    /// abilities into `ability_queue`. Returns the number of entries enqueued.
+    pub fn flush_events(&mut self) -> usize {
+        self.flush_events_with_mask().0
+    }
+
+    fn dispatch_game_event(&mut self, event: GameEvent) -> WatchMask {
         match event {
             GameEvent::PlacedInSuccessZone {
                 card_id,
                 owner_seat,
-            } => self.dispatch_placed_in_success_zone(card_id, owner_seat),
-            GameEvent::DeckRefreshed { owner_seat } => self.dispatch_deck_refreshed(owner_seat),
+            } => {
+                self.dispatch_placed_in_success_zone(card_id, owner_seat);
+                WatchMask::EMPTY
+            }
+            GameEvent::DeckRefreshed { owner_seat } => {
+                self.dispatch_deck_refreshed(owner_seat);
+                WatchMask::EMPTY
+            }
+            GameEvent::OrientationChanged { .. } => WatchMask::STATE_CHANGED,
+            GameEvent::MemberAppeared { .. } => WatchMask::APPEARANCE,
+            GameEvent::AreaMoved { .. } => WatchMask::AREA_MOVED,
         }
     }
 
@@ -243,7 +276,7 @@ impl GameState {
         if self.yell_occurred || self.re_yell_occurred || !self.revealed_cards.is_empty() {
             mask |= WatchMask::YELL_REVEALED;
         }
-        if !self.recently_state_changed.is_empty() || !self.turn_state_changes.is_empty() {
+        if !self.recently_state_changed.is_empty() {
             mask |= WatchMask::STATE_CHANGED;
         }
         if !self.recently_appeared_cards.is_empty()
@@ -378,11 +411,12 @@ impl GameState {
         #[cfg(not(feature = "no_std"))]
         let _timer = crate::timer::Timer::start("trig::auto_scan");
 
-        // 1. Always flush explicit push events (PlacedInSuccessZone, DeckRefreshed).
-        self.flush_events();
+        // 1. Always flush explicit push events (PlacedInSuccessZone, DeckRefreshed,
+        //    OrientationChanged, MemberAppeared, AreaMoved).
+        let (_pushed_enqueued, pushed_mask) = self.flush_events_with_mask();
 
         let queued_before = self.ability_queue.len();
-        let active_mask = self.active_event_mask(moved_cards);
+        let active_mask = self.active_event_mask(moved_cards) | pushed_mask;
         let skip_key = self.just_completed_ability_key;
         let same_batch = self.just_completed_batch_matches(moved_cards);
         let mut to_enqueue: SmallVec<[(i16, usize); 4]> = SmallVec::new();
@@ -639,6 +673,7 @@ impl GameState {
                 } else {
                     self.player2.refresh();
                 }
+                self.flush_events();
                 log::debug!(
                     "[AUTO_REFRESH] queued_new={} player={} deck_emptied_by_effect=true",
                     self.ability_queue.len() - queued_before,

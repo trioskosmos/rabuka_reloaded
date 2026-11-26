@@ -1177,13 +1177,10 @@ pub(crate) fn card_matches_count_filters(
                 // members can each sit at u8::MAX.
                 let mut total_cost: u8 = 0;
                 for card_id in &player.stage.stage {
-                    if *card_id != -1 {
-                        if let Some(card) = self.game_state.card_database.get_card(*card_id) {
-                            total_cost = total_cost.saturating_add(crate::constants::effective_stat(
-                                card.cost.unwrap_or(0),
-                                self.game_state.mods.get_cost_modifier(*card_id),
-                            ));
-                        }
+                    if *card_id != -1 && self.game_state.card_database.get_card(*card_id).is_some()
+                    {
+                        total_cost =
+                            total_cost.saturating_add(self.effective_condition_cost(*card_id));
                     }
                 }
                 total_cost
@@ -1264,11 +1261,7 @@ pub(crate) fn card_matches_count_filters(
                     continue;
                 }
             }
-            let base = card_db.get_card(id).and_then(|c| c.cost).unwrap_or(0);
-            let cost = crate::constants::effective_stat(
-                base,
-                self.game_state.mods.get_cost_modifier(id),
-            );
+            let cost = self.effective_condition_cost(id);
             matched_min = Some(matched_min.map_or(cost, |m: u8| m.min(cost)));
         }
         log::debug!(
@@ -1367,13 +1360,7 @@ pub(crate) fn card_matches_count_filters(
                 return source
                     .iter()
                     .filter(|&&id| ct.is_none() || util::card_matches_type(card_db, id, ct))
-                    .map(|&id| {
-                        let base = card_db.get_card(id).and_then(|c| c.cost).unwrap_or(0);
-                        crate::constants::effective_stat(
-                            base,
-                            self.game_state.mods.get_cost_modifier(id),
-                        )
-                    })
+                    .map(|&id| self.effective_condition_cost(id))
                     .sum();
             }
             // comparison_type=cost + comparison_target=self means individual
@@ -1401,10 +1388,7 @@ pub(crate) fn card_matches_count_filters(
                         continue;
                     }
                     if let Some(base) = card_db.get_card(id).and_then(|c| c.cost) {
-                        let v = crate::constants::effective_stat(
-                            base,
-                            self.game_state.mods.get_cost_modifier(id),
-                        );
+                        let v = self.game_state.mods.effective_cost(id, base);
                         if v > max_cost {
                             max_cost = v;
                         }
@@ -1438,13 +1422,7 @@ pub(crate) fn card_matches_count_filters(
                             }
                             true
                         })
-                        .map(|id| {
-                            let base = card_db.get_card(id).and_then(|c| c.cost).unwrap_or(0);
-                            crate::constants::effective_stat(
-                                base,
-                                self.game_state.mods.get_cost_modifier(id),
-                            )
-                        })
+                        .map(|id| self.effective_condition_cost(id))
                         .sum();
                     return total;
                 }

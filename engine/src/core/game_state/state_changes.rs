@@ -198,6 +198,7 @@ impl GameState {
             from,
             to,
         ));
+        self.emit_event(super::GameEvent::OrientationChanged { card_id, from, to });
     }
 
     /// Close the visibility window NOW — every watcher that could read these

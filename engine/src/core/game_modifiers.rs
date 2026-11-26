@@ -681,6 +681,20 @@ impl GameModifiers {
         self.cost_modifiers.get(&card_id).map(|e| e.set).filter(|&v| v != 0)
     }
 
+    /// Single source of truth for a card's effective cost given its printed `base`:
+    /// an active `set` override (`コストはNになる`) replaces `base`, and `additive`
+    /// deltas apply on top (clamped to `[0, 255]`). Never double-counts `set` onto
+    /// `base` (Q305) and never subtracts positive increases.
+    pub fn effective_cost(&self, card_id: i16, base: u8) -> u8 {
+        match self.cost_modifiers.get(&card_id) {
+            Some(e) if e.set != 0 => {
+                crate::constants::saturate_u8(i32::from(e.set) + i32::from(e.additive))
+            }
+            Some(e) => crate::constants::floored_cost(base, e.additive),
+            None => base,
+        }
+    }
+
     pub fn set_cost_modifier(&mut self, card_id: i16, value: i16) {
         self.cost_modifiers.entry(card_id).or_default().set = value;
     }

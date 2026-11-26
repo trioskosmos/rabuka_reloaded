@@ -35,10 +35,7 @@ impl<'a> ConditionContext<'a> {
             .get_card(id)
             .and_then(|c| c.cost)
             .unwrap_or(0);
-        let effective = match set {
-            Some(v) if v != 0 => crate::constants::saturate_u8(i32::from(v)),
-            _ => crate::constants::floored_cost(base, additive),
-        };
+        let effective = mods.effective_cost(id, base);
         let op = condition
             .get_cost_limit_operator()
             .map(|o| o.as_str())

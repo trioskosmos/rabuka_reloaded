@@ -186,13 +186,10 @@ impl<'a> ConditionContext<'a> {
             let Some(&selected_id) = self.selected_card_ids.last() else {
                 return false;
             };
-            let Some(selected) = self.game_state.card_database.get_card(selected_id) else {
+            if self.game_state.card_database.get_card(selected_id).is_none() {
                 return false;
-            };
-            let cost = crate::constants::effective_stat(
-                selected.cost.unwrap_or(0),
-                self.game_state.mods.get_cost_modifier(selected_id),
-            );
+            }
+            let cost = self.effective_condition_cost(selected_id);
             return compare_counts(
                 condition.get_operator(),
                 cost,
@@ -356,10 +353,7 @@ impl<'a> ConditionContext<'a> {
 
     fn evaluate_activating_cost(&self, condition: &Condition, act: i16) -> bool {
         let printed = self.printed_cost(act);
-        let effective = crate::constants::effective_stat(
-            printed,
-            self.game_state.mods.get_cost_modifier(act),
-        );
+        let effective = self.effective_condition_cost(act);
         let threshold = condition.get_count().unwrap_or(0);
         let op = condition.get_operator().unwrap_or(">=");
         log::debug!(target: "rabuka_engine::ability::condition::card",
@@ -490,13 +484,7 @@ impl<'a> ConditionContext<'a> {
             })
             .unwrap_or(0);
         if ctype == "cost" {
-            // `get_cost_modifier` is a signed delta (+N = cost increase,
-            // -N = cost reduction); `floored_cost` adds the signed delta and
-            // floors at 0 (matches `effective_stat` above and `player.rs`).
-            crate::constants::floored_cost(
-                base,
-                self.game_state.mods.get_cost_modifier(act_id),
-            )
+            self.game_state.mods.effective_cost(act_id, base)
         } else {
             base
         }
@@ -558,12 +546,7 @@ impl<'a> ConditionContext<'a> {
         cards
             .iter()
             .filter(|&&id| self.matches_condition_groups_and_type(condition, id))
-            .map(|&id| {
-                i32::from(crate::constants::effective_stat(
-                    self.printed_cost(id),
-                    self.game_state.mods.get_cost_modifier(id),
-                ))
-            })
+            .map(|&id| i32::from(self.effective_condition_cost(id)))
             .sum()
     }
 
@@ -680,15 +663,8 @@ impl<'a> ConditionContext<'a> {
     /// "Effective" means after the constant cost modifiers: a comparison the
     /// card text writes is about what the card actually costs in this state.
     pub(crate) fn total_effective_cost(&self, ids: &[i16]) -> u8 {
-        let card_db = &self.game_state.card_database;
         ids.iter()
-            .map(|&id| {
-                let base = card_db.get_card(id).and_then(|c| c.cost).unwrap_or(0);
-                crate::constants::effective_stat(
-                    base,
-                    self.game_state.mods.get_cost_modifier(id),
-                )
-            })
+            .map(|&id| self.effective_condition_cost(id))
             .sum()
     }
 

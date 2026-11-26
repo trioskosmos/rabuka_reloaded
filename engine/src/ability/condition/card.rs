@@ -139,11 +139,7 @@ impl<'a> ConditionContext<'a> {
     /// `None` when the card id is unknown to the database.
     pub(crate) fn modified_cost(&self, cid: i16) -> Option<u8> {
         let card = self.game_state.card_database.get_card(cid)?;
-        let cost = card.cost.unwrap_or(0);
-        Some(crate::constants::effective_stat(
-            cost,
-            self.game_state.mods.get_cost_modifier(cid),
-        ))
+        Some(self.game_state.mods.effective_cost(cid, card.cost.unwrap_or(0)))
     }
 
     /// Count DISTINCT heart-color types present across `cards`, gated on
