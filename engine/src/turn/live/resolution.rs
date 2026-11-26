@@ -180,18 +180,7 @@ impl TurnEngine {
                 }
                 if card.need_heart.is_none() {
                     snap.lives[i].passed = true;
-                    let base_score = card.get_score();
-                    let set_score = game_state.mods.get_score_set_modifier(lc_id);
-                    let additive = game_state.mods.get_score_modifier(lc_id) - set_score;
-                    // A non-zero set replaces the printed score outright, so
-                    // the two are selected, never added. `overridden_stat`
-                    // because the set half is a modifier, not a printed u8.
-                    let effective = if set_score != 0 {
-                        crate::constants::overridden_stat(set_score, additive)
-                    } else {
-                        crate::constants::effective_stat(base_score, additive)
-                    };
-                    snap.lives[i].score = effective;
+                    snap.lives[i].score = game_state.mods.effective_score(lc_id, card.get_score());
                     continue;
                 }
                 let nh = card.need_heart.as_ref().unwrap();
@@ -320,15 +309,7 @@ impl TurnEngine {
                 snap.lives[i].required = required_arr;
                 snap.lives[i].filled = filled;
                 snap.lives[i].passed = passed;
-                let base_score = card.get_score();
-                let set_score = game_state.mods.get_score_set_modifier(lc_id);
-                let additive = game_state.mods.get_score_modifier(lc_id) - set_score;
-                let effective = if set_score != 0 {
-                    crate::constants::overridden_stat(set_score, additive)
-                } else {
-                    crate::constants::effective_stat(base_score, additive)
-                };
-                snap.lives[i].score = effective;
+                snap.lives[i].score = game_state.mods.effective_score(lc_id, card.get_score());
             }
         }
     }

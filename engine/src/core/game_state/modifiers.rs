@@ -2736,6 +2736,12 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                     &event.cause_player_id,
                 );
             }
+        } else {
+            self.emit_event(super::GameEvent::CardMoved {
+                card_id: moved_card_id,
+                from: crate::ability::enums::Zone::from_str(source_zone),
+                to: crate::ability::enums::Zone::from_str(dest_zone),
+            });
         }
         // Track in cards_moved_this_turn for fast O(1) lookups
         self.cards_moved_this_turn.push(moved_card_id);

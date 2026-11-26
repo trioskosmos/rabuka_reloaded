@@ -2650,18 +2650,7 @@ pub fn filter_current_blade(
         .into_iter()
         .filter(|&cid| {
             let base = gs.card_database.get_card(cid).map(|c| c.blade).unwrap_or(0);
-            let set = gs.mods.get_blade_set_modifier(cid);
-            // `get_*_modifier` is set + additive, so the additive alone is the
-            // total minus the set.
-            let additive = gs.mods.get_blade_modifier(cid) - set;
-            // A non-zero set REPLACES the printed blade, so the printed value
-            // must not also be in the base — hence the selection, and hence
-            // `overridden_stat` rather than `effective_stat`.
-            let total = if set != 0 {
-                crate::constants::overridden_stat(set, additive)
-            } else {
-                crate::constants::effective_stat(base, additive)
-            };
+            let total = gs.mods.effective_blade(cid, base);
             compare_counts(Some(op), total, bl)
         })
         .collect()

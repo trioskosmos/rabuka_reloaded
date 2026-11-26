@@ -192,8 +192,7 @@ impl AbilityResolver {
                 // `i32` for the same reason as the limit being compared against
                 // it: a negative modifier is a legal blade value here and must
                 // survive the addition rather than floor at zero.
-                let current_blade =
-                    i32::from(base_blade) + i32::from(gs.mods.get_blade_modifier(cid));
+                let current_blade = gs.mods.effective_blade_signed(cid, base_blade);
                 let blade = if original_blade {
                     i32::from(base_blade)
                 } else {

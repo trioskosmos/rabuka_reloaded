@@ -34,3 +34,25 @@ fn effective_cost_set_override_replaces_base_without_double_counting() {
     mods.add_cost_modifier(10, -20);
     assert_eq!(mods.effective_cost(10, 15), 1, "set + negative additive floors at 1 (OCG min member cost)");
 }
+
+#[test]
+fn effective_blade_and_score_replace_base_on_set_without_double_counting() {
+    let mut mods = GameModifiers::new();
+
+    // Blade: base + additive, then set override replacing base.
+    assert_eq!(mods.effective_blade(1, 3), 3);
+    mods.add_blade_modifier(1, 2);
+    assert_eq!(mods.effective_blade(1, 3), 5);
+    mods.set_blade_modifier(1, 4);
+    assert_eq!(mods.effective_blade(1, 3), 6, "set(4) + additive(2) = 6, not base(3)+6");
+    mods.add_blade_modifier(1, -10);
+    assert_eq!(mods.effective_blade(1, 3), 0, "u8 variant floors at 0");
+    assert_eq!(mods.effective_blade_signed(1, 3), -4, "signed variant preserves negative value");
+
+    // Score: base + additive, then set override replacing base.
+    assert_eq!(mods.effective_score(2, 5), 5);
+    mods.add_score_modifier(2, 1);
+    assert_eq!(mods.effective_score(2, 5), 6);
+    mods.set_score_modifier(2, 2);
+    assert_eq!(mods.effective_score(2, 5), 3, "set(2) + additive(1) = 3, not base(5)+3");
+}

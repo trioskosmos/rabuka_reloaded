@@ -456,6 +456,27 @@ impl GameModifiers {
             .map_or(0, |e| e.set)
     }
 
+    /// Single source of truth for a card's effective blade count given its
+    /// printed `base`: an active `set` override replaces `base` and `additive`
+    /// stacks on top, clamped to `[0, 255]`.
+    pub fn effective_blade(&self, card_id: i16, base: u8) -> u8 {
+        match self.blade_modifiers.get(&card_id) {
+            Some(e) if e.set != 0 => crate::constants::overridden_stat(e.set, e.additive),
+            Some(e) => crate::constants::effective_stat(base, e.additive),
+            None => base,
+        }
+    }
+
+    /// Signed variant of [`Self::effective_blade`] for comparisons where a
+    /// negative effective blade must survive without flooring at zero.
+    pub fn effective_blade_signed(&self, card_id: i16, base: u8) -> i32 {
+        match self.blade_modifiers.get(&card_id) {
+            Some(e) if e.set != 0 => i32::from(e.set) + i32::from(e.additive),
+            Some(e) => i32::from(base) + i32::from(e.additive),
+            None => i32::from(base),
+        }
+    }
+
     pub fn set_blade_modifier(&mut self, card_id: i16, value: i16) {
         self.blade_modifiers.entry(card_id).or_default().set = value;
     }
@@ -584,6 +605,17 @@ impl GameModifiers {
 
     pub fn get_score_set_modifier(&self, card_id: i16) -> i16 {
         self.score_modifiers.get(&card_id).map_or(0, |e| e.set)
+    }
+
+    /// Single source of truth for a live card's effective score given its
+    /// printed `base`: an active `set` override (`スコアはNになる`) replaces
+    /// `base` and `additive` stacks on top, clamped to `[0, 255]`.
+    pub fn effective_score(&self, card_id: i16, base: u8) -> u8 {
+        match self.score_modifiers.get(&card_id) {
+            Some(e) if e.set != 0 => crate::constants::overridden_stat(e.set, e.additive),
+            Some(e) => crate::constants::effective_stat(base, e.additive),
+            None => base,
+        }
     }
 
     pub fn clear_score_set_modifier(&mut self, card_id: i16) {

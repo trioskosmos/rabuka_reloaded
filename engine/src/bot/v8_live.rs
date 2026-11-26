@@ -963,15 +963,7 @@ fn effective_lives(
             out.push((score, need));
             continue;
         };
-        // Score: identical to `turn::live`'s own resolution. A non-zero `set`
-        // REPLACES the printed score rather than adding to it.
-        let set_score = sim.mods.get_score_set_modifier(cid);
-        let additive = sim.mods.get_score_modifier(cid) - set_score;
-        score = if set_score != 0 {
-            i32::from(crate::constants::overridden_stat(set_score, additive))
-        } else {
-            i32::from(crate::constants::effective_stat(card.get_score(), additive))
-        };
+        score = i32::from(sim.mods.effective_score(cid, card.get_score()));
         // Requirement: the engine's own pipeline, which folds set and additive
         // per-colour modifiers over the printed need.
         if let Some(nh) = card.need_heart.as_ref() {

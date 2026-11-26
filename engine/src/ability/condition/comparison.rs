@@ -405,10 +405,7 @@ impl<'a> ConditionContext<'a> {
         let op = condition.get_operator();
         ids.iter().any(|&id| {
             let original = card_db.get_card(id).and_then(|c| c.score).unwrap_or(0);
-            let current = crate::constants::effective_stat(
-                original,
-                self.game_state.mods.get_score_modifier(id),
-            );
+            let current = self.game_state.mods.effective_score(id, original);
             compare_counts(op, current, original)
         })
     }

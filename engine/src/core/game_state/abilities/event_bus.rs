@@ -43,6 +43,12 @@ pub enum GameEvent {
     MemberAppeared { card_id: i16 },
     /// A member moved between stage areas (`stage → stage`).
     AreaMoved { card_id: i16 },
+    /// A card moved between zones (`from → to`, excluding stage-to-stage area moves).
+    CardMoved {
+        card_id: i16,
+        from: Option<Zone>,
+        to: Option<Zone>,
+    },
 }
 
 impl GameState {
@@ -111,6 +117,7 @@ impl GameState {
             GameEvent::OrientationChanged { .. } => WatchMask::STATE_CHANGED,
             GameEvent::MemberAppeared { .. } => WatchMask::APPEARANCE,
             GameEvent::AreaMoved { .. } => WatchMask::AREA_MOVED,
+            GameEvent::CardMoved { .. } => WatchMask::ZONE_CHANGE,
         }
     }
 

@@ -553,13 +553,7 @@ pub(crate) fn project_live_start_full_cached(
             unplaceable_lives += 1;
         }
 
-        let set_score = sim_ref.mods.get_score_set_modifier(cid);
-        let additive = sim_ref.mods.get_score_modifier(cid) - set_score;
-        let s = if set_score != 0 {
-            i32::from(crate::constants::overridden_stat(set_score, additive))
-        } else {
-            i32::from(crate::constants::effective_stat(card.get_score(), additive))
-        };
+        let s = i32::from(sim_ref.mods.effective_score(cid, card.get_score()));
         total_score += s;
 
         if let Some(nh) = card.need_heart.as_ref() {
