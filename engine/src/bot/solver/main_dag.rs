@@ -1118,6 +1118,27 @@ pub fn ranked_main_candidates(
     out
 }
 
+/// Like [`ranked_main_candidates`], returning `(root_act_idx, total, end_of_main_state)`
+/// so `v19` whole-turn CRN search can roll out from each root action's completed
+/// 3-pass end-of-Main board instead of burning rollout budget finishing Turn `T`.
+pub fn ranked_main_candidates_with_end_state(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+) -> Vec<(usize, f64, GameState)> {
+    if actions.is_empty() || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return Vec::new();
+    }
+    let _v15 = V15LiveGuard::enter();
+    let _rng = RngGuard::new();
+    let db = &gs.card_database;
+    let fair_root = make_fair_search_root(gs, me);
+    let world = run_dag_world(&fair_root, actions, me, db, true);
+    let mut out = world.root_best;
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out
+}
+
 /// Like [`ranked_main_candidates`], also returning the 48-dim ID-free feature
 /// vector of each root candidate's settled end-of-Main board for `v18` pairwise
 /// `ΔQ` distillation (`V18_LOG_PAIRS`).
@@ -2199,6 +2220,83 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
             best_idx = r_idx;
         }
     }
+    actions[best_idx].clone()
+}
+
+/// Fast 2-ply rollout Main-phase actor (`V19_2PLY=1`):
+/// Pass 1 evaluates all distinct root actions with `cheap_next_board_score +
+/// evaluate_live_phase_value_fast`; Pass 2 expands the top-3 children that
+/// still have active energy by up to 3 follow-up actions, so rollout turns
+/// capture 2+2 openings, `use_ability -> deploy`, and multi-step Baton lines
+/// at ~20x the speed of full `choose_main_action`.
+pub fn choose_main_action_2ply(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    if actions.len() <= 1 || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return crate::bot::strategy_v8::choose_action(gs, actions, me);
+    }
+    let db = &gs.card_database;
+    let pass_idx = actions
+        .iter()
+        .position(|a| a.action_type == ActionType::Pass);
+    let root_keep = deduplicate_main_actions(actions);
+    let mut best_idx = pass_idx.unwrap_or(root_keep[0]);
+    let mut best_val =
+        cheap_next_board_score(gs, me, db) + live_solver::evaluate_live_phase_value_fast(gs, me, db);
+
+    let mut p1_children: Vec<(usize, f64, GameState)> = Vec::with_capacity(root_keep.len());
+    for &r_idx in &root_keep {
+        if actions[r_idx].action_type == ActionType::Pass {
+            continue;
+        }
+        let mut child = gs.sim_clone();
+        if crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]).is_err() {
+            continue;
+        }
+        settle_main_clone_fast(&mut child, me);
+        let val = cheap_next_board_score(&child, me, db)
+            + live_solver::evaluate_live_phase_value_fast(&child, me, db);
+        if val > best_val + 1e-6 {
+            best_val = val;
+            best_idx = r_idx;
+        }
+        if child.current_phase == Phase::Main
+            && !child.has_pending_choice()
+            && child.seat_player(me).energy_zone.active_count() > 0
+        {
+            p1_children.push((r_idx, val, child));
+        }
+    }
+
+    // Pass 2: expand top-3 energy-remaining children by up to 3 follow-ups.
+    p1_children.sort_by(|a, b| b.1.total_cmp(&a.1));
+    p1_children.truncate(3);
+    for (r_idx, _, child) in p1_children {
+        let next_acts = game_setup::generate_possible_actions(&child);
+        if next_acts.len() <= 1 {
+            continue;
+        }
+        let next_keep = deduplicate_main_actions(&next_acts);
+        let mut ranked: Vec<(usize, i32)> = next_keep
+            .into_iter()
+            .filter(|&i| next_acts[i].action_type != ActionType::Pass)
+            .map(|i| (i, followup_priority(&next_acts[i], db)))
+            .collect();
+        ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        ranked.truncate(3);
+        for (n_i, _) in ranked {
+            let mut g2 = child.sim_clone();
+            if crate::bin_common::execute_and_settle(&mut g2, &next_acts[n_i]).is_err() {
+                continue;
+            }
+            settle_main_clone_fast(&mut g2, me);
+            let val = cheap_next_board_score(&g2, me, db)
+                + live_solver::evaluate_live_phase_value_fast(&g2, me, db);
+            if val > best_val + 1e-6 {
+                best_val = val;
+                best_idx = r_idx;
+            }
+        }
+    }
+
     actions[best_idx].clone()
 }
 

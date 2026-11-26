@@ -791,7 +791,15 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
       and Config C (`H=2, full_main=4`) `62–58 (51.7%)`.
     - `bp8_2K6640` (100g, where `v17` regressed −6.7 pp): **52–48 (52.0%, P1
       32–18 / P2 20–30)** — reverses `v17`'s BP08 regression.
-    - **Pooled 220g: 118–102 (53.64%, +3.64 pp)** across cup + BP08.
+    - `hasunosora_cup` seed 11 (120g): `60–60 (50.0%, P1 25–35 / P2 35–25)`.
+    - `5CP3Z idou` holdout seed 23 (120g): `60–60 (50.0%, P1 30–30 / P2 30–30)`.
+    - **Pooled 460g: 238–222 (51.74%)** — weaker and 2× slower than **`v18`**
+      (`H=12` full-game terminal: **322–278 = 53.67%** across 600g, 6/6 cells ≥ 50%,
+      0.7–0.9 gps). Three `v19` arms all measured worse on `5CP3Z idou` (120g)
+      and stay default OFF: `V19_2PLY=1` `60–60 (50.0%)`, `V19_RB_LEAF=1`
+      `61–59 (50.8%)`, `V19_WHOLE_TURN=1` `60–60 (50.0%)` (freezes Turn `T`
+      draw across CRN worlds). Key lesson: **playing to real terminal ±1 (`H=12`,
+      like `v18`) beats truncating at `H=3` with a horizon leaf.**
   - **Role-A ID-free Pairwise `ΔQ` Distillation `v2` (`models/pair_residual_v2.bin`, default OFF — SIGNIFICANT ZERO-SHOT UNSEEN-DECK GAIN):**
     Hardened all 48 feature clamps + bounded residual output (`0.35 * tanh(v)`)
     in `pair_residual.rs` and `train_pair_residual.py` (dropout 0.15, cosine LR).

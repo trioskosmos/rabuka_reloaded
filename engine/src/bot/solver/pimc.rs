@@ -1008,6 +1008,7 @@ fn rollout_action_v19(
     db: &CardDatabase,
     full_main_rem: &mut u8,
     full_choice_rem: &mut u8,
+    use_2ply: bool,
 ) -> Action {
     if actions.len() <= 1 {
         return actions[0].clone();
@@ -1031,6 +1032,8 @@ fn rollout_action_v19(
             } else if *full_main_rem > 0 {
                 *full_main_rem -= 1;
                 main_dag::choose_main_action(sim, actions, actor)
+            } else if use_2ply {
+                main_dag::choose_main_action_2ply(sim, actions, actor)
             } else {
                 main_dag::choose_main_action_fast(sim, actions, actor)
             }
@@ -1046,6 +1049,76 @@ fn rollout_action_v19(
     }
 }
 
+/// Pure Rao-Blackwellized Bellman horizon leaf (`V19_RB_LEAF=1`):
+/// - Terminal win/loss/draw: exact ±1 / 0.
+/// - Non-terminal: exact 18-state `MacroValueTable::for_board_advantage` (with
+///   energy lead folded into board advantage, ZERO double-counting of `succ_diff`)
+///   minus exact hypergeometric next-turn live-starvation risk when holding 0
+///   lives in hand (symmetric for opponent's public hand size = 0).
+fn eval_rollout_leaf_rb(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let p = sim.seat_player(me);
+    let opp = sim.seat_player(1 - me);
+    match sim.game_result {
+        GameResult::FirstAttackerWins => return if p.is_first_attacker { 1.0 } else { -1.0 },
+        GameResult::SecondAttackerWins => return if !p.is_first_attacker { 1.0 } else { -1.0 },
+        GameResult::Draw => return 0.0,
+        GameResult::Ongoing => {}
+    }
+
+    let my_succ = p.success_live_card_zone.cards.len();
+    let opp_succ = opp.success_live_card_zone.cards.len();
+    if my_succ >= 3 && opp_succ < 3 {
+        return 1.0;
+    }
+    if opp_succ >= 3 && my_succ < 3 {
+        return -1.0;
+    }
+    if my_succ >= 3 && opp_succ >= 3 {
+        return 0.0;
+    }
+
+    let my_power = v8_model::supply_hearts(sim, me, db) as f64
+        + 0.72 * v8_model::active_blades(sim, me, db) as f64;
+    let opp_power = v8_model::supply_hearts(sim, 1 - me, db) as f64
+        + 0.72 * v8_model::active_blades(sim, 1 - me, db) as f64;
+    let e_diff = (p.energy_zone.cards.len() as i32 - opp.energy_zone.cards.len() as i32) as f64;
+    let board_adv = ((my_power - opp_power + 1.2 * e_diff) / 24.0).clamp(-0.14, 0.14);
+    let table = MacroValueTable::for_board_advantage(board_adv);
+    let v = table.value(my_succ, opp_succ, p.is_first_attacker);
+
+    // Exact hypergeometric live-starvation risk: if we hold 0 lives in hand,
+    // price the probability of failing to draw a live before next check.
+    let my_hand_lives = p
+        .hand
+        .cards
+        .iter()
+        .filter(|&&cid| {
+            db.get_card(cid)
+                .is_some_and(|c| c.card_type == crate::card::CardType::Live)
+        })
+        .count();
+    let starve_pen = if my_hand_lives == 0 {
+        let dk_n = p.main_deck.cards.len();
+        let dk_lives = p
+            .main_deck
+            .cards
+            .iter()
+            .filter(|&&cid| {
+                db.get_card(cid)
+                    .is_some_and(|c| c.card_type == crate::card::CardType::Live)
+            })
+            .count();
+        let p_draw_live = super::mulligan::p_hit_at_least_one(dk_n, dk_lives, 2);
+        // Fold penalty in Bellman win-prob units (~0.18 when forced to fold).
+        (1.0 - p_draw_live) * 0.14
+    } else {
+        0.0
+    };
+
+    let hand_diff = (p.hand.cards.len() as i32 - opp.hand.cards.len() as i32).clamp(-4, 4) as f64;
+    v - starve_pen + 0.006 * hand_diff
+}
+
 fn rollout_v19(
     sim: &mut GameState,
     me: u8,
@@ -1053,6 +1126,8 @@ fn rollout_v19(
     horizon: u8,
     full_main_budget: u8,
     full_choice_budget: u8,
+    use_2ply: bool,
+    use_rb_leaf: bool,
 ) -> f64 {
     let db = sim.card_database.clone();
     let target_turn = start_turn.saturating_add(horizon);
@@ -1072,12 +1147,17 @@ fn rollout_v19(
             &db,
             &mut full_main_rem,
             &mut full_choice_rem,
+            use_2ply,
         );
         if crate::bin_common::execute_and_settle(sim, &chosen).is_err() {
             break;
         }
     }
-    eval_rollout_leaf_v18(sim, me, &db)
+    if use_rb_leaf {
+        eval_rollout_leaf_rb(sim, me, &db)
+    } else {
+        eval_rollout_leaf_v18(sim, me, &db)
+    }
 }
 
 /// **`v19` (`BotKind::V19`) — Exact Paired-CRN Adaptive Engine Search.**
@@ -1160,10 +1240,24 @@ pub fn choose_action_v19(gs: &GameState, actions: &[Action], me: u8) -> Action {
             .filter(|&n: &u8| n <= 8)
             .unwrap_or(1)
     );
+    let use_2ply: bool = super::variant::env_once!(bool, super::variant::env_flag("V19_2PLY"));
+    let use_rb_leaf: bool =
+        super::variant::env_once!(bool, super::variant::env_flag("V19_RB_LEAF"));
+    let whole_turn: bool =
+        super::variant::env_once!(bool, super::variant::env_flag("V19_WHOLE_TURN"));
 
+    let mut end_states: Vec<(usize, GameState)> = Vec::new();
     let ranked: Vec<(usize, f64)> = if is_main_choice {
         let _v15 = main_dag::V15LiveGuard::enter();
         choice_eval::ranked_main_choice_candidates(gs, actions, me)
+    } else if whole_turn {
+        let full = main_dag::ranked_main_candidates_with_end_state(gs, actions, me);
+        let mut r = Vec::with_capacity(full.len());
+        for (idx, total, st) in full {
+            r.push((idx, total));
+            end_states.push((idx, st));
+        }
+        r
     } else {
         main_dag::ranked_main_candidates(gs, actions, me)
             .into_iter()
@@ -1209,11 +1303,41 @@ pub fn choose_action_v19(gs: &GameState, actions: &[Action], me: u8) -> Action {
     let mut alive: Vec<bool> = vec![true; n_cands];
     let mut alive_cnt = n_cands;
 
+    // Pre-build end-of-Main states (with `Pass` applied so `me`'s Main phase is
+    // finished) for `V19_WHOLE_TURN=1`.
+    let cand_end_states: Vec<Option<GameState>> = if whole_turn && !is_main_choice {
+        cands
+            .iter()
+            .map(|&(act_idx, _)| {
+                let mut st = end_states
+                    .iter()
+                    .find(|(i, _)| *i == act_idx)?
+                    .1
+                    .sim_clone();
+                if st.current_phase == Phase::Main && !st.has_pending_choice() {
+                    let pass_act = game_setup::generate_possible_actions(&st)
+                        .into_iter()
+                        .find(|a| a.action_type == game_setup::ActionType::Pass);
+                    if let Some(pa) = pass_act {
+                        let _ = crate::bin_common::execute_and_settle(&mut st, &pa);
+                    }
+                }
+                Some(st)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     for d_i in 0..max_d {
         if alive_cnt <= 1 {
             break;
         }
-        let det_base = determinize_fair(gs, me, d_i as u64 + 1);
+        let det_base = if whole_turn && !is_main_choice {
+            None
+        } else {
+            Some(determinize_fair(gs, me, d_i as u64 + 1))
+        };
         for c_i in 0..n_cands {
             if !alive[c_i] {
                 continue;
@@ -1223,19 +1347,38 @@ pub fn choose_action_v19(gs: &GameState, actions: &[Action], me: u8) -> Action {
                     ^ ((d_i as u32).wrapping_mul(65537))
                     ^ (me as u32).wrapping_mul(131),
             );
-            let mut sim = det_base.clone();
-            let v = if crate::bin_common::execute_and_settle(&mut sim, &actions[cands[c_i].0]).is_ok()
-            {
-                rollout_v19(
-                    &mut sim,
-                    me,
-                    start_turn,
-                    horizon,
-                    full_main_budget,
-                    full_choice_budget,
-                )
+            let v = if whole_turn && !is_main_choice {
+                if let Some(ref end_st) = cand_end_states[c_i] {
+                    let mut sim = determinize_fair(end_st, me, d_i as u64 + 1);
+                    rollout_v19(
+                        &mut sim,
+                        me,
+                        start_turn,
+                        horizon,
+                        full_main_budget,
+                        full_choice_budget,
+                        use_2ply,
+                        use_rb_leaf,
+                    )
+                } else {
+                    -1.0
+                }
             } else {
-                -1.0
+                let mut sim = det_base.as_ref().unwrap().clone();
+                if crate::bin_common::execute_and_settle(&mut sim, &actions[cands[c_i].0]).is_ok() {
+                    rollout_v19(
+                        &mut sim,
+                        me,
+                        start_turn,
+                        horizon,
+                        full_main_budget,
+                        full_choice_budget,
+                        use_2ply,
+                        use_rb_leaf,
+                    )
+                } else {
+                    -1.0
+                }
             };
             samples[c_i].push(v);
         }
