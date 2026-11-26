@@ -1298,7 +1298,17 @@ impl TurnEngine {
         player_id: &str,
     ) -> Option<usize> {
         player.live_card_zone.cards.iter().position(|&cid| {
-            game_state.can_place_card_in_zone(cid, Zone::SuccessLiveZone.to_str(), player_id)
+            // Rule 8.4.7 only a LIVE card may be placed in the success zone.
+            // `can_place_card_in_zone` checks printed/dynamic restrictions but
+            // not card type, so a member still in the zone (e.g. Q213 eviction
+            // skipped for one seat) must be rejected here as well — same filter
+            // `build_success_zone_choice` already applies.
+            (std::env::var("V15_OLD_Q213").as_deref() == Ok("1")
+                || game_state
+                    .card_database
+                    .get_card(cid)
+                    .is_some_and(|c| c.is_live()))
+                && game_state.can_place_card_in_zone(cid, Zone::SuccessLiveZone.to_str(), player_id)
         })
     }
 

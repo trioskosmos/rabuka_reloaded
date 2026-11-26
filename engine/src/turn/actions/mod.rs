@@ -3,6 +3,7 @@ pub mod choice_resume;
 use choice_resume::{ChoiceContinuation, CompletionCommon, SkipReason};
 use crate::ability::enums::{ActionType, ConditionType, Zone};
 use crate::ability::types::ChoiceRoute;
+use crate::bot::solver::variant;
 use crate::card::CardDatabase;
 use crate::game_state::GameState;
 use crate::game_state::Phase;
@@ -1982,6 +1983,16 @@ impl super::TurnEngine {
                 })
                 .collect()
         };
+        if variant::env_flag("V15_TRACE_EVICT") {
+            eprintln!(
+                "[Q213_EVICT] t{} phase={:?} seat={} zone={:?} invalids={:?}",
+                game_state.turn_number,
+                game_state.current_phase,
+                seat,
+                game_state.seat_player(seat).live_card_zone.cards,
+                invalids.iter().map(|&(_, id, _)| id).collect::<Vec<_>>()
+            );
+        }
         if invalids.is_empty() {
             log::debug!(
                 "[Q213_EVICT] seat={seat} live_zone={:?} — nothing to evict, all live",

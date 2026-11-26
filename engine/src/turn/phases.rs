@@ -317,12 +317,24 @@ impl super::TurnEngine {
                     // VOID — identical games failed, 169,561 actions against 169,462. So
                     // something depends on the state being validated on BOTH sides of the
                     // eviction, and it was not worth +1.1% to find out what.
-                    let evicted = [
-                        game_state.seat_index_by_id(&first_attacker_id),
-                        game_state.seat_index_by_id(&second_attacker_id),
-                    ]
-                    .into_iter()
-                    .any(|seat| Self::evict_non_live_from_live_slot(game_state, seat));
+                    // Both seats MUST be evicted. `.any()` short-circuits on the
+                    // first `true`, so if the first attacker had junk to evict
+                    // the second attacker's member cards stayed in the live zone.
+                    // Rule 8.3.4 makes the reveal/evict each performer's own turn,
+                    // so a second attacker's junk must leave too: otherwise rule
+                    // 8.4.3.2 sees a non-empty zone, awards a free win, and rule
+                    // 8.4.7 moves a MEMBER card into the success zone.
+                    let first_seat = game_state.seat_index_by_id(&first_attacker_id);
+                    let second_seat = game_state.seat_index_by_id(&second_attacker_id);
+                    let evicted = if std::env::var("V15_OLD_Q213").as_deref() == Ok("1") {
+                        [first_seat, second_seat]
+                            .into_iter()
+                            .any(|seat| Self::evict_non_live_from_live_slot(game_state, seat))
+                    } else {
+                        let a = Self::evict_non_live_from_live_slot(game_state, first_seat);
+                        let b = Self::evict_non_live_from_live_slot(game_state, second_seat);
+                        a || b
+                    };
                     if evicted {
                         Self::check_timing(game_state);
                     }
