@@ -81,10 +81,7 @@ pub fn distinct_cost_units(
         let Some(card) = card_db.get_card(cid) else {
             continue;
         };
-        seen.insert(crate::constants::effective_stat(
-            card.cost.unwrap_or(0),
-            mods.get_cost_modifier(cid),
-        ));
+        seen.insert(mods.effective_cost(cid, card.cost.unwrap_or(0)));
     }
     seen.len().u8_count()
 }

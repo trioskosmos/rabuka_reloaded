@@ -33,6 +33,75 @@ enum HeartTotal {
     Value(u8),
 }
 
+/// Typed dispatch classification for `comparison_condition` nodes.
+///
+/// Replaces the ad-hoc `if` cascade in `evaluate_comparison_condition` so every
+/// specialised comparison subject has an explicit variant and a single
+/// `classify_comparison` priority table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ComparisonKind<'a> {
+    /// D22: property of `previous_selected` compared against the activating member.
+    SelectedVsSelfProperty,
+    /// Effective cost of `previous_selected` compared against a printed threshold.
+    SelectedCostBound,
+    /// Per-turn cost-payment history of the activating member (`paid_cost_this_turn`).
+    PaidCostThisTurn,
+    /// Opponent active energy minus own active energy (`energy_relative`).
+    RelativeEnergy,
+    /// Effective cost of the activating card (`location: "activating_card"`).
+    ActivatingCardCost,
+    /// Current score vs printed original score (`original_value: true, score`).
+    OriginalScore,
+    /// Front-area member comparison (`position: "front"`).
+    FrontPosition,
+    /// Specific stage-position member cost comparison (`position: <area>, cost`).
+    PositionCost(&'a str),
+    /// General zone / aggregate numeric count or value comparison.
+    GenericNumeric,
+}
+
+fn classify_comparison(condition: &Condition) -> ComparisonKind<'_> {
+    let ref_card = condition.get_reference_card();
+    let cmp_type = condition.get_comparison_type();
+    let cmp_target = condition.get_comparison_target();
+
+    if ref_card == Some("previous_selected")
+        && cmp_target == Some(ComparisonTarget::Self_)
+        && matches!(cmp_type, Some("hearts" | "cost" | "blade"))
+    {
+        return ComparisonKind::SelectedVsSelfProperty;
+    }
+    if ref_card == Some("previous_selected")
+        && cmp_type == Some("cost")
+        && cmp_target != Some(ComparisonTarget::Self_)
+    {
+        return ComparisonKind::SelectedCostBound;
+    }
+    if condition.get_paid_cost_this_turn() == Some(true) {
+        return ComparisonKind::PaidCostThisTurn;
+    }
+    if cmp_type == Some("energy_relative") {
+        return ComparisonKind::RelativeEnergy;
+    }
+    if cmp_type == Some("cost") && condition.get_location() == Some("activating_card") {
+        return ComparisonKind::ActivatingCardCost;
+    }
+    if condition.get_original_value() == Some(true) && cmp_type == Some("score") {
+        return ComparisonKind::OriginalScore;
+    }
+    if let Some(pos) = condition.get_position() {
+        if pos.get_position() == Some("front") {
+            return ComparisonKind::FrontPosition;
+        }
+        if cmp_type == Some("cost") {
+            if let Some(position) = pos.get_position() {
+                return ComparisonKind::PositionCost(position);
+            }
+        }
+    }
+    ComparisonKind::GenericNumeric
+}
+
 impl<'a> ConditionContext<'a> {
     /// D22 — the property comparison between the previously selected card and
     /// the activating member.
@@ -149,103 +218,60 @@ impl<'a> ConditionContext<'a> {
         if let Some(v) = self.evaluate_check_self_condition(condition) {
             return v;
         }
-        // D22 — a PROPERTY of the previously selected card compared against the
-        // activating member. PL!N-bp3-011-P/R ミア・テイラー's 登場 has three such
-        // gates (shared heart colour / equal cost / equal printed blade), all
-        // emitted by the parser as comparison_condition +
-        // reference_card=previous_selected + comparison_target=self. Without this
-        // branch they carried `comparison_type: "equality"` and fell through to
-        // the generic numeric path, where a missing operand read as 0 and the
-        // gate was trivially satisfied — the blade was granted for every member,
-        // and even with no member on stage.
-        if condition.get_reference_card() == Some("previous_selected")
-            && condition.get_comparison_target() == Some(ComparisonTarget::Self_)
-            && matches!(
-                condition.get_comparison_type(),
-                Some("hearts") | Some("cost") | Some("blade")
-            )
-        {
-            return self.evaluate_selected_vs_self_property(condition);
-        }
-        // 「そのメンバーのコストが15以上の場合」 — a property of the previously
-        // selected card compared against a PRINTED number, not against the
-        // activating card. Only PL!N-PR-036-PR prints it: its first sequential
-        // step picks 1 『虹ヶ咲』 member and grants heart03, the second grants one
-        // more when THAT member's cost is 15+.
-        //
-        // The subject is the same `selected_card_ids.last()` the D22 branch above
-        // reads, but the operand is the printed bound, so it cannot reuse
-        // `evaluate_selected_vs_self_property`. Without this branch the condition
-        // had no subject, fell through to the numeric path below and compared the
-        // ACTIVATING card's cost (2) against 15 — the bonus never applied, so the
-        // card silently granted half of what it prints.
-        if condition.get_reference_card() == Some("previous_selected")
-            && condition.get_comparison_type() == Some("cost")
-            && condition.get_comparison_target() != Some(ComparisonTarget::Self_)
-        {
-            let Some(&selected_id) = self.selected_card_ids.last() else {
-                return false;
-            };
-            if self.game_state.card_database.get_card(selected_id).is_none() {
-                return false;
+        let kind = classify_comparison(condition);
+        log::debug!(
+            target: "rabuka_engine::ability::condition::comparison",
+            "[CMP_DISPATCH] kind={:?} type={:?} loc={:?} op={:?} count={:?}",
+            kind,
+            condition.get_comparison_type(),
+            condition.get_location(),
+            condition.get_operator(),
+            condition.get_count()
+        );
+        match kind {
+            ComparisonKind::SelectedVsSelfProperty => {
+                return self.evaluate_selected_vs_self_property(condition);
             }
-            let cost = self.effective_condition_cost(selected_id);
-            return compare_counts(
-                condition.get_operator(),
-                cost,
-                condition.get_count().unwrap_or(0),
-            );
-        }
-        // Per-turn cost-payment history: 「このメンバーが、自分のカードの能力のコストを
-        // 支払うため」. PL!-pb2-021-N 南ことり.
-        //
-        // This lives HERE, in the comparison evaluator, and that placement is the whole point.
-        // The clause is a per-turn history of who PAID a cost, so the parser emits a
-        // `comparison_condition` carrying only the `paid_cost_this_turn` flag — no
-        // `comparison_type`, no operator, no bound. Without this branch it fell straight
-        // through to the numeric path below, where `compare_counts` reads a missing operator
-        // as `>=` and there was nothing to compare against: `cost >= 0`. True for every
-        // card, every turn, so the enclosing `or_condition` was permanently satisfied and her
-        // 自動 fired unconditionally, granting a blade for free.
-        //
-        // The clause is about the PAYER, so membership is tested on the activating card — the
-        // member whose 自動/起動 is resolving — and not on anything scanned off the board. The
-        // tracker is a set, so a second payment does not read as a different member.
-        if condition.get_paid_cost_this_turn() == Some(true) {
-            let payer = self
-                .activating_card_id
-                .or_else(|| self.game_state.ability_queue.current_entry().and_then(|e| e.card_id));
-            let paid = match payer {
-                Some(cid) => self.game_state.cards_paid_cost_this_turn.contains(&cid),
-                None => false,
-            };
-            let need = condition.get_count().unwrap_or(1).max(1) as usize;
-            return usize::from(paid) >= need;
-        }
-        if condition.get_comparison_type() == Some("energy_relative") {
-            return self.evaluate_relative_energy(condition);
-        }
-        if condition.get_comparison_type() == Some("cost")
-            && condition.get_location() == Some("activating_card")
-        {
-            if let Some(act) = self.game_state.activating_card {
-                return self.evaluate_activating_cost(condition, act);
+            ComparisonKind::SelectedCostBound => {
+                let Some(&selected_id) = self.selected_card_ids.last() else {
+                    return false;
+                };
+                if self.game_state.card_database.get_card(selected_id).is_none() {
+                    return false;
+                }
+                let cost = self.effective_condition_cost(selected_id);
+                return compare_counts(
+                    condition.get_operator(),
+                    cost,
+                    condition.get_count().unwrap_or(0),
+                );
             }
-        }
-        if condition.get_original_value() == Some(true)
-            && condition.get_comparison_type() == Some("score")
-        {
-            return self.evaluate_original_score(condition);
-        }
-        if let Some(pos) = condition.get_position() {
-            if pos.get_position() == Some("front") {
-                return self.evaluate_front_comparison(condition);
+            ComparisonKind::PaidCostThisTurn => {
+                let payer = self.activating_card_id.or_else(|| {
+                    self.game_state
+                        .ability_queue
+                        .current_entry()
+                        .and_then(|e| e.card_id)
+                });
+                let paid = match payer {
+                    Some(cid) => self.game_state.cards_paid_cost_this_turn.contains(&cid),
+                    None => false,
+                };
+                let need = condition.get_count().unwrap_or(1).max(1) as usize;
+                return usize::from(paid) >= need;
             }
-            if condition.get_comparison_type() == Some("cost") {
-                if let Some(position) = pos.get_position() {
-                    return self.evaluate_position_cost(condition, position);
+            ComparisonKind::RelativeEnergy => return self.evaluate_relative_energy(condition),
+            ComparisonKind::ActivatingCardCost => {
+                if let Some(act) = self.game_state.activating_card {
+                    return self.evaluate_activating_cost(condition, act);
                 }
             }
+            ComparisonKind::OriginalScore => return self.evaluate_original_score(condition),
+            ComparisonKind::FrontPosition => return self.evaluate_front_comparison(condition),
+            ComparisonKind::PositionCost(position) => {
+                return self.evaluate_position_cost(condition, position);
+            }
+            ComparisonKind::GenericNumeric => {}
         }
 
         let count = self.get_count_for_condition(condition);

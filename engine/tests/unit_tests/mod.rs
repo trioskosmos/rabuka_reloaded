@@ -8,6 +8,7 @@ pub mod condition_wire_tag_tests;
 pub mod core_card_binary_tests;
 pub mod core_card_loader_tests;
 pub mod core_constants_tests;
+pub mod core_game_modifiers_tests;
 pub mod core_game_state_serde_roundtrip_tests;
 pub mod game_deck_ordering_tests;
 pub mod game_language_tests;

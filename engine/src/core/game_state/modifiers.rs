@@ -996,10 +996,7 @@ fn commit_constant_results(
             .get_card(card_id)
             .and_then(|c| c.cost)
             .unwrap_or(0);
-        match self.mods.get_cost_modifier_set(card_id) {
-            Some(set) if set != 0 => crate::constants::saturate_u8(i32::from(set)),
-            _ => crate::constants::floored_cost(base, self.mods.get_cost_modifier(card_id)),
-        }
+        self.mods.effective_cost(card_id, base)
     }
 
     pub fn recalculate_constants(&mut self) {

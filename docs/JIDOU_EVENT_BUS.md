@@ -42,7 +42,8 @@ flowchart LR
   * Enforced by corpus test: `every_jidou_ability_in_corpus_has_a_non_empty_watch_mask` in `engine/tests/test_modules/jidou/event_bus_migration_test.rs`.
 * **[`engine/src/core/game_state/abilities/event_bus.rs`](../engine/src/core/game_state/abilities/event_bus.rs)** — the **single** `自動` dispatcher in the engine:
   * **Pure-push events** (`GameEvent::PlacedInSuccessZone`, `GameEvent::DeckRefreshed`) are emitted explicitly onto `GameState::pending_events`, matched once against subscribers, and consumed by `flush_events()`.
-  * **Mask-gated dispatch** (`dispatch_event_scan`) computes `active_event_mask` for the current mutation batch and evaluates **only** `自動` abilities whose `watch_mask()` intersects `active_mask` (never polling unrelated families, and never running `PLACED_IN_SUCCESS_ZONE`, `DECK_REFRESHED`, or `ABILITY_RESOLVED` on mutation scans).
+  * **Mutation-emitted mask events** (`GameEvent::OrientationChanged`, `GameEvent::MemberAppeared`, `GameEvent::AreaMoved`) are emitted from their single mutation choke points (`record_state_change`, `record_card_appearance`, `record_movement`) and folded into `active_mask` during `dispatch_event_scan`.
+  * **Mask-gated dispatch** (`dispatch_event_scan`) computes `active_event_mask | pushed_mask` for the current mutation batch and evaluates **only** `自動` abilities whose `watch_mask()` intersects it (`WatchMask::STATE_CHANGED` is strictly event-window scoped via `recently_state_changed` / `OrientationChanged`, never held open by `turn_state_changes`; `AUTO_REFRESH` also flushes `DeckRefreshed`).
   * Permanent diagnostics are emitted under `[EVENT_BUS]` when `RUST_LOG=debug`.
 * **[`engine/src/core/game_state/abilities/trigger.rs`](../engine/src/core/game_state/abilities/trigger.rs)** — reduced to thin delegators (`trigger_auto_abilities_for_player*` → `dispatch_event_scan`) plus non-`自動` queue/invalidation helpers.
 

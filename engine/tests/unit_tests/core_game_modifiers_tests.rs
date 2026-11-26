@@ -1,0 +1,36 @@
+use rabuka_engine::core::game_modifiers::GameModifiers;
+
+#[test]
+fn effective_cost_uses_printed_base_when_unmodified() {
+    let mods = GameModifiers::new();
+    assert_eq!(mods.effective_cost(10, 11), 11);
+    assert_eq!(mods.effective_cost(10, 0), 0);
+}
+
+#[test]
+fn effective_cost_adds_positive_and_subtracts_negative_deltas() {
+    let mut mods = GameModifiers::new();
+    mods.add_cost_modifier(10, 5);
+    assert_eq!(mods.effective_cost(10, 11), 16, "+5 on base 11 -> 16");
+    mods.add_cost_modifier(10, 4);
+    assert_eq!(mods.effective_cost(10, 11), 20, "+9 on base 11 -> 20");
+
+    mods.add_cost_modifier(20, -4);
+    assert_eq!(mods.effective_cost(20, 15), 11, "-4 on base 15 -> 11");
+    mods.add_cost_modifier(20, -50);
+    assert_eq!(mods.effective_cost(20, 15), 1, "large reduction floors at 1 (OCG min member cost)");
+}
+
+#[test]
+fn effective_cost_set_override_replaces_base_without_double_counting() {
+    let mut mods = GameModifiers::new();
+    // Q305: 「コストは10になる」 must yield 10, NOT base(15) + 10 = 25.
+    mods.set_cost_modifier(10, 10);
+    assert_eq!(mods.effective_cost(10, 15), 10);
+
+    // Additive modifiers stack on top of the set override.
+    mods.add_cost_modifier(10, 5);
+    assert_eq!(mods.effective_cost(10, 15), 15);
+    mods.add_cost_modifier(10, -20);
+    assert_eq!(mods.effective_cost(10, 15), 1, "set + negative additive floors at 1 (OCG min member cost)");
+}

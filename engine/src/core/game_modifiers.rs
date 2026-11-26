@@ -683,12 +683,12 @@ impl GameModifiers {
 
     /// Single source of truth for a card's effective cost given its printed `base`:
     /// an active `set` override (`コストはNになる`) replaces `base`, and `additive`
-    /// deltas apply on top (clamped to `[0, 255]`). Never double-counts `set` onto
-    /// `base` (Q305) and never subtracts positive increases.
+    /// deltas apply on top via `floored_cost` (OCG floor of 1, clamped to `u8::MAX`).
+    /// Never double-counts `set` onto `base` (Q305) and never subtracts positive increases.
     pub fn effective_cost(&self, card_id: i16, base: u8) -> u8 {
         match self.cost_modifiers.get(&card_id) {
             Some(e) if e.set != 0 => {
-                crate::constants::saturate_u8(i32::from(e.set) + i32::from(e.additive))
+                crate::constants::floored_cost(crate::constants::saturate_u8(i32::from(e.set)), e.additive)
             }
             Some(e) => crate::constants::floored_cost(base, e.additive),
             None => base,
