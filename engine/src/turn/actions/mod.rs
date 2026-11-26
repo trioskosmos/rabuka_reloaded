@@ -1,3 +1,6 @@
+pub mod choice_resume;
+
+use choice_resume::{ChoiceContinuation, CompletionCommon, SkipReason};
 use crate::ability::enums::{ActionType, ConditionType, Zone};
 use crate::ability::types::ChoiceRoute;
 use crate::card::CardDatabase;
@@ -25,116 +28,6 @@ macro_rules! tdbg {
 #[cfg(not(feature = "3ds"))]
 macro_rules! tdbg {
     ($($arg:tt)*) => {};
-}
-
-/// Snapshot of everything the completion branches of
-/// `resume_queue_with_choice` read from the queue entry (captured BEFORE
-/// `complete_current()` removes it) plus the caller-side resume flags.
-struct ResumeSnapshot {
-    just_completed_key: Option<u32>,
-    entry_player_id: Option<crate::core::player::PlayerId>,
-    cost_entry_trigger: Option<crate::game_state::AbilityTrigger>,
-    cost_entry_card_id: Option<i16>,
-    cost_entry_opt_result: Option<bool>,
-    saved_activating_card: Option<i16>,
-    saved_activating_ability_index: Option<usize>,
-    optional_skipped: bool,
-    pending_cleared: bool,
-}
-
-/// Which completion path a finished answer takes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ResumeOutcome {
-    CompleteSkipped,
-    Reprocess,
-    FinishPaid,
-    /// Neither skipped, reprocess, nor paid: just complete and scan.
-    /// (The original if/else-if chain's final `else`.)
-    CompleteIdle,
-}
-
-impl ResumeSnapshot {
-    /// Capture the snapshot and decide the outcome. Centralizes the flag
-    /// computation previously smeared across the three branches, with the
-    /// single CHOICE_RESUME_BRANCH debug line.
-    fn capture(game_state: &mut GameState, had_pending_sequential: bool) -> (Self, ResumeOutcome) {
-        // One probe of the current entry. Every field the snapshot
-        // reads is `Copy` except `player_id`, and nothing between
-        // the old nine `current_entry()` calls mutated the queue,
-        // so a single match yields all of them with identical
-        // semantics. (`current_entry()` itself is allocation-free —
-        // a state match plus a `Vec::get` — but it was paying that
-        // nine times per choice answer, 115k times a bench.)
-        let entry = game_state.ability_queue.current_entry();
-        let cost_was_paid = entry.is_some_and(|e| e.cost_paid);
-        let effect_started = entry.is_some_and(|e| e.effect_started);
-        // Capture key and player_id BEFORE complete_current() removes the entry.
-        // Numeric key: (card_id as u8) << 16 | ability_index as u8
-        let just_completed_key = entry.and_then(|e| {
-            let cid = e.card_id?;
-            let idx = e.ability_index;
-            Some((u32::try_from(cid).ok()? << 16) | u32::try_from(idx).ok()?)
-        });
-        let entry_player_id = entry.map(|e| e.player_id.clone());
-        // Capture each_time trigger info before entry is lost
-        // (`AbilityTrigger` is a fieldless enum: the clone is a
-        // register copy, but the type does not derive `Copy`).
-        let cost_entry_trigger = entry.map(|e| e.trigger_type.clone());
-        let cost_entry_card_id = entry.and_then(|e| e.card_id);
-        let cost_entry_opt_result = entry.and_then(|e| e.optional_cost_result);
-        let optional_skipped = entry.is_some_and(|e| {
-            e.cost_paid
-                && e.optional_cost_result == Some(false)
-                && e.choice_card_no == Some(crate::ability::types::ChoiceRoute::OptionalCost)
-        });
-        let chose_to_pay = entry.is_some_and(|e| e.optional_cost_result == Some(true));
-        // Save activating_card before clearing — it must be restored when
-        // the ability continues processing (needs_reprocess), otherwise
-        // gain_resource etc. in nested sequentials lose their target.
-        let saved_activating_card = game_state.activating_card;
-        let saved_activating_ability_index = game_state.activating_ability_index;
-        game_state.activating_card = None;
-        game_state.activating_ability_index = None;
-
-        // Re-check pending commands — they may have been cleared by the choice
-        // handler (e.g. optional draw skip), leaving the sequential stranded.
-        // Only fire when effect hasn't started yet (the skip is between optional
-        // draw choice and the draw action itself). Normal sequential mid-execution
-        // has effect_started=true and must NOT be cancelled.
-        let pending_cleared = cost_was_paid
-            && !effect_started
-            && had_pending_sequential
-            && !game_state.ability_queue.has_pending_actions();
-        let effect_ready = cost_was_paid && !had_pending_sequential && !effect_started;
-        // When an optional choice inside a sequential is resolved with "pay",
-        // re-process so remaining pending actions can execute.
-        let needs_reprocess = effect_ready
-            || (cost_was_paid && !effect_started && had_pending_sequential && chose_to_pay);
-        log::debug!("[CHOICE_RESUME_BRANCH] cost_paid={} effect_started={} had_pending={} optional_skipped={} pending_cleared={} effect_ready={} chose_to_pay={} needs_reprocess={}",
-            cost_was_paid, effect_started, had_pending_sequential, optional_skipped,
-            pending_cleared, effect_ready, chose_to_pay, needs_reprocess);
-        let snap = Self {
-            just_completed_key,
-            entry_player_id,
-            cost_entry_trigger,
-            cost_entry_card_id,
-            cost_entry_opt_result,
-            saved_activating_card,
-            saved_activating_ability_index,
-            optional_skipped,
-            pending_cleared,
-        };
-        let outcome = if optional_skipped || pending_cleared {
-            ResumeOutcome::CompleteSkipped
-        } else if needs_reprocess {
-            ResumeOutcome::Reprocess
-        } else if cost_was_paid {
-            ResumeOutcome::FinishPaid
-        } else {
-            ResumeOutcome::CompleteIdle
-        };
-        (snap, outcome)
-    }
 }
 
 /// A resolved activatable ability: index, parsed ability, and the zone
@@ -1664,16 +1557,16 @@ impl super::TurnEngine {
 
     /// Skipped-optional / stranded-sequential completion: finish the entry,
     /// clear tracking, and resume pending autos for the completing player.
-    fn complete_skipped_ability(game_state: &mut GameState, snap: &ResumeSnapshot) {
-        log::debug!(
-            "[RWC] optional_skipped={} pending_cleared={} completing ability",
-            snap.optional_skipped,
-            snap.pending_cleared
-        );
+    fn complete_skipped_ability(
+        game_state: &mut GameState,
+        common: &CompletionCommon,
+        reason: SkipReason,
+    ) {
+        log::debug!("[RWC] completing skipped ability reason={:?}", reason);
         game_state.ability_queue.complete_current();
         game_state.clear_effect_tracking();
-        let player_id = Self::entry_player_or_p1(&snap.entry_player_id);
-        game_state.set_just_completed(snap.just_completed_key);
+        let player_id = Self::entry_player_or_p1(&common.entry_player_id);
+        game_state.set_just_completed(common.just_completed_key);
         game_state.process_pending_auto_abilities(player_id);
         game_state.just_completed_ability_key = None;
         Self::clear_tracking_preserving_queued_triggers(game_state);
@@ -1695,12 +1588,14 @@ impl super::TurnEngine {
     fn reprocess_ability(
         game_state: &mut GameState,
         resolver: Box<crate::ability::resolver::AbilityResolver>,
-        snap: &ResumeSnapshot,
+        common: &CompletionCommon,
+        activating_card: Option<i16>,
+        activating_ability_index: Option<usize>,
     ) {
         // Restore activating_card — the ability is still executing.
-        game_state.activating_card = snap.saved_activating_card;
-        game_state.activating_ability_index = snap.saved_activating_ability_index;
-        log::debug!("[RWC] needs_reprocess=true: storing resolver and calling PCA");
+        game_state.activating_card = activating_card;
+        game_state.activating_ability_index = activating_ability_index;
+        log::debug!("[RWC] continuation=Reprocess: storing resolver and calling PCA");
         game_state.ability_queue.set_resolver(resolver);
         game_state.process_current_ability();
         if game_state.has_pending_choice() {
@@ -1709,48 +1604,54 @@ impl super::TurnEngine {
                 .current_entry()
                 .map(|e| e.player_id.clone())
                 .unwrap_or_else(|| crate::core::player::PlayerId::p1().clone());
-            game_state.process_with_completed_key(snap.just_completed_key, &player_id);
+            game_state.process_with_completed_key(common.just_completed_key, &player_id);
         } else {
             // Effect completed without sub-choice — process any newly
             // enqueued watcher abilities (e.g. each_time triggers).
-            let player_id = Self::entry_player_or_p1(&snap.entry_player_id);
-            game_state.process_with_completed_key(snap.just_completed_key, player_id);
+            let player_id = Self::entry_player_or_p1(&common.entry_player_id);
+            game_state.process_with_completed_key(common.just_completed_key, player_id);
         }
     }
 
-    /// Shared completion tail: finish the entry, fire movement-based
-    /// triggers (TAS scan), and resume. Used by the paid-finish path AND
-    /// the idle path — previously copy-pasted in both.
-    fn complete_and_scan(game_state: &mut GameState, snap: &ResumeSnapshot) {
+    /// Shared completion tail: finish the entry, fire movement/event-based
+    /// triggers (event bus scan), and resume. Used by `FinishPaid` and `CompleteIdle`.
+    fn complete_and_scan(game_state: &mut GameState, common: &CompletionCommon) {
         game_state.ability_queue.complete_current();
         game_state.clear_effect_tracking();
-        let player_id = Self::entry_player_or_p1(&snap.entry_player_id);
-        // Post-resolution TAS scan for movement-based triggers.
+        let player_id = Self::entry_player_or_p1(&common.entry_player_id);
+        // Post-resolution event-bus scan for movement/event triggers.
         // Mirrors process_current_ability's post-resolution scan, which is
         // NOT called when a resolver completes via this path.
         // Must run AFTER complete_current() to match process_current_ability ordering.
         if game_state.recently_moved_cards.is_some()
             || game_state.last_energy_placed_by_effect()
             || !game_state.recently_appeared_cards.is_empty()
+            || !game_state.pending_events.is_empty()
         {
             // Inline for batches of <= 4 cards, so no allocation in the common case.
             let moved = game_state.recently_moved_cards.clone().unwrap_or_default();
-            game_state.set_just_completed(snap.just_completed_key);
+            game_state.set_just_completed(common.just_completed_key);
             game_state.trigger_auto_abilities_for_player_with_event(player_id, &moved);
             game_state.just_completed_ability_key = None;
         }
-        game_state.process_with_completed_key(snap.just_completed_key, player_id);
+        game_state.process_with_completed_key(common.just_completed_key, player_id);
         Self::clear_tracking_preserving_queued_triggers(game_state);
     }
 
     /// Paid-finish path: record use-limit, fire post-resolution each_time
     /// triggers, then complete (unless a sub-choice is pending).
     /// Returns true when the caller must return early.
-    fn finish_paid_ability(game_state: &mut GameState, snap: &ResumeSnapshot) -> bool {
+    fn finish_paid_ability(
+        game_state: &mut GameState,
+        common: &CompletionCommon,
+        trigger: Option<crate::game_state::AbilityTrigger>,
+        card_id: Option<i16>,
+        optional_cost_result: Option<bool>,
+    ) -> bool {
         // Record use_limit when ability completes (cost+effect both resolved).
         // Insert for any ability with use_limit, unless the player declined
         // an optional action (signaled by optional_cost_result == Some(false)).
-        if snap.cost_entry_opt_result != Some(false) {
+        if optional_cost_result != Some(false) {
             if let Some(entry) = game_state.ability_queue.current_entry() {
                 if let Some(cid) = entry.card_id {
                     let turn = game_state.turn_number;
@@ -1760,16 +1661,14 @@ impl super::TurnEngine {
             }
         }
         // Post-resolution each_time for LiveStart/LiveSuccess
-        if snap.cost_entry_opt_result != Some(false) {
-            let pid = Self::entry_player_or_p1(&snap.entry_player_id);
-            if let Some(crate::game_state::AbilityTrigger::LiveStart) = snap.cost_entry_trigger {
-                if let Some(cid) = snap.cost_entry_card_id {
+        if optional_cost_result != Some(false) {
+            let pid = Self::entry_player_or_p1(&common.entry_player_id);
+            if let Some(crate::game_state::AbilityTrigger::LiveStart) = trigger {
+                if let Some(cid) = card_id {
                     game_state.trigger_each_time_for_member(pid, crate::triggers::LIVE_START, cid);
                 }
-            } else if let Some(crate::game_state::AbilityTrigger::LiveSuccess) =
-                snap.cost_entry_trigger
-            {
-                if let Some(cid) = snap.cost_entry_card_id {
+            } else if let Some(crate::game_state::AbilityTrigger::LiveSuccess) = trigger {
+                if let Some(cid) = card_id {
                     game_state.trigger_each_time_for_member(
                         pid,
                         crate::triggers::LIVE_SUCCESS,
@@ -1784,7 +1683,7 @@ impl super::TurnEngine {
             log::debug!("[RWC] skipping complete_current — pending choice exists");
             return true;
         }
-        Self::complete_and_scan(game_state, snap);
+        Self::complete_and_scan(game_state, common);
         false
     }
 
@@ -1851,17 +1750,43 @@ impl super::TurnEngine {
             game_state.ability_queue.set_resolver(resolver);
             game_state.ability_queue.pause_for_choice(sub_choice);
         } else {
-            // No more choices — ability execution finished
-            let (snap, outcome) = ResumeSnapshot::capture(game_state, had_pending_sequential);
-            match outcome {
-                ResumeOutcome::CompleteSkipped => Self::complete_skipped_ability(game_state, &snap),
-                ResumeOutcome::Reprocess => Self::reprocess_ability(game_state, resolver, &snap),
-                ResumeOutcome::FinishPaid => {
-                    if Self::finish_paid_ability(game_state, &snap) {
+            // No more choices — dispatch on the typed continuation.
+            match ChoiceContinuation::capture(game_state, had_pending_sequential) {
+                ChoiceContinuation::CompleteSkipped { common, reason } => {
+                    Self::complete_skipped_ability(game_state, &common, reason);
+                }
+                ChoiceContinuation::Reprocess {
+                    common,
+                    activating_card,
+                    activating_ability_index,
+                } => {
+                    Self::reprocess_ability(
+                        game_state,
+                        resolver,
+                        &common,
+                        activating_card,
+                        activating_ability_index,
+                    );
+                }
+                ChoiceContinuation::FinishPaid {
+                    common,
+                    trigger,
+                    card_id,
+                    optional_cost_result,
+                } => {
+                    if Self::finish_paid_ability(
+                        game_state,
+                        &common,
+                        trigger,
+                        card_id,
+                        optional_cost_result,
+                    ) {
                         return Ok(());
                     }
                 }
-                ResumeOutcome::CompleteIdle => Self::complete_and_scan(game_state, &snap),
+                ChoiceContinuation::CompleteIdle { common } => {
+                    Self::complete_and_scan(game_state, &common);
+                }
             }
         }
         Ok(())
