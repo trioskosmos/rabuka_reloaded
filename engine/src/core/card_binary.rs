@@ -392,6 +392,8 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         HashMap::default();
     let mut suppress_cards: crate::HashSet<i16> = crate::HashSet::default();
     let mut discard_abilities: HashMap<i16, Vec<u16>> = HashMap::default();
+    let mut cannot_play_ids: Vec<bool> = Vec::new();
+    let mut block_start_ids: Vec<bool> = Vec::new();
     for (id, card) in cards.iter().enumerate().filter_map(|(id, slot)| {
         slot.as_ref().map(|card| (id as i16, card))
     }) {
@@ -411,6 +413,13 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         if !indexes.discard.is_empty() {
             discard_abilities.insert(id, indexes.discard);
         }
+        let i = id.max(0) as usize;
+        if i >= cannot_play_ids.len() {
+            cannot_play_ids.resize(i + 1, false);
+            block_start_ids.resize(i + 1, false);
+        }
+        cannot_play_ids[i] = indexes.cannot_play;
+        block_start_ids[i] = indexes.block_start;
     }
 
     // Same type bits as the JSON loader — see `CardDatabase::index_card_types`. Built
@@ -445,6 +454,8 @@ pub fn load_cards_from_blob(indices: &[usize]) -> super::card::CardDatabase {
         next_id,
         live_ids,
         energy_ids,
+        cannot_play_ids,
+        block_start_ids,
         card_group_bits: Vec::new(),
     };
     // Dense per-card canonical-group bitset — the same second pass

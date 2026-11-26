@@ -1832,7 +1832,9 @@ fn generate_main_phase_actions(game_state: &GameState) -> Vec<Action> {
         make_action(ActionType::Pass, "Pass - End Main Phase")
             .with_ja("パス - メインフェーズ終了"),
     );
-    let stage_groups = game_state.distinct_stage_groups(&active_player.id);
+    // Computed lazily on the first activatable stage/discard ability rather than
+    // on every main-phase action generation pass.
+    let mut stage_groups_cache: Option<u8> = None;
 
     // The three stage-area names are compile-time constants, so their
     // `Arc<str>` handles are built once per call and then cloned — a refcount
@@ -2393,6 +2395,8 @@ stage_area_index: Some(slot.u8_count()),
                 // costs that cannot be paid are NOT offered (rules 9.6.2.3);
                 // optional-payment components keep the ability offered so the
                 // player can skip just that part (wakana bp2-008).
+                let stage_groups = *stage_groups_cache
+                    .get_or_insert_with(|| game_state.distinct_stage_groups(&active_player.id));
                 let Some((base_cost, effective_cost)) = activation_cost_if_payable(
                     game_state,
                     ability,
@@ -2516,6 +2520,8 @@ let owned;
 
                 // Same effective-cost gate as stage activations: mandatory
                 // unpayable costs are withheld, optional ones stay offered.
+                let stage_groups = *stage_groups_cache
+                    .get_or_insert_with(|| game_state.distinct_stage_groups(&active_player.id));
                 let Some((base_cost, effective_cost)) = activation_cost_if_payable(
                     game_state,
                     ability,

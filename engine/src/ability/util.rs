@@ -1187,6 +1187,11 @@ pub fn is_constant_cannot_play(
     game_state: &crate::game_state::GameState,
     card_id: i16,
 ) -> bool {
+    // O(1) dense array check: 99.9% of cards carry no `cannot_play` restriction,
+    // so skip `get_card`, `hand.contains`, `ConditionContext`, and `resolved_abilities`.
+    if !game_state.card_database.has_cannot_play_ability(card_id) {
+        return false;
+    }
     let Some(card) = game_state.card_database.get_card(card_id) else {
         return false;
     };
@@ -1257,53 +1262,62 @@ pub fn start_ability_activation_suppressed(
         return false;
     }
 
-    let mut sources: Vec<(i16, Option<&crate::player::Player>)> = Vec::new();
-    for player in [p1, p2] {
-        for cid in player.stage.stage.iter().chain(player.hand.cards.iter()).copied() {
-            if cid != -1 {
-                sources.push((cid, Some(player)));
-            }
+    let has_any_gained = !game_state.gained_card_abilities.is_empty();
+    let locks = |ability: &crate::card::Ability, owner: Option<&crate::player::Player>| -> bool {
+        if !ability.has_trigger(crate::triggers::TriggerKind::Constant) {
+            return false;
         }
-    }
+        let Some(ef) = ability.effect.as_ref() else {
+            return false;
+        };
+        if ef.restriction_type_any() != Some("block_start_abilities") {
+            return false;
+        }
+        // `self` inside the condition is the CONTROLLER of the restricting
+        // card — 「自分のステージに…桂城 泉がいる」 belongs to its owner,
+        // not to the player whose 起動 ability is being blocked.
+        let ctx = crate::ability::condition::ConditionContext::new_with_self(game_state, owner);
+        let holds = match ef.condition.as_deref() {
+            Some(cond) => ctx.evaluate_condition(cond),
+            None => true,
+        };
+        if !holds {
+            return false;
+        }
+        let op = ef.cost_limit_operator_any().map(|o| o.as_str());
+        card_matches_cost_limit_op(db, card_id, ef.cost_limit_any(), op)
+    };
 
-    for (source_cid, owner) in sources {
-        let Some(source_card) = db.get_card(source_cid) else {
-            continue;
-        };
-        let locks = |ability: &crate::card::Ability| -> bool {
-            if !ability.has_trigger(crate::triggers::TriggerKind::Constant) {
-                return false;
+    for player in [p1, p2] {
+        for source_cid in player.stage.stage.iter().chain(player.hand.cards.iter()).copied() {
+            if source_cid == -1 {
+                continue;
             }
-            let Some(ef) = ability.effect.as_ref() else {
-                return false;
+            // O(1) dense array check: skip non-restricting cards without
+            // allocating a `Vec` or resolving any abilities.
+            let check_printed = db.has_block_start_ability(source_cid);
+            let gained_slice = if has_any_gained {
+                game_state.gained_card_abilities.get(&source_cid)
+            } else {
+                None
             };
-            if ef.restriction_type_any() != Some("block_start_abilities") {
-                return false;
+            if !check_printed && gained_slice.is_none() {
+                continue;
             }
-            // `self` inside the condition is the CONTROLLER of the restricting
-            // card — 「自分のステージに…桂城 泉がいる」 belongs to its owner,
-            // not to the player whose 起動 ability is being blocked.
-            let ctx =
-                crate::ability::condition::ConditionContext::new_with_self(game_state, owner);
-            let holds = match ef.condition.as_deref() {
-                Some(cond) => ctx.evaluate_condition(cond),
-                None => true,
-            };
-            if !holds {
-                return false;
+            if check_printed {
+                if let Some(source_card) = db.get_card(source_cid) {
+                    for ability in source_card.resolved_abilities() {
+                        if locks(&ability, Some(player)) {
+                            return true;
+                        }
+                    }
+                }
             }
-            let op = ef.cost_limit_operator_any().map(|o| o.as_str());
-            card_matches_cost_limit_op(db, card_id, ef.cost_limit_any(), op)
-        };
-        for ability in source_card.resolved_abilities() {
-            if locks(&ability) {
-                return true;
-            }
-        }
-        if let Some(gained) = game_state.gained_card_abilities.get(&source_cid) {
-            for ability in gained {
-                if locks(ability) {
-                    return true;
+            if let Some(gained) = gained_slice {
+                for ability in gained {
+                    if locks(ability, Some(player)) {
+                        return true;
+                    }
                 }
             }
         }

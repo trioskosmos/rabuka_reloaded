@@ -587,6 +587,14 @@ pub(crate) struct AbilityIndexes {
     /// matched by `activates_from_discard` — the predicate the
     /// waitroom scan in `generate_main_phase_actions` gates on.
     pub(crate) discard: Vec<u16>,
+    /// Whether the card carries a `restriction_type == "cannot_play"` ability
+    /// (ver.1.09 / `PL!HS-bp8-005`). Lets `is_constant_cannot_play` short-circuit
+    /// in O(1) without resolving abilities on all 3.2M hand-card checks.
+    pub(crate) cannot_play: bool,
+    /// Whether the card carries a 常時 `restriction_type == "block_start_abilities"`
+    /// ability (ver.1.09 / `PL!HS-bp8-007-P`). Lets `start_ability_activation_suppressed`
+    /// skip non-restricting cards in O(1) without allocating or resolving abilities.
+    pub(crate) block_start: bool,
 }
 
 /// Build [`AbilityIndexes`] for `card` in one pass.
@@ -604,6 +612,8 @@ pub(crate) fn build_ability_indexes(card: &Card) -> AbilityIndexes {
         board: TriggerAbilityIndex::default(),
         suppress: false,
         discard: Vec::new(),
+        cannot_play: false,
+        block_start: false,
     };
     for (ability_index, ar) in card.abilities.iter().enumerate() {
         let ability = ar.resolve();
@@ -632,12 +642,19 @@ pub(crate) fn build_ability_indexes(card: &Card) -> AbilityIndexes {
         // currently carries zero such abilities, so this stays
         // false for every card and `is_trigger_suppressed`'s
         // empty-set fast path returns before the board walk.
-        if ability
-            .effect
-            .as_ref()
-            .is_some_and(|e| e.action == crate::ability::enums::ActionType::SuppressAbilityTrigger)
-        {
-            indexes.suppress = true;
+        if let Some(ef) = ability.effect.as_ref() {
+            if ef.action == crate::ability::enums::ActionType::SuppressAbilityTrigger {
+                indexes.suppress = true;
+            }
+            match ef.restriction_type_any() {
+                Some("cannot_play") => indexes.cannot_play = true,
+                Some("block_start_abilities")
+                    if ability.has_trigger(crate::triggers::TriggerKind::Constant) =>
+                {
+                    indexes.block_start = true;
+                }
+                _ => {}
+            }
         }
         // Discard activation matches by `activates_from_discard`
         // — the same predicate the waitroom scan gates on — so
@@ -719,6 +736,10 @@ pub struct CardDatabase {
     /// pending duplicates or orphans to move.
     pub live_ids: Vec<bool>,
     pub energy_ids: Vec<bool>,
+    /// Dense per-card flag for `restriction_type == "cannot_play"` abilities.
+    pub cannot_play_ids: Vec<bool>,
+    /// Dense per-card flag for 常時 `restriction_type == "block_start_abilities"` abilities.
+    pub block_start_ids: Vec<bool>,
     /// Dense per-card bitset over the five canonical groups (see
     /// [`crate::ability::util::CANONICAL_GROUPS`]): bit `i` is set
     /// when the card matches canonical group `i` via any path
@@ -749,6 +770,24 @@ impl CardDatabase {
             .copied() == Some(true)
     }
 
+    /// Does `card_id` carry any `cannot_play` restriction ability? O(1) array index.
+    #[inline]
+    pub fn has_cannot_play_ability(&self, card_id: i16) -> bool {
+        self.cannot_play_ids
+            .get(card_id.max(0).usize_count())
+            .copied()
+            == Some(true)
+    }
+
+    /// Does `card_id` carry any 常時 `block_start_abilities` restriction? O(1) array index.
+    #[inline]
+    pub fn has_block_start_ability(&self, card_id: i16) -> bool {
+        self.block_start_ids
+            .get(card_id.max(0).usize_count())
+            .copied()
+            == Some(true)
+    }
+
     fn index_card_types(&mut self, card_id: i16, card: &Card) {
         let i = card_id.max(0).usize_count();
         if i >= self.live_ids.len() {
@@ -771,6 +810,8 @@ impl CardDatabase {
             discard_abilities: HashMap::default(),
             live_ids: Vec::new(),
             energy_ids: Vec::new(),
+            cannot_play_ids: Vec::new(),
+            block_start_ids: Vec::new(),
             card_group_bits: Vec::new(),
             next_id: 0,
         }
@@ -875,6 +916,13 @@ impl CardDatabase {
         if !indexes.discard.is_empty() {
             self.discard_abilities.insert(card_id, indexes.discard);
         }
+        let i = card_id.max(0).usize_count();
+        if i >= self.cannot_play_ids.len() {
+            self.cannot_play_ids.resize(i + 1, false);
+            self.block_start_ids.resize(i + 1, false);
+        }
+        self.cannot_play_ids[i] = indexes.cannot_play;
+        self.block_start_ids[i] = indexes.block_start;
     }
 
     /// Create a copy of an existing card with a new unique ID.
@@ -913,6 +961,12 @@ impl CardDatabase {
         }
         self.live_ids[i] = self.live_ids.get(t).copied() == Some(true);
         self.energy_ids[i] = self.energy_ids.get(t).copied() == Some(true);
+        if i >= self.cannot_play_ids.len() {
+            self.cannot_play_ids.resize(i + 1, false);
+            self.block_start_ids.resize(i + 1, false);
+        }
+        self.cannot_play_ids[i] = self.cannot_play_ids.get(t).copied() == Some(true);
+        self.block_start_ids[i] = self.block_start_ids.get(t).copied() == Some(true);
         // The copy carries the template's printed data, so it
         // inherits the template's canonical-group membership
         // bit-for-bit. Only when the bitset is in sync with the
