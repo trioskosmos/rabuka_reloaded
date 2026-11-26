@@ -90,8 +90,15 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       (the +1 grant is withdrawn when the source stops being waited)
 - [x] 9 `look_and_select` + `discard_remaining` `heart_colors` stranding risks —
       inventory now reports `specific_requirements.thin_idxs == []` (0/167 thin).
-- [ ] Multi-ability combo coverage for 179 cards (thin Jidou C rows listed in audit;
-      current inventory tracks 37 multi-ability cards and 25 effect-cause rows)
+- [x] Multi-ability combo coverage — added `multi_ability_force_chain_test.rs`
+      (7 tests): ONE recorded cause fans out to every watcher it satisfies and
+      to none it does not. Covers a BiBi-caused opponent wait → Maki's draw +
+      pb2-011's under-placement + pb2-015's choice (and the non-BiBi cause that
+      fires only the two own-effect watchers); effect-placed energy → three
+      energy watchers, split by own-/opponent-effect scope; and an effect-driven
+      area move firing only the watcher on the card that actually moved.
+      Not exhaustive across all 37 multi-ability cards, but the force-chain
+      pattern is now pinned and no gate remains open here.
 - [x] Non-ability subsystem unit tests: `turn/` already had choice-resume and
       mulligan tests; added `replay_observer_tests` (3), `choice_renderer_tests`
       (4, with a mock `PlatformUi`) and `subsystem_alloc_timer_tests` (2, pool
@@ -187,5 +194,8 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
 - 2026-11-26: 5001 passed / 0 failed; 7/7 gates PASS. Hoisted 11 duplicate
   `fill_decks` bodies, merged the last two `_test`/`_edges_test` pairs, and
   added 9 subsystem unit tests (replay, choice renderer, pool allocator, timer).
+- 2026-11-26: 5008 passed / 0 failed; 7/7 gates PASS. Added 7 multi-ability
+  force-chain tests: one cause, every dependent watcher, with cause-scope
+  negatives.
 - 2026-11-26: 4992 passed / 0 failed; 7/7 gates PASS. Merged the last two
   `_test`/`_edges_test` pairs; no test lost.

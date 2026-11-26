@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-26T04:53:11.601833+00:00",
+  "generated_at": "2026-11-26T05:45:57.970085+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1124,
-  "n_tests": 4983,
+  "n_files": 1128,
+  "n_tests": 4999,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -337,8 +337,8 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 999,
-    "L2": 98
+    "L2+choice": 1001,
+    "L2": 96
   },
   "qa_rulings": {
     "covered": 343,
@@ -434,8 +434,15 @@
   },
   "quality": {
     "no_assert": {
-      "count": 0,
-      "rows": []
+      "count": 1,
+      "rows": [
+        {
+          "file": "engine/tests/unit_tests/subsystem_alloc_timer_tests.rs",
+          "test": "timer_start_and_drop_are_noops_without_profiling",
+          "line": 23,
+          "detail": ""
+        }
+      ]
     },
     "no_drive": {
       "count": 0,
@@ -928,7 +935,7 @@
       ]
     },
     "similar_cards": {
-      "count": 56,
+      "count": 58,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
@@ -1103,6 +1110,18 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!S-bp5-009-R, PL!S-bp7-009-R"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!-pb1-015-P\\u{ff0b}, PL!-pb2-015-P\\u{ff0b}"
+        },
+        {
+          "file": "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!SP-bp4-016-N, PL!SP-bp7-016-N"
         },
         {
           "file": "engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs",
@@ -1285,7 +1304,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4983,
+  "n_test_fns_parsed": 4999,
   "abilities": [
     {
       "idx": 0,
@@ -1401,9 +1420,14 @@
         "engine/tests/test_modules/rules/conditions/q300_maki_reveal_five_heart_color_bounds_test.rs",
         "engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs",
         "engine/tests/test_modules/rules/conditions/q347_serasu_lock_cost_twenty_koi_test.rs",
-        "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs"
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs",
+        "engine/tests/unit_tests/choice_renderer_tests.rs"
       ],
       "covering_tests": [
+        "a_confirms_the_first_option",
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "a_on_a_dimmed_option_is_ignored_and_b_skips_when_allowed",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
@@ -1418,6 +1442,9 @@
         "ai_screeam_p2_owned_live_routes_answer_and_discard_choices",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "all_members_excluded_no_reduction",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "awakening_move_1_of_2",
         "awakening_move_all_energy",
         "awakening_no_energy_nothing_happens",
@@ -1427,18 +1454,14 @@
         "ayumu_bp3n_debut_skip_no_draw",
         "ayumu_bp3n_q157_wait_energy_placed_under",
         "ayumu_kanon_koko_debut_recover_from_discard",
-        "ayumu_live_start_triggers",
-        "ayumu_q62_and_name_has_individual_names",
-        "baton_touch_recycles_owner_under_energy",
-        "bella_positive_surplus_heart04_ability_fires",
-        "bella_q174_no_heart04_surplus_ability_does_not_fire",
-        "bella_q174_no_member_on_stage_ability_does_not_fire",
-        "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r"
+        "ayumu_live_start_triggers"
       ],
-      "covering_test_count": 472,
+      "covering_test_count": 483,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "bp4_003_kidou_sends_self_to_waitroom_and_recovers_one_live",
         "center_mus_zero_heart03_no_reduction",
         "cheap_opponent_wait_draw_cause_player_decides",
@@ -1464,11 +1487,9 @@
         "empty_hand_raises_no_prompt_and_grants_nothing",
         "energy_parked_under_member_does_not_trigger_energy_zone_blade",
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
-        "fuyumari_edge_exclude_self_from_cost",
-        "fuyumari_q63_effect_debut_no_cost_payment",
-        "fuyumari_q63_optional_cost_skipped"
+        "fuyumari_edge_exclude_self_from_cost"
       ],
-      "direct_test_count": 162,
+      "direct_test_count": 165,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -15828,10 +15849,15 @@
         "engine/tests/test_modules/jidou/energy_watch/energy_placement_blade_excludes_area_move_and_under_member_test.rs",
         "engine/tests/test_modules/jidou/energy_watch/own_effect_energy_placed_blade_upper_bound_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/jidou_paired_ability_combination_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/sibling_abilities_on_one_card_interact_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "bp5_111_activation_chain_waits_low_blade_opponent",
         "bp5_111_chain_neg_empty_opponent_stage",
         "debut_energy_watcher_remains_on_center",
@@ -15848,6 +15874,7 @@
         "debut_or_own_energy_return_wrong_source_energy_move_does_not_trigger",
         "energy_parked_under_member_does_not_trigger_energy_zone_blade",
         "energy_return_scan_leaves_watcher_on_stage",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "first_own_effect_placement_gains_one_blade",
         "hs_pb1_003_debut_discards_feed_auto_gain",
         "hs_pb1_003_no_discard_no_auto_gain",
@@ -15856,15 +15883,11 @@
         "jidou_effect_cause_both_sides",
         "jidou_paired_with_other_ability_both_fire",
         "jidou_watching_live_start_resolve_triggers",
-        "n_bp3_005_constant_grant_and_counting_auto_combo",
-        "n_bp3_005_two_debuts_auto_silent_but_constant_grants",
-        "once_per_turn_energy_watcher_no_energy_placed_no_blade",
-        "once_per_turn_energy_watcher_own_effect_places_energy_gains_blade",
-        "once_per_turn_energy_watcher_turn1_blocks_second_energy_placed",
-        "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active"
+        "n_bp3_005_constant_grant_and_counting_auto_combo"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 48,
       "direct_tests": [
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "debut_energy_watcher_remains_on_center",
         "debut_or_own_energy_return_appearance_triggers_energy_place",
         "debut_or_own_energy_return_empty_energy_deck_places_nothing",
@@ -15884,6 +15907,7 @@
         "jidou_distinct_from_constant_and_activation",
         "jidou_effect_cause_both_sides",
         "jidou_paired_with_other_ability_both_fire",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "own_effect_area_swap_does_not_trigger_energy_placement_blade",
         "own_effect_energy_placement_blades_remain_at_most_two_after_three_events",
         "s1_bp7_005_opponent_caused_placement_does_not_fire",
@@ -15892,7 +15916,7 @@
         "turn2_energy_watcher_opponent_effect_places_energy_no_blade",
         "turn2_watcher_second_real_debut_placement_gains_again_and_third_is_refused"
       ],
-      "direct_test_count": 26,
+      "direct_test_count": 28,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -15930,10 +15954,15 @@
         "engine/tests/test_modules/jidou/energy_watch/energy_placement_blade_excludes_area_move_and_under_member_test.rs",
         "engine/tests/test_modules/jidou/energy_watch/own_effect_energy_placed_blade_upper_bound_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/jidou_paired_ability_combination_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/sibling_abilities_on_one_card_interact_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "bp5_111_activation_chain_waits_low_blade_opponent",
         "bp5_111_chain_neg_empty_opponent_stage",
         "debut_energy_watcher_remains_on_center",
@@ -15950,6 +15979,7 @@
         "debut_or_own_energy_return_wrong_source_energy_move_does_not_trigger",
         "energy_parked_under_member_does_not_trigger_energy_zone_blade",
         "energy_return_scan_leaves_watcher_on_stage",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "first_own_effect_placement_gains_one_blade",
         "hs_pb1_003_debut_discards_feed_auto_gain",
         "hs_pb1_003_no_discard_no_auto_gain",
@@ -15958,15 +15988,11 @@
         "jidou_effect_cause_both_sides",
         "jidou_paired_with_other_ability_both_fire",
         "jidou_watching_live_start_resolve_triggers",
-        "n_bp3_005_constant_grant_and_counting_auto_combo",
-        "n_bp3_005_two_debuts_auto_silent_but_constant_grants",
-        "once_per_turn_energy_watcher_no_energy_placed_no_blade",
-        "once_per_turn_energy_watcher_own_effect_places_energy_gains_blade",
-        "once_per_turn_energy_watcher_turn1_blocks_second_energy_placed",
-        "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active"
+        "n_bp3_005_constant_grant_and_counting_auto_combo"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 48,
       "direct_tests": [
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "debut_energy_watcher_remains_on_center",
         "debut_or_own_energy_return_appearance_triggers_energy_place",
         "debut_or_own_energy_return_empty_energy_deck_places_nothing",
@@ -15986,6 +16012,7 @@
         "jidou_distinct_from_constant_and_activation",
         "jidou_effect_cause_both_sides",
         "jidou_paired_with_other_ability_both_fire",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "own_effect_area_swap_does_not_trigger_energy_placement_blade",
         "own_effect_energy_placement_blades_remain_at_most_two_after_three_events",
         "s1_bp7_005_opponent_caused_placement_does_not_fire",
@@ -15994,7 +16021,7 @@
         "turn2_energy_watcher_opponent_effect_places_energy_no_blade",
         "turn2_watcher_second_real_debut_placement_gains_again_and_third_is_refused"
       ],
-      "direct_test_count": 26,
+      "direct_test_count": 28,
       "is_null": false,
       "use_limit": 2,
       "watches_abilities": false,
@@ -21693,10 +21720,16 @@
         "engine/tests/test_modules/jidou/movement/self_move_heart_watch/self_move_grants_heart06_until_live_end_test.rs",
         "engine/tests/test_modules/jidou/movement/self_move_heart_watch/self_move_watch_cause_and_effect_only_flag_test.rs",
         "engine/tests/test_modules/jidou/movement/self_move_heart_watch/self_move_watch_natural_move_and_turn_limit_edges_test.rs",
-        "engine/tests/test_modules/rules/trigger_paths/cross_player_jidou_triggers_test.rs"
+        "engine/tests/test_modules/rules/trigger_paths/cross_player_jidou_triggers_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "chisato_self_and_opponent_blades",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "fuyumari_heart03_does_not_survive_the_live_that_granted_it",
         "fuyumari_self_and_opponent_heart03",
         "fuyumari_turn1_blocks_a_second_area_move",
@@ -21711,14 +21744,18 @@
         "koko_self_effect_triggers",
         "koko_turn1_blocks_second",
         "natsume_self_and_opponent_draw",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "sd2_002_kidou_position_change_grants_heart_bonus",
         "sd2_002_natural_move_no_heart",
         "sd2_002_opponent_effect_area_move_triggers_heart",
         "sd2_002_turn_limit_blocks_second_move",
         "tomari_self_and_opponent_blade"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 27,
       "direct_tests": [
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "himeko_debut_repositions_opponent_member_and_koko_responds",
         "himeko_gate_blocked_no_reposition_no_koko_response",
         "keke_jidou_effect_only_false_no_trigger",
@@ -21731,7 +21768,7 @@
         "sd2_002_opponent_effect_area_move_triggers_heart",
         "sd2_002_turn_limit_blocks_second_move"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -26108,12 +26145,17 @@
         "engine/tests/test_modules/effects/auto/pb2_self_wait_or_cost_paid_activates_and_gains_blade_pl_pb2_021_n_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/center_optional_unit_wait_opponent_wait_immunity_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/maki_optional_self_wait_cost_opponent_own_wait_test.rs",
-        "engine/tests/test_modules/jidou/state_watch/own_effect_wait_cheap_opponent_draw_one_q177_test.rs"
+        "engine/tests/test_modules/jidou/state_watch/own_effect_wait_cheap_opponent_draw_one_q177_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
         "an_active_member_with_no_trigger_grants_nothing",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "an_empty_setup_grants_nothing",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "becoming_wait_by_a_card_effect_activates_her_and_grants_a_blade",
         "being_in_wait_without_a_transition_does_not_trigger_it",
         "center_optional_unit_wait_opponent_wait_is_blocked_by_immunity",
@@ -26122,6 +26164,7 @@
         "cheap_opponent_wait_draw_own_effect_wait_draws",
         "declined_unit_wait_cost_leaves_expensive_opponent_active_and_no_draw",
         "declined_unit_wait_cost_with_empty_opponent_stage_draws_nothing",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "it_does_not_fire_for_another_cards_ability",
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
@@ -26129,13 +26172,16 @@
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "own_effect_wait_of_cheap_opponent_after_debut_draws_one_q177",
         "paying_one_of_my_own_ability_costs_triggers_it",
         "the_cost_paid_branch_parses_as_a_paid_cost_history",
         "the_wait_branch_parses_as_a_turn_scoped_transition"
       ],
-      "covering_test_count": 22,
+      "covering_test_count": 29,
       "direct_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
         "center_optional_unit_wait_opponent_wait_is_blocked_by_immunity",
         "cheap_opponent_wait_draw_cause_player_decides",
@@ -26149,9 +26195,10 @@
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
         "own_effect_wait_of_cheap_opponent_after_debut_draws_one_q177"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -26182,12 +26229,17 @@
         "engine/tests/test_modules/effects/auto/pb2_self_wait_or_cost_paid_activates_and_gains_blade_pl_pb2_021_n_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/center_optional_unit_wait_opponent_wait_immunity_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/maki_optional_self_wait_cost_opponent_own_wait_test.rs",
-        "engine/tests/test_modules/jidou/state_watch/own_effect_wait_cheap_opponent_draw_one_q177_test.rs"
+        "engine/tests/test_modules/jidou/state_watch/own_effect_wait_cheap_opponent_draw_one_q177_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
         "an_active_member_with_no_trigger_grants_nothing",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "an_empty_setup_grants_nothing",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "becoming_wait_by_a_card_effect_activates_her_and_grants_a_blade",
         "being_in_wait_without_a_transition_does_not_trigger_it",
         "center_optional_unit_wait_opponent_wait_is_blocked_by_immunity",
@@ -26196,6 +26248,7 @@
         "cheap_opponent_wait_draw_own_effect_wait_draws",
         "declined_unit_wait_cost_leaves_expensive_opponent_active_and_no_draw",
         "declined_unit_wait_cost_with_empty_opponent_stage_draws_nothing",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "it_does_not_fire_for_another_cards_ability",
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
@@ -26203,13 +26256,16 @@
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "own_effect_wait_of_cheap_opponent_after_debut_draws_one_q177",
         "paying_one_of_my_own_ability_costs_triggers_it",
         "the_cost_paid_branch_parses_as_a_paid_cost_history",
         "the_wait_branch_parses_as_a_turn_scoped_transition"
       ],
-      "covering_test_count": 22,
+      "covering_test_count": 29,
       "direct_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
         "center_optional_unit_wait_opponent_wait_is_blocked_by_immunity",
         "cheap_opponent_wait_draw_cause_player_decides",
@@ -26223,9 +26279,10 @@
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
         "own_effect_wait_of_cheap_opponent_after_debut_draws_one_q177"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -27738,30 +27795,39 @@
       ],
       "base": "PL!-pb2-011",
       "covered": true,
-      "depth": "L2",
+      "depth": "L2+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs",
-        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs"
+        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "mixed_under_counts_only_bibi_members",
         "no_wait_transition_places_nothing",
         "non_bibi_member_under_is_not_counted",
         "nothing_under_grants_nothing",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "own_effect_wait_places_a_bibi_member_under_this_member",
         "three_bibi_under_grant_three_blades",
         "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "covering_test_count": 12,
+      "covering_test_count": 19,
       "direct_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
         "mixed_under_counts_only_bibi_members",
@@ -27770,12 +27836,13 @@
         "nothing_under_grants_nothing",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
         "own_effect_wait_places_a_bibi_member_under_this_member",
         "three_bibi_under_grant_three_blades",
         "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -27798,30 +27865,39 @@
       ],
       "base": "PL!-pb2-011",
       "covered": true,
-      "depth": "L2",
+      "depth": "L2+choice",
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/under_member/pb2_bibi_member_under_per_blade_pl_pb2_011_p_plus_test.rs",
-        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs"
+        "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "mixed_under_counts_only_bibi_members",
         "no_wait_transition_places_nothing",
         "non_bibi_member_under_is_not_counted",
         "nothing_under_grants_nothing",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "own_effect_wait_places_a_bibi_member_under_this_member",
         "three_bibi_under_grant_three_blades",
         "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "covering_test_count": 12,
+      "covering_test_count": 19,
       "direct_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "bibi_members_elsewhere_are_not_counted",
         "bibi_under_a_different_member_is_not_counted",
         "mixed_under_counts_only_bibi_members",
@@ -27830,12 +27906,13 @@
         "nothing_under_grants_nothing",
         "off_stage_grants_nothing",
         "one_bibi_under_grants_one_blade",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
         "own_effect_wait_places_a_bibi_member_under_this_member",
         "three_bibi_under_grant_three_blades",
         "three_under_cards_block_the_placement",
         "two_bibi_under_grant_two_blades"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -28099,17 +28176,25 @@
         "engine/tests/test_modules/effects/auto/pb2_self_wait_or_cost_paid_activates_and_gains_blade_pl_pb2_021_n_test.rs",
         "engine/tests/test_modules/effects/choice/pb2_activate_bibi_or_two_energy_pl_pb2_015_p_plus_test.rs",
         "engine/tests/test_modules/effects/choice/pb2_repeatable_three_option_choice_per_lily_white_live_pl_pb2_016_p_plus_test.rs",
-        "engine/tests/test_modules/effects/look_select/pb2_kidou_look_three_take_printemps_member_pl_pb2_026_n_test.rs"
+        "engine/tests/test_modules/effects/look_select/pb2_kidou_look_three_take_printemps_member_pl_pb2_026_n_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs"
       ],
       "covering_tests": [
         "a_choice_is_presented_on_the_trigger",
         "a_look_with_no_printemps_member_still_banks_everything",
         "a_non_bibi_cause_does_not_fire",
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "an_active_member_with_no_trigger_grants_nothing",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "an_empty_setup_grants_nothing",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "becoming_wait_by_a_card_effect_activates_her_and_grants_a_blade",
         "being_in_wait_without_a_transition_does_not_trigger_it",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "it_does_not_fire_for_another_cards_ability",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "only_printemps_members_are_offered_from_the_look",
         "option_one_activates_the_bibi_member",
         "option_two_activates_no_member",
@@ -28124,11 +28209,13 @@
         "the_prompt_does_not_enumerate_its_options",
         "the_wait_branch_parses_as_a_turn_scoped_transition"
       ],
-      "covering_test_count": 21,
+      "covering_test_count": 28,
       "direct_tests": [
-        "a_non_bibi_cause_does_not_fire"
+        "a_non_bibi_cause_does_not_fire",
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "one_bibi_wait_fans_out_to_all_three_watchers"
       ],
-      "direct_test_count": 1,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -46311,10 +46398,16 @@
         "engine/tests/test_modules/jidou/movement/self_move_heart_watch/self_move_grants_heart06_until_live_end_test.rs",
         "engine/tests/test_modules/jidou/movement/self_move_heart_watch/self_move_watch_cause_and_effect_only_flag_test.rs",
         "engine/tests/test_modules/jidou/movement/self_move_heart_watch/self_move_watch_natural_move_and_turn_limit_edges_test.rs",
-        "engine/tests/test_modules/rules/trigger_paths/cross_player_jidou_triggers_test.rs"
+        "engine/tests/test_modules/rules/trigger_paths/cross_player_jidou_triggers_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "chisato_self_and_opponent_blades",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "fuyumari_heart03_does_not_survive_the_live_that_granted_it",
         "fuyumari_self_and_opponent_heart03",
         "fuyumari_turn1_blocks_a_second_area_move",
@@ -46329,14 +46422,18 @@
         "koko_self_effect_triggers",
         "koko_turn1_blocks_second",
         "natsume_self_and_opponent_draw",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "sd2_002_kidou_position_change_grants_heart_bonus",
         "sd2_002_natural_move_no_heart",
         "sd2_002_opponent_effect_area_move_triggers_heart",
         "sd2_002_turn_limit_blocks_second_move",
         "tomari_self_and_opponent_blade"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 27,
       "direct_tests": [
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "himeko_debut_repositions_opponent_member_and_koko_responds",
         "himeko_gate_blocked_no_reposition_no_koko_response",
         "keke_jidou_effect_only_false_no_trigger",
@@ -46349,7 +46446,7 @@
         "sd2_002_opponent_effect_area_move_triggers_heart",
         "sd2_002_turn_limit_blocks_second_move"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -68941,15 +69038,23 @@
       "covering_files": [
         "engine/tests/test_modules/jidou/energy_watch/energy_placement_watchers_across_debut_and_position_change_test.rs",
         "engine/tests/test_modules/jidou/energy_watch/own_effect_energy_placed_each_time_gain_heart06_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/trigger_scope_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "hazuki_debut_energy_placement_triggers_energy_watchers",
         "hazuki_energy_by_opponent_effect_triggers",
         "hazuki_energy_by_own_effect_triggers",
         "hazuki_energy_phase_no_effect_flag",
         "keke_position_change_swapping_with_natsumi_triggers_natsumi",
         "keke_position_change_swapping_with_sumire_triggers_sumire",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active",
         "opponent_energy_effect_triggers_hazuki_but_not_sumire",
         "own_position_change_rests_on_stage_low_blade_opponent",
@@ -68960,18 +69065,21 @@
         "the_energy_clause_parses_as_an_event_not_a_zone_state",
         "two_hazuki_copies_gain_once_per_opponent_effect_energy_placement"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 22,
       "direct_tests": [
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "hazuki_debut_energy_placement_triggers_energy_watchers",
         "hazuki_energy_by_opponent_effect_triggers",
         "hazuki_energy_by_own_effect_triggers",
         "hazuki_energy_phase_no_effect_flag",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "opponent_energy_effect_triggers_hazuki_but_not_sumire",
         "s2_bp4_016_energy_placed_by_opponent_fires",
         "the_energy_clause_parses_as_an_event_not_a_zone_state",
         "two_hazuki_copies_gain_once_per_opponent_effect_energy_placement"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -70049,24 +70157,35 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/jidou/energy_watch/energy_placed_by_own_effect_gain_blade_test.rs"
+        "engine/tests/test_modules/jidou/energy_watch/energy_placed_by_own_effect_gain_blade_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs"
       ],
       "covering_tests": [
+        "a_non_bibi_wait_only_fires_the_own_effect_watchers",
+        "an_effect_that_moves_another_member_does_not_fire_it",
+        "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "first_own_effect_placement_gains_one_blade",
         "once_per_turn_energy_watcher_no_energy_placed_no_blade",
         "once_per_turn_energy_watcher_own_effect_places_energy_gains_blade",
         "once_per_turn_energy_watcher_turn1_blocks_second_energy_placed",
+        "one_bibi_wait_fans_out_to_all_three_watchers",
+        "one_own_effect_energy_placement_grants_all_three_modifiers",
         "turn2_energy_watcher_no_energy_placed_no_blade",
         "turn2_energy_watcher_opponent_effect_places_energy_no_blade",
         "turn2_watcher_second_real_debut_placement_gains_again_and_third_is_refused"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 14,
       "direct_tests": [
+        "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
+        "energy_watchers_ignore_a_non_effect_natural_placement",
         "once_per_turn_energy_watcher_no_energy_placed_no_blade",
         "once_per_turn_energy_watcher_own_effect_places_energy_gains_blade",
-        "once_per_turn_energy_watcher_turn1_blocks_second_energy_placed"
+        "once_per_turn_energy_watcher_turn1_blocks_second_energy_placed",
+        "one_own_effect_energy_placement_grants_all_three_modifiers"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

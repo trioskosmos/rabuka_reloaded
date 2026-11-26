@@ -577,11 +577,6 @@ pub(crate) fn gained_ability_quality(text: &str) -> f64 {
                 }
                 let mut score = 0.0f64;
                 effect_quality(a.effect.as_deref(), &mut score, 0);
-                if variant::env_flag("V15_REALIZED_DEBUG") {
-                    eprintln!("GAINQUAL score={score:.1} textlen={} action={:?}",
-                              a.full_text.len(),
-                              a.effect.as_ref().map(|e| e.action));
-                }
                 m.insert(a.full_text.clone(), score);
             });
         }
@@ -1165,7 +1160,6 @@ pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8
         if is_discard {
             sc += super::choice_eval::cost_condition_bonus(sim, a);
         }
-        sc += super::choice_eval::theft_target_quality_bonus(sim, a);
         if sc > best_score {
             best_score = sc;
             best_idx = Some(i);

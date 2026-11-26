@@ -6,6 +6,7 @@ pub mod cross_player_jidou_triggers_test;
 pub mod debut_watcher_baton_and_hand_activation_q196_q197_q198_test;
 pub mod jidou_paired_ability_combination_test;
 pub mod joint_card_live_start_test;
+pub mod multi_ability_force_chain_test;
 pub mod q159_debut_from_discard_self_cost_test;
 pub mod q287_live_zone_emptied_other_live_starts_test;
 pub mod q288_q289_same_timing_newcomer_test;

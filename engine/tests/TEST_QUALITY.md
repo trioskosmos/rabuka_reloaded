@@ -6,11 +6,13 @@ Fn-level static signals over `engine/tests/**/*.rs`. Coverage counts (TEST_COVER
 answer “does it fire”; this answers “would the test notice if the trigger were wrong”.
 Report-only: rows are review prompts, not failures.
 
-## no_assert (0)
+## no_assert (1)
 
 _test never asserts (smoke at best — cannot pin behavior)_
 
-None.
+| file | test | line | detail |
+| --- | --- | --- | --- |
+| `engine/tests/unit_tests/subsystem_alloc_timer_tests.rs` | `timer_start_and_drop_are_noops_without_profiling` | 23 |  |
 
 ## no_drive (0)
 
@@ -154,7 +156,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/characterization/zero_tested_action_types_test.rs` | `natsumi_sunshine_paying_nothing_grants_no_score` | 346 |  |
 
-## similar_cards (56)
+## similar_cards (58)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -189,6 +191,8 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/jidou/movement/under_member_placement/live_success_or_self_move_place_discard_group_member_under_self_test.rs` | `<file>` | 1 | PL!SP-bp5-006-R, PL!SP-pb2-006-R |
 | `engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/distinct_blade_heart_types_three_and_six_gain_heart01_test.rs` | `<file>` | 1 | PL!S-PR-015-PR, PL!S-bp2-015-PR |
 | `engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs` | `<file>` | 1 | PL!S-bp5-009-R, PL!S-bp7-009-R |
+| `engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs` | `<file>` | 1 | PL!-pb1-015-P\u{ff0b}, PL!-pb2-015-P\u{ff0b} |
+| `engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs` | `<file>` | 1 | PL!SP-bp4-016-N, PL!SP-bp7-016-N |
 | `engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs` | `<file>` | 1 | PL!S-bp2-019-L, PL!S-bp3-019-L |
 | `engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs` | `<file>` | 1 | PL!N-bp4-009-R, PL!N-pb1-009-R |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-009-P, PL!-bp8-009-P |
