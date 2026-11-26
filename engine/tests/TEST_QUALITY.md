@@ -56,7 +56,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (73)
+## drain_zero_may_decline (74)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. State the prompt with `assert_pending_choice_type` / `assert_select_card` before answering it. The `detail` column splits the bucket: 'prompt stated — resolved' rows already name the prompt and are finished; 'prompt NOT stated — review' rows are the real work list and sort first. The live count in the heading is authoritative — the old hardcoded 'work list is now EMPTY / shrank from 61 to 56' prose was a lie as soon as the tests changed, so it was removed_
 
@@ -123,6 +123,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/jidou/title_once/dive_retrieved_to_hand_ab0_places_live_zone_ab1_grants_blade_test.rs` | `PL!N-PR-003-PR,PL!N-sd1-001-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/baton/baton_touch_replacement_name_and_cost_gate_test.rs` | `PL!HS-bp1-011-PR` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/baton/double_baton_touch_draw_deploy_q193_q194_test.rs` | `PL!SP-bp1-005-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/rules/bp08_sections/shizuku_test.rs` | `PL!N-bp8-003-P` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/conditions/q300_maki_reveal_five_heart_color_bounds_test.rs` | `PL!-pb2-008-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/conditions/q341_q343_cost_is_before_the_colon_test.rs` | `PL!HS-bp1-011-N,PL!HS-bp5-008-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt stated — resolved |

@@ -50,16 +50,17 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `helpers::fill_decks_default`. The remaining duplicates are non-identical
       fixtures (10/12/20/30/60-card decks, per-player variants) and need
       case-by-case review rather than a blind replacement.
-- [ ] Split mega files — **in progress**: ten sections of `ver109_bp08_test.rs`
+- [ ] Split mega files — **in progress**: eleven sections of `ver109_bp08_test.rs`
       moved into the sorted `rules/bp08_sections/` directory: Stay, 東條 希,
       矢澤にこ (DISTINCT cost), 日野下花帆, 虹色Passions, 西木野真姫 (self-cost),
       小泉花陽 (own-yell scope), 南ことり (wait self), 村野さやか (cost ≥25),
-      大沢瑠璃乃 (cheaper baton touch).
+      大沢瑠璃乃 (cheaper baton touch), 桜坂しずく (look 5 / bladeless filter).
       Shared wave-7 fixtures now live in `bp08_sections/common.rs`. Split files
       that reach their card through `super::common::*` need a literal identity
       pin in the helper body or the inventory loses direct attribution.
-      Remaining: wave-7 sections 34–35, `real_card_phase_walkthrough…` and
-      `parser_issues_e2e{,_part2,_part3}`.
+      Remaining: wave-7 section 34 (an exact-block edit failed twice, so the
+      extraction was reverted rather than leave duplicated tests),
+      `real_card_phase_walkthrough…`, and `parser_issues_e2e{,_part2,_part3}`.
 - [x] Merged both remaining `_test`/`_edges_test` pairs (heart03 cost boundary,
       Yoshiko cost+2 deploy) into their base files; build.rs regenerated the
       module tree and all gates stay green.
@@ -121,6 +122,8 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   pins restored direct attribution so L1/L1+choice stayed 0.
 - 2026-11-26: 5008 passed / 0 failed; 7/7 gates PASS. Tenth sorted section:
   大沢瑠璃乃 cheaper-baton recovery (rurino_test.rs).
+- 2026-11-26: 5009 passed / 0 failed; 7/7 gates PASS. Eleventh sorted section:
+  桜坂しずく bladeless-filter look (shizuku_test.rs).
 - [x] Non-ability subsystem unit tests: `turn/` already had choice-resume and
       mulligan tests; added `replay_observer_tests` (3), `choice_renderer_tests`
       (4, with a mock `PlatformUi`) and `subsystem_alloc_timer_tests` (2, pool
