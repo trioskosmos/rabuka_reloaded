@@ -133,7 +133,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/rules/trigger_paths/appearance_and_baton_touch_trigger_regressions_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs` | `PL!N-sd1-001-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/trigger_paths/q330_q332_success_zone_trigger_test.rs` | `PL!-bp8-021-L` | 1 | prompt stated — resolved |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `LL-bp8-001-R＋,PL!-bp8-021-L,PL!HS-bp5-008-P` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `LL-bp8-001-R＋,PL!HS-bp5-008-P,PL!HS-bp8-007-P` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs` | `PL!N-bp8-006-P` | 1 | prompt stated — resolved |
 
 ## placeholder (0)
@@ -156,7 +156,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/characterization/zero_tested_action_types_test.rs` | `natsumi_sunshine_paying_nothing_grants_no_score` | 346 |  |
 
-## similar_cards (57)
+## similar_cards (54)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -195,14 +195,12 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs` | `<file>` | 1 | PL!SP-bp4-016-N, PL!SP-bp7-016-N |
 | `engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs` | `<file>` | 1 | PL!S-bp2-019-L, PL!S-bp3-019-L |
 | `engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs` | `<file>` | 1 | PL!N-bp4-009-R, PL!N-pb1-009-R |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-009-P, PL!-bp8-009-P |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-020-L, PL!-bp8-020-L |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-021-L, PL!-bp8-021-L |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp3-022-L, PL!-bp8-022-L |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp5-010-N, PL!-bp6-010-N, PL!-bp8-010-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp5-012-N, PL!-bp8-012-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp5-017-N, PL!-bp6-017-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp6-001-P, PL!-bp8-001-P |
+| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!-bp6-010-N, PL!-bp8-010-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-007-P, PL!HS-bp8-007-P |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-012-N, PL!HS-bp8-012-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-013-N, PL!HS-bp8-013-N |
@@ -210,7 +208,6 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp1-022-L, PL!HS-bp5-022-L, PL!HS-bp8-022-L |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp2-023-L, PL!HS-bp8-023-L |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-008-P, PL!HS-bp8-008-P |
-| `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-009-N, PL!HS-bp8-009-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-010-N, PL!HS-bp8-010-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-011-N, PL!HS-bp8-011-N |
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!HS-bp5-019-L, PL!HS-bp8-019-L |

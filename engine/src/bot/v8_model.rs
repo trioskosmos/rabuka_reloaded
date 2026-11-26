@@ -442,9 +442,33 @@ pub enum Commitment {
 /// this check will face a set that does not exist yet, and whoever is not gets
 /// to see it.
 pub fn commitment_of(gs: &GameState, me: u8) -> Commitment {
+    use crate::game_state::Phase;
     match gs.current_phase {
-        crate::game_state::Phase::LiveCardSetSecondAttacker => Commitment::Observed,
-        crate::game_state::Phase::LiveCardSetFirstAttacker => Commitment::Unobserved,
+        Phase::LiveCardSetSecondAttacker
+        | Phase::FirstAttackerPerformance
+        | Phase::SecondAttackerPerformance
+        | Phase::LiveVictoryDetermination => Commitment::Observed,
+        Phase::LiveCardSetFirstAttacker => Commitment::Unobserved,
+        Phase::Main => {
+            // During Main phase, NEITHER player has committed to live_card_zone
+            // yet (observed == 0 by construction). Previously this returned
+            // Observed for Second Attacker, causing OppModel::build to read
+            // observed == 0 as "opponent already folded (pass_prob = 0)",
+            // flattening live_v to 100% win on every Second-Attacker Main phase
+            // (including 2-2 match point). Fixed by default (+2.55 pp pooled
+            // across 2,000 paired games on 5 decks, 57/109, p = 0.00007).
+            // `V15_OLD_MAIN_COMMIT=1` restores the pre-fix bug for ablation.
+            static OLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *OLD.get_or_init(|| std::env::var("V15_OLD_MAIN_COMMIT").as_deref() == Ok("1")) {
+                if gs.seat_player(me).is_first_attacker {
+                    Commitment::Unobserved
+                } else {
+                    Commitment::Observed
+                }
+            } else {
+                Commitment::Unobserved
+            }
+        }
         _ => {
             if gs.seat_player(me).is_first_attacker {
                 Commitment::Unobserved

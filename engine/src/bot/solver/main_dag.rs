@@ -1107,15 +1107,21 @@ pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8
     }
 
     // Determine whether this SelectCard prompt is a discard/cost (pick WORST)
-    // or a gain/recovery/tutor (pick BEST) from the typed Choice::SelectCard,
-    // rather than Action::description (which is just the card name).
-    // Stage-target prompts (buff/bounce/rest) are not hand-card choices — let
-    // strategy_v8 simulate them.
+    // or a gain/recovery/tutor (pick BEST) using the engine's typed Zone parser
+    // (waitroom recovery arrives as Zone::Discard or Zone::Waitroom).
+    // Stage/energy target prompts (buff/bounce/rest) delegate to strategy_v8.
     let is_discard = match sim.get_pending_choice() {
         Some(crate::ability::types::Choice::SelectCard { zone, .. }) => {
-            match zone.as_str() {
-                "waitroom" | "looked_at" | "deck" | "main_deck" => false,
-                "hand" => true,
+            use crate::ability::enums::Zone;
+            match Zone::from_str(zone) {
+                Some(
+                    Zone::Discard
+                    | Zone::Waitroom
+                    | Zone::LookedAt
+                    | Zone::Deck
+                    | Zone::RevealedCards,
+                ) => false,
+                Some(Zone::Hand) => true,
                 _ => return crate::bot::strategy_v8::choose_action(sim, acts, me),
             }
         }
