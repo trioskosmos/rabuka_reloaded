@@ -665,6 +665,18 @@ pub fn fill_decks(game: &mut TestGame, filler: i16) {
     }
 }
 
+/// The suite's most common deck setup: 40 copies of the standard filler in
+/// each main deck. Hoisted from 11 identical local `fill_decks(game)` helpers.
+pub fn fill_decks_default(game: &mut TestGame) {
+    let filler = game.id("PL!-sd1-010-SD");
+    game.state.player1.main_deck.cards.clear();
+    game.state.player2.main_deck.cards.clear();
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+}
+
 pub fn put_on_deck_top(game: &mut TestGame, player: u8, card: i16) {
     game.state.seat_player_mut(player).main_deck.cards.insert(0, card);
 }

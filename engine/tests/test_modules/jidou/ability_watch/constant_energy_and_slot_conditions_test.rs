@@ -45,13 +45,7 @@ fn energy_cards(game: &TestGame) -> usize {
 }
 
 fn fill_decks(game: &mut TestGame) {
-    let filler = game.id(FILLER);
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..40 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
+    crate::helpers::fill_decks_default(game);
 }
 
 /// Put exactly `total` ENERGY cards in p1's zone, all active.
