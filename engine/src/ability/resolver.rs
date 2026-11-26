@@ -688,12 +688,14 @@ impl AbilityResolver {
                 // LiveVictoryDetermination is part of the window:
                 // ライブ成功時 abilities gate there, and a failed
                 // live_success condition must surface too.
-                if matches!(
-                    gs.current_phase,
-                    Phase::FirstAttackerPerformance
-                        | Phase::SecondAttackerPerformance
-                        | Phase::LiveVictoryDetermination
-                ) {
+                if crate::core::runtime_flags::review_capture_enabled()
+                    && matches!(
+                        gs.current_phase,
+                        Phase::FirstAttackerPerformance
+                            | Phase::SecondAttackerPerformance
+                            | Phase::LiveVictoryDetermination
+                    )
+                {
                     gs.considered_abilities.push(crate::types::ConsideredAbility {
                         source_card_id: gs.activating_card.unwrap_or(-1),
                         effect_text: effect.text.clone(),

@@ -513,3 +513,263 @@ fn center_wait_discard_cost_plus_two_deploy_no_valid_target_after_sacrifice() {
         "Yoshiko should remain at center"
     );
 }
+
+// ── merged from ..._edges_test.rs ────────────────────────────────────────────
+// Ability text (津島善子 PL!S-bp3-006-R＋):
+// [起動][センター][ターン1回] rest self + discard 1 hand → put another Aqours
+// member from stage to waitroom → deploy an Aqours member costing exactly +2
+// from waitroom into the vacated area. Only activatable when appeared at Center.
+
+/// Yoshiko at LeftSide → activation blocked, and nothing was paid.
+#[test]
+fn center_other_member_cost_plus_two_deploy_not_at_center_activation_blocked() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [yoshiko, -1, -1];
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(15);
+
+    let result = game.try_activate_ability(yoshiko);
+    assert!(result.is_err(), "activation should fail when not at Center");
+    game.assert_card_identity(yoshiko, "PL!S-bp3-006-R＋");
+    assert_ne!(
+        game.state.mods.get_orientation_modifier(yoshiko),
+        Some("wait"),
+        "a refused 起動 must not pay the 「このメンバーをウェイトにし」 cost"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        1,
+        "a refused 起動 must not discard the 手札 cost card"
+    );
+    assert!(
+        game.state.player1.hand.cards.contains(&filler),
+        "the hand card is still in hand"
+    );
+    game.assert_energy_untouched_after_refusal(15, "津島善子 起動 outside the center");
+    assert_eq!(
+        game.state.player1.stage.stage,
+        [yoshiko, -1, -1],
+        "a refused 起動 leaves the stage as it was"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "a refused activation must not open a prompt"
+    );
+}
+
+/// No other Aqours on stage: cost paid, effect 1 has no target, effect 2 skipped.
+#[test]
+fn center_other_member_cost_plus_two_deploy_no_other_member_on_stage() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [-1, yoshiko, -1];
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(15);
+
+    game.activate_ability(yoshiko);
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
+    assert_eq!(
+        game.player().stage.stage,
+        [-1, yoshiko, -1],
+        "stage unchanged — no valid target for action 1"
+    );
+    assert!(
+        game.player().waitroom.cards.contains(&filler),
+        "hand card should be discarded (cost paid)"
+    );
+}
+
+/// Only non-Aqours members besides self → filtered out.
+#[test]
+fn center_other_member_cost_plus_two_deploy_only_non_aqours_on_stage() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    let filler_copy2 = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [filler, yoshiko, filler_copy2];
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(15);
+
+    game.activate_ability(yoshiko);
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
+    assert_eq!(
+        game.player().stage.stage,
+        [filler, yoshiko, filler_copy2],
+        "stage unchanged — fillers are not Aqours"
+    );
+}
+
+/// Multiple Aqours on stage → player chooses which to sacrifice.
+#[test]
+fn center_other_member_cost_plus_two_deploy_multiple_aqours_choice() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let chika = game.id("PL!S-bp2-001-R");
+    let riko = game.id("PL!S-bp2-002-R");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [chika, yoshiko, riko];
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(15);
+
+    game.activate_ability(yoshiko);
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
+    assert!(
+        game.player().waitroom.cards.contains(&chika),
+        "chika should be in discard (selected by indices[0])"
+    );
+    assert!(
+        game.player().stage.stage.contains(&riko),
+        "riko should remain on stage (not selected)"
+    );
+    assert!(
+        game.player().stage.stage.contains(&yoshiko),
+        "yoshiko should remain on stage (excluded by exclude_self)"
+    );
+}
+
+/// Sacrifice chika (cost 9) from Left → deploy dia (cost 11 = 9+2) to that area.
+#[test]
+fn center_other_member_cost_plus_two_deploy_sacrifice_and_summon_cost_plus_two_to_vacated_area() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let chika = game.id("PL!S-bp2-001-R"); // cost 9
+    let dia = game.id("PL!S-bp2-004-R"); // cost 11 = 9 + 2
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [chika, yoshiko, -1];
+    game.state.player1.hand.cards.push(filler);
+    game.state.player1.waitroom.cards.push(dia);
+    game.give_energy(15);
+
+    game.activate_ability(yoshiko);
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
+    assert_eq!(
+        game.player().stage.stage[0],
+        dia,
+        "dia (cost 11 = chika cost 9 + 2) deployed to vacated LeftSide"
+    );
+    assert_eq!(game.player().stage.stage[1], yoshiko, "yoshiko stays at Center");
+    assert_eq!(game.player().stage.stage[2], -1, "RightSide stays empty");
+    assert!(
+        !game.player().waitroom.cards.contains(&dia),
+        "dia should not be in discard (deployed to stage)"
+    );
+    assert!(
+        game.player().waitroom.cards.contains(&chika),
+        "chika should be in discard (sacrificed)"
+    );
+}
+
+/// Full stage: the other members stay undisturbed; only the vacated slot changes.
+#[test]
+fn center_other_member_cost_plus_two_deploy_sacrifice_from_full_stage_other_members_undisturbed() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let chika = game.id("PL!S-bp2-001-R");
+    let riko = game.id("PL!S-bp2-002-R");
+    let dia = game.id("PL!S-bp2-004-R");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [chika, yoshiko, riko];
+    game.state.player1.hand.cards.push(filler);
+    game.state.player1.waitroom.cards.push(dia);
+    game.give_energy(15);
+
+    game.activate_ability(yoshiko);
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
+    assert_eq!(game.player().stage.stage[0], dia, "dia deploys to vacated LeftSide");
+    assert_eq!(game.player().stage.stage[1], yoshiko, "yoshiko stays at Center");
+    assert_eq!(game.player().stage.stage[2], riko, "riko stays at RightSide");
+}
+
+/// Once per turn: second activation fails.
+#[test]
+fn center_other_member_cost_plus_two_deploy_once_per_turn_second_activation_fails() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let chika = game.id("PL!S-bp2-001-R");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [chika, yoshiko, -1];
+    game.state.player1.hand.cards.push(filler);
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(15);
+
+    assert!(game.try_activate_ability(yoshiko).is_ok(), "first activation should succeed");
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+    assert!(game.try_activate_ability(yoshiko).is_err(), "second activation should fail (once per turn)");
+}
+
+/// Empty hand → unpayable cost refuses activation (Rule 9.4.2.3/Q56).
+#[test]
+fn center_other_member_cost_plus_two_deploy_empty_hand_cost_fails() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let chika = game.id("PL!S-bp2-001-R");
+
+    game.state.player1.stage.stage = [chika, yoshiko, -1];
+    game.give_energy(15);
+
+    let result = game.try_activate_ability(yoshiko);
+    assert!(result.is_err(), "unpayable discard cost must refuse activation, got {:?}", result);
+    game.drain_choices();
+
+    assert_eq!(
+        game.player().stage.stage,
+        [chika, yoshiko, -1],
+        "stage unchanged — cost couldn't be paid"
+    );
+}
+
+/// No matching cost card in discard → effect 1 has no target → clean end.
+#[test]
+fn center_other_member_cost_plus_two_deploy_no_matching_cost_in_discard() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp3-006-R\u{ff0b}");
+    let chika = game.id("PL!S-bp2-001-R"); // cost 9 → need cost 11
+    let wrong_cost = game.id("PL!S-bp2-002-R"); // cost 4 ≠ 11
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [chika, yoshiko, -1];
+    game.state.player1.hand.cards.push(filler);
+    game.state.player1.waitroom.cards.push(wrong_cost);
+    game.give_energy(15);
+
+    game.activate_ability(yoshiko);
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
+    assert!(
+        game.player().waitroom.cards.contains(&chika),
+        "chika should be in discard (sacrificed)"
+    );
+    assert!(
+        game.player().waitroom.cards.contains(&wrong_cost),
+        "wrong-cost member should remain in discard"
+    );
+    assert_eq!(
+        game.player().stage.stage,
+        [-1, yoshiko, -1],
+        "only yoshiko on stage"
+    );
+}

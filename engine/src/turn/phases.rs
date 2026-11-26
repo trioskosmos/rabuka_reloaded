@@ -708,87 +708,68 @@ impl super::TurnEngine {
             scores: Vec::new(),
         };
         let mut tas = Vec::new();
-        // Rule: split ability_applications by performer. LiveStart abilities fire for
-        // BOTH players before the first performance phase; consuming all at once would
-        // leave the second player's snapshot empty. Only enrich apps whose source or
-        // target card belongs to the current performer.
-        // The performer's three zones hold ~7 cards total, and this membership
-        // test is used for at most two `contains` lookups per ability
-        // application. Building a `HashSet` for that meant an allocation, a table
-        // probe and N SipHash computations per performance — and this function
-        // is one of the two top cost centres in the engine. Same transformation
-        // already applied to `recalculate_constants`' per-call ownership sets.
-        //
-        // `all_apps` is taken FIRST so the immutable player borrow below does
-        // not overlap the `&mut` needed to put `other_apps` back.
-        let all_apps = core::mem::take(&mut game_state.ability_applications);
-        let mut apps = Vec::new();
-        let mut other_apps = Vec::new();
-        let mut considered = Vec::new();
-        let mut other_considered = Vec::new();
-        {
-            let p = if perf_player_id == game_state.player1.id {
-                &game_state.player1
-            } else {
-                &game_state.player2
-            };
-            // Callers below always test `!= -1` first, so the old set's
-            // `.filter(|&cid| cid != -1)` needs no counterpart here.
-            let performer_owns = |cid: i16| -> bool {
-                p.stage.stage.contains(&cid)
-                    || p.live_card_zone.cards.contains(&cid)
-                    || p.success_live_card_zone.cards.contains(&cid)
-            };
-            for app in all_apps {
-                let belongs = (app.target_card_id != -1 && performer_owns(app.target_card_id))
-                    || (app.source_card_id != -1 && performer_owns(app.source_card_id));
-                if belongs {
-                    apps.push(app);
-                } else {
-                    other_apps.push(app);
-                }
-            }
-            game_state.ability_applications = other_apps.into();
-            // Same split for the considered-ability log: an ability
-            // gated on a card the performer owns belongs to their
-            // review window; the rest wait for the other performer's
-            // snapshot (or the turn rollover, which clears them).
-            let all_considered = core::mem::take(&mut game_state.considered_abilities);
-            for c in all_considered {
-                if c.source_card_id != -1 && performer_owns(c.source_card_id) {
-                    considered.push(c);
-                } else {
-                    other_considered.push(c);
-                }
-            }
-            game_state.considered_abilities = other_considered.into();
-        }
-        crate::turn::live::enrich_from_applications(
-            &mut mc,
-            &mut bd,
-            &mut tas,
-            &apps,
-            &considered,
-            &game_state.card_database,
-        );
-
-        // Also collect draw effect triggered ability
         let draw_effects_occurred = perf_data.draw_effects_occurred;
-        if draw_effects_occurred {
-            tas.push(crate::types::TriggeredAbility {
-                source_card_id: -1,
-                name: "Draw Effect".to_string(),
-                card_name: crate::types::ArcStr::default(),
-                effect_text: "カードを引く効果が発動しました".to_string().into(),
-                condition_text: None,
-                condition_passed: None,
-                applied: true,
-                is_public: true,
-            });
-        }
+        if crate::core::runtime_flags::review_capture_enabled() {
+            let all_apps = core::mem::take(&mut game_state.ability_applications);
+            let mut apps = Vec::new();
+            let mut other_apps = Vec::new();
+            let mut considered = Vec::new();
+            let mut other_considered = Vec::new();
+            {
+                let p = if perf_player_id == game_state.player1.id {
+                    &game_state.player1
+                } else {
+                    &game_state.player2
+                };
+                let performer_owns = |cid: i16| -> bool {
+                    p.stage.stage.contains(&cid)
+                        || p.live_card_zone.cards.contains(&cid)
+                        || p.success_live_card_zone.cards.contains(&cid)
+                };
+                for app in all_apps {
+                    let belongs = (app.target_card_id != -1 && performer_owns(app.target_card_id))
+                        || (app.source_card_id != -1 && performer_owns(app.source_card_id));
+                    if belongs {
+                        apps.push(app);
+                    } else {
+                        other_apps.push(app);
+                    }
+                }
+                game_state.ability_applications = other_apps.into();
+                let all_considered = core::mem::take(&mut game_state.considered_abilities);
+                for c in all_considered {
+                    if c.source_card_id != -1 && performer_owns(c.source_card_id) {
+                        considered.push(c);
+                    } else {
+                        other_considered.push(c);
+                    }
+                }
+                game_state.considered_abilities = other_considered.into();
+            }
+            crate::turn::live::enrich_from_applications(
+                &mut mc,
+                &mut bd,
+                &mut tas,
+                &apps,
+                &considered,
+                &game_state.card_database,
+            );
 
-        // Add constant score source info into breakdown.scores
-        {
+            // Also collect draw effect triggered ability
+            if draw_effects_occurred {
+                tas.push(crate::types::TriggeredAbility {
+                    source_card_id: -1,
+                    name: "Draw Effect".to_string(),
+                    card_name: crate::types::ArcStr::default(),
+                    effect_text: "カードを引く効果が発動しました".to_string().into(),
+                    condition_text: None,
+                    condition_passed: None,
+                    applied: true,
+                    is_public: true,
+                });
+            }
+
+            // Add constant score source info into breakdown.scores
             let stage_cards = if is_first {
                 &game_state.first_attacker().stage.stage
             } else {
@@ -802,6 +783,9 @@ impl super::TurnEngine {
                     });
                 }
             }
+        } else {
+            game_state.ability_applications.clear();
+            game_state.considered_abilities.clear();
         }
 
         let snap = crate::turn::live::build_snapshot(

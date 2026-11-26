@@ -2,7 +2,6 @@
 // Regenerated from the directory listing at compile time.
 pub mod activate_wait_other_group_member_then_draw_one_test;
 pub mod baton_touch_self_to_waitroom_recovers_liella_member_pl_sp_pb2_006_test;
-pub mod center_wait_discard_other_group_cost_plus_two_same_area_deploy_edges_test;
 pub mod center_wait_discard_other_group_cost_plus_two_same_area_deploy_test;
 pub mod discard_chosen_heart_reveal_five_group_search_blades_test;
 pub mod discard_cost_reveal_five_conditional_mus_search_pl_bp6_006_test;

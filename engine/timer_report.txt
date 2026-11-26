@@ -1,210 +1,210 @@
 === TIMING (inclusive per call path; a nested path is ALSO counted
     inside its parent's row, so these do NOT sum to wall time) ===
   calls     total_ms      avg_us  depth  call path
-1443439      3077.91        2.13      1  execute_main_phase_action
-1443439      2952.01        2.05      1  generate_possible_actions
- 681985      2399.16        3.52      2  generate_possible_actions -> generate_main_phase_actions
- 415722      2182.46        5.25      1  advance_phase
- 558236       900.59        1.61      2  execute_main_phase_action -> exec::play_member_to_stage
- 114665       856.35        7.47      2  execute_main_phase_action -> exec::resume_with_choice
- 138387       682.21        4.93      2  execute_main_phase_action -> advance_phase
-  46129       664.76       14.41      3  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set
-  46690       526.29       11.27      2  advance_phase -> advance_phase::live_victory
-  46129       501.56       10.87      2  advance_phase -> advance_phase::first_performance
-  46129       487.46       10.57      3  advance_phase -> advance_phase::first_performance -> execute_performance_phase
-  46129       467.96       10.14      2  advance_phase -> advance_phase::second_performance
-  46129       453.99        9.84      3  advance_phase -> advance_phase::second_performance -> execute_performance_phase
-  31491       396.90       12.60      2  execute_main_phase_action -> exec::use_ability
-  31491       362.51       11.51      3  execute_main_phase_action -> exec::use_ability -> trig::process_pending
-  31497       327.90       10.41      4  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability
-  92258       306.25        3.32      2  advance_phase -> advance_phase::active
-  31497       296.78        9.42      5  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
- 223101       295.24        1.32      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending
-  87366       280.20        3.21      4  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing
-  77865       274.02        3.52      4  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending
-  92258       269.16        2.92      2  advance_phase -> advance_phase::draw
-  92258       266.38        2.89      3  advance_phase -> advance_phase::active -> check_timing
-  46640       242.19        5.19      4  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability
-  92258       241.04        2.61      3  advance_phase -> advance_phase::draw -> check_timing
-  29330       226.66        7.73      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability
-3206276       221.50        0.07      3  generate_possible_actions -> generate_main_phase_actions -> gen::cost_reduction
-  27070       208.27        7.69      3  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability
-  46640       207.36        4.45      5  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
-  27070       191.55        7.08      4  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total
-  29330       185.94        6.34      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
-3206276       184.35        0.06      3  generate_possible_actions -> generate_main_phase_actions -> gen::area_candidates
- 102447       157.26        1.54      3  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending
-  46129       156.93        3.40      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing
-  46129       149.65        3.24      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing
-  27070       135.85        5.02      5  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
-  29330       115.71        3.95      7  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
-  87366       114.62        1.31      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::recalculate_constants
-  24837       114.50        4.61      6  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
-  31497       114.28        3.63      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
-  31497       113.01        3.59      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
- 353753       111.58        0.32      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::auto_scan
- 556665       110.50        0.20      2  generate_possible_actions -> generate_live_card_set_actions
- 114665       106.58        0.93      2  generate_possible_actions -> generate_pending_choice_actions
-  92258       102.33        1.11      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::recalculate_constants
-  15456        96.90        6.27      4  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability
-  31497        92.05        2.92      7  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
-  30741        88.10        2.87      6  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
-  15456        86.00        5.56      5  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
-  24268        85.59        3.53      8  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
- 121624        85.53        0.70      3  execute_main_phase_action -> exec::play_member_to_stage -> recalculate_constants
-  92258        84.61        0.92      4  advance_phase -> advance_phase::draw -> check_timing -> check_timing::recalculate_constants
-  87366        78.36        0.90      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
-  31497        73.67        2.34      8  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
-  92258        65.88        0.71      5  advance_phase -> advance_phase::active -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
-  30741        64.31        2.09      7  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
-  46129        61.89        1.34      5  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants
-  31493        57.51        1.83      7  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates
-  16531        56.69        3.43      3  execute_main_phase_action -> exec::resume_with_choice -> effect::gates
-  46129        55.55        1.20      5  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants
- 163592        53.30        0.33      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> trig::auto_scan
-  15456        51.98        3.36      6  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
- 168305        50.82        0.30      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> trig::auto_scan
-  92258        50.61        0.55      5  advance_phase -> advance_phase::draw -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
- 229530        49.84        0.22      3  advance_phase -> advance_phase::live_victory -> trig::process_pending
-  18946        45.63        2.41      9  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
-  12844        42.01        3.27      4  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::dispatch
-  46129        41.18        0.89      6  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
-  46129        41.16        0.89      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> player_perform_live
-  31493        40.62        1.29      8  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
-  13034        39.02        2.99      7  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
- 136254        38.77        0.28      3  advance_phase -> advance_phase::live_victory -> trig::auto_scan
-   7462        37.09        4.97      4  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability
-  96297        36.84        0.38      3  execute_main_phase_action -> exec::resume_with_choice -> trig::auto_scan
-  92258        36.78        0.40      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::process_pending_auto_abilities
-  87366        36.75        0.42      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::process_pending_auto_abilities
-  46129        36.08        0.78      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> player_perform_live
-  92258        35.75        0.39      4  advance_phase -> advance_phase::draw -> check_timing -> check_timing::process_pending_auto_abilities
-  46129        35.28        0.76      6  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
-  46640        31.67        0.68      6  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
-   7462        28.50        3.82      5  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
- 121624        27.44        0.23      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::debut
-  33910        25.59        0.75      3  execute_main_phase_action -> exec::resume_with_choice -> recalculate_constants
-  26265        24.96        0.95      8  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
-  31491        22.20        0.70      7  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost -> recalculate_constants
-  46129        21.22        0.46      5  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::process_pending_auto_abilities
-  46129        21.06        0.46      5  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::process_pending_auto_abilities
-   8533        19.85        2.33      7  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
-  10053        19.01        1.89      8  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
-   4476        17.89        4.00      8  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates
-   8360        15.77        1.89      9  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates
-   4476        14.95        3.34      9  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
-  70246        12.14        0.17      4  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> trig::auto_scan
-   7462        11.43        1.53      6  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
-   8360        10.62        1.27     10  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
-  13619        10.55        0.77      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
-  31475         9.91        0.31      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> trig::auto_scan
-  46637         9.31        0.20      4  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> trig::auto_scan
-   4757         8.30        1.74      8  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates
-  31491         7.96        0.25      4  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> trig::auto_scan
-   1097         7.41        6.76      1  vm::get_ability
-   8240         6.69        0.81      5  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::dispatch -> recalculate_constants
-   3687         6.37        1.73      4  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::gates
-   4757         5.50        1.16      9  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
- 168305         5.36        0.03      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> trig::process_pending
- 163592         5.22        0.03      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> trig::process_pending
-  92258         4.92        0.05      2  advance_phase -> advance_phase::energy
-   3687         4.37        1.18      5  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::gates -> effect::dispatch
-   8497         3.73        0.44      5  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
-  92258         3.69        0.04      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::check_invalid_live_cards
-  92258         3.23        0.04      4  advance_phase -> advance_phase::draw -> check_timing -> check_timing::check_invalid_live_cards
-  77381         3.06        0.04      6  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
-  92258         2.99        0.03      5  advance_phase -> advance_phase::active -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
-  92258         2.93        0.03      4  advance_phase -> advance_phase::draw -> check_timing -> check_timing::check_victory_condition
-  92258         2.93        0.03      5  advance_phase -> advance_phase::draw -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
-  92258         2.92        0.03      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::check_victory_condition
-  87366         2.82        0.03      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::check_victory_condition
-  87366         2.80        0.03      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
-  87366         2.80        0.03      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::check_invalid_live_cards
-    998         2.53        2.53      7  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
-   9106         2.33        0.26      5  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::dispatch -> trig::auto_scan
-  62994         2.04        0.03      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
-  46640         1.91        0.04      6  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
-  58660         1.88        0.03      7  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
-    998         1.85        1.85      8  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
-   2661         1.83        0.69      5  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
-  54140         1.74        0.03      5  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
-   3448         1.72        0.50      9  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> recalculate_constants
-  46129         1.50        0.03      5  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::check_invalid_live_cards
-  46129         1.48        0.03      5  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::check_invalid_live_cards
-  46129         1.48        0.03      5  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::check_victory_condition
-  46129         1.47        0.03      5  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::check_victory_condition
-  31497         1.47        0.05      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
-  46129         1.47        0.03      6  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
-  46129         1.45        0.03      6  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
-  29330         1.21        0.04      7  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
-  27070         1.04        0.04      5  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
-  29330         1.01        0.03      7  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
-  30912         0.99        0.03      6  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
-  27070         0.92        0.03      5  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
-  15456         0.58        0.04      6  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
-   2684         0.54        0.20      4  advance_phase -> advance_phase::live_victory -> trig::process_pending -> trig::auto_scan
-  15456         0.52        0.03      6  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
-   1028         0.51        0.50      5  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
+1443439      3262.12        2.26      1  execute_main_phase_action
+1443439      2990.04        2.07      1  generate_possible_actions
+ 681985      2399.40        3.52      2  generate_possible_actions -> generate_main_phase_actions
+ 415722      2273.39        5.47      1  advance_phase
+ 558236       943.97        1.69      2  execute_main_phase_action -> exec::play_member_to_stage
+ 114665       923.73        8.06      2  execute_main_phase_action -> exec::resume_with_choice
+ 138387       723.63        5.23      2  execute_main_phase_action -> advance_phase
+  46129       705.59       15.30      3  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set
+  46690       555.27       11.89      2  advance_phase -> advance_phase::live_victory
+  46129       522.23       11.32      2  advance_phase -> advance_phase::first_performance
+  46129       507.76       11.01      3  advance_phase -> advance_phase::first_performance -> execute_performance_phase
+  46129       485.44       10.52      2  advance_phase -> advance_phase::second_performance
+  46129       470.97       10.21      3  advance_phase -> advance_phase::second_performance -> execute_performance_phase
+  31491       418.26       13.28      2  execute_main_phase_action -> exec::use_ability
+  31491       383.54       12.18      3  execute_main_phase_action -> exec::use_ability -> trig::process_pending
+  31497       348.16       11.05      4  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability
+ 223101       316.11        1.42      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending
+  31497       316.03       10.03      5  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
+  92258       314.00        3.40      2  advance_phase -> advance_phase::active
+  77865       294.63        3.78      4  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending
+  87366       290.16        3.32      4  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing
+  92258       281.05        3.05      2  advance_phase -> advance_phase::draw
+  92258       272.51        2.95      3  advance_phase -> advance_phase::active -> check_timing
+  46640       262.57        5.63      4  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability
+  92258       251.82        2.73      3  advance_phase -> advance_phase::draw -> check_timing
+  29330       245.52        8.37      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability
+3206276       234.74        0.07      3  generate_possible_actions -> generate_main_phase_actions -> gen::cost_reduction
+  27070       227.87        8.42      3  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability
+  46640       226.19        4.85      5  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
+  27070       210.30        7.77      4  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total
+  29330       202.25        6.90      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
+3206276       193.64        0.06      3  generate_possible_actions -> generate_main_phase_actions -> gen::area_candidates
+ 102447       166.34        1.62      3  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending
+  46129       161.39        3.50      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing
+  46129       154.77        3.36      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing
+  27070       152.48        5.63      5  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
+  24837       129.27        5.20      6  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
+  29330       129.14        4.40      7  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
+  31497       122.34        3.88      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
+  31497       120.90        3.84      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
+ 114665       119.86        1.05      2  generate_possible_actions -> generate_pending_choice_actions
+  87366       118.59        1.36      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::recalculate_constants
+ 556665       117.83        0.21      2  generate_possible_actions -> generate_live_card_set_actions
+ 353753       108.45        0.31      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::auto_scan
+  15456       106.73        6.91      4  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability
+  92258       103.98        1.13      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::recalculate_constants
+  30741        99.56        3.24      6  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
+  31497        99.42        3.16      7  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
+  24268        97.34        4.01      8  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
+  15456        95.17        6.16      5  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
+  92258        89.83        0.97      4  advance_phase -> advance_phase::draw -> check_timing -> check_timing::recalculate_constants
+ 121624        86.24        0.71      3  execute_main_phase_action -> exec::play_member_to_stage -> recalculate_constants
+  31497        80.70        2.56      8  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
+  87366        80.15        0.92      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  30741        74.53        2.42      7  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
+  92258        66.48        0.72      5  advance_phase -> advance_phase::active -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  31493        64.26        2.04      7  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates
+  16531        63.15        3.82      3  execute_main_phase_action -> exec::resume_with_choice -> effect::gates
+  46129        61.47        1.33      5  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants
+  15456        59.12        3.82      6  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
+  46129        56.57        1.23      5  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants
+ 229530        54.64        0.24      3  advance_phase -> advance_phase::live_victory -> trig::process_pending
+  92258        54.44        0.59      5  advance_phase -> advance_phase::draw -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  18946        50.71        2.68      9  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
+ 163592        50.20        0.31      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> trig::auto_scan
+ 168305        47.85        0.28      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> trig::auto_scan
+  12844        46.91        3.65      4  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::dispatch
+  31493        46.46        1.48      8  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
+  13034        45.25        3.47      7  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
+  46129        44.77        0.97      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> player_perform_live
+   7462        41.51        5.56      4  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability
+  46129        39.70        0.86      6  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  46129        39.65        0.86      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> player_perform_live
+  87366        38.18        0.44      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::process_pending_auto_abilities
+  92258        37.74        0.41      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::process_pending_auto_abilities
+  92258        37.22        0.40      4  advance_phase -> advance_phase::draw -> check_timing -> check_timing::process_pending_auto_abilities
+ 136254        36.73        0.27      3  advance_phase -> advance_phase::live_victory -> trig::auto_scan
+  46129        35.25        0.76      6  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  96297        34.95        0.36      3  execute_main_phase_action -> exec::resume_with_choice -> trig::auto_scan
+  46640        34.45        0.74      6  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
+   7462        31.96        4.28      5  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
+ 121624        30.99        0.25      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::debut
+  26265        29.14        1.11      8  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
+  33910        26.59        0.78      3  execute_main_phase_action -> exec::resume_with_choice -> recalculate_constants
+  31491        23.14        0.73      7  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost -> recalculate_constants
+  46129        22.26        0.48      5  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::process_pending_auto_abilities
+  46129        22.00        0.48      5  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::process_pending_auto_abilities
+   8533        21.86        2.56      7  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
+   4476        21.73        4.86      8  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates
+  10053        21.29        2.12      8  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
+   8360        19.34        2.31      9  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates
+   4476        18.33        4.09      9  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
+   7462        13.82        1.85      6  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect
+   8360        13.59        1.63     10  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
+  70246        10.54        0.15      4  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> trig::auto_scan
+  13619        10.39        0.76      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
+   4757        10.30        2.16      8  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates
+  31475         8.93        0.28      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> trig::auto_scan
+  46637         8.47        0.18      4  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> trig::auto_scan
+   1097         8.25        7.52      1  vm::get_ability
+  31491         7.37        0.23      4  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> trig::auto_scan
+   3687         7.21        1.96      4  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::gates
+   4757         6.94        1.46      9  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
+   8240         6.91        0.84      5  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::dispatch -> recalculate_constants
+ 168305         5.62        0.03      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> trig::process_pending
+  92258         5.53        0.06      2  advance_phase -> advance_phase::energy
+ 163592         5.34        0.03      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> trig::process_pending
+   3687         4.96        1.35      5  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::gates -> effect::dispatch
+  92258         3.83        0.04      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::check_invalid_live_cards
+   8497         3.37        0.40      5  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
+    998         3.34        3.35      7  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
+  92258         3.34        0.04      4  advance_phase -> advance_phase::draw -> check_timing -> check_timing::check_invalid_live_cards
+  77381         3.16        0.04      6  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
+  92258         3.12        0.03      5  advance_phase -> advance_phase::draw -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
+  92258         3.04        0.03      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::check_victory_condition
+  92258         3.03        0.03      5  advance_phase -> advance_phase::active -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
+  92258         3.03        0.03      4  advance_phase -> advance_phase::draw -> check_timing -> check_timing::check_victory_condition
+  87366         2.88        0.03      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::check_victory_condition
+  87366         2.86        0.03      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::check_invalid_live_cards
+  87366         2.86        0.03      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
+    998         2.41        2.42      8  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
+  46640         2.29        0.05      6  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
+   9106         2.16        0.24      5  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::dispatch -> trig::auto_scan
+  62994         2.07        0.03      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
+  58660         1.95        0.03      7  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
+   2661         1.84        0.69      5  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
+  54140         1.81        0.03      5  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
+   3448         1.80        0.52      9  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> recalculate_constants
+  31497         1.74        0.06      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
+  46129         1.52        0.03      5  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::check_invalid_live_cards
+  46129         1.52        0.03      5  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::check_invalid_live_cards
+  46129         1.51        0.03      5  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::check_victory_condition
+  46129         1.51        0.03      6  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
+  46129         1.51        0.03      6  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::process_pending_auto_abilities -> trig::process_pending
+  46129         1.50        0.03      5  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing -> check_timing::check_victory_condition
+  29330         1.34        0.05      7  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
+  27070         1.12        0.04      5  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
+  29330         1.07        0.04      7  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
+  30912         1.05        0.03      6  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
+  27070         0.97        0.04      5  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
+  15456         0.62        0.04      6  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
+  15456         0.54        0.03      6  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
+   1028         0.48        0.47      5  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
   14924         0.48        0.03      6  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::handle_pending_choice
-   1034         0.40        0.39      5  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
+   2684         0.46        0.17      4  advance_phase -> advance_phase::live_victory -> trig::process_pending -> trig::auto_scan
+   1034         0.39        0.38      5  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> trig::auto_scan
    7462         0.29        0.04      6  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pre_gates
-   7462         0.25        0.03      6  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
-    236         0.18        0.76      9  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> recalculate_constants
-    430         0.12        0.28      9  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> trig::auto_scan
-     40         0.04        0.96      9  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> recalculate_constants
-     58         0.02        0.29      9  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> trig::auto_scan
-      2         0.01        5.85      9  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch -> recalculate_constants
-      4         0.00        1.15      4  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> trig::auto_scan
-      2         0.00        1.50      8  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> recalculate_constants
+   7462         0.27        0.04      6  advance_phase -> advance_phase::live_victory -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
+    236         0.18        0.75      9  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> recalculate_constants
+    430         0.16        0.37      9  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> trig::auto_scan
+     40         0.03        0.86      9  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> recalculate_constants
+     58         0.02        0.28      9  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> trig::auto_scan
+      4         0.00        0.80      4  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> trig::auto_scan
+      2         0.00        1.35      8  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch -> recalculate_constants
+      2         0.00        0.70      9  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch -> recalculate_constants
 
-depth-1 (top level) instrumented total: 8219.79 ms
+depth-1 (top level) instrumented total: 8533.80 ms
 
 
 === SELF TIME (exclusive; sums exactly, unlike the inclusive table) ===
-total self: 8219.79 ms  of 25159.16 ms inclusive (32.7%)
+total self: 8533.80 ms  of 26352.83 ms inclusive (32.4%)
   calls     self_ms    self_us  depth  call path
- 681985     1993.31       2.92      2  generate_possible_actions -> generate_main_phase_actions
-  46690      437.69       9.37      2  advance_phase -> advance_phase::live_victory
- 558236      380.80       0.68      2  execute_main_phase_action -> exec::play_member_to_stage
- 114665      371.70       3.24      2  execute_main_phase_action -> exec::resume_with_choice
-1443439      335.76       0.23      1  generate_possible_actions
-1443439      241.86       0.17      1  execute_main_phase_action
-  46129      230.86       5.00      3  advance_phase -> advance_phase::first_performance -> execute_performance_phase
-3206276      221.50       0.07      3  generate_possible_actions -> generate_main_phase_actions -> gen::cost_reduction
-  46129      212.08       4.60      3  advance_phase -> advance_phase::second_performance -> execute_performance_phase
-3206276      184.35       0.06      3  generate_possible_actions -> generate_main_phase_actions -> gen::area_candidates
-  87366      123.22       1.41      4  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing
-  92258      120.66       1.31      3  advance_phase -> advance_phase::active -> check_timing
-  92258      114.52       1.24      3  advance_phase -> advance_phase::draw -> check_timing
- 353753      111.58       0.32      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::auto_scan
-  46129      110.54       2.40      3  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set
- 556665      110.50       0.20      2  generate_possible_actions -> generate_live_card_set_actions
- 114665      106.58       0.93      2  generate_possible_actions -> generate_pending_choice_actions
- 415722      106.32       0.26      1  advance_phase
-  31497       90.82       2.88      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
- 121624       85.53       0.70      3  execute_main_phase_action -> exec::play_member_to_stage -> recalculate_constants
-  46640       82.62       1.77      5  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
-  87366       78.36       0.90      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
-  31497       71.95       2.28      8  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
-  46129       71.03       1.54      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing
-  46129       69.90       1.52      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing
-  29330       66.12       2.25      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
-  31497       65.99       2.10      5  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
-  92258       65.88       0.71      5  advance_phase -> advance_phase::active -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
- 163592       53.30       0.33      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> trig::auto_scan
-  27070       52.01       1.92      4  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total
- 168305       50.82       0.30      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> trig::auto_scan
-  92258       50.61       0.55      5  advance_phase -> advance_phase::draw -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
- 102447       48.22       0.47      3  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending
-  18946       45.63       2.41      9  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
- 223101       43.75       0.20      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending
-  46129       41.18       0.89      6  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
-  46129       41.16       0.89      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> player_perform_live
-  31493       40.61       1.29      8  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
-  92258       39.87       0.43      2  advance_phase -> advance_phase::active
- 136254       38.77       0.28      3  advance_phase -> advance_phase::live_victory -> trig::auto_scan
-  77865       37.45       0.48      4  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending
-  24837       37.14       1.50      6  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
-  96297       36.84       0.38      3  execute_main_phase_action -> exec::resume_with_choice -> trig::auto_scan
-  92258       36.45       0.40      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::recalculate_constants
-  87366       36.25       0.41      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::recalculate_constants
+ 681985     1971.01       2.89      2  generate_possible_actions -> generate_main_phase_actions
+  46690      463.90       9.94      2  advance_phase -> advance_phase::live_victory
+ 114665      404.82       3.53      2  execute_main_phase_action -> exec::resume_with_choice
+ 558236      402.18       0.72      2  execute_main_phase_action -> exec::play_member_to_stage
+1443439      352.95       0.24      1  generate_possible_actions
+1443439      252.52       0.17      1  execute_main_phase_action
+  46129      246.06       5.33      3  advance_phase -> advance_phase::first_performance -> execute_performance_phase
+3206276      234.74       0.07      3  generate_possible_actions -> generate_main_phase_actions -> gen::cost_reduction
+  46129      223.09       4.84      3  advance_phase -> advance_phase::second_performance -> execute_performance_phase
+3206276      193.64       0.06      3  generate_possible_actions -> generate_main_phase_actions -> gen::area_candidates
+  87366      127.65       1.46      4  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing
+  92258      123.91       1.34      3  advance_phase -> advance_phase::active -> check_timing
+  46129      120.80       2.62      3  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set
+ 114665      119.86       1.05      2  generate_possible_actions -> generate_pending_choice_actions
+  92258      118.41       1.28      3  advance_phase -> advance_phase::draw -> check_timing
+ 556665      117.83       0.21      2  generate_possible_actions -> generate_live_card_set_actions
+ 415722      109.86       0.26      1  advance_phase
+ 353753      108.45       0.31      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::auto_scan
+  31497       97.76       3.10      6  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::pay_cost
+  46640       86.73       1.86      5  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
+ 121624       86.24       0.71      3  execute_main_phase_action -> exec::play_member_to_stage -> recalculate_constants
+  87366       80.15       0.92      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  31497       78.90       2.51      8  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
+  46129       74.63       1.62      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing
+  46129       73.17       1.59      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> check_timing
+  31497       68.99       2.19      5  execute_main_phase_action -> exec::use_ability -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
+  29330       68.75       2.34      6  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total
+  92258       66.48       0.72      5  advance_phase -> advance_phase::active -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  92258       54.44       0.59      5  advance_phase -> advance_phase::draw -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  27070       53.93       1.99      4  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total
+  18946       50.71       2.68      9  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::dispatch
+ 163592       50.20       0.31      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> trig::auto_scan
+ 102447       49.07       0.48      3  execute_main_phase_action -> exec::resume_with_choice -> trig::process_pending
+ 168305       47.85       0.28      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> trig::auto_scan
+  31493       46.46       1.48      8  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates -> effect::gates -> effect::dispatch
+ 223101       45.07       0.20      3  execute_main_phase_action -> exec::play_member_to_stage -> trig::process_pending
+  46129       44.77       0.97      4  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> player_perform_live
+  24837       43.15       1.74      6  execute_main_phase_action -> exec::resume_with_choice -> resolve::current_ability -> resolve::resolve_ability_total -> resolve::run_effect -> effect::gates
+  92258       41.50       0.45      2  advance_phase -> advance_phase::active
+  77865       40.19       0.52      4  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> trig::process_pending
+  46129       39.70       0.86      6  advance_phase -> advance_phase::first_performance -> execute_performance_phase -> check_timing -> check_timing::recalculate_constants -> recalculate_constants
+  46129       39.65       0.86      4  advance_phase -> advance_phase::second_performance -> execute_performance_phase -> player_perform_live
+  87366       38.44       0.44      5  execute_main_phase_action -> advance_phase -> advance_phase::live_card_set -> check_timing -> check_timing::recalculate_constants
+  12844       37.85       2.95      4  execute_main_phase_action -> exec::resume_with_choice -> effect::gates -> effect::dispatch
+  92258       37.51       0.41      4  advance_phase -> advance_phase::active -> check_timing -> check_timing::recalculate_constants

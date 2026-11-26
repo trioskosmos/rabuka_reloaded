@@ -297,11 +297,13 @@ impl TurnEngine {
                             } else {
                                 String::new()
                             };
-                            snap.breakdown.requirements.push(crate::types::EffectEntry {
-                                source: req_source.clone().unwrap_or_default(),
-                                value: op_str,
-                                desc: req_desc,
-                            });
+                            if crate::core::runtime_flags::review_capture_enabled() {
+                                snap.breakdown.requirements.push(crate::types::EffectEntry {
+                                    source: req_source.clone().unwrap_or_default(),
+                                    value: op_str,
+                                    desc: req_desc,
+                                });
+                            }
                         }
                     }
                 }
@@ -553,6 +555,10 @@ impl TurnEngine {
     /// already represented by it (score apps merge into the
     /// breakdown) and are skipped via the applied-keys set.
     fn merge_late_considered(game_state: &mut GameState, p1_id: &str, p2_id: &str) {
+        if !crate::core::runtime_flags::review_capture_enabled() {
+            game_state.considered_abilities.clear();
+            return;
+        }
         let late_considered = core::mem::take(&mut game_state.considered_abilities);
         if late_considered.is_empty() {
             return;
@@ -629,6 +635,10 @@ impl TurnEngine {
     }
 
     fn merge_late_score_apps(game_state: &mut GameState, p1_id: &str, p2_id: &str) {
+        if !crate::core::runtime_flags::review_capture_enabled() {
+            game_state.ability_applications.clear();
+            return;
+        }
         let late_apps = core::mem::take(&mut game_state.ability_applications);
         if late_apps.is_empty() {
             return;

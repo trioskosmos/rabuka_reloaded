@@ -1322,10 +1322,15 @@ impl GameState {
             source_card_id,
             source_card_name
         );
-        self.push_rule_log(text.clone());
-        if !crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
+        let structured =
+            crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed);
+        if !structured {
+            // Common path (Web UI, tests): move `text` directly instead of
+            // cloning and immediately dropping the original.
+            self.push_rule_log(text);
             return;
         }
+        self.push_rule_log(text.clone());
         self.push_structured_log(LogEntry {
             text,
             turn: self.turn_number,
@@ -1722,21 +1727,29 @@ impl GameState {
             return;
         }
         const DEBUG_TRACE_CAP: usize = 600;
-        self.debug_trace.push(format!("[T{}]", self.turn_number));
-        let last = self.debug_trace.len() - 1;
-        self.debug_trace[last].push_str(&text);
+        let mut line = String::with_capacity(text.len() + 8);
+        let _ = core::fmt::Write::write_fmt(&mut line, format_args!("[T{}]{}", self.turn_number, text));
+        self.debug_trace.push(line);
         if self.debug_trace.len() > DEBUG_TRACE_CAP {
             self.debug_trace
                 .drain(0..self.debug_trace.len() - DEBUG_TRACE_CAP);
         }
     }
 
-    /// Format-args push for debug notes: skips materialization when logs are off.
+    /// Format-args push for debug notes: skips materialization when logs are off,
+    /// and formats directly into a single allocation when on.
     pub fn push_debug_note_fmt(&mut self, args: core::fmt::Arguments<'_>) {
         if !crate::core::runtime_flags::logging_enabled() {
             return;
         }
-        self.push_debug_note(args.to_string());
+        const DEBUG_TRACE_CAP: usize = 600;
+        let mut line = String::with_capacity(48);
+        let _ = core::fmt::Write::write_fmt(&mut line, format_args!("[T{}]{}", self.turn_number, args));
+        self.debug_trace.push(line);
+        if self.debug_trace.len() > DEBUG_TRACE_CAP {
+            self.debug_trace
+                .drain(0..self.debug_trace.len() - DEBUG_TRACE_CAP);
+        }
     }
 
     /// True when any debug-trace event contains `needle`.
@@ -1792,6 +1805,9 @@ impl GameState {
         heart_color: Option<u8>,
         amount: i16,
     ) {
+        if !crate::core::runtime_flags::review_capture_enabled() {
+            return;
+        }
         self.ability_applications
             .push(crate::types::AbilityApplication {
                 source_card_id,

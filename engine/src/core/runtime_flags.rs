@@ -57,7 +57,14 @@ pub fn set_action_display(enabled: bool) {
 
 #[inline]
 pub fn action_display_enabled() -> bool {
-    ACTION_DISPLAY.load(Ordering::Relaxed) && !is_search_quiet()
+    #[cfg(feature = "headless")]
+    {
+        false
+    }
+    #[cfg(not(feature = "headless"))]
+    {
+        ACTION_DISPLAY.load(Ordering::Relaxed) && !is_search_quiet()
+    }
 }
 
 static LOGGING: AtomicBool = AtomicBool::new(true);
@@ -68,7 +75,23 @@ pub fn set_logging_enabled(enabled: bool) {
 
 #[inline]
 pub fn logging_enabled() -> bool {
-    LOGGING.load(Ordering::Relaxed) && !is_search_quiet()
+    #[cfg(feature = "headless")]
+    {
+        false
+    }
+    #[cfg(not(feature = "headless"))]
+    {
+        LOGGING.load(Ordering::Relaxed) && !is_search_quiet()
+    }
+}
+
+/// True when UI performance-review data (`ability_applications`,
+/// `considered_abilities`, `Breakdown` detail entries, `triggered_abilities`)
+/// should be captured. False in `--features headless`, training mode, and
+/// inside `SearchQuietGuard`.
+#[inline]
+pub fn review_capture_enabled() -> bool {
+    action_display_enabled() || logging_enabled()
 }
 
 pub fn set_training_mode(enabled: bool) {

@@ -49,7 +49,9 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       `trigger_auto` 27×, …) into `engine/tests/helpers/`
 - [ ] Split mega files: `ver109_bp08_test.rs` (6.1k LOC), `real_card_phase_walkthrough…` (3.9k),
       `parser_issues_e2e{,_part2,_part3}` (2.8k combined)
-- [ ] Merge paired `_test.rs` + `_edges_test.rs` and same-card duplicate files
+- [x] Merged both remaining `_test`/`_edges_test` pairs (heart03 cost boundary,
+      Yoshiko cost+2 deploy) into their base files; build.rs regenerated the
+      module tree and all gates stay green.
 - [x] Retired the `abilities/{unreferenced,bp08_ungated,fuzz_gap}` buckets —
       their remaining files moved into `abilities/per_card/` and `abilities/bp08/`;
       `build.rs` regenerated the module tree and the suite stays green.
@@ -176,3 +178,5 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   and engine refactors in 2e16d75b..5d3c2b19). Synced
   `docs/QA_TRIAGE_Q283_Q347.md`: Q330/Q336/Q341 are HARD (behavioral tests +
   engine fixes), Q287 remains PARTIAL; corrected the moved fuzz-gap test path.
+- 2026-11-26: 4992 passed / 0 failed; 7/7 gates PASS. Merged the last two
+  `_test`/`_edges_test` pairs; no test lost.
