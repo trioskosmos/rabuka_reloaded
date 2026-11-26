@@ -45,8 +45,11 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       that center/right grant zero blades.
 
 ## 4. Prune / deduplicate / merge
-- [ ] Hoist duplicated local helpers (`fill_decks` 84×, `advance_to_live_*` 109×/70×,
-      `trigger_auto` 27×, …) into `engine/tests/helpers/`
+- [ ] Hoist duplicated local helpers — **partially done**: the 11 identical
+      `fill_decks(game)` bodies (40 fillers per deck) now delegate to
+      `helpers::fill_decks_default`. The remaining duplicates are non-identical
+      fixtures (10/12/20/30/60-card decks, per-player variants) and need
+      case-by-case review rather than a blind replacement.
 - [ ] Split mega files: `ver109_bp08_test.rs` (6.1k LOC), `real_card_phase_walkthrough…` (3.9k),
       `parser_issues_e2e{,_part2,_part3}` (2.8k combined)
 - [x] Merged both remaining `_test`/`_edges_test` pairs (heart03 cost boundary,
@@ -89,8 +92,11 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
       inventory now reports `specific_requirements.thin_idxs == []` (0/167 thin).
 - [ ] Multi-ability combo coverage for 179 cards (thin Jidou C rows listed in audit;
       current inventory tracks 37 multi-ability cards and 25 effect-cause rows)
-- [ ] Non-ability subsystem unit tests: `bot/`, `turn/`, `choice_renderer`, `timer`,
-      `pool_alloc`, `replay` (bot tests were REMOVED in a prior pruning pass per user)
+- [x] Non-ability subsystem unit tests: `turn/` already had choice-resume and
+      mulligan tests; added `replay_observer_tests` (3), `choice_renderer_tests`
+      (4, with a mock `PlatformUi`) and `subsystem_alloc_timer_tests` (2, pool
+      allocator bin boundaries + timer scope). Bot tests were REMOVED in a prior
+      pruning pass per user.
 - [x] Lifecycle coverage: 0/19 stateful-registration abilities missing a transition
       (was 4/19). Added revocation tests for bp8-003, pb2-005, N-bp8-031 and
       LL-bp8-001 (registration + generated-action surface); the detector now
@@ -178,5 +184,8 @@ Mark items off **only after** the full gate is green (`cargo test --test run_all
   and engine refactors in 2e16d75b..5d3c2b19). Synced
   `docs/QA_TRIAGE_Q283_Q347.md`: Q330/Q336/Q341 are HARD (behavioral tests +
   engine fixes), Q287 remains PARTIAL; corrected the moved fuzz-gap test path.
+- 2026-11-26: 5001 passed / 0 failed; 7/7 gates PASS. Hoisted 11 duplicate
+  `fill_decks` bodies, merged the last two `_test`/`_edges_test` pairs, and
+  added 9 subsystem unit tests (replay, choice renderer, pool allocator, timer).
 - 2026-11-26: 4992 passed / 0 failed; 7/7 gates PASS. Merged the last two
   `_test`/`_edges_test` pairs; no test lost.

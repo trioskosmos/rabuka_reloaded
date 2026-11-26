@@ -562,6 +562,70 @@ pub fn evaluate_end_of_main_rooted(
     }
 }
 
+/// Signed quality of a gained ability, keyed by the exact `full_text` string
+/// stored in `GameState::gained_abilities`. The table is built once by scanning
+/// the decoded ability store, so the per-leaf lookup is a hash probe.
+pub(crate) fn gained_ability_quality(text: &str) -> f64 {
+    static TABLE: std::sync::OnceLock<std::collections::HashMap<String, f64>> =
+        std::sync::OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        let mut m = std::collections::HashMap::new();
+        for i in 0..crate::ability::abilities_gen::NUM_ABILITIES {
+            crate::ability::ability_store::AbilityRef::index(i as u16).with_ability(|a| {
+                if a.full_text.is_empty() {
+                    return;
+                }
+                let mut score = 0.0f64;
+                effect_quality(a.effect.as_deref(), &mut score, 0);
+                if variant::env_flag("V15_REALIZED_DEBUG") {
+                    eprintln!("GAINQUAL score={score:.1} textlen={} action={:?}",
+                              a.full_text.len(),
+                              a.effect.as_ref().map(|e| e.action));
+                }
+                m.insert(a.full_text.clone(), score);
+            });
+        }
+        m
+    });
+    table.get(text).copied().unwrap_or(0.0)
+}
+
+fn effect_quality(e: Option<&crate::card::AbilityEffect>, score: &mut f64, depth: u8) {
+    if depth > 3 {
+        return;
+    }
+    let Some(e) = e else { return };
+    use crate::ability::enums::ActionType as A;
+    match e.action {
+        A::GainResource | A::ModifyScore | A::DrawCard | A::DrawUntilCount
+        | A::GainAbility | A::GainAbilityFromSource | A::ActivateAbility
+        | A::ModifyCost | A::SetBladeCount | A::ModifyRequiredHeartsSuccess => *score += 1.0,
+        A::Restriction | A::ActivationRestriction | A::DiscardCard | A::PayEnergy
+        | A::InvalidateAbility | A::SuppressAbilityTrigger => *score -= 1.0,
+        _ => {}
+    }
+    if let Some(steps) = &e.effect_steps {
+        for s in steps {
+            effect_quality(Some(s), score, depth + 1);
+        }
+    }
+    if let Some(c) = &e.compound {
+        for x in [
+            &c.look_action, &c.select_action, &c.primary_effect,
+            &c.followup_action, &c.optional_action, &c.conditional_action,
+        ] {
+            if let Some(x) = x {
+                effect_quality(Some(x), score, depth + 1);
+            }
+        }
+        if let Some(acts) = &c.actions {
+            for x in acts {
+                effect_quality(Some(x), score, depth + 1);
+            }
+        }
+    }
+}
+
 /// Like `evaluate_end_of_main`, returning the `(live_v, dev_v, hand_v)`
 /// decomposition so the UI Bot Eval overlay can show *why* a move is ranked.
 pub fn evaluate_end_of_main_parts(
@@ -849,18 +913,38 @@ pub fn evaluate_end_of_main_parts(
     // state facts on a settled clone, so credit them directly rather than
     // guessing from the printed ability text.
     static REALIZED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // `V15_REALIZED_W` scales both realized credits. The original flat +0.05
+    // overrode many decisions with gaps far larger than the 0.0028–0.0088
+    // near-ties it was meant to resolve; a tiebreak-sized weight (0.005–0.01)
+    // can be calibrated against the V15VAL trace before any arena run.
+    static REALIZED_W: std::sync::OnceLock<f64> =
+        std::sync::OnceLock::new();
+    // `V15_REALIZED_QUALITY=1` prices a gained ability by its PARSED effect
+    // instead of by mere presence. The flat arm credited `bp8-005-R`'s stolen
+    // 登場, which is a `cannot_play` restriction plus a self-bounce — the V15VAL
+    // trace shows the theft choice selecting exactly that card. A positive
+    // effect (energy / score / draw / gain-ability) earns credit; a restriction,
+    // discard, self-cost or ability suppression earns none.
+    static REALIZED_QUALITY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let realized_payoff = if *REALIZED.get_or_init(|| variant::env_flag("V15_REALIZED_PAYOFF")) {
+        let w = *REALIZED_W.get_or_init(|| variant::env_f64("V15_REALIZED_W", 0.05, 0.0, 1.0));
+        let quality = *REALIZED_QUALITY.get_or_init(|| variant::env_flag("V15_REALIZED_QUALITY"));
         let mut v = 0.0f64;
         for &cid in p.stage.stage.iter().filter(|&&c| c >= 0) {
-            if sim
-                .gained_abilities
-                .get(&cid)
-                .is_some_and(|texts| !texts.is_empty())
-            {
-                v += 0.05;
+            if let Some(texts) = sim.gained_abilities.get(&cid) {
+                for text in texts {
+                    let q = if quality {
+                        gained_ability_quality(text).min(2.0)
+                    } else {
+                        1.0
+                    };
+                    if q > 0.0 {
+                        v += w * q;
+                    }
+                }
             }
             if sim.recently_moved_cards().is_some_and(|m| m.contains(&cid)) {
-                v += 0.03;
+                v += 0.6 * w;
             }
         }
         v
@@ -1081,6 +1165,7 @@ pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8
         if is_discard {
             sc += super::choice_eval::cost_condition_bonus(sim, a);
         }
+        sc += super::choice_eval::theft_target_quality_bonus(sim, a);
         if sc > best_score {
             best_score = sc;
             best_idx = Some(i);

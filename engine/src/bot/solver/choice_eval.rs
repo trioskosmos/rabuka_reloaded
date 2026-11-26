@@ -103,6 +103,91 @@ pub(crate) fn cost_condition_bonus(gs: &GameState, action: &Action) -> f64 {
     }
 }
 
+/// `V15_THEFT_TARGET_QUALITY=1` (default OFF): when resolving an ability that
+/// steals another card's 登場 (`GainAbilityFromSource`), rank the steal-target
+/// options by the PARSED quality of that card's own ability instead of deck
+/// order. The V15VAL/game-reader trace showed bp8-004's theft selecting
+/// `bp8-005-R`, whose 登場 is a `cannot_play` restriction plus a self-bounce —
+/// the flat evaluator cannot tell it from a +2-energy 登場. Only positive
+/// effects (energy/score/draw/gain-ability) earn the tiebreak credit.
+fn effect_gains_from_source(e: &crate::card::AbilityEffect) -> bool {
+    use crate::ability::enums::ActionType as A;
+    fn walk(e: &crate::card::AbilityEffect, depth: u8) -> bool {
+        if depth > 4 {
+            return false;
+        }
+        if matches!(e.action, A::GainAbilityFromSource | A::GainAbility) {
+            return true;
+        }
+        if let Some(steps) = &e.effect_steps {
+            if steps.iter().any(|s| walk(s, depth + 1)) {
+                return true;
+            }
+        }
+        if let Some(c) = &e.compound {
+            for x in [
+                &c.look_action, &c.select_action, &c.primary_effect,
+                &c.followup_action, &c.optional_action, &c.conditional_action,
+            ] {
+                if let Some(x) = x {
+                    if walk(x, depth + 1) {
+                        return true;
+                    }
+                }
+            }
+            if let Some(acts) = &c.actions {
+                if acts.iter().any(|x| walk(x, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    walk(e, 0)
+}
+
+pub(crate) fn theft_target_quality_bonus(gs: &GameState, action: &Action) -> f64 {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| super::variant::env_flag("V15_THEFT_TARGET_QUALITY")) {
+        return 0.0;
+    }
+    static W: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    let w = *W.get_or_init(|| super::variant::env_f64("V15_THEFT_TARGET_W", 0.02, 0.0, 1.0));
+
+    let current = gs
+        .ability_queue
+        .current_entry()
+        .and_then(|e| e.ability.effect.as_deref());
+    if super::variant::env_flag("V15_THEFT_DEBUG") {
+        eprintln!("THEFTDBG current={:?} acts={}",
+                  current.map(|e| &e.action),
+                  gs.ability_queue.current_entry().is_some());
+    }
+    let steals = current.is_some_and(effect_gains_from_source);
+    if !steals {
+        return 0.0;
+    }
+    let Some(cid) = action.parameters.as_ref().and_then(|p| p.card_id) else {
+        return 0.0;
+    };
+    let Some(card) = gs.card_database.get_card(cid) else {
+        return 0.0;
+    };
+    let mut best = 0.0f64;
+    for ar in &card.abilities {
+        ar.with_ability(|a| {
+            let q = main_dag::gained_ability_quality(&a.full_text);
+            if q > best {
+                best = q;
+            }
+        });
+    }
+    if super::variant::env_flag("V15_THEFT_DEBUG") {
+        eprintln!("THEFTQ cid={cid} q={best:.1} bonus={:.4}", w * best.min(3.0));
+    }
+    w * best.min(3.0)
+}
+
 fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
     let p = sim.seat_player(me);
     let opp = sim.seat_player(1 - me);
@@ -249,7 +334,8 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
         let mut sim = main_dag::make_fair_search_root(gs, me);
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
         let val = eval_performance_state(&sim, me, db)
-            + cost_condition_bonus(gs, &actions[idx]);
+            + cost_condition_bonus(gs, &actions[idx])
+            + theft_target_quality_bonus(gs, &actions[idx]);
         if val > best_val {
             best_val = val;
             best_idx = idx;
@@ -313,7 +399,8 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
         let mut sim = fair_root.clone();
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
         main_dag::settle_main_clone(&mut sim, me);
-        let bonus = cost_condition_bonus(gs, &actions[idx]);
+        let bonus = cost_condition_bonus(gs, &actions[idx])
+            + theft_target_quality_bonus(gs, &actions[idx]);
         let mut val =
             main_dag::evaluate_end_of_main(&sim, Some(&root_deck), root_refreshed, me, db);
 
