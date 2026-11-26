@@ -24,6 +24,7 @@
 
 use crate::helpers::*;
 use rabuka_engine::game_setup::{generate_possible_actions, ActionType};
+use rabuka_engine::game_state::Phase;
 use rabuka_engine::turn::TurnEngine;
 
 /// Live card with the 常時 cannot_place restriction (Q125).
@@ -185,6 +186,85 @@ fn confirm_live_set_accepts_a_member_and_the_eviction_cleans_it_up() {
         "8.3.4 evicts non-live cards ONLY — the live card must still be in the \
          live card area at the start of the performance phase (zone: {:?})",
         game.state.player1.live_card_zone.cards
+    );
+}
+
+/// Rule 8.3.4 / Q213 eviction must cover BOTH performers. The Q213 call site
+/// used `.any()` over the two seats, which short-circuits when the FIRST
+/// attacker had junk to evict — leaving the SECOND attacker's member in the
+/// live zone. Rule 8.4.3.2 then saw a non-empty zone and awarded a free win,
+/// and rule 8.4.7 moved a MEMBER card into the success zone (both illegal).
+#[test]
+fn both_seats_junk_members_are_evicted_and_never_reach_success_zone() {
+    let mut game = TestGame::new(load_real_database());
+    let filler = game.id("PL!-sd1-010-SD");
+    fill_decks(&mut game, filler);
+    game.give_energy(25);
+    let p1_junk = game.id("PL!S-sd1-003-SD");
+    let p2_junk = game.id("PL!S-sd1-003-SD");
+    game.add_to_hand(p1_junk);
+    game.state.player2.hand.cards.push(p2_junk);
+
+    // First attacker sets a member as junk (with something to evict, so the
+    // old `.any()` would stop before the second seat).
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(p1_junk);
+    game.pass();
+    game.drain_choices();
+    assert_eq!(
+        game.state.current_phase,
+        Phase::LiveCardSetSecondAttacker,
+        "fixture: second attacker's live set window"
+    );
+    // Second attacker ALSO sets a member as junk — the old short-circuit left
+    // this one in the zone.
+    game.set_live_card(p2_junk);
+    assert!(
+        game.state.player2.live_card_zone.cards.contains(&p2_junk),
+        "fixture: P2's junk must be in the live zone before eviction, got {:?}",
+        game.state.player2.live_card_zone.cards
+    );
+    for _ in 0..10 {
+        game.drain_choices();
+        if game.state.current_phase == Phase::LiveVictoryDetermination {
+            break;
+        }
+        game.pass();
+    }
+    game.drain_choices();
+
+    for (label, seat) in [("P1", 0usize), ("P2", 1usize)] {
+        let (zone, waitroom, success) = if seat == 0 {
+            (
+                &game.state.player1.live_card_zone.cards,
+                &game.state.player1.waitroom.cards,
+                &game.state.player1.success_live_card_zone.cards,
+            )
+        } else {
+            (
+                &game.state.player2.live_card_zone.cards,
+                &game.state.player2.waitroom.cards,
+                &game.state.player2.success_live_card_zone.cards,
+            )
+        };
+        assert!(
+            !zone.contains(&p1_junk),
+            "{label}: 8.3.4 must evict the member from the live zone"
+        );
+        assert!(
+            waitroom.contains(&p1_junk),
+            "{label}: the evicted member must be in the waitroom"
+        );
+        assert!(
+            success.is_empty(),
+            "{label}: 8.4.7 — a member card can NEVER enter the success zone, got {success:?}"
+        );
+    }
+    assert_eq!(
+        game.state.player1.success_live_card_zone.cards.len()
+            + game.state.player2.success_live_card_zone.cards.len(),
+        0,
+        "8.4.6.1: neither zone holds a live card, so neither player places a success"
     );
 }
 

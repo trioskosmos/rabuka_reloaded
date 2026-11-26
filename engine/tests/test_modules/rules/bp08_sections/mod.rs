@@ -8,5 +8,6 @@ pub mod maki_test;
 pub mod nico_test;
 pub mod nijiiro_test;
 pub mod nozomi_test;
+pub mod rurino_test;
 pub mod sayaka_test;
 pub mod stay_test;
