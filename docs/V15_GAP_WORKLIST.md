@@ -777,6 +777,21 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
   - **`V17_CHOICE_CRN=1` (contested Main-choice CRN, default OFF) — MEASURED NEUTRAL:**
     `5CP3Z idou` P1 (`v17 vs v15`, 100g): `52.0→52.0%` (8/8 discordant, p=1.00),
     1.5× slower. Stays OFF.
+  - **`v19` (`BotKind::V19`, Exact Paired-CRN Adaptive Engine Search — 100% zero-ML, zero card-ID hardcoding):**
+    Implemented in `pimc::choose_action_v19` and wired in `registry.rs`:
+    (1) unbiased candidate set (`V19_TOPK=3`, `V19_GAP=0.20` + `UseAbility`/`Pass`
+    rescue within `V19_RESCUE_GAP=0.35` so `dev_v` never prunes combos/conservation
+    before engine playout); (2) faithful multi-turn engine playout (`V19_HORIZON=3`
+    Rao-Blackwellized Bellman horizon, `V19_FULL_MAIN=2`, `V19_FULL_CHOICE=1`,
+    exact `v15` Live-Set on every Live phase); (3) adaptive paired-CRN
+    t-elimination (`V19_MIN_DETS=6..V19_MAX_DETS=16`, `V19_Z=1.75`).
+    Measured head-to-head vs post-B10 `v15` (both seats, seed 11, 0 draws):
+    - `5CP3Z idou` (120g): Config B default (`H=3, full_main=2`) **66–54 (55.0%,
+      P1 35–25 / P2 31–29)** vs Config A (`H=12, full_main=1`) `64–56 (53.3%)`
+      and Config C (`H=2, full_main=4`) `62–58 (51.7%)`.
+    - `bp8_2K6640` (100g, where `v17` regressed −6.7 pp): **52–48 (52.0%, P1
+      32–18 / P2 20–30)** — reverses `v17`'s BP08 regression.
+    - **Pooled 220g: 118–102 (53.64%, +3.64 pp)** across cup + BP08.
   - **Role-A ID-free Pairwise `ΔQ` Distillation `v2` (`models/pair_residual_v2.bin`, default OFF — SIGNIFICANT ZERO-SHOT UNSEEN-DECK GAIN):**
     Hardened all 48 feature clamps + bounded residual output (`0.35 * tanh(v)`)
     in `pair_residual.rs` and `train_pair_residual.py` (dropout 0.15, cosine LR).

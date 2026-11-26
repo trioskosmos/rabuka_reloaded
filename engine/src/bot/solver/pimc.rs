@@ -982,3 +982,325 @@ pub fn choose_mulligan_mask_crn(gs: &GameState, me: u8, db: &CardDatabase) -> u3
     MULL_CACHE.with(|c| *c.borrow_mut() = Some((cache_key, best_mask)));
     best_mask
 }
+
+// ---------------------------------------------------------------------------
+// v19 — Exact Paired-CRN Adaptive Engine Search
+// ---------------------------------------------------------------------------
+//
+// Purely mathematical multi-turn search through the real engine (zero card-ID
+// hardcoding, zero neural weights):
+// 1. Unbiased candidate set: top-K DAG roots within `V19_GAP` PLUS rescue
+//    inclusion of the best `UseAbility` and `Pass` within `V19_RESCUE_GAP` so
+//    the 1-turn heuristic `dev_v` cannot prune away combos or conservation
+//    lines before the engine actually plays them out.
+// 2. Faithful multi-turn engine playout: `V19_FULL_MAIN` full `v15` Main-DAG
+//    steps + `V19_FULL_CHOICE` full Main-choice steps + exact `v15` Live-Set
+//    on every Live phase up to `V19_HORIZON` turns (default 12 = full game).
+// 3. Adaptive paired-CRN statistical racing (`V19_MIN_DETS`..`V19_MAX_DETS`):
+//    evaluates surviving candidates on identical fair worlds and eliminates
+//    any candidate whose paired t-statistic against the leader exceeds `V19_Z`,
+//    spending more worlds on knife-edge decisions and exiting early on clear
+//    winners.
+
+fn rollout_action_v19(
+    sim: &GameState,
+    actions: &[Action],
+    db: &CardDatabase,
+    full_main_rem: &mut u8,
+    full_choice_rem: &mut u8,
+) -> Action {
+    if actions.len() <= 1 {
+        return actions[0].clone();
+    }
+    let actor = sim.active_player_index();
+    match sim.current_phase {
+        Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker => {
+            super::mulligan::choose_mulligan_heuristic(sim, actions, db)
+        }
+        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => {
+            super::live_game::choose_live_set_v15(sim, actions, db)
+        }
+        Phase::Main => {
+            if sim.has_pending_choice() {
+                if choice_eval::is_choice_prompt(sim, actions) && *full_choice_rem > 0 {
+                    *full_choice_rem -= 1;
+                    choice_eval::choose_main_choice_action(sim, actions, actor)
+                } else {
+                    main_dag::choose_fast_in_dag_choice(sim, actions, actor)
+                }
+            } else if *full_main_rem > 0 {
+                *full_main_rem -= 1;
+                main_dag::choose_main_action(sim, actions, actor)
+            } else {
+                main_dag::choose_main_action_fast(sim, actions, actor)
+            }
+        }
+        Phase::FirstAttackerPerformance
+        | Phase::SecondAttackerPerformance
+        | Phase::LiveVictoryDetermination
+            if choice_eval::is_choice_prompt(sim, actions) =>
+        {
+            choice_eval::choose_choice_action(sim, actions, actor)
+        }
+        _ => main_dag::choose_fast_in_dag_choice(sim, actions, actor),
+    }
+}
+
+fn rollout_v19(
+    sim: &mut GameState,
+    me: u8,
+    start_turn: u8,
+    horizon: u8,
+    full_main_budget: u8,
+    full_choice_budget: u8,
+) -> f64 {
+    let db = sim.card_database.clone();
+    let target_turn = start_turn.saturating_add(horizon);
+    let mut full_main_rem = full_main_budget;
+    let mut full_choice_rem = full_choice_budget;
+    for _ in 0..400 {
+        if sim.game_result != GameResult::Ongoing || sim.turn_number >= target_turn {
+            break;
+        }
+        let acts = game_setup::generate_possible_actions(sim);
+        if acts.is_empty() {
+            break;
+        }
+        let chosen = rollout_action_v19(
+            sim,
+            &acts,
+            &db,
+            &mut full_main_rem,
+            &mut full_choice_rem,
+        );
+        if crate::bin_common::execute_and_settle(sim, &chosen).is_err() {
+            break;
+        }
+    }
+    eval_rollout_leaf_v18(sim, me, &db)
+}
+
+/// **`v19` (`BotKind::V19`) — Exact Paired-CRN Adaptive Engine Search.**
+pub fn choose_action_v19(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    let choice_crn: bool = super::variant::env_once!(
+        bool,
+        super::variant::env_flag("V19_CHOICE_CRN")
+    );
+    let is_main_choice = gs.current_phase == Phase::Main
+        && gs.has_pending_choice()
+        && choice_eval::is_choice_prompt(gs, actions);
+    if gs.current_phase != Phase::Main
+        || (gs.has_pending_choice() && !(choice_crn && is_main_choice))
+        || actions.len() <= 1
+    {
+        return super::choose_action_v15(gs, actions, me);
+    }
+
+    let topk: usize = super::variant::env_once!(
+        usize,
+        std::env::var("V19_TOPK")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (2..=8).contains(&n))
+            .unwrap_or(3)
+    );
+    let gap: f64 = super::variant::env_once!(
+        f64,
+        super::variant::env_f64("V19_GAP", 0.20, 0.0, 2.0)
+    );
+    let rescue_gap: f64 = super::variant::env_once!(
+        f64,
+        super::variant::env_f64("V19_RESCUE_GAP", 0.35, 0.0, 2.0)
+    );
+    let min_dets: usize = super::variant::env_once!(
+        usize,
+        std::env::var("V19_MIN_DETS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (2..=32).contains(&n))
+            .unwrap_or(6)
+    );
+    let max_dets: usize = super::variant::env_once!(
+        usize,
+        std::env::var("V19_MAX_DETS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (4..=64).contains(&n))
+            .unwrap_or(16)
+    );
+    let z_elim: f64 = super::variant::env_once!(
+        f64,
+        super::variant::env_f64("V19_Z", 1.75, 0.5, 5.0)
+    );
+    let prior_w: f64 = super::variant::env_once!(
+        f64,
+        super::variant::env_f64("V19_PRIOR_W", 0.12, 0.0, 2.0)
+    );
+    let horizon: u8 = super::variant::env_once!(
+        u8,
+        std::env::var("V19_HORIZON")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &u8| (1..=16).contains(&n))
+            .unwrap_or(3)
+    );
+    let full_main_budget: u8 = super::variant::env_once!(
+        u8,
+        std::env::var("V19_FULL_MAIN")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &u8| n <= 12)
+            .unwrap_or(2)
+    );
+    let full_choice_budget: u8 = super::variant::env_once!(
+        u8,
+        std::env::var("V19_FULL_CHOICE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &u8| n <= 8)
+            .unwrap_or(1)
+    );
+
+    let ranked: Vec<(usize, f64)> = if is_main_choice {
+        let _v15 = main_dag::V15LiveGuard::enter();
+        choice_eval::ranked_main_choice_candidates(gs, actions, me)
+    } else {
+        main_dag::ranked_main_candidates(gs, actions, me)
+            .into_iter()
+            .map(|r| (r.0, r.1))
+            .collect()
+    };
+    if ranked.len() <= 1 {
+        return actions[ranked.first().map(|r| r.0).unwrap_or(0)].clone();
+    }
+    let top_prior = ranked[0].1;
+    let mut cands: Vec<(usize, f64)> = ranked
+        .iter()
+        .copied()
+        .filter(|r| (top_prior - r.1) <= gap)
+        .take(topk)
+        .collect();
+
+    // Rescue inclusion: never let the 1-turn heuristic `dev_v` prune away the
+    // best `UseAbility` or `Pass` before the engine simulates it.
+    if !is_main_choice && rescue_gap > 0.0 {
+        for want_ty in [game_setup::ActionType::UseAbility, game_setup::ActionType::Pass] {
+            if !cands.iter().any(|&(idx, _)| actions[idx].action_type == want_ty) {
+                if let Some(&(idx, p)) = ranked.iter().find(|&&(idx, p)| {
+                    actions[idx].action_type == want_ty && (top_prior - p) <= rescue_gap
+                }) {
+                    cands.push((idx, p));
+                }
+            }
+        }
+    }
+
+    if cands.len() <= 1 {
+        return actions[cands[0].0].clone();
+    }
+
+    let _rng = RngGuard::new();
+    let start_turn = gs.turn_number;
+    let n_cands = cands.len();
+    let max_d = max_dets.max(min_dets);
+
+    // Per-candidate CRN sample history for exact paired variance calculation.
+    let mut samples: Vec<Vec<f64>> = vec![Vec::with_capacity(max_d); n_cands];
+    let mut alive: Vec<bool> = vec![true; n_cands];
+    let mut alive_cnt = n_cands;
+
+    for d_i in 0..max_d {
+        if alive_cnt <= 1 {
+            break;
+        }
+        let det_base = determinize_fair(gs, me, d_i as u64 + 1);
+        for c_i in 0..n_cands {
+            if !alive[c_i] {
+                continue;
+            }
+            crate::rng::seed(
+                ((start_turn as u32).wrapping_mul(1009))
+                    ^ ((d_i as u32).wrapping_mul(65537))
+                    ^ (me as u32).wrapping_mul(131),
+            );
+            let mut sim = det_base.clone();
+            let v = if crate::bin_common::execute_and_settle(&mut sim, &actions[cands[c_i].0]).is_ok()
+            {
+                rollout_v19(
+                    &mut sim,
+                    me,
+                    start_turn,
+                    horizon,
+                    full_main_budget,
+                    full_choice_budget,
+                )
+            } else {
+                -1.0
+            };
+            samples[c_i].push(v);
+        }
+
+        let n_seen = d_i + 1;
+        if n_seen >= min_dets && (n_seen % 2 == 0) {
+            // Find current leader among alive candidates.
+            let mut leader = 0usize;
+            let mut leader_sc = f64::NEG_INFINITY;
+            for c_i in 0..n_cands {
+                if !alive[c_i] {
+                    continue;
+                }
+                let mean = samples[c_i].iter().sum::<f64>() / (n_seen as f64);
+                let sc = mean + prior_w * (cands[c_i].1 - top_prior);
+                if sc > leader_sc {
+                    leader_sc = sc;
+                    leader = c_i;
+                }
+            }
+            // Paired t-elimination against leader on identical CRN worlds.
+            for c_i in 0..n_cands {
+                if !alive[c_i] || c_i == leader {
+                    continue;
+                }
+                let prior_adj = prior_w * (cands[leader].1 - cands[c_i].1);
+                let mut sum_diff = 0.0f64;
+                for k in 0..n_seen {
+                    sum_diff += (samples[leader][k] - samples[c_i][k]) + prior_adj;
+                }
+                let mean_diff = sum_diff / (n_seen as f64);
+                if mean_diff <= 0.0 {
+                    continue;
+                }
+                let mut sum_sq = 0.0f64;
+                for k in 0..n_seen {
+                    let dk = (samples[leader][k] - samples[c_i][k]) + prior_adj - mean_diff;
+                    sum_sq += dk * dk;
+                }
+                let se = (sum_sq / ((n_seen * (n_seen - 1)) as f64)).sqrt();
+                if (se < 1e-9 && mean_diff > 0.01) || (se >= 1e-9 && mean_diff > z_elim * se) {
+                    alive[c_i] = false;
+                    alive_cnt -= 1;
+                }
+            }
+        }
+    }
+
+    let mut best_idx = cands[0].0;
+    let mut best_score = f64::NEG_INFINITY;
+    let mut best_prior = cands[0].1;
+    for c_i in 0..n_cands {
+        if !alive[c_i] || samples[c_i].is_empty() {
+            continue;
+        }
+        let mean = samples[c_i].iter().sum::<f64>() / (samples[c_i].len() as f64);
+        let sc = mean + prior_w * (cands[c_i].1 - top_prior);
+        if sc > best_score + 1e-9
+            || ((sc - best_score).abs() <= 1e-9 && cands[c_i].1 > best_prior)
+        {
+            best_score = sc;
+            best_prior = cands[c_i].1;
+            best_idx = cands[c_i].0;
+        }
+    }
+
+    actions[best_idx].clone()
+}

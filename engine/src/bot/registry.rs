@@ -156,6 +156,11 @@ pub enum BotKind {
     /// fired instead of the cheap `stage_cost_diff` proxy. `v17` is the
     /// single-variable ablation (`v18` with all continuations forced fast).
     V18,
+    /// **`v19` — Exact Paired-CRN Adaptive Engine Search.** Unbiased candidate
+    /// set (top-K + `UseAbility`/`Pass` rescue), multi-turn faithful `v15`
+    /// engine playouts (`V19_FULL_MAIN`, `V19_FULL_CHOICE`, `V19_HORIZON`), and
+    /// adaptive paired-CRN t-elimination (`V19_MIN_DETS`..`V19_MAX_DETS`, `V19_Z`).
+    V19,
     Neural,
     Conductor,
     Random,
@@ -189,6 +194,7 @@ impl BotKind {
         "v15probe",
         "v17",
         "v18",
+        "v19",
         "neural",
         "conductor",
         "random",
@@ -221,6 +227,7 @@ impl BotKind {
             "v15probe" => BotKind::V15Probe,
             "v17" => BotKind::V17,
             "v18" => BotKind::V18,
+            "v19" => BotKind::V19,
             "neural" => BotKind::Neural,
             "conductor" => BotKind::Conductor,
             _ => BotKind::Random,
@@ -254,6 +261,7 @@ impl BotKind {
             BotKind::V15Probe => "v15probe",
             BotKind::V17 => "v17",
             BotKind::V18 => "v18",
+            BotKind::V19 => "v19",
             BotKind::Neural => "neural",
             BotKind::Conductor => "conductor",
             BotKind::Random => "random",
@@ -344,6 +352,7 @@ impl BotKind {
             BotKind::V15Probe => super::solver::pimc::choose_action_v15_probe(gs, actions, me),
             BotKind::V17 => super::solver::pimc::choose_action_v17(gs, actions, me),
             BotKind::V18 => super::solver::pimc::choose_action_v18(gs, actions, me),
+            BotKind::V19 => super::solver::pimc::choose_action_v19(gs, actions, me),
             BotKind::V16 => super::solver::choose_action_v16(gs, actions, me),
             BotKind::V12 => super::solver::pimc::choose_action(gs, actions, me),
             BotKind::V13 => super::solver::choose_action_exact(gs, actions, me),
@@ -402,7 +411,8 @@ impl BotKind {
                 super::solver::choose_live_set(gs, actions, db)
             }
             BotKind::V14 => super::solver::live_game::choose_live_set(gs, actions, db),
-            BotKind::V15 | BotKind::V16 | BotKind::V15Probe | BotKind::V17 | BotKind::V18 => {
+            BotKind::V15 | BotKind::V16 | BotKind::V15Probe | BotKind::V17 | BotKind::V18
+            | BotKind::V19 => {
                 super::solver::live_game::choose_live_set_v15(gs, actions, db)
             }
             // EVALUATION ONLY — `vbr` reads the opponent's real board, hand
@@ -467,7 +477,7 @@ impl BotKind {
             | BotKind::V16 | BotKind::Vbr15 | BotKind::V15Probe => {
                 super::solver::choose_mulligan(gs, actions, db)
             }
-            BotKind::V17 | BotKind::V18 => {
+            BotKind::V17 | BotKind::V18 | BotKind::V19 => {
                 if super::solver::variant::env_once!(
                     bool,
                     super::solver::variant::env_flag("V17_MULL_CRN")
