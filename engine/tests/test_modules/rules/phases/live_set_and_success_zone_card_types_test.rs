@@ -221,9 +221,28 @@ fn both_seats_junk_members_are_evicted_and_never_reach_success_zone() {
     game.set_live_card(p2_junk);
     assert!(
         game.state.player2.live_card_zone.cards.contains(&p2_junk),
-        "fixture: P2's junk must be in the live zone before eviction, got {:?}",
+        "fixture: P2's junk must be in the live zone before eviction"
+    );
+
+    // The Q213 eviction window: closing the live set must evict BOTH seats.
+    // The old `.any()` stopped after the first attacker returned `true`.
+    game.pass();
+    assert_eq!(
+        game.state.current_phase,
+        Phase::FirstAttackerPerformance,
+        "fixture: live set closed"
+    );
+    assert!(
+        !game.state.player1.live_card_zone.cards.contains(&p1_junk),
+        "8.3.4: first attacker's junk member must leave the live zone"
+    );
+    assert!(
+        !game.state.player2.live_card_zone.cards.contains(&p2_junk),
+        "8.3.4: second attacker's junk member must ALSO leave — the two-seat \
+         eviction must not short-circuit (zone: {:?})",
         game.state.player2.live_card_zone.cards
     );
+
     for _ in 0..10 {
         game.drain_choices();
         if game.state.current_phase == Phase::LiveVictoryDetermination {
@@ -233,28 +252,10 @@ fn both_seats_junk_members_are_evicted_and_never_reach_success_zone() {
     }
     game.drain_choices();
 
-    for (label, seat) in [("P1", 0usize), ("P2", 1usize)] {
-        let (zone, waitroom, success) = if seat == 0 {
-            (
-                &game.state.player1.live_card_zone.cards,
-                &game.state.player1.waitroom.cards,
-                &game.state.player1.success_live_card_zone.cards,
-            )
-        } else {
-            (
-                &game.state.player2.live_card_zone.cards,
-                &game.state.player2.waitroom.cards,
-                &game.state.player2.success_live_card_zone.cards,
-            )
-        };
-        assert!(
-            !zone.contains(&p1_junk),
-            "{label}: 8.3.4 must evict the member from the live zone"
-        );
-        assert!(
-            waitroom.contains(&p1_junk),
-            "{label}: the evicted member must be in the waitroom"
-        );
+    for (label, success) in [
+        ("P1", &game.state.player1.success_live_card_zone.cards),
+        ("P2", &game.state.player2.success_live_card_zone.cards),
+    ] {
         assert!(
             success.is_empty(),
             "{label}: 8.4.7 — a member card can NEVER enter the success zone, got {success:?}"

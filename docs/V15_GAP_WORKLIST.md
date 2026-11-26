@@ -75,6 +75,23 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
   `LiveCardSet*` / `Mulligan*` (`V15_OLD_FAIR_SEED=1` restores pre-fix).
   Eliminated **8/8 loop draws across 1,600 games** (`hasunosora_cup` 1→0,
   `aqours_cup` 2→0, `nijigaku_cup` 2→0, `muse_cup` 3→0).
+- [x] **B10. Q213 non-live eviction short-circuited on the first seat (SHIPPED, default ON).**
+  Found by reading `bp8_1YCV04` G1/G7 turn-by-turn: a player set **member**
+  cards (`PL!HS-bp8-004-P` 百生吟子 / `HS-bp8-008-P` 桂城泉) as live-set junk;
+  the engine left them in the live zone, awarded a free success via rule
+  8.4.3.2, and moved a **member card into the success zone** (8.4.7 violation).
+  Root cause: the Q213 eviction at the `LiveCardSetSecondAttacker →
+  FirstAttackerPerformance` transition used `.any()` over the two seats, which
+  stops at the first `true`; when the first attacker had junk, the second
+  attacker's zone was never evicted. Fixed to evict both seats unconditionally,
+  and `first_placeable_index` now also requires `c.is_live()` (defence in depth
+  — `can_place_card_in_zone` only checks printed/dynamic restrictions).
+  `V15_OLD_Q213=1` restores the old behaviour for ablation and the new
+  `both_seats_junk_members_are_evicted_and_never_reach_success_zone` regression
+  fails under it. Paired A/B (200g/seat × 6 decks, seed 11): pooled
+  **71.71%→71.62% (−0.08 pp, 274/−276, p=0.966)** — neutral overall, with
+  large per-deck swings (hasu +4.0 pp p=0.037, muse +4.0, niji −4.5, aqours
+  −2.0), so it is shipped as a rule-correctness fix like B1/B2.
 - [x] **B9. `cannot_live_players` skipped junk-cycling AND returned pre-live-phase `table.value` in `main_dag` (SHIPPED).**
   Found by reading `hasunosora_cup` G1/G5/G6/G7 (cards with `ライブできない` like
   `PL!HS-bp2-014-N` 大沢瑠璃乃 and `PL!SP-bp1-001-R/P` 澁谷かのん):
