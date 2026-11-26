@@ -284,8 +284,12 @@ fn card_keep_utility(
                 0.95
             } else if hand_lives_after == 1 {
                 0.70
-            } else {
+            } else if hand_lives_after == 2 {
                 0.30
+            } else if hand_lives_after == 3 {
+                0.18
+            } else {
+                0.10
             }
         }
         CardType::Energy => 0.45,
@@ -359,6 +363,16 @@ fn card_keep_utility(
 /// candidate). `non_lives` is sorted descending by `deck_avg - keep_utility`.
 struct JunkCtx {
     non_lives: Vec<(usize, f64)>,
+    /// Hardest live cards in hand `(hand_idx, need_sum)` sorted descending,
+    /// used only on fold (`V15_FIX_JUNK_FLOOD=1`) to cycle excess unpassable
+    /// lives when live-flooded (`total_hand_lives >= 3`).
+    excess_lives: Vec<(usize, i32)>,
+    deck_avg: f64,
+}
+
+fn fix_junk_flood() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| variant::env_flag("V15_FIX_JUNK_FLOOD"))
 }
 
 impl JunkCtx {
@@ -375,6 +389,17 @@ impl JunkCtx {
             .unwrap_or(0);
         let next_energy = p.energy_zone.cards.len() as i32 + 1;
         let next_budget = next_energy + max_stage_cost;
+        let hand_lives_now = p
+            .hand
+            .cards
+            .iter()
+            .filter(|&&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
+            .count();
+        let lives_ref = if fix_junk_flood() {
+            hand_lives_now
+        } else {
+            1
+        };
 
         let use_check_keep =
             variant::env_once!(bool, std::env::var("V14_CHECK_KEEP").as_deref() != Ok("0"));
@@ -416,7 +441,7 @@ impl JunkCtx {
                         next_energy,
                         max_stage_cost,
                         next_budget,
-                        1,
+                        lives_ref,
                         &board_hearts,
                         blades,
                         density,
@@ -428,10 +453,16 @@ impl JunkCtx {
         };
 
         let mut non_lives: Vec<(usize, f64)> = Vec::with_capacity(p.hand.cards.len());
+        let mut excess_lives: Vec<(usize, i32)> = Vec::new();
         let mut seen_costs: Vec<(i16, usize)> = Vec::with_capacity(p.hand.cards.len());
         for (hi, &cid) in p.hand.cards.iter().enumerate() {
             let Some(card) = db.get_card(cid) else { continue };
             if card.card_type == CardType::Live {
+                if fix_junk_flood() {
+                    let need = v8_model::life_need(gs, cid);
+                    let ns: i32 = need.iter().map(|&x| i32::from(x.max(0))).sum();
+                    excess_lives.push((hi, ns));
+                }
                 continue;
             }
             let mut keep = card_keep_utility(
@@ -440,7 +471,7 @@ impl JunkCtx {
                 next_energy,
                 max_stage_cost,
                 next_budget,
-                1,
+                lives_ref,
                 &board_hearts,
                 blades,
                 density,
@@ -475,7 +506,34 @@ impl JunkCtx {
         }
 
         non_lives.sort_by(|a, b| b.1.total_cmp(&a.1));
-        Self { non_lives }
+        excess_lives.sort_unstable_by(|a, b| b.1.cmp(&a.1));
+        Self {
+            non_lives,
+            excess_lives,
+            deck_avg,
+        }
+    }
+
+    fn select_for_fold(
+        &self,
+        max_slots: usize,
+        total_hand_lives: usize,
+        force_at_least_one: bool,
+    ) -> (Vec<usize>, f64, usize) {
+        let (mut chosen, mut total_gain) =
+            self.select(max_slots, total_hand_lives, force_at_least_one);
+        let mut cycled_lives = 0usize;
+        if fix_junk_flood() && total_hand_lives >= 3 && chosen.len() < max_slots {
+            let max_live_cycles = (total_hand_lives - 2).min(max_slots - chosen.len());
+            let live_keep = if total_hand_lives >= 4 { 0.10 } else { 0.18 };
+            let gain = (self.deck_avg - live_keep).max(0.05);
+            for &(hi, _) in self.excess_lives.iter().take(max_live_cycles) {
+                chosen.push(hi);
+                total_gain += gain;
+                cycled_lives += 1;
+            }
+        }
+        (chosen, total_gain, cycled_lives)
     }
 
     fn select(
@@ -937,10 +995,10 @@ fn solve_live_set_adversarial_inner(
     // 1. Fold + optimal junk cycle (and if First Attacker, ensure at least 1
     //    junk card if available so we don't broadcast an open `c1 = 0` fold).
     let no_force_junk = variant::env_once!(bool, std::env::var("V14_NO_FORCE_JUNK").as_deref() == Ok("1"));
-    let (fold_junk, fold_gain) = if let Some(ref ctx) = junk_ctx {
-        ctx.select(max_slots, total_hand_lives, i_am_first && !no_force_junk)
+    let (fold_junk, fold_gain, fold_cycled_lives) = if let Some(ref ctx) = junk_ctx {
+        ctx.select_for_fold(max_slots, total_hand_lives, i_am_first && !no_force_junk)
     } else {
-        select_optimal_junk(
+        let (j, g) = select_optimal_junk(
             gs,
             me,
             db,
@@ -948,7 +1006,8 @@ fn solve_live_set_adversarial_inner(
             max_slots,
             total_hand_lives,
             i_am_first && !no_force_junk,
-        )
+        );
+        (j, g, 0)
     };
     portfolios.push(CandidatePortfolio {
         lives: Vec::new(),
@@ -959,7 +1018,7 @@ fn solve_live_set_adversarial_inner(
         max_printed_score: 0,
         has_live_success_value: false,
         junk_quality_gain: fold_gain,
-        hand_lives_after: total_hand_lives,
+        hand_lives_after: total_hand_lives.saturating_sub(fold_cycled_lives),
     });
 
     // Build per-leaf deck yell cache ONCE if we have at least one live card in
@@ -1552,10 +1611,10 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
     } else {
         None
     };
-    let (fold_junk, fold_gain) = if let Some(ref ctx) = junk_ctx {
-        ctx.select(max_slots, total_hand_lives, i_am_first)
+    let (fold_junk, fold_gain, fold_cycled_lives) = if let Some(ref ctx) = junk_ctx {
+        ctx.select_for_fold(max_slots, total_hand_lives, i_am_first)
     } else {
-        select_optimal_junk(
+        let (j, g) = select_optimal_junk(
             gs,
             me,
             db,
@@ -1563,7 +1622,8 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
             max_slots,
             total_hand_lives,
             i_am_first,
-        )
+        );
+        (j, g, 0)
     };
     let fold_cand = CandidatePortfolio {
         lives: Vec::new(),
@@ -1574,7 +1634,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
         max_printed_score: 0,
         has_live_success_value: false,
         junk_quality_gain: fold_gain,
-        hand_lives_after: total_hand_lives,
+        hand_lives_after: total_hand_lives.saturating_sub(fold_cycled_lives),
     };
 
     let score_cand = |cand: &CandidatePortfolio| -> (f64, f64) {

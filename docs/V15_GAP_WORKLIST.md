@@ -36,6 +36,21 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
 - [ ] **B5. `choose_main_choice_action` / in-DAG choice chains >4 abort.**
   `settle_main_clone` gives up after 4 pending choices; branches with a longer
   chain are dropped from Pass 2 instead of evaluated.
+- [x] **B6. `v8_model::commitment_of` returned `Observed` during `Phase::Main` for Second Attacker (SHIPPED).**
+  Found by reading `v15 vs v8` losses turn-by-turn (Nijigaku G2 T6, Aqours G8 T5):
+  during `Phase::Main`, `opp.live_card_zone` is always empty (`0` cards), so
+  returning `Commitment::Observed` caused `OppModel::build` to read `0` as
+  "opponent already folded (`pass_prob = 0`)", flattening `live_v` to a constant
+  100% win (`1.0500` / `1.1750`) on every Second-Attacker Main phase (including
+  `2-2` match point). Fixed by returning `Commitment::Unobserved` during
+  `Phase::Main` (`V15_OLD_MAIN_COMMIT=1` restores pre-fix for ablation).
+  Paired A/B (`v15 vs v8`, 200g/seat = 400g/deck, seed 11, 5 decks):
+  `aqours_cup` 74.75→78.00% (**+3.25 pp**, 4/17, **p=0.0072**),
+  `nijigaku_cup` 69.25→72.50% (**+3.25 pp**, 11/24, **p=0.0410**),
+  `5CP3Z idou` 71.38→73.75% (+2.38 pp, 12/22, p=0.1215),
+  `bp8_1YCV04` 67.88→68.88% (+1.00 pp, 13/17, p=0.5847),
+  `bp8_2K6640` 66.12→69.00% (+2.88 pp, 17/29, p=0.1038);
+  **pooled (2,000 games): 69.88→72.42% (+2.55 pp, 57/109, p=0.00007)**. Zero speed cost.
 
 ## Tier 2 — structural blind spots
 

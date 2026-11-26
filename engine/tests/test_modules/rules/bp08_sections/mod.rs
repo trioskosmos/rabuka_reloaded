@@ -2,5 +2,6 @@
 // Regenerated from the directory listing at compile time.
 pub mod hanaho_test;
 pub mod nico_test;
+pub mod nijiiro_test;
 pub mod nozomi_test;
 pub mod stay_test;
