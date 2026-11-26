@@ -415,10 +415,30 @@ pub(crate) fn recycle_sim(sim: GameState) {
 /// Deterministically permute `me`'s `main_deck.cards` inside `sim` so simulated
 /// draw/mill/look abilities cannot peek at the real top of deck, while keeping
 /// the exact remaining-deck multiset intact for the hypergeometric DP.
+///
+/// During toggle-based selection phases (`LiveCardSet*` / `Mulligan*`), each
+/// click increments `gs.action_history.len()`; mixing `action_history.len()`
+/// into the seed changes the deck permutation on every click and can oscillate
+/// `emit_live_set` into an infinite select/deselect loop (engine repetition
+/// draw). Use a phase-invariant seed there (`V15_OLD_FAIR_SEED=1` restores the
+/// old behavior for ablation).
 fn shuffle_fair_deck(sim: &mut GameState, gs: &GameState, me: u8) {
+    let old_seed = variant::env_once!(bool, variant::env_flag("V15_OLD_FAIR_SEED"));
+    let step_salt: u64 = if !old_seed
+        && matches!(
+            gs.current_phase,
+            Phase::LiveCardSetFirstAttacker
+                | Phase::LiveCardSetSecondAttacker
+                | Phase::MulliganFirstAttacker
+                | Phase::MulliganSecondAttacker
+        ) {
+        ((gs.current_phase as u64) << 16) ^ (gs.seat_player(me).main_deck.cards.len() as u64)
+    } else {
+        gs.action_history.len() as u64
+    };
     let mut state = (u64::from(gs.turn_number) << 32)
         ^ (u64::from(me) << 24)
-        ^ (gs.action_history.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ step_salt.wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ 0xD1B5_4A32_D192_ED03;
     let next_u64 = |s: &mut u64| -> u64 {
         *s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);

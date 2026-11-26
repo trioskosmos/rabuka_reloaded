@@ -51,6 +51,49 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
   `bp8_1YCV04` 67.88→68.88% (+1.00 pp, 13/17, p=0.5847),
   `bp8_2K6640` 66.12→69.00% (+2.88 pp, 17/29, p=0.1038);
   **pooled (2,000 games): 69.88→72.42% (+2.55 pp, 57/109, p=0.00007)**. Zero speed cost.
+- [x] **B7. `live_game::continuation_adjustment` 0-live > 1-live monotonicity inversion (SHIPPED).**
+  Found by reading post-B6 `5CP3Z` G8 T3 (where `v15` held five 2-costs and 1 live
+  card, yet discarded its *only* live to `bp2-007-R`'s Debut cost): `live_dig_credit`
+  added a positive bonus `+(p_with - p_base) * fold_pen` (~+0.15) when folding with
+  `hand_lives_after == 0` vs `0.0` when `>= 1`, making 0 lives score strictly higher
+  than 1 live across Main/Choice states. Fixed to `-(1 - p_with) * fold_pen` on
+  0-live folds (`V15_OLD_STARVE_SIGN=1` restores pre-fix).
+  Incremental A/B over B6 (2,000g, 5 decks): +0.30 pp (13/19; `5CP3Z` +0.75 pp,
+  `bp8_1YCV04` +0.75 pp). **Combined B6+B7 vs original v15 (2,000g, 5 decks):**
+  `aqours_cup` 74.75→78.00% (**+3.25 pp, p=0.0106**),
+  `nijigaku_cup` 69.25→72.75% (**+3.50 pp, p=0.0288**),
+  `5CP3Z idou` 71.38→74.50% (**+3.12 pp, p=0.0470**),
+  `bp8_1YCV04` 67.88→69.62% (+1.75 pp),
+  `bp8_2K6640` 66.12→68.75% (+2.62 pp);
+  **pooled: 69.88→72.72% (+2.85 pp, 58/116 = 2:1 discordant, p=0.00001)**.
+- [x] **B8. `shuffle_fair_deck` hashed `action_history.len()`, causing `LiveCardSet` oscillation → engine repetition DRAW (SHIPPED).**
+  Found by inspecting `hasunosora_cup` G9 T3 (up `2-0`, ended in a Draw): each
+  `SelectLiveCard` click incremented `gs.action_history.len()`, changing the
+  `shuffle_fair_deck` permutation inside `project_live_start_full_cached` and
+  flipping close portfolios back and forth until the engine's repetition
+  detector forced a draw. Fixed by using a phase-invariant seed during
+  `LiveCardSet*` / `Mulligan*` (`V15_OLD_FAIR_SEED=1` restores pre-fix).
+  Eliminated **8/8 loop draws across 1,600 games** (`hasunosora_cup` 1→0,
+  `aqours_cup` 2→0, `nijigaku_cup` 2→0, `muse_cup` 3→0).
+- [x] **B9. `cannot_live_players` skipped junk-cycling AND returned pre-live-phase `table.value` in `main_dag` (SHIPPED).**
+  Found by reading `hasunosora_cup` G1/G5/G6/G7 (cards with `ライブできない` like
+  `PL!HS-bp2-014-N` 大沢瑠璃乃 and `PL!SP-bp1-001-R/P` 澁谷かのん):
+  (a) `solve_live_set_adversarial_inner` early-returned `(Vec::new(), Vec::new())`,
+  refusing to cycle up to 3 junk cards (violating Official Q68 / Rule 8.2.2) and
+  broadcasting open `c1=0` folds as First Attacker;
+  (b) `evaluate_live_phase_value_v14_ext` early-returned pre-live-phase
+  `table.value(my_succ, opp_succ, i_am_first)` instead of evaluating the Fold
+  portfolio against `opp`, giving `cannot_live` a +0.12–0.25 phantom EV bonus
+  in `main_dag` (tricking `v15` into playing `cannot_live` on `1-2` opponent
+  match point). Also fixed `observed` in `build_opponent_archetypes` to only
+  be true in `LiveCardSetSecondAttacker`. (`V15_OLD_CANNOT_LIVE=1` restores
+  pre-fix.)
+  **Paired A/B B8+B9 (`v15 vs v8`, 400g/deck, both seats, seed 11):**
+  `hasunosora_cup` 69.38→73.00% (**+3.62 pp**, +42/-27, p=0.091, draws 1→0),
+  `aqours_cup` 78.00→77.25% (-0.75 pp, +4/-6, draws 2→0),
+  `nijigaku_cup` 72.75→72.75% (+0.00 pp, +7/-6, draws 2→0),
+  `muse_cup` 64.38→64.50% (+0.12 pp, +5/-3, draws 3→0);
+  **pooled (1,600g): 71.12→71.88% (+0.75 pp, +58/-42, draws 8→0)**. Zero speed cost.
 
 ## Tier 2 — structural blind spots
 
@@ -87,8 +130,13 @@ awaiting measurement, [x] measured and resolved, [!] measured negative/neutral.
 - [x] **S8. Binomial yell-score distribution.** `yell_score_distribution_from_count`
   used with-replacement sampling even on small late-game decks. Fixed to exact
   hypergeometric `C(K,k)·C(N-K,n-k)/C(N,n)`. A/B pending.
-- [ ] **S9. Narrow `LiveSuccess` bonus recognition.** Only 2 text patterns;
-  misses 余剰ハート, cost-22+ `ノンフィクション!!`, tribal/center conditions.
+- [!] **S9. Narrow `LiveSuccess` bonus recognition.** Added `V15_S9_SCORE_BONUS=1`
+  (default OFF) in `estimate_live_success_score_bonus` covering stage-heart
+  superiority (`PL!-bp3-026-L`), excess-color-heart scaling (`PL!N-bp8-029-L`),
+  flipped `b_heart05 >= 5` (`PL!-bp8-022-L`), top-5 mill hit (`PL!N-bp8-030-L`),
+  and energy thresholds. Paired A/B (400g/deck, both seats, seed 11):
+  `muse_cup` 64.50→64.75% (+0.25 pp, +1/-0), `bp8_2K6640` 68.00→68.00% (+0.00 pp,
+  +2/-2); pooled +0.12 pp (+3/-2, p=1.0). Stays OFF.
 - [!] **S10. Energy/colour-blind `board_adv`.** Added shared `board_advantage()`
   and `V15_BOARD_ADV=1` (default OFF) to add a bounded energy-lead term.
   Colour alignment is still only priced in `main_dag`'s leaf, not here. A/B pending.

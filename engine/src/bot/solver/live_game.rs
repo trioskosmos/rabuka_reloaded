@@ -120,8 +120,7 @@ fn build_opponent_archetypes(gs: &GameState, me: u8, db: &CardDatabase) -> Vec<O
     let opp = gs.seat_player(1 - me);
     let opp_hand = opp.hand.cards.len();
     let opp_zone = opp.live_card_zone.cards.len();
-    let observed = !gs.seat_player(me).is_first_attacker
-        || gs.current_phase == crate::game_state::Phase::LiveCardSetSecondAttacker;
+    let observed = gs.current_phase == crate::game_state::Phase::LiveCardSetSecondAttacker;
 
     let fold = OppArchetype {
         p_pass: 0.0,
@@ -749,11 +748,26 @@ fn continuation_adjustment(
     let junk_len = cand.junk.len();
     let draws_next = 1 + junk_len;
 
-    // 1. Exact hypergeometric live-digging credit when hand has 0 lives left.
-    let live_dig_credit = if cand.hand_lives_after == 0 && junk_len > 0 && deck_len > 0 {
-        let p_with = p_hit_at_least_one(deck_len, deck_lives, draws_next);
-        let p_base = p_hit_at_least_one(deck_len, deck_lives, 1);
-        (p_with - p_base).max(0.0) * fold_pen
+    // 1. Exact hypergeometric live-digging credit / starvation cost when hand has 0 lives left.
+    //    B7: On a 0-live fold (`cand.lives.is_empty()`), price starvation relative to
+    //    holding >=1 live (`-(1 - p_with) * fold_pen`) rather than a positive bonus
+    //    `+(p_with - p_base) * fold_pen`. Preserves the exact junk-digging gradient
+    //    within a 0-live hand while eliminating the monotonicity inversion that
+    //    rewarded discarding the last live card during Main/Choice search.
+    //    `V15_OLD_STARVE_SIGN=1` restores the pre-fix sign for ablation.
+    let live_dig_credit = if cand.hand_lives_after == 0 && deck_len > 0 {
+        static OLD_SIGN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let old_sign = *OLD_SIGN.get_or_init(|| variant::env_flag("V15_OLD_STARVE_SIGN"));
+        if !old_sign && cand.lives.is_empty() {
+            let p_with = p_hit_at_least_one(deck_len, deck_lives, draws_next);
+            -(1.0 - p_with) * fold_pen
+        } else if junk_len > 0 {
+            let p_with = p_hit_at_least_one(deck_len, deck_lives, draws_next);
+            let p_base = p_hit_at_least_one(deck_len, deck_lives, 1);
+            (p_with - p_base).max(0.0) * fold_pen
+        } else {
+            0.0
+        }
     } else {
         0.0
     };
@@ -951,7 +965,9 @@ fn solve_live_set_adversarial_inner(
     let table = MacroValueTable::for_board_advantage(board_adv);
 
     let max_slots = usize::from(3u8.saturating_sub(p.live_card_set_limit_reduction));
-    if max_slots == 0 || gs.cannot_live_players.contains(&p.id) {
+    let cannot_live = gs.cannot_live_players.contains(&p.id);
+    let old_cannot_live = variant::env_once!(bool, variant::env_flag("V15_OLD_CANNOT_LIVE"));
+    if max_slots == 0 || (old_cannot_live && cannot_live) {
         return (Vec::new(), Vec::new(), table.value(my_succ, opp_succ, i_am_first));
     }
 
@@ -964,12 +980,18 @@ fn solve_live_set_adversarial_inner(
         .count();
 
     // Enumerate distinct lives in hand (sorted by heart requirement ascending).
+    // Per Official Q68 (Rule 8.2.2), a player in `cannot_live_players` cannot
+    // perform a live, so we skip live portfolios, but CAN still set up to
+    // `max_slots` junk cards face-down and draw replacements.
     let mut all_live_slots: Vec<(usize, i16, i32)> = Vec::new();
     let mut distinct_lives: Vec<(usize, i16)> = Vec::new();
     let mut total_hand_lives = 0usize;
     for (hi, &cid) in p.hand.cards.iter().enumerate() {
         if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
             total_hand_lives += 1;
+            if cannot_live {
+                continue;
+            }
             let need = v8_model::life_need(gs, cid);
             if v8_model::has_unpassable_icon(&need) {
                 continue;
@@ -1491,6 +1513,25 @@ fn solve_live_set_adversarial_inner(
                 (0..n_cols).map(|j| opp_q[j] * matrix[i][j]).sum::<f64>()
             }
         };
+        if variant::env_flag("V15_TRACE_SET") {
+            eprintln!(
+                "V15SET t{} me{} first={} succ={}-{} p_opp={:.3} opp_sc={:?} fp={:.3} cand{} lives={:?} junk={:?} ppass={:.3} score={:?} val={:.4}",
+                gs.turn_number,
+                me,
+                p.is_first_attacker,
+                my_succ,
+                opp_succ,
+                cal_opp_pre.as_ref().map(|x| x.0).unwrap_or(-1.0),
+                cal_opp_pre.as_ref().map(|x| x.1.clone()).unwrap_or_default(),
+                cal_opp_pre.as_ref().map(|x| x.2).unwrap_or(-1.0),
+                i,
+                cand.lives,
+                cand.junk,
+                cand.p_pass,
+                cand.score_dist,
+                val
+            );
+        }
         if val > best_val {
             best_val = val;
             best_i = i;
@@ -1555,7 +1596,9 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
     let table = MacroValueTable::for_board_advantage(board_adv);
 
     let max_slots = usize::from(3u8.saturating_sub(p.live_card_set_limit_reduction));
-    if max_slots == 0 || gs.cannot_live_players.contains(&p.id) {
+    let cannot_live = gs.cannot_live_players.contains(&p.id);
+    let old_cannot_live = variant::env_once!(bool, variant::env_flag("V15_OLD_CANNOT_LIVE"));
+    if old_cannot_live && (max_slots == 0 || cannot_live) {
         return (table.value(my_succ, opp_succ, i_am_first), 1.0);
     }
 
@@ -1589,6 +1632,9 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
     for (hi, &cid) in p.hand.cards.iter().enumerate() {
         if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
             total_hand_lives += 1;
+            if cannot_live || max_slots == 0 {
+                continue;
+            }
             let need = v8_model::life_need(gs, cid);
             if v8_model::has_unpassable_icon(&need) {
                 continue;
@@ -1978,7 +2024,8 @@ pub fn ranked_live_portfolios(
     let table = MacroValueTable::for_board_advantage(board_adv);
 
     let max_slots = usize::from(3u8.saturating_sub(p.live_card_set_limit_reduction));
-    if max_slots == 0 || gs.cannot_live_players.contains(&p.id) {
+    let cannot_live = gs.cannot_live_players.contains(&p.id);
+    if max_slots == 0 {
         return Vec::new();
     }
 
@@ -1996,6 +2043,9 @@ pub fn ranked_live_portfolios(
     for (hi, &cid) in p.hand.cards.iter().enumerate() {
         if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
             total_hand_lives += 1;
+            if cannot_live {
+                continue;
+            }
             let need = v8_model::life_need(gs, cid);
             if v8_model::has_unpassable_icon(&need) {
                 continue;

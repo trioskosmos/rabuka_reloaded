@@ -275,11 +275,15 @@ fn estimate_live_success_score_bonus(
     me: u8,
     db: &CardDatabase,
     live_ids: &[i16],
+    board: &Pool,
+    need: &Acc,
     blades: i32,
 ) -> i32 {
     let p = sim.seat_player(me);
     let mut bonus = 0i32;
     let mut p_hit_ball_cache: Option<f64> = None;
+    let mut sampler_cache: Option<FlipSampler> = None;
+    let s9_on = super::variant::env_once!(bool, super::variant::env_flag("V15_S9_SCORE_BONUS"));
 
     for &cid in live_ids {
         let Some(card) = db.get_card(cid) else { continue };
@@ -304,7 +308,7 @@ fn estimate_live_success_score_bonus(
         // BAll-flipped score bonus (e.g. PL!N-bp3-030-L: +1 if >=1 ALL blade revealed).
         if txt.contains("ALLブレード") || txt.contains("icon_b_all") {
             let p_hit_ball = *p_hit_ball_cache.get_or_insert_with(|| {
-                let sampler = FlipSampler::build(sim, me, db);
+                let sampler = sampler_cache.get_or_insert_with(|| FlipSampler::build(sim, me, db));
                 let deck_len = sampler.deck_len;
                 let ball_count: usize = sampler
                     .cats
@@ -322,6 +326,112 @@ fn estimate_live_success_score_bonus(
             if p_hit_ball >= 0.45 {
                 bonus += 1;
             }
+            continue;
+        }
+        if !s9_on {
+            continue;
+        }
+        // S9: Stage hearts > opponent stage hearts (e.g. PL!-bp3-026-L: +1).
+        if txt.contains("ハートの総数が、相手のステージにいるメンバーが持つハートの総数より多い") {
+            if v8_model::supply_hearts(sim, me, db) > v8_model::supply_hearts(sim, 1 - me, db) {
+                bonus += 1;
+            }
+            continue;
+        }
+        // S9: Excess hearts of a specific color per 2 (e.g. PL!N-bp8-029-L: +1 per 2 excess heart02, cap +3).
+        if txt.contains("自分が持つ余剰ハートの") {
+            let color_idx = if txt.contains("heart01") {
+                Some(1usize)
+            } else if txt.contains("heart02") {
+                Some(2)
+            } else if txt.contains("heart03") {
+                Some(3)
+            } else if txt.contains("heart04") {
+                Some(4)
+            } else if txt.contains("heart05") {
+                Some(5)
+            } else if txt.contains("heart06") {
+                Some(6)
+            } else {
+                None
+            };
+            if let Some(ci) = color_idx {
+                let sampler = sampler_cache.get_or_insert_with(|| FlipSampler::build(sim, me, db));
+                let exp_yell_c = if sampler.deck_len > 0 && blades > 0 {
+                    let c_sum: f64 = sampler
+                        .cats
+                        .iter()
+                        .map(|(vec, cnt)| f64::from(vec[ci]) * f64::from(*cnt))
+                        .sum();
+                    (c_sum / sampler.deck_len as f64) * (blades as f64)
+                } else {
+                    0.0
+                };
+                let excess = (f64::from(board[ci]) + exp_yell_c - f64::from(need[ci])).max(0.0);
+                let step = if txt.contains("2つにつき") || txt.contains("２つにつき") {
+                    2.0
+                } else {
+                    1.0
+                };
+                let cap = if txt.contains("＋３") || txt.contains("+3") {
+                    3
+                } else if txt.contains("＋２") || txt.contains("+2") {
+                    2
+                } else {
+                    3
+                };
+                let gain = ((excess / step).floor() as i32).clamp(0, cap);
+                bonus += gain;
+            }
+            continue;
+        }
+        // S9: Flipped b_heart05 >= 5 (e.g. PL!-bp8-022-L: +1).
+        if txt.contains("b_heart05") && txt.contains("5枚以上") {
+            let sampler = sampler_cache.get_or_insert_with(|| FlipSampler::build(sim, me, db));
+            if sampler.deck_len > 0 && blades >= 5 {
+                let h5_cards: usize = sampler
+                    .cats
+                    .iter()
+                    .filter(|(vec, _)| vec[5] > 0)
+                    .map(|(_, cnt)| *cnt as usize)
+                    .sum();
+                let exp_hits = (h5_cards as f64 / sampler.deck_len as f64) * (blades as f64);
+                if exp_hits >= 4.5 {
+                    bonus += 1;
+                }
+            }
+            continue;
+        }
+        // S9: Top-5 mill hit cost>=9 no-blade-heart member (e.g. PL!N-bp8-030-L: +1).
+        if txt.contains("デッキの上からカードを5枚控え室に置く")
+            && txt.contains("コスト9以上のブレードハートを持たない")
+        {
+            let deck = &p.main_deck.cards;
+            if !deck.is_empty() {
+                let hits = deck
+                    .iter()
+                    .filter(|&&dcid| {
+                        db.get_card(dcid).is_some_and(|c| {
+                            c.card_type == CardType::Member
+                                && c.cost.unwrap_or(0) >= 9
+                                && c.blade_heart.as_ref().is_none_or(|bh| bh.hearts.is_empty())
+                        })
+                    })
+                    .count();
+                let p_hit = super::mulligan::p_hit_at_least_one(deck.len(), hits, 5.min(deck.len()));
+                if p_hit >= 0.45 {
+                    bonus += 1;
+                }
+            }
+            continue;
+        }
+        // S9: Energy threshold bonuses (e.g. >=11 energy, or >=2 more than opponent).
+        if txt.contains("自分のエネルギーが11枚以上") && p.energy_zone.cards.len() >= 11 {
+            bonus += 1;
+        } else if txt.contains("自分のエネルギーが相手より2枚以上多い")
+            && p.energy_zone.cards.len() >= sim.seat_player(1 - me).energy_zone.cards.len() + 2
+        {
+            bonus += 1;
         }
     }
     bonus
@@ -574,7 +684,7 @@ pub(crate) fn project_live_start_full_cached(
             }
         }
     }
-    total_score += estimate_live_success_score_bonus(sim_ref, me, db, &zone_lives, blades);
+    total_score += estimate_live_success_score_bonus(sim_ref, me, db, &zone_lives, &board, &need, blades);
     let n_draws = blades.max(0) as usize;
     let cache_valid = deck_cache.filter(|c| {
         n_draws <= c.deck_len
