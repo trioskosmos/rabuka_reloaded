@@ -373,6 +373,9 @@ fn rollout_action_v17(sim: &GameState, actions: &[Action], db: &CardDatabase, li
     }
     let actor = sim.active_player_index();
     match sim.current_phase {
+        Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker => {
+            super::mulligan::choose_mulligan_heuristic(sim, actions, db)
+        }
         Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => match live_mode {
             0 => super::live_game::choose_live_set_v15(sim, actions, db),
             2 => crate::bot::strategy_v8::choose_live_set(sim, actions, db),
@@ -427,7 +430,17 @@ fn rollout_full_game_v17(
 /// of the top DAG action (using fast `choose_live_set_fast` + O(1) choice
 /// rollouts for ~25-40x speedup over `v15probe`).
 pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
-    if gs.current_phase != Phase::Main || gs.has_pending_choice() || actions.len() <= 1 {
+    let choice_crn: bool = super::variant::env_once!(
+        bool,
+        super::variant::env_flag("V17_CHOICE_CRN")
+    );
+    let is_main_choice = gs.current_phase == Phase::Main
+        && gs.has_pending_choice()
+        && choice_eval::is_choice_prompt(gs, actions);
+    if gs.current_phase != Phase::Main
+        || (gs.has_pending_choice() && !(choice_crn && is_main_choice))
+        || actions.len() <= 1
+    {
         return super::choose_action_v15(gs, actions, me);
     }
 
@@ -468,7 +481,15 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
         super::variant::env_flag("V17_HALVING")
     );
 
-    let ranked = main_dag::ranked_main_candidates(gs, actions, me);
+    let ranked: Vec<(usize, f64)> = if is_main_choice {
+        let _v15 = main_dag::V15LiveGuard::enter();
+        choice_eval::ranked_main_choice_candidates(gs, actions, me)
+    } else {
+        main_dag::ranked_main_candidates(gs, actions, me)
+            .into_iter()
+            .map(|r| (r.0, r.1))
+            .collect()
+    };
     if ranked.len() <= 1 {
         return actions[ranked.first().map(|r| r.0).unwrap_or(0)].clone();
     }
@@ -477,7 +498,6 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
         .into_iter()
         .filter(|r| (top_prior - r.1) <= gap)
         .take(topk)
-        .map(|r| (r.0, r.1))
         .collect();
     if cands.len() <= 1 {
         return actions[cands[0].0].clone();
@@ -586,15 +606,21 @@ fn rollout_action_v18(
     db: &CardDatabase,
     full_main: &mut bool,
     full_choice: &mut bool,
+    live_mode: u8,
 ) -> Action {
     if actions.len() <= 1 {
         return actions[0].clone();
     }
     let actor = sim.active_player_index();
     match sim.current_phase {
-        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => {
-            super::live_game::choose_live_set_v15(sim, actions, db)
+        Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker => {
+            super::mulligan::choose_mulligan_heuristic(sim, actions, db)
         }
+        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => match live_mode {
+            1 => live_solver::choose_live_set_fast(sim, actions, db),
+            3 => live_solver::choose_live_set_fast_synergy(sim, actions, db),
+            _ => super::live_game::choose_live_set_v15(sim, actions, db),
+        },
         Phase::Main => {
             if sim.has_pending_choice() {
                 if choice_eval::is_choice_prompt(sim, actions) && *full_choice {
@@ -662,7 +688,13 @@ fn eval_rollout_leaf_v18(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
         + 0.04 * fired
 }
 
-fn rollout_full_game_v18(sim: &mut GameState, me: u8, start_turn: u8, max_turns_ahead: u8) -> f64 {
+fn rollout_full_game_v18(
+    sim: &mut GameState,
+    me: u8,
+    start_turn: u8,
+    max_turns_ahead: u8,
+    live_mode: u8,
+) -> f64 {
     let db = sim.card_database.clone();
     let target_turn = start_turn.saturating_add(max_turns_ahead);
     let mut full_main = true;
@@ -675,7 +707,7 @@ fn rollout_full_game_v18(sim: &mut GameState, me: u8, start_turn: u8, max_turns_
         if acts.is_empty() {
             break;
         }
-        let chosen = rollout_action_v18(sim, &acts, &db, &mut full_main, &mut full_choice);
+        let chosen = rollout_action_v18(sim, &acts, &db, &mut full_main, &mut full_choice, live_mode);
         if crate::bin_common::execute_and_settle(sim, &chosen).is_err() {
             break;
         }
@@ -697,7 +729,17 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
     if super::variant::env_flag("V18_ABLATION_V17") {
         return choose_action_v17(gs, actions, me);
     }
-    if gs.current_phase != Phase::Main || gs.has_pending_choice() || actions.len() <= 1 {
+    let choice_crn: bool = super::variant::env_once!(
+        bool,
+        super::variant::env_flag("V18_CHOICE_CRN")
+    );
+    let is_main_choice = gs.current_phase == Phase::Main
+        && gs.has_pending_choice()
+        && choice_eval::is_choice_prompt(gs, actions);
+    if gs.current_phase != Phase::Main
+        || (gs.has_pending_choice() && !(choice_crn && is_main_choice))
+        || actions.len() <= 1
+    {
         return super::choose_action_v15(gs, actions, me);
     }
 
@@ -725,8 +767,30 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
         f64,
         super::variant::env_f64("V18_PRIOR_W", 0.15, 0.0, 2.0)
     );
+    let live_mode: u8 = super::variant::env_once!(
+        u8,
+        std::env::var("V18_LIVE_MODE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&m: &u8| m <= 3)
+            .unwrap_or(0)
+    );
 
-    let ranked = main_dag::ranked_main_candidates(gs, actions, me);
+    let log_pairs = !is_main_choice && super::pair_residual::logging_enabled();
+    let mut feat_map: Vec<(usize, [f32; super::pair_residual::FEAT_DIM])> = Vec::new();
+    let ranked: Vec<(usize, f64)> = if is_main_choice {
+        let _v15 = main_dag::V15LiveGuard::enter();
+        choice_eval::ranked_main_choice_candidates(gs, actions, me)
+    } else if log_pairs {
+        let full = main_dag::ranked_main_candidates_with_feats(gs, actions, me);
+        feat_map = full.iter().map(|&(idx, _, f)| (idx, f)).collect();
+        full.into_iter().map(|(idx, total, _)| (idx, total)).collect()
+    } else {
+        main_dag::ranked_main_candidates(gs, actions, me)
+            .into_iter()
+            .map(|r| (r.0, r.1))
+            .collect()
+    };
     if ranked.len() <= 1 {
         return actions[ranked.first().map(|r| r.0).unwrap_or(0)].clone();
     }
@@ -735,7 +799,6 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
         .into_iter()
         .filter(|r| (top_prior - r.1) <= gap)
         .take(topk)
-        .map(|r| (r.0, r.1))
         .collect();
     if cands.len() <= 1 {
         return actions[cands[0].0].clone();
@@ -750,6 +813,8 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
     let mut best_idx = cands[0].0;
     let mut best_score = f64::NEG_INFINITY;
     let mut best_prior = cands[0].1;
+    let mut log_items: Vec<([f32; super::pair_residual::FEAT_DIM], f64, f64)> =
+        if log_pairs { Vec::with_capacity(cands.len()) } else { Vec::new() };
     for &(act_idx, prior_v) in &cands {
         let mut sum_v = 0.0f64;
         for (d_i, det_base) in dets.iter().enumerate() {
@@ -760,7 +825,146 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
             );
             let mut sim = det_base.clone();
             if crate::bin_common::execute_and_settle(&mut sim, &actions[act_idx]).is_ok() {
-                sum_v += rollout_full_game_v18(&mut sim, me, start_turn, 12);
+                sum_v += rollout_full_game_v18(&mut sim, me, start_turn, 12, live_mode);
+            } else {
+                sum_v -= 1.0;
+            }
+        }
+        let mean_v = sum_v / (n_dets as f64);
+        if log_pairs {
+            if let Some(&(_, feat)) = feat_map.iter().find(|&&(i, _)| i == act_idx) {
+                log_items.push((feat, prior_v, mean_v));
+            }
+        }
+        let score = mean_v + prior_w * (prior_v - top_prior);
+        if score > best_score + 1e-9
+            || ((score - best_score).abs() <= 1e-9 && prior_v > best_prior)
+        {
+            best_score = score;
+            best_prior = prior_v;
+            best_idx = act_idx;
+        }
+    }
+    if log_pairs && log_items.len() >= 2 {
+        static NEXT_GROUP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let gid = NEXT_GROUP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        super::pair_residual::log_decision_group(gid, start_turn, me, &log_items);
+    }
+
+    actions[best_idx].clone()
+}
+
+/// Fair CRN full-game rollout Mulligan optimizer (`V15_MULL_CRN=1`).
+///
+/// Deck-agnostic and seat-aware (`先攻`/`後攻`): evaluates the top-`K` distinct
+/// mulligan masks from `mulligan::top_mulligan_masks` across `D` fair CRN
+/// determinizations using fast synergy-aware rollouts, and caches the result
+/// per `(me, is_first, hand, deck_len)` so sequential `SelectMulligan` toggles
+/// run the rollouts literally once per game.
+pub fn choose_mulligan_mask_crn(gs: &GameState, me: u8, db: &CardDatabase) -> u32 {
+    let p = gs.seat_player(me);
+    let cache_key = (
+        me,
+        p.is_first_attacker,
+        p.hand.cards.to_vec(),
+        p.main_deck.cards.len(),
+    );
+
+    thread_local! {
+        static MULL_CACHE: std::cell::RefCell<Option<((u8, bool, Vec<i16>, usize), u32)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    if let Some(cached) = MULL_CACHE.with(|c| {
+        c.borrow()
+            .as_ref()
+            .and_then(|(k, v)| if *k == cache_key { Some(*v) } else { None })
+    }) {
+        return cached;
+    }
+
+    let topk: usize = super::variant::env_once!(
+        usize,
+        std::env::var("MULL_CRN_TOPK")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (2..=8).contains(&n))
+            .unwrap_or(4)
+    );
+    let n_dets: usize = super::variant::env_once!(
+        usize,
+        std::env::var("MULL_CRN_DETS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (1..=64).contains(&n))
+            .unwrap_or(12)
+    );
+    let prior_w: f64 = super::variant::env_once!(
+        f64,
+        super::variant::env_f64("MULL_CRN_PRIOR_W", 0.04, 0.0, 2.0)
+    );
+    let horizon: u8 = super::variant::env_once!(
+        u8,
+        std::env::var("MULL_CRN_HORIZON")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &u8| (2..=12).contains(&n))
+            .unwrap_or(12)
+    );
+
+    let cands = super::mulligan::top_mulligan_masks(gs, me, db, topk);
+    if cands.len() <= 1 {
+        let m = cands.first().map(|&(m, _)| m).unwrap_or(0);
+        MULL_CACHE.with(|c| *c.borrow_mut() = Some((cache_key, m)));
+        return m;
+    }
+
+    let _rng = RngGuard::new();
+    let start_turn = gs.turn_number;
+    let dets: Vec<GameState> = (0..n_dets)
+        .map(|d| determinize_fair(gs, me, d as u64 + 101))
+        .collect();
+
+    let top_prior = cands[0].1;
+    let mut best_mask = cands[0].0;
+    let mut best_score = f64::NEG_INFINITY;
+    let mut best_prior = top_prior;
+
+    for &(mask, prior_v) in &cands {
+        let mut sum_v = 0.0f64;
+        for (d_i, det_base) in dets.iter().enumerate() {
+            crate::rng::seed(
+                ((start_turn as u32).wrapping_mul(1009))
+                    ^ ((d_i as u32).wrapping_mul(65537))
+                    ^ (me as u32).wrapping_mul(131)
+                    ^ 0x51A7,
+            );
+            let mut sim = det_base.clone();
+            // Apply all toggles for `mask` + confirm/skip for `me`'s mulligan phase.
+            let mut ok = true;
+            for _ in 0..16 {
+                let in_my_mull = matches!(
+                    sim.current_phase,
+                    Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker
+                ) && sim
+                    .mulligan_owner_index()
+                    .map(|i| i as u8)
+                    == Some(me);
+                if !in_my_mull {
+                    break;
+                }
+                let acts = game_setup::generate_possible_actions(&sim);
+                if acts.is_empty() {
+                    ok = false;
+                    break;
+                }
+                let act = super::mulligan::emit_mulligan_mask(&acts, mask);
+                if crate::bin_common::execute_and_settle(&mut sim, &act).is_err() {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                sum_v += rollout_full_game_v17(&mut sim, me, start_turn, horizon, 3);
             } else {
                 sum_v -= 1.0;
             }
@@ -771,9 +975,10 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
         {
             best_score = score;
             best_prior = prior_v;
-            best_idx = act_idx;
+            best_mask = mask;
         }
     }
 
-    actions[best_idx].clone()
+    MULL_CACHE.with(|c| *c.borrow_mut() = Some((cache_key, best_mask)));
+    best_mask
 }

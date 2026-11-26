@@ -464,8 +464,23 @@ impl BotKind {
                 strategy_v8::choose_mulligan(gs, actions, db)
             }
             BotKind::V11 | BotKind::V12 | BotKind::V13 | BotKind::V14 | BotKind::V15
-            | BotKind::V16 | BotKind::Vbr15 | BotKind::V15Probe | BotKind::V17 | BotKind::V18 => {
+            | BotKind::V16 | BotKind::Vbr15 | BotKind::V15Probe => {
                 super::solver::choose_mulligan(gs, actions, db)
+            }
+            BotKind::V17 | BotKind::V18 => {
+                if super::solver::variant::env_once!(
+                    bool,
+                    super::solver::variant::env_flag("V17_MULL_CRN")
+                ) {
+                    let me = gs
+                        .mulligan_owner_index()
+                        .map(|i| i as u8)
+                        .unwrap_or_else(|| gs.active_player_index());
+                    let mask = super::solver::pimc::choose_mulligan_mask_crn(gs, me, db);
+                    super::solver::mulligan::emit_mulligan_mask(actions, mask)
+                } else {
+                    super::solver::choose_mulligan(gs, actions, db)
+                }
             }
             BotKind::Neural => actions.first().cloned().unwrap_or(Action {
                 description: "skip".into(),

@@ -31,6 +31,7 @@ pub mod live_solver;
 pub mod macro_dp;
 pub mod main_dag;
 pub mod mulligan;
+pub mod pair_residual;
 pub mod pimc;
 pub mod variant;
 

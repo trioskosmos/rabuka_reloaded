@@ -1003,6 +1003,12 @@ pub fn evaluate_end_of_main_parts(
         }
         return (live_v, learned, 0.0);
     }
+    let pair_res = if super::pair_residual::is_active() {
+        super::pair_residual::eval_pair_residual(sim, me, db, live_v, dev_v, hand_v)
+    } else {
+        0.0
+    };
+    let dev_v = dev_v + pair_res;
     // `V15_MATCHPOINT=1`: at 千秋楽 the game often ends this turn, so price
     // next-turn development only by the ROOT-CENTRED delta and only when the
     // game actually continues (uncentred weighting failed in §4.9).
@@ -1106,6 +1112,38 @@ pub fn ranked_main_candidates(
             let (lv, dv, hv) =
                 evaluate_end_of_main_parts(&st, Some(&root_deck), root_refreshed, me, db);
             (idx, total, lv, dv, hv)
+        })
+        .collect();
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out
+}
+
+/// Like [`ranked_main_candidates`], also returning the 48-dim ID-free feature
+/// vector of each root candidate's settled end-of-Main board for `v18` pairwise
+/// `ΔQ` distillation (`V18_LOG_PAIRS`).
+pub fn ranked_main_candidates_with_feats(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+) -> Vec<(usize, f64, [f32; super::pair_residual::FEAT_DIM])> {
+    if actions.is_empty() || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return Vec::new();
+    }
+    let _v15 = V15LiveGuard::enter();
+    let _rng = RngGuard::new();
+    let db = &gs.card_database;
+    let fair_root = make_fair_search_root(gs, me);
+    let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
+    let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
+    let world = run_dag_world(&fair_root, actions, me, db, true);
+    let mut out: Vec<(usize, f64, [f32; super::pair_residual::FEAT_DIM])> = world
+        .root_best
+        .into_iter()
+        .map(|(idx, total, st)| {
+            let (lv, dv, hv) =
+                evaluate_end_of_main_parts(&st, Some(&root_deck), root_refreshed, me, db);
+            let feat = super::pair_residual::extract_features(&st, me, db, lv, dv, hv);
+            (idx, total, feat)
         })
         .collect();
     out.sort_by(|a, b| b.1.total_cmp(&a.1));

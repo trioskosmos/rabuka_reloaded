@@ -140,13 +140,20 @@ fn classify_card(cid: i16, db: &CardDatabase) -> CardRole {
     }
 }
 
-/// Compute the optimal bitmask of hand indices to MULLIGAN (return to deck and redraw).
-pub fn best_mulligan_mask(gs: &GameState, me: u8, db: &CardDatabase) -> u32 {
+/// Return the top-`k` distinct mulligan bitmasks `(mask, heuristic_score)` sorted
+/// best-first, deduplicating masks that keep the exact same multiset of card IDs
+/// (so identical copies in hand don't waste CRN candidate slots).
+pub fn top_mulligan_masks(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    k: usize,
+) -> Vec<(u32, f64)> {
     let p = gs.seat_player(me);
     let hand = &p.hand.cards;
     let h_len = hand.len().min(10);
-    if h_len == 0 {
-        return 0;
+    if h_len == 0 || k == 0 {
+        return vec![(0, 0.0)];
     }
 
     let hand_roles: Vec<CardRole> = hand[..h_len].iter().map(|&cid| classify_card(cid, db)).collect();
@@ -164,11 +171,10 @@ pub fn best_mulligan_mask(gs: &GameState, me: u8, db: &CardDatabase) -> u32 {
         if r.is_any_live { dk_any_l += 1; }
     }
 
-    let mut best_mask = 0u32;
-    let mut best_score = f64::NEG_INFINITY;
+    let total_masks = 1u32 << h_len;
+    let mut scored: Vec<(u32, f64)> = Vec::with_capacity(total_masks as usize);
 
     // Enumerate all 2^h_len mulligan masks (bit i = 1 => mulligan card i).
-    let total_masks = 1u32 << h_len;
     for mask in 0..total_masks {
         let mut kept_t1 = 0usize;
         let mut kept_t2 = 0usize;
@@ -334,24 +340,51 @@ pub fn best_mulligan_mask(gs: &GameState, me: u8, db: &CardDatabase) -> u32 {
             - excess_t1
             - cannot_live_pen;
 
-        if score > best_score + 1e-9 {
-            best_score = score;
-            best_mask = mask;
-        }
+        scored.push((mask, score));
     }
 
-    best_mask
+    // Sort descending by score (treating ties within 1e-9 in ascending mask order
+    // so index 0 matches the original `score > best_score + 1e-9` winner).
+    scored.sort_by(|a, b| {
+        if (b.1 - a.1).abs() <= 1e-9 {
+            a.0.cmp(&b.0)
+        } else {
+            b.1.total_cmp(&a.1)
+        }
+    });
+
+    let mut out: Vec<(u32, f64)> = Vec::with_capacity(k);
+    let mut seen_kept: Vec<Vec<i16>> = Vec::with_capacity(k);
+    for (mask, sc) in scored {
+        let mut kept: Vec<i16> = Vec::with_capacity(h_len);
+        for (i, &cid) in hand[..h_len].iter().enumerate() {
+            if (mask & (1u32 << i)) == 0 {
+                kept.push(cid);
+            }
+        }
+        kept.sort_unstable();
+        if !seen_kept.contains(&kept) {
+            seen_kept.push(kept);
+            out.push((mask, sc));
+            if out.len() >= k {
+                break;
+            }
+        }
+    }
+    out
 }
 
-/// Emit the next sequential `SelectMulligan` toggle or `ConfirmMulligan`/`SkipMulligan`.
-pub fn choose_mulligan(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
-    let me = gs
-        .mulligan_owner_index()
-        .map(|i| i as u8)
-        .unwrap_or_else(|| gs.active_player_index());
-    let target_mask = best_mulligan_mask(gs, me, db);
+/// Compute the optimal bitmask of hand indices to MULLIGAN (return to deck and redraw).
+pub fn best_mulligan_mask(gs: &GameState, me: u8, db: &CardDatabase) -> u32 {
+    top_mulligan_masks(gs, me, db, 1)
+        .first()
+        .map(|&(m, _)| m)
+        .unwrap_or(0)
+}
 
-    // Toggle any hand index whose current selection state differs from `target_mask`.
+/// Emit the next sequential `SelectMulligan` toggle or `ConfirmMulligan`/`SkipMulligan`
+/// for a given `target_mask`.
+pub fn emit_mulligan_mask(actions: &[Action], target_mask: u32) -> Action {
     for act in actions {
         if act.action_type != ActionType::SelectMulligan {
             continue;
@@ -383,4 +416,29 @@ pub fn choose_mulligan(gs: &GameState, actions: &[Action], db: &CardDatabase) ->
             parameters: None,
             selected: None,
         })
+}
+
+/// Non-recursive heuristic mulligan (used inside CRN rollouts so opponent
+/// mulligan never recurses into `choose_mulligan_mask_crn`).
+pub fn choose_mulligan_heuristic(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
+    let me = gs
+        .mulligan_owner_index()
+        .map(|i| i as u8)
+        .unwrap_or_else(|| gs.active_player_index());
+    emit_mulligan_mask(actions, best_mulligan_mask(gs, me, db))
+}
+
+/// Emit the next sequential `SelectMulligan` toggle or `ConfirmMulligan`/`SkipMulligan`.
+pub fn choose_mulligan(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
+    let me = gs
+        .mulligan_owner_index()
+        .map(|i| i as u8)
+        .unwrap_or_else(|| gs.active_player_index());
+    let use_crn = super::variant::env_once!(bool, super::variant::env_flag("V15_MULL_CRN"));
+    let target_mask = if use_crn {
+        super::pimc::choose_mulligan_mask_crn(gs, me, db)
+    } else {
+        best_mulligan_mask(gs, me, db)
+    };
+    emit_mulligan_mask(actions, target_mask)
 }

@@ -259,21 +259,19 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
     actions[best_idx].clone()
 }
 
-/// Top-level `Phase::Main` choice evaluator (`look top N add 1`, `recover from
-/// waitroom`, `discard 1`, `select target`, optional yes/no).
-///
-/// Evaluates each distinct legal choice on a fair-shuffled search clone via
-/// `main_dag::evaluate_end_of_main`, so card selection optimizes exact live-check
-/// EV + Baton-ladder reachability + heart color match rather than `v8` heuristics.
-pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
-    if actions.len() <= 1 {
-        return actions.first().cloned().unwrap_or(Action {
-            description: "pass".into(),
-            description_ja: None,
-            action_type: ActionType::Pass,
-            parameters: None,
-            selected: None,
-        });
+/// Rank distinct legal `Phase::Main` choice actions best-first as
+/// `(action_idx, score)` using `main_dag::evaluate_end_of_main` + a 1-ply
+/// remaining-energy playout on a fair-shuffled search root.
+pub fn ranked_main_choice_candidates(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+) -> Vec<(usize, f64)> {
+    if actions.is_empty() {
+        return Vec::new();
+    }
+    if actions.len() == 1 {
+        return vec![(0, 0.0)];
     }
 
     let _rng = RngGuard::new();
@@ -282,8 +280,16 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
     let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
     let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
 
-    let mut seen: HashSet<(u8, Option<i16>, Option<u8>, Option<usize>)> =
-        HashSet::with_capacity(actions.len());
+    let mut seen: HashSet<(
+        u8,
+        Option<i16>,
+        Option<u8>,
+        Option<usize>,
+        Option<Vec<usize>>,
+        Option<usize>,
+        Option<bool>,
+        Option<bool>,
+    )> = HashSet::with_capacity(actions.len());
     let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(12));
     for (idx, act) in actions.iter().enumerate() {
         let p = act.parameters.as_ref();
@@ -292,6 +298,10 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
             p.and_then(|x| x.card_id),
             p.and_then(|x| x.stage_area_index),
             p.and_then(|x| x.card_index),
+            p.and_then(|x| x.card_indices.as_ref()).map(|v| v.to_vec()),
+            p.and_then(|x| x.ability_index),
+            act.selected,
+            p.and_then(|x| x.use_baton_touch),
         );
         if !seen.insert(key) {
             continue;
@@ -302,13 +312,11 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
         }
     }
 
-    if candidates.len() == 1 {
-        return actions[candidates[0]].clone();
+    if candidates.len() <= 1 {
+        return candidates.into_iter().map(|i| (i, 0.0)).collect();
     }
 
-    let mut best_idx = candidates[0];
-    let mut best_val = f64::NEG_INFINITY;
-
+    let mut out: Vec<(usize, f64)> = Vec::with_capacity(candidates.len());
     for &idx in &candidates {
         let mut sim = fair_root.clone();
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
@@ -367,12 +375,29 @@ pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> 
             }
         }
 
-        let scored = val + bonus;
-        if scored > best_val {
-            best_val = scored;
-            best_idx = idx;
-        }
+        out.push((idx, val + bonus));
     }
 
-    actions[best_idx].clone()
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out
+}
+
+/// Top-level `Phase::Main` choice evaluator (`look top N add 1`, `recover from
+/// waitroom`, `discard 1`, `select target`, optional yes/no).
+///
+/// Evaluates each distinct legal choice on a fair-shuffled search clone via
+/// `main_dag::evaluate_end_of_main`, so card selection optimizes exact live-check
+/// EV + Baton-ladder reachability + heart color match rather than `v8` heuristics.
+pub fn choose_main_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    if actions.len() <= 1 {
+        return actions.first().cloned().unwrap_or(Action {
+            description: "pass".into(),
+            description_ja: None,
+            action_type: ActionType::Pass,
+            parameters: None,
+            selected: None,
+        });
+    }
+    let ranked = ranked_main_choice_candidates(gs, actions, me);
+    actions[ranked.first().map(|r| r.0).unwrap_or(0)].clone()
 }

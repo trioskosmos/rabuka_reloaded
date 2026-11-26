@@ -757,6 +757,44 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
 
 ## Measurement log
 
+- 2026-11-26: **Post-B10 `v18` benchmark & general CRN arms (`V15_MULL_CRN`, `V17_CHOICE_CRN`, `V18_LIVE_MODE`):**
+  - **`v18` vs post-B10 `v15` (600g, 2 decks, 2 seeds, both seats, 0 draws):**
+    `5CP3Z idou` seed 11: `58–42` P1 / `52–48` P2 (**110–90, 55.0%**);
+    `5CP3Z idou` holdout seed 23: `50–50` P1 / `55–45` P2 (**105–95, 52.5%**);
+    `hasunosora_cup` seed 11: `52–48` P1 / `55–45` P2 (**107–93, 53.5%**).
+    **Pooled: 322–278 (53.67%, +3.67 pp, 6/6 cells ≥ 50%, 0.7–0.9 gps).**
+    By contrast, `v17 vs v15` on the exact same post-B10 `5CP3Z idou` seed 11 cell
+    scored `52–48` P1 / `44–56` P2 (**96–104, 48.0%** — −7.0 pp behind `v18`),
+    confirming that faithful rollout continuation is load-bearing once `v15` has
+    B6–B10. `V18_LIVE_MODE=3` (fast synergy live-set) was nearly the same speed
+    (`146.4s` vs `151.6s`) and slightly weaker (`56–44` vs `58–42` P1), showing
+    `v18`'s cost is the faithful Main-DAG continuation, not live-set.
+  - **`V15_MULL_CRN=1` (top-4 mulligan CRN rerank, default OFF) — MEASURED NEGATIVE:**
+    `5CP3Z idou` (`v15 vs v8`, 400g): P1 `73.5→67.5%` (−6.0 pp, 21/9, p=0.043),
+    P2 `75.0→71.0%` (−4.0 pp, 15/7, p=0.134); `aqours_cup` P1 `76.5→70.0%`
+    (−6.5 pp, 25/12, p=0.047). 12 full-game rollouts at Turn 0 are too noisy and
+    override the exact hypergeometric mulligan math. Stays OFF.
+  - **`V17_CHOICE_CRN=1` (contested Main-choice CRN, default OFF) — MEASURED NEUTRAL:**
+    `5CP3Z idou` P1 (`v17 vs v15`, 100g): `52.0→52.0%` (8/8 discordant, p=1.00),
+    1.5× slower. Stays OFF.
+  - **Role-A ID-free Pairwise `ΔQ` Distillation (`pair_residual.rs`, `tools/train_pair_residual.py`, `models/pair_residual_v1.bin`, default OFF):**
+    Collected 1,445 contested `v18` decision groups (1,305 train / 353 val pairs,
+    min margin 0.04) across 5 decks (`5CP3Z idou`, `hasunosora_cup`, `muse_cup`,
+    `nijigaku_cup`, `bp8_NQ51N`, seed 101; `v18` went 101–79 = 56.1% during
+    collection). Trained a 48-dim ID-free `48→64→32→1` MLP (5,249 f32 weights =
+    21 KB) in ~3 s on the mobile RTX 3050 Ti: held-out pairwise agreement vs
+    `v18` rose **45.0% → 53.5%** (+8.5 pp; margin-weighted **48.4% → 58.4%**,
+    +9.9 pp). Paired both-seats A/B (`v15 + pair_residual_v1`, `W=0.25`, 400g/deck,
+    held-out seed 11, vs `v8`, ~1–2% speed overhead):
+    `5CP3Z idou` `74.25→76.50%` (**+2.25 pp**),
+    unseen `aqours_cup` `75.25→78.75%` (**+3.50 pp**, P2 +6.50 pp p=0.0146),
+    unseen `bp8_1YCV04` `66.50→64.25%` (−2.25 pp, 6 stall draws — training set
+    had no T8–T14 slow decks). **Pooled 1,200g: 72.00% → 73.17% (+1.17 pp)**
+    at `v15` speed. Stays gated behind `V15_PAIR_RESIDUAL` pending larger
+    multi-speed training corpus + `W` sweep + holdout seeds.
+  - **Correctness fix shipped:** `choice_eval::choose_main_choice_action` dedup key
+    now includes `card_indices`, `ability_index`, `selected`, and `use_baton_touch`
+    (matching B2 in `choose_choice_action`) and extracts `ranked_main_choice_candidates`.
 - 2026-11-26: **v15 speed pass (zero-strength-change).** First real attribution
   via a `--features profiling` build + `bot_arena` timer dump: `main::dag` 59.5%
   / `main::choice` 37.6% of solver time; inside the DAG the leaf is 36% and
