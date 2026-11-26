@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-11-25T15:54:10.281907+00:00",
+  "generated_at": "2026-11-25T17:47:37.977688+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1122,
-  "n_tests": 4957,
+  "n_files": 1124,
+  "n_tests": 4973,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -341,9 +341,14 @@
     "L2": 98
   },
   "qa_rulings": {
-    "covered": 347,
+    "covered": 343,
     "total": 347,
-    "uncovered_ids": []
+    "uncovered_ids": [
+      "Q61",
+      "Q60",
+      "Q59",
+      "Q58"
+    ]
   },
   "jidou_conjunction": {
     "ability_watchers": [
@@ -461,7 +466,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 71,
+      "count": 73,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
@@ -544,6 +549,12 @@
         {
           "file": "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
           "test": "PL!-pb2-032-N",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
+          "test": "PL!-bp5-014-N,PL!HS-bp8-007-P,PL!S-bp2-005-P",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -772,6 +783,12 @@
         {
           "file": "engine/tests/test_modules/jidou/combination/reveal_until_live_remaining_discard_arms_waitroom_watcher_test.rs",
           "test": "PL!-sd1-004-SD,PL!S-sd1-003-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/jidou/event_bus_migration_test.rs",
+          "test": "PL!-bp8-021-L",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -1268,7 +1285,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 4957,
+  "n_test_fns_parsed": 4973,
   "abilities": [
     {
       "idx": 0,
@@ -1418,7 +1435,7 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "both_empty_stages_skip_draw_and_topdeck_pl_n_bp4_009_r"
       ],
-      "covering_test_count": 470,
+      "covering_test_count": 472,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
@@ -1451,7 +1468,7 @@
         "fuyumari_q63_effect_debut_no_cost_payment",
         "fuyumari_q63_optional_cost_skipped"
       ],
-      "direct_test_count": 160,
+      "direct_test_count": 162,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -1536,6 +1553,7 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/three_distinct_stage_names_constant_heart03_test.rs",
         "engine/tests/test_modules/effects/kidou/s_cl1_003_kanan_self_cost_aqours_recovery_test.rs",
+        "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/cannot_baton_touch_restriction_blocks_baton_touch_action_test.rs",
@@ -1611,7 +1629,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 653,
+      "covering_test_count": 662,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1644,7 +1662,7 @@
         "discard_two_debut_retrigger_activates_both_chosen_debut_abilities",
         "distinct_stage_costs_constant_blade_uses_modified_cost"
       ],
-      "direct_test_count": 166,
+      "direct_test_count": 169,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -1774,7 +1792,7 @@
         "awakening_move_1_of_2",
         "awakening_move_all_energy"
       ],
-      "covering_test_count": 577,
+      "covering_test_count": 580,
       "direct_tests": [
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
         "awakening_targets_energy_owner_member_only",
@@ -2462,7 +2480,7 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
       ],
-      "covering_test_count": 272,
+      "covering_test_count": 275,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
@@ -2562,7 +2580,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "cost_per_card_is_independent_of_hand_size"
       ],
-      "covering_test_count": 257,
+      "covering_test_count": 260,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -2660,7 +2678,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 280,
+      "covering_test_count": 283,
       "direct_tests": [
         "ab0_places_dive_ab1_grants_blade",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -2855,7 +2873,7 @@
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "chika_q218_no_ability_cost_reduced"
       ],
-      "covering_test_count": 267,
+      "covering_test_count": 270,
       "direct_tests": [
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "every_canonical_group_name_resolves_as_a_filter",
@@ -3615,7 +3633,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 248,
+      "covering_test_count": 251,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
@@ -4192,7 +4210,7 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 225,
+      "covering_test_count": 228,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4276,7 +4294,7 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 225,
+      "covering_test_count": 228,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -5012,7 +5030,7 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card"
       ],
-      "covering_test_count": 270,
+      "covering_test_count": 273,
       "direct_tests": [
         "audit_perf_review_dump",
         "audit_perf_review_shows_considered_abilities",
@@ -5120,7 +5138,7 @@
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card"
       ],
-      "covering_test_count": 270,
+      "covering_test_count": 273,
       "direct_tests": [
         "audit_perf_review_dump",
         "audit_perf_review_shows_considered_abilities",
@@ -5540,7 +5558,7 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 213,
+      "covering_test_count": 216,
       "direct_tests": [
         "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
@@ -5615,7 +5633,7 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 213,
+      "covering_test_count": 216,
       "direct_tests": [
         "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
@@ -5690,7 +5708,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 211,
+      "covering_test_count": 214,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "q287_control_the_sibling_resolves_with_the_zone_intact_too",
@@ -5773,7 +5791,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 211,
+      "covering_test_count": 214,
       "direct_tests": [
         "live_start_recolours_yell_blade_hearts_to_yellow",
         "q287_control_the_sibling_resolves_with_the_zone_intact_too",
@@ -5852,7 +5870,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "nico_counts_only_the_cards_under_herself",
         "nico_duplicate_costs_count_once_not_once_per_card",
@@ -5925,7 +5943,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "nico_counts_only_the_cards_under_herself",
         "nico_duplicate_costs_count_once_not_once_per_card",
@@ -7293,7 +7311,7 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 233,
+      "covering_test_count": 236,
       "direct_tests": [
         "izumi_bp5_look_no_eligible_auto_discards",
         "izumi_bp5_look_with_eligible_hasu_selects",
@@ -7819,7 +7837,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 216,
+      "covering_test_count": 219,
       "direct_tests": [
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
@@ -7902,7 +7920,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 216,
+      "covering_test_count": 219,
       "direct_tests": [
         "baton_touch_with_another_character_draws_only_the_base_card",
         "baton_touch_with_the_named_character_draws_the_extra_card",
@@ -7948,6 +7966,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
         "engine/tests/test_modules/rules/conditions/q347_serasu_lock_cost_twenty_koi_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -7972,6 +7991,7 @@
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
@@ -7980,20 +8000,21 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 211,
       "direct_tests": [
         "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "seras_debut_looks_five_and_tutors_a_heart06_live_card",
         "the_lock_is_cost_bounded_and_covers_both_stages",
         "the_named_partner_makes_this_member_wait_immune",
         "the_same_opponent_effect_does_wait_the_member_without_the_partner",
         "the_wait_immunity_lapses_when_the_named_partner_leaves",
         "waiting_the_named_member_reopens_start_abilities"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -8023,6 +8044,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
         "engine/tests/test_modules/rules/conditions/q347_serasu_lock_cost_twenty_koi_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -8047,6 +8069,7 @@
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "circle_of_love_counts_only_heart02_surplus",
         "circle_of_love_score_increase_is_capped_at_plus_three",
         "circle_of_love_scores_before_losing_all_surplus_hearts",
@@ -8055,20 +8078,21 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 211,
       "direct_tests": [
         "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
+        "seras_debut_looks_five_and_tutors_a_heart06_live_card",
         "the_lock_is_cost_bounded_and_covers_both_stages",
         "the_named_partner_makes_this_member_wait_immune",
         "the_same_opponent_effect_does_wait_the_member_without_the_partner",
         "the_wait_immunity_lapses_when_the_named_partner_leaves",
         "waiting_the_named_member_reopens_start_abilities"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -8132,7 +8156,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "the_named_partner_makes_this_member_wait_immune",
@@ -8206,7 +8230,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "the_named_partner_makes_this_member_wait_immune",
@@ -8287,7 +8311,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "cost_per_card_is_independent_of_hand_size"
       ],
-      "covering_test_count": 257,
+      "covering_test_count": 260,
       "direct_tests": [
         "allocation_budgets",
         "allocation_profile_report",
@@ -11022,7 +11046,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -11091,7 +11115,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
@@ -11286,7 +11310,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -11356,7 +11380,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -11426,7 +11450,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
@@ -11498,7 +11522,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 232,
+      "covering_test_count": 235,
       "direct_tests": [
         "q287_control_the_sibling_resolves_with_the_zone_intact_too",
         "q287_other_live_start_ability_resolves_after_zone_is_emptied",
@@ -11575,7 +11599,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 232,
+      "covering_test_count": 235,
       "direct_tests": [
         "q287_control_the_sibling_resolves_with_the_zone_intact_too",
         "q287_other_live_start_ability_resolves_after_zone_is_emptied",
@@ -11616,17 +11640,20 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/look_seven_select_three_heart_member_test.rs"
       ],
       "covering_tests": [
         "all_three_required_hearts_member_is_added_to_hand",
         "blade_heart_does_not_complete_the_three_base_heart_filter",
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
         "no_all_three_heart_match_offers_no_prompt_and_sends_both_looked_at_members_to_waitroom",
         "one_each_of_the_three_required_hearts_is_enough",
         "one_of_three_required_hearts_member_is_discarded",
         "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
+        "rin_bp5_014_heart_colors_discards_all_three_unmatched_without_stranding",
         "two_matching_copies_select_exact_physical_instance",
         "two_of_three_required_hearts_member_is_discarded",
         "you_ability_declining_the_seven_card_look_takes_nothing",
@@ -11635,13 +11662,14 @@
         "you_ability_select_multiple_cards",
         "you_ability_three_pick_cap_excludes_a_fourth_eligible_card",
         "you_ability_user_scenario_select_one_card",
+        "you_bp2_005_multi_take_heart_colors_discards_all_unmatched_without_stranding",
         "you_q124_blade_heart_excluded_base_heart_included",
         "you_q124_two_plays_both_reject_blade_hearts",
         "you_select_2_then_ends",
         "you_select_3_then_ends",
         "you_taking_one_of_seven_discards_the_remaining_six"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 23,
       "direct_tests": [
         "optional_discard_any_of_three_heart_search_accepts_one_matching_color",
         "you_ability_declining_the_seven_card_look_takes_nothing",
@@ -11650,13 +11678,14 @@
         "you_ability_select_multiple_cards",
         "you_ability_three_pick_cap_excludes_a_fourth_eligible_card",
         "you_ability_user_scenario_select_one_card",
+        "you_bp2_005_multi_take_heart_colors_discards_all_unmatched_without_stranding",
         "you_q124_blade_heart_excluded_base_heart_included",
         "you_q124_two_plays_both_reject_blade_hearts",
         "you_select_2_then_ends",
         "you_select_3_then_ends",
         "you_taking_one_of_seven_discards_the_remaining_six"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16273,7 +16302,7 @@
         "below_six_points_in_the_success_zone_nothing_is_reduced",
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present"
       ],
-      "covering_test_count": 305,
+      "covering_test_count": 308,
       "direct_tests": [
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
@@ -16490,7 +16519,7 @@
         "compound_dododo_tied_score_with_hasunosora_fails",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
       ],
-      "covering_test_count": 258,
+      "covering_test_count": 261,
       "direct_tests": [
         "only_lives_whose_printed_score_is_four_or_less_lose_a_heart",
         "opponent_zone_alone_crosses_the_threshold",
@@ -17509,7 +17538,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_heart_expires_at_live_end"
       ],
-      "covering_test_count": 1166,
+      "covering_test_count": 1169,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -17619,7 +17648,7 @@
         "center_highest_cost_gains_heart",
         "center_highest_two_members_only"
       ],
-      "covering_test_count": 294,
+      "covering_test_count": 297,
       "direct_tests": [
         "baton_touch_activates_energy",
         "center_has_highest_cost_gains_heart03",
@@ -19749,10 +19778,12 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs",
+        "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_double_heart04_test.rs",
         "engine/tests/test_modules/effects/score/card_score/aqours_heart04_threshold_score_pl_s_pb1_020_l_test.rs"
       ],
       "covering_tests": [
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "pl_s_bp5_007_r_live_success_look_four_adds_one_to_hand_and_three_to_waitroom",
         "pl_s_bp5_007_r_live_success_no_double_heart04_member_sends_all_four_to_waitroom",
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
@@ -19761,9 +19792,11 @@
         "pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed",
         "pl_s_pb1_020_l_aqours_heart04_total_five_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
-        "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score"
+        "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score",
+        "rin_bp5_014_heart_colors_discards_all_three_unmatched_without_stranding",
+        "you_bp2_005_multi_take_heart_colors_discards_all_unmatched_without_stranding"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 12,
       "direct_tests": [
         "pl_s_bp5_007_r_live_success_look_four_adds_one_to_hand_and_three_to_waitroom",
         "pl_s_bp5_007_r_live_success_no_double_heart04_member_sends_all_four_to_waitroom",
@@ -19772,9 +19805,10 @@
         "pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed",
         "pl_s_pb1_020_l_aqours_heart04_total_five_grants_no_score",
         "pl_s_pb1_020_l_aqours_heart04_total_nine_grants_no_score",
-        "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score"
+        "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score",
+        "you_bp2_005_multi_take_heart_colors_discards_all_unmatched_without_stranding"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -22485,6 +22519,7 @@
         "engine/tests/test_modules/effects/gain/blades/constants/combined_success_zone_constant_blade_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/pb2_success_score_sum_nine_constant_hearts_pl_pb2_020_n_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/success_score_sum_constant_heart_test.rs",
+        "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/effects/score/per_card/replacement_choose_order_on_live_event_test.rs",
@@ -22498,6 +22533,7 @@
         "all_areas_hasunosora_with_multiname_gains_score",
         "an_all_blade_card_in_the_zone_grants_one_all_heart",
         "an_empty_success_zone_fires_nothing",
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "combined_success_count_blades_apply_independently_to_two_copies_pl_s_pb1_009_r",
         "combined_success_count_includes_zero_score_and_removes_blades_dynamically_pl_s_pb1_009_r",
         "combined_success_count_opponent_only_grants_blades_pl_s_pb1_009_r",
@@ -22521,11 +22557,11 @@
         "live_phase_success_zone_replacement_filters_multiple_waitroom_targets",
         "live_phase_success_zone_replacement_preserves_target_identity_pl_bp6_022_l",
         "live_phase_success_zone_replacement_routes_choice_to_player_one",
-        "live_phase_success_zone_replacement_routes_choice_to_player_two",
-        "live_score_includes_global_bonus"
+        "live_phase_success_zone_replacement_routes_choice_to_player_two"
       ],
-      "covering_test_count": 80,
+      "covering_test_count": 86,
       "direct_tests": [
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "combined_success_count_includes_zero_score_and_removes_blades_dynamically_pl_s_pb1_009_r",
         "debut_live_topdeck_active_opponent_no_draw",
         "debut_live_topdeck_empty_deck_still_works",
@@ -22549,15 +22585,14 @@
         "many_zero_score_lives_do_not_reach_nine",
         "q301_crossroads_replacement_returns_crossroads_concealed_to_hand",
         "q301_declining_replacement_places_crossroads_in_success_zone",
+        "q330_miracle_auto_does_not_fire_when_success_zone_exceeds_one",
         "q330_miracle_auto_fires_after_yell_and_live_zone_cleanup",
         "reveal_live_card_gets_score_boost",
         "success_score_sum_not_card_count_gates_hearts_pl_bp5_008_r",
         "the_fixtures_carry_exactly_the_icon_under_test",
-        "the_live_end_score_bonus_needs_a_cost_total_of_fifteen",
-        "the_recovery_moves_a_mus_live_out_of_the_waitroom",
-        "the_score_clause_gains_a_constant_this_harness_never_scans"
+        "the_live_end_score_bonus_needs_a_cost_total_of_fifteen"
       ],
-      "direct_test_count": 33,
+      "direct_test_count": 35,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -23006,7 +23041,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 217,
+      "covering_test_count": 220,
       "direct_tests": [
         "success_zone_reference_bonus_changes_a_real_score_threshold",
         "success_zone_score_six_stage_cost_above_threshold_has_cost_mod",
@@ -24534,7 +24569,7 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 210,
+      "covering_test_count": 213,
       "direct_tests": [
         "below_six_points_in_the_success_zone_nothing_is_reduced",
         "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
@@ -24603,7 +24638,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "eri_bp8_002_declining_the_offer_waits_nobody",
         "eri_bp8_002_five_printed_hearts_is_not_waited",
@@ -24671,7 +24706,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "umi_bp8_004_a_blade_heart_member_is_not_a_legal_cost",
         "umi_bp8_004_bottomdecks_two_and_gains_two_cost"
@@ -24738,7 +24773,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "maki_activation_is_gated_on_being_in_the_discard",
         "maki_cannot_recover_a_member_card",
@@ -24809,7 +24844,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 212,
       "direct_tests": [
         "bp8_007_debut_mill_four_grants_blade_only_with_a_muse_live"
       ],
@@ -24876,7 +24911,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 211,
       "direct_tests": [
         "hanayo_declining_the_optional_cost_leaves_every_reveal_alone",
         "hanayo_never_takes_an_opponents_yell_reveal",
@@ -24913,6 +24948,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/jidou/event_bus_migration_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q330_q332_success_zone_trigger_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -24935,6 +24971,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -24945,15 +24982,18 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 206,
+      "covering_test_count": 217,
       "direct_tests": [
+        "bp08_jidou_watch_event_classification",
         "nozomi_mills_exactly_four_and_gains_a_blade_for_a_muse_live",
-        "q330_miracle_auto_fires_after_yell_and_live_zone_cleanup"
+        "q330_miracle_auto_does_not_fire_on_failed_performance",
+        "q330_miracle_auto_does_not_fire_when_success_zone_exceeds_one",
+        "q330_miracle_auto_fires_after_yell_and_live_zone_cleanup",
+        "q330_single_live_win_cleans_up_before_miracle_auto"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -25017,7 +25057,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 219,
+      "covering_test_count": 222,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant",
         "q283_orange_blade_heart_is_one_orange_heart",
@@ -25091,7 +25131,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 219,
+      "covering_test_count": 222,
       "direct_tests": [
         "printed_b_heart08_is_independent_of_the_grant",
         "q283_orange_blade_heart_is_one_orange_heart",
@@ -29629,7 +29669,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 218,
+      "covering_test_count": 221,
       "direct_tests": [
         "izumi_boundary_is_three_not_four",
         "ladybug_q114_both_members_on_stage_reduces_hearts",
@@ -29775,7 +29815,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 211,
       "direct_tests": [
         "mirakuri_bp8_021_declining_returns_nothing",
         "mirakuri_bp8_021_deploys_a_same_cost_member_and_suppresses_its_debut",
@@ -30073,7 +30113,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 215,
       "direct_tests": [
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "ginako_discard_non_ginako_gains_one_blade",
@@ -30147,7 +30187,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 215,
       "direct_tests": [
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "ginako_discard_non_ginako_gains_one_blade",
@@ -30226,7 +30266,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 250,
+      "covering_test_count": 253,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "edel_note_debut_wait_same_copy_second_trigger_offers_no_choice_q250",
@@ -30392,6 +30432,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/jidou/event_bus_migration_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q339_refresh_triggers_waitroom_to_deck_auto_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -30414,6 +30455,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -30424,18 +30466,19 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 216,
       "direct_tests": [
+        "bp08_jidou_watch_event_classification",
         "q339_no_refresh_means_no_grant",
         "q339_one_grant_per_refresh_not_per_card",
         "q339_refresh_during_yell_triggers_the_auto_ability",
+        "simultaneous_deck_refresh_and_discard_to_deck_both_fire",
         "three_song_for_sugar_members_activate_two_energy",
         "two_song_for_sugar_and_one_other_card_activate_nothing"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30463,6 +30506,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/jidou/event_bus_migration_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q339_refresh_triggers_waitroom_to_deck_auto_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -30485,6 +30529,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -30495,18 +30540,19 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 216,
       "direct_tests": [
+        "bp08_jidou_watch_event_classification",
         "q339_no_refresh_means_no_grant",
         "q339_one_grant_per_refresh_not_per_card",
         "q339_refresh_during_yell_triggers_the_auto_ability",
+        "simultaneous_deck_refresh_and_discard_to_deck_both_fire",
         "three_song_for_sugar_members_activate_two_energy",
         "two_song_for_sugar_and_one_other_card_activate_nothing"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -30571,15 +30617,17 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 212,
       "direct_tests": [
         "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction",
         "sayaka_blade_count_does_not_depend_on_how_many_members_are_staged",
         "sayaka_gains_no_blade_below_cost_5",
         "sayaka_gains_three_blades_when_her_cost_reaches_16",
-        "sayaka_gains_two_blades_at_her_printed_cost_11"
+        "sayaka_gains_two_blades_at_her_printed_cost_11",
+        "sayaka_live_start_activates_and_draws_at_exactly_twenty",
+        "sayaka_live_start_pays_five_cost_but_draws_nothing_below_twenty"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30642,15 +30690,17 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 212,
       "direct_tests": [
         "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction",
         "sayaka_blade_count_does_not_depend_on_how_many_members_are_staged",
         "sayaka_gains_no_blade_below_cost_5",
         "sayaka_gains_three_blades_when_her_cost_reaches_16",
-        "sayaka_gains_two_blades_at_her_printed_cost_11"
+        "sayaka_gains_two_blades_at_her_printed_cost_11",
+        "sayaka_live_start_activates_and_draws_at_exactly_twenty",
+        "sayaka_live_start_pays_five_cost_but_draws_nothing_below_twenty"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30714,7 +30764,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 232,
+      "covering_test_count": 235,
       "direct_tests": [
         "q340_hand_above_six_discards_down_to_six_for_both_players",
         "q340_hand_at_or_below_five_discards_nothing",
@@ -30790,7 +30840,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 232,
+      "covering_test_count": 235,
       "direct_tests": [
         "q340_hand_above_six_discards_down_to_six_for_both_players",
         "q340_hand_at_or_below_five_discards_nothing",
@@ -30831,6 +30881,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/deploy/optional_energy_deploy_two_total_cost_four_test.rs",
+        "engine/tests/test_modules/jidou/event_bus_migration_test.rs",
         "engine/tests/test_modules/rules/conditions/q290_hime_debut_tutor_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
@@ -30854,6 +30905,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -30864,20 +30916,22 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "deploy_cost2_redirects_to_budget_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 221,
+      "covering_test_count": 231,
       "direct_tests": [
+        "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "playable_once_a_dollchestra_member_is_staged",
         "q335_baton_touch_of_last_other_dollchestra_sends_kosuzu_to_waitroom",
         "q336_non_baton_occupied_deploy_keeps_kosuzu_on_stage",
+        "q336_non_baton_occupied_play_recycles_under_cards_without_baton_count",
+        "q336_non_baton_occupied_play_still_blocked_on_deployed_this_turn_slot",
         "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own",
         "q338_sayaka_deploys_hime_both_autos_pending_player_orders_them"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30906,6 +30960,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/deploy/optional_energy_deploy_two_total_cost_four_test.rs",
+        "engine/tests/test_modules/jidou/event_bus_migration_test.rs",
         "engine/tests/test_modules/rules/conditions/q290_hime_debut_tutor_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q335_q336_kosuzu_leave_play_window_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
@@ -30929,6 +30984,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
         "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "circle_of_love_counts_only_heart02_surplus",
@@ -30939,20 +30995,22 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "deploy_cost2_redirects_to_budget_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 221,
+      "covering_test_count": 231,
       "direct_tests": [
+        "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
         "cannot_play_without_dollchestra_on_stage",
         "playable_once_a_dollchestra_member_is_staged",
         "q335_baton_touch_of_last_other_dollchestra_sends_kosuzu_to_waitroom",
         "q336_non_baton_occupied_deploy_keeps_kosuzu_on_stage",
+        "q336_non_baton_occupied_play_recycles_under_cards_without_baton_count",
+        "q336_non_baton_occupied_play_still_blocked_on_deployed_this_turn_slot",
         "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own",
         "q338_sayaka_deploys_hime_both_autos_pending_player_orders_them"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -31017,7 +31075,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 229,
+      "covering_test_count": 232,
       "direct_tests": [
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart",
         "mirakuri_bp8_021_declining_returns_nothing",
@@ -31087,7 +31145,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card",
@@ -31155,7 +31213,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "holiday_bp8_018_ignores_a_card_that_was_never_yell_revealed",
         "holiday_bp8_018_ignores_a_same_zone_position_change",
@@ -31226,7 +31284,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 210,
+      "covering_test_count": 213,
       "direct_tests": [
         "mirakuri_bp8_021_declining_returns_nothing",
         "mirakuri_bp8_021_deploys_a_same_cost_member_and_suppresses_its_debut",
@@ -35356,7 +35414,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "the_sibling_discard_self_cost_also_reaches_the_deck_bottom"
       ],
@@ -35422,7 +35480,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "shizuku_adds_the_bladeless_member_and_discards_the_other_four",
         "shizuku_excludes_bladeless_members_of_another_group",
@@ -35677,7 +35735,7 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 210,
+      "covering_test_count": 213,
       "direct_tests": [
         "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
         "shioriko_excludes_bladeless_members_of_another_group",
@@ -35714,11 +35772,14 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/jidou/event_bus_migration_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs"
       ],
       "covering_tests": [
+        "bp08_jidou_watch_event_classification",
         "emma_bp8_008_does_not_wait_a_cost_eleven_opponent_member",
         "emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent",
+        "every_jidou_ability_in_corpus_has_a_non_empty_watch_mask",
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five",
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart",
         "karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart",
@@ -35727,6 +35788,8 @@
         "karin_bp8_006_declined_cost_takes_nothing",
         "kotori_bp8_018_declining_the_reveal_waits_nobody",
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
+        "mia_bp8_011_does_not_fire_without_a_deck_refresh",
+        "mia_bp8_011_fires_once_on_real_deck_refresh_event",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
         "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
@@ -35740,15 +35803,20 @@
         "ruiriko_bp8_003_gains_three_blades_at_four_cards_in_hand",
         "setsuna_bp8_007_grants_nothing_without_an_energy_card_under_any_member",
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
+        "simultaneous_deck_refresh_and_discard_to_deck_both_fire",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 24,
+      "covering_test_count": 29,
       "direct_tests": [
+        "bp08_jidou_watch_event_classification",
+        "mia_bp8_011_does_not_fire_without_a_deck_refresh",
+        "mia_bp8_011_fires_once_on_real_deck_refresh_event",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
-        "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live"
+        "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
+        "simultaneous_deck_refresh_and_discard_to_deck_both_fire"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -35778,11 +35846,14 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/jidou/event_bus_migration_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs"
       ],
       "covering_tests": [
+        "bp08_jidou_watch_event_classification",
         "emma_bp8_008_does_not_wait_a_cost_eleven_opponent_member",
         "emma_bp8_008_start_reveals_self_and_waits_a_cost_two_opponent",
+        "every_jidou_ability_in_corpus_has_a_non_empty_watch_mask",
         "hanayo_bp8_017_bottomdecks_the_revealed_card_then_looks_at_five",
         "hime_bp8_006_offers_the_two_printed_options_and_grants_only_the_picked_heart",
         "karaka_bp8_004_live_start_bottomdecks_the_revealed_card_and_gains_a_heart",
@@ -35791,6 +35862,8 @@
         "karin_bp8_006_declined_cost_takes_nothing",
         "kotori_bp8_018_declining_the_reveal_waits_nobody",
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
+        "mia_bp8_011_does_not_fire_without_a_deck_refresh",
+        "mia_bp8_011_fires_once_on_real_deck_refresh_event",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
         "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
@@ -35804,15 +35877,20 @@
         "ruiriko_bp8_003_gains_three_blades_at_four_cards_in_hand",
         "setsuna_bp8_007_grants_nothing_without_an_energy_card_under_any_member",
         "setsuna_bp8_007_grants_one_chosen_heart_only_to_the_member_holding_energy",
+        "simultaneous_deck_refresh_and_discard_to_deck_both_fire",
         "sunny_day_song_bp8_024_grants_blades_to_the_selected_member_only"
       ],
-      "covering_test_count": 24,
+      "covering_test_count": 29,
       "direct_tests": [
+        "bp08_jidou_watch_event_classification",
+        "mia_bp8_011_does_not_fire_without_a_deck_refresh",
+        "mia_bp8_011_fires_once_on_real_deck_refresh_event",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
-        "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live"
+        "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
+        "simultaneous_deck_refresh_and_discard_to_deck_both_fire"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -35874,7 +35952,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "ranju_bp8_012_empty_deck_draws_nothing",
         "ranju_bp8_012_live_success_draws_exactly_one"
@@ -35942,7 +36020,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 212,
       "direct_tests": [
         "n_bp8_025_draws_one_per_niji_member_with_energy_under",
         "nijiiro_counts_only_the_qualifying_member_among_several",
@@ -36072,7 +36150,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "eutopia_gained_constant_really_adds_one_to_the_live_total_score",
         "eutopia_tied_most_hearts_grants_no_constant"
@@ -48029,7 +48107,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "ll_copy_surface_and_revocation",
         "the_copy_ignores_a_member_of_an_unnamed_character",
@@ -48096,7 +48174,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "ll_copy_surface_and_revocation",
         "the_copy_ignores_a_member_of_an_unnamed_character",
@@ -48171,7 +48249,7 @@
         "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
         "bloom_bp8_017_does_nothing_with_only_one_live_card"
       ],
-      "covering_test_count": 328,
+      "covering_test_count": 331,
       "direct_tests": [
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
@@ -48252,7 +48330,7 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 215,
       "direct_tests": [
         "an_unspaced_card_matches_the_spaced_group_name",
         "pl_pr_004_pr_does_not_recover_live_below_three_heart01",
@@ -48331,7 +48409,7 @@
         "ayumu_live_start_triggers",
         "ayumu_q62_and_name_has_individual_names"
       ],
-      "covering_test_count": 345,
+      "covering_test_count": 348,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
@@ -48428,7 +48506,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 240,
+      "covering_test_count": 243,
       "direct_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
@@ -48510,7 +48588,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 215,
       "direct_tests": [
         "both_named_members_reactivate_maki",
         "no_named_member_on_stage_pays_the_wait_cost_and_draws_nothing",
@@ -48968,7 +49046,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 212,
       "direct_tests": [
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
         "honoka_bp5_010_live_start_with_discard_without_arise_still_mills_three",
@@ -49113,18 +49191,23 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_heart05_or_heart06_test.rs"
       ],
       "covering_tests": [
+        "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "pl_bp5_014_n_debut_look_four_takes_member_with_heart06",
-        "pl_bp5_014_n_debut_rejects_a_member_with_neither_named_heart"
+        "pl_bp5_014_n_debut_rejects_a_member_with_neither_named_heart",
+        "rin_bp5_014_heart_colors_discards_all_three_unmatched_without_stranding",
+        "you_bp2_005_multi_take_heart_colors_discards_all_unmatched_without_stranding"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 5,
       "direct_tests": [
         "pl_bp5_014_n_debut_look_four_takes_member_with_heart06",
-        "pl_bp5_014_n_debut_rejects_a_member_with_neither_named_heart"
+        "pl_bp5_014_n_debut_rejects_a_member_with_neither_named_heart",
+        "rin_bp5_014_heart_colors_discards_all_three_unmatched_without_stranding"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -49226,7 +49309,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 207,
+      "covering_test_count": 210,
       "direct_tests": [
         "a_waited_member_with_another_name_is_not_activated",
         "pl_bp6_010_n_cost_limit_wait_blocked_by_wait_immunity",
@@ -49994,7 +50077,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "honoka_bp8_010_two_at_most_allows_exactly_one",
         "honoka_bp8_010_two_at_most_allows_zero",
@@ -50061,7 +50144,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "eri_bp8_011_blade_four_is_not_a_legal_target",
         "eri_bp8_011_score_exactly_six_waits_a_blade_three_member",
@@ -50129,7 +50212,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "kotori_cannot_recover_a_member_card",
         "kotori_recovers_only_a_mus_live_card",
@@ -50196,7 +50279,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "no_reference_bonus_without_the_member_on_stage",
         "success_zone_reference_bonus_changes_a_real_score_threshold",
@@ -50263,7 +50346,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "rin_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
         "rin_bp8_014_declining_skips_the_draw",
@@ -50392,7 +50475,7 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 211,
+      "covering_test_count": 214,
       "direct_tests": [
         "baton_from_another_ren_member_recovers_a_live_card",
         "baton_from_the_excluded_character_does_not_recover_a_live_card",
@@ -50467,7 +50550,7 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 210,
+      "covering_test_count": 213,
       "direct_tests": [
         "a_waited_member_with_another_name_is_not_activated",
         "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
@@ -50536,7 +50619,7 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 210,
+      "covering_test_count": 213,
       "direct_tests": [
         "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "hello_counts_five_cards_holding_the_blue_blade_heart",
@@ -53465,7 +53548,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 220,
+      "covering_test_count": 223,
       "direct_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "awake_exactly_ten_revealed_hasetsu_members_score_plus_one",
@@ -54108,7 +54191,7 @@
         "cl1002_decline_stays_in_waitroom",
         "cl1008_self_to_waitroom_retrieves_hasunosora"
       ],
-      "covering_test_count": 229,
+      "covering_test_count": 232,
       "direct_tests": [
         "cl1002_accept_energy_retrieves_dollchestra",
         "cl1002_decline_stays_in_waitroom",
@@ -54586,7 +54669,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 231,
+      "covering_test_count": 234,
       "direct_tests": [
         "a_renosora_live_card_in_the_slot_does_reduce_heart04",
         "group_only_required_hearts_twelve_non_aqours_sum_still_fails_group_gate",
@@ -54768,7 +54851,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "declined_energy_preserves_energy_stage_and_requirement_743"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 215,
       "direct_tests": [
         "declined_energy_preserves_energy_stage_and_requirement_743",
         "deploy_filter_excludes_cost_five_and_wrong_group_743",
@@ -55839,7 +55922,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 229,
+      "covering_test_count": 232,
       "direct_tests": [
         "hanaho_cannot_take_a_live_card_from_the_discard",
         "hanaho_may_decline_and_nothing_moves",
@@ -55908,7 +55991,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "sayaka_counts_only_hasonosora_members_towards_the_total",
         "sayaka_declining_the_optional_cost_skips_the_recovery",
@@ -55977,7 +56060,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "rurino_does_not_trigger_when_the_replaced_member_costs_more",
         "rurino_ignores_member_cards_in_the_discard",
@@ -56045,7 +56128,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "three_group_members_moved_grant_two_heart04",
@@ -56113,7 +56196,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 211,
       "direct_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "a_live_of_another_group_grants_no_blade",
@@ -56181,7 +56264,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "hime_bp8_014_debut_draws_only_with_another_ren_member",
         "hime_bp8_014_leaving_the_stage_discards_exactly_two"
@@ -56247,7 +56330,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "hime_bp8_014_debut_draws_only_with_another_ren_member",
         "hime_bp8_014_leaving_the_stage_discards_exactly_two"
@@ -56316,7 +56399,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 211,
       "direct_tests": [
         "hs_bp8_016_live_success_recovers_score_three_or_less_hasunosora_live",
         "izumi_boundary_is_three_not_four",
@@ -56386,7 +56469,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "library_declining_the_energy_cost_recycles_nothing",
         "library_leaves_a_cost_ten_member_behind",
@@ -56457,7 +56540,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "library_declining_the_energy_cost_recycles_nothing",
         "library_leaves_a_cost_ten_member_behind",
@@ -56529,7 +56612,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 211,
       "direct_tests": [
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
@@ -56600,7 +56683,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 208,
+      "covering_test_count": 211,
       "direct_tests": [
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
@@ -56670,7 +56753,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "tomodachi_bp8_022_accepting_draws_for_the_opponent_and_grants_heart01",
         "tomodachi_bp8_022_accepting_still_draws_with_no_qualifying_member",
@@ -56739,7 +56822,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "tomodachi_bp8_022_accepting_draws_for_the_opponent_and_grants_heart01",
         "tomodachi_bp8_022_accepting_still_draws_with_no_qualifying_member",
@@ -56808,7 +56891,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "edel_adds_three_hearts_of_each_printed_colour_per_card",
         "edel_scales_with_every_edel_note_card",
@@ -57820,26 +57903,42 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_two_different_named_edelnote_members_gain_blades_and_heart06_test.rs",
-        "engine/tests/test_modules/effects/recover/to_hand/discard_cost_group_live_recovery_q209_test.rs"
+        "engine/tests/test_modules/effects/recover/to_hand/discard_cost_group_live_recovery_q209_test.rs",
+        "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
+        "a_dollchestra_live_in_the_live_zone_grants_three_blades",
+        "a_live_of_another_group_grants_no_blade",
+        "a_waited_member_with_another_name_is_not_activated",
         "activation_energy_and_discard_recovers_preexisting_nijigasaki_live_q209",
         "activation_energy_and_discard_recovers_same_nijigasaki_live_q209",
         "activation_energy_and_discard_without_nijigasaki_live_recovers_nothing_q209",
         "activation_live_recovery_once_per_turn_blocks_second_use_q209",
-        "debut_declined_discard_two_preserves_hand_count_q209",
-        "debut_discard_two_recovers_preexisting_edelnote_live_q209",
-        "debut_discard_two_recovers_same_edelnote_live_q209",
-        "debut_discard_two_selects_one_of_multiple_edelnote_lives_q209",
-        "debut_discard_two_without_edelnote_live_recovers_nothing_q209",
-        "edelnote_name_based_exclusion",
-        "edelnote_no_members",
-        "edelnote_single_member",
-        "edelnote_three_members_two_same_name",
-        "edelnote_two_members_different_names",
-        "edelnote_two_same_name"
+        "aiishi_declining_the_wait_cost_changes_nothing",
+        "aiishi_non_rennosora_members_do_not_count_toward_the_total",
+        "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
+        "aiishi_paying_the_wait_cost_reduces_required_hearts_and_locks_the_waited_members",
+        "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
+        "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
+        "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_live_zone_grants_no_blade",
+        "an_opponent_effect_really_cannot_wait_the_protected_member",
+        "baton_touch_with_another_character_draws_only_the_base_card",
+        "baton_touch_with_the_named_character_draws_the_extra_card",
+        "below_six_points_in_the_success_zone_nothing_is_reduced",
+        "bloom_bp8_017_does_nothing_when_a_non_hasunosora_live_is_present",
+        "bloom_bp8_017_does_nothing_with_only_one_live_card",
+        "bloom_bp8_017_returns_the_live_discards_a_hand_card_and_pays_off",
+        "cannot_play_gate_reopens_when_dollchestra_leaves",
+        "cannot_play_without_dollchestra_on_stage",
+        "circle_of_love_counts_only_heart02_surplus",
+        "circle_of_love_score_increase_is_capped_at_plus_three",
+        "circle_of_love_scores_before_losing_all_surplus_hearts",
+        "circle_of_love_scores_nothing_without_surplus",
+        "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
+        "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 223,
       "direct_tests": [
         "debut_declined_discard_two_preserves_hand_count_q209",
         "debut_discard_two_recovers_preexisting_edelnote_live_q209",
@@ -57850,9 +57949,10 @@
         "edelnote_single_member",
         "edelnote_three_members_two_same_name",
         "edelnote_two_members_different_names",
-        "edelnote_two_same_name"
+        "edelnote_two_same_name",
+        "seras_debut_looks_five_and_tutors_a_heart06_live_card"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -61967,7 +62067,7 @@
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 209,
+      "covering_test_count": 212,
       "direct_tests": [
         "kasumi_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
         "kasumi_bp8_014_declining_the_cost_grants_no_blades",
@@ -62035,7 +62135,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "karin_bp8_016_blade_three_is_not_waited",
         "karin_bp8_016_debut_waits_a_blade_two_member"
@@ -62278,7 +62378,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "shioriko_bp8_022_excludes_self_other_groups_and_the_opponent",
         "shioriko_bp8_022_gains_one_blade_per_other_nijigasaki_member"
@@ -62344,7 +62444,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "mia_bp8_023_declining_the_cost_grants_no_heart",
         "mia_bp8_023_paying_with_a_nijigasaki_card_grants_heart03",
@@ -62411,7 +62511,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "live_success_offers_the_two_printed_branches",
         "option_one_returns_a_nijigasaki_card_to_the_top_of_the_deck",
@@ -62536,7 +62636,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 213,
+      "covering_test_count": 216,
       "direct_tests": [
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "q284_orange_hearts_cannot_fill_a_colour_requirement",
@@ -62603,7 +62703,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart"
       ],
@@ -62670,7 +62770,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 208,
       "direct_tests": [
         "stay_does_not_score_when_the_nijigasaki_member_has_a_blade_heart"
       ],
@@ -71765,7 +71865,7 @@
         "cards_stacked_under_a_member_are_not_counted",
         "chisato_movement_triggers_with_both_flags"
       ],
-      "covering_test_count": 327,
+      "covering_test_count": 330,
       "direct_tests": [
         "a_revealed_member_with_a_blade_heart_is_not_counted",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not",

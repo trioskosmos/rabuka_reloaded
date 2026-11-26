@@ -1678,6 +1678,21 @@ def _enrich_condition_result(result: Dict[str, Any], text: str) -> Dict[str, Any
         if headcount:
             result["count"] = as_int(headcount.group(1))
             result.setdefault("operator", ">=")
+    # 「このメンバーのコストが20以上の場合」 (PL!HS-bp8-002-P 村野さやか ab#1):
+    # Mark the activating card as the subject so the engine routes to
+    # `evaluate_activating_cost` instead of summing empty `revealed_cards`.
+    if (
+        result.get("type") in (None, "comparison_condition")
+        and result.get("comparison_type") == "cost"
+        and "location" not in result
+        and "position" not in result
+        and "reference_card" not in result
+        and "source" not in result
+        and "cost_total" not in result
+        and re.search(r"この(?:メンバー|カード)のコストが", text)
+    ):
+        result["location"] = "activating_card"
+        result.setdefault("target", "self")
     return result
 
 

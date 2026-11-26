@@ -490,16 +490,12 @@ impl<'a> ConditionContext<'a> {
             })
             .unwrap_or(0);
         if ctype == "cost" {
-            // A cost reduction is a signed modifier; `saturating_sub` on the
-            // u8 printed value already floors at 0, and `u8_count` keeps a
-            // negative delta (a cost INCREASE) as "no reduction" rather than
-            // subtracting it a second time.
-            base.saturating_sub(
-                self.game_state
-                    .mods
-                    .get_cost_modifier(act_id)
-                    .max(0)
-                    .u8_count(),
+            // `get_cost_modifier` is a signed delta (+N = cost increase,
+            // -N = cost reduction); `floored_cost` adds the signed delta and
+            // floors at 0 (matches `effective_stat` above and `player.rs`).
+            crate::constants::floored_cost(
+                base,
+                self.game_state.mods.get_cost_modifier(act_id),
             )
         } else {
             base

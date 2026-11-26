@@ -6,6 +6,7 @@ pub mod debut;
 pub mod debut_watch;
 pub mod discard_watch;
 pub mod energy_watch;
+pub mod event_bus_migration_test;
 pub mod leaves_stage;
 pub mod movement;
 pub mod state_watch;

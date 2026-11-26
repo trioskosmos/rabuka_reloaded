@@ -141,3 +141,135 @@ fn q330_miracle_auto_fires_after_yell_and_live_zone_cleanup() {
         "Q330: taking the μ's member from 奇跡's look-4 puts it in hand"
     );
 }
+
+/// Q330 edge — single-live win (no `SelectLiveSuccess` prompt): `PL!-bp8-021-L`
+/// enters `success_live_card_zone` directly inside `move_live_to_success_and_handle_wins`,
+/// yell-revealed cards are already in the waitroom and `revealed_cards` is empty
+/// when 奇跡's look-4 prompt opens.
+#[test]
+fn q330_single_live_win_cleans_up_before_miracle_auto() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.id("PL!-sd1-010-SD");
+    let performer = game.new_id(MUS_MEMBER);
+    let miracle = game.new_id(MIRACLE);
+    let mus_hit = game.new_id(MUS_MEMBER);
+    game.assert_card_identity(miracle, MIRACLE);
+
+    game.state.player1.stage.stage = [-1, performer, -1];
+    game.state
+        .mods
+        .add_heart_modifier(performer, HeartColor::Heart01, 4);
+    game.state
+        .mods
+        .add_heart_modifier(performer, HeartColor::Heart06, 4);
+
+    game.state.player1.main_deck.cards.clear();
+    game.state.player2.main_deck.cards.clear();
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.state.player1.main_deck.cards[2] = mus_hit;
+    game.state.player1.hand.cards = vec![miracle].into();
+
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(miracle);
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+    game.pass();
+
+    let yell_cards = game.state.player1.last_resolution_cards.clone();
+    assert!(!yell_cards.is_empty(), "premise: yell flipped a card");
+
+    // No SelectLiveSuccess for a single live — 奇跡's look-4 prompt opens directly.
+    game.assert_pending_choice_type(
+        "SelectCard",
+        "Q330 single-live win: 奇跡's look-4 prompt must open directly",
+    );
+    assert!(game.state.player1.success_live_card_zone.cards.contains(&miracle));
+    for &yc in &yell_cards {
+        assert!(game.state.player1.waitroom.cards.contains(&yc));
+    }
+    assert!(game.state.revealed_cards.is_empty());
+    assert!(game.state.resolution_zone.cards.is_empty());
+
+    game.select_indices(&[0]);
+    game.drain_choices_strict(&[], &[]);
+    assert!(game.state.player1.hand.cards.contains(&mus_hit));
+}
+
+/// Q330 negative — when `success_live_card_zone` already holds 1 card, placing
+/// `PL!-bp8-021-L` brings the count to 2 (> 1), so its intervening-if condition
+/// fails and NO look-4 prompt opens.
+#[test]
+fn q330_miracle_auto_does_not_fire_when_success_zone_exceeds_one() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.id("PL!-sd1-010-SD");
+    let performer = game.new_id(MUS_MEMBER);
+    let miracle = game.new_id(MIRACLE);
+    let prior_success = game.new_id(OTHER_LIVE);
+    game.assert_card_identity(miracle, MIRACLE);
+
+    game.state.player1.stage.stage = [-1, performer, -1];
+    game.state
+        .mods
+        .add_heart_modifier(performer, HeartColor::Heart01, 4);
+    game.state
+        .mods
+        .add_heart_modifier(performer, HeartColor::Heart06, 4);
+    game.state
+        .player1
+        .success_live_card_zone
+        .cards
+        .push(prior_success);
+
+    game.state.player1.main_deck.cards.clear();
+    game.state.player2.main_deck.cards.clear();
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.state.player1.hand.cards = vec![miracle].into();
+
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(miracle);
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+    game.pass();
+
+    assert_eq!(
+        game.state.player1.success_live_card_zone.cards.len(),
+        2,
+        "premise: 奇跡 landed as the 2nd success-zone card"
+    );
+    game.drain_choices_strict(&[], &[]);
+}
+
+/// Q330 negative — when `PL!-bp8-021-L` fails performance (insufficient hearts),
+/// it goes to the waitroom instead of `success_live_card_zone`, so its 自動
+/// must NEVER fire.
+#[test]
+fn q330_miracle_auto_does_not_fire_on_failed_performance() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.id("PL!-sd1-010-SD");
+    let miracle = game.new_id(MIRACLE);
+    game.assert_card_identity(miracle, MIRACLE);
+
+    game.state.player1.main_deck.cards.clear();
+    game.state.player2.main_deck.cards.clear();
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.state.player1.hand.cards = vec![miracle].into();
+
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(miracle);
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+    game.pass();
+
+    assert!(game.state.player1.waitroom.cards.contains(&miracle));
+    assert!(game.state.player1.success_live_card_zone.cards.is_empty());
+    game.drain_choices_strict(&[], &[]);
+}

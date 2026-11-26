@@ -875,7 +875,7 @@ pub(crate) fn execute_gain_ability(
                 #[cfg(not(feature = "no_std"))]
                 trigger_mask: Default::default(),
                 #[cfg(not(feature = "no_std"))]
-                trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(),
+                trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(), #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
             };
             gained_constant = GameState::ability_matches_trigger(
                 &gained_ability,
@@ -1123,7 +1123,7 @@ pub(crate) fn execute_gain_ability(
                             #[cfg(not(feature = "no_std"))]
                             trigger_mask: Default::default(),
                             #[cfg(not(feature = "no_std"))]
-                            trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(),
+                            trigger_position_mask: Default::default(), #[cfg(not(feature = "no_std"))] activation_overlay: Default::default(), #[cfg(not(feature = "no_std"))] watch_event: Default::default(),
                         };
                         gs.gained_card_abilities
                             .entry(activating_card)

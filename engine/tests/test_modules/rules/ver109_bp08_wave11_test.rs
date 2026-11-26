@@ -843,9 +843,9 @@ fn mia_bp8_011_live_success_may_mill_five_from_the_deck_top() {
         let mut game = setup();
         let mia = game.id("PL!N-bp8-011-P");
         game.add_to_stage(MemberArea::Center, mia);
-        // Mark the exact five printed cards. Mia's separate 自動 ability also
-        // fires in this fixture (deck-count deltas are therefore 5 vs 7), so
-        // identity — not net deck length — is the reliable assertion.
+        // Mark the exact five printed cards. Mia's separate 自動 ability
+        // watches `DeckRefreshed` and must NOT fire here because no refresh
+        // occurs during this 5-card mill.
         let top_five: Vec<i16> = [MUSE_A, MUSE_B, NIJI_A, NIJI_B, BLADELESS]
             .into_iter()
             .map(|card_no| game.id(card_no))

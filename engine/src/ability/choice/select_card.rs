@@ -799,6 +799,25 @@ impl super::resolver::AbilityResolver {
             for &cid in &remaining {
                 player.waitroom.add_card(cid);
             }
+            // Also drain any cards still sitting in `gs.looked_at_cards` that were
+            // excluded by an upstream filter (e.g. `heart_colors`) before the
+            // revealed subset was built — otherwise those cards are stranded in
+            // `looked_at_cards` in no zone.
+            let looked_remainder: smallvec::SmallVec<[i16; 8]> =
+                core::mem::take(&mut gs.looked_at_cards);
+            let mut extra_discarded = 0usize;
+            for cid in looked_remainder {
+                if !moved.contains(&cid) && !remaining.contains(&cid) {
+                    gs.resolve_target_player_mut("self").waitroom.add_card(cid);
+                    extra_discarded += 1;
+                }
+            }
+            if extra_discarded > 0 {
+                log::debug!(
+                    "[DISCARD_REMAINING] drained {} looked_at remainder card(s) to waitroom",
+                    extra_discarded
+                );
+            }
             // Both halves, kept index-aligned: `revealed_card_meta` exists to
             // be read (owner scoping in condition/card.rs), and a pool clear
             // that leaves the meta behind shifts every later owner tag.
@@ -1070,9 +1089,10 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
                 let can_reprompt =
                     is_max || is_optional || any_number || json_count > selected_count;
                 if can_reprompt && max_count > taken && remaining > 0 {
-                    let remaining_max = max_count - taken;
                     let ct = ctx.card_type.clone();
-                    // Compute filtered_indices for remaining looked_at cards
+                    // Compute filtered_indices for remaining looked_at cards — only
+                    // re-prompt when at least one eligible card remains, otherwise
+                    // a zero-option prompt strands the non-matching remainder.
                     let remaining_indices: Vec<usize> = {
                         let card_db = &gs.card_database;
                         let filter = sa.map(|s| super::util::CardFilter::from_effect(s));
@@ -1087,33 +1107,36 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
                             _ => (0..gs.looked_at_cards.len()).collect(),
                         }
                     };
-                    self.capture_choice_owner();
-                    self.awaiting.choice = Some(
-                        Choice::select_cards(
-                            Zone::LookedAt.to_str(),
-                            remaining_max,
-                            format!("Select up to {} more card(s) from the {} remaining looked-at cards", remaining_max, remaining),
-                            // 「2枚まで」 is an upper bound, so a player who has taken
-                            // fewer must be allowed to stop — otherwise a partial take
-                            // is trapped until the cap is filled.
-                            is_optional || any_number || is_max,
-                        )
-                        .description_ja(Some(format!(
-                            "残り{}枚の確認済みカードから最大{}枚選択",
-                            remaining, remaining_max
-                        )))
-                        .card_type(ct)
-                        .cost_limit(
-                            sa.and_then(|s| s.cost_limit_any()),
-                            sa.and_then(|s| s.cost_limit_operator_any()).map(|s| s.to_string()),
-                        )
-                        .group(sa.as_ref().and_then(|s| s.group_names_any()).and_then(|v| v.first().cloned()))
-                        .characters(sa.and_then(|s| s.characters_any().cloned()))
-                        .filtered_indices(Some(remaining_indices))
-                        .build(),
-                    );
-                    self.in_flight.execution_context = context.clone();
-                    return Ok(());
+                    if !remaining_indices.is_empty() {
+                        let remaining_max = (max_count - taken).min(remaining_indices.len());
+                        self.capture_choice_owner();
+                        self.awaiting.choice = Some(
+                            Choice::select_cards(
+                                Zone::LookedAt.to_str(),
+                                remaining_max,
+                                format!("Select up to {} more card(s) from the {} remaining looked-at cards", remaining_max, remaining),
+                                // 「2枚まで」 is an upper bound, so a player who has taken
+                                // fewer must be allowed to stop — otherwise a partial take
+                                // is trapped until the cap is filled.
+                                is_optional || any_number || is_max,
+                            )
+                            .description_ja(Some(format!(
+                                "残り{}枚の確認済みカードから最大{}枚選択",
+                                remaining, remaining_max
+                            )))
+                            .card_type(ct)
+                            .cost_limit(
+                                sa.and_then(|s| s.cost_limit_any()),
+                                sa.and_then(|s| s.cost_limit_operator_any()).map(|s| s.to_string()),
+                            )
+                            .group(sa.as_ref().and_then(|s| s.group_names_any()).and_then(|v| v.first().cloned()))
+                            .characters(sa.and_then(|s| s.characters_any().cloned()))
+                            .filtered_indices(Some(remaining_indices))
+                            .build(),
+                        );
+                        self.in_flight.execution_context = context.clone();
+                        return Ok(());
+                    }
                 }
             }
 

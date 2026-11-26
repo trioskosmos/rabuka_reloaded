@@ -13,6 +13,7 @@
 //! module, and burying them under the last `impl` block is what makes the
 //! structure invisible.
 mod abilities;
+pub use abilities::event_bus::GameEvent;
 mod modifiers;
 mod state_changes;
 mod tracking;
@@ -424,6 +425,9 @@ pub struct GameState {
     /// post-resolution TAS scans within the same batch. Cleared at post-loop batch scan.
     /// Each entry is `(card_id as u32) << 16 | ability_index as u32`.
     pub this_batch_triggered_ability_ids: SmallVec<[u32; 16]>,
+    /// Typed event bus queue for event-driven `自動` triggers (see `docs/JIDOU_EVENT_BUS.md`).
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub pending_events: SmallVec<[abilities::event_bus::GameEvent; 8]>,
     /// Cutoff index for depth-first each_time drain. Entries enqueued at >= this index
     /// are newly-triggered (each_time watchers) and must be force-resolved before
     /// stale entries are offered to the player. Set by process_player_abilities and
@@ -793,6 +797,7 @@ impl GameState {
             just_completed_ability_key: None,
             just_completed_moved: SmallVec::new(),
             this_batch_triggered_ability_ids: SmallVec::new(),
+            pending_events: SmallVec::new(),
             depth_first_cutoff: None,
             // 1-byte aligned
             rps_winner: None,

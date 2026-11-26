@@ -1738,6 +1738,134 @@ fn sayaka_blade_count_does_not_depend_on_how_many_members_are_staged() {
 }
 
 // ---------------------------------------------------------------------------
+// 19b. bp8-002 ab#1 (ライブ開始時 +5 cost) and bp8-007 ab#1 (look-5 heart06
+//      live tutor) — restored after fixing the signed cost-modifier bug in
+//      comparison.rs and the look_and_select discard_remaining stranding bug.
+// ---------------------------------------------------------------------------
+
+/// Pay the optional 「手札を1枚」 cost, stay BELOW the printed 20 threshold,
+/// and pin that the +5 modifier lands but the activate + draw gate stays shut.
+///
+/// さやか's printed cost is 11, so the ability's own +5 takes her to 16 — four
+/// short of the 「コストが20以上」 gate. The draw assertion is the discriminator:
+/// a parser that treated the two sequential legs as one unconditionally would
+/// draw here, and a test that only checked the cost modifier could not tell.
+#[test]
+fn sayaka_live_start_pays_five_cost_but_draws_nothing_below_twenty() {
+    let mut game = setup();
+    let sayaka = game.id(SAYAKA_BP8);
+    game.assert_card_identity(sayaka, SAYAKA_BP8);
+    game.add_to_stage(MemberArea::Center, sayaka);
+    game.state.player1.hand.cards.push(game.id(FILLER));
+    let deck_before = game.state.player1.main_deck.cards.len();
+    let hand_before = game.state.player1.hand.cards.len();
+
+    fire_live_start(&mut game, sayaka);
+    game.assert_select_card("hand", 1, true);
+    game.select_indices(&[0]); // pay: 「手札を1枚控え室に置いてもよい」
+
+    assert_eq!(
+        game.state.mods.get_cost_modifier(sayaka),
+        5,
+        "the printed +5 until live end, from the live-start ability itself"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before,
+        "11 + 5 = 16 < 20, so 「このメンバーをアクティブにし、カードを1枚引く」 is gated off"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        hand_before - 1,
+        "only the cost card left the hand — nothing was retrieved"
+    );
+}
+
+/// The same ability at exactly cost 20 (11 printed + 4 from another source +
+/// 5 from this ability): the trailing leg must activate her and draw one.
+#[test]
+fn sayaka_live_start_activates_and_draws_at_exactly_twenty() {
+    let mut game = setup();
+    let sayaka = game.id(SAYAKA_BP8);
+    game.add_to_stage(MemberArea::Center, sayaka);
+    game.state.mods.add_cost_modifier(sayaka, 4); // 11 + 4 = 15, +5 => 20
+    game.state.mods.orientation_modifiers.insert(
+        sayaka,
+        rabuka_engine::core::game_modifiers::CardOrientation::Wait,
+    );
+    game.state.player1.hand.cards.push(game.id(FILLER));
+    let deck_before = game.state.player1.main_deck.cards.len();
+
+    fire_live_start(&mut game, sayaka);
+    game.assert_select_card("hand", 1, true);
+    game.select_indices(&[0]);
+
+    assert_eq!(
+        game.state.mods.get_cost_modifier(sayaka),
+        9,
+        "the external +4 plus the ability's own +5"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before - 1,
+        "at cost 20 exactly, the printed 「カードを1枚引く」 fires"
+    );
+    assert_ne!(
+        game.state.mods.get_orientation_modifier(sayaka),
+        Some("wait"),
+        "and 「このメンバーをアクティブにし」 lifts a wait state"
+    );
+}
+
+/// セラス bp8-007 登場: look the top five, reveal ONE live card that has
+/// heart06 and take it. The arithmetic (5 leave the deck, 4 banked, 1 in hand)
+/// is what proves the heart06 filter was applied rather than a generic
+/// 「look 5, take 1」 stub.
+#[test]
+fn seras_debut_looks_five_and_tutors_a_heart06_live_card() {
+    let mut game = setup();
+    let seras = game.id("PL!HS-bp8-007-P");
+    let live = game.id("PL!HS-pb1-030-L"); // heart06 ×9, a Hasunosora live card
+    game.assert_card_identity(seras, "PL!HS-bp8-007-P");
+    assert_eq!(
+        game.db.get_card(live).unwrap().card_type,
+        rabuka_engine::card::CardType::Live,
+        "precondition: the seeded card must be a live card"
+    );
+
+    let filler = game.id(FILLER);
+    game.state.player1.main_deck.cards.clear();
+    game.state.player1.main_deck.cards.push(live); // first card the look sees
+    for _ in 0..24 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    game.state.player1.hand.cards.clear();
+    game.state.player1.hand.cards.push(seras);
+    game.give_energy(20); // セラス is cost 13
+    let deck_before = game.state.player1.main_deck.cards.len();
+    let waitroom_before = game.state.player1.waitroom.cards.len();
+
+    game.play_to_stage(seras, MemberArea::Center);
+    game.assert_select_card("looked_at", 1, true);
+    game.select_indices(&[0]); // take the heart06 live card
+
+    assert!(
+        game.state.player1.hand.cards.contains(&live),
+        "the heart06 live card from the looked five reaches the hand"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before - 5,
+        "exactly five cards left the deck for the look"
+    );
+    assert_eq!(
+        game.state.player1.waitroom.cards.len(),
+        waitroom_before + 4,
+        "「残りを控え室に置く」 — the four untaken looked cards are banked"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // 20. PL!N-bp8-031-L Eutopia — ライブ成功時: the strictly-most-hearts member
 // ---------------------------------------------------------------------------
 //

@@ -1467,9 +1467,21 @@ impl TurnEngine {
 
         let mut moved_cards = Vec::new();
         if let Some(cid) = p1_placed {
+            game_state.emit_event(
+                crate::game_state::GameEvent::PlacedInSuccessZone {
+                    card_id: cid,
+                    owner_seat: 0,
+                },
+            );
             moved_cards.push(cid);
         }
         if let Some(cid) = p2_placed {
+            game_state.emit_event(
+                crate::game_state::GameEvent::PlacedInSuccessZone {
+                    card_id: cid,
+                    owner_seat: 1,
+                },
+            );
             moved_cards.push(cid);
         }
         moved_cards.extend(p1_waitroom);
@@ -1479,8 +1491,8 @@ impl TurnEngine {
     }
 
     /// Q330: sweep any remaining yell/resolution-zone cards to the waitroom and
-    /// clear the reveal buffer BEFORE triggering post-live-placement 自動
-    /// abilities (such as `PL!-bp8-021-L` それは僕たちの奇跡).
+    /// clear the reveal buffer BEFORE flushing event-driven and legacy
+    /// post-live-placement 自動 abilities (such as `PL!-bp8-021-L`).
     pub(crate) fn cleanup_and_trigger_post_live_placement_autos(
         game_state: &mut GameState,
         moved_cards: Vec<i16>,
@@ -1491,18 +1503,22 @@ impl TurnEngine {
         let rev_before = game_state.revealed_cards.len();
         Self::check_invalid_resolution_zone(game_state);
         game_state.clear_revealed_cards();
+        let event_enqueued = game_state.flush_events();
         log::debug!(
-            "[LVD_POST_PLACEMENT] moved={:?} swept_res_zone={} cleared_revealed={}",
+            "[LVD_POST_PLACEMENT] moved={:?} swept_res_zone={} cleared_revealed={} event_enqueued={}",
             moved_cards,
             res_before,
-            rev_before
+            rev_before,
+            event_enqueued
         );
-        if !moved_cards.is_empty() {
-            game_state.set_recently_moved_batch(moved_cards.into(), Some("live_card_zone"));
+        if !moved_cards.is_empty() || event_enqueued > 0 {
+            if !moved_cards.is_empty() {
+                game_state.set_recently_moved_batch(moved_cards.into(), Some("live_card_zone"));
 
-            // Scan and queue triggers for both players
-            Self::trigger_auto_abilities_for_player(game_state, &p1_id);
-            Self::trigger_auto_abilities_for_player(game_state, &p2_id);
+                // Scan and queue legacy triggers for both players
+                Self::trigger_auto_abilities_for_player(game_state, &p1_id);
+                Self::trigger_auto_abilities_for_player(game_state, &p2_id);
+            }
 
             game_state.process_pending_auto_abilities(&p1_id);
             game_state.process_pending_auto_abilities(&p2_id);
@@ -1698,6 +1714,14 @@ impl TurnEngine {
             player.success_live_card_zone.cards.len()
         );
         let success_count = player.success_live_card_zone.cards.len();
+        if placeable {
+            game_state.emit_event(
+                crate::game_state::GameEvent::PlacedInSuccessZone {
+                    card_id,
+                    owner_seat: if is_p1 { 0 } else { 1 },
+                },
+            );
+        }
         Self::check_victory_condition(game_state);
         game_state.push_structured_log(crate::types::LogEntry {
             text: format!(

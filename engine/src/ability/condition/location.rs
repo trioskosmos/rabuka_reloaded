@@ -1191,8 +1191,16 @@ impl<'a> ConditionContext<'a> {
         if cards.is_empty() {
             return false;
         }
+        let entry_moved = self
+            .game_state
+            .ability_queue
+            .current_entry()
+            .and_then(|e| e.trigger_moved_cards.as_deref())
+            .filter(|v| !v.is_empty());
         let batch: &[i16] = if !self.moved_cards.is_empty() {
             self.moved_cards
+        } else if let Some(v) = entry_moved {
+            v
         } else {
             match self.game_state.recently_moved_cards.as_ref() {
                 Some(v) => v,

@@ -229,6 +229,8 @@ impl AbilityQueueEntry {
                 trigger_position_mask: Default::default(),
                 #[cfg(not(feature = "no_std"))]
                 activation_overlay: Default::default(),
+                #[cfg(not(feature = "no_std"))]
+                watch_event: Default::default(),
             }),
             ability_index: 0,
             card_id: None,

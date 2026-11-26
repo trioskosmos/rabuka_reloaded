@@ -77,6 +77,13 @@ pub struct Ability {
     #[cfg(not(feature = "no_std"))]
     #[cfg_attr(feature = "serde_support", serde(skip))]
     pub(crate) activation_overlay: std::sync::OnceLock<Option<Arc<Condition>>>,
+    /// Precomputed [`WatchEvent`] for `自動` abilities — separates the trigger
+    /// event subscription from the intervening-if condition (see
+    /// `docs/JIDOU_EVENT_BUS.md`). Pure function of this ability's data,
+    /// cached once per decoded ability slot and serde-skipped.
+    #[cfg(not(feature = "no_std"))]
+    #[cfg_attr(feature = "serde_support", serde(skip))]
+    pub(crate) watch_event: std::sync::OnceLock<WatchEvent>,
 }
 
 // PartialEq/Eq are manual: the two mask fields are caches of pure
@@ -122,6 +129,44 @@ impl Ability {
         *self.trigger_position_mask.get_or_init(|| {
             crate::zones::TriggerPositionMask::parse(self.triggers.as_deref().unwrap_or(""))
         })
+    }
+
+    /// Precomputed [`WatchEvent`] classification for this ability.
+    ///
+    /// Cached once in `OnceLock` on `std` builds; computed directly on `no_std`.
+    #[inline]
+    pub fn watch_event(&self) -> WatchEvent {
+        #[cfg(not(feature = "no_std"))]
+        {
+            *self
+                .watch_event
+                .get_or_init(|| crate::card::watch::classify_watch_event(self))
+        }
+        #[cfg(feature = "no_std")]
+        {
+            crate::card::watch::classify_watch_event(self)
+        }
+    }
+
+    /// Precomputed [`WatchMask`] bitmask of event families this `自動` ability
+    /// subscribes to (empty for non-`自動` abilities).
+    #[inline]
+    pub fn watch_mask(&self) -> WatchMask {
+        match self.watch_event() {
+            WatchEvent::NotAuto => WatchMask::EMPTY,
+            WatchEvent::PlacedInSuccessZone => WatchMask::PLACED_IN_SUCCESS_ZONE,
+            WatchEvent::DeckRefreshed => WatchMask::DECK_REFRESHED,
+            WatchEvent::ZoneChange { .. } => WatchMask::ZONE_CHANGE,
+            WatchEvent::AreaMoved => WatchMask::AREA_MOVED,
+            WatchEvent::YellRevealed => WatchMask::YELL_REVEALED,
+            WatchEvent::BatonTouch => WatchMask::BATON_TOUCH,
+            WatchEvent::Appearance => WatchMask::APPEARANCE,
+            WatchEvent::EnergyPlaced => WatchMask::ENERGY_PLACED,
+            WatchEvent::StateChanged => WatchMask::STATE_CHANGED,
+            WatchEvent::AbilityResolved => WatchMask::ABILITY_RESOLVED,
+            WatchEvent::StateInvariant => WatchMask::STATE_INVARIANT,
+            WatchEvent::Multi(mask) => mask,
+        }
     }
 
     /// The cached position-overlay merge of this ability's

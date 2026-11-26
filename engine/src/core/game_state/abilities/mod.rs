@@ -1,4 +1,5 @@
 pub mod trigger;
+pub mod event_bus;
 pub mod queue;
 pub mod choice;
 pub mod effects;

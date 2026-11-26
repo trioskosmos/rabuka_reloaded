@@ -230,6 +230,11 @@ pub struct Player {
 
     pub deck_refreshed_this_turn: bool,
 
+    /// Transient event flag set by `Player::refresh()` and harvested into
+    /// `GameEvent::DeckRefreshed` by `GameState::collect_pending_player_events`.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub deck_refresh_pending_event: bool,
+
     pub live_card_set_limit_reduction: u8,
 
     pub last_resolution_cards: SmallVec<[i16; 4]>,
@@ -277,6 +282,8 @@ impl Player {
             debut_count_this_turn: 0,
 
             deck_refreshed_this_turn: false,
+
+            deck_refresh_pending_event: false,
 
             live_card_set_limit_reduction: 0,
 
@@ -684,6 +691,7 @@ pub fn move_card_from_hand_to_stage(
                 self.main_deck.cards.push(card);
             }
             self.deck_refreshed_this_turn = true;
+            self.deck_refresh_pending_event = true;
         }
         // Rule 10.2.2.2: Handled by the caller before look_at operations
         // (see execute_look_at in look.rs which implements the Q85 multi-step)

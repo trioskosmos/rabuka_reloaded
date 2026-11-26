@@ -121,3 +121,66 @@ fn q336_non_baton_occupied_deploy_keeps_kosuzu_on_stage() {
          creates a state with no other DOLLCHESTRA member on stage"
     );
 }
+
+/// Q336 edge — non-baton play into an occupied area still recycles the old
+/// occupant's under-cards (Rule 10.5.3 member → waitroom, Rule 10.5.4 energy →
+/// energy deck) while leaving `baton_touch_count_p1 == 0` and keeping 小鈴 on stage.
+#[test]
+fn q336_non_baton_occupied_play_recycles_under_cards_without_baton_count() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let kosuzu = game.new_id(KOSUZU);
+    let tsuzuri = game.new_id(TSUZURI);
+    let arriver = game.new_id(TSUZURI_ARRIVER);
+    let under_member = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [kosuzu, tsuzuri, -1];
+    game.state.player1.stage.under_cards[MemberArea::Center.to_index()].push(under_member);
+    game.add_to_hand(arriver);
+    game.give_energy(20);
+
+    game.play_to_stage_no_baton(arriver, MemberArea::Center);
+    drain(&mut game);
+
+    assert_eq!(
+        game.state.baton_touch_count_p1, 0,
+        "Q336: non-baton occupied play must not increment baton_touch_count"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&under_member),
+        "Rule 10.5.3: member under replaced occupant must recycle to waitroom"
+    );
+    assert!(
+        game.state.player1.stage.stage.contains(&kosuzu),
+        "Q336: 小鈴 must remain on stage"
+    );
+}
+
+/// Q336 edge — Rule 9.6.2.1.2.1 still forbids specifying an occupied area whose
+/// current occupant was deployed THIS turn, even without baton touch.
+#[test]
+fn q336_non_baton_occupied_play_still_blocked_on_deployed_this_turn_slot() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let kosuzu = game.new_id(KOSUZU);
+    let tsuzuri = game.new_id(TSUZURI);
+    let arriver = game.new_id(TSUZURI_ARRIVER);
+    game.state.player1.stage.stage = [kosuzu, tsuzuri, -1];
+    game.state.player1.track_deployment(tsuzuri);
+    game.add_to_hand(arriver);
+    game.give_energy(20);
+
+    let res = rabuka_engine::turn::TurnEngine::execute_main_phase_action(
+        &mut game.state,
+        &rabuka_engine::game_setup::ActionType::PlayMemberToStage,
+        Some(arriver),
+        None,
+        Some(MemberArea::Center),
+        Some(false),
+    );
+    assert!(
+        res.is_err(),
+        "Rule 9.6.2.1.2.1: cannot play into an occupied area deployed this turn"
+    );
+    assert!(game.state.player1.stage.stage.contains(&tsuzuri));
+    assert!(game.state.player1.hand.cards.contains(&arriver));
+}

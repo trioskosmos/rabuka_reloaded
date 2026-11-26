@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-26T00:43:07.635754",
+  "generated_at": "2026-11-26T04:43:26.424927",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "de0ab26c",
+  "engine_commit": "2e16d75b",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -17190,6 +17190,8 @@
               "comparison_type": "cost",
               "cost_limit": 20,
               "cost_limit_operator": ">=",
+              "location": "activating_card",
+              "target": "self",
               "type": "comparison_condition"
             },
             "action": "sequential",

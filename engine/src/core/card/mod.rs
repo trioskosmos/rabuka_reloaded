@@ -20,7 +20,9 @@ use crate::Arc;
 pub mod condition;
 pub mod data;
 pub mod effect;
+pub mod watch;
 
 pub use condition::*;
 pub use data::*;
 pub use effect::*;
+pub use watch::*;
