@@ -30,19 +30,20 @@ TOTAL_WEIGHTS = FEAT_DIM * H1 + H1 + H1 * H2 + H2 + H2 + 1  # 5249
 
 
 class PairResidualMLP(nn.Module):
-    def __init__(self) -> None:
+    def __init__(self, dropout: float = 0.15) -> None:
         super().__init__()
         self.fc1 = nn.Linear(FEAT_DIM, H1)
         self.fc2 = nn.Linear(H1, H2)
         self.fc3 = nn.Linear(H2, 1)
+        self.drop = nn.Dropout(dropout)
         # Small init so initial residual starts near 0 (preserving v15 prior).
         nn.init.normal_(self.fc3.weight, mean=0.0, std=0.01)
         nn.init.zeros_(self.fc3.bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = F.relu(self.fc1(x))
-        h = F.relu(self.fc2(h))
-        return self.fc3(h).squeeze(-1)
+        h = self.drop(F.relu(self.fc1(x)))
+        h = self.drop(F.relu(self.fc2(h)))
+        return 0.35 * torch.tanh(self.fc3(h).squeeze(-1))
 
 
 def load_groups(paths: list[str]) -> list[list[tuple[np.ndarray, float, float]]]:
@@ -190,11 +191,13 @@ def main() -> None:
 
     model = PairResidualMLP().to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs, eta_min=args.lr * 0.05)
 
     best_val_wacc = -1.0
     best_state = None
     n_tr = len(tr_w)
 
+    model.eval()
     b_acc, _, b_wacc, _ = eval_metrics(model, v_xa, v_xb, v_pa, v_pb, v_w, args.temp)
     print(f"Val baseline (v15 prior alone): acc={b_acc:.4f}, weighted_acc={b_wacc:.4f}")
 
@@ -216,6 +219,7 @@ def main() -> None:
             opt.step()
             total_loss += loss.item()
             steps += 1
+        sched.step()
 
         model.eval()
         _, n_acc, _, n_wacc = eval_metrics(model, v_xa, v_xb, v_pa, v_pb, v_w, args.temp)

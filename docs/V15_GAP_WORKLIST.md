@@ -777,6 +777,31 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
   - **`V17_CHOICE_CRN=1` (contested Main-choice CRN, default OFF) — MEASURED NEUTRAL:**
     `5CP3Z idou` P1 (`v17 vs v15`, 100g): `52.0→52.0%` (8/8 discordant, p=1.00),
     1.5× slower. Stays OFF.
+  - **Role-A ID-free Pairwise `ΔQ` Distillation `v2` (`models/pair_residual_v2.bin`, default OFF — SIGNIFICANT ZERO-SHOT UNSEEN-DECK GAIN):**
+    Hardened all 48 feature clamps + bounded residual output (`0.35 * tanh(v)`)
+    in `pair_residual.rs` and `train_pair_residual.py` (dropout 0.15, cosine LR).
+    Collected 12,602 rows / 4,821 `v18` (`V18_DETS=8`) decision groups (4,215
+    train / 1,058 val pairs, min margin 0.04) across 21 diverse cells: 17 decks
+    (fast cup, midrange, slow/double-baton `fade deck`/`_tmp_sumire22`, BP08,
+    and forged `forged_diverse`/`forged_nodag`) + 4 cross-deck pairings
+    (seeds 101/102), keeping `aqours_cup`, `bp8_1YCV04`, `bp8_2K6640`, and
+    seeds 11/23 strictly held out. Trained in ~5 s on mobile RTX 3050 Ti:
+    held-out pairwise agreement vs `v18` rose **43.5% → 57.3%** (+13.8 pp;
+    margin-weighted **48.1% → 58.1%**, +10.1 pp) with zero overfitting.
+    Paired both-seats A/B (`v15 + pair_residual_v2`, `W=0.50`, vs `v8`, 0 draws,
+    ~0–2% speed overhead):
+    - **Seed 11 (1,600g):** `aqours_cup` (unseen) `75.25→77.50%` (**+2.25 pp**),
+      `bp8_2K6640` (unseen) `67.00→69.00%` (**+2.00 pp**), `bp8_1YCV04` (unseen
+      slow T9) `66.50→67.00%` (**+0.50 pp**, 0 stall draws vs 6 in v1),
+      `5CP3Z idou` `74.25→72.00%` (−2.25 pp).
+    - **Holdout Seed 23 (1,200g):** `5CP3Z idou` `73.25→76.25%` (**+3.00 pp**),
+      `aqours_cup` (unseen) `72.00→73.25%` (**+1.25 pp**), `bp8_2K6640` (unseen)
+      `65.75→68.50%` (**+2.75 pp**, P1 +7.00 pp p=0.0161).
+    - **Pooled 2,800g:** `70.57% → 71.93%` (**+1.36 pp**, 217 vs 179,
+      p=0.0629, 6/7 deck-seed cells & 11/14 seat cells positive).
+    - **Pooled 2,000g on strictly UNSEEN decks (`aqours_cup`, `bp8_1YCV04`, `bp8_2K6640`):**
+      `69.30% → 71.05%` (**+1.75 pp**, 156 vs 121, **p=0.0409 SIGNIFICANT**,
+      5/5 deck-seed cells & 9/10 seat cells positive).
   - **Role-A ID-free Pairwise `ΔQ` Distillation (`pair_residual.rs`, `tools/train_pair_residual.py`, `models/pair_residual_v1.bin`, default OFF):**
     Collected 1,445 contested `v18` decision groups (1,305 train / 353 val pairs,
     min margin 0.04) across 5 decks (`5CP3Z idou`, `hasunosora_cup`, `muse_cup`,

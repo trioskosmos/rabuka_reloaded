@@ -304,56 +304,56 @@ pub fn extract_features(
     let opp_power = opp_hearts_i as f32 + 0.75 * opp_blades_i as f32;
 
     [
-        // 0..3: exact v15 leaf decomposition
-        live_v as f32,
-        dev_v as f32,
-        hand_v as f32,
+        // 0..3: exact v15 leaf decomposition (clamped for OOD safety)
+        (live_v as f32).clamp(-3.0, 3.0),
+        (dev_v as f32).clamp(-3.0, 4.0),
+        (hand_v as f32).clamp(-1.0, 2.0),
         // 3..9: macro game state
-        (f32::from(sim.turn_number) / 10.0).min(2.0),
-        my_succ / 3.0,
-        opp_succ / 3.0,
-        (my_succ - opp_succ) / 3.0,
+        (f32::from(sim.turn_number) / 10.0).clamp(0.0, 1.5),
+        (my_succ / 3.0).clamp(0.0, 1.0),
+        (opp_succ / 3.0).clamp(0.0, 1.0),
+        ((my_succ - opp_succ) / 3.0).clamp(-1.0, 1.0),
         if p.is_first_attacker { 1.0 } else { 0.0 },
         if my_succ >= 2.0 || opp_succ >= 2.0 { 1.0 } else { 0.0 },
         // 9..21: board & curve geometry
-        my_hearts_i as f32 / 20.0,
-        my_blades_i as f32 / 15.0,
-        my_stage_cost_i as f32 / 30.0,
-        max_stage_cost as f32 / 20.0,
-        second_stage_cost as f32 / 20.0,
+        (my_hearts_i as f32 / 20.0).clamp(0.0, 2.0),
+        (my_blades_i as f32 / 15.0).clamp(0.0, 2.0),
+        (my_stage_cost_i as f32 / 30.0).clamp(0.0, 2.0),
+        (max_stage_cost as f32 / 20.0).clamp(0.0, 2.0),
+        (second_stage_cost as f32 / 20.0).clamp(0.0, 2.0),
         filled_slots as f32 / 3.0,
-        center_cost as f32 / 20.0,
+        (center_cost as f32 / 20.0).clamp(0.0, 2.0),
         center_occ,
         wait_count as f32 / 3.0,
-        my_total_e as f32 / 12.0,
-        my_active_e as f32 / 12.0,
+        (my_total_e as f32 / 12.0).clamp(0.0, 1.5),
+        (my_active_e as f32 / 12.0).clamp(0.0, 1.5),
         ((my_total_e - opp_total_e) as f32 / 6.0).clamp(-2.0, 2.0),
         // 21..27: opponent board & tempo
-        opp_hearts_i as f32 / 20.0,
-        opp_blades_i as f32 / 15.0,
-        opp_stage_cost_i as f32 / 30.0,
+        (opp_hearts_i as f32 / 20.0).clamp(0.0, 2.0),
+        (opp_blades_i as f32 / 15.0).clamp(0.0, 2.0),
+        (opp_stage_cost_i as f32 / 30.0).clamp(0.0, 2.0),
         opp_wait_count as f32 / 3.0,
-        opp.hand.cards.len() as f32 / 10.0,
+        (opp.hand.cards.len() as f32 / 10.0).clamp(0.0, 2.0),
         ((my_power - opp_power) / 20.0).clamp(-2.0, 2.0),
         // 27..35: hand & Baton-ladder structure
-        p.hand.cards.len() as f32 / 10.0,
-        hand_lives as f32 / 5.0,
-        hand_members as f32 / 10.0,
-        hand_playable_now as f32 / 6.0,
-        hand_unlocked_next as f32 / 6.0,
-        best_unlocked_cost as f32 / 20.0,
-        (hand_avg_live_score as f32) / 8.0,
-        best_color_match as f32,
+        (p.hand.cards.len() as f32 / 10.0).clamp(0.0, 2.0),
+        (hand_lives as f32 / 5.0).clamp(0.0, 2.0),
+        (hand_members as f32 / 10.0).clamp(0.0, 2.0),
+        (hand_playable_now as f32 / 6.0).clamp(0.0, 2.0),
+        (hand_unlocked_next as f32 / 6.0).clamp(0.0, 2.0),
+        (best_unlocked_cost as f32 / 20.0).clamp(0.0, 2.0),
+        ((hand_avg_live_score as f32) / 8.0).clamp(0.0, 2.0),
+        (best_color_match as f32).clamp(0.0, 1.0),
         // 35..41: deck, refresh & waitroom economy
-        deck_len as f32 / 48.0,
-        deck_blade_density,
-        deck_live_ratio,
-        p.waitroom.cards.len() as f32 / 48.0,
-        wr_lives as f32 / 12.0,
-        wr_cheap_members as f32 / 12.0,
+        (deck_len as f32 / 48.0).clamp(0.0, 1.5),
+        deck_blade_density.clamp(0.0, 1.0),
+        deck_live_ratio.clamp(0.0, 1.0),
+        (p.waitroom.cards.len() as f32 / 48.0).clamp(0.0, 1.5),
+        (wr_lives as f32 / 12.0).clamp(0.0, 1.5),
+        (wr_cheap_members as f32 / 12.0).clamp(0.0, 1.5),
         // 41..48: realized ability & multi-turn state
-        gained_cnt as f32 / 3.0,
-        recently_moved_cnt as f32 / 3.0,
+        (gained_cnt as f32 / 3.0).clamp(0.0, 2.0),
+        (recently_moved_cnt as f32 / 3.0).clamp(0.0, 2.0),
         if sim.cannot_live_players.contains(&p.id) { 1.0 } else { 0.0 },
         if p.deck_refreshed_this_turn { 1.0 } else { 0.0 },
         stage_active_ab as f32 / 3.0,
@@ -401,7 +401,9 @@ pub fn eval_pair_residual(
         v += wk * xk;
     }
     if v.is_finite() {
-        w * f64::from(v)
+        // Bounded residual in [-0.35 * w, +0.35 * w] so OOD late-game boards
+        // can never overwhelm clear live_v win/loss differences.
+        w * 0.35 * f64::from(v.tanh())
     } else {
         0.0
     }
