@@ -2928,7 +2928,7 @@ fn main() -> ArenaResult<()> {
         // (run_batch re-seeds the engine RNG per rollout item, so results are
         // independent of the split), which is why forcing 1 here is safe for
         // the numbers. An explicit value from the caller still wins.
-        for key in ["V9_JOBS", "V7_ISMCTS_JOBS"] {
+        for key in ["V9_JOBS", "V7_ISMCTS_JOBS", "V18_JOBS"] {
             if std::env::var_os(key).is_none() {
                 // SAFETY: single-threaded here; the lanes are spawned later.
                 unsafe { std::env::set_var(key, "1") };

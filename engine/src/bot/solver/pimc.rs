@@ -45,6 +45,15 @@ fn shuffle_slice<T>(slice: &mut [T], rng: &mut u64) {
 /// - Pools and shuffles `opp.hand + opp.main_deck` (and face-down
 ///   `opp.live_card_zone` if non-empty), then re-deals exact zone sizes.
 fn determinize_fair(gs: &GameState, me: u8, det_idx: u64) -> GameState {
+    determinize_fair_opts(gs, me, det_idx, false)
+}
+
+/// Optional Bayesian opponent-hand weighting (`V18_BAYES_DET=1`): when `opp`
+/// already finished their Main phase this turn (`opp.is_first_attacker` while
+/// `me` is in `Phase::Main`) leaving empty stage slots and active energy,
+/// downweight affordable playable Members in `opp.hand` via exact
+/// Efraimidis-Spirakis weighted sampling without replacement.
+fn determinize_fair_opts(gs: &GameState, me: u8, det_idx: u64, bayes_det: bool) -> GameState {
     let mut sim = gs.sim_clone();
 
     let mut rng = (u64::from(gs.turn_number) << 40)
@@ -56,6 +65,7 @@ fn determinize_fair(gs: &GameState, me: u8, det_idx: u64) -> GameState {
     shuffle_slice(&mut sim.seat_player_mut(me).main_deck.cards, &mut rng);
 
     let opp_idx = 1 - me;
+    let db = gs.card_database.clone();
     let opp = sim.seat_player_mut(opp_idx);
     let hand_len = opp.hand.cards.len();
     let hide_live = !opp.live_card_zone.face_up && !opp.live_card_zone.cards.is_empty();
@@ -71,6 +81,43 @@ fn determinize_fair(gs: &GameState, me: u8, det_idx: u64) -> GameState {
     if hide_live {
         hidden.extend_from_slice(&opp.live_card_zone.cards);
     }
+
+    let opp_active_e = opp.energy_zone.active_count();
+    let opp_empty_slots = opp.stage.stage.iter().filter(|&&c| c < 0).count();
+    let use_bayes = bayes_det
+        && gs.current_phase == Phase::Main
+        && opp.is_first_attacker
+        && !hide_live
+        && hand_len > 0
+        && opp_empty_slots > 0
+        && opp_active_e >= 2;
+
+    if use_bayes {
+        let mut keyed: Vec<(f64, i16)> = hidden
+            .iter()
+            .map(|&cid| {
+                let u = ((splitmix64(&mut rng) >> 11) as f64 + 0.5) / ((1u64 << 53) as f64);
+                let playable_member = db.get_card(cid).is_some_and(|c| {
+                    c.card_type == crate::card::CardType::Member
+                        && c.cost.is_some_and(|cost| cost <= opp_active_e)
+                });
+                let w = if playable_member { 0.25 } else { 1.0 };
+                (u.powf(1.0 / w), cid)
+            })
+            .collect();
+        keyed.sort_by(|a, b| b.0.total_cmp(&a.0));
+        opp.hand.cards.clear();
+        opp.hand
+            .cards
+            .extend(keyed[..hand_len].iter().map(|&(_, cid)| cid));
+        opp.main_deck.cards.clear();
+        opp.main_deck
+            .cards
+            .extend(keyed[hand_len..].iter().map(|&(_, cid)| cid));
+        shuffle_slice(&mut opp.main_deck.cards, &mut rng);
+        return sim;
+    }
+
     shuffle_slice(&mut hidden, &mut rng);
 
     let mut cursor = 0usize;
@@ -600,38 +647,57 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
 // faithful Main action and one faithful Main choice are consumed per
 // determinization, which bounds the cost at a small constant over v17.
 
+#[derive(Clone, Copy)]
+struct V18RolloutCfg {
+    live_mode: u8,
+    rollout_v15: bool,
+    per_seat_full: bool,
+    narrow_full: bool,
+}
+
 fn rollout_action_v18(
     sim: &GameState,
     actions: &[Action],
     db: &CardDatabase,
-    full_main: &mut bool,
-    full_choice: &mut bool,
-    live_mode: u8,
+    full_main: &mut [bool; 2],
+    full_choice: &mut [bool; 2],
+    cfg: V18RolloutCfg,
 ) -> Action {
     if actions.len() <= 1 {
         return actions[0].clone();
     }
     let actor = sim.active_player_index();
+    let seat_slot = if cfg.per_seat_full {
+        usize::from(actor & 1)
+    } else {
+        0
+    };
     match sim.current_phase {
         Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker => {
             super::mulligan::choose_mulligan_heuristic(sim, actions, db)
         }
-        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => match live_mode {
+        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => match cfg.live_mode {
             1 => live_solver::choose_live_set_fast(sim, actions, db),
             3 => live_solver::choose_live_set_fast_synergy(sim, actions, db),
             _ => super::live_game::choose_live_set_v15(sim, actions, db),
         },
         Phase::Main => {
             if sim.has_pending_choice() {
-                if choice_eval::is_choice_prompt(sim, actions) && *full_choice {
-                    *full_choice = false;
+                if choice_eval::is_choice_prompt(sim, actions) && full_choice[seat_slot] {
+                    full_choice[seat_slot] = false;
                     choice_eval::choose_main_choice_action(sim, actions, actor)
                 } else {
                     main_dag::choose_fast_in_dag_choice(sim, actions, actor)
                 }
-            } else if *full_main {
-                *full_main = false;
-                main_dag::choose_main_action(sim, actions, actor)
+            } else if full_main[seat_slot] {
+                full_main[seat_slot] = false;
+                if cfg.narrow_full {
+                    main_dag::choose_main_action_narrow(sim, actions, actor)
+                } else {
+                    main_dag::choose_main_action(sim, actions, actor)
+                }
+            } else if cfg.rollout_v15 {
+                main_dag::choose_main_action_1ply_v15(sim, actions, actor)
             } else {
                 main_dag::choose_main_action_fast(sim, actions, actor)
             }
@@ -693,12 +759,12 @@ fn rollout_full_game_v18(
     me: u8,
     start_turn: u8,
     max_turns_ahead: u8,
-    live_mode: u8,
+    cfg: V18RolloutCfg,
 ) -> f64 {
     let db = sim.card_database.clone();
     let target_turn = start_turn.saturating_add(max_turns_ahead);
-    let mut full_main = true;
-    let mut full_choice = true;
+    let mut full_main = [true, true];
+    let mut full_choice = [true, true];
     for _ in 0..400 {
         if sim.game_result != GameResult::Ongoing || sim.turn_number >= target_turn {
             break;
@@ -707,7 +773,14 @@ fn rollout_full_game_v18(
         if acts.is_empty() {
             break;
         }
-        let chosen = rollout_action_v18(sim, &acts, &db, &mut full_main, &mut full_choice, live_mode);
+        let chosen = rollout_action_v18(
+            sim,
+            &acts,
+            &db,
+            &mut full_main,
+            &mut full_choice,
+            cfg,
+        );
         if crate::bin_common::execute_and_settle(sim, &chosen).is_err() {
             break;
         }
@@ -775,6 +848,41 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
             .filter(|&m: &u8| m <= 3)
             .unwrap_or(0)
     );
+    let rollout_v15: bool =
+        super::variant::env_once!(bool, super::variant::env_flag("V18_ROLLOUT_V15"));
+    let per_seat_full: bool =
+        super::variant::env_once!(bool, super::variant::env_flag("V18_PER_SEAT_FULL"));
+    let narrow_full: bool =
+        super::variant::env_once!(bool, super::variant::env_flag("V18_NARROW_FULL"));
+    let bayes_det: bool =
+        super::variant::env_once!(bool, super::variant::env_flag("V18_BAYES_DET"));
+    let rcfg = V18RolloutCfg {
+        live_mode,
+        rollout_v15,
+        per_seat_full,
+        narrow_full,
+    };
+    let use_race: bool = super::variant::env_once!(bool, super::variant::env_flag("V18_RACE"));
+    let race_min: usize = super::variant::env_once!(
+        usize,
+        std::env::var("V18_RACE_MIN")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (2..=32).contains(&n))
+            .unwrap_or(6)
+    );
+    let race_max: usize = super::variant::env_once!(
+        usize,
+        std::env::var("V18_RACE_MAX")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&n: &usize| (4..=64).contains(&n))
+            .unwrap_or(20)
+    );
+    let race_z: f64 = super::variant::env_once!(
+        f64,
+        super::variant::env_f64("V18_RACE_Z", 1.75, 0.5, 5.0)
+    );
 
     let log_pairs = !is_main_choice && super::pair_residual::logging_enabled();
     let mut feat_map: Vec<(usize, [f32; super::pair_residual::FEAT_DIM])> = Vec::new();
@@ -806,29 +914,196 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
 
     let _rng = RngGuard::new();
     let start_turn = gs.turn_number;
+
+    if use_race && !log_pairs {
+        let n_cands = cands.len();
+        let max_d = race_max.max(race_min);
+        let mut samples: Vec<Vec<f64>> = vec![Vec::with_capacity(max_d); n_cands];
+        let mut alive: Vec<bool> = vec![true; n_cands];
+        let mut alive_cnt = n_cands;
+
+        for d_i in 0..max_d {
+            if alive_cnt <= 1 {
+                break;
+            }
+            let det_base = determinize_fair_opts(gs, me, d_i as u64 + 1, bayes_det);
+            for c_i in 0..n_cands {
+                if !alive[c_i] {
+                    continue;
+                }
+                crate::rng::seed(
+                    ((start_turn as u32).wrapping_mul(1009))
+                        ^ ((d_i as u32).wrapping_mul(65537))
+                        ^ (me as u32).wrapping_mul(131),
+                );
+                let mut sim = det_base.clone();
+                let v = if crate::bin_common::execute_and_settle(&mut sim, &actions[cands[c_i].0])
+                    .is_ok()
+                {
+                    rollout_full_game_v18(&mut sim, me, start_turn, 12, rcfg)
+                } else {
+                    -1.0
+                };
+                samples[c_i].push(v);
+            }
+            let n_seen = d_i + 1;
+            if n_seen >= race_min && (n_seen % 2 == 0) {
+                let mut leader = 0usize;
+                let mut leader_sc = f64::NEG_INFINITY;
+                for c_i in 0..n_cands {
+                    if !alive[c_i] {
+                        continue;
+                    }
+                    let mean = samples[c_i].iter().sum::<f64>() / (n_seen as f64);
+                    let sc = mean + prior_w * (cands[c_i].1 - top_prior);
+                    if sc > leader_sc {
+                        leader_sc = sc;
+                        leader = c_i;
+                    }
+                }
+                for c_i in 0..n_cands {
+                    if !alive[c_i] || c_i == leader {
+                        continue;
+                    }
+                    let prior_adj = prior_w * (cands[leader].1 - cands[c_i].1);
+                    let mut sum_diff = 0.0f64;
+                    for k in 0..n_seen {
+                        sum_diff += (samples[leader][k] - samples[c_i][k]) + prior_adj;
+                    }
+                    let mean_diff = sum_diff / (n_seen as f64);
+                    if mean_diff <= 0.0 {
+                        continue;
+                    }
+                    let mut sum_sq = 0.0f64;
+                    for k in 0..n_seen {
+                        let dk = (samples[leader][k] - samples[c_i][k]) + prior_adj - mean_diff;
+                        sum_sq += dk * dk;
+                    }
+                    let se = (sum_sq / ((n_seen * (n_seen - 1)) as f64)).sqrt();
+                    if (se < 1e-9 && mean_diff > 0.01) || (se >= 1e-9 && mean_diff > race_z * se) {
+                        alive[c_i] = false;
+                        alive_cnt -= 1;
+                    }
+                }
+            }
+        }
+
+        let mut best_idx = cands[0].0;
+        let mut best_score = f64::NEG_INFINITY;
+        let mut best_prior = cands[0].1;
+        for c_i in 0..n_cands {
+            if !alive[c_i] || samples[c_i].is_empty() {
+                continue;
+            }
+            let mean = samples[c_i].iter().sum::<f64>() / (samples[c_i].len() as f64);
+            let sc = mean + prior_w * (cands[c_i].1 - top_prior);
+            if sc > best_score + 1e-9
+                || ((sc - best_score).abs() <= 1e-9 && cands[c_i].1 > best_prior)
+            {
+                best_score = sc;
+                best_prior = cands[c_i].1;
+                best_idx = cands[c_i].0;
+            }
+        }
+        return actions[best_idx].clone();
+    }
+
     let dets: Vec<GameState> = (0..n_dets)
-        .map(|d| determinize_fair(gs, me, d as u64 + 1))
+        .map(|d| determinize_fair_opts(gs, me, d as u64 + 1, bayes_det))
         .collect();
+
+    // Parallel rollout execution (`V18_JOBS`, default up to 8 cores for single-game
+    // interactive play; `bot_arena` pins `V18_JOBS=1` when running multi-lane).
+    // Results are stored in fixed `(c_i, d_i)` index order and summed identically
+    // to sequential execution, so multi-threading is 100% bit-identical.
+    let v18_jobs: usize = std::env::var("V18_JOBS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .filter(|&n: &usize| n >= 1)
+        .unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|n| n.get().min(8))
+                .unwrap_or(1)
+        });
+    let total_tasks = cands.len() * n_dets;
+    let mut results = vec![0.0f64; total_tasks];
+    let n_workers = v18_jobs.min(total_tasks).max(1);
+    if n_workers <= 1 {
+        for (c_i, &(act_idx, _)) in cands.iter().enumerate() {
+            for (d_i, det_base) in dets.iter().enumerate() {
+                crate::rng::seed(
+                    ((start_turn as u32).wrapping_mul(1009))
+                        ^ ((d_i as u32).wrapping_mul(65537))
+                        ^ (me as u32).wrapping_mul(131),
+                );
+                let mut sim = det_base.clone();
+                results[c_i * n_dets + d_i] = if crate::bin_common::execute_and_settle(
+                    &mut sim,
+                    &actions[act_idx],
+                )
+                .is_ok()
+                {
+                    rollout_full_game_v18(&mut sim, me, start_turn, 12, rcfg)
+                } else {
+                    -1.0
+                };
+            }
+        }
+    } else {
+        let next_task = std::sync::atomic::AtomicUsize::new(0);
+        let cands_ref = &cands;
+        let dets_ref = &dets;
+        let out_mutex = std::sync::Mutex::new(&mut results);
+        std::thread::scope(|s| {
+            for _ in 0..n_workers {
+                s.spawn(|| {
+                    let _w_rng = RngGuard::new();
+                    let mut local: Vec<(usize, f64)> = Vec::new();
+                    loop {
+                        let t = next_task.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if t >= total_tasks {
+                            break;
+                        }
+                        let c_i = t / n_dets;
+                        let d_i = t % n_dets;
+                        let act_idx = cands_ref[c_i].0;
+                        crate::rng::seed(
+                            ((start_turn as u32).wrapping_mul(1009))
+                                ^ ((d_i as u32).wrapping_mul(65537))
+                                ^ (me as u32).wrapping_mul(131),
+                        );
+                        let mut sim = dets_ref[d_i].clone();
+                        let v = if crate::bin_common::execute_and_settle(
+                            &mut sim,
+                            &actions[act_idx],
+                        )
+                        .is_ok()
+                        {
+                            rollout_full_game_v18(&mut sim, me, start_turn, 12, rcfg)
+                        } else {
+                            -1.0
+                        };
+                        local.push((t, v));
+                    }
+                    if let Ok(mut guard) = out_mutex.lock() {
+                        for (t, v) in local {
+                            guard[t] = v;
+                        }
+                    }
+                });
+            }
+        });
+    }
 
     let mut best_idx = cands[0].0;
     let mut best_score = f64::NEG_INFINITY;
     let mut best_prior = cands[0].1;
     let mut log_items: Vec<([f32; super::pair_residual::FEAT_DIM], f64, f64)> =
         if log_pairs { Vec::with_capacity(cands.len()) } else { Vec::new() };
-    for &(act_idx, prior_v) in &cands {
+    for (c_i, &(act_idx, prior_v)) in cands.iter().enumerate() {
         let mut sum_v = 0.0f64;
-        for (d_i, det_base) in dets.iter().enumerate() {
-            crate::rng::seed(
-                ((start_turn as u32).wrapping_mul(1009))
-                    ^ ((d_i as u32).wrapping_mul(65537))
-                    ^ (me as u32).wrapping_mul(131),
-            );
-            let mut sim = det_base.clone();
-            if crate::bin_common::execute_and_settle(&mut sim, &actions[act_idx]).is_ok() {
-                sum_v += rollout_full_game_v18(&mut sim, me, start_turn, 12, live_mode);
-            } else {
-                sum_v -= 1.0;
-            }
+        for d_i in 0..n_dets {
+            sum_v += results[c_i * n_dets + d_i];
         }
         let mean_v = sum_v / (n_dets as f64);
         if log_pairs {

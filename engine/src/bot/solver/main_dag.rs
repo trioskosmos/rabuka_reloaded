@@ -1680,6 +1680,20 @@ pub fn choose_main_action(gs: &GameState, actions: &[Action], me: u8) -> Action 
     choose_main_action_with(gs, actions, me, NextTurnEval::BoardProxy)
 }
 
+/// Fast-width 3-pass `v15` Main-phase DAG (3x3x2 instead of 5x5x4) for inner
+/// rollout steps inside `v18`. Preserves exact `v15` `evaluate_end_of_main`
+/// leaves and multi-step Baton/ability combos at ~2.5x lower cost.
+pub fn choose_main_action_narrow(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    if actions.len() <= 1 || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return crate::bot::strategy_v8::choose_action(gs, actions, me);
+    }
+    let _rng = RngGuard::new();
+    let db = &gs.card_database;
+    let fair_root = make_fair_search_root(gs, me);
+    let world0 = run_dag_world_inner(&fair_root, actions, me, db, false, true);
+    actions[world0.best_root_idx].clone()
+}
+
 /// `v13`: identical DAG, but the 2-turn lookahead prices the simulated next
 /// turn with the exact `live_solver` check EV instead of a board proxy.
 pub fn choose_main_action_exact(gs: &GameState, actions: &[Action], me: u8) -> Action {
@@ -1761,6 +1775,17 @@ fn run_dag_world(
     me: u8,
     db: &CardDatabase,
     track_root_states: bool,
+) -> DagWorld {
+    run_dag_world_inner(fair_root, actions, me, db, track_root_states, false)
+}
+
+fn run_dag_world_inner(
+    fair_root: &GameState,
+    actions: &[Action],
+    me: u8,
+    db: &CardDatabase,
+    track_root_states: bool,
+    force_fast: bool,
 ) -> DagWorld {
     let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
     let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
@@ -1937,7 +1962,7 @@ fn run_dag_world(
     let mut extra_recover = 0usize;
     // `V16_DAG_WIDE=1` spends part of v15's freed budget on a wider in-turn
     // DAG. Default OFF so v15 stays bit-reproducible.
-    let fast = dag_fast();
+    let fast = force_fast || dag_fast();
     let wide = dag_wide() && !fast;
     let pass2_top = if fast { 3 } else if wide { 7 } else { 5 };
     for (idx, item) in root_children.into_iter().enumerate() {
@@ -2199,7 +2224,51 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
     let pass_idx = actions
         .iter()
         .position(|a| a.action_type == ActionType::Pass);
-    let root_keep = deduplicate_main_actions(actions);
+    let root_keep_raw = deduplicate_main_actions(actions);
+    // Collapse duplicate empty-slot placements for the same slot-agnostic
+    // member card inside `choose_main_action_fast`, preferring Center (slot 1)
+    // when empty. Measured 392-328 (54.44%, +4.44pp, p=0.017) across 720g / 3
+    // decks vs post-B10 v15 (+0.83pp over old v18 default) while cutting
+    // redundant empty-slot simulations. `V18_OLD_EMPTY_DEDUP=1` restores old
+    // slot-0-first duplicate enumeration.
+    let fast_empty_dedup: bool =
+        variant::env_once!(bool, !variant::env_flag("V18_OLD_EMPTY_DEDUP"));
+    let root_keep: Vec<usize> = if fast_empty_dedup {
+        let stage = gs.seat_player(me).stage.stage;
+        let center_empty = stage[1] < 0;
+        let mut seen_empty_card: HashSet<i16> = HashSet::with_capacity(8);
+        let mut filtered = Vec::with_capacity(root_keep_raw.len());
+        for &idx in &root_keep_raw {
+            let act = &actions[idx];
+            if act.action_type == ActionType::PlayMemberToStage {
+                if let (Some(cid), Some(slot)) = (
+                    act.parameters.as_ref().and_then(|p| p.card_id),
+                    act.parameters.as_ref().and_then(|p| p.stage_area_index),
+                ) {
+                    let s_idx = usize::from(slot);
+                    if s_idx < 3 && stage[s_idx] < 0 {
+                        let slot_sensitive = db.get_card(cid).is_some_and(|c| {
+                            c.ability.contains("センター")
+                                || c.ability.contains("左")
+                                || c.ability.contains("右")
+                        });
+                        if !slot_sensitive {
+                            if center_empty && s_idx != 1 {
+                                continue;
+                            }
+                            if !seen_empty_card.insert(cid) {
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+            filtered.push(idx);
+        }
+        filtered
+    } else {
+        root_keep_raw
+    };
     let mut best_idx = pass_idx.unwrap_or(root_keep[0]);
     let mut best_val = cheap_next_board_score(gs, me, db);
     // Add live-phase pass check for fast rollout awareness of immediate checks.
@@ -2297,6 +2366,46 @@ pub fn choose_main_action_2ply(gs: &GameState, actions: &[Action], me: u8) -> Ac
         }
     }
 
+    actions[best_idx].clone()
+}
+
+/// 1-ply exact-`v15` Main-phase actor for inner `v18` rollouts (`V18_ROLLOUT_V15=1`):
+/// evaluates every distinct root action with `v15`'s exact `evaluate_end_of_main`
+/// (including `live_game` B6/B7/B9, Baton-ladder unlock, `hand_v`, and `opp_blades`)
+/// without running Pass 2/3 DAG (~4x faster than full `choose_main_action`, and
+/// eliminates the pre-v14 `v8_live` / hand-blind / Baton-blind bias of
+/// `choose_main_action_fast`).
+pub fn choose_main_action_1ply_v15(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    if actions.len() <= 1 || gs.current_phase != Phase::Main || gs.has_pending_choice() {
+        return crate::bot::strategy_v8::choose_action(gs, actions, me);
+    }
+    let _v15 = V15LiveGuard::enter();
+    let db = &gs.card_database;
+    let pass_idx = actions
+        .iter()
+        .position(|a| a.action_type == ActionType::Pass);
+    let root_keep = deduplicate_main_actions(actions);
+    let root_deck = gs.seat_player(me).main_deck.cards.clone();
+    let root_refreshed = gs.seat_player(me).deck_refreshed_this_turn;
+
+    let mut best_idx = pass_idx.unwrap_or(root_keep[0]);
+    let mut best_val = evaluate_end_of_main(gs, Some(&root_deck), root_refreshed, me, db);
+
+    for &r_idx in &root_keep {
+        if actions[r_idx].action_type == ActionType::Pass {
+            continue;
+        }
+        let mut child = gs.sim_clone();
+        if crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]).is_err() {
+            continue;
+        }
+        settle_main_clone_fast(&mut child, me);
+        let val = evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db);
+        if val > best_val + 1e-6 {
+            best_val = val;
+            best_idx = r_idx;
+        }
+    }
     actions[best_idx].clone()
 }
 
