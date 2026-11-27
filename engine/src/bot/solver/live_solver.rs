@@ -458,6 +458,7 @@ fn estimate_live_success_score_bonus(
 const SIM_NEED_LIVE: u8 = 1;
 const SIM_NEED_STAGE: u8 = 2;
 const SIM_NEED_OPP_STAGE: u8 = 4;
+const SIM_NEED_STAGE_PAID_LS: u8 = 8;
 
 thread_local! {
     /// `needs_live_start_sim` asks the same three questions about the same card
@@ -489,16 +490,26 @@ fn sim_need_flags(cid: i16, db: &CardDatabase) -> u8 {
             {
                 flags |= SIM_NEED_LIVE;
             }
-            if ab.contains("ライブ開始時")
-                || ab.contains("ライブ中")
+            let has_stage_const = ab.contains("ライブ中")
                 || ab.contains("ライブカード置き場")
                 || (ab.contains("常時")
                     && (ab.contains("ライブ")
-                        || (ab.contains("手札") && !ab.contains("手札にあるこの"))))
-            {
+                        || (ab.contains("手札") && !ab.contains("手札にあるこの"))));
+            if has_stage_const {
                 flags |= SIM_NEED_STAGE;
+            } else if ab.contains("ライブ開始時") {
+                // If the card's ONLY LiveStart trigger requires paying energy,
+                // it cannot fire when `active_energy == 0`.
+                if ab.contains("icon_energy") && ab.matches("ライブ開始時").count() == 1 {
+                    flags |= SIM_NEED_STAGE_PAID_LS;
+                } else {
+                    flags |= SIM_NEED_STAGE;
+                }
             }
-            if ab.contains("ライブ開始時") || ab.contains("ライブ中") {
+            // `trigger_live_start_abilities(&mut sim, &me_id)` only scans `me_id`'s
+            // own stage; an opponent stage card can only affect `me`'s projection
+            // via a `ライブ中` constant modifier, never via opponent `ライブ開始時`.
+            if ab.contains("ライブ中") {
                 flags |= SIM_NEED_OPP_STAGE;
             }
         }
@@ -514,12 +525,18 @@ fn needs_live_start_sim(gs: &GameState, me: u8, db: &CardDatabase, live_ids: &[i
     {
         return true;
     }
-    if gs
-        .seat_player(me)
+    let me_p = gs.seat_player(me);
+    let has_active_e = me_p.energy_zone.active_count() > 0;
+    let stage_mask = if has_active_e {
+        SIM_NEED_STAGE | SIM_NEED_STAGE_PAID_LS
+    } else {
+        SIM_NEED_STAGE
+    };
+    if me_p
         .stage
         .stage
         .iter()
-        .any(|&cid| sim_need_flags(cid, db) & SIM_NEED_STAGE != 0)
+        .any(|&cid| sim_need_flags(cid, db) & stage_mask != 0)
     {
         return true;
     }

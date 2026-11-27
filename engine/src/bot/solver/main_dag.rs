@@ -1051,6 +1051,25 @@ pub fn evaluate_end_of_main_parts(
         0.0
     };
 
+    // `V15_RAMP_PROFILE=1`: isolated `DeckArchetype::RampBig` energy + Baton-ladder
+    // weight from `deck_profile.rs` (without `hand_cost_scale` hoarding).
+    static RAMP_PROFILE_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let ramp_profile_adj = if *RAMP_PROFILE_ON.get_or_init(|| variant::env_flag("V15_RAMP_PROFILE"))
+    {
+        let prof = super::deck_profile::profile_for_player(sim, me, db);
+        if prof.archetype == super::deck_profile::DeckArchetype::RampBig {
+            let mut adj = 0.015 * total_energy;
+            if best_unlocked_hand_cost > next_energy {
+                adj += 0.0025 * (best_unlocked_hand_cost as f64);
+            }
+            adj
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+
     // Board power in score-band units (hearts + 0.75 * blades) + stage cost ladder
     // + Baton reachability + color synergy with hand/deck lives.
     let board_power = hearts + 0.75 * blades;
@@ -1070,6 +1089,7 @@ pub fn evaluate_end_of_main_parts(
         + realized_payoff
         + deck_profile_adj
         + ls_energy_reserve
+        + ramp_profile_adj
         - 0.020 * opp_blades;
 
     if let Some(learned) = learned_value_term(sim, me, db) {

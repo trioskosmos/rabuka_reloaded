@@ -171,6 +171,19 @@ pub fn top_mulligan_masks(
         if r.is_any_live { dk_any_l += 1; }
     }
 
+    // `V15_MULL_PROFILE=1`: adapt Mulligan curve weights to `me`'s structural
+    // `DeckProfile` (Aggro -> prioritize T1 + early Live; RampBig -> prioritize
+    // energy-ramp cards, T2 Baton bridge, and T3 finisher).
+    let mull_profile_on = crate::bot::solver::variant::env_once!(
+        bool,
+        crate::bot::solver::variant::env_flag("V15_MULL_PROFILE")
+    );
+    let deck_prof = if mull_profile_on {
+        Some(super::deck_profile::profile_for_player(gs, me, db))
+    } else {
+        None
+    };
+
     let total_masks = 1u32 << h_len;
     let mut scored: Vec<(u32, f64)> = Vec::with_capacity(total_masks as usize);
 
@@ -331,10 +344,34 @@ pub fn top_mulligan_masks(
 
         // Curve-weighted objective: T1 play is essential (3.5), T2 baton/curve (2.0),
         // T2 passable live (1.8), T3 finisher (0.8), plus color synergy and T1->T2 Baton bridge.
-        let score = 3.5 * p_t1 + 2.0 * p_t2 + 1.8 * p_live + 0.8 * p_t3
+        let (w_t1, w_t2, w_live, w_t3, ramp_bonus) = if let Some(prof) = deck_prof {
+            let mut rb = 0.0f64;
+            if prof.energy_ramp_count >= 4 {
+                let kept_ramp = (0..h_len).any(|i| {
+                    (mask & (1u32 << i)) == 0
+                        && db.get_card(hand[i]).is_some_and(|c| {
+                            let ab: &str = &c.ability;
+                            ab.contains("エネルギーデッキから")
+                                || (ab.contains("エネルギー") && ab.contains("アクティブ"))
+                        })
+                });
+                if kept_ramp {
+                    rb = 0.35;
+                }
+            }
+            match prof.archetype {
+                super::deck_profile::DeckArchetype::Aggro => (3.8, 1.8, 2.1, 0.4, rb),
+                super::deck_profile::DeckArchetype::RampBig => (3.5, 2.3, 1.5, 1.1, rb),
+                super::deck_profile::DeckArchetype::Midrange => (3.5, 2.0, 1.8, 0.8, rb),
+            }
+        } else {
+            (3.5, 2.0, 1.8, 0.8, 0.0)
+        };
+        let score = w_t1 * p_t1 + w_t2 * p_t2 + w_live * p_live + w_t3 * p_t3
             + 0.22 * best_color_match
             + baton_bridge_bonus
             + guide_bonus
+            + ramp_bonus
             - excess_t3
             - excess_live
             - excess_t1

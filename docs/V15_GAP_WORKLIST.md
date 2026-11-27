@@ -819,8 +819,19 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
         **+2.25 pp on `nijigaku_cup`** (`273–127 → 282–118`, P1 +3.0 pp p=0.070, P2 +1.5 pp), neutral on `5CP3Z idou` / `bp8_2K6640`,
         −3.5 pp on `aqours_cup` (`302–98 → 288–112`, from `hand_cost_scale` over-hoarding).
       - `V15_LS_ENERGY_RESERVE=1` (isolated paid `ライブ開始時` active-energy reservation):
-        2,000g paired across 5 cells (incl. `nijigaku_cup` holdout s23) — neutral (`p>=0.50` on all 10 cells), isolating the
-        `nijigaku_cup` gain to the `RampBig` energy + Baton-ladder weight.
+        2,000g paired across 5 cells (incl. `nijigaku_cup` holdout s23) — neutral (`p>=0.50` on all 10 cells).
+      - `V15_RAMP_PROFILE=1` (isolated `DeckArchetype::RampBig` energy + Baton-ladder weight):
+        2,400g paired across 6 cells — `+10` on `nijigaku_cup` s11 did not reproduce on holdout s23 (`−4`) or
+        `aqours_cup` (`−7`), pooling `−1` net (neutral). Stays OFF.
+      - `V15_MULL_PROFILE=1` (`DeckProfile`-driven Mulligan weights in `mulligan.rs`):
+        2,000g paired across 5 cells — `−7` net (neutral). Stays OFF.
+    - **Promoted lossless `proj::sim` fast-path (`live_solver.rs`, DEFAULT ON):**
+      Removed dead opponent `ライブ開始時` from `SIM_NEED_OPP_STAGE` (`trigger_live_start_abilities(&mut sim, &me_id)`
+      only scans `me_id`'s stage) and added `SIM_NEED_STAGE_PAID_LS` to skip `proj::sim` for paid-only `ライブ開始時`
+      stage cards when `active_energy == 0`. Paired 1,600g `v15 vs v8` across 4 decks: **+7 net** (`aqours_cup`
+      `301→304`, `nijigaku_cup` `273→274`, `5CP3Z idou` bit-identical `297`, `bp8_2K6640` `268→271`, 0 regressions
+      across all 8 seat cells) and ~4–6% faster; `v18 vs v15` `5CP3Z idou` bit-identical `113–87 (56.5%)`,
+      `aqours_cup` `18–22` (up from `16–24`), 0 draws, 0 timeouts.
   - **`v19` (`BotKind::V19`, Exact Paired-CRN Adaptive Engine Search — 100% zero-ML, zero card-ID hardcoding):**
     Implemented in `pimc::choose_action_v19` and wired in `registry.rs`:
     (1) unbiased candidate set (`V19_TOPK=3`, `V19_GAP=0.20` + `UseAbility`/`Pass`
