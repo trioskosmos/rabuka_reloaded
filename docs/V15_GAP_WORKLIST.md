@@ -798,7 +798,9 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
       cut `dets=12` time **1.41×** (`328s → 233s`, `103–97 / 51.5%`), and at `DETS=20` hit **117–83 (58.5%)** on
       `5CP3Z idou` s11, but pooled **386–334 (53.61%)** across the 720g 4-cell suite vs **392–328 (54.44%)** for
       full-sim `dets=12` (and timed out on 8/60 `aqours_cup` P1 games at `dets=20`). Both stay default OFF.
-      Other OFF arms: `V18_LIVE_MODE=3` (`56–44` in `146.4s` vs `58–42` in `151.6s`),
+      Other OFF arms: `V18_RICH_FAST_LEAF=1` (`aqours_cup` 40g `17–23` vs `16–24`, `nijigaku_cup` 120g `59–61` vs `59–61`,
+      `5CP3Z idou` 200g `106–94 / 53.0%` vs `113–87 / 56.5%` → pooled 360g `182–178` vs `188–172`),
+      `V18_LIVE_MODE=3` (`56–44` in `146.4s` vs `58–42` in `151.6s`),
       `V18_RACE=1` (`6..20, z=1.75`: `107–93 / 53.5%` in `479s`), `V18_ROLLOUT_V15=1`
       (`dets=12` `5CP3Z idou`: `106–94 / 53.0%` in `459s`; `dets=8` `hasunosora_cup`: `65–55 / 54.2%`),
       `V18_NARROW_FULL=1` (`104–96 / 52.0%` in `291s`), `V18_PER_SEAT_FULL=1 + V18_NARROW_FULL=1`

@@ -1456,6 +1456,85 @@ fn advance_to_next_turn_main(sim: &GameState, me: u8) -> GameState {
     next
 }
 
+/// Richer O(1) rollout board score (`V18_RICH_FAST_LEAF=1`): adds `v15`'s
+/// `hand_v` (live/member card advantage for draw/tutor/recovery engines),
+/// `hand_unlock_bonus` (4->9->13->15 Baton ladder reachability), and
+/// `-0.020 * opp_blades` disruption to `cheap_next_board_score` at ~0.2 us cost.
+fn rich_fast_board_score(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let p = sim.seat_player(me);
+    let (hearts_i, board_hearts) = v8_model::hearts_and_pool(sim, me, db);
+    let hearts = hearts_i as f64;
+    let blades = v8_model::active_blades(sim, me, db) as f64;
+    let opp_blades = v8_model::active_blades(sim, 1 - me, db) as f64;
+    let stage_cost = v8_model::stage_cost(sim, me, db) as f64;
+    let total_energy = p.energy_zone.cards.len() as f64;
+    let next_energy = (p.energy_zone.cards.len() as i32 + 1).min(12);
+    let max_stage_cost = p
+        .stage
+        .stage
+        .iter()
+        .filter(|&&c| c >= 0)
+        .filter_map(|&c| db.get_card(c).and_then(|card| card.cost))
+        .map(i32::from)
+        .max()
+        .unwrap_or(0);
+    let next_budget = next_energy + max_stage_cost;
+
+    let mut best_color_match = 0.0f64;
+    let mut best_unlocked_hand_cost = 0i32;
+    let mut lives = 0usize;
+    let mut hand_v = 0.0f64;
+    for &cid in &p.hand.cards {
+        let Some(card) = db.get_card(cid) else { continue };
+        match card.card_type {
+            CardType::Live => {
+                lives += 1;
+                hand_v += if lives <= 2 { 0.045 } else { 0.012 };
+                let need = v8_model::life_need(sim, cid);
+                let mut total_req = 0i32;
+                let mut covered = 0i32;
+                for c in 1..=6 {
+                    let req = i32::from(need[c].max(0));
+                    total_req += req;
+                    covered += req.min(i32::from(board_hearts[c].max(0)));
+                }
+                if total_req > 0 {
+                    let rem = (total_req - covered).max(0);
+                    covered += rem.min(i32::from(board_hearts[7].max(0)));
+                    best_color_match = best_color_match.max(covered as f64 / total_req as f64);
+                }
+            }
+            CardType::Member => {
+                let c = i32::from(card.cost.unwrap_or(0));
+                if c > max_stage_cost && c <= next_budget && c > best_unlocked_hand_cost {
+                    best_unlocked_hand_cost = c;
+                }
+                let ab = if card.ability.trim().is_empty() { 0.0 } else { 0.004 };
+                hand_v += 0.004 + ab;
+            }
+            CardType::Energy => {
+                hand_v += 0.020;
+            }
+        }
+    }
+
+    let hand_unlock_bonus = if best_unlocked_hand_cost > next_energy {
+        0.0075 * (best_unlocked_hand_cost as f64)
+    } else {
+        0.0
+    };
+
+    let (w_power, w_cost, w_color) = leaf_weights();
+    w_power * (hearts + 0.75 * blades)
+        + w_cost * stage_cost
+        + 0.010 * (max_stage_cost as f64)
+        + 0.065 * total_energy
+        + w_color * best_color_match
+        + hand_unlock_bonus
+        + hand_v
+        - 0.020 * opp_blades
+}
+
 fn cheap_next_board_score(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
     let p = sim.seat_player(me);
     let hearts = v8_model::supply_hearts(sim, me, db) as f64;
@@ -2271,8 +2350,14 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
     };
     let fast_nosim: bool =
         variant::env_once!(bool, variant::env_flag("V18_FAST_NOSIM"));
+    let rich_leaf: bool =
+        variant::env_once!(bool, variant::env_flag("V18_RICH_FAST_LEAF"));
     let mut best_idx = pass_idx.unwrap_or(root_keep[0]);
-    let mut best_val = cheap_next_board_score(gs, me, db);
+    let mut best_val = if rich_leaf {
+        rich_fast_board_score(gs, me, db)
+    } else {
+        cheap_next_board_score(gs, me, db)
+    };
     // Add live-phase pass check for fast rollout awareness of immediate checks.
     let base_live = if fast_nosim {
         live_solver::evaluate_live_phase_value_fast_nosim(gs, me, db)
@@ -2299,7 +2384,12 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
             } else {
                 live_solver::evaluate_live_phase_value_fast(&child, me, db)
             };
-            cheap_next_board_score(&child, me, db) + lv
+            let bv = if rich_leaf {
+                rich_fast_board_score(&child, me, db)
+            } else {
+                cheap_next_board_score(&child, me, db)
+            };
+            bv + lv
         };
         let _ = &mut child;
         if val > best_val + 1e-6 {
