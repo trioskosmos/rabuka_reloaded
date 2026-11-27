@@ -653,12 +653,14 @@ struct V18RolloutCfg {
     rollout_v15: bool,
     per_seat_full: bool,
     narrow_full: bool,
+    tail_fast_live: bool,
 }
 
 fn rollout_action_v18(
     sim: &GameState,
     actions: &[Action],
     db: &CardDatabase,
+    start_turn: u8,
     full_main: &mut [bool; 2],
     full_choice: &mut [bool; 2],
     cfg: V18RolloutCfg,
@@ -676,13 +678,21 @@ fn rollout_action_v18(
         Phase::MulliganFirstAttacker | Phase::MulliganSecondAttacker => {
             super::mulligan::choose_mulligan_heuristic(sim, actions, db)
         }
-        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => match cfg.live_mode {
-            1 => live_solver::choose_live_set_fast(sim, actions, db),
-            3 => live_solver::choose_live_set_fast_synergy(sim, actions, db),
-            _ => super::live_game::choose_live_set_v15(sim, actions, db),
-        },
+        Phase::LiveCardSetFirstAttacker | Phase::LiveCardSetSecondAttacker => {
+            let _t = crate::timer::Timer::start("v18::act_live");
+            if cfg.tail_fast_live && sim.turn_number > start_turn {
+                live_solver::choose_live_set_fast_nosim(sim, actions, db)
+            } else {
+                match cfg.live_mode {
+                    1 => live_solver::choose_live_set_fast(sim, actions, db),
+                    3 => live_solver::choose_live_set_fast_synergy(sim, actions, db),
+                    _ => super::live_game::choose_live_set_v15(sim, actions, db),
+                }
+            }
+        }
         Phase::Main => {
             if sim.has_pending_choice() {
+                let _t = crate::timer::Timer::start("v18::act_main_choice");
                 if choice_eval::is_choice_prompt(sim, actions) && full_choice[seat_slot] {
                     full_choice[seat_slot] = false;
                     choice_eval::choose_main_choice_action(sim, actions, actor)
@@ -690,6 +700,7 @@ fn rollout_action_v18(
                     main_dag::choose_fast_in_dag_choice(sim, actions, actor)
                 }
             } else if full_main[seat_slot] {
+                let _t = crate::timer::Timer::start("v18::act_full_main");
                 full_main[seat_slot] = false;
                 if cfg.narrow_full {
                     main_dag::choose_main_action_narrow(sim, actions, actor)
@@ -697,8 +708,10 @@ fn rollout_action_v18(
                     main_dag::choose_main_action(sim, actions, actor)
                 }
             } else if cfg.rollout_v15 {
+                let _t = crate::timer::Timer::start("v18::act_1ply_v15");
                 main_dag::choose_main_action_1ply_v15(sim, actions, actor)
             } else {
+                let _t = crate::timer::Timer::start("v18::act_fast_main");
                 main_dag::choose_main_action_fast(sim, actions, actor)
             }
         }
@@ -707,6 +720,7 @@ fn rollout_action_v18(
         | Phase::LiveVictoryDetermination
             if choice_eval::is_choice_prompt(sim, actions) =>
         {
+            let _t = crate::timer::Timer::start("v18::act_perf_choice");
             choice_eval::choose_choice_action(sim, actions, actor)
         }
         _ => main_dag::choose_fast_in_dag_choice(sim, actions, actor),
@@ -769,7 +783,10 @@ fn rollout_full_game_v18(
         if sim.game_result != GameResult::Ongoing || sim.turn_number >= target_turn {
             break;
         }
-        let acts = game_setup::generate_possible_actions(sim);
+        let acts = {
+            let _t = crate::timer::Timer::start("v18::rollout_gen");
+            game_setup::generate_possible_actions(sim)
+        };
         if acts.is_empty() {
             break;
         }
@@ -777,11 +794,16 @@ fn rollout_full_game_v18(
             sim,
             &acts,
             &db,
+            start_turn,
             &mut full_main,
             &mut full_choice,
             cfg,
         );
-        if crate::bin_common::execute_and_settle(sim, &chosen).is_err() {
+        let ok = {
+            let _t = crate::timer::Timer::start("v18::rollout_exec");
+            crate::bin_common::execute_and_settle(sim, &chosen).is_ok()
+        };
+        if !ok {
             break;
         }
     }
@@ -856,11 +878,14 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
         super::variant::env_once!(bool, super::variant::env_flag("V18_NARROW_FULL"));
     let bayes_det: bool =
         super::variant::env_once!(bool, super::variant::env_flag("V18_BAYES_DET"));
+    let tail_fast_live: bool =
+        super::variant::env_once!(bool, super::variant::env_flag("V18_TAIL_FAST_LIVE"));
     let rcfg = V18RolloutCfg {
         live_mode,
         rollout_v15,
         per_seat_full,
         narrow_full,
+        tail_fast_live,
     };
     let use_race: bool = super::variant::env_once!(bool, super::variant::env_flag("V18_RACE"));
     let race_min: usize = super::variant::env_once!(

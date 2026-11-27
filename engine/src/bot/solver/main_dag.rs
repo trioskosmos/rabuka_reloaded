@@ -2269,21 +2269,39 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
     } else {
         root_keep_raw
     };
+    let fast_nosim: bool =
+        variant::env_once!(bool, variant::env_flag("V18_FAST_NOSIM"));
     let mut best_idx = pass_idx.unwrap_or(root_keep[0]);
     let mut best_val = cheap_next_board_score(gs, me, db);
     // Add live-phase pass check for fast rollout awareness of immediate checks.
-    let base_live = live_solver::evaluate_live_phase_value_fast(gs, me, db);
+    let base_live = if fast_nosim {
+        live_solver::evaluate_live_phase_value_fast_nosim(gs, me, db)
+    } else {
+        live_solver::evaluate_live_phase_value_fast(gs, me, db)
+    };
     best_val += base_live;
 
     for &r_idx in &root_keep {
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
-        let mut child = gs.sim_clone();
-        let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
-        settle_main_clone_fast(&mut child, me);
-        let val = cheap_next_board_score(&child, me, db)
-            + live_solver::evaluate_live_phase_value_fast(&child, me, db);
+        let mut child = {
+            let _t = crate::timer::Timer::start("fast_main::clone_exec");
+            let mut c = gs.sim_clone();
+            let _ = crate::bin_common::execute_and_settle(&mut c, &actions[r_idx]);
+            settle_main_clone_fast(&mut c, me);
+            c
+        };
+        let val = {
+            let _t = crate::timer::Timer::start("fast_main::eval");
+            let lv = if fast_nosim {
+                live_solver::evaluate_live_phase_value_fast_nosim(&child, me, db)
+            } else {
+                live_solver::evaluate_live_phase_value_fast(&child, me, db)
+            };
+            cheap_next_board_score(&child, me, db) + lv
+        };
+        let _ = &mut child;
         if val > best_val + 1e-6 {
             best_val = val;
             best_idx = r_idx;

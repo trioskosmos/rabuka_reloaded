@@ -784,12 +784,21 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
       wall-clock speedup** (`64.7s → 15.9s`, `1.59s/game`).
     - **Empty-slot symmetry dedup with Center-first preference in `choose_main_action_fast` (`V18_OLD_EMPTY_DEDUP=1` opt-out):**
       Collapses duplicate empty-slot placements for slot-agnostic members (preferring slot 1 / Center when empty).
-      Paired both-seats vs post-B10 `v15` (720g, 3 decks + holdout seed, 0 draws):
+      Paired both-seats vs post-B10 `v15` (1,000g, 6 decks + holdout seed, 0 draws, 0 timeouts):
       `5CP3Z idou` s11 **113–87 (56.5%, P1 62–38, P2 51–49)**, `5CP3Z idou` s23 **107–93 (53.5%)**,
-      `hasunosora_cup` s11 **107–93 (53.5%)**, `bp8_2K6640` s11 **65–55 (54.2%)**.
-      Pooled **392–328 (54.44%, +4.44 pp, p=0.017)**; matched 600g **327–273 (54.50%, +0.83 pp over old `v18`)**,
-      4/4 cells ≥ 53.5%.
-    - **`v18` ablations (all default OFF):** `V18_LIVE_MODE=3` (`56–44` in `146.4s` vs `58–42` in `151.6s`),
+      `hasunosora_cup` s11 **107–93 (53.5%)**, `bp8_2K6640` s11 **65–55 (54.2%)**,
+      `muse_cup` s11 **66–54 (55.0%, P1 33–27, P2 33–27)**, `nijigaku_cup` s11 `59–61 (49.2%)`,
+      `aqours_cup` s11 `16–24 (40.0%, 40g, 0 timeouts)`.
+      Pooled **533–467 (53.30%, +3.30 pp, p=0.037)** across 1,000g / 6 decks (matched 600g **327–273 = 54.50%**,
+      +0.83 pp over old `v18`; 4-deck core 720g **392–328 = 54.44%, p=0.017**).
+    - **`v18` profiling & speed ablations (all default OFF):** `--features profiling` (5g `5CP3Z idou`, 38.4s
+      single-threaded) attributed `v18` wall time to `act_fast_main` 31.9%, `act_full_main` 28.3%, `act_live`
+      22.7% (93% `proj::sim`), `act_main_choice` 11.9%, `rollout_exec` 1.9% — **`proj::sim` = 43.0% of total**.
+      Skipping `proj::sim` in `choose_main_action_fast` + tail turns (`V18_FAST_NOSIM=1 + V18_TAIL_FAST_LIVE=1`)
+      cut `dets=12` time **1.41×** (`328s → 233s`, `103–97 / 51.5%`), and at `DETS=20` hit **117–83 (58.5%)** on
+      `5CP3Z idou` s11, but pooled **386–334 (53.61%)** across the 720g 4-cell suite vs **392–328 (54.44%)** for
+      full-sim `dets=12` (and timed out on 8/60 `aqours_cup` P1 games at `dets=20`). Both stay default OFF.
+      Other OFF arms: `V18_LIVE_MODE=3` (`56–44` in `146.4s` vs `58–42` in `151.6s`),
       `V18_RACE=1` (`6..20, z=1.75`: `107–93 / 53.5%` in `479s`), `V18_ROLLOUT_V15=1`
       (`dets=12` `5CP3Z idou`: `106–94 / 53.0%` in `459s`; `dets=8` `hasunosora_cup`: `65–55 / 54.2%`),
       `V18_NARROW_FULL=1` (`104–96 / 52.0%` in `291s`), `V18_PER_SEAT_FULL=1 + V18_NARROW_FULL=1`

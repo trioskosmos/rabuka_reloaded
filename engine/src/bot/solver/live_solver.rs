@@ -551,7 +551,8 @@ pub(crate) fn project_live_start_full_cached(
         }
     }
 
-    let sim_owned: Option<GameState> = if needs_live_start_sim(gs, me, db, &live_ids) {
+    let skip_sim = SKIP_LIVE_START_SIM.with(|c| c.get());
+    let sim_owned: Option<GameState> = if !skip_sim && needs_live_start_sim(gs, me, db, &live_ids) {
         let _t = crate::timer::Timer::start("proj::sim");
         // Fair-shuffled root so Rule 8.2.2 draw-on-set and LiveStart draw/peek
         // abilities never read the real top of `main_deck`.
@@ -1044,10 +1045,46 @@ pub fn evaluate_live_phase_value(gs: &GameState, me: u8, db: &CardDatabase) -> f
     val
 }
 
+thread_local! {
+    static SKIP_LIVE_START_SIM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+struct NoSimGuard(bool);
+impl NoSimGuard {
+    fn enter() -> Self {
+        let prev = SKIP_LIVE_START_SIM.with(|c| c.replace(true));
+        Self(prev)
+    }
+}
+impl Drop for NoSimGuard {
+    fn drop(&mut self) {
+        SKIP_LIVE_START_SIM.with(|c| c.set(self.0));
+    }
+}
+
 /// Ultra-fast 1-live value estimate for inner `v12` PIMC rollout steps.
 pub fn evaluate_live_phase_value_fast(gs: &GameState, me: u8, db: &CardDatabase) -> f64 {
     let (_, _, val, _) = solve_live_set(gs, me, db, false, 1);
     val
+}
+
+/// Same as [`evaluate_live_phase_value_fast`], but skips the `proj::sim`
+/// Live-Start `GameState` clone+simulation (keeps exact hypergeometric `proj::dp`).
+pub fn evaluate_live_phase_value_fast_nosim(gs: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    let _g = NoSimGuard::enter();
+    let (_, _, val, _) = solve_live_set(gs, me, db, false, 1);
+    val
+}
+
+/// Fast live-set selector for rollout tail turns (`turn > start_turn`) that
+/// skips `proj::sim` while keeping exact hypergeometric pass DP.
+pub fn choose_live_set_fast_nosim(gs: &GameState, actions: &[Action], db: &CardDatabase) -> Action {
+    let _g = NoSimGuard::enter();
+    let me = gs.active_player_index();
+    let (lives, junk, _, _) = solve_live_set(gs, me, db, false, 2);
+    let mut desired = lives;
+    desired.extend(junk);
+    emit_live_set(gs, actions, &desired)
 }
 
 /// True when the board or hand carries an explicit multi-live trigger
