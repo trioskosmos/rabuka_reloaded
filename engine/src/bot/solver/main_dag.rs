@@ -978,6 +978,79 @@ pub fn evaluate_end_of_main_parts(
         0.0
     };
 
+    // `V15_DECK_PROFILE=1`: 100% card-ID-free structural deck play-pattern
+    // adjustments grounded in Japanese Loveca doctrine (Aggro / RampBig /
+    // Midrange, hand-size cost-scaling members, and paid LiveStart reservation).
+    static DECK_PROFILE_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let deck_profile_adj = if *DECK_PROFILE_ON.get_or_init(|| variant::env_flag("V15_DECK_PROFILE")) {
+        let prof = super::deck_profile::profile_for_player(sim, me, db);
+        let mut adj = 0.0f64;
+        match prof.archetype {
+            super::deck_profile::DeckArchetype::RampBig => {
+                adj += 0.015 * total_energy;
+                if best_unlocked_hand_cost > next_energy {
+                    adj += 0.0025 * (best_unlocked_hand_cost as f64);
+                }
+            }
+            super::deck_profile::DeckArchetype::Aggro => {
+                adj -= 0.003 * stage_cost;
+            }
+            super::deck_profile::DeckArchetype::Midrange => {}
+        }
+        // Hand-size cost-scaling members in hand (e.g. `手札1枚につき` -1 cost):
+        // each other card in hand directly saves 1 energy when deploying it.
+        if prof.hand_cost_scale_count > 0
+            && p.hand.cards.iter().any(|&cid| {
+                db.get_card(cid).is_some_and(|c| {
+                    c.card_type == CardType::Member
+                        && (c.ability.contains("手札1枚につき")
+                            || c.ability.contains("手札１枚につき"))
+                })
+            })
+        {
+            adj += 0.012 * (p.hand.cards.len().saturating_sub(1) as f64);
+        }
+        // Paid LiveStart energy reservation: when a staged active member carries
+        // a paid `ライブ開始時` ability and `me` holds a Live, reward keeping at
+        // least 1 active energy instead of spending down to 0 on a marginal body.
+        if prof.live_start_energy_count > 0 && lives > 0 && p.energy_zone.active_count() >= 1 {
+            let has_paid_ls_on_stage = p.stage.stage.iter().any(|&cid| {
+                cid >= 0
+                    && sim.mods.get_orientation_modifier(cid) != Some("wait")
+                    && db.get_card(cid).is_some_and(|c| {
+                        c.ability.contains("ライブ開始時") && c.ability.contains("icon_energy")
+                    })
+            });
+            if has_paid_ls_on_stage {
+                adj += 0.018;
+            }
+        }
+        adj
+    } else {
+        0.0
+    };
+
+    // `V15_LS_ENERGY_RESERVE=1`: when a staged active member carries a paid
+    // `ライブ開始時` ability (`icon_energy`) and `me` holds a Live, reward
+    // keeping at least 1 active energy instead of spending down to 0 on a
+    // marginal body (directly targets `game_001.txt` L64-69 `insufficient_energy`).
+    static LS_ENERGY_RES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let ls_energy_reserve = if *LS_ENERGY_RES.get_or_init(|| variant::env_flag("V15_LS_ENERGY_RESERVE"))
+        && lives > 0
+        && p.energy_zone.active_count() >= 1
+    {
+        let has_paid_ls_on_stage = p.stage.stage.iter().any(|&cid| {
+            cid >= 0
+                && sim.mods.get_orientation_modifier(cid) != Some("wait")
+                && db.get_card(cid).is_some_and(|c| {
+                    c.ability.contains("ライブ開始時") && c.ability.contains("icon_energy")
+                })
+        });
+        if has_paid_ls_on_stage { 0.018 } else { 0.0 }
+    } else {
+        0.0
+    };
+
     // Board power in score-band units (hearts + 0.75 * blades) + stage cost ladder
     // + Baton reachability + color synergy with hand/deck lives.
     let board_power = hearts + 0.75 * blades;
@@ -995,6 +1068,8 @@ pub fn evaluate_end_of_main_parts(
         + waitroom_recover
         + center_setup_bonus
         + realized_payoff
+        + deck_profile_adj
+        + ls_energy_reserve
         - 0.020 * opp_blades;
 
     if let Some(learned) = learned_value_term(sim, me, db) {

@@ -26,6 +26,7 @@
 pub mod analyze;
 pub mod belief;
 pub mod choice_eval;
+pub mod deck_profile;
 pub mod live_game;
 pub mod live_solver;
 pub mod macro_dp;

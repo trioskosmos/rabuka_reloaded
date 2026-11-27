@@ -541,11 +541,45 @@ pub fn choose_action_v17(gs: &GameState, actions: &[Action], me: u8) -> Action {
         return actions[ranked.first().map(|r| r.0).unwrap_or(0)].clone();
     }
     let top_prior = ranked[0].1;
-    let cands: Vec<(usize, f64)> = ranked
-        .into_iter()
+    let mut cands: Vec<(usize, f64)> = ranked
+        .iter()
+        .copied()
         .filter(|r| (top_prior - r.1) <= gap)
         .take(topk)
         .collect();
+    // `V18_RESCUE=1`: on decks with structural combo/recovery/LiveStart-energy
+    // engines (detected 100% ID-free by `DeckProfile::has_combo_engine`), rescue
+    // the best `UseAbility` and best `Pass` within `0.35` of `top_prior` so
+    // full-game CRN rollouts can evaluate lines that `v15`'s 1-turn leaf prunes.
+    let rescue_mode: u8 = super::variant::env_once!(
+        u8,
+        std::env::var("V18_RESCUE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    );
+    if rescue_mode > 0 && !is_main_choice {
+        let do_rescue = rescue_mode >= 2
+            || super::deck_profile::profile_for_player(gs, me, &gs.card_database)
+                .has_combo_engine();
+        if do_rescue {
+            for target_ty in [
+                crate::game_setup::ActionType::UseAbility,
+                crate::game_setup::ActionType::Pass,
+            ] {
+                if cands.len() >= topk + 1 {
+                    break;
+                }
+                if let Some(&(idx, v)) = ranked.iter().find(|&&(i, v)| {
+                    (top_prior - v) <= 0.35
+                        && actions[i].action_type == target_ty
+                        && !cands.iter().any(|&(ci, _)| ci == i)
+                }) {
+                    cands.push((idx, v));
+                }
+            }
+        }
+    }
     if cands.len() <= 1 {
         return actions[cands[0].0].clone();
     }
@@ -928,11 +962,45 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
         return actions[ranked.first().map(|r| r.0).unwrap_or(0)].clone();
     }
     let top_prior = ranked[0].1;
-    let cands: Vec<(usize, f64)> = ranked
-        .into_iter()
+    let mut cands: Vec<(usize, f64)> = ranked
+        .iter()
+        .copied()
         .filter(|r| (top_prior - r.1) <= gap)
         .take(topk)
         .collect();
+    // `V18_RESCUE=1`: on decks with structural combo/recovery/LiveStart-energy
+    // engines (detected 100% ID-free by `DeckProfile::has_combo_engine`), rescue
+    // the best `UseAbility` and best `Pass` within `0.35` of `top_prior` so
+    // full-game CRN rollouts can evaluate lines that `v15`'s 1-turn leaf prunes.
+    let rescue_mode: u8 = super::variant::env_once!(
+        u8,
+        std::env::var("V18_RESCUE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    );
+    if rescue_mode > 0 && !is_main_choice {
+        let do_rescue = rescue_mode >= 2
+            || super::deck_profile::profile_for_player(gs, me, &gs.card_database)
+                .has_combo_engine();
+        if do_rescue {
+            for target_ty in [
+                crate::game_setup::ActionType::UseAbility,
+                crate::game_setup::ActionType::Pass,
+            ] {
+                if cands.len() >= topk + 1 {
+                    break;
+                }
+                if let Some(&(idx, v)) = ranked.iter().find(|&&(i, v)| {
+                    (top_prior - v) <= 0.35
+                        && actions[i].action_type == target_ty
+                        && !cands.iter().any(|&(ci, _)| ci == i)
+                }) {
+                    cands.push((idx, v));
+                }
+            }
+        }
+    }
     if cands.len() <= 1 {
         return actions[cands[0].0].clone();
     }

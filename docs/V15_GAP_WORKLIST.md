@@ -800,6 +800,8 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
       full-sim `dets=12` (and timed out on 8/60 `aqours_cup` P1 games at `dets=20`). Both stay default OFF.
       Other OFF arms: `V18_RICH_FAST_LEAF=1` (`aqours_cup` 40g `17–23` vs `16–24`, `nijigaku_cup` 120g `59–61` vs `59–61`,
       `5CP3Z idou` 200g `106–94 / 53.0%` vs `113–87 / 56.5%` → pooled 360g `182–178` vs `188–172`),
+      `V18_RESCUE=1` (deck-profile-gated `UseAbility`/`Pass` rescue within `0.35`: `aqours_cup` `18–21–1` vs `16–24`,
+      `nijigaku_cup` `58–61–1` vs `59–61`, 2 timeouts from 4th candidate),
       `V18_LIVE_MODE=3` (`56–44` in `146.4s` vs `58–42` in `151.6s`),
       `V18_RACE=1` (`6..20, z=1.75`: `107–93 / 53.5%` in `479s`), `V18_ROLLOUT_V15=1`
       (`dets=12` `5CP3Z idou`: `106–94 / 53.0%` in `459s`; `dets=8` `hasunosora_cup`: `65–55 / 54.2%`),
@@ -808,6 +810,17 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
       `GAP=0.10, DETS=20, PRIOR_W=0.10` (`5CP3Z idou` s11 `111–89 / 55.5%`, s23 `102–98 / 51.0%`,
       `hasunosora_cup` s11 `105–95 / 52.5%`, `bp8_2K6640` s11 `61–59 / 50.8%` → matched 600g `318–282 / 53.00%`
       vs `v18` default `322–278 / 53.67%`).
+    - **Game-reading & Deck-Pattern (`deck_profile.rs`, 100% card-ID-free) `v15` arms (paired `--vs`, 200g/seat, all default OFF):**
+      - `V15_REFRESH_FIX=1` (pending set-draws + `>=` Rule 10.2.2.1 refresh boundary in `estimate_live_success_score_bonus`):
+        1,600g paired across 4 decks — neutral (`p=1.00` on all 8 cells).
+      - `V15_LIVE_START_UTIL=1` (realized hand/energy/opp-blade delta from `proj::sim` `LiveStart` abilities):
+        1,600g paired across 4 decks — neutral (`p=1.00` on all 8 cells).
+      - `V15_DECK_PROFILE=1` (structural `Aggro`/`RampBig`/`Midrange` + `hand_cost_scale` + `live_start_energy` profiler in `deck_profile.rs`):
+        **+2.25 pp on `nijigaku_cup`** (`273–127 → 282–118`, P1 +3.0 pp p=0.070, P2 +1.5 pp), neutral on `5CP3Z idou` / `bp8_2K6640`,
+        −3.5 pp on `aqours_cup` (`302–98 → 288–112`, from `hand_cost_scale` over-hoarding).
+      - `V15_LS_ENERGY_RESERVE=1` (isolated paid `ライブ開始時` active-energy reservation):
+        2,000g paired across 5 cells (incl. `nijigaku_cup` holdout s23) — neutral (`p>=0.50` on all 10 cells), isolating the
+        `nijigaku_cup` gain to the `RampBig` energy + Baton-ladder weight.
   - **`v19` (`BotKind::V19`, Exact Paired-CRN Adaptive Engine Search — 100% zero-ML, zero card-ID hardcoding):**
     Implemented in `pimc::choose_action_v19` and wired in `registry.rs`:
     (1) unbiased candidate set (`V19_TOPK=3`, `V19_GAP=0.20` + `UseAbility`/`Pass`

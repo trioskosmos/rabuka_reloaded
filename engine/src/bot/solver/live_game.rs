@@ -729,6 +729,7 @@ struct CandidatePortfolio {
     placeable_lives: usize,
     max_printed_score: i32,
     has_live_success_value: bool,
+    live_start_utility: f64,
     junk_quality_gain: f64,
     hand_lives_after: usize,
 }
@@ -842,9 +843,14 @@ fn continuation_adjustment(
         0.0
     };
 
-    // 5. Non-score LiveSuccess card/energy payoff.
+    // 5. Non-score LiveSuccess card/energy payoff + realized LiveStart utility.
     let ls_bonus = if cand.has_live_success_value {
         cand.p_pass * 0.025
+    } else {
+        0.0
+    };
+    let live_start_bonus = if variant::env_once!(bool, variant::env_flag("V15_LIVE_START_UTIL")) {
+        p_cont * cand.live_start_utility
     } else {
         0.0
     };
@@ -857,7 +863,11 @@ fn continuation_adjustment(
         0.0
     };
 
-    p_cont * (live_dig_credit + filter_credit - burn_cost) + ls_bonus + rider_bonus - closer_pen
+    p_cont * (live_dig_credit + filter_credit - burn_cost)
+        + ls_bonus
+        + live_start_bonus
+        + rider_bonus
+        - closer_pen
 }
 
 /// Solve an `m x n` zero-sum matrix `M[i][j]` (row player maximizes, column
@@ -1039,6 +1049,7 @@ fn solve_live_set_adversarial_inner(
         placeable_lives: 0,
         max_printed_score: 0,
         has_live_success_value: false,
+        live_start_utility: 0.0,
         junk_quality_gain: fold_gain,
         hand_lives_after: total_hand_lives.saturating_sub(fold_cycled_lives),
     });
@@ -1083,6 +1094,7 @@ fn solve_live_set_adversarial_inner(
             placeable_lives: proj.placeable_lives,
             max_printed_score: proj.max_printed_score,
             has_live_success_value: proj.has_live_success_value,
+            live_start_utility: proj.live_start_utility,
             junk_quality_gain: gain,
             hand_lives_after: lives_after,
         });
@@ -1203,6 +1215,7 @@ fn solve_live_set_adversarial_inner(
                         placeable_lives: proj.placeable_lives,
                         max_printed_score: proj.max_printed_score,
                         has_live_success_value: proj.has_live_success_value,
+                        live_start_utility: proj.live_start_utility,
                         junk_quality_gain: gain,
                         hand_lives_after: lives_after,
                     });
@@ -1248,6 +1261,7 @@ fn solve_live_set_adversarial_inner(
                             placeable_lives: proj.placeable_lives,
                             max_printed_score: proj.max_printed_score,
                             has_live_success_value: proj.has_live_success_value,
+                            live_start_utility: proj.live_start_utility,
                             junk_quality_gain: 0.0,
                             hand_lives_after: lives_after,
                         });
@@ -1679,6 +1693,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
         placeable_lives: 0,
         max_printed_score: 0,
         has_live_success_value: false,
+        live_start_utility: 0.0,
         junk_quality_gain: fold_gain,
         hand_lives_after: total_hand_lives.saturating_sub(fold_cycled_lives),
     };
@@ -1816,6 +1831,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
             placeable_lives: proj.placeable_lives,
             max_printed_score: proj.max_printed_score,
             has_live_success_value: proj.has_live_success_value,
+            live_start_utility: proj.live_start_utility,
             junk_quality_gain: gain,
             hand_lives_after: lives_after,
         };
@@ -1897,6 +1913,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
                         placeable_lives: proj.placeable_lives,
                         max_printed_score: proj.max_printed_score,
                         has_live_success_value: proj.has_live_success_value,
+                        live_start_utility: proj.live_start_utility,
                         junk_quality_gain: gain,
                         hand_lives_after: lives_after,
                     };
@@ -1946,6 +1963,7 @@ pub fn evaluate_live_phase_value_v14_ext(gs: &GameState, me: u8, db: &CardDataba
                                 placeable_lives: proj.placeable_lives,
                                 max_printed_score: proj.max_printed_score,
                                 has_live_success_value: proj.has_live_success_value,
+                                live_start_utility: proj.live_start_utility,
                                 junk_quality_gain: 0.0,
                                 hand_lives_after: lives_after,
                             };
@@ -2071,6 +2089,7 @@ pub fn ranked_live_portfolios(
         placeable_lives: 0,
         max_printed_score: 0,
         has_live_success_value: false,
+        live_start_utility: 0.0,
         junk_quality_gain: fold_gain,
         hand_lives_after: total_hand_lives,
     });
@@ -2100,6 +2119,7 @@ pub fn ranked_live_portfolios(
             placeable_lives: proj.placeable_lives,
             max_printed_score: proj.max_printed_score,
             has_live_success_value: proj.has_live_success_value,
+            live_start_utility: proj.live_start_utility,
             junk_quality_gain: gain,
             hand_lives_after: lives_after,
         });
@@ -2141,6 +2161,7 @@ pub fn ranked_live_portfolios(
                         placeable_lives: proj.placeable_lives,
                         max_printed_score: proj.max_printed_score,
                         has_live_success_value: proj.has_live_success_value,
+                        live_start_utility: proj.live_start_utility,
                         junk_quality_gain: gain,
                         hand_lives_after: lives_after,
                     });

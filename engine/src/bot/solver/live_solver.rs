@@ -40,6 +40,10 @@ pub(crate) struct ProjectedCheck {
     pub(crate) unplaceable_lives: usize,
     pub(crate) max_printed_score: i32,
     pub(crate) has_live_success_value: bool,
+    /// Realized non-score resource delta from `LiveStart` abilities that fired
+    /// inside `proj::sim` (hand cards drawn/recovered, energy gained, opp blades
+    /// dropped). Used when `V15_LIVE_START_UTIL=1`.
+    pub(crate) live_start_utility: f64,
 }
 
 #[inline]
@@ -278,12 +282,14 @@ fn estimate_live_success_score_bonus(
     board: &Pool,
     need: &Acc,
     blades: i32,
+    set_draws_pending: usize,
 ) -> i32 {
     let p = sim.seat_player(me);
     let mut bonus = 0i32;
     let mut p_hit_ball_cache: Option<f64> = None;
     let mut sampler_cache: Option<FlipSampler> = None;
     let s9_on = super::variant::env_once!(bool, super::variant::env_flag("V15_S9_SCORE_BONUS"));
+    let refresh_fix = super::variant::env_once!(bool, super::variant::env_flag("V15_REFRESH_FIX"));
 
     for &cid in live_ids {
         let Some(card) = db.get_card(cid) else { continue };
@@ -293,9 +299,17 @@ fn estimate_live_success_score_bonus(
         }
         // Refresh-this-turn score bonus (e.g. PL!S-bp2-022-L: +2 if deck refreshed this turn).
         if txt.contains("リフレッシュ") {
-            // A refresh caused by the yell itself (blades exceed the remaining
-            // deck) happens before this LiveSuccess check resolves.
-            let mid_yell_refresh = blades > p.main_deck.cards.len() as i32;
+            // A refresh caused by set-draws or the yell itself happens before
+            // this LiveSuccess check resolves (Rule 10.2.2.1).
+            let deck_len = p.main_deck.cards.len();
+            let mid_yell_refresh = if refresh_fix {
+                let has_waitroom = !p.waitroom.cards.is_empty() || set_draws_pending > 0;
+                let draw_refresh = set_draws_pending >= deck_len && deck_len > 0 && has_waitroom;
+                let rem_deck = deck_len.saturating_sub(set_draws_pending);
+                draw_refresh || (blades >= rem_deck as i32 && rem_deck > 0 && has_waitroom)
+            } else {
+                blades > deck_len as i32
+            };
             if p.deck_refreshed_this_turn || mid_yell_refresh {
                 if txt.contains("＋２") || txt.contains("+2") {
                     bonus += 2;
@@ -685,7 +699,39 @@ pub(crate) fn project_live_start_full_cached(
             }
         }
     }
-    total_score += estimate_live_success_score_bonus(sim_ref, me, db, &zone_lives, &board, &need, blades);
+    let set_draws_pending = if sim_owned.is_some() {
+        0
+    } else {
+        live_hand_indices.len() + junk_hand_indices.len()
+    };
+    total_score += estimate_live_success_score_bonus(
+        sim_ref,
+        me,
+        db,
+        &zone_lives,
+        &board,
+        &need,
+        blades,
+        set_draws_pending,
+    );
+    let live_start_utility = if let Some(ref sim) = sim_owned {
+        let base_p = gs.seat_player(me);
+        let sim_p = sim.seat_player(me);
+        // Net hand change: set_draw_count removed k and drew k, so any delta > 0
+        // is a realized draw/recovery from LiveStart abilities.
+        let hand_delta = (sim_p.hand.cards.len() as i32 - base_p.hand.cards.len() as i32).clamp(0, 4);
+        let energy_delta =
+            (sim_p.energy_zone.cards.len() as i32 - base_p.energy_zone.cards.len() as i32)
+                .clamp(0, 3);
+        let opp_blade_drop =
+            (v8_model::active_blades(gs, 1 - me, db) - v8_model::active_blades(sim, 1 - me, db))
+                .clamp(0, 6);
+        0.025 * f64::from(hand_delta)
+            + 0.055 * f64::from(energy_delta)
+            + 0.015 * f64::from(opp_blade_drop)
+    } else {
+        0.0
+    };
     let n_draws = blades.max(0) as usize;
     let cache_valid = deck_cache.filter(|c| {
         n_draws <= c.deck_len
@@ -731,6 +777,7 @@ pub(crate) fn project_live_start_full_cached(
         unplaceable_lives,
         max_printed_score,
         has_live_success_value,
+        live_start_utility,
     };
     // Hand the speculative clone back for reuse (see `main_dag::recycle_sim`).
     if let Some(sim) = sim_owned {
