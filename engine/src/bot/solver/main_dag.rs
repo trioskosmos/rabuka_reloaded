@@ -1524,6 +1524,60 @@ fn deduplicate_main_actions(actions: &[Action]) -> Vec<usize> {
     keep
 }
 
+/// Collapse duplicate empty-slot placements for the same slot-agnostic member
+/// card (preferring Center slot 1 when empty; keeping all slots for cards whose
+/// ability mentions `センター`/`左`/`右`). Eliminates 2x-3x wasted work on T1-T3,
+/// prevents identical slot copies from crowding Pass-2/3 beams, and stops `v18`
+/// from wasting its top-K CRN rollouts comparing the same card across empty slots.
+fn collapse_empty_slot_actions(
+    gs: &GameState,
+    actions: &[Action],
+    keep: Vec<usize>,
+    me: u8,
+    db: &CardDatabase,
+) -> Vec<usize> {
+    let stage = gs.seat_player(me).stage.stage;
+    let empty_count = stage.iter().filter(|&&c| c < 0).count();
+    if empty_count <= 1 {
+        return keep;
+    }
+    let center_empty = stage[1] < 0;
+    let mut seen_empty_card: HashSet<i16> = HashSet::with_capacity(8);
+    let mut filtered = Vec::with_capacity(keep.len());
+    for idx in keep {
+        let act = &actions[idx];
+        if act.action_type == ActionType::PlayMemberToStage {
+            if let (Some(cid), Some(slot)) = (
+                act.parameters.as_ref().and_then(|p| p.card_id),
+                act.parameters.as_ref().and_then(|p| p.stage_area_index),
+            ) {
+                let s_idx = usize::from(slot);
+                if s_idx < 3 && stage[s_idx] < 0 {
+                    let slot_sensitive = db.get_card(cid).is_some_and(|c| {
+                        c.ability.contains("センター")
+                            || c.ability.contains("左")
+                            || c.ability.contains("右")
+                    });
+                    if !slot_sensitive {
+                        if center_empty && s_idx != 1 {
+                            continue;
+                        }
+                        if !seen_empty_card.insert(cid) {
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        filtered.push(idx);
+    }
+    filtered
+}
+
+fn dag_empty_slot_dedup() -> bool {
+    variant::env_once!(bool, !variant::env_flag("V15_OLD_EMPTY_DEDUP"))
+}
+
 /// Advance an end-of-Main clone cleanly to the start of `me`'s NEXT turn Main
 /// phase (without peeking at the unknown next-turn draw): increments turn,
 /// resets once-per-turn / deployed-this-turn flags so members played this turn
@@ -1980,7 +2034,11 @@ fn run_dag_world_inner(
     let root_dev = root_parts.1;
     ROOT_DEV.with(|r| *r.borrow_mut() = Some(root_dev));
 
-    let root_keep_all = deduplicate_main_actions(actions);
+    let root_keep_all = if dag_empty_slot_dedup() {
+        collapse_empty_slot_actions(fair_root, actions, deduplicate_main_actions(actions), me, db)
+    } else {
+        deduplicate_main_actions(actions)
+    };
     let root_keep = if dag_faster() {
         narrow_dag_roots(&root_keep_all, actions, db, pass_idx)
     } else {
@@ -2168,7 +2226,11 @@ fn run_dag_world_inner(
             let _t = crate::timer::Timer::start("dag::gen_actions");
             game_setup::generate_possible_actions(&node)
         };
-        let next_keep = deduplicate_main_actions(&next_acts);
+        let next_keep = if dag_empty_slot_dedup() {
+            collapse_empty_slot_actions(&node, &next_acts, deduplicate_main_actions(&next_acts), me, db)
+        } else {
+            deduplicate_main_actions(&next_acts)
+        };
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()
             .filter(|&i| next_acts[i].action_type != ActionType::Pass)
@@ -2211,7 +2273,11 @@ fn run_dag_world_inner(
             let _t = crate::timer::Timer::start("dag::gen_actions");
             game_setup::generate_possible_actions(&node)
         };
-        let next_keep = deduplicate_main_actions(&next_acts);
+        let next_keep = if dag_empty_slot_dedup() {
+            collapse_empty_slot_actions(&node, &next_acts, deduplicate_main_actions(&next_acts), me, db)
+        } else {
+            deduplicate_main_actions(&next_acts)
+        };
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()
             .filter(|&i| next_acts[i].action_type != ActionType::Pass)
@@ -2546,7 +2612,11 @@ pub fn choose_main_action_2ply(gs: &GameState, actions: &[Action], me: u8) -> Ac
         if next_acts.len() <= 1 {
             continue;
         }
-        let next_keep = deduplicate_main_actions(&next_acts);
+        let next_keep = if dag_empty_slot_dedup() {
+            collapse_empty_slot_actions(&child, &next_acts, deduplicate_main_actions(&next_acts), me, db)
+        } else {
+            deduplicate_main_actions(&next_acts)
+        };
         let mut ranked: Vec<(usize, i32)> = next_keep
             .into_iter()
             .filter(|&i| next_acts[i].action_type != ActionType::Pass)
@@ -2695,7 +2765,11 @@ pub fn top_root_candidates(
             let _t = crate::timer::Timer::start("dag::gen_actions");
             game_setup::generate_possible_actions(&node)
         };
-        let next_keep = deduplicate_main_actions(&next_acts);
+        let next_keep = if dag_empty_slot_dedup() {
+            collapse_empty_slot_actions(&node, &next_acts, deduplicate_main_actions(&next_acts), me, db)
+        } else {
+            deduplicate_main_actions(&next_acts)
+        };
         let mut scored_next: Vec<(usize, i32)> = next_keep
             .into_iter()
             .filter(|&i| next_acts[i].action_type != ActionType::Pass)

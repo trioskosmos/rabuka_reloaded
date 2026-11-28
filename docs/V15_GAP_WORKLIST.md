@@ -832,6 +832,18 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
       `301→304`, `nijigaku_cup` `273→274`, `5CP3Z idou` bit-identical `297`, `bp8_2K6640` `268→271`, 0 regressions
       across all 8 seat cells) and ~4–6% faster; `v18 vs v15` `5CP3Z idou` bit-identical `113–87 (56.5%)`,
       `aqours_cup` `18–22` (up from `16–24`), 0 draws, 0 timeouts.
+    - **Promoted Center-first empty-slot dedup in `main_dag` Pass 1/2/3 + `ranked_main_candidates` (`V15_OLD_EMPTY_DEDUP=1` opt-out, DEFAULT ON):**
+      Eliminates 2×–3× duplicate empty-slot evaluations on T1–T3, unclogs `pass2_top=5` beams, and fixes `v18`
+      wasting top-3 CRN rollouts comparing the same card across empty slots.
+      - Paired 1,600g `v15 vs v8` across 4 decks: **+5 net** (`nijigaku_cup` `+8` / +2.00 pp, `bp8_2K6640` `+3` / 12%
+        faster, `aqours_cup` `−3`, `5CP3Z idou` `−3`) and **6–12% faster** across all 4 decks.
+      - `v18 vs v15` (880g, 5 decks + holdout seed, 0 draws, 0 timeouts): **1.15× faster overall** (`1,700s → 1,484s`,
+        up to **1.25× faster** on `aqours_cup`: `301s → 240s`), `hasunosora_cup` **114–86 (57.0%, +3.5 pp)**,
+        `aqours_cup` **19–21 (47.5%, +7.5 pp)**, `bp8_2K6640` **63–57 (52.5%)**, `5CP3Z idou` s23 **104–96 (52.0%)**,
+        `5CP3Z idou` s11 **102–98 (51.0%)**, `muse_cup` **60–60 (50.0%)** → pooled **462–418 (52.50%)** against the
+        now-stronger `v15`.
+    - `V18_ADAPTIVE_DETS=1` (8 dets T1–T2 0–0, 12 mid, 20 match point): `100–100 (50.0%)` in 366s on `5CP3Z idou`
+      (slower and weaker than fixed `dets=12` 296s) → stays default OFF.
   - **`v19` (`BotKind::V19`, Exact Paired-CRN Adaptive Engine Search — 100% zero-ML, zero card-ID hardcoding):**
     Implemented in `pimc::choose_action_v19` and wired in `registry.rs`:
     (1) unbiased candidate set (`V19_TOPK=3`, `V19_GAP=0.20` + `UseAbility`/`Pass`

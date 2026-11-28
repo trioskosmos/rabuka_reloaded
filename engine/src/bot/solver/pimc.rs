@@ -884,7 +884,7 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
         f64,
         super::variant::env_f64("V18_GAP", 0.15, 0.0, 2.0)
     );
-    let n_dets: usize = super::variant::env_once!(
+    let base_dets: usize = super::variant::env_once!(
         usize,
         std::env::var("V18_DETS")
             .ok()
@@ -892,6 +892,24 @@ pub fn choose_action_v18(gs: &GameState, actions: &[Action], me: u8) -> Action {
             .filter(|&n: &usize| (1..=32).contains(&n))
             .unwrap_or(12)
     );
+    // `V18_ADAPTIVE_DETS=1`: reallocate CRN determinizations by game leverage
+    // and rollout length — 8 dets on noisy/long early T1-T2 0-0 turns, 12 mid-game,
+    // and 20 dets on short, game-deciding match-point turns (`succ >= 2`).
+    let adaptive_dets: bool =
+        super::variant::env_once!(bool, super::variant::env_flag("V18_ADAPTIVE_DETS"));
+    let n_dets: usize = if adaptive_dets {
+        let my_succ = gs.seat_player(me).success_live_card_zone.cards.len();
+        let opp_succ = gs.seat_player(1 - me).success_live_card_zone.cards.len();
+        if my_succ >= 2 || opp_succ >= 2 {
+            (base_dets + 8).min(24)
+        } else if my_succ == 0 && opp_succ == 0 && gs.turn_number <= 2 {
+            base_dets.min(8)
+        } else {
+            base_dets
+        }
+    } else {
+        base_dets
+    };
     let prior_w: f64 = super::variant::env_once!(
         f64,
         super::variant::env_f64("V18_PRIOR_W", 0.15, 0.0, 2.0)
