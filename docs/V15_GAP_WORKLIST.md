@@ -757,6 +757,14 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
 
 ## Measurement log
 
+- 2026-11-29: **Forensic profiling & fast pooled `proj::sim` choice evaluator (PROMOTED DEFAULT ON) + `V15_MULTI_PERF_CHOICE` / `V18_LIVE_CRN` arms (OFF):**
+  - **Promoted DEFAULT ON — `choose_choice_action_fast_proj` (`choice_eval.rs` / `live_solver.rs:647`, opt-out `V15_OLD_PROJ_CHOICE=1`) + pooled `take_pooled_sim`/`recycle_sim` in `choose_main_action_fast` (`main_dag.rs:2536`):**
+    `--features profiling` on 2 games of `aqours_cup` showed `proj::sim` taking ~50% of total CPU time (`158,547` calls, `540,615` inner `execute_and_settle` calls = `8.0` per `proj::sim`) because `proj::sim` ran full `eval_performance_state` (6× unpooled `sim_clone` + 6× hypergeometric yell DP) inside `choose_choice_action_1step`. Replacing the inner `proj::sim` choice evaluator with O(1) zero-clone fast paths for `Zone::Stage`/`Zone::Hand` prompts + pooled O(1) board/score eval for modal prompts (keeping full `choose_choice_action` for real game `Performance`/`LiveStart` choices) and pooling `choose_main_action_fast` delivered:
+    - **2,000g paired `v15 vs v8` (5 decks, both seats):** `1454/2000 (72.70%) → 1459/2000 (72.95%)` (**+5 net**, `+20/-15`; `5CP3Z idou` `+4`, `bp8_2K6640` `+3`, `aqours_cup` `+0`, `nijigaku_cup` `-1`, `hasunosora_cup` `-1`) and **`104.3s → 85.5s` (1.22× faster overall**; `1.31×` on `bp8_2K6640`, `1.27×` on `aqours_cup`, `1.24×` on `5CP3Z idou`, `1.14×` on `hasunosora_cup`, `1.12×` on `nijigaku_cup`).
+    - **120g paired `v18 vs v15` (`aqours_cup`, both seats):** `61–59 (50.8%) → 63–57 (52.5%)` (**+2 net**, `+2/-0`, P1 `30–30` 0 discordant, P2 `33–27` `+2/-0`, 0 timeouts) and **`716.2s → 601.6s` (1.19× faster**, P1 `1.26×`, P2 `1.13×`).
+  - **`V15_MULTI_PERF_CHOICE=1` (default OFF) — MEASURED NEGATIVE:** 2,000g paired `v15 vs v8` (`depth == 0` multi-step `choice_eval` + `LiveVictoryDetermination` waitroom-live tiebreak): `1454 → 1448` (`-6` net, `+21/-27`, `1.11×` slower; `nijigaku_cup +3`, `aqours_cup +1`, `5CP3Z idou -1`, `hasunosora_cup -3`, `bp8_2K6640 -6`). Stays gated OFF.
+  - **`V18_LIVE_CRN=1` (default OFF) — MEASURED NEGATIVE:** 360g paired `v18 vs v15` (`aqours_cup`, `hasunosora_cup`, `5CP3Z idou`, both seats, `topk=2, gap=0.08, dets=8`, fair `determinize_fair_live` with realistic `k`-card opponent live sets): `192/360 (53.33%) → 186/360 (51.67%)` (`-6` net, `+7/-12`, `1.11×` slower). Just like `V15_MULL_CRN`, exact hypergeometric + Bellman + CFR+ math beats 8 noisy rollouts. Stays gated OFF.
+
 - 2026-11-26: **Post-B10 `v18` benchmark & general CRN arms (`V15_MULL_CRN`, `V17_CHOICE_CRN`, `V18_LIVE_MODE`):**
   - **`v18` vs post-B10 `v15` (600g, 2 decks, 2 seeds, both seats, 0 draws):**
     `5CP3Z idou` seed 11: `58–42` P1 / `52–48` P2 (**110–90, 55.0%**);

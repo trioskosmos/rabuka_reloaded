@@ -392,7 +392,7 @@ thread_local! {
     static SIM_POOL: RefCell<Vec<GameState>> = const { RefCell::new(Vec::new()) };
 }
 
-fn take_pooled_sim(gs: &GameState) -> GameState {
+pub(crate) fn take_pooled_sim(gs: &GameState) -> GameState {
     let mut sim = SIM_POOL
         .with(|p| p.borrow_mut().pop())
         .unwrap_or_else(|| gs.sim_clone());
@@ -2531,9 +2531,9 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
-        let mut child = {
+        let child = {
             let _t = crate::timer::Timer::start("fast_main::clone_exec");
-            let mut c = gs.sim_clone();
+            let mut c = take_pooled_sim(gs);
             let _ = crate::bin_common::execute_and_settle(&mut c, &actions[r_idx]);
             settle_main_clone_fast(&mut c, me);
             c
@@ -2552,7 +2552,7 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
             };
             bv + lv
         };
-        let _ = &mut child;
+        recycle_sim(child);
         if val > best_val + 1e-6 {
             best_val = val;
             best_idx = r_idx;

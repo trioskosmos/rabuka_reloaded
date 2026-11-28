@@ -644,7 +644,7 @@ pub(crate) fn project_live_start_full_cached(
             if acts.is_empty() {
                 break;
             }
-            let chosen = choice_eval::choose_choice_action(&sim, &acts, me);
+            let chosen = choice_eval::choose_choice_action_fast_proj(&sim, &acts, me);
             let _ = crate::bin_common::execute_and_settle(&mut sim, &chosen);
         }
         Some(sim)

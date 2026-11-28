@@ -187,10 +187,237 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
         .sum();
     let energy_val = p.energy_zone.active_count() as f64 * 0.015;
     let opp_blades_pen = v8_model::active_blades(sim, 1 - me, db) as f64 * 0.015;
-    macro_val + hand_val + energy_val - opp_blades_pen
+    // During LiveVictoryDetermination (choosing which passed Live to lock
+    // permanently into `success_live_card_zone` vs send to `waitroom` for
+    // recovery/refresh), prefer locking lower-score Lives and keeping
+    // higher-score closers in the waitroom/deck cycle.
+    // Gated OFF via `V15_MULTI_PERF_CHOICE=1` (2000g paired A/B: -6 net, 1.11x slower).
+    let waitroom_live_tiebreak = if sim.current_phase == Phase::LiveVictoryDetermination
+        && super::variant::env_once!(bool, super::variant::env_flag("V15_MULTI_PERF_CHOICE"))
+    {
+        p.waitroom
+            .cards
+            .iter()
+            .filter_map(|cid| db.get_card(*cid))
+            .filter(|c| c.card_type == CardType::Live)
+            .map(|c| 0.002 * f64::from(c.get_score().max(0)))
+            .sum::<f64>()
+    } else {
+        0.0
+    };
+    macro_val + hand_val + energy_val - opp_blades_pen + waitroom_live_tiebreak
 }
 
 pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    choose_choice_action_inner(gs, actions, me, 0)
+}
+
+/// Fast choice evaluator specifically for inner `proj::sim` speculative
+/// projections (`live_solver.rs`).
+///
+/// `proj::sim` only needs post-`LiveStart` `(board_hearts, active_blades,
+/// live_need, live_score)` before running its own exact hypergeometric DP once.
+/// Running full `eval_performance_state` (6× `sim_clone` + 6× hypergeometric DP)
+/// inside `proj::sim` accounted for ~50% of total `v18` runtime on `LiveStart`-
+/// heavy decks (`aqours_cup`). This fast path answers `Zone::Stage` / `Zone::Hand`
+/// prompts in O(1) with 0 clones, and scores modal/ordering prompts using pooled
+/// `take_pooled_sim` + O(1) board/score math (no inner DP).
+/// `V15_OLD_PROJ_CHOICE=1` restores full `choose_choice_action_1step`.
+pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    if actions.len() <= 1 {
+        return actions.first().cloned().unwrap_or(Action {
+            description: "pass".into(),
+            description_ja: None,
+            action_type: ActionType::Pass,
+            parameters: None,
+            selected: None,
+        });
+    }
+    if super::variant::env_once!(bool, super::variant::env_flag("V15_OLD_PROJ_CHOICE")) {
+        return choose_choice_action_inner(gs, actions, me, 1);
+    }
+
+    let db = &gs.card_database;
+    // O(1) zero-clone fast paths for Stage target & Hand discard LiveStart prompts.
+    if let Some(crate::ability::types::Choice::SelectCard { zone, .. }) = gs.get_pending_choice() {
+        use crate::ability::enums::Zone;
+        match Zone::from_str(zone) {
+            Some(Zone::Stage) => {
+                let mut best_i: Option<usize> = None;
+                let mut best_sc = i32::MIN;
+                for (i, a) in actions.iter().enumerate() {
+                    if a.action_type != ActionType::ChoiceSelect {
+                        continue;
+                    }
+                    let Some(p) = a.parameters.as_ref() else {
+                        continue;
+                    };
+                    if p.disabled == Some(true) {
+                        continue;
+                    }
+                    let Some(cid) = p.card_id else { continue };
+                    let active = gs.mods.get_orientation_modifier(cid) != Some("wait");
+                    let blades = db
+                        .get_card(cid)
+                        .map(|c| {
+                            i32::from(crate::constants::effective_stat(
+                                c.blade,
+                                gs.mods.get_blade_modifier(cid),
+                            ))
+                        })
+                        .unwrap_or(0);
+                    let hearts = db
+                        .get_card(cid)
+                        .and_then(|c| c.base_heart.as_ref())
+                        .map(|h| h.hearts.values().map(|&v| i32::from(v)).sum::<i32>())
+                        .unwrap_or(0);
+                    let sc = if active { 1000 } else { 0 } + blades * 20 + hearts;
+                    if sc > best_sc {
+                        best_sc = sc;
+                        best_i = Some(i);
+                    }
+                }
+                if let Some(i) = best_i {
+                    return actions[i].clone();
+                }
+            }
+            Some(Zone::Hand) => {
+                let skip_i = actions
+                    .iter()
+                    .position(|a| a.action_type == ActionType::ChoiceSkip);
+                let mut best_i: Option<usize> = None;
+                let mut best_keep = i32::MAX;
+                for (i, a) in actions.iter().enumerate() {
+                    if a.action_type != ActionType::ChoiceSelect {
+                        continue;
+                    }
+                    let Some(p) = a.parameters.as_ref() else {
+                        continue;
+                    };
+                    if p.disabled == Some(true) {
+                        continue;
+                    }
+                    let Some(cid) = p.card_id else { continue };
+                    let keep = match db.get_card(cid) {
+                        Some(c) if c.card_type == CardType::Live => {
+                            100 + i32::from(c.get_score().max(0))
+                        }
+                        Some(c) if c.card_type == CardType::Member => {
+                            i32::from(c.cost.unwrap_or(0))
+                        }
+                        _ => 50,
+                    };
+                    if keep < best_keep {
+                        best_keep = keep;
+                        best_i = Some(i);
+                    }
+                }
+                // Don't discard a Live card if skipping is legal.
+                if best_keep >= 100 {
+                    if let Some(si) = skip_i {
+                        return actions[si].clone();
+                    }
+                }
+                if let Some(i) = best_i {
+                    return actions[i].clone();
+                }
+                if let Some(si) = skip_i {
+                    return actions[si].clone();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Modal / ability-ordering / recovery fallback: pooled clone + O(1) board/score eval.
+    let _rng = RngGuard::new();
+    let cand_cap = 4usize;
+    let mut seen: HashSet<(
+        u8,
+        Option<i16>,
+        Option<u8>,
+        Option<usize>,
+        Option<Vec<usize>>,
+        Option<usize>,
+        Option<bool>,
+        Option<bool>,
+    )> = HashSet::with_capacity(actions.len());
+    let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(cand_cap));
+    for (idx, act) in actions.iter().enumerate() {
+        let p = act.parameters.as_ref();
+        let key = (
+            crate::bot::encoding::action_type_index(&act.action_type),
+            p.and_then(|x| x.card_id),
+            p.and_then(|x| x.stage_area_index),
+            p.and_then(|x| x.card_index),
+            p.and_then(|x| x.card_indices.as_ref()).map(|v| v.to_vec()),
+            p.and_then(|x| x.ability_index),
+            act.selected,
+            p.and_then(|x| x.use_baton_touch),
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        candidates.push(idx);
+        if candidates.len() >= cand_cap {
+            break;
+        }
+    }
+    if candidates.len() <= 1 {
+        return actions[candidates.first().copied().unwrap_or(0)].clone();
+    }
+
+    let mut best_idx = candidates[0];
+    let mut best_val = f64::NEG_INFINITY;
+    for &idx in &candidates {
+        let mut sim = main_dag::take_pooled_sim(gs);
+        let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        let p = sim.seat_player(me);
+        let hearts = v8_model::supply_hearts(&sim, me, db) as f64;
+        let blades = v8_model::active_blades(&sim, me, db) as f64;
+        let opp_blades = v8_model::active_blades(&sim, 1 - me, db) as f64;
+        let mut live_score = 0.0f64;
+        let mut need_sum = 0.0f64;
+        for &cid in &p.live_card_zone.cards {
+            if let Some(c) = db.get_card(cid) {
+                if c.card_type == CardType::Live {
+                    let set_score = sim.mods.get_score_set_modifier(cid);
+                    let additive = sim.mods.get_score_modifier(cid) - set_score;
+                    let s = if set_score != 0 {
+                        i32::from(crate::constants::overridden_stat(set_score, additive))
+                    } else {
+                        i32::from(crate::constants::effective_stat(c.get_score(), additive))
+                    };
+                    live_score += f64::from(s.max(0));
+                    let need = v8_model::life_need(&sim, cid);
+                    need_sum += need.iter().map(|&x| f64::from(x.max(0))).sum::<f64>();
+                }
+            }
+        }
+        let val = hearts
+            + 0.72 * blades
+            + 2.5 * live_score
+            - 0.5 * need_sum
+            + 0.15 * (p.hand.cards.len() as f64)
+            + 0.15 * (p.energy_zone.active_count() as f64)
+            - 0.5 * opp_blades;
+        main_dag::recycle_sim(sim);
+        if val > best_val + 1e-9 {
+            best_val = val;
+            best_idx = idx;
+        }
+    }
+    actions[best_idx].clone()
+}
+
+/// Fast 1-step choice evaluator for inner `proj::sim` speculative projections
+/// (avoids multiplying leaf-projection work while real Performance / LiveStart
+/// decisions use full multi-step [`choose_choice_action`]).
+pub fn choose_choice_action_1step(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    choose_choice_action_inner(gs, actions, me, 1)
+}
+
+fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth: u8) -> Action {
     if actions.len() <= 1 {
         return actions.first().cloned().unwrap_or(Action {
             description: "pass".into(),
@@ -203,6 +430,9 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
 
     let _rng = RngGuard::new();
     let db = &gs.card_database;
+    let multi_step =
+        super::variant::env_once!(bool, super::variant::env_flag("V15_MULTI_PERF_CHOICE"));
+    let cand_cap = if depth == 0 { 12 } else { 6 };
 
     // Modal ChoiceOption prompts carry card_id=None, so (type, card_id, area)
     // collapsed distinct choices into one. Include every decision-bearing field.
@@ -214,8 +444,9 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
         Option<Vec<usize>>,
         Option<usize>,
         Option<bool>,
+        Option<bool>,
     )> = HashSet::with_capacity(actions.len());
-    let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(12));
+    let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(cand_cap));
     for (idx, act) in actions.iter().enumerate() {
         let p = act.parameters.as_ref();
         let key = (
@@ -225,13 +456,14 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
             p.and_then(|x| x.card_index),
             p.and_then(|x| x.card_indices.as_ref()).map(|v| v.to_vec()),
             p.and_then(|x| x.ability_index),
+            act.selected,
             p.and_then(|x| x.use_baton_touch),
         );
         if !seen.insert(key) {
             continue;
         }
         candidates.push(idx);
-        if candidates.len() >= 12 {
+        if candidates.len() >= cand_cap {
             break;
         }
     }
@@ -244,10 +476,41 @@ pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Actio
     let mut best_val = f64::NEG_INFINITY;
 
     for &idx in &candidates {
-        // Fair-shuffled root: a look/draw choice must not peek at the real
-        // deck order. main_dag uses the same root for its search.
-        let mut sim = main_dag::make_fair_search_root(gs, me);
+        // Fair-shuffled root at depth 0: a look/draw choice must not peek at
+        // the real deck order. Recursive depths already operate on the fair root.
+        let mut sim = if depth == 0 {
+            main_dag::make_fair_search_root(gs, me)
+        } else {
+            gs.sim_clone()
+        };
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        // Resolve chained Performance / LiveStart choices (ability ordering,
+        // pay-cost -> target-select, simultaneous LiveStart triggers) before
+        // scoring so e.g. heart-conversion / blade-boost resolves BEFORE
+        // dependent score-check triggers! Capped at `depth == 0` (linear, no
+        // exponential blowup inside `proj::sim`).
+        if multi_step && depth == 0 {
+            let mut steps = 0u8;
+            while steps < 3
+                && sim.has_pending_choice()
+                && sim.current_phase == gs.current_phase
+                && sim.active_player_index() == me
+            {
+                let next_acts = game_setup::generate_possible_actions(&sim);
+                if next_acts.is_empty() {
+                    break;
+                }
+                let next_chosen = if next_acts.len() == 1 {
+                    next_acts[0].clone()
+                } else {
+                    choose_choice_action_inner(&sim, &next_acts, me, 1)
+                };
+                if crate::bin_common::execute_and_settle(&mut sim, &next_chosen).is_err() {
+                    break;
+                }
+                steps += 1;
+            }
+        }
         let val = eval_performance_state(&sim, me, db)
             + cost_condition_bonus(gs, &actions[idx]);
         if val > best_val {

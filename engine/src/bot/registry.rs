@@ -411,10 +411,10 @@ impl BotKind {
                 super::solver::choose_live_set(gs, actions, db)
             }
             BotKind::V14 => super::solver::live_game::choose_live_set(gs, actions, db),
-            BotKind::V15 | BotKind::V16 | BotKind::V15Probe | BotKind::V17 | BotKind::V18
-            | BotKind::V19 => {
+            BotKind::V15 | BotKind::V16 | BotKind::V15Probe | BotKind::V17 | BotKind::V19 => {
                 super::solver::live_game::choose_live_set_v15(gs, actions, db)
             }
+            BotKind::V18 => super::solver::pimc::choose_live_set_v18(gs, actions, db),
             // EVALUATION ONLY — `vbr` reads the opponent's real board, hand
             // and committed zone. A best response must see what it responds
             // to; that is also exactly why it must never ship into a real
