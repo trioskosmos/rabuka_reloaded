@@ -103,6 +103,46 @@ pub(crate) fn cost_condition_bonus(gs: &GameState, action: &Action) -> f64 {
     }
 }
 
+/// A pay-or-discard LiveStart prompt (e.g. `PL!SP-pb1-001` 「E E 支払わないかぎり、
+/// 自分の手札を2枚控え室に置く」) leaves a *forced* hand-discard SelectCard pending
+/// on the declining branch. `eval_performance_state` only sees the energy the
+/// bot kept, so declining always wins by exactly the energy saved and the bot
+/// throws away Lives to avoid paying. Price the cheapest legal discards a
+/// rational player would make so the two branches are compared on equal terms.
+fn forced_hand_discard_cost(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
+    use crate::ability::enums::Zone;
+    use crate::ability::types::Choice;
+    let Some(Choice::SelectCard {
+        zone,
+        count,
+        allow_skip,
+        ..
+    }) = sim.get_pending_choice()
+    else {
+        return 0.0;
+    };
+    if *allow_skip || *count == 0 || Zone::from_str(zone) != Some(Zone::Hand) {
+        return 0.0;
+    }
+    let mut values: Vec<f64> = sim
+        .seat_player(me)
+        .hand
+        .cards
+        .iter()
+        .filter_map(|&cid| db.get_card(cid))
+        .map(|c| match c.card_type {
+            CardType::Live => 0.06,
+            CardType::Energy => 0.02,
+            CardType::Member => {
+                0.015 + 0.0005 * f64::from(c.cost.unwrap_or(0))
+                    + if c.ability.trim().is_empty() { 0.0 } else { 0.01 }
+            }
+        })
+        .collect();
+    values.sort_unstable_by(|a, b| a.total_cmp(b));
+    values.into_iter().take(*count).sum()
+}
+
 fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
     let p = sim.seat_player(me);
     let opp = sim.seat_player(1 - me);
@@ -559,7 +599,20 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
             }
         }
         let val = eval_performance_state(&sim, me, db)
-            + cost_condition_bonus(gs, &actions[idx]);
+            + cost_condition_bonus(gs, &actions[idx])
+            - forced_hand_discard_cost(&sim, me, db);
+        let a = &actions[idx];
+        log::debug!(
+            "choice_eval perf_candidate t{} me{} phase={:?} act={:?} card_id={:?} selected={:?} val={:.4} best={:.4}",
+            gs.turn_number,
+            me,
+            gs.current_phase,
+            a.action_type,
+            a.parameters.as_ref().and_then(|x| x.card_id),
+            a.selected,
+            val,
+            best_val
+        );
         if val > best_val {
             best_val = val;
             best_idx = idx;
@@ -637,7 +690,8 @@ pub fn ranked_main_choice_candidates(
     let mut out: Vec<(usize, f64)> = Vec::with_capacity(candidates.len());
     for &idx in &candidates {
         let mut sim = main_dag::take_pooled_sim(&fair_root);
-        let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        let exec_result = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        let hand_after_exec = sim.seat_player(me).hand.cards.len();
         // Scry / top-of-deck evaluation (`Zone::LookedAt` -> deck top, rest to
         // waitroom, e.g. 中須かすみ Scry 3): `evaluate_end_of_main` evaluates
         // yell against an unordered deck multiset (and resets to `root_deck`),
@@ -743,6 +797,21 @@ pub fn ranked_main_choice_candidates(
             }
         }
 
+        let a = &actions[idx];
+        let p = a.parameters.as_ref();
+        log::debug!(
+            "choice_eval main_candidate t{} me{} act={:?} card_id={:?} card_index={:?} exec={:?} hand={} val={:.4} bonus={:.4} total={:.4}",
+            gs.turn_number,
+            me,
+            a.action_type,
+            p.and_then(|x| x.card_id),
+            p.and_then(|x| x.card_index),
+            exec_result.as_ref().err(),
+            hand_after_exec,
+            val,
+            bonus,
+            val + bonus
+        );
         main_dag::recycle_sim(sim);
         out.push((idx, val + bonus));
     }

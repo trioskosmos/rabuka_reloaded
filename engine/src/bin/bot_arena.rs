@@ -2891,6 +2891,12 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
 }
 
 fn main() -> ArenaResult<()> {
+    // Surface `log::debug!` diagnostics when RUST_LOG is set. Silent by default
+    // (env_logger defaults to error level), so recorded arena numbers are
+    // unchanged; this only makes the engine's permanent debug lines readable in
+    // standalone replay runs, which have no test harness to install a logger.
+    #[cfg(feature = "env_logger")]
+    let _ = env_logger::Builder::from_env(env_logger::Env::default()).try_init();
     // Training default: strip Action display strings + log materialization.
     // `--logs` (options.logs) keeps engine logs for arena file dumps.
     // Web path never enters this binary.
