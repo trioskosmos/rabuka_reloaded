@@ -2,6 +2,7 @@
 //! plus the shared self-cost recovery path (PL!N-bp8-002-P). Split out of
 //! `ver109_bp08_test.rs` (section 29); assertions unchanged.
 use crate::helpers::*;
+use rabuka_engine::card::HeartColor;
 use rabuka_engine::zones::MemberArea;
 
 const FILLER: &str = "PL!-sd1-010-SD";
@@ -153,5 +154,33 @@ fn the_sibling_discard_self_cost_also_reaches_the_deck_bottom() {
         game.state.player1.energy_zone.active_count(),
         0,
         "「E」 — the single energy was paid"
+    );
+}
+
+#[test]
+fn kasumi_activation_gives_a_nijigaku_member_heart03() {
+    // The sibling's printed effect is 「自分のステージにいる『虹ヶ咲』のメンバー1人は、
+    // heart03 を得る」. Asserting only the cost left the actual effect untested.
+    let mut game = setup();
+    let kasumi = game.id(W7_KASUMI_BP8);
+    game.add_to_discard(kasumi);
+    game.give_energy(1);
+    let niji = game.id("PL!N-bp1-013-N"); // 上原歩夢, 虹ヶ咲, cost 4
+    game.assert_card_identity(niji, "PL!N-bp1-013-N");
+    let outsider = game.id(W7_MUS_MEMBER); // μ's member: must not qualify
+    game.state.player1.stage.stage = [niji, outsider, -1];
+
+    game.activate_ability(kasumi);
+    w7_drain(&mut game);
+
+    assert_eq!(
+        game.state.mods.get_heart_modifier(niji, HeartColor::Heart03),
+        1,
+        "a staged 虹ヶ咲 member gains exactly one heart03"
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(outsider, HeartColor::Heart03),
+        0,
+        "a μ's member fails 「『虹ヶ咲』のメンバー」"
     );
 }

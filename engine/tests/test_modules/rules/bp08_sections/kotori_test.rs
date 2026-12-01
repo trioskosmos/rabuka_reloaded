@@ -62,3 +62,49 @@ fn kotori_cannot_recover_a_member_card() {
         "「ライブカード」 — a member card is not a legal pick"
     );
 }
+
+#[test]
+fn kotori_refuses_the_activation_with_fewer_than_two_hand_cards() {
+    let mut game = setup();
+    let kotori = game.id(W7_KOTORI);
+    game.add_to_stage(MemberArea::Center, kotori);
+    game.state.player1.hand.cards.push(game.new_id(FILLER));
+    game.give_energy(9);
+    assert!(
+        game.try_activate_ability(kotori).is_err(),
+        "「手札を2枚控え室に置く」 — one card cannot pay the cost"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        1,
+        "a refused activation must not discard anything"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        9,
+        "and must not silently spend energy"
+    );
+}
+
+#[test]
+fn kotori_cannot_activate_a_second_time_in_the_same_turn() {
+    let (mut game, kotori, _) = kotori_activate(&[W7_MUS_LIVE]);
+    // Put her back in the active state so the refusal cannot be blamed on the
+    // self-wait cost: only ターン1回 can still refuse the second attempt.
+    game.state.mods.orientation_modifiers.insert(
+        kotori,
+        rabuka_engine::core::game_modifiers::CardOrientation::Active,
+    );
+    game.state.player1.hand.cards.push(game.new_id(FILLER));
+    game.state.player1.hand.cards.push(game.new_id(FILLER));
+    let hand_before = game.state.player1.hand.cards.len();
+    assert!(
+        game.try_activate_ability(kotori).is_err(),
+        "「ターン1回」 — the same ability cannot be paid twice in one turn"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        hand_before,
+        "the refused second activation must not discard the freshly stocked hand"
+    );
+}

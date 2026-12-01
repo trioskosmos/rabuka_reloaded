@@ -330,6 +330,58 @@ FN_TEST_RE = re.compile(r"^\s*#\[test\]\s*\n\s*(?:pub\s+)?fn\s+(\w+)", re.MULTIL
 COVERS_RE = re.compile(r"@covers\s+([A-Z0-9!+\-]+\S*)", re.IGNORECASE)
 
 # ---------------------------------------------------------------------------
+# TRIGGER-PATH EVIDENCE (the dimension `covered` cannot see)
+# ---------------------------------------------------------------------------
+# `covered` is a card_no substring pass: a card parked on stage as somebody
+# else's fodder makes ALL of its abilities "100% covered", including the ones
+# whose own trigger is never dispatched. The 2026-12-01 audit found 28 such
+# abilities (7 起動, 7 ライブ成功時, 14 ライブ開始時) behind the 1097/1097
+# headline. These patterns look for a dispatch in the *direct* test bodies —
+# the same bodies already used for negative evidence — not anywhere in the
+# covering FILE. A helper called from a direct test is included (direct_bodies
+# already appends one level of helpers).
+#
+# This is deliberately a ratchet, not a hard ban: the existing suite has
+# legitimate phase-window tests whose dispatch is a helper imported from
+# another module and invisible to a per-file scan. New violations are a
+# failure; the baseline may only shrink. Manual override:
+#   /// @covers PL!X-... trigger=ライブ成功時
+# on a test that demonstrably drives the trigger through a path this scanner
+# cannot name.
+TRIGGER_PATH_RE = {
+    "登場": re.compile(
+        r"\b(?:play_to_stage(?:_baton|_double_baton|_no_baton)?|"
+        r"try_play_to_stage(?:_for)?|play_to_stage_for|"
+        r"fire_trigger\([^)]*AbilityTrigger::Debut)\b"
+    ),
+    "自動": re.compile(
+        r"\b(?:trigger_auto_abilit\w*|scan_autos_both|"
+        r"process_pending_auto_abilities|drain_auto_ability_choices|"
+        r"fire_trigger\([^)]*AbilityTrigger::Auto)\b"
+    ),
+    "起動": re.compile(
+        r"\b(?:activate_ability(?:_for|_index)?|try_activate_ability(?:_for|_index)?|"
+        r"fire_trigger\([^)]*AbilityTrigger::Activation)\b"
+    ),
+    "常時": re.compile(r"\brecalculate_constants\b|\btrigger_live_start_abilities\b"),
+    "ライブ開始時": re.compile(
+        r"\b(?:fire_live_start|fire_trigger\([^)]*AbilityTrigger::LiveStart|"
+        r"trigger_live_start_abilit\w*|advance_to_live_start)"
+        r"|advance_to_phase\([^)]*(?:FirstAttackerPerformance|LiveCardSetSecondAttacker)"
+        r"|Phase::FirstAttackerPerformance|Phase::LiveCardSetSecondAttacker"
+    ),
+    "ライブ成功時": re.compile(
+        r"\b(?:fire_trigger\([^)]*AbilityTrigger::LiveSuccess|"
+        r"trigger_live_success\w*|execute_live_victory_determination)"
+        r"|advance_to_phase\([^)]*Phase::Active|LiveVictoryDetermination"
+    ),
+}
+TRIGGER_PATH_BASELINE = ROOT / "engine" / "tests" / "TRIGGER_PATH_BASELINE.json"
+COVERS_TRIGGER_RE = re.compile(
+    r"@covers\s+([A-Z0-9!+\-]+\S*)[^\n]*?trigger\s*=\s*(\S+)", re.IGNORECASE
+)
+
+# ---------------------------------------------------------------------------
 # Ability families (docs/ABILITY_FAMILIES.md).
 #
 # A *family* groups all unique abilities whose printed Japanese text states
@@ -2513,6 +2565,64 @@ def infer_ability_depth(covering_texts, direct_fns, absence_in_direct=False):
     return depth, {"has_assert": has_assert, "has_choice": has_choice, "has_negative": has_negative}
 
 
+def trigger_path_evidence(triggers, direct_bodies, overrides=()):
+    """Which of this ability's triggers are actually dispatched by a direct test.
+
+    `trigger_path_verified` means every printed trigger has a driver in the
+    test body (or its local helper), not merely that the card's number is
+    somewhere in a covering file. A `登場/ライブ開始時` ability shares one
+    printed body, but the audit specifically found cases where only the debut
+    path was driven; crediting that as full trigger coverage would preserve
+    the same hole at a different granularity.
+    """
+    verified = set(overrides or ())
+    for trig in triggers:
+        if trig == "(none)":
+            # The two triggerless reminder texts have nothing to dispatch.
+            verified.add(trig)
+            continue
+        pattern = TRIGGER_PATH_RE.get(trig)
+        if pattern is None:
+            continue
+        if any(pattern.search(body) for body in direct_bodies):
+            verified.add(trig)
+    return sorted(verified)
+
+
+def trigger_path_violations(inv):
+    """{ability idx: ['base/trigger', ...]} for covered but undriven abilities."""
+    out = {}
+    for r in inv["abilities"]:
+        if not r["covered"] or r["trigger_path_verified"]:
+            continue
+        out[str(r["idx"])] = [
+            f"{r['base']}/{t}" for t in r["trigger_list"]
+        ]
+    return out
+
+
+def check_trigger_path_ratchet(current, baseline_path=TRIGGER_PATH_BASELINE):
+    if not baseline_path.exists():
+        return []
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    violations = []
+    for idx in sorted(current, key=int):
+        if idx not in baseline:
+            violations.append(
+                f"ability idx {idx}: {current[idx]} — card referenced but its "
+                "trigger is never dispatched (add a real trigger-path test or "
+                "an explicit @covers … trigger=< Japanese trigger > override)"
+            )
+    for idx in sorted(baseline, key=int):
+        if idx not in current:
+            print(
+                f"trigger-path ratchet: ability idx {idx} is now driven — "
+                "run `python cards/test_inventory.py --update-trigger-baseline` "
+                "to shrink the baseline"
+            )
+    return violations
+
+
 def _fn_bodies_assert_absence(fn_bodies):
     """True when any of these test-fn bodies makes an absence claim.
 
@@ -2780,6 +2890,9 @@ def build_inventory():
     cond_counts = defaultdict(lambda: [0, 0])
     set_counts = defaultdict(lambda: [0, 0])
     depth_counts = defaultdict(int)
+    behavioural_count = 0
+    trigger_driven_count = 0
+    direct_asserted_count = 0
     matrix = defaultdict(lambda: defaultdict(lambda: [0, 0]))  # trigger -> action -> [covered,total]
 
     # per-ability gap
@@ -2805,6 +2918,7 @@ def build_inventory():
         direct_fns = []
         direct_bodies = []
         covers_override = None
+        trigger_overrides = set()
         for p, rel, text, fns in files:
             # check @covers override first
             if COVERS_RE.search(text):
@@ -2812,6 +2926,9 @@ def build_inventory():
                 for m in COVERS_RE.finditer(text):
                     if m.group(1).strip() in cards or card_base(m.group(1).strip()) == base:
                         covers_override = m.group(1).strip()
+            for m in COVERS_TRIGGER_RE.finditer(text):
+                if m.group(1).strip() in cards or card_base(m.group(1).strip()) == base:
+                    trigger_overrides.add(m.group(2).strip())
             hit = any(c in text for c in cards) or (base in text)
             if not hit:
                 # Same card_no written with Rust unicode escapes
@@ -2883,6 +3000,17 @@ def build_inventory():
         depth, flags = infer_ability_depth(
             covering_texts, direct_fns, absence_in_direct
         )
+        # TRIGGER-PATH dimension: a card can be "covered" purely as another
+        # card's stage/hand/discard fodder. Only a direct test body that
+        # dispatches this ability's trigger counts as driving it.
+        driven_triggers = trigger_path_evidence(
+            triggers, direct_bodies, trigger_overrides
+        )
+        trigger_path_verified = bool(driven_triggers) and all(
+            trig in driven_triggers for trig in triggers
+        )
+        direct_asserted = any("assert" in b for b in direct_bodies)
+        behavioural = covered and trigger_path_verified and direct_asserted
         # Lifecycle dimension: only meaningful for the actions that MUTATE
         # persistent ability state, and only judgeable once the card is driven
         # at all — a card with no direct test is already reported as untested.
@@ -2922,6 +3050,12 @@ def build_inventory():
         if covered:
             set_counts[sset][0] += 1
         depth_counts[depth] += 1
+        if covered and trigger_path_verified:
+            trigger_driven_count += 1
+        if covered and direct_asserted:
+            direct_asserted_count += 1
+        if behavioural:
+            behavioural_count += 1
 
         # gap collection
         if not covered:
@@ -2950,6 +3084,10 @@ def build_inventory():
             "jidou_partners": [],  # filled after the loop
             "covered": covered,
             "depth": depth,
+            "driven_triggers": driven_triggers,
+            "trigger_path_verified": trigger_path_verified,
+            "direct_asserted": direct_asserted,
+            "behavioural": behavioural,
             "has_assert": flags["has_assert"],
             "has_choice": flags["has_choice"],
             "has_negative": flags["has_negative"],
@@ -3017,6 +3155,9 @@ def build_inventory():
         "cond_counts": dict(cond_counts),
         "set_counts": dict(set_counts),
         "depth_counts": dict(depth_counts),
+        "trigger_driven_count": trigger_driven_count,
+        "direct_asserted_count": direct_asserted_count,
+        "behavioural_count": behavioural_count,
         "matrix": {k: dict(v) for k, v in matrix.items()},
         "untested": untested,
         "total_cards": total_cards,
@@ -3081,6 +3222,9 @@ def render_coverage(inv):
     total_cards = inv["total_cards"]
     covered_cards = inv["covered_cards"]
     abilities_on_covered = inv["abilities_on_covered"]
+    trigger_driven_count = inv["trigger_driven_count"]
+    direct_asserted_count = inv["direct_asserted_count"]
+    behavioural_count = inv["behavioural_count"]
     n_abilities = len(rows)
 
     def pct(c, t):
@@ -3096,26 +3240,32 @@ def render_coverage(inv):
     w("")
     w("## How to read this")
     w("")
-    w("Three coverage levels — they answer different questions:")
+    w("Four coverage levels — they answer different questions:")
     w("")
     w("| Level | Question | Meaning |")
     w("|---|---|---|")
     w("| **Card (L0)** | Is this card's `card_no` referenced in any test? | A test `game.id(\"PL!N-bp7-011-R+\")` shows up. Does NOT prove firing. |")
+    w("| **Trigger-driven** | Does a DIRECT test dispatch this ability's trigger? | `activate_ability` / `fire_trigger(…LiveSuccess…)` / a real phase window in a test that reaches the card. A card used only as fodder in somebody else's test is NOT driven. |")
     w("| **Fires (L1/L2)** | Does a test assert the effect? | Inferred: `assert` in covering file → L1; negative-path file/test name → L2. |")
     w("| **Mechanic** | Is any test exercising this trigger / action / condition? | Even if a specific card is untested, a shared `action`+`condition` still covers the engine path. |")
     w("")
-    w("`depth` is auto-inferred (see `cards/test_inventory.py:depth`); add `/// @covers PL!X-... depth=L2` to override. Details: `engine/tests/TEST_INVENTORY.json` / `.md`, matrix: `docs/ABILITY_MATRIX.md`.")
+    w("`depth` is auto-inferred (see `cards/test_inventory.py:depth`); add `/// @covers PL!X-... depth=L2` to override. A trigger path this scanner cannot name can be pinned with `/// @covers PL!X-... trigger=ライブ成功時`. Details: `engine/tests/TEST_INVENTORY.json` / `.md`, matrix: `docs/ABILITY_MATRIX.md`.")
     w("")
-    w("A card with multiple abilities counts as **covered** if *any* is touched; check gap list for finer detail.")
+    w("A card with multiple abilities counts as **covered** if *any* is touched; the trigger-driven and behavioural numbers below are per-ability and do not inherit coverage from a sibling ability.")
     w("")
     w("## Overall")
     w("")
     w(f"- **Unique abilities:** {n_abilities}")
     w(f"- **Distinct cards (base identity):** {total_cards}")
     w(f"- **Cards referenced in tests (L0):** {covered_cards} / {total_cards}  ({pct(covered_cards, total_cards)})")
-    w(f"- **Abilities on a referenced card:** {abilities_on_covered} / {n_abilities}")
+    w(f"- **Abilities on a referenced card (legacy L0):** {abilities_on_covered} / {n_abilities}")
+    w(f"- **Abilities whose own trigger is driven by a direct test:** {trigger_driven_count} / {n_abilities}  ({pct(trigger_driven_count, n_abilities)})")
+    w(f"- **Abilities asserted in a DIRECT test:** {direct_asserted_count} / {n_abilities}  ({pct(direct_asserted_count, n_abilities)})")
+    w(f"- **Behaviourally covered (driven + asserted + referenced):** {behavioural_count} / {n_abilities}  ({pct(behavioural_count, n_abilities)})")
     depth_str = ", ".join(f"{k}: {v}" for k, v in sorted(depth_counts.items()))
-    w(f"- **Depth (inferred):** {depth_str}")
+    w(f"- **Depth (inferred, file-level — legacy):** {depth_str}")
+    w("")
+    w("The legacy depth ladder credits an `assert` anywhere in a covering FILE, so a card used only as fodder can still read `L2+choice`. Use the per-ability trigger-driven / behavioural numbers above when judging whether a card's own printed behaviour is tested.")
     w("")
 
     def table(title, counts, order=None, fmt=lambda k: k):
@@ -3173,6 +3323,23 @@ def render_coverage(inv):
             f"| `{r['base']}` | {r['condition']} | {r['depth']} | "
             f"{r['direct_test_count']}/{r['covering_test_count']} | {safe[:110]} |"
         )
+
+    # Trigger-path gap: referenced card, but no direct test dispatches its
+    # printed trigger. This is the gap the 2026-12-01 audit found behind the
+    # 1097/1097 "100% covered" headline.
+    driven_gap = [r for r in rows if r["covered"] and not r["trigger_path_verified"]]
+    w("## Trigger-path gap (referenced but never dispatched)")
+    w("")
+    w(f"{len(driven_gap)} abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.")
+    w("")
+    if driven_gap:
+        w("| Ability | Condition | Depth | Tests | Text |")
+        w("|---|---|---|---|---|")
+        for r in sorted(driven_gap, key=lambda r: r["idx"]):
+            w(_ability_row(r))
+    else:
+        w("_None — every referenced ability has at least one direct trigger-path test._")
+    w("")
 
     jidou_rows = [r for r in rows if "自動" in r["trigger_list"]]
     watchers = [r for r in jidou_rows if r["watches_abilities"]]
@@ -3528,6 +3695,12 @@ def main():
         help="re-record the test-name honesty baselines (name/assertion mismatch, "
         "defect vocabulary)",
     )
+    ap.add_argument(
+        "--update-trigger-baseline",
+        action="store_true",
+        help="re-record the trigger-path ratchet baseline (only after adding real "
+        "trigger-path tests — the count may only go DOWN)",
+    )
     args = ap.parse_args()
 
     if args.update_softguard_baseline:
@@ -3539,6 +3712,14 @@ def main():
         return 0
     if args.update_name_baselines:
         write_name_baselines()
+        return 0
+
+    if args.update_trigger_baseline:
+        current = trigger_path_violations(build_inventory())
+        TRIGGER_PATH_BASELINE.write_text(
+            json.dumps(current, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        print(f"Wrote {TRIGGER_PATH_BASELINE.name} ({len(current)} abilities)")
         return 0
 
     inv = build_inventory()
@@ -3589,6 +3770,10 @@ def main():
             "base": r["base"],
             "covered": r["covered"],
             "depth": r["depth"],
+            "driven_triggers": r["driven_triggers"],
+            "trigger_path_verified": r["trigger_path_verified"],
+            "direct_asserted": r["direct_asserted"],
+            "behavioural": r["behavioural"],
             "has_assert": r["has_assert"],
             "has_choice": r["has_choice"],
             "has_negative": r["has_negative"],
@@ -3622,6 +3807,10 @@ def main():
         "cond_counts": inv["cond_counts"],
         "set_counts": inv["set_counts"],
         "depth_counts": inv["depth_counts"],
+        "trigger_driven_count": inv["trigger_driven_count"],
+        "direct_asserted_count": inv["direct_asserted_count"],
+        "behavioural_count": inv["behavioural_count"],
+        "trigger_path_gaps": trigger_path_violations(inv),
         "qa_rulings": {
             "covered": inv["qa"]["covered"],
             "total": inv["qa"]["total"],
@@ -3687,6 +3876,9 @@ def main():
         for violation in check_name_ratchets():
             print(f"TEST NAME RATCHET FAIL: {violation}", file=sys.stderr)
             ok = False
+        for violation in check_trigger_path_ratchet(trigger_path_violations(inv)):
+            print(f"TRIGGER PATH RATCHET FAIL: {violation}", file=sys.stderr)
+            ok = False
         sys.exit(0 if ok else 1)
 
     if not args.json_only:
@@ -3725,6 +3917,8 @@ def main():
     n_ab_covered = inv["abilities_covered"]
     print(f"unique abilities: {n_ab_covered}/{n_ab} referenced by a test ({n_ab - n_ab_covered} untested); cards={inv['total_cards']} n_tests~{inv['n_tests']}")
     print(f"depth: {dict(inv['depth_counts'])}")
+    print(f"trigger-driven: {inv['trigger_driven_count']}/{n_ab}; direct-asserted: {inv['direct_asserted_count']}/{n_ab}; behavioural: {inv['behavioural_count']}/{n_ab}")
+    print(f"trigger-path gaps: {len(trigger_path_violations(inv))}")
     print(f"jidou interaction: watchers+cause+multi = {sum(1 for r in inv['abilities'] if r['watches_abilities'])}+{sum(1 for r in inv['abilities'] if r['effect_cause'])}+{sum(1 for r in inv['abilities'] if '自動' in r['trigger_list'] and r['jidou_partners'])}; specific-requirement thin: {len(inv['specific_requirements_thin'])}/{inv['specific_requirements_total']}")
     print(f"lifecycle gaps: {len(inv['lifecycle_gaps'])}/{inv['lifecycle_total']} stateful-registration abilities missing a transition")
     stale = inv["stale_bases"]

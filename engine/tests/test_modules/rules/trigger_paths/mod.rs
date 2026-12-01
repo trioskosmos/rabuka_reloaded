@@ -4,6 +4,7 @@ pub mod activation_offer_bounded_and_terminates_test;
 pub mod appearance_and_baton_touch_trigger_regressions_test;
 pub mod cross_player_jidou_triggers_test;
 pub mod debut_watcher_baton_and_hand_activation_q196_q197_q198_test;
+pub mod fodder_only_abilities_test;
 pub mod jidou_paired_ability_combination_test;
 pub mod joint_card_live_start_test;
 pub mod multi_ability_force_chain_test;
