@@ -4,49 +4,143 @@
 //! `success_live_card_zone`) — never `opp.hand` or `opp.main_deck` — and
 //! updates a Beta-Binomial posterior over their deck's blade-heart yield
 //! (prior mean 0.70, strength 10.0) to calibrate `OppModel`.
+//!
+//! `V15_OPP_LIVE_DEPLETE=1` (default OFF) adds a true 控え室カウント correction:
+//! the opponent's publicly spent Lives (`waitroom` + `success`) are removed
+//! from the mirror score pool by printed `card_no`, not by instance id. The
+//! surviving count also scales `pass_prob` by the hypergeometric chance that
+//! their public hand still holds a Live, so a live-starved opponent is no
+//! longer priced as able to show up.
+
+use std::collections::HashMap;
 
 use crate::bot::v8_model::{self, OppModel, SCORE_SLOTS};
 use crate::card::{CardDatabase, CardType};
 use crate::game_state::GameState;
+use crate::types::ArcStr;
 
 use super::variant;
 
+/// Whether the opponent-public live-depletion arm is enabled.
+#[inline]
+fn opp_live_depletion_enabled() -> bool {
+    variant::env_once!(bool, variant::env_flag("V15_OPP_LIVE_DEPLETE"))
+}
+
+/// Record one publicly spent Live by its PRINTED card number. Instance ids
+/// cannot be used here: the two seats own different copies of the same print.
+fn note_spent_live(out: &mut HashMap<ArcStr, usize>, db: &CardDatabase, cid: i16) {
+    let Some(card) = db.get_card(cid) else { return };
+    if card.card_type != CardType::Live {
+        return;
+    }
+    *out.entry(card.card_no.clone()).or_insert(0) += 1;
+}
+
+/// Live card numbers the opponent has publicly spent, with multiplicity.
+///
+/// Reads only `waitroom` and `success_live_card_zone`. Face-up committed lives
+/// are deliberately excluded: callers condition on the committed count `k`,
+/// so subtracting them here would double-count the same information.
+pub fn opponent_public_spent_live_numbers(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+) -> HashMap<ArcStr, usize> {
+    let opp = gs.seat_player(1 - me);
+    let mut out = HashMap::new();
+    for &cid in &opp.waitroom.cards {
+        note_spent_live(&mut out, db, cid);
+    }
+    for &cid in &opp.success_live_card_zone.cards {
+        note_spent_live(&mut out, db, cid);
+    }
+    out
+}
+
+/// Add one mirror-pool Live to the score histogram, unless it is cancelled by
+/// a publicly spent card number of the opponent's.
+fn note_mirror_live(
+    hist: &mut [f64; 8],
+    total: &mut f64,
+    removed: &mut usize,
+    spent: &mut HashMap<ArcStr, usize>,
+    db: &CardDatabase,
+    cid: i16,
+) {
+    let Some(card) = db.get_card(cid) else { return };
+    if card.card_type != CardType::Live {
+        return;
+    }
+    if let Some(n) = spent.get_mut(&card.card_no) {
+        if *n > 0 {
+            *n -= 1;
+            *removed += 1;
+            return;
+        }
+    }
+    let s = v8_model::printed_score(db, cid).clamp(0, 7);
+    hist[s as usize] += 1.0;
+    *total += 1.0;
+}
+
+/// Pure form of the mirror pool build: `spent` is consumed (decremented) as
+/// matching card numbers are found in `me`'s zones. Exposed for tests so the
+/// correction can be verified without setting process-wide env flags.
+pub fn live_score_histogram_with_spent(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+    spent: &mut HashMap<ArcStr, usize>,
+) -> ([f64; 8], f64, usize) {
+    let p = gs.seat_player(me);
+    let mut hist = [0.0f64; 8];
+    let mut total = 0.0f64;
+    let mut removed = 0usize;
+    for &cid in p
+        .main_deck
+        .cards
+        .iter()
+        .chain(&p.hand.cards)
+        .chain(&p.waitroom.cards)
+        .chain(&p.success_live_card_zone.cards)
+        .chain(&p.live_card_zone.cards)
+    {
+        note_mirror_live(&mut hist, &mut total, &mut removed, spent, db, cid);
+    }
+    (hist, total, removed)
+}
+
 /// Distribution of a single Live card's PRINTED score over `me`'s known card
-/// pool (deck, hand, waitroom, success zone, live zone).
+/// pool (deck, hand, waitroom, success zone, live zone), plus the number of
+/// lives removed by the opponent-public depletion arm.
 ///
 /// Mirror assumption, stated rather than hidden: the opponent's decklist is
 /// hidden, and this project measures mirror matchups, so `me`'s own list is the
 /// best available stand-in — exactly the substitution `v8_model` already makes
 /// for the opponent's yell yield and `FlipSampler`.
-fn live_score_histogram(gs: &GameState, me: u8, db: &CardDatabase) -> ([f64; 8], f64) {
-    let p = gs.seat_player(me);
-    let mut hist = [0.0f64; 8];
-    let mut total = 0.0f64;
-    let mut inspect = |cid: i16| {
-        let Some(card) = db.get_card(cid) else { return };
-        if card.card_type != CardType::Live {
-            return;
-        }
-        let s = v8_model::printed_score(db, cid).clamp(0, 7);
-        hist[s as usize] += 1.0;
-        total += 1.0;
+pub fn live_score_histogram(
+    gs: &GameState,
+    me: u8,
+    db: &CardDatabase,
+) -> ([f64; 8], f64, usize) {
+    let deplete = opp_live_depletion_enabled();
+    let mut spent = if deplete {
+        opponent_public_spent_live_numbers(gs, me, db)
+    } else {
+        HashMap::new()
     };
-    for &cid in &p.main_deck.cards {
-        inspect(cid);
-    }
-    for &cid in &p.hand.cards {
-        inspect(cid);
-    }
-    for &cid in &p.waitroom.cards {
-        inspect(cid);
-    }
-    for &cid in &p.success_live_card_zone.cards {
-        inspect(cid);
-    }
-    for &cid in &p.live_card_zone.cards {
-        inspect(cid);
-    }
-    (hist, total)
+    let (hist, total, removed) = live_score_histogram_with_spent(gs, me, db, &mut spent);
+    log::debug!(
+        "v15 belief live pool t{} me{} deplete={} removed={} total={:.1} hist={:?}",
+        gs.turn_number,
+        me,
+        deplete,
+        removed,
+        total,
+        &hist[..],
+    );
+    (hist, total, removed)
 }
 
 /// `P(opponent's committed set totals exactly s)` given that they committed
@@ -71,7 +165,15 @@ pub fn opp_score_dist_by_count(
     if k == 0 {
         return None;
     }
-    let (hist, total) = live_score_histogram(gs, me, db);
+    let (hist, total, removed) = live_score_histogram(gs, me, db);
+    log::debug!(
+        "v15 belief count dist t{} me{} k={} removed={} total={:.1}",
+        gs.turn_number,
+        me,
+        k,
+        removed,
+        total,
+    );
     convolve_live_scores(&hist, total, k, blades)
 }
 
@@ -263,6 +365,35 @@ pub fn hidden_hand_score_dist(
     Some(out)
 }
 
+/// `P(a hand of `hand` cards from `pool_n` cards holds >= 1 of `lives` lives)`.
+///
+/// This is the pass-side counterpart of the score histogram: once the
+/// opponent's publicly spent Lives are removed from the mirror pool, a
+/// public hand size is enough to know they cannot commit at all. Uses only
+/// counts, so it can never read a hidden card identity.
+pub fn chance_hand_holds_a_live(pool_n: usize, lives: usize, hand: usize) -> Option<f64> {
+    if hand > pool_n || lives > pool_n {
+        return None;
+    }
+    if hand == 0 || lives == 0 {
+        return Some(0.0);
+    }
+    if lives == pool_n {
+        return Some(1.0);
+    }
+    let mut p_none = 1.0f64;
+    for i in 0..hand {
+        let num = (pool_n - lives) as i64 - i as i64;
+        let den = pool_n as i64 - i as i64;
+        if num <= 0 {
+            p_none = 0.0;
+            break;
+        }
+        p_none *= num as f64 / den as f64;
+    }
+    Some((1.0 - p_none).clamp(0.0, 1.0))
+}
+
 /// Blend `into` toward `other` with weight `w`, then renormalise.
 fn blend_into(into: &mut [f64; SCORE_SLOTS], other: &[f64; SCORE_SLOTS], w: f64) {
     let w = w.clamp(0.0, 1.0);
@@ -355,6 +486,74 @@ pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> 
         }
     }
 
+    // True 控え室カウント on the PASS side. Uses only public zone counts (never
+    // reads hidden card identities):
+    // - True remaining hidden pool = `opp.hand + opp.main_deck (+ face-down live_zone)`
+    //   (subtracting ALL public opponent cards, not just spent Lives).
+    // - Scales `opp.pass_prob` by the *relative* ratio `p_post / p_prior` so
+    //   undepleted turns have zero double-counting bias, live-starved opponents
+    //   drop toward 0 (hard 0 when `remaining_lives == 0`), and live-loaded
+    //   remaining decks boost `pass_prob`.
+    // - Guarded to after opponent's Main phase (or non-Main phases) so waitroom
+    //   recovery in Main does not cause false starvation.
+    let opp_main_done = gs.current_phase != crate::game_state::Phase::Main
+        || opp_player.is_first_attacker;
+    let opp_face_down_len = if !opp_player.live_card_zone.face_up {
+        opp_zone_len
+    } else {
+        0
+    };
+    let opp_draw_n = opp_hand_len + opp_face_down_len;
+    if opp_live_depletion_enabled() && opp_main_done && opp_draw_n > 0 {
+        let (_, remaining_f, removed) = live_score_histogram(gs, me, db);
+        let remaining_lives = remaining_f.round().max(0.0) as usize;
+        let total_lives = remaining_lives + removed;
+        let opp_hidden_n = opp_hand_len + opp_player.main_deck.cards.len() + opp_face_down_len;
+        let me_player = gs.seat_player(me);
+        let full_deck_n = me_player.main_deck.cards.len()
+            + me_player.hand.cards.len()
+            + me_player.waitroom.cards.len()
+            + me_player.success_live_card_zone.cards.len()
+            + me_player.live_card_zone.cards.len()
+            + me_player.stage.stage.iter().filter(|&&c| c >= 0).count();
+        let before = opp.pass_prob;
+        if remaining_lives == 0 && total_lives > 0 {
+            opp.pass_prob = 0.0;
+            log::debug!(
+                "v15 belief starvation-zero t{} me{} removed={} hidden_n={} draw_n={} pass {:.4}->0.0000",
+                gs.turn_number,
+                me,
+                removed,
+                opp_hidden_n,
+                opp_draw_n,
+                before,
+            );
+        } else if let (Some(p_post), Some(p_prior)) = (
+            chance_hand_holds_a_live(opp_hidden_n, remaining_lives.min(opp_hidden_n), opp_draw_n.min(opp_hidden_n)),
+            chance_hand_holds_a_live(full_deck_n, total_lives.min(full_deck_n), opp_draw_n.min(full_deck_n)),
+        ) {
+            if p_prior > 1e-6 {
+                let ratio = (p_post / p_prior).clamp(0.35, 1.35);
+                opp.pass_prob = (opp.pass_prob * ratio).clamp(0.0, 0.99);
+                log::debug!(
+                    "v15 belief starvation-ratio t{} me{} removed={} lives={}/{} hidden_n={} draw_n={} p_post={:.4} p_prior={:.4} ratio={:.3} pass {:.4}->{:.4}",
+                    gs.turn_number,
+                    me,
+                    removed,
+                    remaining_lives,
+                    total_lives,
+                    opp_hidden_n,
+                    opp_draw_n,
+                    p_post,
+                    p_prior,
+                    ratio,
+                    before,
+                    opp.pass_prob,
+                );
+            }
+        }
+    }
+
     let mut visible_score_buff_count = 0usize;
     let mut visible_check_buff_count = 0usize;
     for &cid in &opp_player.stage.stage {
@@ -434,14 +633,25 @@ pub fn build_calibrated_opp_model(gs: &GameState, me: u8, db: &CardDatabase) -> 
     // piece is selection. Default OFF until the paired gate clears.
     let hidden_w = variant::env_once!(f64, variant::env_f64("V15_HIDDEN_HAND_W", 0.0, 0.0, 1.0));
     if hidden_w > 0.0 {
-        let (hist, _) = live_score_histogram(gs, me, db);
+        let (hist, _, removed) = live_score_histogram(gs, me, db);
         let me_player = gs.seat_player(me);
-        let pool_n = me_player.main_deck.cards.len()
+        // The depleted lives left the mirror pool entirely, so the
+        // hypergeometric denominator must shrink by the same count.
+        let pool_n = (me_player.main_deck.cards.len()
             + me_player.hand.cards.len()
             + me_player.waitroom.cards.len()
             + me_player.success_live_card_zone.cards.len()
             + me_player.live_card_zone.cards.len()
-            + me_player.stage.stage.iter().filter(|&&c| c >= 0).count();
+            + me_player.stage.stage.iter().filter(|&&c| c >= 0).count())
+        .saturating_sub(removed);
+        log::debug!(
+            "v15 belief hidden pool t{} me{} deplete={} removed={} pool_n={}",
+            gs.turn_number,
+            me,
+            opp_live_depletion_enabled(),
+            removed,
+            pool_n,
+        );
         let hand_size = opp_player.hand.cards.len();
         let k = variant::env_once!(f64, variant::env_f64("V15_HIDDEN_HAND_K", 1.0, 1.0, 3.0)) as usize;
         let blades = v8_model::active_blades(gs, 1 - me, db);

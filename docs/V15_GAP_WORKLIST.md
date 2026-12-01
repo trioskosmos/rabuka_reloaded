@@ -757,6 +757,16 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
 
 ## Measurement log
 
+- 2026-12-02: **Fixed `V15_OPP_LIVE_DEPLETE` math + tested `V18_FAST_RESIDUAL=1` (both neutral, stay default OFF):**
+  - **Fixed `V15_OPP_LIVE_DEPLETE=1` (`belief.rs`, stays OFF):** Fixed three bugs in the depletion pass-prob scaling (true public hidden-pool denominator `opp.hand + opp.main_deck + face-down live_zone` instead of `full_deck - removed_lives`, relative `p_post / p_prior` ratio scaling + hard `0.0` when `remaining_lives == 0`, pre-commit `opp_draw_n`, and post-opponent-Main guard). Paired 2,000g `v15 vs v8` (5 decks, seed 11, both seats): eliminated the `aqours_cup` regression (`−8 → −1`) and shifted from negative to dead-neutral `1455/2000 → 1456/2000` (`+23/−22`, `+1` net, `p=1.00`; `nijigaku +3`, `5CP3Z idou +3`, `aqours −1`, `hasunosora −1`, `bp8_2K6640 −3`). Stays gated OFF.
+  - **`V18_FAST_RESIDUAL=1` (`main_dag.rs:choose_main_action_fast`, stays OFF):** Wired baked `pair_residual_v2` into `v18`'s 1-ply rollout actor. Paired 720g `v18 vs v15` across 5 decks + holdout seed: initial 360g (`hasunosora s11`, `5CP3Z idou`, `bp8_2K6640`) measured `+13` net (`197 → 210`, `+39/−26`, `p=0.136`), but 360g holdout (`muse_cup s11`, `nijigaku_cup s11`, `hasunosora s23`) gave `−6` net (`182 → 176`, `+17/−22`, `p=0.522`), pooling to `+7` net (`379/720 = 52.64% → 386/720 = 53.61%`, `+56/−48`, `p=0.493`, `1.01×` runtime). Statistically neutral; stays gated OFF.
+
+- 2026-12-01: **`V15_OPP_LIVE_DEPLETE=1` (default OFF) — MEASURED NEUTRAL-TO-NEGATIVE, GATED OFF.** True 控え室カウント in `belief.rs`: the opponent's publicly spent Lives (`waitroom` + `success_live_card_zone`) are removed from the mirror pool by printed `card_no` (never by instance id, never from hidden zones), and the surviving count scales `pass_prob` by the hypergeometric chance that their public hand still holds a Live. Also feeds the existing count/hidden-hand score arms. Four new unit tests pin depletion, no-hidden-leak, multiplicity clamping and the hand-live probability. Full `cargo test --test run_all` green at **5,049 passed / 0 failed**.
+  - Paired `v15 vs v8`, seed 11, `--jobs 4`, both seats, 0 draws:
+    - `5CP3Z idou` (300g/seat, both seats): P1 `221→218` (`73.7%→72.7%`, **−1.00 pp**, `p=0.72010`); P2 `215→217` (`71.7%→72.3%`, **+0.67 pp**, `p=0.82380`).
+    - `aqours_cup` (200g/seat): P1 `154→149` (`77.0%→74.5%`, **−2.50 pp**, `p=0.26685`); P2 `151→148` (`75.5%→74.0%`, **−1.50 pp**, `p=0.50781`).
+  - All four cells non-significant, three of four slightly worse for `v15`; the correction is real but too small and too rarely active to ship on this evidence. Stays default OFF and re-runnable via `--env V15_OPP_LIVE_DEPLETE=1`.
+
 - 2026-12-01: **Promoted DEFAULT ON — Baked ID-free `pair_residual_v2` (`W=0.50`, `V15_NO_PAIR_RESIDUAL=1` opt-out) + pooled `ranked_main_choice_candidates` (`V18_ROLLOUT_CHOICE_MODE` OFF):**
   - **Baked `models/pair_residual_v2.bin` (21 KB, 48-dim ID-free MLP, `W=0.50`) — PROMOTED DEFAULT ON:**
     6,000-game paired `v15 vs v8` verification across 5 decks (`aqours_cup`, `nijigaku_cup`, `hasunosora_cup`, `bp8_2K6640`, `5CP3Z idou`) × 3 independent seeds (`11`, `23`, `37`) × both seats:

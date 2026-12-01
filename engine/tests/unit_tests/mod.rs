@@ -16,6 +16,7 @@ pub mod game_link_tests;
 pub mod game_sav_tests;
 pub mod game_state_sim_clone_tests;
 pub mod ability_vm_tests;
+pub mod bot_belief_depletion_tests;
 pub mod core_card_card_id_tests;
 pub mod choice_renderer_tests;
 pub mod replay_observer_tests;

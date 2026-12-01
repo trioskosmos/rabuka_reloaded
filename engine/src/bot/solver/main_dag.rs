@@ -2513,8 +2513,11 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
         variant::env_once!(bool, variant::env_flag("V18_FAST_NOSIM"));
     let rich_leaf: bool =
         variant::env_once!(bool, variant::env_flag("V18_RICH_FAST_LEAF"));
+    let fast_res: bool =
+        variant::env_once!(bool, variant::env_flag("V18_FAST_RESIDUAL"))
+            && super::pair_residual::is_active();
     let mut best_idx = pass_idx.unwrap_or(root_keep[0]);
-    let mut best_val = if rich_leaf {
+    let base_bv = if rich_leaf {
         rich_fast_board_score(gs, me, db)
     } else {
         cheap_next_board_score(gs, me, db)
@@ -2525,7 +2528,13 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
     } else {
         live_solver::evaluate_live_phase_value_fast(gs, me, db)
     };
-    best_val += base_live;
+    let mut best_val = base_bv
+        + base_live
+        + if fast_res {
+            super::pair_residual::eval_pair_residual(gs, me, db, base_live, base_bv, 0.0)
+        } else {
+            0.0
+        };
 
     for &r_idx in &root_keep {
         if actions[r_idx].action_type == ActionType::Pass {
@@ -2550,7 +2559,12 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
             } else {
                 cheap_next_board_score(&child, me, db)
             };
-            bv + lv
+            let pr = if fast_res {
+                super::pair_residual::eval_pair_residual(&child, me, db, lv, bv, 0.0)
+            } else {
+                0.0
+            };
+            bv + lv + pr
         };
         recycle_sim(child);
         if val > best_val + 1e-6 {
