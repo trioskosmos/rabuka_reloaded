@@ -581,7 +581,7 @@ pub fn ranked_main_choice_candidates(
 
     let mut out: Vec<(usize, f64)> = Vec::with_capacity(candidates.len());
     for &idx in &candidates {
-        let mut sim = fair_root.clone();
+        let mut sim = main_dag::take_pooled_sim(&fair_root);
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
         main_dag::settle_main_clone(&mut sim, me);
         let bonus = cost_condition_bonus(gs, &actions[idx]);
@@ -622,7 +622,7 @@ pub fn ranked_main_choice_candidates(
             ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1));
             ranked.truncate(6);
             for (n_i, _) in ranked {
-                let mut follow = sim.clone();
+                let mut follow = main_dag::take_pooled_sim(&sim);
                 let _ = crate::bin_common::execute_and_settle(&mut follow, &next_acts[n_i]);
                 main_dag::settle_main_clone(&mut follow, me);
                 let f_val = main_dag::evaluate_end_of_main(
@@ -632,17 +632,95 @@ pub fn ranked_main_choice_candidates(
                     me,
                     db,
                 );
+                main_dag::recycle_sim(follow);
                 if f_val > val {
                     val = f_val;
                 }
             }
         }
 
+        main_dag::recycle_sim(sim);
         out.push((idx, val + bonus));
     }
 
+    main_dag::recycle_sim(fair_root);
     out.sort_by(|a, b| b.1.total_cmp(&a.1));
     out
+}
+
+/// Lightweight `Phase::Main` choice evaluator for inside `v18` rollouts:
+/// evaluates up to 6 distinct candidates with `evaluate_end_of_main` using
+/// pooled clones, skipping the 6× inner follow-up expansion (up to 14× fewer
+/// leaf evaluations than `choose_main_choice_action`).
+pub fn choose_main_choice_rollout(gs: &GameState, actions: &[Action], me: u8) -> Action {
+    if actions.len() <= 1 {
+        return actions.first().cloned().unwrap_or(Action {
+            description: "pass".into(),
+            description_ja: None,
+            action_type: ActionType::Pass,
+            parameters: None,
+            selected: None,
+        });
+    }
+    let _rng = RngGuard::new();
+    let db = &gs.card_database;
+    let fair_root = main_dag::make_fair_search_root(gs, me);
+    let root_deck = fair_root.seat_player(me).main_deck.cards.clone();
+    let root_refreshed = fair_root.seat_player(me).deck_refreshed_this_turn;
+
+    let mut seen: HashSet<(
+        u8,
+        Option<i16>,
+        Option<u8>,
+        Option<usize>,
+        Option<Vec<usize>>,
+        Option<usize>,
+        Option<bool>,
+        Option<bool>,
+    )> = HashSet::with_capacity(actions.len());
+    let mut candidates: Vec<usize> = Vec::with_capacity(actions.len().min(6));
+    for (idx, act) in actions.iter().enumerate() {
+        let p = act.parameters.as_ref();
+        let key = (
+            crate::bot::encoding::action_type_index(&act.action_type),
+            p.and_then(|x| x.card_id),
+            p.and_then(|x| x.stage_area_index),
+            p.and_then(|x| x.card_index),
+            p.and_then(|x| x.card_indices.as_ref()).map(|v| v.to_vec()),
+            p.and_then(|x| x.ability_index),
+            act.selected,
+            p.and_then(|x| x.use_baton_touch),
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        candidates.push(idx);
+        if candidates.len() >= 6 {
+            break;
+        }
+    }
+    if candidates.len() <= 1 {
+        main_dag::recycle_sim(fair_root);
+        return actions[candidates.first().copied().unwrap_or(0)].clone();
+    }
+
+    let mut best_idx = candidates[0];
+    let mut best_val = f64::NEG_INFINITY;
+    for &idx in &candidates {
+        let mut sim = main_dag::take_pooled_sim(&fair_root);
+        let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        main_dag::settle_main_clone_fast(&mut sim, me);
+        let bonus = cost_condition_bonus(gs, &actions[idx]);
+        let val = main_dag::evaluate_end_of_main(&sim, Some(&root_deck), root_refreshed, me, db)
+            + bonus;
+        main_dag::recycle_sim(sim);
+        if val > best_val {
+            best_val = val;
+            best_idx = idx;
+        }
+    }
+    main_dag::recycle_sim(fair_root);
+    actions[best_idx].clone()
 }
 
 /// Top-level `Phase::Main` choice evaluator (`look top N add 1`, `recover from

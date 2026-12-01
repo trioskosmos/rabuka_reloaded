@@ -757,6 +757,15 @@ tree with `git log/status` before diagnosing. Do not edit those files here.
 
 ## Measurement log
 
+- 2026-12-01: **Promoted DEFAULT ON — Baked ID-free `pair_residual_v2` (`W=0.50`, `V15_NO_PAIR_RESIDUAL=1` opt-out) + pooled `ranked_main_choice_candidates` (`V18_ROLLOUT_CHOICE_MODE` OFF):**
+  - **Baked `models/pair_residual_v2.bin` (21 KB, 48-dim ID-free MLP, `W=0.50`) — PROMOTED DEFAULT ON:**
+    6,000-game paired `v15 vs v8` verification across 5 decks (`aqours_cup`, `nijigaku_cup`, `hasunosora_cup`, `bp8_2K6640`, `5CP3Z idou`) × 3 independent seeds (`11`, `23`, `37`) × both seats:
+    - **Overall (6,000g):** `4313/6000 (71.88%) → 4369/6000 (72.82%)` (**+0.93 pp, +56 net (`+388 / -332`), `p = 0.0403`**), `1.10×` runtime (`272.2s → 299.7s`).
+    - **Strictly unseen decks (`aqours_cup` + `bp8_2K6640`, 2,400g across 3 seeds):** `1643/2400 (68.46%) → 1704/2400 (71.00%)` (**+2.54 pp, +61 net (`+182 / -121`), `p = 0.000545`**; `aqours_cup` `+26, p=0.038`; `bp8_2K6640` `+35, p=0.0065`; 6/6 unseen deck-seed cells positive).
+    - **Holdout seeds:** Seed 23 (2,000g) `+45 net (p=0.0043)`, 5/5 decks positive; Seed 37 (2,000g) `+15 net`, 5/5 decks ≥ 0. (`W=0.35` on 4,000g was `+32 net` / unseen `+35`, confirming `W=0.50` is stronger.)
+  - **Pooled `take_pooled_sim`/`recycle_sim` in `ranked_main_choice_candidates` (`choice_eval.rs`) — PROMOTED DEFAULT ON (100% bit-identical).**
+  - **`V18_ROLLOUT_CHOICE_MODE` (`1`: `choose_main_choice_rollout`, `2`: always `choose_fast_in_dag_choice` in rollouts) — MEASURED NEGATIVE, GATED OFF:** Across 300 clean paired `v18 vs v15` games (`hasunosora_cup`, `5CP3Z idou`, `aqours_cup` P1), `rcm=1` lost `−15` net (`hasunosora −11`, `5CP3Z −1`, `aqours P1 −3`) and `rcm=2` lost `−10` net (`hasunosora −8`, `5CP3Z −1`, `aqours P1 −1`, `1.28×` faster), proving faithful `choose_main_choice_action` on the first rollout choice is load-bearing.
+
 - 2026-11-29: **Forensic profiling & fast pooled `proj::sim` choice evaluator (PROMOTED DEFAULT ON) + `V15_MULTI_PERF_CHOICE` / `V18_LIVE_CRN` arms (OFF):**
   - **Promoted DEFAULT ON — `choose_choice_action_fast_proj` (`choice_eval.rs` / `live_solver.rs:647`, opt-out `V15_OLD_PROJ_CHOICE=1`) + pooled `take_pooled_sim`/`recycle_sim` in `choose_main_action_fast` (`main_dag.rs:2536`):**
     `--features profiling` on 2 games of `aqours_cup` showed `proj::sim` taking ~50% of total CPU time (`158,547` calls, `540,615` inner `execute_and_settle` calls = `8.0` per `proj::sim`) because `proj::sim` ran full `eval_performance_state` (6× unpooled `sim_clone` + 6× hypergeometric yell DP) inside `choose_choice_action_1step`. Replacing the inner `proj::sim` choice evaluator with O(1) zero-clone fast paths for `Zone::Stage`/`Zone::Hand` prompts + pooled O(1) board/score eval for modal prompts (keeping full `choose_choice_action` for real game `Performance`/`LiveStart` choices) and pooling `choose_main_action_fast` delivered:

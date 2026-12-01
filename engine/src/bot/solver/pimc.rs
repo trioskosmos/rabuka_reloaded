@@ -727,9 +727,20 @@ fn rollout_action_v18(
         Phase::Main => {
             if sim.has_pending_choice() {
                 let _t = crate::timer::Timer::start("v18::act_main_choice");
-                if choice_eval::is_choice_prompt(sim, actions) && full_choice[seat_slot] {
+                let rcm: u8 = super::variant::env_once!(
+                    u8,
+                    std::env::var("V18_ROLLOUT_CHOICE_MODE")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0)
+                );
+                if rcm < 2 && choice_eval::is_choice_prompt(sim, actions) && full_choice[seat_slot] {
                     full_choice[seat_slot] = false;
-                    choice_eval::choose_main_choice_action(sim, actions, actor)
+                    if rcm == 1 {
+                        choice_eval::choose_main_choice_rollout(sim, actions, actor)
+                    } else {
+                        choice_eval::choose_main_choice_action(sim, actions, actor)
+                    }
                 } else {
                     main_dag::choose_fast_in_dag_choice(sim, actions, actor)
                 }

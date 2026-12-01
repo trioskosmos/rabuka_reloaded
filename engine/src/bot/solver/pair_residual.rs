@@ -6,9 +6,13 @@
 //! (`5,249` f32 weights = 21 KB) trained via pairwise Bradley-Terry ranking on
 //! `v18`'s CRN rollout action margins `ΔQ(a_i, a_j)`.
 //!
-//! Env controls (all default OFF, zero overhead when unset):
-//! - `V15_PAIR_RESIDUAL=<path>`: raw little-endian f32 weight file (`5249 * 4` bytes)
-//! - `V15_PAIR_RESIDUAL_W=<f64>`: scale factor applied to residual output (default `1.0`)
+//! Env controls:
+//! - Baked default ON (`models/pair_residual_v2.bin`, `W = 0.50`): verified
+//!   +0.93 pp (+56 net, p=0.0403) across 6,000 paired games (5 decks × 3 seeds)
+//!   and +2.54 pp (+61 net, p=0.00055) across 2,400g on strictly unseen decks.
+//! - `V15_NO_PAIR_RESIDUAL=1`: disable the baked residual (opt-out)
+//! - `V15_PAIR_RESIDUAL=<path>`: override with a custom raw f32 weight file (`5249 * 4` bytes)
+//! - `V15_PAIR_RESIDUAL_W=<f64>`: scale factor applied to residual output (default `0.50`)
 //! - `V18_LOG_PAIRS=<path>`: append TSV decision groups from `v18` CRN rollouts
 
 use std::fs::{File, OpenOptions};
@@ -47,55 +51,67 @@ pub fn logging_enabled() -> bool {
     get_logger().is_some()
 }
 
-fn load_net() -> Option<&'static PairResidualNet> {
-    NET.get_or_init(|| {
-        let path = std::env::var("V15_PAIR_RESIDUAL").ok()?;
-        if path.is_empty() {
-            return None;
-        }
-        let bytes = std::fs::read(&path).ok()?;
-        let vals: Vec<f32> = bytes
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-            .collect();
-        if vals.len() != TOTAL_WEIGHTS {
-            eprintln!(
-                "V15_PAIR_RESIDUAL={path}: expected {TOTAL_WEIGHTS} f32 weights, got {}; disabled",
-                vals.len()
-            );
-            return None;
-        }
-        let mut it = vals.into_iter();
-        let mut net = PairResidualNet {
-            w1: [[0.0; FEAT_DIM]; H1],
-            b1: [0.0; H1],
-            w2: [[0.0; H1]; H2],
-            b2: [0.0; H2],
-            w3: [0.0; H2],
-            b3: 0.0,
-        };
-        for row in &mut net.w1 {
-            for w in row {
-                *w = it.next().unwrap();
-            }
-        }
-        for b in &mut net.b1 {
-            *b = it.next().unwrap();
-        }
-        for row in &mut net.w2 {
-            for w in row {
-                *w = it.next().unwrap();
-            }
-        }
-        for b in &mut net.b2 {
-            *b = it.next().unwrap();
-        }
-        for w in &mut net.w3 {
+static BAKED_V2_BYTES: &[u8] = include_bytes!("../../../../models/pair_residual_v2.bin");
+
+fn parse_net_bytes(bytes: &[u8], label: &str) -> Option<PairResidualNet> {
+    let vals: Vec<f32> = bytes
+        .chunks_exact(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    if vals.len() != TOTAL_WEIGHTS {
+        eprintln!(
+            "V15_PAIR_RESIDUAL({label}): expected {TOTAL_WEIGHTS} f32 weights, got {}; disabled",
+            vals.len()
+        );
+        return None;
+    }
+    let mut it = vals.into_iter();
+    let mut net = PairResidualNet {
+        w1: [[0.0; FEAT_DIM]; H1],
+        b1: [0.0; H1],
+        w2: [[0.0; H1]; H2],
+        b2: [0.0; H2],
+        w3: [0.0; H2],
+        b3: 0.0,
+    };
+    for row in &mut net.w1 {
+        for w in row {
             *w = it.next().unwrap();
         }
-        net.b3 = it.next().unwrap();
-        eprintln!("v15 pair_residual loaded from {path}");
-        Some(net)
+    }
+    for b in &mut net.b1 {
+        *b = it.next().unwrap();
+    }
+    for row in &mut net.w2 {
+        for w in row {
+            *w = it.next().unwrap();
+        }
+    }
+    for b in &mut net.b2 {
+        *b = it.next().unwrap();
+    }
+    for w in &mut net.w3 {
+        *w = it.next().unwrap();
+    }
+    net.b3 = it.next().unwrap();
+    Some(net)
+}
+
+fn load_net() -> Option<&'static PairResidualNet> {
+    NET.get_or_init(|| {
+        if super::variant::env_flag("V15_NO_PAIR_RESIDUAL") {
+            return None;
+        }
+        if let Ok(path) = std::env::var("V15_PAIR_RESIDUAL") {
+            if path.is_empty() || path.eq_ignore_ascii_case("none") || path == "0" {
+                return None;
+            }
+            let bytes = std::fs::read(&path).ok()?;
+            let net = parse_net_bytes(&bytes, &path)?;
+            eprintln!("v15 pair_residual loaded from {path}");
+            return Some(net);
+        }
+        parse_net_bytes(BAKED_V2_BYTES, "baked_v2")
     })
     .as_ref()
 }
@@ -106,7 +122,7 @@ fn residual_weight() -> f64 {
             .ok()
             .and_then(|s| s.parse::<f64>().ok())
             .filter(|w| w.is_finite())
-            .unwrap_or(1.0)
+            .unwrap_or(0.50)
     })
 }
 
