@@ -130,43 +130,90 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
         .filter(|&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
         .collect();
 
-    let macro_val = if live_ids.is_empty()
-        || sim.current_phase == crate::game_state::Phase::LiveVictoryDetermination
-    {
-        table.value(my_succ, opp_succ, p.is_first_attacker)
-    } else {
-        let board = v8_model::board_pool(sim, me, db);
-        let mut need: Acc = [0i16; 11];
-        let mut total_score: i32 = 0;
+    let live_zone_score = |st: &GameState| -> i32 {
+        let mut s_tot = 0i32;
         for &cid in &live_ids {
-            let one = v8_model::life_need(sim, cid);
-            for (dst, src) in need.iter_mut().zip(one.iter()) {
-                *dst = dst.saturating_add(*src);
-            }
             if let Some(card) = db.get_card(cid) {
-                let set_score = sim.mods.get_score_set_modifier(cid);
-                let additive = sim.mods.get_score_modifier(cid) - set_score;
+                let set_score = st.mods.get_score_set_modifier(cid);
+                let additive = st.mods.get_score_modifier(cid) - set_score;
                 let s = if set_score != 0 {
                     i32::from(crate::constants::overridden_stat(set_score, additive))
                 } else {
                     i32::from(crate::constants::effective_stat(card.get_score(), additive))
                 };
-                total_score += s;
+                s_tot += s;
             }
         }
+        s_tot
+    };
+
+    let macro_val = if live_ids.is_empty() {
+        table.value(my_succ, opp_succ, p.is_first_attacker)
+    } else if sim.current_phase == crate::game_state::Phase::LiveVictoryDetermination {
+        // When resolving the LAST `LiveStart`/`Performance` choice,
+        // `execute_and_settle` auto-advances `sim` into `LiveVictoryDetermination`.
+        // Include `live_zone_score` so +1/+2 score buffs on the final LiveStart
+        // choice (e.g. `SUKI` picking a 6-blade member) are never blind-tied!
+        let total_score = live_zone_score(sim);
+        let opp_score: i32 = opp
+            .live_card_zone
+            .cards
+            .iter()
+            .filter_map(|&cid| {
+                let card = db.get_card(cid)?;
+                if card.card_type != CardType::Live {
+                    return None;
+                }
+                let set_score = sim.mods.get_score_set_modifier(cid);
+                let additive = sim.mods.get_score_modifier(cid) - set_score;
+                Some(if set_score != 0 {
+                    i32::from(crate::constants::overridden_stat(set_score, additive))
+                } else {
+                    i32::from(crate::constants::effective_stat(card.get_score(), additive))
+                })
+            })
+            .sum();
+        let win_bonus = if total_score > opp_score {
+            0.25
+        } else if total_score == opp_score {
+            0.10
+        } else {
+            0.0
+        };
+        table.value(my_succ, opp_succ, p.is_first_attacker)
+            + win_bonus
+            + 0.008 * f64::from(total_score)
+    } else {
+        let board = v8_model::board_pool(sim, me, db);
+        let mut need: Acc = [0i16; 11];
+        for &cid in &live_ids {
+            let one = v8_model::life_need(sim, cid);
+            for (dst, src) in need.iter_mut().zip(one.iter()) {
+                *dst = dst.saturating_add(*src);
+            }
+        }
+        let total_score = live_zone_score(sim);
         let blades = v8_model::active_blades(sim, me, db);
         let score_dist = live_solver::yell_score_distribution(sim, me, db, total_score, blades);
         let p_pass = live_solver::exact_pass_probability_with_refresh(
             sim, me, db, &board, &need, blades,
         );
         let opp_model = belief::build_calibrated_opp_model(sim, me, db);
-        table.expected_check_value_dist(
+        let base_ev = table.expected_check_value_dist(
             p_pass,
             &score_dist,
             my_succ,
             p.is_first_attacker,
             &opp_model,
-        )
+        );
+        // `opp_model.score_dist` saturates at `SCORE_SLOTS` (7+): on 2-live /
+        // 3-live turns where `total_score >= 8`, a +1/+2 score buff (e.g.
+        // `SUKI for you, DREAM for you!` picking a 6-blade member over a 3-blade
+        // member) otherwise ties to 16 decimal places and picks index 0 blindly.
+        let score_tiebreak = 0.008 * f64::from(total_score) * p_pass.max(0.05)
+            + 0.002 * p_pass
+            + 0.0005 * f64::from(blades);
+        base_ev + score_tiebreak
     };
 
     // A flat per-card value made recovering a 15-cost finisher identical to
@@ -579,12 +626,69 @@ pub fn ranked_main_choice_candidates(
         return candidates.into_iter().map(|i| (i, 0.0)).collect();
     }
 
+    let is_looked_at_choice = matches!(
+        gs.get_pending_choice(),
+        Some(crate::ability::types::Choice::SelectCard { zone, .. })
+            if crate::ability::enums::Zone::from_str(zone)
+                == Some(crate::ability::enums::Zone::LookedAt)
+    );
+    let base_deck_len = fair_root.seat_player(me).main_deck.cards.len();
+
     let mut out: Vec<(usize, f64)> = Vec::with_capacity(candidates.len());
     for &idx in &candidates {
         let mut sim = main_dag::take_pooled_sim(&fair_root);
         let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        // Scry / top-of-deck evaluation (`Zone::LookedAt` -> deck top, rest to
+        // waitroom, e.g. 中須かすみ Scry 3): `evaluate_end_of_main` evaluates
+        // yell against an unordered deck multiset (and resets to `root_deck`),
+        // so placing a guaranteed blade-heart / `[スコア+1]` / `[ドロー]` hit
+        // on top of the deck otherwise earns 0 and loses to `ChoiceSkip` dumping
+        // everything into waitroom. Price the known top-of-deck card directly.
+        let scry_top_bonus = if is_looked_at_choice
+            && actions[idx].action_type == ActionType::ChoiceSelect
+            && sim.seat_player(me).main_deck.cards.len() > base_deck_len
+        {
+            let cid_opt = actions[idx].parameters.as_ref().and_then(|p| {
+                p.card_id
+                    .or_else(|| p.card_index.and_then(|ci| gs.looked_at_cards.get(ci).copied()))
+            });
+            if let Some(card) = cid_opt.and_then(|cid| db.get_card(cid)) {
+                let (icons, _) = v8_model::card_yell_icons_fast(card, None);
+                let bh_colored: i32 = icons[1..=6].iter().map(|&x| i32::from(x.max(0))).sum();
+                let bh_all = i32::from(icons[7].max(0));
+                let has_draw = card
+                    .blade_heart
+                    .as_ref()
+                    .is_some_and(|m| m.hearts.get(&crate::card::HeartColor::Draw).copied().unwrap_or(0) > 0);
+                let has_score = card
+                    .blade_heart
+                    .as_ref()
+                    .is_some_and(|m| m.hearts.get(&crate::card::HeartColor::Score).copied().unwrap_or(0) > 0);
+                if bh_colored + bh_all > 0 || has_draw || has_score {
+                    let b = 0.025 * f64::from(bh_colored + bh_all)
+                        + if bh_all > 0 { 0.010 } else { 0.0 }
+                        + if has_score { 0.025 } else { 0.0 }
+                        + if has_draw { 0.015 } else { 0.0 };
+                    log::debug!(
+                        "choice_eval scry_top KEEP t{} me{} card={} bh={} all={} score={} draw={} bonus={:+.4}",
+                        gs.turn_number, me, card.card_no, bh_colored, bh_all, has_score, has_draw, b
+                    );
+                    b
+                } else {
+                    log::debug!(
+                        "choice_eval scry_top MILL-WHIFF t{} me{} card={} bonus=-0.020",
+                        gs.turn_number, me, card.card_no
+                    );
+                    -0.020
+                }
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
         main_dag::settle_main_clone(&mut sim, me);
-        let bonus = cost_condition_bonus(gs, &actions[idx]);
+        let bonus = cost_condition_bonus(gs, &actions[idx]) + scry_top_bonus;
         let mut val =
             main_dag::evaluate_end_of_main(&sim, Some(&root_deck), root_refreshed, me, db);
 
