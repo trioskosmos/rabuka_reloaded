@@ -2,6 +2,12 @@
 
 Usage:
     py -3 tools/train_pair_residual.py --input data/v18_pairs.tsv --out models/pair_residual_v1.bin
+    py -3 tools/train_pair_residual.py --input train/*.tsv --val-input holdout/*.tsv \
+        --out models/pair_residual_v3.bin
+
+`--val-input` makes validation STRICTLY DECK-HELD-OUT: one TSV is one deck's
+self-play log, so no decision group from a validation deck can leak into
+training. Without it the legacy random group split is used.
 
 Input TSV format (emitted by `V18_LOG_PAIRS=<path>`):
     group_id  turn  me  prior_v  q_mean  f0  f1  ...  f47
@@ -149,6 +155,11 @@ def export_weights(model: PairResidualMLP, out_path: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", nargs="+", required=True, help="One or more V18_LOG_PAIRS TSV files")
+    ap.add_argument(
+        "--val-input",
+        nargs="+",
+        help="Optional TSV files reserved for strictly deck-held-out validation",
+    )
     ap.add_argument("--out", required=True, help="Output raw f32 weights path")
     ap.add_argument("--epochs", type=int, default=80)
     ap.add_argument("--batch-size", type=int, default=512)
@@ -167,11 +178,19 @@ def main() -> None:
 
     groups = load_groups(args.input)
     print(f"Loaded {len(groups)} decision groups from {len(args.input)} file(s)")
-    rng = np.random.default_rng(args.seed)
-    perm = rng.permutation(len(groups))
-    n_val = max(1, int(0.2 * len(groups)))
-    val_groups = [groups[i] for i in perm[:n_val]]
-    tr_groups = [groups[i] for i in perm[n_val:]]
+    if args.val_input:
+        val_groups = load_groups(args.val_input)
+        tr_groups = groups
+        print(
+            f"Strict deck holdout: {len(args.input)} train TSV(s) vs "
+            f"{len(args.val_input)} untouched validation TSV(s)"
+        )
+    else:
+        rng = np.random.default_rng(args.seed)
+        perm = rng.permutation(len(groups))
+        n_val = max(1, int(0.2 * len(groups)))
+        val_groups = [groups[i] for i in perm[:n_val]]
+        tr_groups = [groups[i] for i in perm[n_val:]]
 
     tr_xa, tr_xb, tr_pa, tr_pb, tr_w = build_pairs(tr_groups, args.min_margin)
     va_xa, va_xb, va_pa, va_pb, va_w = build_pairs(val_groups, args.min_margin)
