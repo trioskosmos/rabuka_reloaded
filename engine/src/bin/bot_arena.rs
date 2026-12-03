@@ -925,6 +925,48 @@ fn audit_cards(db: &CardDatabase, ids: &[i16]) -> Vec<Value> {
     ids.iter().map(|&id| audit_card(db, id)).collect()
 }
 
+/// Stage cards plus their LIVE state.
+///
+/// `audit_card` only carries printed values, so an audit view built from it
+/// alone cannot tell an ability that waited a member from one that did
+/// nothing, and cannot see a blade grant at all. That made several real
+/// defects invisible in the decision stream and forced a full
+/// `RUST_LOG=debug` rerun to adjudicate them:
+///   * `PL!SP-bp5-009-AR` 鬼塚夏美 repeats its live-start procedure up to 4
+///     more times. Every iteration looked like an identical decision because
+///     neither the deck count nor the blade total was recorded.
+///   * `PL!N-bp7-011-P` ミア・テイラー's −2 changes nothing in the printed
+///     view, so a cost bug read as a no-op.
+/// Orientation and the blade modifier are per-card, so they ride on the card
+/// entry; the totals are per player.
+fn audit_stage(gs: &GameState, ids: &[i16]) -> Vec<Value> {
+    ids.iter()
+        .map(|&id| {
+            let mut card = audit_card(&gs.card_database, id);
+            if id >= 0 && !card.is_null() {
+                card["orientation"] =
+                    json!(gs.mods.get_orientation_modifier(id).unwrap_or("active"));
+                card["blade_mod"] = json!(gs.mods.get_blade_modifier(id));
+            }
+            card
+        })
+        .collect()
+}
+
+/// Per-player totals that the printed card list cannot express.
+fn audit_totals(gs: &GameState, seat: u8) -> Value {
+    let player = gs.seat_player(seat);
+    let db = &gs.card_database;
+    json!({
+        "seat": seat,
+        "blade_total": rabuka_engine::bot::v8_model::active_blades(gs, seat, db),
+        "stage_cost": rabuka_engine::bot::v8_model::stage_cost(gs, seat, db),
+        "hand_count": player.hand.cards.len(),
+        "waitroom_count": player.waitroom.cards.len(),
+        "deck_count": player.main_deck.cards.len(),
+    })
+}
+
 fn decision_player(gs: &GameState) -> &rabuka_engine::player::Player {
     if gs.has_pending_choice() {
         if gs.can_player_act(0) {
@@ -937,6 +979,29 @@ fn decision_player(gs: &GameState) -> &rabuka_engine::player::Player {
     gs.active_player()
 }
 
+/// The question actually being asked, not just the options it produced.
+///
+/// `available_actions` shows that two options exist but not what they are for,
+/// so a prompt repeated with an unchanged view was indistinguishable from a
+/// loop: `PL!SP-bp5-009-AR` asks "Place top card of deck to waiting room?" and
+/// then "Repeat effect?" through the SAME choice target
+/// (`pay_optional_cost:skip_optional_cost`), and only the prompt text tells the
+/// two apart. Bulk index lists are dropped so the record stays readable.
+fn audit_pending_choice(gs: &GameState) -> Value {
+    let Some(choice) = gs.get_pending_choice() else {
+        return Value::Null;
+    };
+    let Ok(mut value) = serde_json::to_value(choice) else {
+        return Value::Null;
+    };
+    if let Some(object) = value.as_object_mut() {
+        object.remove("filtered_indices");
+        object.remove("double_baton_pairs");
+        object.remove("available_areas");
+    }
+    value
+}
+
 fn audit_view(gs: &GameState) -> Value {
     let own = decision_player(gs);
     let opponent = if own.id == gs.player1.id {
@@ -944,21 +1009,25 @@ fn audit_view(gs: &GameState) -> Value {
     } else {
         &gs.player1
     };
+    let own_seat: u8 = if own.id == gs.player1.id { 0 } else { 1 };
+    let opp_seat: u8 = 1 - own_seat;
     let db = &gs.card_database;
     json!({
         "own": {
             "player": own.id,
             "is_first_attacker": own.is_first_attacker,
             "hand": audit_cards(db, &own.hand.cards),
-            "stage_left_center_right": audit_cards(db, &own.stage.stage),
+            "stage_left_center_right": audit_stage(gs, &own.stage.stage),
             "energy": {"active": own.energy_zone.active_count(), "total": own.energy_zone.cards.len()},
             "success_count": own.success_live_card_zone.cards.len(),
             "success": audit_cards(db, &own.success_live_card_zone.cards),
+            "totals": audit_totals(gs, own_seat),
         },
         "opponent_public": {
-            "stage_left_center_right": audit_cards(db, &opponent.stage.stage),
+            "stage_left_center_right": audit_stage(gs, &opponent.stage.stage),
             "success_count": opponent.success_live_card_zone.cards.len(),
             "success": audit_cards(db, &opponent.success_live_card_zone.cards),
+            "totals": audit_totals(gs, opp_seat),
         },
     })
 }
@@ -1725,6 +1794,7 @@ impl DecisionAudit {
             "active_player": gs.active_player().id,
             "pending_choice_player": gs.get_pending_choice_player_id(),
             "pending_choice": gs.get_pending_choice().is_some(),
+            "pending_choice_detail": audit_pending_choice(gs),
             "boundary_id": self.boundary_id, "boundary_step": self.boundary_step,
             "repeated_visible_decision_from": repeated_from,
             "live_selected_hand_indices_before": selected,
