@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-03T12:45:12.511019+00:00",
+  "generated_at": "2026-12-03T14:20:05.208686+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1144,
-  "n_tests": 5041,
+  "n_tests": 5042,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1894,7 +1894,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5041,
+  "n_test_fns_parsed": 5042,
   "abilities": [
     {
       "idx": 0,
@@ -2052,7 +2052,7 @@
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers"
       ],
-      "covering_test_count": 483,
+      "covering_test_count": 484,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
@@ -2252,7 +2252,7 @@
         "already_has_all_heart_no_double_grant",
         "alternate_spellings_of_a_unit_name_are_folded"
       ],
-      "covering_test_count": 604,
+      "covering_test_count": 605,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -2274,6 +2274,7 @@
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
         "compound_condition_two_self_three_opp",
+        "debut_optional_energy_without_active_energy_is_clean_noop",
         "declining_draws_nothing_and_leaves_the_opponent_waited",
         "deploy_cost2_redirects_to_budget_card",
         "deploy_cost2_then_cost4_exceeds",
@@ -2282,10 +2283,9 @@
         "deploy_single_cost4_ok",
         "deploy_stage_full_graceful",
         "deploy_two_cost2_ok",
-        "discard_two_debut_retrigger_activates_both_chosen_debut_abilities",
-        "distinct_stage_costs_constant_blade_uses_modified_cost"
+        "discard_two_debut_retrigger_activates_both_chosen_debut_abilities"
       ],
-      "direct_test_count": 169,
+      "direct_test_count": 170,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -34571,9 +34571,9 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another"
+        "debut_optional_energy_without_active_energy_is_clean_noop"
       ],
-      "covering_test_count": 173,
+      "covering_test_count": 174,
       "direct_tests": [
         "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
@@ -34656,9 +34656,9 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another"
+        "debut_optional_energy_without_active_energy_is_clean_noop"
       ],
-      "covering_test_count": 173,
+      "covering_test_count": 174,
       "direct_tests": [
         "bp08_jidou_watch_event_classification",
         "cannot_play_gate_reopens_when_dollchestra_leaves",
@@ -43154,6 +43154,7 @@
         "engine/tests/test_modules/effects/deploy/optional_energy_deploy_two_total_cost_four_test.rs"
       ],
       "covering_tests": [
+        "debut_optional_energy_without_active_energy_is_clean_noop",
         "deploy_cost2_redirects_to_budget_card",
         "deploy_cost2_then_cost4_exceeds",
         "deploy_high_cost_not_selectable",
@@ -43163,8 +43164,9 @@
         "deploy_two_cost2_ok",
         "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 9,
       "direct_tests": [
+        "debut_optional_energy_without_active_energy_is_clean_noop",
         "deploy_cost2_redirects_to_budget_card",
         "deploy_cost2_then_cost4_exceeds",
         "deploy_high_cost_not_selectable",
@@ -43174,7 +43176,7 @@
         "deploy_two_cost2_ok",
         "q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57653,7 +57655,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 571,
+      "covering_test_count": 572,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -57836,7 +57838,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 571,
+      "covering_test_count": 572,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -58488,6 +58490,7 @@
         "cross_seat_mirror_sp_bp5_027_and_s_bp7_025",
         "cutie_panther_live_start_no_wait_opponent_no_reduction",
         "cutie_panther_live_start_reduce_hearts",
+        "debut_optional_energy_without_active_energy_is_clean_noop",
         "deploy_cost2_redirects_to_budget_card",
         "deploy_cost2_then_cost4_exceeds",
         "deploy_high_cost_not_selectable",
@@ -58509,10 +58512,9 @@
         "issue11_fanfare_few_cards_no_blade",
         "issue13_kurage_card_exists",
         "issue14_koware_yasuki_card_exists",
-        "issue15_mirai_ticket_card_exists",
-        "issue16_hanamaru_all_cost_higher_than_opponent_gains_blade"
+        "issue15_mirai_ticket_card_exists"
       ],
-      "covering_test_count": 124,
+      "covering_test_count": 125,
       "direct_tests": [
         "candidate_pool_distinct_filter",
         "candidate_pool_filter_by_card_type_and_group_agrees",

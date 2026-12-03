@@ -576,3 +576,50 @@ fn q337_yoshiko_deploys_kosuzu_who_then_leaves_play_on_her_own() {
         "Q337: she must not remain on stage"
     );
 }
+
+/// An optional cost that cannot be paid is an automatic decline, not a failed
+/// ability resolution. The arena replay of `audit_13VA9` found that deploying
+/// this card with exactly its play cost (leaving 0 active energy) produced
+/// `resolve FAIL ... err=optional cost not paid` and a spurious
+/// `ABILITY_RESOLUTION` error even though no effect was attempted.
+#[test]
+fn debut_optional_energy_without_active_energy_is_clean_noop() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let yoshiko = game.id("PL!S-bp2-006-R");
+    let deployable = game.id("PL!-sd1-002-SD");
+
+    assert_eq!(
+        get_cost(&game, yoshiko),
+        11,
+        "test premise: Yoshiko's play cost leaves nothing for her optional 4E"
+    );
+    game.state.player1.waitroom.cards.push(deployable);
+    game.state.player1.hand.cards.push(yoshiko);
+    game.give_energy(11);
+    game.state.player1.stage.stage = [-1, -1, -1];
+
+    game.play_to_stage(yoshiko, MemberArea::Center);
+
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        0,
+        "all energy was spent on the play cost"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "an unaffordable optional cost is auto-declined, not prompted"
+    );
+    assert!(
+        waitroom_contains(&game, deployable),
+        "declining the cost must not deploy a card from the waiting room"
+    );
+    assert!(
+        game.state.rule_log.iter().any(|l| l.contains("log_cost_skip:reason=insufficient_energy")),
+        "the auto-decline should be logged as a cost skip"
+    );
+    assert!(
+        !game.event_trace_contains(&format!("resolve FAIL card=Some({yoshiko})")),
+        "an auto-declined optional cost is a clean no-op, not a resolution failure"
+    );
+}
