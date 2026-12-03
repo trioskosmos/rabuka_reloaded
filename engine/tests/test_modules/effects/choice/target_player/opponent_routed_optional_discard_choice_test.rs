@@ -106,6 +106,67 @@ fn yoshiko_pb1_opponent_skips_gains_blade() {
     );
 }
 
+/// The opponent's optional discard is an *effect*, not an optional activation
+/// cost. Declining it still resolves the ability (blade +4), so the printed
+/// ターン1回 limit must be consumed. A previous build treated the stored
+/// `optional_cost_result == Some(false)` as a declined cost and let the bot
+/// fire the ability 64 times in one turn, overflowing stage blade totals.
+#[test]
+fn yoshiko_pb1_opponent_skips_consumes_turn_limit() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let yoshiko = game.id("PL!S-pb1-006-R");
+    let live_a = game.id("PL!-sd1-019-SD");
+    // Added only after the first activation resolves: two live cards up front
+    // would prompt which card to reveal, and the skip below would answer that
+    // cost prompt instead of the opponent's optional discard.
+    let live_b = game.id("PL!-sd1-019-SD");
+    let p2_card = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage[1] = yoshiko;
+    game.state.player1.hand.cards.push(live_a);
+    game.state.player2.hand.cards.push(p2_card);
+    game.give_energy(1);
+
+    setup_yoshiko(&mut game, yoshiko);
+    game.select_indices(&[]); // opponent declines the discard
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(yoshiko),
+        4,
+        "declining the opponent discard still grants blade"
+    );
+
+    // Now give the hypothetical second activation a reveal cost, so the only
+    // thing that can block it is the printed once-per-turn limit.
+    game.state.player1.hand.cards.push(live_b);
+
+    assert_eq!(
+        game.state.ability_uses_used(yoshiko, 0),
+        1,
+        "resolving the effect must consume the printed once-per-turn use"
+    );
+
+    // Action generation filters exhausted abilities before the resolver, so
+    // the public helper reports the generic "no activatable ability" refusal;
+    // the explicit counter assertion above pins the reason.
+    let err = game
+        .try_activate_ability(yoshiko)
+        .expect_err("turn-1 activation must be blocked after the effect resolved");
+    assert!(
+        err.contains("No activatable ability")
+            || err.contains("use_limit")
+            || err.contains("already used"),
+        "expected the exhausted-ability refusal, got: {err}"
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(yoshiko),
+        4,
+        "blocked second activation must not stack another +4 blade"
+    );
+}
+
 /// Edge: Opponent has no cards in hand → auto-skips without prompt → blade gained.
 #[test]
 fn yoshiko_pb1_opponent_empty_hand_auto_skips() {

@@ -1648,11 +1648,27 @@ impl super::TurnEngine {
         trigger: Option<crate::game_state::AbilityTrigger>,
         card_id: Option<i16>,
         optional_cost_result: Option<bool>,
+        is_optional_cost_route: bool,
+        skipped_optional_position: bool,
     ) -> bool {
+        // Only a skip that leaves the ability as a no-op should spare the
+        // turn limit: a declined OptionalCost, or a skipped optional
+        // `position|destination` placement (QA Q252, card stays put).
+        // Other effect-level skips still resolve a real effect — e.g. 津島善子
+        // pb1-006 grants blade when the opponent declines the discard — and
+        // treating those as no-ops let a ターン1回 ability fire repeatedly.
+        let noop_optional_skip = optional_cost_result == Some(false)
+            && (is_optional_cost_route || skipped_optional_position);
+        log::debug!(
+            "[FINISH_PAID] card={:?} opt_result={:?} opt_cost_route={} skipped_optional_position={} noop_optional_skip={}",
+            card_id,
+            optional_cost_result,
+            is_optional_cost_route,
+            skipped_optional_position,
+            noop_optional_skip
+        );
         // Record use_limit when ability completes (cost+effect both resolved).
-        // Insert for any ability with use_limit, unless the player declined
-        // an optional action (signaled by optional_cost_result == Some(false)).
-        if optional_cost_result != Some(false) {
+        if !noop_optional_skip {
             if let Some(entry) = game_state.ability_queue.current_entry() {
                 if let Some(cid) = entry.card_id {
                     let turn = game_state.turn_number;
@@ -1662,7 +1678,7 @@ impl super::TurnEngine {
             }
         }
         // Post-resolution each_time for LiveStart/LiveSuccess
-        if optional_cost_result != Some(false) {
+        if !noop_optional_skip {
             let pid = Self::entry_player_or_p1(&common.entry_player_id);
             if let Some(crate::game_state::AbilityTrigger::LiveStart) = trigger {
                 if let Some(cid) = card_id {
@@ -1699,6 +1715,23 @@ impl super::TurnEngine {
 
         game_state.ability_queue.resume_with_choice();
         let had_pending_sequential = game_state.ability_queue.has_pending_actions();
+
+        // QA Q252: a skipped optional `position|destination` choice is a real
+        // no-op (the card stays where it was) and must leave the turn limit
+        // unconsumed. Compute the signal *before* moving `choice` into the
+        // resolver; `ChoiceContinuation::capture` combines it with the entry's
+        // `optional_cost_result == Some(false)` after the answer is processed.
+        // Other optional-effect skips (e.g. 津島善子 pb1-006's opponent discard)
+        // still resolve a real effect and must consume the limit.
+        let answered_optional_position_choice = matches!(
+            choice,
+            crate::ability::types::Choice::SelectTarget { ref target, .. }
+                if target == "position|destination"
+        ) && game_state
+            .ability_queue
+            .current_entry()
+            .and_then(|e| e.ability.effect.as_ref())
+            .is_some_and(|e| e.optional.unwrap_or(false));
 
         // Take the persistent resolver from the queue entry
         let mut resolver = Self::take_queue_resolver(game_state)?;
@@ -1752,7 +1785,11 @@ impl super::TurnEngine {
             game_state.ability_queue.pause_for_choice(sub_choice);
         } else {
             // No more choices — dispatch on the typed continuation.
-            match ChoiceContinuation::capture(game_state, had_pending_sequential) {
+            match ChoiceContinuation::capture(
+                game_state,
+                had_pending_sequential,
+                answered_optional_position_choice,
+            ) {
                 ChoiceContinuation::CompleteSkipped { common, reason } => {
                     Self::complete_skipped_ability(game_state, &common, reason);
                 }
@@ -1774,6 +1811,8 @@ impl super::TurnEngine {
                     trigger,
                     card_id,
                     optional_cost_result,
+                    is_optional_cost_route,
+                    skipped_optional_position,
                 } => {
                     if Self::finish_paid_ability(
                         game_state,
@@ -1781,6 +1820,8 @@ impl super::TurnEngine {
                         trigger,
                         card_id,
                         optional_cost_result,
+                        is_optional_cost_route,
+                        skipped_optional_position,
                     ) {
                         return Ok(());
                     }

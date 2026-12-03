@@ -469,7 +469,10 @@ impl Stage {
         orientation_modifiers: &HashMap<i16, crate::core::game_modifiers::CardOrientation>,
         include_waited: bool,
     ) -> u8 {
-        let mut total = 0;
+        // Compute wide: three 255-capped per-card blades can exceed u8. The
+        // old `let mut total = 0` inferred u8 and panicked (debug) / wrapped
+        // (release) once the stage summed past 255.
+        let mut total: i32 = 0;
         for &card_id in &self.stage {
             if card_id != -1 {
                 if !include_waited
@@ -483,7 +486,9 @@ impl Stage {
                 if card_db.get_card(card_id).is_some() {
                     // A2: use unified effective_blade
                     let entry = blade_entries.get(&card_id).copied().unwrap_or_default();
-                    total += crate::core::stats_pipeline::effective_blade(card_db, card_id, entry);
+                    total += i32::from(crate::core::stats_pipeline::effective_blade(
+                        card_db, card_id, entry,
+                    ));
                     log::debug!(
                         "[BLADE_PIPELINE] card={} entry={:?} effective={}",
                         card_id,
@@ -493,7 +498,7 @@ impl Stage {
                 }
             }
         }
-        total
+        crate::core::constants::saturate_u8(total)
     }
 
     pub fn can_place_card(&self, card_db: &CardDatabase, card_id: i16) -> bool {

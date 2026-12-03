@@ -110,6 +110,8 @@ pub enum ChoiceContinuation {
         trigger: Option<AbilityTrigger>,
         card_id: Option<i16>,
         optional_cost_result: Option<bool>,
+        is_optional_cost_route: bool,
+        skipped_optional_position: bool,
     },
     CompleteIdle {
         common: CompletionCommon,
@@ -120,7 +122,11 @@ impl ChoiceContinuation {
     /// Capture the current entry's signals and minimal per-arm payload, reset
     /// `game_state.activating_card` / `activating_ability_index`, and return
     /// the typed [`ChoiceContinuation`] to execute.
-    pub fn capture(game_state: &mut GameState, had_pending_actions_before: bool) -> Self {
+    pub fn capture(
+        game_state: &mut GameState,
+        had_pending_actions_before: bool,
+        answered_optional_position_choice: bool,
+    ) -> Self {
         let entry = game_state.ability_queue.current_entry();
         let signals = ResumeSignals {
             cost_paid: entry.is_some_and(|e| e.cost_paid),
@@ -145,8 +151,15 @@ impl ChoiceContinuation {
         let saved_activating_ability_index = game_state.activating_ability_index.take();
 
         let decision = classify_resume(signals);
+        // A skipped optional `position|destination` choice is a genuine no-op
+        // (QA Q252: the card is left where it was), so it must not consume the
+        // turn limit. Other effect-level skips can still resolve a real effect
+        // — e.g. 津島善子 pb1-006 grants blade when the opponent declines the
+        // discard — and those must consume it.
+        let skipped_optional_position =
+            answered_optional_position_choice && signals.optional_cost_result == Some(false);
         log::debug!(
-            "[CHOICE_CONTINUATION] decision={:?} cost_paid={} effect_started={} had_pending={} has_pending={} opt_result={:?} opt_route={}",
+            "[CHOICE_CONTINUATION] decision={:?} cost_paid={} effect_started={} had_pending={} has_pending={} opt_result={:?} opt_route={} skipped_optional_position={}",
             decision,
             signals.cost_paid,
             signals.effect_started,
@@ -154,6 +167,7 @@ impl ChoiceContinuation {
             signals.has_pending_actions_after,
             signals.optional_cost_result,
             signals.is_optional_cost_route,
+            skipped_optional_position,
         );
 
         let common = CompletionCommon {
@@ -175,6 +189,8 @@ impl ChoiceContinuation {
                 trigger,
                 card_id,
                 optional_cost_result: signals.optional_cost_result,
+                is_optional_cost_route: signals.is_optional_cost_route,
+                skipped_optional_position,
             },
             ResumeDecision::CompleteIdle => Self::CompleteIdle { common },
         }

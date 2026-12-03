@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-01T11:19:58.648390+00:00",
+  "generated_at": "2026-12-03T12:45:12.511019+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1144,
-  "n_tests": 5040,
+  "n_tests": 5041,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1894,7 +1894,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5040,
+  "n_test_fns_parsed": 5041,
   "abilities": [
     {
       "idx": 0,
@@ -2557,7 +2557,7 @@
         "condition_passes_with_bp5_osawa",
         "condition_passes_with_kodomo"
       ],
-      "covering_test_count": 177,
+      "covering_test_count": 178,
       "direct_tests": [
         "ability_filter_live_with_livestart_no_gain",
         "ability_filter_mixed_one_null_one_livestart_gains",
@@ -19728,7 +19728,7 @@
         "audit_additive_modifier_stacks_on_base",
         "audit_allocations_match_filled"
       ],
-      "covering_test_count": 998,
+      "covering_test_count": 999,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19761,7 +19761,7 @@
         "bp3_008_activation_recovers_a_mus_live_from_the_discard",
         "bp3_024_live_start_requires_a_success_live_and_grants_a_chosen_heart"
       ],
-      "direct_test_count": 461,
+      "direct_test_count": 462,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33870,7 +33870,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 195,
+      "covering_test_count": 196,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "edel_note_debut_wait_same_copy_second_trigger_offers_no_choice_q250",
@@ -45456,9 +45456,10 @@
         "yoshiko_pb1_opponent_empty_hand_auto_skips",
         "yoshiko_pb1_opponent_multi_card_discards_skips_blade",
         "yoshiko_pb1_opponent_multi_card_skips_gains_blade",
+        "yoshiko_pb1_opponent_skips_consumes_turn_limit",
         "yoshiko_pb1_opponent_skips_gains_blade"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 14,
       "direct_tests": [
         "reveal_live_opponent_discard_opponent_declines_gets_blade4",
         "reveal_live_opponent_discard_opponent_discards_no_blade",
@@ -45466,9 +45467,10 @@
         "yoshiko_pb1_opponent_empty_hand_auto_skips",
         "yoshiko_pb1_opponent_multi_card_discards_skips_blade",
         "yoshiko_pb1_opponent_multi_card_skips_gains_blade",
+        "yoshiko_pb1_opponent_skips_consumes_turn_limit",
         "yoshiko_pb1_opponent_skips_gains_blade"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -57651,7 +57653,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 570,
+      "covering_test_count": 571,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -57834,7 +57836,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 570,
+      "covering_test_count": 571,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -70899,9 +70901,10 @@
         "yoshiko_pb1_opponent_empty_hand_auto_skips",
         "yoshiko_pb1_opponent_multi_card_discards_skips_blade",
         "yoshiko_pb1_opponent_multi_card_skips_gains_blade",
+        "yoshiko_pb1_opponent_skips_consumes_turn_limit",
         "yoshiko_pb1_opponent_skips_gains_blade"
       ],
-      "covering_test_count": 11,
+      "covering_test_count": 12,
       "direct_tests": [
         "kowareyasuki_opponent_loses_1_no_bonus",
         "kowareyasuki_opponent_loses_2plus_hearts_gets_score_bonus",
@@ -73072,7 +73075,7 @@
         "kowareyasuki_opponent_loses_2plus_hearts_gets_score_bonus",
         "kowareyasuki_opponent_loses_exactly_2_gets_bonus"
       ],
-      "covering_test_count": 45,
+      "covering_test_count": 46,
       "direct_tests": [
         "issue14_koware_yasuki_card_exists",
         "kowareyasuki_opponent_loses_1_no_bonus",
@@ -74921,7 +74924,7 @@
         "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05"
       ],
-      "covering_test_count": 374,
+      "covering_test_count": 375,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "a_real_card_with_the_named_colour_still_matches",
