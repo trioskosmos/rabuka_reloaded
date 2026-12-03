@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-03T14:20:05.208686+00:00",
+  "generated_at": "2026-12-03T16:15:01.968449+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1144,
-  "n_tests": 5042,
+  "n_files": 1145,
+  "n_tests": 5043,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1006,
     "L2": 91
   },
-  "trigger_driven_count": 902,
+  "trigger_driven_count": 903,
   "direct_asserted_count": 1097,
-  "behavioural_count": 902,
+  "behavioural_count": 903,
   "trigger_path_gaps": {
     "12": [
       "PL!HS-bp1-001/登場"
@@ -421,9 +421,6 @@
     ],
     "123": [
       "PL!N-bp8-005/起動"
-    ],
-    "128": [
-      "PL!S-bp2-007/ライブ開始時"
     ],
     "132": [
       "PL!S-bp3-003/登場"
@@ -1894,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5042,
+  "n_test_fns_parsed": 5043,
   "abilities": [
     {
       "idx": 0,
@@ -13264,6 +13261,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs",
+        "engine/tests/test_modules/effects/cost_mod/per_card/optional_reveal_cost_no_live_clean_noop_test.rs",
         "engine/tests/test_modules/effects/draw/conditional/revealed_live_hand_threshold_draw_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/live_reveal_hand_limit_draw_test.rs"
       ],
@@ -13271,6 +13269,7 @@
         "live_revealed_in_yell_with_eight_hand_cards_does_not_draw",
         "live_revealed_in_yell_with_empty_hand_draws_one",
         "live_revealed_in_yell_with_exactly_seven_hand_cards_still_draws",
+        "live_start_optional_reveal_without_live_in_hand_is_clean_noop",
         "play_time_named_discard_accept_with_ten_energy_pays_ten",
         "play_time_named_discard_accept_with_ten_energy_reaches_stage",
         "play_time_named_discard_combinatorial_variant_fuzz",
@@ -13295,11 +13294,12 @@
         "revealed_live_above_hand_threshold_does_not_draw_again",
         "yell_without_live_card_does_not_draw"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 27,
       "direct_tests": [
         "live_revealed_in_yell_with_eight_hand_cards_does_not_draw",
         "live_revealed_in_yell_with_empty_hand_draws_one",
         "live_revealed_in_yell_with_exactly_seven_hand_cards_still_draws",
+        "live_start_optional_reveal_without_live_in_hand_is_clean_noop",
         "play_time_named_discard_combinatorial_variant_fuzz",
         "play_time_named_discard_many_duplicates_still_finds_assignment",
         "q120_the_draw_blade_heart_resolves_before_the_hand_limit_is_checked",
@@ -13307,7 +13307,7 @@
         "revealed_live_above_hand_threshold_does_not_draw_again",
         "yell_without_live_card_does_not_draw"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -13335,15 +13335,18 @@
       "base": "PL!S-bp2-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs",
+        "engine/tests/test_modules/effects/cost_mod/per_card/optional_reveal_cost_no_live_clean_noop_test.rs",
         "engine/tests/test_modules/effects/draw/conditional/revealed_live_hand_threshold_draw_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/live_reveal_hand_limit_draw_test.rs"
       ],
@@ -13351,6 +13354,7 @@
         "live_revealed_in_yell_with_eight_hand_cards_does_not_draw",
         "live_revealed_in_yell_with_empty_hand_draws_one",
         "live_revealed_in_yell_with_exactly_seven_hand_cards_still_draws",
+        "live_start_optional_reveal_without_live_in_hand_is_clean_noop",
         "play_time_named_discard_accept_with_ten_energy_pays_ten",
         "play_time_named_discard_accept_with_ten_energy_reaches_stage",
         "play_time_named_discard_combinatorial_variant_fuzz",
@@ -13375,11 +13379,12 @@
         "revealed_live_above_hand_threshold_does_not_draw_again",
         "yell_without_live_card_does_not_draw"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 27,
       "direct_tests": [
         "live_revealed_in_yell_with_eight_hand_cards_does_not_draw",
         "live_revealed_in_yell_with_empty_hand_draws_one",
         "live_revealed_in_yell_with_exactly_seven_hand_cards_still_draws",
+        "live_start_optional_reveal_without_live_in_hand_is_clean_noop",
         "play_time_named_discard_combinatorial_variant_fuzz",
         "play_time_named_discard_many_duplicates_still_finds_assignment",
         "q120_the_draw_blade_heart_resolves_before_the_hand_limit_is_checked",
@@ -13387,7 +13392,7 @@
         "revealed_live_above_hand_threshold_does_not_draw_again",
         "yell_without_live_card_does_not_draw"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

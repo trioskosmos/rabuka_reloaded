@@ -50,6 +50,85 @@ fn has_skip_prompt(cost: &AbilityEffect) -> bool {
     }
 }
 
+/// Cards a `Reveal` cost could legally reveal, shared by pay-time validation
+/// and the optional-cost auto-decline check. A `self_cost` reveal names the
+/// activating card itself; other reveals filter the source zone by printed
+/// card type / cost values / group names.
+fn reveal_cost_candidates(gs: &GameState, cost: &AbilityEffect) -> Vec<i16> {
+    let source = cost.source_str().unwrap_or(Zone::Hand.to_str());
+    let target = cost.target.as_deref().unwrap_or("self");
+    let card_type = cost.card_type_any().map(|s| s.to_string());
+    let self_reveal = cost.self_cost_any().unwrap_or(false);
+    let self_card = gs.current_ability_source_card_id();
+
+    let mut card_ids: Vec<i16> = {
+        let player = gs.resolve_target_player(target);
+        if self_reveal {
+            self_card
+                .filter(|&cid| player.hand.cards.contains(&cid))
+                .into_iter()
+                .collect()
+        } else {
+            let card_db = &gs.card_database;
+            match Zone::from_str(source) {
+                Some(Zone::Hand) => player
+                    .hand
+                    .cards
+                    .iter()
+                    .filter(|&&id| {
+                        util::card_matches_type(card_db, id, card_type.as_deref())
+                            && match cost.cost_values_any() {
+                                Some(vals) if !vals.is_empty() => card_db
+                                    .get_card(id)
+                                    .and_then(|c| c.cost.or(c.score))
+                                    .is_some_and(|v| vals.contains(&v)),
+                                _ => true,
+                            }
+                            && match cost.group_names_any().as_ref() {
+                                Some(groups) if !groups.is_empty() => groups.iter().any(|g| {
+                                    util::card_matches_group_str(card_db, id, Some(g.as_str()))
+                                }),
+                                _ => true,
+                            }
+                    })
+                    .copied()
+                    .collect(),
+                _ => vec![],
+            }
+        }
+    };
+    card_ids.sort();
+    card_ids.dedup();
+    card_ids
+}
+
+/// Auto-decline an optional reveal cost whose source zone has no eligible card.
+///
+/// A printed 「〜してもよい」 reveal is not payable when the hand contains no
+/// matching card. The engine settles that decline immediately (the same way it
+/// settles an unaffordable optional energy cost), so the resolver sees
+/// `optional_cost_result = Some(false)` and finishes the ability as a clean
+/// no-op instead of reporting `No cards to reveal`.
+fn auto_decline_optional_reveal(gs: &mut GameState, cost: &AbilityEffect) -> bool {
+    if !cost.optional.unwrap_or(false)
+        || !matches!(cost.action, ActionType::Reveal)
+        || !reveal_cost_candidates(gs, cost).is_empty()
+    {
+        return false;
+    }
+
+    if let Some(entry) = gs.ability_queue.current_entry_mut() {
+        entry.mark_cost_paid();
+        entry.optional_cost_result = Some(false);
+    }
+    let pp = gs.player_prefix();
+    gs.push_rule_log_fmt(format_args!(
+        "{}: [[log_cost_skip:reason=no_cards_to_reveal]]",
+        pp
+    ));
+    true
+}
+
 #[allow(clippy::too_many_arguments)]
 fn get_change_state_candidates(
     gs: &GameState,
@@ -1150,9 +1229,16 @@ impl AbilityResolver {
                             return Err(format!("Cannot pay sequential cost: {}", e));
                         }
                     }
+                    let whole_cost_optional = cost.optional.unwrap_or(false);
                     let mut had_binary_auto_pay = false;
                     for i in start_idx..costs.len() {
                         let sub_cost = &costs[i];
+                        // An unpayable optional reveal settles the whole
+                        // 「〜してもよい」 cost as declined. Do not fall through
+                        // to the later sub-costs after the auto-decline.
+                        if whole_cost_optional && auto_decline_optional_reveal(gs, sub_cost) {
+                            return Ok(());
+                        }
                         // Rule 9.4.2.2: costs execute in order.
                         // Binary sub-costs (pay_energy w/ fixed count, change_state w/
                         // self_cost=true) that are optional AND precede a choice-based
@@ -1381,48 +1467,9 @@ impl AbilityResolver {
                 let self_reveal = cost.self_cost_any().unwrap_or(false);
                 let self_card = gs.current_ability_source_card_id();
 
-                let mut card_ids: Vec<i16> = {
-                    let player = gs.resolve_target_player(target);
-                    if self_reveal {
-                        self_card
-                            .filter(|&cid| player.hand.cards.contains(&cid))
-                            .into_iter()
-                            .collect()
-                    } else {
-                        let card_db = &gs.card_database;
-                        match Zone::from_str(source) {
-                            Some(Zone::Hand) => player
-                                .hand
-                                .cards
-                                .iter()
-                                .filter(|&&id| {
-                                    util::card_matches_type(card_db, id, card_type.as_deref())
-                                        && match cost.cost_values_any() {
-                                            Some(vals) if !vals.is_empty() => card_db
-                                                .get_card(id)
-                                                .and_then(|c| c.cost.or(c.score))
-                                                .is_some_and(|v| vals.contains(&v)),
-                                            _ => true,
-                                        }
-                                        // Group filter (e.g. 『Aqours』のカード): without
-                                        // it every hand card was reveal-eligible.
-                                        && match cost.group_names_any().as_ref() {
-                                            Some(groups) if !groups.is_empty() => groups.iter().any(
-|g| {
-    util::card_matches_group_str(
-        card_db, id, Some(g.as_str()),
-    )
-},
-                                            ),
-                                            _ => true,
-                                        }
-                                })
-                                .copied()
-                                .collect(),
-                            _ => vec![],
-                        }
-                    }
-                };
+                // One shared candidate filter keeps pay-time validation and the
+                // optional auto-decline in agreement about what is revealable.
+                let card_ids = reveal_cost_candidates(gs, cost);
 
                 log::debug!(
                     "[REVEAL_COST_SELF] self_reveal={} source_card={:?} activating={:?} hand={:?} candidates={:?}",
@@ -1433,13 +1480,11 @@ impl AbilityResolver {
                     card_ids
                 );
                 if card_ids.is_empty() {
+                    if auto_decline_optional_reveal(gs, cost) {
+                        return Ok(());
+                    }
                     return Err("No cards to reveal".to_string());
                 }
-
-                // Dedup card_ids — multiple hand entries may share the same template ID
-                // when copies of the same card were created (same pool entry reused).
-                card_ids.sort();
-                card_ids.dedup();
 
                 let has_explicit_count = self_reveal || cost.count.is_some();
                 let explicit_count = if self_reveal {
