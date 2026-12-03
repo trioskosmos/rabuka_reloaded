@@ -1452,7 +1452,13 @@ impl super::TurnEngine {
         // Play-time optional cost reduction (常時「このカードをプレイする際…コストは減る」).
         // e.g. ミア PL!N-bp7-011 ab#1: shuffle all waitroom member cards to deck bottom,
         // if you do this card's cost is reduced by the stated amount.
-        if let Some(play) = Self::play_time_cost_reduction_hook(game_state, card_id, area)? {
+        if let Some(play) = Self::play_time_cost_reduction_hook(
+            game_state,
+            card_id,
+            area,
+            use_baton_touch_opt,
+            card_indices.as_ref(),
+        )? {
             game_state.play_time_cost_play = Some(play);
             return Ok(());
         }
@@ -1660,6 +1666,8 @@ impl super::TurnEngine {
         game_state: &mut GameState,
         card_id: i16,
         area: crate::zones::MemberArea,
+        use_baton_touch: Option<bool>,
+        card_indices: Option<&smallvec::SmallVec<[usize; 2]>>,
     ) -> Result<Option<crate::game_state::PlayTimeCostPlay>, String> {
         let player_id = game_state.active_player().id.clone();
         let plan = Self::play_time_reduction_plan(game_state, card_id);
@@ -1809,7 +1817,12 @@ impl super::TurnEngine {
             None => false,
         };
         if affordable {
-            let play = crate::game_state::PlayTimeCostPlay { card_id, area };
+            let play = crate::game_state::PlayTimeCostPlay {
+                card_id,
+                area,
+                use_baton_touch,
+                card_indices: card_indices.map(|idx| idx.to_vec()),
+            };
             game_state.ability_queue.pause_for_choice(
                 crate::ability::types::Choice::SelectTarget {
                     target: "play_time_cost_reduction".into(),
@@ -1832,7 +1845,12 @@ impl super::TurnEngine {
                     .and_then(|c| c.cost)
                     .unwrap_or(0);
                 let n = chars.len();
-                let play = crate::game_state::PlayTimeCostPlay { card_id, area };
+                let play = crate::game_state::PlayTimeCostPlay {
+                    card_id,
+                    area,
+                    use_baton_touch,
+                    card_indices: card_indices.map(|idx| idx.to_vec()),
+                };
                 game_state.ability_queue.pause_for_choice(
                     crate::ability::types::Choice::SelectTarget {
                         target: "play_time_cost_reduction".into(),

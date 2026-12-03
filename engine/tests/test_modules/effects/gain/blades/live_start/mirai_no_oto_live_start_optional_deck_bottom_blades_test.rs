@@ -193,6 +193,34 @@ fn mirai_accept_moves_available_when_fewer_than_9() {
     );
 }
 
+/// 3b. More than 9 Liella! members available → choose exactly 9, not all.
+#[test]
+fn mirai_accept_with_more_than_nine_moves_exactly_nine() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db.clone());
+
+    let (a, _) = setup(&mut game, 12, 0);
+    let discard_before = game.state.player1.waitroom.cards.len();
+    let deck_before = game.state.player1.main_deck.cards.len();
+
+    let mirai = game.id_ref(MIRAI);
+    trigger_live_start(&mut game, mirai);
+    assert!(game.has_pending_choice());
+    resolve_accept(&mut game);
+
+    assert_eq!(
+        game.state.player1.waitroom.cards.len(),
+        discard_before - 9,
+        "the printed 9-card limit must apply even when 12 Liella! members are available"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        deck_before + 9,
+        "exactly 9 cards should be added to the deck"
+    );
+    assert_eq!(blade_of(&game, a), 1, "blade is still granted on accept");
+}
+
 /// 4. Non-『Liella!』 cards in discard are NOT moved.
 #[test]
 fn mirai_non_liella_in_discard_not_moved() {

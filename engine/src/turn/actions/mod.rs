@@ -1014,9 +1014,11 @@ impl super::TurnEngine {
                 return Self::handle_play_member_to_stage(
                     game_state,
                     Some(play.card_id),
-                    None,
+                    play.card_indices
+                        .clone()
+                        .map(smallvec::SmallVec::from_vec),
                     Some(play.area),
-                    Some(false),
+                    play.use_baton_touch,
                 );
             }
         }
@@ -1057,9 +1059,11 @@ impl super::TurnEngine {
             return Self::handle_play_member_to_stage(
                 game_state,
                 Some(play.card_id),
-                None,
+                play.card_indices
+                    .clone()
+                    .map(smallvec::SmallVec::from_vec),
                 Some(play.area),
-                Some(false),
+                play.use_baton_touch,
             );
         }
 

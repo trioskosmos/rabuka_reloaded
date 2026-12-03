@@ -107,6 +107,17 @@ pub type LiveOwnedHearts = (CardId, Vec<LiveOwnedHeart>);
 pub struct PlayTimeCostPlay {
     pub card_id: i16,
     pub area: crate::zones::MemberArea,
+    /// The baton-touch intent of the play that paused here.
+    ///
+    /// The resume path re-enters `handle_play_member_to_stage`, which recomputes
+    /// the cost from scratch. Dropping this made the resumed play a plain
+    /// (non-baton) deployment, so `PL!N-bp7-011-P` accepted its −2 while
+    /// standing in for a cost-9 member and was charged 11 instead of 2 —
+    /// "Could not pay 11 energy" out of a 6-energy board.
+    pub use_baton_touch: Option<bool>,
+    /// Double-baton area indices (`[area1, area2]`) of the paused play, if any.
+    /// Lost on resume the play silently degraded to a single baton.
+    pub card_indices: Option<Vec<usize>>,
 }
 
 /// One executed player decision, as recorded into [`GameState::action_history`].

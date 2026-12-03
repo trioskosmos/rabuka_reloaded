@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-03T16:15:01.968449+00:00",
+  "generated_at": "2026-12-03T17:07:34.366411+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1145,
-  "n_tests": 5043,
+  "n_tests": 5046,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1891,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5043,
+  "n_test_fns_parsed": 5046,
   "abilities": [
     {
       "idx": 0,
@@ -11132,6 +11132,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
+        "engine/tests/test_modules/effects/cost_mod/activation_discount/shuffle_waitroom_members_optional_play_discount_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/baton_touch_nijigasaki_partner_cost_gate_energizes_and_draws_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs"
       ],
@@ -11164,9 +11165,10 @@
         "reina_silent_when_blade_heart_member_left_live_zone",
         "riko_aqours_live_leaving_live_zone_offers_deck_placement",
         "riko_ignores_non_aqours_live_leaving_live_zone",
-        "riko_responds_only_to_own_side_live_zone"
+        "riko_responds_only_to_own_side_live_zone",
+        "shuffle_waitroom_members_play_discount_accept_reduces_cost_by_2"
       ],
-      "covering_test_count": 29,
+      "covering_test_count": 33,
       "direct_tests": [
         "exist_no_blade_heart_accepts_a_cost_15_group_member",
         "exist_no_blade_heart_rejects_a_cost_below_the_bound",
@@ -12238,7 +12240,7 @@
         "n_sd2_013_live_start_waits_a_low_blade_foe_when_stage_is_nijigaku_only",
         "no_discount_with_members_still_in_the_discard"
       ],
-      "covering_test_count": 62,
+      "covering_test_count": 64,
       "direct_tests": [
         "deck_to_discard_self_recovery_accept_discards_one_and_recovers_self",
         "deck_to_discard_self_recovery_does_not_fire_for_other_card",
@@ -12260,9 +12262,11 @@
         "real_deck_top_mill_offers_discard_and_recovers_self",
         "real_hand_discard_does_not_trigger_deck_to_discard_self_recovery",
         "shuffle_waitroom_members_play_discount_accept_reduces_cost_by_2",
-        "shuffle_waitroom_members_play_discount_decline_pays_full_cost"
+        "shuffle_waitroom_members_play_discount_decline_pays_full_cost",
+        "shuffle_waitroom_members_play_discount_keeps_baton_touch_accept",
+        "shuffle_waitroom_members_play_discount_keeps_baton_touch_decline"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12341,7 +12345,7 @@
         "n_sd2_013_live_start_waits_a_low_blade_foe_when_stage_is_nijigaku_only",
         "no_discount_with_members_still_in_the_discard"
       ],
-      "covering_test_count": 62,
+      "covering_test_count": 64,
       "direct_tests": [
         "deck_to_discard_self_recovery_accept_discards_one_and_recovers_self",
         "deck_to_discard_self_recovery_does_not_fire_for_other_card",
@@ -12363,9 +12367,11 @@
         "real_deck_top_mill_offers_discard_and_recovers_self",
         "real_hand_discard_does_not_trigger_deck_to_discard_self_recovery",
         "shuffle_waitroom_members_play_discount_accept_reduces_cost_by_2",
-        "shuffle_waitroom_members_play_discount_decline_pays_full_cost"
+        "shuffle_waitroom_members_play_discount_decline_pays_full_cost",
+        "shuffle_waitroom_members_play_discount_keeps_baton_touch_accept",
+        "shuffle_waitroom_members_play_discount_keeps_baton_touch_decline"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12441,7 +12447,7 @@
         "n_sd2_013_live_start_waits_a_low_blade_foe_when_stage_is_nijigaku_only",
         "no_discount_with_members_still_in_the_discard"
       ],
-      "covering_test_count": 62,
+      "covering_test_count": 64,
       "direct_tests": [
         "deck_to_discard_self_recovery_accept_discards_one_and_recovers_self",
         "deck_to_discard_self_recovery_does_not_fire_for_other_card",
@@ -12463,9 +12469,11 @@
         "real_deck_top_mill_offers_discard_and_recovers_self",
         "real_hand_discard_does_not_trigger_deck_to_discard_self_recovery",
         "shuffle_waitroom_members_play_discount_accept_reduces_cost_by_2",
-        "shuffle_waitroom_members_play_discount_decline_pays_full_cost"
+        "shuffle_waitroom_members_play_discount_decline_pays_full_cost",
+        "shuffle_waitroom_members_play_discount_keeps_baton_touch_accept",
+        "shuffle_waitroom_members_play_discount_keeps_baton_touch_decline"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -37006,7 +37014,7 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242"
       ],
-      "covering_test_count": 110,
+      "covering_test_count": 111,
       "direct_tests": [
         "audrey_alone_on_stage_scores_plus_1",
         "audrey_high_target_scores_plus_1",
@@ -37039,7 +37047,7 @@
         "joint_live_start_discard_two_gains_score3",
         "joint_live_start_skip_optional_no_effect"
       ],
-      "direct_test_count": 67,
+      "direct_test_count": 68,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -78032,6 +78040,7 @@
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
+        "mirai_accept_with_more_than_nine_moves_exactly_nine",
         "mirai_blade_applies_to_all_stage_members",
         "mirai_non_liella_in_discard_not_moved",
         "mirai_skip_leaves_discard_and_no_blade",
@@ -78048,19 +78057,19 @@
         "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
         "pr012_activation_waits_discards_one_and_draws_one",
         "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score",
-        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live",
-        "sp_bp4_008_live_start_moves_the_member_to_another_area"
+        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 37,
       "direct_tests": [
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
+        "mirai_accept_with_more_than_nine_moves_exactly_nine",
         "mirai_blade_applies_to_all_stage_members",
         "mirai_non_liella_in_discard_not_moved",
         "mirai_skip_leaves_discard_and_no_blade",
         "sp_bp7_028_live_success_scores_with_a_liella_reveal"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -78109,6 +78118,7 @@
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
+        "mirai_accept_with_more_than_nine_moves_exactly_nine",
         "mirai_blade_applies_to_all_stage_members",
         "mirai_non_liella_in_discard_not_moved",
         "mirai_skip_leaves_discard_and_no_blade",
@@ -78125,19 +78135,19 @@
         "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
         "pr012_activation_waits_discards_one_and_draws_one",
         "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score",
-        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live",
-        "sp_bp4_008_live_start_moves_the_member_to_another_area"
+        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 37,
       "direct_tests": [
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
+        "mirai_accept_with_more_than_nine_moves_exactly_nine",
         "mirai_blade_applies_to_all_stage_members",
         "mirai_non_liella_in_discard_not_moved",
         "mirai_skip_leaves_discard_and_no_blade",
         "sp_bp7_028_live_success_scores_with_a_liella_reveal"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -79727,7 +79737,7 @@
         "distortion_q103_two_triggers_only_one_plus_1",
         "distortion_q96_score_permanent_after_energy_used"
       ],
-      "covering_test_count": 126,
+      "covering_test_count": 127,
       "direct_tests": [
         "baton_displaced_self_baton_touch_places_under_arriver",
         "baton_displaced_self_placed_under_liella_arriver_grants_host_blade",
@@ -79747,6 +79757,7 @@
         "live_start_optional_bottom_mill_removes_bottom_card_from_deck",
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
+        "mirai_accept_with_more_than_nine_moves_exactly_nine",
         "mirai_blade_applies_to_all_stage_members",
         "mirai_non_liella_in_discard_not_moved",
         "mirai_skip_leaves_discard_and_no_blade",
@@ -79757,10 +79768,9 @@
         "shizuku_live_start_blade_per_distinct_under",
         "the_placed_cards_go_under_the_deck_in_the_chosen_order",
         "two_under_member_sources_grant_two_blades_to_one_liella_host",
-        "under_liella_host_blade_absent_grants_no_blade",
-        "under_liella_host_blade_copies_under_two_liella_hosts"
+        "under_liella_host_blade_absent_grants_no_blade"
       ],
-      "direct_test_count": 36,
+      "direct_test_count": 37,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

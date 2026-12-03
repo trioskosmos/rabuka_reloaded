@@ -37,7 +37,16 @@ pub fn classify_selection(
     on_insufficient: InsufficientBehavior,
 ) -> Result<SelectionOutcome, String> {
     if is_all {
-        return Ok(SelectionOutcome::Exact(idxs.to_vec()));
+        // Some parsed effects carry both `all: true` and a finite printed count
+        // (PL!SP-bp7-028-L: 「メンバーカードを9枚選び…」). `all` must only take
+        // everything when the count is open-ended; with a finite count it means
+        // "take every matching card if there are at most N, otherwise let the
+        // player choose N". Taking all 24 candidates for a printed 9-card cost
+        // produced a 24-card order prompt and blew the same-turn iteration cap.
+        if count == 0 || idxs.len() <= count {
+            return Ok(SelectionOutcome::Exact(idxs.to_vec()));
+        }
+        return Ok(SelectionOutcome::Prompt);
     }
     if idxs.len() < count {
         return match on_insufficient {
