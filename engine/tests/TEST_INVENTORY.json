@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-05T08:57:33.658778+00:00",
+  "generated_at": "2026-12-05T13:41:36.547313+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1147,
-  "n_tests": 5054,
+  "n_tests": 5055,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1891,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5054,
+  "n_test_fns_parsed": 5055,
   "abilities": [
     {
       "idx": 0,
@@ -31187,6 +31187,7 @@
         "no_staged_members_means_the_gate_fails",
         "one_eligible_member_means_no_offer",
         "one_printemps_member_alone_is_not_enough",
+        "paying_one_member_per_answer_completes_the_reduction",
         "paying_two_waits_charges_two_less_than_the_printed_cost",
         "paying_with_the_hand_branch_waits_nobody",
         "paying_with_the_wait_branch_discards_nothing",
@@ -31201,7 +31202,7 @@
         "two_prints_of_the_same_character_are_not_distinct",
         "without_the_discount_eleven_energy_is_not_enough"
       ],
-      "covering_test_count": 21,
+      "covering_test_count": 22,
       "direct_tests": [
         "a_non_printemps_member_cannot_pay",
         "no_board_state_produces_a_phantom_discount",
@@ -31262,6 +31263,7 @@
         "no_staged_members_means_the_gate_fails",
         "one_eligible_member_means_no_offer",
         "one_printemps_member_alone_is_not_enough",
+        "paying_one_member_per_answer_completes_the_reduction",
         "paying_two_waits_charges_two_less_than_the_printed_cost",
         "paying_with_the_hand_branch_waits_nobody",
         "paying_with_the_wait_branch_discards_nothing",
@@ -31276,7 +31278,7 @@
         "two_prints_of_the_same_character_are_not_distinct",
         "without_the_discount_eleven_energy_is_not_enough"
       ],
-      "covering_test_count": 21,
+      "covering_test_count": 22,
       "direct_tests": [
         "a_non_printemps_member_cannot_pay",
         "no_board_state_produces_a_phantom_discount",

@@ -276,6 +276,62 @@ fn the_player_chooses_which_two_of_three_are_waited() {
     }
 }
 
+/// A 「2人」 payment is answered ONE member at a time by both the UI and the
+/// bot — every other `SelectCard` prompt accumulates answers and re-prompts.
+/// The old payment path required both indices in a single action and failed
+/// forever after the first pick (audit_1D94BE g2 d95-d293).
+#[test]
+fn paying_one_member_per_answer_completes_the_reduction() {
+    use rabuka_engine::ability::types::Choice;
+
+    let (mut game, kotori) = setup(11);
+    game.try_play_to_stage(kotori, MemberArea::Center)
+        .expect("the play is accepted, then pauses for the optional reduction");
+    game.select_choice_option(1);
+    assert_eq!(game.pending_choice_type().as_deref(), Some("SelectCard"));
+
+    // First answer: one of the two eligible slots.
+    game.select_indices(&[0]);
+    assert!(
+        game.has_pending_choice(),
+        "one of two payment members must leave a second prompt"
+    );
+    match game.get_pending_choice() {
+        Choice::SelectCard {
+            count,
+            filtered_indices,
+            ..
+        } => {
+            assert_eq!(*count, 1, "the second prompt asks for the missing member");
+            assert_eq!(
+                filtered_indices.as_deref(),
+                Some(&[2][..]),
+                "the already-chosen slot must not be offered again"
+            );
+        }
+        other => panic!("expected a stage SelectCard, got {other:?}"),
+    }
+
+    // Second answer: the remaining slot, this time as answer index 0.
+    game.select_indices(&[0]);
+    assert!(
+        !game.has_pending_choice(),
+        "the play must resume once both payment members are chosen"
+    );
+    assert_eq!(active_energy(&game), 0, "the -2 discount was actually paid");
+    assert!(
+        game.state.player1.stage.stage.contains(&kotori),
+        "the card must reach the stage"
+    );
+    for slot in [0, 2] {
+        assert_eq!(
+            orientation(&game, slot).as_deref(),
+            Some("wait"),
+            "both incrementally chosen members are the cost"
+        );
+    }
+}
+
 /// The selection prompt offers only eligible members, so an ineligible one is
 /// not a legal answer even if the player tries.
 #[test]

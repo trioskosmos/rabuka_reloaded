@@ -1050,11 +1050,52 @@ impl super::TurnEngine {
                         .unwrap_or(answer_index)
                 })
                 .collect();
+            // Every other `SelectCard` prompt accumulates one answer per
+            // action and re-prompts for the remainder. This payment path used
+            // to require ALL positions in a single action, which neither the
+            // bot's action generator nor the UI ever sends: a 「2人」 reduction
+            // therefore always failed with "needs more members than were
+            // selected" (audit_1D94BE g2 d95-d293). Accumulate like the
+            // resolver does and re-arm the prompt for the missing slots.
+            let required = match &choice {
+                crate::ability::types::Choice::SelectCard { count, .. } => *count,
+                _ => 0,
+            };
+            let mut accumulated = game_state.play_time_cost_selection.take().unwrap_or_default();
+            for &idx in &picked {
+                if !accumulated.contains(&idx) {
+                    accumulated.push(idx);
+                }
+            }
+            if accumulated.len() < required {
+                let remaining = required - accumulated.len();
+                let mut next_choice = choice.clone();
+                if let crate::ability::types::Choice::SelectCard {
+                    count,
+                    description,
+                    description_ja,
+                    filtered_indices,
+                    ..
+                } = &mut next_choice
+                {
+                    *count = remaining;
+                    *description = format!("Select {remaining} member(s) to wait as the play cost");
+                    *description_ja = Some(format!(
+                        "プレイ時コストとしてウェイトにするメンバーを{remaining}人選んでください"
+                    ));
+                    if let Some(fi) = filtered_indices {
+                        fi.retain(|idx| !accumulated.contains(idx));
+                    }
+                }
+                game_state.play_time_cost_selection = Some(accumulated);
+                game_state.ability_queue.restore_waiting_choice(next_choice);
+                return Ok(());
+            }
             let play = game_state
                 .play_time_cost_play
                 .clone()
                 .ok_or("No pending play-time cost play to resume")?;
-            game_state.play_time_cost_selection = Some(picked);
+            game_state.play_time_cost_selection = Some(accumulated);
             game_state.ability_queue.complete_current();
             return Self::handle_play_member_to_stage(
                 game_state,
