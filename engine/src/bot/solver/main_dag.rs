@@ -1829,7 +1829,9 @@ fn simulate_next_turn_value(
         let mut step_best_score = best_score;
         for (a_idx, _) in ranked {
             let mut child = cur.clone();
-            let _ = crate::bin_common::execute_and_settle(&mut child, &acts[a_idx]);
+            if crate::bin_common::execute_and_settle(&mut child, &acts[a_idx]).is_err() {
+                continue;
+            }
             settle_main_clone(&mut child, me);
             let sc = score_of(&child);
             if sc > step_best_score + 1e-6 {
@@ -1875,7 +1877,14 @@ fn simulate_next_turn_policy_value(state: &GameState, me: u8, db: &CardDatabase)
     let best = top_root_candidates(&cur, &acts, me, 1).into_iter().next();
     match best {
         Some((idx, best_val)) if idx < acts.len() => {
-            let _ = crate::bin_common::execute_and_settle(&mut cur, &acts[idx]);
+            // Never score an unexecutable T+1 action on the untouched board:
+            // that was exactly how an illegal 渡辺曜 起動 won a root vote and
+            // then failed in the arena (audit_1SMJT2 g3 d42).
+            let mut next = cur.clone();
+            if crate::bin_common::execute_and_settle(&mut next, &acts[idx]).is_err() {
+                return score(&cur);
+            }
+            cur = next;
             settle_main_clone(&mut cur, me);
             let terminal = score(&cur);
             log::debug!(
@@ -2103,7 +2112,12 @@ fn run_dag_world_inner(
         };
         {
             let _t = crate::timer::Timer::start("dag::p1_exec");
-            let _ = crate::bin_common::execute_and_settle(&mut base_child, &actions[r_idx]);
+            // An unexecutable root must not be scored on the untouched fair
+            // root — that would let the bot vote for an action the engine
+            // refuses (audit_1SMJT2 g3 d42).
+            if crate::bin_common::execute_and_settle(&mut base_child, &actions[r_idx]).is_err() {
+                continue;
+            }
         }
 
         let mut branch_states: Vec<GameState> = Vec::new();
@@ -2112,7 +2126,9 @@ fn run_dag_world_inner(
             let choice_acts = game_setup::generate_possible_actions(&base_child);
             for ci in dedup_choice_indices(&choice_acts, 4) {
                 let mut branch = base_child.clone();
-                let _ = crate::bin_common::execute_and_settle(&mut branch, &choice_acts[ci]);
+                if crate::bin_common::execute_and_settle(&mut branch, &choice_acts[ci]).is_err() {
+                    continue;
+                }
                 settle_main_clone(&mut branch, me);
                 if branch.current_phase == Phase::Main && !branch.has_pending_choice() {
                     branch_states.push(branch);
@@ -2242,7 +2258,9 @@ fn run_dag_world_inner(
 
         for (n_idx, _) in scored_next {
             let mut next_state = node.clone();
-            let _ = crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]);
+            if crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]).is_err() {
+                continue;
+            }
             settle_main_clone(&mut next_state, me);
 
             let n_key = state_key(&next_state, me, db);
@@ -2288,7 +2306,9 @@ fn run_dag_world_inner(
 
         for (n_idx, _) in scored_next {
             let mut next_state = node.clone();
-            let _ = crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]);
+            if crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]).is_err() {
+                continue;
+            }
             settle_main_clone(&mut next_state, me);
 
             let n_key = state_key(&next_state, me, db);
@@ -2543,7 +2563,10 @@ pub fn choose_main_action_fast(gs: &GameState, actions: &[Action], me: u8) -> Ac
         let child = {
             let _t = crate::timer::Timer::start("fast_main::clone_exec");
             let mut c = take_pooled_sim(gs);
-            let _ = crate::bin_common::execute_and_settle(&mut c, &actions[r_idx]);
+            if crate::bin_common::execute_and_settle(&mut c, &actions[r_idx]).is_err() {
+                recycle_sim(c);
+                continue;
+            }
             settle_main_clone_fast(&mut c, me);
             c
         };
@@ -2732,7 +2755,9 @@ pub fn top_root_candidates(
             continue;
         }
         let mut child = fair_root.clone();
-        let _ = crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]);
+        if crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]).is_err() {
+            continue;
+        }
         settle_main_clone(&mut child, me);
         let c_key = state_key(&child, me, db);
         let val = evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db);
@@ -2793,7 +2818,9 @@ pub fn top_root_candidates(
         scored_next.truncate(4);
         for (n_idx, _) in scored_next {
             let mut next_state = node.clone();
-            let _ = crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]);
+            if crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]).is_err() {
+                continue;
+            }
             settle_main_clone(&mut next_state, me);
             if !visited.insert(state_key(&next_state, me, db)) {
                 continue;

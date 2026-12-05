@@ -7,7 +7,9 @@
 //! arena recorded an execution failure (audit_b12, `1K9K0Q` g1 d71).
 
 use rabuka_engine::bot::solver::choice_eval::ranked_main_choice_candidates;
+use rabuka_engine::bot::solver::main_dag::top_root_candidates;
 use rabuka_engine::game_setup::{Action, ActionParameters, ActionType};
+use rabuka_engine::game_state::Phase;
 
 use crate::helpers::{load_real_database, TestGame};
 
@@ -59,5 +61,35 @@ fn an_unexecutable_candidate_is_not_ranked() {
     assert!(
         !ranked.iter().any(|(idx, _)| *idx == 1),
         "a candidate the engine refuses must not be scored: {ranked:?}"
+    );
+}
+
+/// The Main-phase DAG used the same discard-the-`Result` mistake at every
+/// speculative root/follow-up execution. That let a 渡辺曜 起動 with only one
+/// Aqours member on stage survive as a root, then fail in the arena
+/// (audit_1SMJT2 g3 d42). `top_root_candidates` is the shared top-k used by
+/// lookahead and PIMC reranking; an engine-refused action must never appear.
+#[test]
+fn an_unexecutable_main_root_is_not_a_top_candidate() {
+    let mut game = TestGame::new(load_real_database());
+    let filler = game.id("PL!-sd1-010-SD");
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    game.state.current_phase = Phase::Main;
+
+    let actions = vec![
+        action(ActionType::Pass, None),
+        action(ActionType::PlayMemberToStage, Some(32000)),
+    ];
+    let ranked = top_root_candidates(&game.state, &actions, 0, 2);
+
+    assert!(
+        ranked.iter().any(|(idx, _)| *idx == 0),
+        "the executable Pass root must remain: {ranked:?}"
+    );
+    assert!(
+        !ranked.iter().any(|(idx, _)| *idx == 1),
+        "a Main root the engine refuses must not be ranked: {ranked:?}"
     );
 }

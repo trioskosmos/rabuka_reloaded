@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-05T13:41:36.547313+00:00",
+  "generated_at": "2026-12-05T14:06:27.909411+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1147,
-  "n_tests": 5055,
+  "n_tests": 5056,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1891,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5055,
+  "n_test_fns_parsed": 5056,
   "abilities": [
     {
       "idx": 0,
