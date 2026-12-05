@@ -1035,6 +1035,15 @@ fn audit_view(gs: &GameState) -> Value {
 fn audit_action(gs: &GameState, action: &game_setup::Action) -> ArenaResult<Value> {
     use game_setup::ActionType;
     let mut value = serde_json::to_value(action)?;
+    // `stage_area_index` is `#[serde(skip)]` on ActionParameters and `stage_area`
+    // is only filled when display is enabled — which the headless arena turns off.
+    // Without the lane index every play of a hand card is recorded as N identical
+    // actions, so placement (and therefore which member a baton touch replaced)
+    // was unverifiable from the audit. The index is public information, so it is
+    // emitted even when the card itself is redacted below.
+    if let Some(index) = action.parameters.as_ref().and_then(|p| p.stage_area_index) {
+        value["parameters"]["stage_area_index"] = json!(index);
+    }
     let references_card = matches!(
         action.action_type,
         ActionType::SelectMulligan
@@ -1821,6 +1830,9 @@ impl DecisionAudit {
         if self.audit_on {
             events.push(self.record(gs, actions, chosen)?);
         }
+        // Cleared per action so `cost_paid` describes THIS decision and nothing
+        // else — a play only sets it after the cost is actually charged.
+        gs.last_play_cost_paid = None;
         let result = game_setup::execute_action(gs, chosen);
         if let Err(error) = &result {
             self.errors += 1;
@@ -1833,6 +1845,12 @@ impl DecisionAudit {
             events.push(json!({
                 "event": "action_result", "game": self.game, "decision": self.decision,
                 "execution_ok": result.is_ok(),
+                // The price the engine ACTUALLY charged. The offer's `final_cost`
+                // is only the price at offer time; a play that pauses for
+                // 「プレイ時コスト軽減を使用しますか？」 is re-priced on resume, so
+                // this is the only field that can tell a discount from a baton
+                // replacement or an energy activation. `None` for non-play actions.
+                "cost_paid": gs.last_play_cost_paid,
             }));
         }
         game_setup::settle_single_player_state(gs);

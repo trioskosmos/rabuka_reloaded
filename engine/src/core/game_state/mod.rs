@@ -405,6 +405,16 @@ pub struct GameState {
     pub baton_touch_replaced_member_cost: Option<u8>,
     pub baton_touch_replaced_member_id: Option<i16>,
     pub baton_touch_arriving_card_id: Option<i16>,
+    /// Energy actually charged by the most recent PlayMemberToStage, i.e. after
+    /// the baton-touch discount and after any play-time cost reduction the
+    /// player accepted at the mid-play prompt. `None` for every other action.
+    ///
+    /// The generated action's `final_cost` is only the price AT OFFER TIME: a
+    /// play that pauses for 「このカードのプレイ時コスト軽減を使用しますか？」
+    /// resumes and re-prices, so comparing energy spent against `final_cost`
+    /// cannot tell a discount from an energy activation. The arena audit reads
+    /// this field so the charged amount is recorded explicitly.
+    pub last_play_cost_paid: Option<u8>,
     /// Set during the performance phase after a yell actually occurs
     /// (total_blade > 0 after modifiers). Checked by on_yell abilities.
     pub yell_occurred: bool,
@@ -799,6 +809,7 @@ impl GameState {
             baton_touch_replaced_member_cost: None,
             baton_touch_replaced_member_id: None,
             baton_touch_arriving_card_id: None,
+            last_play_cost_paid: None,
             yell_occurred: false,
             re_yell_occurred: false,
             pending_reyell_rebuild: None,

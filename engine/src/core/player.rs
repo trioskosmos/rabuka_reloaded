@@ -458,17 +458,27 @@ pub fn move_card_from_hand_to_stage(
                     let replaced_member_cost =
                         crate::constants::floored_cost(base_cost, cost_mod);
 
-                    // Store the replaced member cost for later use
-                    baton_touch_replaced_cost = Some(replaced_member_cost);
-
-                    // Rule 9.6.2.3.2: Reduce cost by member's cost (baton touch)
-                    cost_to_pay = cost_to_pay.saturating_sub(replaced_member_cost);
-
-                    // Check if player has sufficient active energy to pay the reduced cost (or if cost is 0 for equal/lower cost baton touch)
+                    // Rule 9.6.2.3.2: baton touch reduces the cost by the replaced
+                    // member's cost — but ONLY if the baton is actually taken.
+                    //
+                    // This used to write `cost_to_pay` and `baton_touch_replaced_cost`
+                    // first and only then decide affordability, so a baton the player
+                    // could not afford left the play priced at the baton rate while
+                    // `baton_touch_used` reported false. `pay_energy` happened to
+                    // refuse afterwards (it is atomic), so the board stayed correct,
+                    // but the two halves of the answer disagreed and the failure
+                    // quoted the discounted price. Decide first, then commit.
+                    let discounted = cost_to_pay.saturating_sub(replaced_member_cost);
                     let active_energy_count = self.energy_zone.active_count();
-
-                    // Allow baton touch if cost_to_pay is 0 (equal/lower cost) OR if there's sufficient energy to pay the reduced cost
-                    cost_to_pay == 0 || (cost_to_pay > 0 && active_energy_count >= cost_to_pay)
+                    // Equal-or-lower cost baton touches are free, so 0 is affordable
+                    // with an empty energy zone.
+                    let affordable =
+                        discounted == 0 || active_energy_count >= discounted;
+                    if affordable {
+                        baton_touch_replaced_cost = Some(replaced_member_cost);
+                        cost_to_pay = discounted;
+                    }
+                    affordable
                 } else {
                     // No member in target area, can't baton touch
 

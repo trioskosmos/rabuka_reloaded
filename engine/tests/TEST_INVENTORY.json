@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-03T17:07:34.366411+00:00",
+  "generated_at": "2026-12-05T04:45:28.033073+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1145,
-  "n_tests": 5046,
+  "n_tests": 5047,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1891,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5046,
+  "n_test_fns_parsed": 5047,
   "abilities": [
     {
       "idx": 0,
@@ -3014,14 +3014,14 @@
         "chisato_natsumi_double_baton_no_blade_heart",
         "chisato_natsumi_normal_debut_without_baton_touch_fires_nothing",
         "chisato_natsumi_q265_double_baton_both_no_blade_heart",
+        "double_baton_rejected_without_charging_energy",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
         "fixture_cost_and_group_are_what_the_gates_assume",
         "fullwidth_ampersand_duo_is_excluded_by_canonical_full_name",
-        "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name",
-        "himena_bp6006_baton_only_with_murasakipark"
+        "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name"
       ],
-      "covering_test_count": 109,
+      "covering_test_count": 110,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_double_baton_debut_draws_one_per_member_it_displaced",
@@ -16322,6 +16322,7 @@
         "bp5026_total_above_threshold_scores_plus_one",
         "bp5026_total_below_threshold_no_bonus",
         "bp5026_total_of_exactly_eleven_is_the_inclusive_bound",
+        "double_baton_rejected_without_charging_energy",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
         "fixture_cost_and_group_are_what_the_gates_assume",
@@ -16337,15 +16338,15 @@
         "nonfiction_cost_p1_lower_than_p2_liella_no_score",
         "nonfiction_cost_p1_non_liella_center_no_score",
         "nonfiction_cost_p2_equal_costs_no_score",
-        "nonfiction_cost_p2_high_vs_p1_empty_scores",
-        "nonfiction_cost_p2_high_vs_p1_low_scores"
+        "nonfiction_cost_p2_high_vs_p1_empty_scores"
       ],
-      "covering_test_count": 56,
+      "covering_test_count": 57,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_longer_group_is_not_collapsed_onto_a_shorter_one",
         "an_expensive_non_mus_baton_touch_activates_nothing",
         "bp5026_total_above_threshold_scores_plus_one",
+        "double_baton_rejected_without_charging_energy",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
         "fixture_cost_and_group_are_what_the_gates_assume",
@@ -16365,7 +16366,7 @@
         "sumire_single_baton_stays_single_no_auto_promote",
         "the_constant_is_an_optional_two_member_touch_on_both_cards"
       ],
-      "direct_test_count": 22,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -52143,7 +52144,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 172,
+      "covering_test_count": 173,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -52157,6 +52158,7 @@
         "cl1_004_off_centre_does_nothing",
         "cl1_004_single_live_revealed_does_nothing",
         "cl1_004_two_lives_revealed_waits_the_small_opponent_member",
+        "double_baton_rejected_without_charging_energy",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
         "dream_believers_q212_multiname_no_match",
@@ -52173,10 +52175,9 @@
         "opponent_baton_touch_unaffected_by_protected_card",
         "q105_multiname_one_name_in_group_context",
         "q225_joint_cards_can_supply_distinct_groups",
-        "q295_control_without_chisato_the_triple_costs_ten",
-        "q295_eleven_card_hand_and_chisato_make_the_triple_cost_eight"
+        "q295_control_without_chisato_the_triple_costs_ten"
       ],
-      "direct_test_count": 48,
+      "direct_test_count": 49,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -52260,7 +52261,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 172,
+      "covering_test_count": 173,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -52274,6 +52275,7 @@
         "cl1_004_off_centre_does_nothing",
         "cl1_004_single_live_revealed_does_nothing",
         "cl1_004_two_lives_revealed_waits_the_small_opponent_member",
+        "double_baton_rejected_without_charging_energy",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
         "dream_believers_q212_multiname_no_match",
@@ -52290,10 +52292,9 @@
         "opponent_baton_touch_unaffected_by_protected_card",
         "q105_multiname_one_name_in_group_context",
         "q225_joint_cards_can_supply_distinct_groups",
-        "q295_control_without_chisato_the_triple_costs_ten",
-        "q295_eleven_card_hand_and_chisato_make_the_triple_cost_eight"
+        "q295_control_without_chisato_the_triple_costs_ten"
       ],
-      "direct_test_count": 48,
+      "direct_test_count": 49,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -52377,7 +52378,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 172,
+      "covering_test_count": 173,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -52391,6 +52392,7 @@
         "cl1_004_off_centre_does_nothing",
         "cl1_004_single_live_revealed_does_nothing",
         "cl1_004_two_lives_revealed_waits_the_small_opponent_member",
+        "double_baton_rejected_without_charging_energy",
         "double_baton_to_non_protected_zones_succeeds",
         "double_baton_to_protected_zone_rejected",
         "dream_believers_q212_multiname_no_match",
@@ -52407,10 +52409,9 @@
         "opponent_baton_touch_unaffected_by_protected_card",
         "q105_multiname_one_name_in_group_context",
         "q225_joint_cards_can_supply_distinct_groups",
-        "q295_control_without_chisato_the_triple_costs_ten",
-        "q295_eleven_card_hand_and_chisato_make_the_triple_cost_eight"
+        "q295_control_without_chisato_the_triple_costs_ten"
       ],
-      "direct_test_count": 48,
+      "direct_test_count": 49,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57668,7 +57669,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 572,
+      "covering_test_count": 573,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -57701,7 +57702,7 @@
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both"
       ],
-      "direct_test_count": 208,
+      "direct_test_count": 209,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57851,7 +57852,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 572,
+      "covering_test_count": 573,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -57884,7 +57885,7 @@
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both"
       ],
-      "direct_test_count": 208,
+      "direct_test_count": 209,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

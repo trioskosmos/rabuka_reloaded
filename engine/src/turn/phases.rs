@@ -1177,14 +1177,12 @@ impl super::TurnEngine {
         // missed set-override). Baton replacement then subtracts as usual.
         let final_cost = crate::ability::util::compute_play_cost(game_state, card_id, card_db)
             .saturating_sub(combined_reduction);
-        if final_cost > 0 {
-            let player = game_state.active_player_mut();
-            if player.energy_zone.active_count() < final_cost {
-                return Err("Not enough energy to play this card".to_string());
-            }
-            player.energy_zone.pay_energy(final_cost)?;
-        }
-        // Check cannot_baton_touch protection for each target member
+        // Check cannot_baton_touch protection for each target member BEFORE any
+        // energy is paid. This block used to sit after `pay_energy`, so a refused
+        // baton touch returned Err with the cost already spent and nothing played.
+        // Generation filters protected areas out of `double_baton_options`, so the
+        // path was unreachable from the arena, but a direct (web UI / stale) call
+        // could corrupt the board. Validation is read-only, so hoisting it is safe.
         {
             let player = game_state.active_player();
             for &area2 in &db_areas {
@@ -1208,6 +1206,14 @@ impl super::TurnEngine {
                 }
             }
         }
+        if final_cost > 0 {
+            let player = game_state.active_player_mut();
+            if player.energy_zone.active_count() < final_cost {
+                return Err("Not enough energy to play this card".to_string());
+            }
+            player.energy_zone.pay_energy(final_cost)?;
+        }
+        game_state.last_play_cost_paid = Some(final_cost);
         // Replace both specified members first
         let (double_replaced_ids, double_member_under, double_energy_under): (
             Vec<i16>,
@@ -1354,6 +1360,7 @@ impl super::TurnEngine {
         // this turn. Turn-scoped history (arriving ids, per-player counts)
         // survives so same-turn baton plays accumulate.
         game_state.clear_play_scoped_baton_touch();
+        game_state.last_play_cost_paid = None;
 
         let card_db = game_state.card_database.clone();
 
@@ -1514,6 +1521,7 @@ impl super::TurnEngine {
                 replaced_member_cost_mod,
                 computed_play_cost,
             )?;
+        game_state.last_play_cost_paid = Some(cost_paid);
         log::debug!(
             "[PLAY_MEMBER] card={} area={:?} req_baton={:?} baton_used={} replaced={:?} cost_paid={}",
             card_id,

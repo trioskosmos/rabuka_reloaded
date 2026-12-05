@@ -70,6 +70,12 @@ fn double_baton_to_protected_zone_rejected() {
 
     advance_to_turn2(&mut game);
 
+    // Rejection must happen before any cost is paid. Here both occupied targets
+    // sum past すみれ's cost, so `final_cost` is 0 and this assertion is a guard
+    // rather than a repro — `double_baton_rejected_without_charging_energy`
+    // below is the shape that actually charges.
+    let energy_before = game.state.player1.energy_zone.active_count();
+
     let result = TurnEngine::execute_main_phase_action(
         &mut game.state,
         &ActionType::PlayMemberToStage,
@@ -81,6 +87,11 @@ fn double_baton_to_protected_zone_rejected() {
     assert!(
         result.is_err(),
         "Double baton should be rejected when one target has cannot_baton_touch"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        energy_before,
+        "a rejected double baton must not charge any energy"
     );
     // A double baton has two targets, so "rejected" has to mean NEITHER was
     // touched: the unprotected Center member is the one that would have moved
@@ -102,6 +113,77 @@ fn double_baton_to_protected_zone_rejected() {
     assert_eq!(
         game.state.baton_touch_count_p1, 0,
         "a rejected double baton must not be counted (0 of 2 recorded)"
+    );
+}
+
+/// A refused double baton must not charge any energy.
+///
+/// `play_double_baton` used to `pay_energy` BEFORE the cannot_baton_touch check,
+/// so a rejection returned `Err` with the cost already spent and nothing played.
+/// Generation never emits such a call — `double_baton_options` filters protected
+/// areas out of the pairs — but that made the invariant depend on the filter
+/// staying in place, and a direct (web UI / stale) call reached the charge.
+///
+/// The shape that keeps `final_cost` above zero is one protected target plus one
+/// EMPTY target: only the occupied area contributes to the discount, so
+/// すみれ (22) − 渡辺 曜&鬼塚夏美&大沢瑠璃乃 (20) = 2 still gets paid before the
+/// rejection. Both occupied targets in the test above sum past the arriver's
+/// cost, which is why that test could not see the bug.
+#[test]
+fn double_baton_rejected_without_charging_energy() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let protected = game.id("LL-bp2-001-R\u{ff0b}");
+    let filler = game.id("PL!-sd1-001-SD");
+    let sumire = game.id("PL!SP-bp4-004-R\u{ff0b}");
+
+    game.state.player1.main_deck.cards.clear();
+    for _ in 0..40 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    for _ in 0..10 {
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    // Protected on Left, the second target (Right) is empty.
+    game.state.player1.stage.stage = [protected, -1, -1];
+    game.state.player1.hand.cards.push(sumire);
+    game.give_energy(30);
+
+    advance_to_turn2(&mut game);
+
+    let energy_before = game.state.player1.energy_zone.active_count();
+    assert!(
+        energy_before >= 2,
+        "premise: the reduced cost 22 - 20 = 2 must be payable, otherwise \
+         `pay_energy` is never reached and this test proves nothing"
+    );
+
+    let result = TurnEngine::execute_main_phase_action(
+        &mut game.state,
+        &ActionType::PlayMemberToStage,
+        Some(sumire),
+        Some(vec![0, 2].into()),
+        Some(MemberArea::Center),
+        Some(true),
+    );
+    assert!(
+        result.is_err(),
+        "a double baton that targets a protected member must be rejected"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        energy_before,
+        "a rejected double baton must not charge energy"
+    );
+    assert_eq!(
+        game.state.player1.stage.stage,
+        [protected, -1, -1],
+        "a rejected double baton must leave the stage untouched"
+    );
+    assert!(
+        game.state.player1.hand.cards.contains(&sumire),
+        "the arriving member must still be in hand"
     );
 }
 
