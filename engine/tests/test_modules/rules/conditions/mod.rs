@@ -2,6 +2,7 @@
 // Regenerated from the directory listing at compile time.
 pub mod ability_filter_comprehensive_edge_test;
 pub mod condition_evaluation_test;
+pub mod cost_filtered_appearance_watcher_test;
 pub mod general_procedure_qa_rulings_test;
 pub mod group_membership_series_vs_unit_characterization_test;
 pub mod live_card_zone_movement_test;

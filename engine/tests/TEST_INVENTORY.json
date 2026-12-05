@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-05T04:54:23.469630+00:00",
+  "generated_at": "2026-12-05T07:40:19.748958+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1145,
-  "n_tests": 5048,
+  "n_files": 1146,
+  "n_tests": 5050,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1891,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5048,
+  "n_test_fns_parsed": 5050,
   "abilities": [
     {
       "idx": 0,
@@ -21248,22 +21248,27 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/state/per_card/emma_place_energy_under_self_then_activate_two_test.rs"
+        "engine/tests/test_modules/effects/state/per_card/emma_place_energy_under_self_then_activate_two_test.rs",
+        "engine/tests/test_modules/rules/conditions/cost_filtered_appearance_watcher_test.rs"
       ],
       "covering_tests": [
+        "a_cost_ten_arrival_fires_the_watcher",
+        "a_cost_two_arrival_does_not_fire_the_cost_ten_watcher",
         "emma_bp5_q215_all_energy_already_active_activates_nothing",
         "emma_bp5_q215_no_energy_cost_fails_gracefully",
         "emma_bp5_q215_only_wait_energy_available",
         "emma_bp5_q215_wait_energy_placed_then_activate"
       ],
-      "covering_test_count": 4,
+      "covering_test_count": 6,
       "direct_tests": [
+        "a_cost_ten_arrival_fires_the_watcher",
+        "a_cost_two_arrival_does_not_fire_the_cost_ten_watcher",
         "emma_bp5_q215_all_energy_already_active_activates_nothing",
         "emma_bp5_q215_no_energy_cost_fails_gracefully",
         "emma_bp5_q215_only_wait_energy_available",
         "emma_bp5_q215_wait_energy_placed_then_activate"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -40920,9 +40925,12 @@
       "covering_files": [
         "engine/tests/test_modules/effects/draw/flat/miyashita_ai_pb1_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
+        "engine/tests/test_modules/rules/conditions/cost_filtered_appearance_watcher_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/debut_watcher_baton_and_hand_activation_q196_q197_q198_test.rs"
       ],
       "covering_tests": [
+        "a_cost_ten_arrival_fires_the_watcher",
+        "a_cost_two_arrival_does_not_fire_the_cost_ten_watcher",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
         "cost10_debut_with_watcher_draws_to_replace_played_card_q197",
         "cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198",
@@ -40939,8 +40947,10 @@
         "poppin_no_niji_revealed_effect_fails",
         "poppin_q66_has_cards_beats_no_cards"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 17,
       "direct_tests": [
+        "a_cost_ten_arrival_fires_the_watcher",
+        "a_cost_two_arrival_does_not_fire_the_cost_ten_watcher",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
         "cost10_debut_with_watcher_draws_to_replace_played_card_q197",
         "miyashita_ai_cost10_appears_elsewhere_triggers_draw",
@@ -40952,7 +40962,7 @@
         "poppin_multiple_niji_revealed_picks_one",
         "poppin_q66_has_cards_beats_no_cards"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -41333,14 +41343,17 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/choice/per_card/energy_or_recycle_live_pl_n_pb1_010_r_test.rs"
+        "engine/tests/test_modules/effects/choice/per_card/energy_or_recycle_live_pl_n_pb1_010_r_test.rs",
+        "engine/tests/test_modules/rules/conditions/cost_filtered_appearance_watcher_test.rs"
       ],
       "covering_tests": [
+        "a_cost_ten_arrival_fires_the_watcher",
+        "a_cost_two_arrival_does_not_fire_the_cost_ten_watcher",
         "pl_n_pb1_010_r_energy_option_activates_exactly_one_energy",
         "pl_n_pb1_010_r_recycle_live_option_puts_a_chosen_live_on_the_deck_top",
         "pl_n_pb1_010_r_recycle_option_with_no_waitroom_live_adds_nothing"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 5,
       "direct_tests": [
         "pl_n_pb1_010_r_energy_option_activates_exactly_one_energy",
         "pl_n_pb1_010_r_recycle_live_option_puts_a_chosen_live_on_the_deck_top",

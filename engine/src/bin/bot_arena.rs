@@ -954,6 +954,23 @@ fn audit_stage(gs: &GameState, ids: &[i16]) -> Vec<Value> {
 }
 
 /// Per-player totals that the printed card list cannot express.
+/// Every card a player owns, across all nine zones. NOT a conservation
+/// invariant on its own: effects do move cards between players, and a
+/// "look at the top N and pick one" resolution holds cards outside both
+/// players' zones until it finishes. Recorded so a specific transfer can be
+/// followed by hand, not so a scan can flag it as a leak.
+fn zone_total(player: &rabuka_engine::player::Player) -> usize {
+    player.hand.cards.len()
+        + player.waitroom.cards.len()
+        + player.main_deck.cards.len()
+        + player.stage.stage.iter().filter(|&&c| c != -1).count()
+        + player.live_card_zone.cards.len()
+        + player.energy_zone.cards.len()
+        + player.energy_deck.cards.len()
+        + player.success_live_card_zone.cards.len()
+        + player.exclusion_zone.cards.len()
+}
+
 fn audit_totals(gs: &GameState, seat: u8) -> Value {
     let player = gs.seat_player(seat);
     let db = &gs.card_database;
@@ -961,9 +978,20 @@ fn audit_totals(gs: &GameState, seat: u8) -> Value {
         "seat": seat,
         "blade_total": rabuka_engine::bot::v8_model::active_blades(gs, seat, db),
         "stage_cost": rabuka_engine::bot::v8_model::stage_cost(gs, seat, db),
+        "stage_count": player.stage.stage.iter().filter(|&&c| c != -1).count(),
+        "zone_total": zone_total(player),
         "hand_count": player.hand.cards.len(),
         "waitroom_count": player.waitroom.cards.len(),
         "deck_count": player.main_deck.cards.len(),
+        // Per-player zone census. Useful for following a suspected transfer,
+        // but deliberately NOT asserted as 72: effects move cards between
+        // players, and a "look at the top N, pick one" resolution parks cards
+        // outside both players' zones until it finishes.
+        "live_zone_count": player.live_card_zone.cards.len(),
+        "energy_zone_count": player.energy_zone.cards.len(),
+        "energy_deck_count": player.energy_deck.cards.len(),
+        "success_zone_count": player.success_live_card_zone.cards.len(),
+        "exclusion_count": player.exclusion_zone.cards.len(),
     })
 }
 

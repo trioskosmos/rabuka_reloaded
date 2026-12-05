@@ -114,14 +114,17 @@ impl<'a> ConditionContext<'a> {
                 .and_then(|cost| util::compare_with_operator(operator, cost, cost_limit))
                 .unwrap_or(false)
         });
-        if !met {
-            log::debug!(
-                "[APPEARANCE] cost_limit unmet limit={} operator={:?} stage={:?}",
-                cost_limit,
-                operator,
-                stage_ids
-            );
-        }
+        // `subjects` is the batch of cards that ARRIVED (or the whole stage for a
+        // state-shaped `all_areas` condition), so an unmet verdict here means
+        // "nothing that appeared matches", which is exactly what a
+        // 「コストNのメンバーが登場したとき」 gate should decide on.
+        log::debug!(
+            "[APPEARANCE] cost_limit limit={} operator={:?} met={} subjects={:?}",
+            cost_limit,
+            operator,
+            met,
+            stage_ids
+        );
         met
     }
 
@@ -444,19 +447,58 @@ impl<'a> ConditionContext<'a> {
             }
         }
         let filled_count = player.stage.stage.iter().filter(|&&id| id != -1).count();
-        if condition.get_all_areas().unwrap_or(false) && filled_count != 3 {
+        let all_areas = condition.get_all_areas().unwrap_or(false);
+        if all_areas && filled_count != 3 {
             Self::push_rich_args(condition, format_args!("全エリア未充足({}/3)", filled_count), false);
             return false;
         }
-        // Check cost_limit if specified (e.g. コスト10のメンバー)
+        // 「登場したとき」 names an EVENT, so a `cost_limit` / `card_type` filter
+        // has to be satisfied by the card(s) that actually ARRIVED. Gating them
+        // against the stage's CONTENTS instead let a member parked from an
+        // earlier turn satisfy 「コスト10のメンバーが登場したとき」 for every
+        // later arrival of any cost: 宮下 愛 `PL!N-pb1-005-R` drew a card off a
+        // cost-2 debut while a cost-10 member merely stood there (audit_b11,
+        // `6PHHJ` game 2 turn 3 — only the ターン1回 gate kept the engine
+        // honest).
+        //
+        // Two shapes keep the whole stage as the subject set:
+        //   * `all_areas` is a state check (「エリアすべてに…登場している場合」),
+        //     not an event;
+        //   * when the batch names nobody, the appearance record was already
+        //     consumed by an earlier ability in the same batch (a baton-touch
+        //     arrival, a compound multi-arrival) and WHICH card arrived is no
+        //     longer recoverable. That falls back to the turn scope, exactly as
+        //     `stage_satisfies_groups` does. If nothing appeared at all this
+        //     turn the subject set stays empty and the gate correctly refuses.
+        let arrived: smallvec::SmallVec<[i16; 3]> = stage_ids
+            .iter()
+            .copied()
+            .filter(|&cid| self.appeared_in_current_batch(cid))
+            .collect();
+        let identity_known = !arrived.is_empty();
+        let subjects: &[i16] = if all_areas || (!identity_known && self.tracks_appearances()) {
+            stage_ids
+        } else {
+            &arrived
+        };
+        log::debug!(
+            "[APPEARANCE] subject split stage={:?} arrived={:?} all_areas={} identity_known={} batch={:?} enq_snapshot={:?} turn_appeared={:?}",
+            stage_ids,
+            arrived,
+            all_areas,
+            identity_known,
+            self.game_state.recently_appeared_cards,
+            self.game_state.entry_trigger_appeared_cards(),
+            self.game_state.cards_appeared_this_turn
+        );
         if let Some(cost_limit) = condition.get_cost_limit() {
-            if !self.stage_satisfies_cost_limit(condition, stage_ids) {
+            if !self.stage_satisfies_cost_limit(condition, subjects) {
                 Self::push_rich_args(condition, format_args!("コスト不一致(limit={})", cost_limit), false);
                 return false;
             }
         }
         if let Some(ref ct) = condition.get_card_type() {
-            if !self.stage_has_card_type(condition, stage_ids) {
+            if !self.stage_has_card_type(condition, subjects) {
                 Self::push_rich_args(condition, format_args!("カード種別不一致(type={})", ct.as_str()), false);
                 return false;
             }
