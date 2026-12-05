@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-05T14:28:39.227899+00:00",
+  "generated_at": "2026-12-05T14:47:55.185630+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1147,
-  "n_tests": 5056,
+  "n_tests": 5057,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1891,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5056,
+  "n_test_fns_parsed": 5057,
   "abilities": [
     {
       "idx": 0,
@@ -28286,6 +28286,7 @@
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
@@ -28301,10 +28302,9 @@
         "pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps",
         "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe",
         "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
-        "pr012_activation_waits_discards_one_and_draws_one",
-        "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score"
+        "pr012_activation_waits_discards_one_and_draws_one"
       ],
-      "covering_test_count": 38,
+      "covering_test_count": 39,
       "direct_tests": [
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
         "one_waited_opponent_member_grants_heart06",
@@ -28363,6 +28363,7 @@
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
@@ -28378,10 +28379,9 @@
         "pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps",
         "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe",
         "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
-        "pr012_activation_waits_discards_one_and_draws_one",
-        "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score"
+        "pr012_activation_waits_discards_one_and_draws_one"
       ],
-      "covering_test_count": 38,
+      "covering_test_count": 39,
       "direct_tests": [
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
         "one_waited_opponent_member_grants_heart06",
@@ -28768,6 +28768,7 @@
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
@@ -28779,10 +28780,11 @@
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 18,
       "direct_tests": [
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "nico_active_phase_still_activates",
@@ -28790,7 +28792,7 @@
         "nico_p1_active_phase_still_activates",
         "niko_pb1009_suppresses_effect_activations_for_the_turn"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -28836,6 +28838,7 @@
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
@@ -28847,10 +28850,11 @@
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 18,
       "direct_tests": [
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "nico_active_phase_still_activates",
@@ -28858,7 +28862,7 @@
         "nico_p1_active_phase_still_activates",
         "niko_pb1009_suppresses_effect_activations_for_the_turn"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -28951,6 +28955,7 @@
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
@@ -28971,8 +28976,9 @@
         "test_joint_card_has_all_three_name_identities",
         "test_multi_name_card_matches_any_constituent_in_characters_filter"
       ],
-      "covering_test_count": 23,
+      "covering_test_count": 24,
       "direct_tests": [
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "test_bp4_debut_look_select_puts_card_in_hand",
@@ -28981,7 +28987,7 @@
         "test_bp4_debut_wait_opponent_members_after_selection",
         "test_bp4_live_start_dual_trigger_fires"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29253,7 +29259,7 @@
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited"
       ],
-      "covering_test_count": 60,
+      "covering_test_count": 61,
       "direct_tests": [
         "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
@@ -29266,6 +29272,7 @@
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
@@ -29277,7 +29284,7 @@
         "pb1_015_live_start_at_center_waits_an_opponent_active_member",
         "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 22,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29350,7 +29357,7 @@
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited"
       ],
-      "covering_test_count": 60,
+      "covering_test_count": 61,
       "direct_tests": [
         "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
@@ -29363,6 +29370,7 @@
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
         "maki_ab1_no_draw_on_cost_over4_opponent_waited",
+        "maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail",
         "maki_ab1_use_limit_once_per_turn",
         "maki_debut_pay_cost_opponent_waits_one",
         "maki_debut_skip_cost_no_effect",
@@ -29374,7 +29382,7 @@
         "pb1_015_live_start_at_center_waits_an_opponent_active_member",
         "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 22,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

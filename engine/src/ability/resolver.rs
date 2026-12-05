@@ -1456,6 +1456,24 @@ impl AbilityResolver {
             let (reason, result_type) = pre_gate_result.unwrap_stop();
             let items = drain_verdicts();
             self.push_ability_result(gs, &result_type, items, Some(&reason));
+            // A standby (自動) entry can legitimately be a no-op:
+            // trigger_instance_count counts EVERY matching from→to transition
+            // in the event batch and defers the scope filters (target /
+            // cost limit / self_effect_only) to resolution, so when one
+            // batch holds several transitions and only some satisfy the
+            // scope, the surplus instances of a ターン1回 ability that
+            // already resolved this turn stop here at the use_limit gate.
+            // That skip is the documented §9.7.2.1 over-count behavior, not
+            // a failed activation — complete the entry normally instead of
+            // reporting `resolve FAIL ... Ability already used` (audit_b29
+            // audit_401K3 g2 d89, 西木野真姫 PL!-pb1-015-P＋ ab#1).
+            if result_type == "skipped"
+                && gs.ability_queue.current_entry().is_some_and(|e| {
+                    matches!(e.trigger_type, crate::core::types::AbilityTrigger::Auto)
+                })
+            {
+                return Ok(());
+            }
             return Err(reason);
         }
 

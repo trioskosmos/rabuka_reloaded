@@ -303,3 +303,68 @@ fn maki_ab0_plus_ab1_end_to_end() {
         "ab#1 should draw 1 (start 2, play -1, draw +1 = 2)"
     );
 }
+
+/// Regression (audit_b29 audit_401K3 g2 d89): ONE turn held TWO active→wait
+/// transitions — Maki herself (optional BiBi cost) and the opponent's cost-4
+/// member (ab#0's effect). trigger_instance_count counts EVERY matching
+/// transition and defers the scope filters to resolution, so ab#1 was
+/// enqueued TWICE; after the first instance drew and consumed the ターン1回
+/// use, the surplus instance stopped at the use-limit gate and used to
+/// surface as `resolve FAIL ... Ability already used 1 of 1 times this turn`
+/// instead of the rules-correct silent skip (§9.7.2.1 over-count is
+/// documented: "an extra no-op entry, never a missed trigger").
+#[test]
+fn maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let maki = game.id("PL!-pb1-015-R");
+    let p2_a = game.id("PL!-pb1-009-R"); // cost 4 → ≤4
+    let p2_b = game.id("PL!-pb1-011-R"); // cost 2 → ≤4
+    let filler = game.id("PL!-sd1-010-SD");
+    let extra = game.id("PL!-sd1-013-SD");
+
+    game.state.player1.hand.cards.push(maki);
+    game.state.player1.hand.cards.push(filler);
+    game.state.player2.stage.stage = [p2_a, p2_b, -1];
+    game.give_energy(15);
+    game.state.player1.main_deck.cards.push(extra);
+
+    // Logging is ON by default (runtime_flags::LOGGING), so resolve notes
+    // land in `debug_trace`. Never flip set_logging_enabled in a test — it
+    // is a process-global flag and parallel tests read it concurrently.
+
+    // Two transitions land in one batch: paying the optional cost rests Maki
+    // (active→wait) and ab#0's effect then waits one opponent member.
+    game.play_to_stage(maki, MemberArea::Center);
+    game.select_option(1); // pay the optional cost — Maki waits herself
+    game.select_indices(&[0]); // opponent waits p2_a (cost 4 ≤ 4)
+
+    // Answer what cannot be declined, decline what can: the doubled ab#1
+    // standby offers its instances (SelectAutoAbility), the first draws.
+    game.drain_choices();
+
+    // Exactly ONE draw: the first instance consumed the ターン1回 use and the
+    // surplus instance must have been skipped, not failed.
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        2,
+        "two ab#1 instances must still yield exactly one draw (play -1, draw +1)"
+    );
+    assert!(
+        game.state
+            .debug_trace
+            .iter()
+            .all(|line| !line.contains("already used") || !line.contains("resolve FAIL")),
+        "the surplus trigger instance must be a clean skip, not a resolve FAIL: {:?}",
+        game.state
+            .debug_trace
+            .iter()
+            .filter(|l| l.contains("resolve FAIL"))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        game.state.mods.orientation_modifiers.get(&p2_b) != Some(&CardOrientation::Wait),
+        "p2_b stays active — only p2_a was waited by the effect"
+    );
+}
