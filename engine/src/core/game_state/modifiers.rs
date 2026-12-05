@@ -2045,6 +2045,12 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         // 1.52 us is per-ability work in the loop below, not memory.
         let mut expected: HashMap<i16, i16> = HashMap::default();
         let mut expected_set: HashMap<i16, i16> = HashMap::default();
+        // Baton-touch-only discount grants (Q326). Kept apart from `expected`
+        // because the bonus changes the DISCOUNT VALUE, not the member's cost —
+        // folding it into the shared additive cost made `effective_cost` report
+        // cost+1 to every 「コストN以下」 / 「コストがそれぞれ異なる」 condition.
+        let mut expected_baton: HashMap<i16, crate::core::game_modifiers::BatonDiscountGrant> =
+            HashMap::default();
         // Per-source attribution for the committed cost bonuses.
         let mut cost_sources: Vec<crate::core::game_modifiers::BonusSource> = Vec::new();
         // Whether `cid` is in this player's stage, hand or energy zone.
@@ -2115,11 +2121,18 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                                     }) {
                                         continue;
                                     }
-                                    *expected.entry(mid).or_insert(0) += 1;
+                                    expected_baton.insert(
+                                        mid,
+                                        crate::core::game_modifiers::BatonDiscountGrant {
+                                            bonus: 1,
+                                            groups: groups.clone(),
+                                        },
+                                    );
                                     log::debug!(
-                                        "[Q326] waited μ's baton source {} gets +1 cost \
-                                         (baton discount = cost + 1)",
-                                        mid
+                                        "[Q326] waited baton source {} gets +1 DISCOUNT \
+                                         (groups={:?}; cost is unchanged)",
+                                        mid,
+                                        groups
                                     );
                                 }
                             }
@@ -2407,6 +2420,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         }
         self.mods.constant_cost_bonuses = expected;
         self.mods.constant_cost_set_bonuses = expected_set;
+        self.mods.constant_baton_discount_grants = expected_baton;
         self.mods.constant_cost_sources = cost_sources;
     }
 

@@ -222,6 +222,30 @@ impl BonusSource {
     }
 }
 
+/// A baton-touch discount bonus granted by a constant ability.
+///
+/// 南ことり `PL!-bp8-003` prints 「ウェイト状態のこのメンバーが『μ's』のメンバーと
+/// バトンタッチするときに減る値は、このメンバーのコストに1足した値に等しくなる」.
+/// The bonus applies to the DISCOUNT VALUE only — it is not the member's cost, and
+/// it only applies when the arriving member belongs to `groups`.
+///
+/// It used to be folded into `constant_cost_bonuses`, which meant `effective_cost`
+/// (and therefore every 「コストN以下」 / 「コストがそれぞれ異なる」 condition) saw
+/// the member as cost+1. Keeping it in its own map makes the scope structural
+/// rather than a convention every future cost reader has to remember.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub struct BatonDiscountGrant {
+    /// Added to the replaced member's cost when pricing a baton touch.
+    pub bonus: i16,
+    /// Groups the ARRIVING member must belong to for the bonus to apply.
+    /// Empty means "any arriver".
+    pub groups: Vec<String>,
+}
+
 /// Holds all modifier data for GameState.
 /// Extracted to reduce the 99-field GameState struct.
 #[derive(Debug, Clone)]
@@ -242,6 +266,10 @@ pub struct GameModifiers {
     pub constant_cost_bonuses: HashMap<i16, i16>,
     /// Set-override cost bonuses ("コストはNになる") from constant abilities.
     pub constant_cost_set_bonuses: HashMap<i16, i16>,
+    /// Baton-touch-only discount bonuses (Q326 南ことり). Deliberately NOT part
+    /// of `constant_cost_bonuses`: these change the discount value, not the cost.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub constant_baton_discount_grants: HashMap<i16, BatonDiscountGrant>,
     pub constant_score_bonuses: HashMap<i16, i16>,
     pub constant_heart_bonuses: HashMap<i16, HashMap<String, i16>>,
     /// Track need_heart modifiers applied by constant ModifyRequiredHeartsGlobal effects.
@@ -357,6 +385,7 @@ impl GameModifiers {
             constant_blade_bonuses: HashMap::default(),
             constant_cost_bonuses: HashMap::default(),
             constant_cost_set_bonuses: HashMap::default(),
+            constant_baton_discount_grants: HashMap::default(),
             constant_score_bonuses: HashMap::default(),
             constant_heart_bonuses: HashMap::default(),
             constant_global_need_heart: Vec::new(),
@@ -709,6 +738,13 @@ impl GameModifiers {
             .map_or(0, |e| e.additive)
     }
 
+    /// The baton-touch-only discount grant on `card_id`, if any (Q326 南ことり).
+    /// Read ONLY by baton pricing — see [`BatonDiscountGrant`].
+    #[inline]
+    pub fn baton_discount_grant(&self, card_id: i16) -> Option<&BatonDiscountGrant> {
+        self.constant_baton_discount_grants.get(&card_id)
+    }
+
     pub fn get_cost_modifier_set(&self, card_id: i16) -> Option<i16> {
         self.cost_modifiers.get(&card_id).map(|e| e.set).filter(|&v| v != 0)
     }
@@ -799,6 +835,7 @@ impl GameModifiers {
         self.cost_modifiers.remove(&card_id);
         self.constant_blade_bonuses.remove(&card_id);
         self.constant_cost_bonuses.remove(&card_id);
+        self.constant_baton_discount_grants.remove(&card_id);
         self.constant_score_bonuses.remove(&card_id);
         self.constant_heart_bonuses.remove(&card_id);
         self.heart_color_multiplier.remove(&card_id);

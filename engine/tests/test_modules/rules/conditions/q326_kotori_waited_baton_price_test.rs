@@ -162,6 +162,9 @@ fn q326_non_mus_arriver_gets_only_the_ordinary_four() {
 /// both add `baton_grant_adjustment`; the double-baton payment path used to omit
 /// it, so a NON-μ's arriver over two waited μ's sources was advertised at one
 /// price but charged one energy less per source.
+///
+/// The price itself is also pinned here: neither source may use the +1 against a
+/// non-μ's arriver (see the comment at the assertion).
 #[test]
 fn q326_double_baton_non_mus_arriver_pays_the_advertised_price() {
     let db = load_real_database();
@@ -208,12 +211,18 @@ fn q326_double_baton_non_mus_arriver_pays_the_advertised_price() {
             .expect("Q326: a center-placement double baton must be offered")
             .cost
     };
-    // ことり is waited and carries the +1 grant ability herself (so the
-    // non-μ's arriver gets −1 from baton_grant_adjustment), while 真姫 has the
-    // +1 applied as a modifier but no local grant ability (adjustment 0):
-    // 22 − [(4+1−1) + (9+1)] = 22 − 14 = 8. The pre-fix payment path omitted
-    // BOTH adjustments and charged a discount of 15 → only 7 energy paid.
-    assert_eq!(advertised, 8, "Q326: advertised double-baton price");
+    // ことり prints the grant, 真姫 only GAINS it (she is μ's and on ことり's
+    // stage). For a non-μ's arriver NEITHER may use the +1: the printed clause is
+    // 「『μ's』のメンバーとバトンタッチするときに減る値は…」.
+    // 22 − [(4+1−1) + (9+1−1)] = 22 − 13 = 9.
+    //
+    // This used to be 8 because the claw-back lived in `baton_grant_adjustment`,
+    // which read the grant off the SOURCE CARD's own printed text — so it fired
+    // for ことり (the only card that prints it) and not for 真姫, who kept the
+    // +1 against a Liella! arriver. The grant is now recorded per member in
+    // `mods.constant_baton_discount_grants`, so every μ's member that gained the
+    // ability gets the same group test.
+    assert_eq!(advertised, 9, "Q326: advertised double-baton price");
 
     let before = game.state.player1.energy_zone.active_count();
     game.play_to_stage_double_baton(sumire, MemberArea::Center, MemberArea::LeftSide, MemberArea::Center);
@@ -266,5 +275,53 @@ fn q326_waited_kotori_pays_four_energy() {
         game.state.mods.get_orientation_modifier(kotori),
         Some("wait"),
         "premise: ことり was waited and is now in the waitroom"
+    );
+}
+
+/// The grant changes the DISCOUNT, never the member's cost.
+///
+/// The constant pass used to add +1 to the member's additive cost modifier, so
+/// `effective_cost` — and therefore every 「コストN以下」 / 「コストがそれぞれ
+/// 異なる」 condition — saw cost+1. 村野さやか `PL!HS-bp5-002` (「自分のステージに
+/// コストがそれぞれ異なるメンバーが3人以上いるかぎり」) is the shape that breaks:
+/// a waited ことり would read as cost 5 and collide with a real cost-5 member.
+///
+/// The bonus now lives in `mods.constant_baton_discount_grants`; only baton
+/// pricing reads it.
+#[test]
+fn q326_grant_changes_the_discount_not_the_cost() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let kotori = game.new_id(KOTORI); // cost 4, prints the grant
+    let maki = game.new_id("PL!-sd1-006-SD"); // cost 9, μ's, only GAINS it
+    let aqours = game.new_id("PL!S-bp5-016-N"); // non-μ's arriver
+
+    game.state.player1.stage.stage = [kotori, maki, -1];
+    game.state.mods.add_orientation_modifier(kotori, "wait");
+    game.state.mods.add_orientation_modifier(maki, "wait");
+    game.state.recalculate_constants();
+
+    assert_eq!(
+        game.state.mods.effective_cost(kotori, 4),
+        4,
+        "Q326: the +1 is a baton-discount bonus, not a cost increase (ことり)"
+    );
+    assert_eq!(
+        game.state.mods.effective_cost(maki, 9),
+        9,
+        "Q326: the +1 must not raise a granted member's cost either (真姫)"
+    );
+
+    // The discount itself still carries the +1 — for a μ's arriver only.
+    assert_eq!(
+        rabuka_engine::ability::util::baton_grant_adjustment(&game.state, maki, maki),
+        1,
+        "Q326: a μ's arriver must still get +1 on a granted source (真姫 does not \
+         print the grant, she only gains it)"
+    );
+    assert_eq!(
+        rabuka_engine::ability::util::baton_grant_adjustment(&game.state, maki, aqours),
+        0,
+        "Q326: a non-μ's arriver must not get the +1"
     );
 }

@@ -462,48 +462,36 @@ pub(crate) fn is_play_time_cost(effect: &crate::card::AbilityEffect) -> bool {
 /// ＋１されます。」). The old success-zone increase loop here contradicted it.
 /// Q326 — 南ことり's 常時 grant gives a waited μ's member a baton discount of
 /// `cost + 1`, but ONLY when it baton-touches a μ's member. The constant pass
-/// bakes the +1 into the member's cost modifier unconditionally (it cannot see
-/// the arriving card), so the two baton-price sites subtract it back when the
-/// arriver does not match the grant's group.
+/// records the grant per member in `mods.constant_baton_discount_grants`, so
+/// this function returns the bonus when the arriving card matches the grant's
+/// groups and 0 otherwise.
+///
+/// The bonus deliberately does NOT live in the additive cost modifier: that
+/// field feeds `effective_cost`, and 「コストがそれぞれ異なる」 / 「コストN以下」
+/// must keep seeing the member's real cost.
+///
+/// Reading the grant from the map (rather than from `source_id`'s own printed
+/// text) is what makes the group test apply to every μ's member that GAINED the
+/// ability, not just to ことり herself — she is the only card that prints it.
 pub fn baton_grant_adjustment(
     gs: &crate::game_state::GameState,
     source_id: i16,
     arriver_id: i16,
 ) -> i16 {
+    let Some(grant) = gs.mods.baton_discount_grant(source_id) else {
+        return 0;
+    };
     if gs.mods.get_orientation_modifier(source_id) != Some("wait") {
         return 0;
     }
-    let Some(source) = gs.card_database.get_card(source_id) else {
-        return 0;
-    };
-    let grant = source.abilities.iter().find_map(|ar| {
-        let owned;
-        let ability = crate::resolve_ability!(ar, owned);
-        ability.effect.as_ref().and_then(|e| {
-            if e.action == crate::ability::enums::ActionType::GainAbility {
-                e.gained_effect_any().and_then(|g| {
-                    if g.action == crate::ability::enums::ActionType::PlayBatonTouch
-                        && g.text.contains("コストに1足した")
-                    {
-                        Some(g.group_names_any().cloned().unwrap_or_default())
-                    } else {
-                        None
-                    }
-                })
-            } else {
-                None
-            }
-        })
-    });
-    let Some(groups) = grant else {
-        return 0;
-    };
-    let arriver_matches = gs.card_database.get_card(arriver_id).is_some_and(|_| {
-        groups
-            .iter()
-            .any(|g| card_matches_group_str(&gs.card_database, arriver_id, Some(g)))
-    });
-    if arriver_matches { 0 } else { -1 }
+    if grant.groups.is_empty() {
+        return grant.bonus;
+    }
+    let arriver_matches = grant
+        .groups
+        .iter()
+        .any(|g| card_matches_group_str(&gs.card_database, arriver_id, Some(g)));
+    if arriver_matches { grant.bonus } else { 0 }
 }
 
 pub fn compute_play_cost(

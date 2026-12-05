@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-05T04:45:28.033073+00:00",
+  "generated_at": "2026-12-05T04:54:23.469630+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1145,
-  "n_tests": 5047,
+  "n_tests": 5048,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1891,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5047,
+  "n_test_fns_parsed": 5048,
   "abilities": [
     {
       "idx": 0,
@@ -3021,7 +3021,7 @@
         "fullwidth_ampersand_duo_is_excluded_by_canonical_full_name",
         "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name"
       ],
-      "covering_test_count": 110,
+      "covering_test_count": 111,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_double_baton_debut_draws_one_per_member_it_displaced",
@@ -6509,16 +6509,17 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 158,
+      "covering_test_count": 159,
       "direct_tests": [
         "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
+        "q326_grant_changes_the_discount_not_the_cost",
         "q326_non_mus_arriver_gets_only_the_ordinary_four",
         "q326_waited_price_grant_is_withdrawn_after_the_source_stands_up",
         "start_ability_cannot_be_used_twice_in_one_turn",
         "start_ability_pays_both_costs_then_takes_one_of_the_two_looked_at_cards"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -6590,16 +6591,17 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 158,
+      "covering_test_count": 159,
       "direct_tests": [
         "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
+        "q326_grant_changes_the_discount_not_the_cost",
         "q326_non_mus_arriver_gets_only_the_ordinary_four",
         "q326_waited_price_grant_is_withdrawn_after_the_source_stands_up",
         "start_ability_cannot_be_used_twice_in_one_turn",
         "start_ability_pays_both_costs_then_takes_one_of_the_two_looked_at_cards"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -8087,6 +8089,7 @@
         "engine/tests/test_modules/effects/gain/blades/constants/distinct_stage_costs_constant_blade_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/rules/conditions/q297_q298_q299_unit_exclusion_test.rs",
+        "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
       "covering_tests": [
@@ -8121,7 +8124,7 @@
         "proof_cost_total_of_nineteen_does_not_trigger_the_look",
         "proof_threshold_table_across_seven_totals"
       ],
-      "covering_test_count": 45,
+      "covering_test_count": 49,
       "direct_tests": [
         "distinct_stage_costs_constant_blade_uses_modified_cost",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
@@ -8168,6 +8171,7 @@
         "engine/tests/test_modules/effects/gain/blades/constants/distinct_stage_costs_constant_blade_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/rules/conditions/q297_q298_q299_unit_exclusion_test.rs",
+        "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
       "covering_tests": [
@@ -8202,7 +8206,7 @@
         "proof_cost_total_of_nineteen_does_not_trigger_the_look",
         "proof_threshold_table_across_seven_totals"
       ],
-      "covering_test_count": 45,
+      "covering_test_count": 49,
       "direct_tests": [
         "distinct_stage_costs_constant_blade_uses_modified_cost",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
@@ -16340,7 +16344,7 @@
         "nonfiction_cost_p2_equal_costs_no_score",
         "nonfiction_cost_p2_high_vs_p1_empty_scores"
       ],
-      "covering_test_count": 57,
+      "covering_test_count": 58,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_longer_group_is_not_collapsed_onto_a_shorter_one",
@@ -58305,7 +58309,7 @@
         "maki_q256_can_decline_reveal",
         "maki_q256_declines_crossroads_replacement"
       ],
-      "covering_test_count": 97,
+      "covering_test_count": 98,
       "direct_tests": [
         "dazzling_live_start_leaves_draw_and_colorless_icons_unchanged",
         "dazzling_live_start_recolors_listed_blade_hearts_to_purple",
@@ -58330,15 +58334,15 @@
         "q301_crossroads_replacement_returns_crossroads_concealed_to_hand",
         "q301_declining_replacement_places_crossroads_in_success_zone",
         "q326_double_baton_non_mus_arriver_pays_the_advertised_price",
+        "q326_grant_changes_the_discount_not_the_cost",
         "q326_waited_price_grant_is_withdrawn_after_the_source_stands_up",
         "seven_energy_lead_stage_cost_baton_pass_fails_without_enough_energy",
         "seven_energy_lead_stage_cost_baton_pass_needs_base_cost_without_bonus",
         "seven_energy_lead_stage_cost_baton_pays_discounted_energy",
         "seven_energy_lead_stage_cost_gate_offers_discounted_baton_cost",
-        "seven_energy_lead_stage_cost_gate_without_bonus_offers_base_cost",
-        "seven_energy_lead_stage_cost_modified_cost_reduces_baton_pass_energy"
+        "seven_energy_lead_stage_cost_gate_without_bonus_offers_base_cost"
       ],
-      "direct_test_count": 32,
+      "direct_test_count": 33,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -72081,14 +72085,15 @@
         "issue7_hajimari_set_modifier_replaces_not_adds",
         "issue7_hajimari_set_required_hearts"
       ],
-      "covering_test_count": 35,
+      "covering_test_count": 36,
       "direct_tests": [
         "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "issue16_hanamaru_all_cost_higher_than_opponent_gains_blade",
         "issue16_hanamaru_opponent_higher_cost_no_blade",
+        "q326_grant_changes_the_discount_not_the_cost",
         "q326_non_mus_arriver_gets_only_the_ordinary_four"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
