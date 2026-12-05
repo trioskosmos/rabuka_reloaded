@@ -63,11 +63,11 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | file | test | line | detail |
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs` | `PL!N-PR-003-PR` | 1 | prompt NOT stated — review |
+| `engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt NOT stated — review |
 | `engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs` | `PL!-sd1-004-SD` | 1 | prompt NOT stated — review |
 | `engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs` | `PL!N-PR-003-PR` | 1 | prompt NOT stated — review |
 | `engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs` | `PL!-bp3-010-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
-| `engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs` | `PL!HS-sd1-002-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs` | `PL!SP-bp5-013-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/compound/sequential_effects/deficit_mill_live_topdeck_pl_n_pr_032_pr_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/draw/chains/self_wait_draw_discard_pl_n_bp7_023_n_test.rs` | `PL!-sd1-004-SD` | 1 | prompt stated — resolved |

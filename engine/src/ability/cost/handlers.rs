@@ -385,6 +385,40 @@ impl AbilityResolver {
                 }
                 Ok(())
             }
+            // A mandatory hand-reveal cost (「手札の…を1枚公開する：…」) is
+            // unpayable when the hand holds no matching card. Without this
+            // arm the ability was offered, activated, and only then refused
+            // with "No cards to reveal" inside the queue (audit_U16MA g3
+            // d48-d49, 嵐 千砂都 PL!SP-bp7-003-P). Self-reveals and
+            // non-hand sources keep the pay-time handling.
+            ActionType::Reveal => {
+                // Optional reveals auto-decline at pay time
+                // (auto_decline_optional_reveal); "up to N" reveals pay with
+                // whatever exists; 「好きな枚数」 reveals have NO explicit
+                // count and pay with a count-0 (skippable) choice — 0 is a
+                // legal payment; self-reveals (「このカードを手札から公開
+                // する」) are gated by their own use condition and resolved
+                // from the live ability source at pay time. Only a MANDATORY
+                // count-N hand reveal is unpayable here.
+                if cost.optional.unwrap_or(false)
+                    || cost.max.unwrap_or(false)
+                    || cost.any_number_any().unwrap_or(false)
+                    || cost.self_cost_any().unwrap_or(false)
+                    || cost.count.is_none()
+                    || Zone::from_str(cost.source_str().unwrap_or("")) != Some(Zone::Hand)
+                {
+                    return Ok(());
+                }
+                let count = cost.count.unwrap() as usize;
+                let available = reveal_cost_candidates(gs, cost).len();
+                if available < count {
+                    return Err(format!(
+                        "Not enough cards in hand matching reveal cost: need {}, have {}",
+                        count, available
+                    ));
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     }

@@ -155,8 +155,9 @@ fn cost_ten_or_twenty_reveal_reveal_cost20_places_under_and_draws() {
 }
 
 /// A low-cost member in hand must NOT be selectable for the cost-10-or-20 reveal.
-/// With only a low-cost member in hand, no valid choice is offered and the
-/// ability cannot proceed (nothing placed, no draw).
+/// With only a low-cost member in hand the mandatory cost is unpayable, so the
+/// ACTIVATION itself is refused (Rule 9.4.2.3/Q56) — nothing is placed, nothing
+/// is drawn, and no prompt is ever offered.
 #[test]
 fn cost_ten_or_twenty_reveal_low_cost_hand_not_selectable() {
     let db = load_real_database();
@@ -171,23 +172,15 @@ fn cost_ten_or_twenty_reveal_low_cost_hand_not_selectable() {
     let hand_before = game.state.player1.hand.cards.len();
     let deck_before = game.state.player1.main_deck.cards.len();
 
-    game.activate_ability(chika);
-    // The assertion below is an absence ("nothing placed, no draw"), so the drain
-    // must not be allowed to silently decline a skippable prompt and thereby
-    // manufacture the absence it then asserts. Name the prompt instead: the
-    // reveal cost filters hand cards to cost 10 or 20, so a low-cost-only hand
-    // must never present a hand SelectCard at all.
-    let mut guard = 0;
-    while game.has_pending_choice() && guard < 20 {
-        guard += 1;
-        let kind = game.pending_choice_type().unwrap_or_default();
-        assert_ne!(
-            kind, "SelectCard",
-            "a low-cost-only hand must not offer a reveal SelectCard prompt"
-        );
-        game.select_indices(&[0]);
-    }
-    game.drain_auto_ability_choices();
+    let result = game.try_activate_ability(chika);
+    assert!(
+        result.is_err(),
+        "an unpayable mandatory reveal cost must refuse the activation"
+    );
+    assert!(
+        !game.has_pending_choice(),
+        "a refused activation must not leave a prompt behind"
+    );
     assert_eq!(
         game.state.player1.main_deck.cards.len(),
         deck_before,
@@ -223,7 +216,8 @@ fn cost_ten_or_twenty_reveal_reveal_cost10_places_under() {
 
 /// The printed set is exactly {10, 20}. A cost-9 member sits between the
 /// already-probed low cost (4) and the accepted bound (10), so a `>= 10`
-/// misparse would pass every legacy case.
+/// misparse would pass every legacy case. With only a cost-9 member the
+/// mandatory cost is unpayable, so the activation is refused outright.
 #[test]
 fn cost_nine_member_is_not_a_valid_reveal() {
     let db = load_real_database();
@@ -242,24 +236,12 @@ fn cost_nine_member_is_not_a_valid_reveal() {
     let hand_before = game.state.player1.hand.cards.len();
     let deck_before = game.state.player1.main_deck.cards.len();
 
-    game.activate_ability(chika);
-    let mut guard = 0;
-    loop {
-        if !game.has_pending_choice() {
-            break;
-        }
-        guard += 1;
-        assert!(guard < 20, "prompt queue did not settle");
-        match game.get_pending_choice().clone() {
-            // No card selection of any kind may be offered for a cost-9 member.
-            Choice::SelectCard { zone, .. } => {
-                panic!("cost 9 is not one of the printed 10か20 values (zone={zone})")
-            }
-            Choice::SelectTarget { .. } => game.select_choice_option(1),
-            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
-            other => panic!("unexpected prompt for a cost-9 reveal: {other:?}"),
-        }
-    }
+    let result = game.try_activate_ability(chika);
+    assert!(
+        result.is_err(),
+        "cost 9 is not one of the printed 10か20 values — activation must be refused"
+    );
+    assert!(!game.has_pending_choice(), "no prompt may be offered");
 
     assert_eq!(game.state.player1.main_deck.cards.len(), deck_before, "no draw");
     assert_eq!(game.state.player1.hand.cards.len(), hand_before, "no reveal");
@@ -267,7 +249,7 @@ fn cost_nine_member_is_not_a_valid_reveal() {
 }
 
 /// The other side of the accepted cost-10 bound: cost 11 must not be folded in
-/// by a `>= 10` reading.
+/// by a `>= 10` reading. With only a cost-11 member the activation is refused.
 #[test]
 fn cost_eleven_member_is_not_a_valid_reveal() {
     let db = load_real_database();
@@ -286,23 +268,12 @@ fn cost_eleven_member_is_not_a_valid_reveal() {
     let hand_before = game.state.player1.hand.cards.len();
     let deck_before = game.state.player1.main_deck.cards.len();
 
-    game.activate_ability(chika);
-    let mut guard = 0;
-    loop {
-        if !game.has_pending_choice() {
-            break;
-        }
-        guard += 1;
-        assert!(guard < 20, "prompt queue did not settle");
-        match game.get_pending_choice().clone() {
-            Choice::SelectCard { zone, .. } => {
-                panic!("cost 11 is not one of the printed 10か20 values (zone={zone})")
-            }
-            Choice::SelectTarget { .. } => game.select_choice_option(1),
-            Choice::SelectAutoAbility { .. } => game.select_indices(&[]),
-            other => panic!("unexpected prompt for a cost-11 reveal: {other:?}"),
-        }
-    }
+    let result = game.try_activate_ability(chika);
+    assert!(
+        result.is_err(),
+        "cost 11 is not one of the printed 10か20 values — activation must be refused"
+    );
+    assert!(!game.has_pending_choice(), "no prompt may be offered");
 
     assert_eq!(game.state.player1.main_deck.cards.len(), deck_before, "no draw");
     assert_eq!(game.state.player1.hand.cards.len(), hand_before, "no reveal");

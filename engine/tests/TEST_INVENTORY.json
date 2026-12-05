@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-05T14:06:27.909411+00:00",
+  "generated_at": "2026-12-05T14:28:39.227899+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -1074,6 +1074,12 @@
           "detail": "prompt NOT stated — review"
         },
         {
+          "file": "engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs",
+          "test": "PL!HS-sd1-002-SD",
+          "line": 1,
+          "detail": "prompt NOT stated — review"
+        },
+        {
           "file": "engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs",
           "test": "PL!-sd1-004-SD",
           "line": 1,
@@ -1094,12 +1100,6 @@
         {
           "file": "engine/tests/test_modules/effects/choice/per_card/daydream_mermaid_live_success_energy_or_recover_choice_test.rs",
           "test": "PL!S-sd1-003-SD",
-          "line": 1,
-          "detail": "prompt stated — resolved"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs",
-          "test": "PL!HS-sd1-002-SD",
           "line": 1,
           "detail": "prompt stated — resolved"
         },

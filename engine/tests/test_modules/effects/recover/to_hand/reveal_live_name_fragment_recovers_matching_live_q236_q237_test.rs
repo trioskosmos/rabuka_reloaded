@@ -426,9 +426,10 @@ fn hinoshita_use_limit_once_per_turn() {
     );
 }
 
-/// No live card in hand → cannot pay reveal cost → ability silently fails.
-/// Cost validation happens asynchronously in the ability queue, so
-/// try_activate_ability returns Ok but the cost resolver logs the failure.
+/// No live card in hand → the mandatory 「手札のライブカードを1枚公開する」
+/// cost is unpayable, so the ability is REFUSED at activation (Rule 9.4.2.3 /
+/// Q56): a mandatory-unpayable 起動 must not be accepted and then fizzle
+/// inside the queue with "No cards to reveal".
 #[test]
 fn hinoshita_no_live_card_in_hand_fails() {
     let db = load_real_database();
@@ -440,22 +441,30 @@ fn hinoshita_no_live_card_in_hand_fails() {
     game.state.player1.stage.stage[1] = hino;
     game.state.player1.waitroom.cards.push(target_live);
     game.give_energy(2);
+    let energy_before = game.state.player1.energy_zone.active_count();
 
-    game.activate_ability(hino);
-
-    // The ability processes asynchronously — cost fails (no card to reveal).
-    // No choices should appear (cost never paid, effect never starts).
-    // Single reveal + single waitroom match auto-select, so NO prompt should
-    // be raised. Strict dispatch fails loudly if one unexpectedly appears.
-    game.drain_choices_strict(&[], &[]);
-
-    // Target should stay in waitroom (no card moved)
+    let err = game
+        .try_activate_ability(hino)
+        .expect_err("mandatory reveal cost with no live card in hand must refuse activation");
     assert!(
-        game.state.player1.waitroom.cards.contains(&target_live),
-        "Target should remain in waitroom — cost was not paid"
+        err.contains("reveal") || err.contains("Not enough"),
+        "refusal should name the unpayable reveal cost, got: {err}"
     );
 
-    // No card was added to hand
+    // Refused at activation: no pending choice, no payment, no effect.
+    assert!(
+        !game.has_pending_choice(),
+        "a refused activation must not park a choice in the queue"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        energy_before,
+        "a refused activation must not consume the energy cost"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&target_live),
+        "Target should remain in waitroom — the ability never started"
+    );
     assert_eq!(
         game.state.player1.hand.cards.len(),
         0,
