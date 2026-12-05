@@ -161,8 +161,27 @@ modified.destination = Some(Zone::from_source_str(dest));
                         .and_then(|id_str| id_str.parse::<i16>().ok()),
                     _ => None,
                 });
-                let entry_idx = target_card_id
-                    .and_then(|cid| self.carried.formation_plan.iter().position(|(id, _)| *id == cid));
+                // Resolve the plan slot THIS prompt belongs to. Prompts are
+                // only issued for empty slots, so prefer the first slot whose
+                // member matches AND has no destination yet. A plain first-id
+                // match is ambiguous when the plan contains the same member
+                // twice (audit_1D6A4Q g2: a duplicated stage instance produced
+                // plan [(2979,_),(2979,_),(2995,_)] and every answer landed in
+                // slot 0, so the next empty slot never filled and the prompt
+                // looped until the arena's same-turn cap). The fallback keeps
+                // re-prompts of an already-assigned slot working.
+                let entry_idx = target_card_id.and_then(|cid| {
+                    self.carried
+                        .formation_plan
+                        .iter()
+                        .position(|(id, d)| *id == cid && d.is_empty())
+                        .or_else(|| {
+                            self.carried
+                                .formation_plan
+                                .iter()
+                                .position(|(id, _)| *id == cid)
+                        })
+                });
                 if let Some(idx) = entry_idx {
                     self.carried.formation_plan[idx].1 = dest.to_string();
                     let next = self.carried.formation_plan.iter().position(|(_, d)| d.is_empty());

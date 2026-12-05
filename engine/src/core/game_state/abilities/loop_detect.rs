@@ -25,6 +25,9 @@ impl GameState {
         self.live_success_triggered_this_turn = false;
         self.live_success_p2_fired = false;
         self.live_success_p1_fired = false;
+        // Per-event fire claims are scoped to one turn's live-success window.
+        self.live_success_fired_keys.clear();
+        self.live_success_claim_side = 0;
         self.live_success_p1_extra = 0;
         self.live_success_p2_extra = 0;
         self.last_state_change_wait_to_active_count = 0;

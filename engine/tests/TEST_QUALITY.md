@@ -227,11 +227,13 @@ _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity p
 | `engine/tests/test_modules/rules/bp08_sections/common.rs` | `<file>` | 1 | PL!N-bp1-003-P, PL!N-bp8-003-P |
 | `engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs` | `<file>` | 1 | PL!HS-bp2-002-P, PL!HS-bp5-002-P |
 
-## duplicate_stage_id (0)
+## duplicate_stage_id (1)
 
 _the same card INSTANCE in two stage slots (`stage.stage = [filler, y, filler]`) — not a legal board; anything that counts members or dedupes by name measures a board that cannot occur, so use a second `new_id`_
 
-None.
+| file | test | line | detail |
+| --- | --- | --- | --- |
+| `engine/tests/test_modules/effects/position/area_move/formation_change_test.rs` | `formation_change_with_duplicated_stage_instance_terminates` | 128 | a in 2 slots |
 
 ## count_inequality_only (0)
 

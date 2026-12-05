@@ -51,6 +51,50 @@ impl GameState {
         }
     }
 
+    /// Per-turn fire ledger for ライブ成功時 watchers.
+    ///
+    /// A live-success-triggered ability must enqueue at most once per
+    /// live-success event (once per side per turn: the trigger event is
+    /// "this side's live succeeded"). The event-bus dispatch keeps
+    /// `WatchMask::LIVE_SUCCESS` active for the WHOLE turn via the
+    /// turn-wide `live_success_triggered_this_turn` flag, and its dedup
+    /// (`this_batch_triggered_ability_ids`) is per movement batch — so
+    /// without this ledger every subsequent batch (each formation-change
+    /// member move!) re-enqueued the watcher, looping until the arena's
+    /// same-turn iteration cap (audit_1D6A4Q g2).
+    ///
+    /// Records `(num_key, side)` and returns false when that pair already
+    /// fired this turn. The explicit live-success scan records through the
+    /// same helper (its enqueue paths call this on `LiveSuccess` triggers),
+    /// so the dispatch's first post-scan pass is blocked too.
+    pub(crate) fn claim_live_success_fire(&mut self, num_key: u32) -> bool {
+        let side = self.live_success_claim_side;
+        if self
+            .live_success_fired_keys
+            .iter()
+            .any(|&(k, s)| k == num_key && s == side)
+        {
+            return false;
+        }
+        self.live_success_fired_keys.push((num_key, side));
+        true
+    }
+
+    /// Record a live-success fire without gating (used by the canonical
+    /// `trigger_live_success_abilities` enqueue paths, which must always
+    /// enqueue but still have to occupy the claim so the dispatch's
+    /// re-scan cannot double-fire the same event).
+    pub(crate) fn record_live_success_fire(&mut self, num_key: u32) {
+        let side = self.live_success_claim_side;
+        if !self
+            .live_success_fired_keys
+            .iter()
+            .any(|&(k, s)| k == num_key && s == side)
+        {
+            self.live_success_fired_keys.push((num_key, side));
+        }
+    }
+
     pub fn is_ability_invalidated(&self, card_id: i16, trigger: &AbilityTrigger) -> bool {
         // Negation is recorded in `ability_invalidations` (see
         // `record_ability_invalidation`). This used to OR in a second store,
@@ -799,6 +843,9 @@ pub fn trigger_auto_ability(
                 entry.trigger_type
             );
         }
+        if *trigger_type == AbilityTrigger::LiveSuccess {
+            self.record_live_success_fire((cid.u32_count() << 16) | ability_index.u32_count());
+        }
         self.ability_queue.enqueue(entry);
     }
 
@@ -849,6 +896,10 @@ pub fn trigger_auto_ability(
         );
         let mut entry = entry;
         entry.snapshot_movements = self.batch_movements.clone();
+        if *trigger_type == AbilityTrigger::LiveSuccess {
+            let ability_index = crate::ability::types::GAINED_ABILITY_INDEX_BASE + gidx;
+            self.record_live_success_fire((cid.u32_count() << 16) | ability_index.u32_count());
+        }
         self.ability_queue.enqueue(entry);
     }
 
@@ -929,6 +980,11 @@ pub fn trigger_auto_ability_by_index(
                             entry.card_id,
                             entry.ability_index,
                             entry.trigger_type
+                        );
+                    }
+                    if trigger_type == AbilityTrigger::LiveSuccess {
+                        self.record_live_success_fire(
+                            (card_id.u32_count() << 16) | ability_index.u32_count(),
                         );
                     }
                     self.ability_queue.enqueue(entry);

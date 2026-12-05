@@ -486,6 +486,20 @@ pub struct GameState {
     pub live_success_triggered_this_turn: bool,
     pub live_success_p2_fired: bool,
     pub live_success_p1_fired: bool,
+    /// Which side's live-success scan is currently claiming fires (0 = p1,
+    /// 1 = p2). Set by `resolve_live_success_extras` right before each
+    /// `trigger_live_success_abilities` call so per-event claims
+    /// (`live_success_fired_keys`) can be keyed to the right event.
+    #[cfg_attr(feature = "serde_support", serde(skip))]
+    pub live_success_claim_side: u8,
+    /// `(ability num_key, claim_side)` pairs already fired this turn. A
+    /// ライブ成功時 watcher must enqueue at most once per live-success
+    /// event; without this ledger the event-bus dispatch re-enqueued the
+    /// same watcher on every subsequent movement batch (the turn-wide
+    /// `live_success_triggered_this_turn` flag keeps `WatchMask::LIVE_SUCCESS`
+    /// active all turn), producing the audit_1D6A4Q formation-change loop.
+    #[cfg_attr(feature = "serde_support", serde(skip))]
+    pub live_success_fired_keys: Vec<(u32, u8)>,
     pub live_success_p1_extra: u8,
     pub live_success_p2_extra: u8,
     pub live_surplus_ready_this_turn: bool,
@@ -846,6 +860,8 @@ impl GameState {
             live_success_triggered_this_turn: false,
             live_success_p2_fired: false,
             live_success_p1_fired: false,
+            live_success_claim_side: 0,
+            live_success_fired_keys: Vec::new(),
             live_success_p1_extra: 0,
             live_success_p2_extra: 0,
             live_surplus_ready_this_turn: false,

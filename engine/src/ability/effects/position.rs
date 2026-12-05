@@ -343,9 +343,22 @@ impl AbilityResolver {
                 let mut card_ids: Vec<i16> = Vec::new();
                 {
                     let player = gs.resolve_target_player_mut(target_m);
+                    // One plan entry per DISTINCT member id. The stage is a
+                    // [i16; 3] and must never hold the same instance twice,
+                    // but a corrupted board once did (audit_1D6A4Q g2: instance
+                    // 2979 on two slots) and a duplicated plan entry made the
+                    // destination prompts unresolvable — see the slot-resolution
+                    // fix in choice/position.rs. Deduping keeps one entry per
+                    // member so the prompt sequence always terminates; the
+                    // duplicate instance's spare slot is left empty at
+                    // finalize (Phase 3 skips planned ids), which is the
+                    // sanest available outcome for an illegal board.
+                    let mut seen_members: std::collections::HashSet<i16> =
+                        std::collections::HashSet::new();
                     for i in 0..3 {
-                        if player.stage.stage[i] != -1 {
-                            card_ids.push(player.stage.stage[i]);
+                        let cid = player.stage.stage[i];
+                        if cid != -1 && seen_members.insert(cid) {
+                            card_ids.push(cid);
                         }
                     }
                 }

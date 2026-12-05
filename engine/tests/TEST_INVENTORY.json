@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-05T14:47:55.185630+00:00",
+  "generated_at": "2026-12-05T16:53:37.606028+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1147,
-  "n_tests": 5057,
+  "n_tests": 5058,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1879,8 +1879,15 @@
       ]
     },
     "duplicate_stage_id": {
-      "count": 0,
-      "rows": []
+      "count": 1,
+      "rows": [
+        {
+          "file": "engine/tests/test_modules/effects/position/area_move/formation_change_test.rs",
+          "test": "formation_change_with_duplicated_stage_instance_terminates",
+          "line": 128,
+          "detail": "a in 2 slots"
+        }
+      ]
     },
     "count_inequality_only": {
       "count": 0,
@@ -1891,7 +1898,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5057,
+  "n_test_fns_parsed": 5058,
   "abilities": [
     {
       "idx": 0,
@@ -32761,6 +32768,7 @@
         "exclude_position_center_not_offered",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_still_offers_all_positions",
+        "formation_change_with_duplicated_stage_instance_terminates",
         "formation_change_with_group_names_and_empty_slots",
         "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
@@ -32774,15 +32782,15 @@
         "own_move_or_energy_draw_heart02_area_move_triggers_draw_and_heart",
         "own_move_or_energy_draw_heart02_debut_energy_placement_triggers",
         "own_move_or_energy_draw_heart02_declined_debut_position_change_no_trigger",
-        "own_move_or_energy_draw_heart02_empty_destination_swap_no_trigger",
-        "own_move_or_energy_draw_heart02_energy_effect_triggers"
+        "own_move_or_energy_draw_heart02_empty_destination_swap_no_trigger"
       ],
-      "covering_test_count": 56,
+      "covering_test_count": 57,
       "direct_tests": [
         "all_three_move_counts",
         "chisato_non_liella_move_no_bonus",
         "constant_counts_other_unit_member_but_not_self_or_wrong_unit",
         "formation_change_still_offers_all_positions",
+        "formation_change_with_duplicated_stage_instance_terminates",
         "one_moves_two_stay",
         "own_move_or_energy_draw_heart02_formation_change_triggers",
         "per_other_unit_member_constant_blades_excludes_self_and_wrong_unit",
@@ -32798,7 +32806,7 @@
         "position_change_with_swap",
         "stay_in_place_no_new_move"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -32857,6 +32865,7 @@
         "exclude_position_center_not_offered",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_still_offers_all_positions",
+        "formation_change_with_duplicated_stage_instance_terminates",
         "formation_change_with_group_names_and_empty_slots",
         "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
@@ -32870,15 +32879,15 @@
         "own_move_or_energy_draw_heart02_area_move_triggers_draw_and_heart",
         "own_move_or_energy_draw_heart02_debut_energy_placement_triggers",
         "own_move_or_energy_draw_heart02_declined_debut_position_change_no_trigger",
-        "own_move_or_energy_draw_heart02_empty_destination_swap_no_trigger",
-        "own_move_or_energy_draw_heart02_energy_effect_triggers"
+        "own_move_or_energy_draw_heart02_empty_destination_swap_no_trigger"
       ],
-      "covering_test_count": 56,
+      "covering_test_count": 57,
       "direct_tests": [
         "all_three_move_counts",
         "chisato_non_liella_move_no_bonus",
         "constant_counts_other_unit_member_but_not_self_or_wrong_unit",
         "formation_change_still_offers_all_positions",
+        "formation_change_with_duplicated_stage_instance_terminates",
         "one_moves_two_stay",
         "own_move_or_energy_draw_heart02_formation_change_triggers",
         "per_other_unit_member_constant_blades_excludes_self_and_wrong_unit",
@@ -32894,7 +32903,7 @@
         "position_change_with_swap",
         "stay_in_place_no_new_move"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

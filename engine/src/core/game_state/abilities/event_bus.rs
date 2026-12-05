@@ -427,6 +427,10 @@ impl GameState {
         let skip_key = self.just_completed_ability_key;
         let same_batch = self.just_completed_batch_matches(moved_cards);
         let mut to_enqueue: SmallVec<[(i16, usize); 4]> = SmallVec::new();
+        // ライブ成功時 claims found this scan, recorded after the scan ends
+        // (`claim_live_success_fire` mutates `self`, which cannot run while
+        // `auto_ability_indices` still borrows the card database).
+        let mut ls_claimed: SmallVec<[u32; 4]> = SmallVec::new();
 
         let (stage_ids, live_ids) = {
             let p = if player_id == self.player1.id {
@@ -519,6 +523,20 @@ impl GameState {
                     }
 
                     let num_key = (card_id.u32_count() << 16) | ability_idx.u32_count();
+                    // ライブ成功時 watchers fire once per live-success event,
+                    // not once per movement batch (see claim_live_success_fire).
+                    // Immutable check here; the claim is recorded after the scan.
+                    if watch_mask.contains(WatchMask::LIVE_SUCCESS) {
+                        let side = self.live_success_claim_side;
+                        if self
+                            .live_success_fired_keys
+                            .iter()
+                            .any(|&(k, s)| k == num_key && s == side)
+                        {
+                            continue;
+                        }
+                        ls_claimed.push(num_key);
+                    }
                     if !Self::claim_batch_key(
                         &mut self.this_batch_triggered_ability_ids,
                         num_key,
@@ -578,6 +596,20 @@ impl GameState {
                         }
                     }
                     let num_key = (card_id.u32_count() << 16) | ability_idx.u32_count();
+                    // Same per-event gate as the stage section: a live card's
+                    // ライブ成功時 watcher must not re-fire on every movement
+                    // batch after its live success (audit_1D6A4Q g2 loop).
+                    if watch_mask.contains(WatchMask::LIVE_SUCCESS) {
+                        let side = self.live_success_claim_side;
+                        if self
+                            .live_success_fired_keys
+                            .iter()
+                            .any(|&(k, s)| k == num_key && s == side)
+                        {
+                            continue;
+                        }
+                        ls_claimed.push(num_key);
+                    }
                     if !Self::claim_batch_key(
                         &mut self.this_batch_triggered_ability_ids,
                         num_key,
@@ -631,6 +663,17 @@ impl GameState {
                             }
                         }
                         let num_key = (moved_card_id.u32_count() << 16) | ability_idx.u32_count();
+                        if watch_mask.contains(WatchMask::LIVE_SUCCESS) {
+                            let side = self.live_success_claim_side;
+                            if self
+                                .live_success_fired_keys
+                                .iter()
+                                .any(|&(k, s)| k == num_key && s == side)
+                            {
+                                continue;
+                            }
+                            ls_claimed.push(num_key);
+                        }
                         if !Self::claim_batch_key(
                             &mut self.this_batch_triggered_ability_ids,
                             num_key,
@@ -646,6 +689,9 @@ impl GameState {
         }
 
         // 5. Enqueue matched abilities respecting use_limit.
+        for key in ls_claimed {
+            self.record_live_success_fire(key);
+        }
         let moved = Some(SmallVec::<[i16; 4]>::from_slice(moved_cards));
         let mut cached_cid = None;
         let mut cached_cno = crate::core::types::ArcStr::default();

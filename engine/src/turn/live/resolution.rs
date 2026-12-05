@@ -930,6 +930,7 @@ impl TurnEngine {
 
         if !game_state.player1.is_first_attacker && !game_state.live_success_p2_fired {
             game_state.live_success_p2_fired = true;
+            game_state.live_success_claim_side = 1;
             Self::trigger_live_success_abilities(game_state, player2_id);
             Self::trigger_auto_abilities_for_player(game_state, player2_id);
             game_state.process_pending_auto_abilities(player2_id);
@@ -945,6 +946,7 @@ impl TurnEngine {
 
         if !game_state.live_success_p1_fired {
             game_state.live_success_p1_fired = true;
+            game_state.live_success_claim_side = 0;
             Self::trigger_live_success_abilities(game_state, player1_id);
             Self::trigger_auto_abilities_for_player(game_state, player1_id);
             game_state.process_pending_auto_abilities(player1_id);
@@ -960,6 +962,7 @@ impl TurnEngine {
 
         if !game_state.live_success_p2_fired {
             game_state.live_success_p2_fired = true;
+            game_state.live_success_claim_side = 1;
             Self::trigger_live_success_abilities(game_state, player2_id);
             Self::trigger_auto_abilities_for_player(game_state, player2_id);
             game_state.process_pending_auto_abilities(player2_id);
