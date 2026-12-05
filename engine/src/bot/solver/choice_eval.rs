@@ -559,7 +559,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         return actions[candidates[0]].clone();
     }
 
-    let mut best_idx = candidates[0];
+    let mut best_idx: Option<usize> = None;
     let mut best_val = f64::NEG_INFINITY;
 
     for &idx in &candidates {
@@ -570,7 +570,23 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         } else {
             gs.sim_clone()
         };
-        let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        // An unpayable cost option (e.g. 「E E 支払う OR 手札を2枚控え室に置く」
+        // with zero active energy) looks identical to a legal option in the
+        // action list. The old `let _ = …` discarded the failure and scored the
+        // untouched simulation as if the option had worked, so the bot could
+        // pick an option that the real engine then refused. Audit_b12 found
+        // exactly that shape (1K9K0Q g1 d71).
+        if let Err(error) = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]) {
+            log::debug!(
+                "choice_eval skip unexecutable candidate t{} me{} act={:?} card_id={:?} err={}",
+                gs.turn_number,
+                me,
+                actions[idx].action_type,
+                actions[idx].parameters.as_ref().and_then(|x| x.card_id),
+                error
+            );
+            continue;
+        }
         // Resolve chained Performance / LiveStart choices (ability ordering,
         // pay-cost -> target-select, simultaneous LiveStart triggers) before
         // scoring so e.g. heart-conversion / blade-boost resolves BEFORE
@@ -615,11 +631,14 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         );
         if val > best_val {
             best_val = val;
-            best_idx = idx;
+            best_idx = Some(idx);
         }
     }
 
-    actions[best_idx].clone()
+    // If every candidate failed to execute the real action will fail too, but
+    // the caller still needs one; keep the old first-candidate fallback rather
+    // than panicking on an empty set.
+    actions[best_idx.unwrap_or(candidates[0])].clone()
 }
 
 /// Rank distinct legal `Phase::Main` choice actions best-first as
@@ -691,6 +710,21 @@ pub fn ranked_main_choice_candidates(
     for &idx in &candidates {
         let mut sim = main_dag::take_pooled_sim(&fair_root);
         let exec_result = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        if let Err(error) = &exec_result {
+            // Same rule as `choose_choice_action_inner`: a candidate that the
+            // engine refuses must not win on the strength of its unmodified
+            // pre-action board. Logged by the existing `exec=` field below.
+            log::debug!(
+                "choice_eval skip unexecutable main candidate t{} me{} act={:?} card_id={:?} err={}",
+                gs.turn_number,
+                me,
+                actions[idx].action_type,
+                actions[idx].parameters.as_ref().and_then(|x| x.card_id),
+                error
+            );
+            main_dag::recycle_sim(sim);
+            continue;
+        }
         let hand_after_exec = sim.seat_player(me).hand.cards.len();
         // Scry / top-of-deck evaluation (`Zone::LookedAt` -> deck top, rest to
         // waitroom, e.g. 中須かすみ Scry 3): `evaluate_end_of_main` evaluates
@@ -817,6 +851,11 @@ pub fn ranked_main_choice_candidates(
     }
 
     main_dag::recycle_sim(fair_root);
+    if out.is_empty() {
+        // Nothing executable — the caller still needs a ranking so it does not
+        // index into an empty slice. Preserve candidate order.
+        return candidates.into_iter().map(|idx| (idx, f64::NEG_INFINITY)).collect();
+    }
     out.sort_by(|a, b| b.1.total_cmp(&a.1));
     out
 }
