@@ -162,6 +162,75 @@ use rabuka_engine::ability::queue::*;
     }
 
     #[test]
+    fn constant_context_preserves_a_paused_choice_and_scan_index() {
+        let mut q = AbilityQueue::new();
+        q.enqueue(make_entry("card_1", "p1"));
+        assert!(q.start_next());
+        q.pause_for_choice(test_choice());
+
+        let paused_state = q.get_state().clone();
+        let paused_dump = q.dump_state();
+        q.push_constant_context("p2".into());
+        assert_eq!(q.len(), 2);
+        assert!(matches!(
+            q.get_state(),
+            QueueState::ExecutingEffect { entry_index: 1 }
+        ));
+
+        q.pop_constant_context();
+        assert_eq!(q.get_state(), &paused_state);
+        assert_eq!(q.len(), 1);
+        assert_eq!(q.dump_state(), paused_dump);
+        assert!(q.take_waiting_choice().is_some());
+        assert_eq!(&*q.current_entry().unwrap().card_no, "card_1");
+    }
+
+    #[test]
+    fn nested_constant_contexts_restore_the_outer_context_then_the_pause() {
+        let mut q = AbilityQueue::new();
+        q.enqueue(make_entry("card_1", "p1"));
+        assert!(q.start_next());
+        q.pause_for_choice(test_choice());
+        let paused_state = q.get_state().clone();
+
+        q.push_constant_context("p1".into());
+        q.push_constant_context("p2".into());
+        assert_eq!(q.len(), 3);
+        assert!(matches!(
+            q.get_state(),
+            QueueState::ExecutingEffect { entry_index: 2 }
+        ));
+
+        q.pop_constant_context();
+        assert_eq!(q.len(), 2);
+        assert!(matches!(
+            q.get_state(),
+            QueueState::ExecutingEffect { entry_index: 1 }
+        ));
+
+        q.pop_constant_context();
+        assert_eq!(q.len(), 1);
+        assert_eq!(q.get_state(), &paused_state);
+    }
+
+    #[test]
+    fn clear_discards_a_saved_constant_context() {
+        let mut q = AbilityQueue::new();
+        q.enqueue(make_entry("card_1", "p1"));
+        assert!(q.start_next());
+        q.pause_for_choice(test_choice());
+        q.push_constant_context("p2".into());
+
+        q.clear();
+
+        assert!(q.is_idle());
+        assert!(q.is_empty());
+        q.pop_constant_context();
+        assert!(q.is_idle());
+        assert!(q.is_empty());
+    }
+
+    #[test]
     fn has_entry_with_id_detects_duplicates() {
         let mut q = AbilityQueue::new();
         q.enqueue(make_entry("card_1", "p1"));

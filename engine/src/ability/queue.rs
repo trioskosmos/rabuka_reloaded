@@ -270,6 +270,12 @@ pub struct AbilityQueue {
     /// The web handler checks this after execute_main_phase_action to decide
     /// whether to push an additional history snapshot at the choice boundary.
     pub snapshot_requested: bool,
+    /// LIFO stack of real `(QueueState, current_index)` values displaced by
+    /// placeholder entries pushed for constant-effect player contexts.
+    /// Constant effects can run while an ability is paused on a prompt, and
+    /// can nest; the placeholders must not erase any outer pause or context.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    constant_context_stack: Vec<(QueueState, u8)>,
 }
 
 impl AbilityQueue {
@@ -279,6 +285,7 @@ impl AbilityQueue {
             state: QueueState::Idle,
             current_index: 0,
             snapshot_requested: false,
+            constant_context_stack: Vec::new(),
         }
     }
 
@@ -288,6 +295,7 @@ impl AbilityQueue {
         self.entries.clear();
         self.state = QueueState::Idle;
         self.current_index = 0;
+        self.constant_context_stack.clear();
     }
 
     /// Check if queue is idle (no ability being processed)
@@ -614,17 +622,42 @@ impl AbilityQueue {
     /// outside the normal ability queue flow.
     pub fn push_constant_context(&mut self, player_id: crate::core::player::PlayerId) {
         let idx = self.entries.len();
+        // A constant effect can be evaluated WHILE an ability is paused on a
+        // prompt (`WaitingForChoice`), e.g. 南ことり `PL!-bp5-003-AR`'s
+        // hand-discard cost while another permanent effect changes required
+        // hearts. Overwriting `state` here used to destroy that pause: the
+        // prompt stayed visible but answering it took the resolver from the
+        // wrong entry and failed with "No resolver found on queue entry"
+        // (audit_b15, `6MKTD` game 3 decision 64). Stash both the state and
+        // the independent scan index, then restore them verbatim on pop.
+        // A stack, not one slot: constant evaluation can nest, and the inner
+        // pop must leave the outer placeholder context intact.
+        self.constant_context_stack
+            .push((self.state.clone(), self.current_index));
         self.entries
             .push(AbilityQueueEntry::placeholder(player_id, true));
-        self.state = QueueState::ExecutingEffect {
-            entry_index: u8::try_from(idx).unwrap(),
-        };
+        let idx_u8 = u8::try_from(idx).unwrap_or_else(|_| {
+            log::error!(
+                "[QUEUE_CAP] push_constant_context with {} entries: current_index is a u8",
+                idx
+            );
+            u8::MAX
+        });
+        self.state = QueueState::ExecutingEffect { entry_index: idx_u8 };
+        self.current_index = idx_u8;
     }
 
-    /// Pop the temporary constant evaluation context and restore idle.
+    /// Pop the temporary constant evaluation context and restore the state
+    /// that was live before the push, not a blanket `Idle`.
     pub fn pop_constant_context(&mut self) {
         self.entries.pop();
-        self.state = QueueState::Idle;
+        match self.constant_context_stack.pop() {
+            Some((state, current_index)) => {
+                self.state = state;
+                self.current_index = current_index;
+            }
+            None => self.state = QueueState::Idle,
+        }
     }
 
     /// Get queue state for debugging
@@ -752,16 +785,16 @@ impl AbilityQueue {
         s.push('\n');
         s.push_str(&format!("entries={}", self.entries.len()));
         s.push('\n');
-        for entry in self.entries.iter() {
+        for (pos, entry) in self.entries.iter().enumerate() {
             s.push_str(&format!(
-                "  [{}] card={} ab#{} player={} completed={} cost_paid={} effect_started={} optional_cost_result={:?} pending_actions={}\n",
+                "  [pos={pos} ab#{}] card={} player={} completed={} cost_paid={} effect_started={} resolver={} optional_cost_result={:?} pending_actions={}\n",
                 entry.ability_index,
                 entry.card_no,
-                entry.ability_index,
                 entry.player_id,
                 entry.completed,
                 entry.cost_paid,
                 entry.effect_started,
+                entry.resolver.is_some(),
                 entry.optional_cost_result,
                 entry.pending_actions.len(),
             ));

@@ -1464,7 +1464,18 @@ impl super::TurnEngine {
                 r.in_flight.sub_choice_created = false;
                 Ok(r)
             }
-            None => Err("No resolver found on queue entry".to_string()),
+            None => {
+                // A paused prompt must always find its resolver on the CURRENT
+                // entry. When it does not, dump the whole queue: the useful
+                // question is whether the resolver is on a DIFFERENT entry
+                // (index drift) or nowhere at all (dropped during re-entry).
+                log::debug!(
+                    "[RESOLVER_MISSING] len={} queue={}",
+                    game_state.ability_queue.len(),
+                    game_state.ability_queue.dump_state()
+                );
+                Err("No resolver found on queue entry".to_string())
+            }
         }
     }
 
