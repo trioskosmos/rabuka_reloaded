@@ -86,7 +86,7 @@ jobs:
         working-directory: engine
         run: cargo test --features alloc_tracker --test run_all --locked -- test_modules::perf
 
-      # The performance-review cross-check (PERF_REVIEW_LOGGING.md): a
+      # The performance-review cross-check (docs/PERF_REVIEW_LOGGING.md): a
       # Drop-time audit on the TestGame harness asserts that every
       # considered-but-not-applied ability the review surfaces has a matching
       # rule-log line. Same binary as the main gate — only the env var changes,

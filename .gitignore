@@ -270,9 +270,10 @@ tools/decklog/scrape_decklog.py
 tools/decklog/export_codes_browser.js
 
 # Harvested data — regenerable by re-running the scraper.
-tools/decklog/codes.txt
+# NOTE: codes.txt (252 KB, 36.5k deck codes) and decks.txt (4.0 MB, compact
+# CARD-ID x QTY decklists) ARE tracked so contributors have the full deck
+# corpus on GitHub without the 420+ MB raw JSONL dumps.
 tools/decklog/decks.jsonl
-tools/decklog/decks.txt
 tools/decklog/decklog_import.txt
 tools/decklog/search_meta.jsonl
 tools/decklog/search_meta_partial_*.jsonl

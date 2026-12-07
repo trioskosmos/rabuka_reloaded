@@ -61,9 +61,13 @@ cargo run --profile arena --bin bot_arena -- \
 > **CSV `result` encoding:** `1` = P1 win, **`-1` = P2 win**, `0` = draw.
 > **Parallelism:** `bot_arena` runs `--jobs` game lanes in parallel (default: all CPU cores) and automatically pins `V18_JOBS=1` per lane so multi-lane runs stay bit-identical to `--jobs 1`. For single-game interactive play, `V18_JOBS` defaults to `min(cores, 8)`.
 
-### Standard Deck Splits (`web_ui/decks/`)
+### Standard Deck Splits (`web_ui/decks/` & `tools/decklog/`)
 - **6-deck core benchmark:** `aqours_cup`, `5CP3Z idou`, `nijigaku_cup`, `hasunosora_cup`, `muse_cup`, `aiscream 37PMZ`
 - **BP08 / unseen meta decks (hold out for generalization checks):** `bp8_1YCV04`, `bp8_2K6640`, `bp8_16WAQ8`, `bp8_19RX9A`, `bp8_285TFW`, `bp8_8BQ0C`, `bp8_KP7J0`, `bp8_MB4MA`, `bp8_NQ51N`, `bp8_RGV00`, `liella_cup`
+- **Full real-player deck corpus (tracked in `tools/decklog/`):**
+  - `tools/decklog/codes.txt` (36,499 Bushiroad Decklog codes), `train_codes.txt` (35,660), `codes_new.txt` (2,522)
+  - `tools/decklog/decks.txt` (~4 MB, all parsed real-player decklists in `CARD-ID x QTY` format)
+  - Deck code → deck JSON API spec: [tools/decklog/README.md](tools/decklog/README.md) (`GET https://decklog.bushiroad.com/system/app/api/view/{code}` with `Referer`/`Origin` headers)
 
 ---
 

@@ -26,24 +26,24 @@ Regenerate with `python cards/test_inventory.py` or `python cards/refresh.py`:
 - [GROUP_TREE.md](GROUP_TREE.md)
 - `engine/tests/TEST_COVERAGE.md`, `TEST_INVENTORY.md`, `TEST_INVENTORY.json`, `TEST_QUALITY.md`
 
-## Closed audit / evidence archive
+## Closed audit / evidence archive (`docs/archive/`)
 
 These carry measurements, retractions, and the reasoning behind current rules.
 They are not status ledgers; check FINDINGS.md first.
 
-- [EDGE_CASE_FINDINGS.md](EDGE_CASE_FINDINGS.md) — weak-assertion and edge-case handover, including S11–S15 closure
-- [BP08_STATUS.md](BP08_STATUS.md), [PBLL02_ABILITY_REVIEW.md](PBLL02_ABILITY_REVIEW.md)
-- [PARSER_CONSOLIDATION_SWEEP.md](PARSER_CONSOLIDATION_SWEEP.md), [PARSER_ENGINE_COMPARISON.md](PARSER_ENGINE_COMPARISON.md), [PARSER_ENGINE_REWRITE_PLAN.md](PARSER_ENGINE_REWRITE_PLAN.md)
-- [ENGINE_AUDIT_FINDINGS.md](ENGINE_AUDIT_FINDINGS.md), [ABILITIES_JSON_ENGINE_AUDIT.md](ABILITIES_JSON_ENGINE_AUDIT.md)
-- [FIX_DESIGNS.md](FIX_DESIGNS.md), [EXPERIMENT_ARCHIVE.md](EXPERIMENT_ARCHIVE.md)
+- [archive/EDGE_CASE_FINDINGS.md](archive/EDGE_CASE_FINDINGS.md) — weak-assertion and edge-case handover, including S11–S15 closure
+- [archive/BP08_STATUS.md](archive/BP08_STATUS.md), [archive/PBLL02_ABILITY_REVIEW.md](archive/PBLL02_ABILITY_REVIEW.md), [archive/QA_TRIAGE_Q283_Q347.md](archive/QA_TRIAGE_Q283_Q347.md)
+- [archive/PARSER_CONSOLIDATION_SWEEP.md](archive/PARSER_CONSOLIDATION_SWEEP.md), [archive/PARSER_ENGINE_COMPARISON.md](archive/PARSER_ENGINE_COMPARISON.md), [archive/PARSER_ENGINE_REWRITE_PLAN.md](archive/PARSER_ENGINE_REWRITE_PLAN.md)
+- [archive/ENGINE_AUDIT_FINDINGS.md](archive/ENGINE_AUDIT_FINDINGS.md), [archive/ABILITIES_JSON_ENGINE_AUDIT.md](archive/ABILITIES_JSON_ENGINE_AUDIT.md)
+- [archive/FIX_DESIGNS.md](archive/FIX_DESIGNS.md), [archive/EXPERIMENT_ARCHIVE.md](archive/EXPERIMENT_ARCHIVE.md), [archive/JIDOU_COMBINATION_WORK.md](archive/JIDOU_COMBINATION_WORK.md), [archive/TEST_SUITE_AUDIT_WORKLIST.md](archive/TEST_SUITE_AUDIT_WORKLIST.md)
 - [archive/V7_GUIDE_GAP_ANALYSIS.md](archive/V7_GUIDE_GAP_ANALYSIS.md)
-- [PERF_ENGINE_OPTIMIZATION_CATALOG.md](PERF_ENGINE_OPTIMIZATION_CATALOG.md) — explicitly superseded by PERF_ENGINE_COMBINED.md
+- [archive/PERF_ENGINE_OPTIMIZATION_CATALOG.md](archive/PERF_ENGINE_OPTIMIZATION_CATALOG.md) — explicitly superseded by [PERF_ENGINE_COMBINED.md](PERF_ENGINE_COMBINED.md)
 
-## Bot research (dated snapshots)
+## Bot research archive (`docs/archive/`)
 
-- [BOT_GAP_ANALYSIS.md](BOT_GAP_ANALYSIS.md), [BOT_LADDER.md](BOT_LADDER.md)
-- [V8_IMPROVEMENT_LOG.md](V8_IMPROVEMENT_LOG.md), [V8_NEXT_METHODS.md](V8_NEXT_METHODS.md)
-- [ALLOCATION_TARGETS.md](ALLOCATION_TARGETS.md), [RESEARCH_TCG_BOT_TECHNIQUES.md](RESEARCH_TCG_BOT_TECHNIQUES.md), [top_bots_gap_analysis.md](top_bots_gap_analysis.md)
+- [archive/BOT_GAP_ANALYSIS.md](archive/BOT_GAP_ANALYSIS.md), [archive/BOT_LADDER.md](archive/BOT_LADDER.md), [archive/BOT_IMPROVEMENT_STRATEGY.md](archive/BOT_IMPROVEMENT_STRATEGY.md), [archive/BOT_NEXT_ARCHITECTURE.md](archive/BOT_NEXT_ARCHITECTURE.md)
+- [archive/V8_IMPROVEMENT_LOG.md](archive/V8_IMPROVEMENT_LOG.md), [archive/V8_NEXT_METHODS.md](archive/V8_NEXT_METHODS.md)
+- [archive/ALLOCATION_TARGETS.md](archive/ALLOCATION_TARGETS.md), [archive/RESEARCH_TCG_BOT_TECHNIQUES.md](archive/RESEARCH_TCG_BOT_TECHNIQUES.md), [archive/top_bots_gap_analysis.md](archive/top_bots_gap_analysis.md)
 
 ## Rule for adding a document
 
