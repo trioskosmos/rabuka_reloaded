@@ -138,6 +138,26 @@
       ],
       "certified_at": "2026-12-07",
       "note": "PL!N-bp3-028-L: per-unit look/select + conditional_on_result reveal(live_card)->self score; both halves pinned (2026-12-07)"
+    },
+    "236": {
+      "card_no": "PL!S-bp5-007-AR",
+      "trigger": "ライブ成功時",
+      "ir_hash": "657e2eb0f1923e07a0f96453cbaf938e131f349e9a01eca2100ad0a972a7577b",
+      "engine": {
+        "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c",
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/bp5_007_ar_heart04_pair_look_reveal_hand_test.rs"
+      ],
+      "certified_at": "2026-12-07",
+      "note": "PL!S-bp5-007-AR: look-4 select member with 2+ heart04, reveal into hand at live success; boundary 1-vs-2 heart04 pinned, in-place reveal not drained (2026-12-07)"
     }
   }
 }

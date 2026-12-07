@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-07T12:20:59.750221+00:00",
+  "generated_at": "2026-12-07T12:35:45.386799+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1153,
-  "n_tests": 5083,
+  "n_files": 1154,
+  "n_tests": 5086,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 909,
+  "trigger_driven_count": 910,
   "direct_asserted_count": 1097,
-  "behavioural_count": 909,
+  "behavioural_count": 910,
   "trigger_path_gaps": {
     "12": [
       "PL!HS-bp1-001/登場"
@@ -485,9 +485,6 @@
     ],
     "230": [
       "PL!N-sd1-004/ライブ開始時"
-    ],
-    "236": [
-      "PL!S-bp5-007/ライブ成功時"
     ],
     "247": [
       "PL!SP-bp2-024/ライブ成功時"
@@ -1898,7 +1895,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5083,
+  "n_test_fns_parsed": 5086,
   "abilities": [
     {
       "idx": 0,
@@ -22207,21 +22204,27 @@
       "base": "PL!S-bp5-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_lone_group_member_hearts_become_heart04_test.rs",
         "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
+        "engine/tests/test_modules/effects/look_select/per_card/bp5_007_ar_heart04_pair_look_reveal_hand_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_double_heart04_test.rs",
         "engine/tests/test_modules/effects/score/card_score/aqours_heart04_threshold_score_pl_s_pb1_020_l_test.rs"
       ],
       "covering_tests": [
         "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
+        "member_with_single_heart04_cannot_be_taken",
+        "member_with_two_heart04_is_revealed_into_hand",
+        "no_qualifying_member_leaves_all_four_to_the_waitroom",
         "pl_s_bp5_007_r_live_success_look_four_adds_one_to_hand_and_three_to_waitroom",
         "pl_s_bp5_007_r_live_success_no_double_heart04_member_sends_all_four_to_waitroom",
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
@@ -22234,8 +22237,11 @@
         "rin_bp5_014_heart_colors_discards_all_three_unmatched_without_stranding",
         "you_bp2_005_multi_take_heart_colors_discards_all_unmatched_without_stranding"
       ],
-      "covering_test_count": 12,
+      "covering_test_count": 15,
       "direct_tests": [
+        "member_with_single_heart04_cannot_be_taken",
+        "member_with_two_heart04_is_revealed_into_hand",
+        "no_qualifying_member_leaves_all_four_to_the_waitroom",
         "pl_s_bp5_007_r_live_success_look_four_adds_one_to_hand_and_three_to_waitroom",
         "pl_s_bp5_007_r_live_success_no_double_heart04_member_sends_all_four_to_waitroom",
         "pl_s_bp5_007_r_live_success_the_two_heart_threshold_excludes_a_single_heart04_member",
@@ -22246,7 +22252,7 @@
         "pl_s_pb1_020_l_aqours_heart04_total_ten_grants_two_score",
         "you_bp2_005_multi_take_heart_colors_discards_all_unmatched_without_stranding"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
