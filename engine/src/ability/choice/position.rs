@@ -162,46 +162,45 @@ modified.destination = Some(Zone::from_source_str(dest));
                     _ => None,
                 });
                 // Resolve the plan slot THIS prompt belongs to. Prompts are
-                // only issued for empty slots, so prefer the first slot whose
-                // member matches AND has no destination yet. A plain first-id
-                // match is ambiguous when the plan contains the same member
-                // twice (audit_1D6A4Q g2: a duplicated stage instance produced
-                // plan [(2979,_),(2979,_),(2995,_)] and every answer landed in
-                // slot 0, so the next empty slot never filled and the prompt
-                // looped until the arena's same-turn cap). The fallback keeps
+                // only issued for the first entry with an empty destination, and
+                // the handler resolves back the same way (first EMPTY entry
+                // whose member id matches). Prompts are issued in that same
+                // first-empty order, so the round-trip is exact even when two
+                // entries share a card id. The id-only fallback keeps
                 // re-prompts of an already-assigned slot working.
                 let entry_idx = target_card_id.and_then(|cid| {
                     self.carried
                         .formation_plan
                         .iter()
-                        .position(|(id, d)| *id == cid && d.is_empty())
+                        .position(|e| e.card_id == cid && e.dest.is_empty())
                         .or_else(|| {
                             self.carried
                                 .formation_plan
                                 .iter()
-                                .position(|(id, _)| *id == cid)
+                                .position(|e| e.card_id == cid)
                         })
                 });
                 if let Some(idx) = entry_idx {
-                    self.carried.formation_plan[idx].1 = dest.to_string();
-                    let next = self.carried.formation_plan.iter().position(|(_, d)| d.is_empty());
+                    self.carried.formation_plan[idx].dest = dest.to_string();
+                    let next = self
+                        .carried
+                        .formation_plan
+                        .iter()
+                        .position(|e| e.dest.is_empty());
                     if let Some(next_idx) = next {
-                        let next_cid = self.carried.formation_plan[next_idx].0;
+                        let next_cid = self.carried.formation_plan[next_idx].card_id;
                         let next_cname = self
                             .session.card_database
                             .get_card(next_cid)
                             .map(|c| c.name.to_string())
                             .unwrap_or_else(|| "member".to_string());
-                        let current_pos = {
-                            let player = gs.resolve_target_player_mut(
-                                effect.target.as_deref().unwrap_or("self"),
-                            );
-                            player.stage.stage.iter().position(|&id| id == next_cid)
-                        };
-                        let pos_name = match current_pos {
-                            Some(0) => "Left",
-                            Some(1) => "Center",
-                            Some(2) => "Right",
+                        // Report the slot this entry actually occupies. An id
+                        // lookup would report the first copy's area for every
+                        // duplicate member.
+                        let pos_name = match self.carried.formation_plan[next_idx].from {
+                            0 => "Left",
+                            1 => "Center",
+                            2 => "Right",
                             _ => "?",
                         };
                         let valid_destinations =

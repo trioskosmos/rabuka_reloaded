@@ -733,17 +733,16 @@ fn hazuki_ren_bp5_005_optional_pay_recovery_triggers_once_from_look_and_select_d
 
     let ren = game.id("PL!SP-bp5-005-R\u{ff0b}");
     let scry = game.id("PL!-sd1-011-SD");
-    let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [ren, -1, -1];
     game.state.player1.hand.cards.clear();
     game.state.player1.hand.cards.push(scry);
-    // Add a filler so the scry's optional discard cost can be paid
-    game.state.player1.hand.cards.push(filler);
+    // Add a distinct filler copy so the scry's optional discard cost can be paid
+    game.state.player1.hand.cards.push(game.new_id("PL!-sd1-010-SD"));
 
     game.state.player1.main_deck.cards.clear();
     for _ in 0..3 {
-        game.state.player1.main_deck.cards.push(filler);
+        game.state.player1.main_deck.cards.push(game.new_id("PL!-sd1-010-SD"));
     }
     game.give_energy(5);
 

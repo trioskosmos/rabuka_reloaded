@@ -565,17 +565,24 @@ impl AbilityResolver {
                     //   dedicated Q252 pick-one branch below.
                     let found = all_matching[..count.min(all_matching.len())].to_vec();
                     if !effect.optional.unwrap_or(false) {
+                        // Take each card out of whichever zone still holds it.
+                        // This used to search the WAITROOM only, so a card that
+                        // was already in hand stayed there and the placement
+                        // that follows added a SECOND copy of the same id --
+                        // the zone-duplication defect behind audit_1D6A4Q g2
+                        // (2979 in hand twice, later two stage slots with the
+                        // same id, then the formation-prompt loop).
+                        let mut vacated: Option<u8> = None;
                         let player = if use_p2 {
                             &mut gs.player2
                         } else {
                             &mut gs.player1
                         };
                         for &cid in &found {
-                            if let Some(pos) =
-                                player.waitroom.cards.iter().position(|&c| c == cid)
-                            {
-                                player.waitroom.cards.remove(pos);
-                            }
+                            remove_card_from_any_zone(player, &mut vacated, cid);
+                        }
+                        if vacated.is_some() {
+                            gs.last_vacated_stage_area = vacated;
                         }
                     }
                     self.carried.last_move_moved_any = Some(!found.is_empty());

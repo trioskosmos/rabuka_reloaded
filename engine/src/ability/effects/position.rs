@@ -340,51 +340,42 @@ impl AbilityResolver {
 
                 let target_m = effect.target_any().unwrap_or("self");
                 let card_db = self.card_db();
-                let mut card_ids: Vec<i16> = Vec::new();
+                // One plan entry per OCCUPIED SLOT -- the slot, not the card
+                // id, is what a formation change permutes. An id-keyed plan
+                // cannot distinguish two slots holding the same id, which is
+                // what stalled audit_1D6A4Q g2 (stage [2979, 2979, 2995]):
+                // every answer resolved to the first slot and the prompts
+                // looped. Slot identity also keeps this correct if such a
+                // duplicate ever reaches the board again.
+                let mut entries: Vec<crate::ability::resolver::FormationEntry> = Vec::new();
                 {
                     let player = gs.resolve_target_player_mut(target_m);
-                    // One plan entry per DISTINCT member id. The stage is a
-                    // [i16; 3] and must never hold the same instance twice,
-                    // but a corrupted board once did (audit_1D6A4Q g2: instance
-                    // 2979 on two slots) and a duplicated plan entry made the
-                    // destination prompts unresolvable — see the slot-resolution
-                    // fix in choice/position.rs. Deduping keeps one entry per
-                    // member so the prompt sequence always terminates; the
-                    // duplicate instance's spare slot is left empty at
-                    // finalize (Phase 3 skips planned ids), which is the
-                    // sanest available outcome for an illegal board.
-                    let mut seen_members: std::collections::HashSet<i16> =
-                        std::collections::HashSet::new();
                     for i in 0..3 {
                         let cid = player.stage.stage[i];
-                        if cid != -1 && seen_members.insert(cid) {
-                            card_ids.push(cid);
+                        if cid != -1 {
+                            entries.push(crate::ability::resolver::FormationEntry {
+                                from: i as u8,
+                                card_id: cid,
+                                dest: String::new(),
+                            });
                         }
                     }
                 }
-                if card_ids.is_empty() {
+                if entries.is_empty() {
                     return Ok(());
                 }
 
                 // Initialize formation_plan with all members (no destination yet).
                 // This drives zone exclusion in compute_valid_position_destinations
                 // and tracks which members still need assignment.
-                self.carried.formation_plan = card_ids.iter().map(|&cid| (cid, String::new())).collect();
+                self.carried.formation_plan = entries.into();
 
                 // First member: create destination choice.
-                let first_card_id = card_ids[0];
-                let current_idx = {
-                    let player = gs.resolve_target_player_mut(target_m);
-                    player
-                        .stage
-                        .stage
-                        .iter()
-                        .position(|&id| id == first_card_id)
-                };
-                let pos_name = match current_idx {
-                    Some(0) => "Left",
-                    Some(1) => "Center",
-                    Some(2) => "Right",
+                let first_card_id = self.carried.formation_plan[0].card_id;
+                let pos_name = match self.carried.formation_plan[0].from {
+                    0 => "Left",
+                    1 => "Center",
+                    2 => "Right",
                     _ => "?",
                 };
                 let _first_card_name = card_db
@@ -707,7 +698,7 @@ impl AbilityResolver {
         // `contains`, so each call paid up to four allocations to read strings
         // it already had.
         let zone_claimed =
-            |name: &str| self.carried.formation_plan.iter().any(|(_, d)| !d.is_empty() && d == name);
+            |name: &str| self.carried.formation_plan.iter().any(|e| !e.dest.is_empty() && e.dest == name);
 
         for (i, &pos_name) in position_names.iter().enumerate() {
             let card_id = player.stage.stage[i];
@@ -791,10 +782,16 @@ impl AbilityResolver {
         );
         let target = "self";
 
-        // Build desired final stage as a direct permutation.
-        // Strategy: for each position, determine which card belongs there.
-        // Three cases: (a) planned move into this position, (b) stay-in-place,
-        // (c) evicted card from a position that was taken by another planned move.
+        // Build the desired final stage as a slot-keyed permutation.
+        //
+        // Every plan entry knows the slot its member occupied (`from`) and the
+        // destination the player chose (`dest`). Because
+        // `compute_valid_position_destinations` excludes already-claimed areas,
+        // the assignments are a bijection onto distinct areas, so writing each
+        // member straight into its destination slot yields the complete final
+        // arrangement -- no eviction bookkeeping needed. Keying by slot (not
+        // card id) is what makes a duplicated id survivable: the two slots are
+        // two independent members even when they carry the same id.
         let player = gs.resolve_target_player_mut(target);
         let old_stage = player.stage.stage;
         let old_under = core::mem::take(&mut player.stage.under_cards);
@@ -806,100 +803,69 @@ impl AbilityResolver {
         ];
         let mut events: Vec<(i16, u8, u8)> = Vec::new();
 
-        // Phase 1: place every planned card at its destination.
-        // Track which card got evicted from each destination.
-        let mut occupant: [i16; 3] = old_stage; // current occupant of each pos
-        for &(member_id, ref dest) in &self.carried.formation_plan {
-            if member_id == -1 || dest.is_empty() {
-                continue;
-            }
-            let dest_idx = match dest.as_str() {
+        // Pass 1: place every assigned entry at its destination.
+        let mut placed = vec![false; self.carried.formation_plan.len()];
+        for (k, entry) in self.carried.formation_plan.iter().enumerate() {
+            let from_idx = entry.from as usize;
+            let dest_idx = match entry.dest.as_str() {
                 "left" => 0,
                 "center" => 1,
                 "right" => 2,
-                _ => continue,
+                _ => from_idx,
             };
-            let from_idx = match old_stage.iter().position(|&id| id == member_id) {
-                Some(idx) => idx,
-                None => continue,
-            };
-            if from_idx == dest_idx {
-                continue; // handled in phase 2 (stay-in-place)
+            if from_idx >= 3 || dest_idx >= 3 || new_stage[dest_idx] != -1 {
+                continue; // unassigned or colliding -- handled below
             }
-            // Place member, record evicted card
-            let _evicted = if new_stage[dest_idx] != -1 {
-                new_stage[dest_idx]
-            } else {
-                occupant[dest_idx]
-            };
-            new_stage[dest_idx] = member_id;
+            new_stage[dest_idx] = entry.card_id;
             new_under[dest_idx] = old_under[from_idx].clone();
-            occupant[dest_idx] = member_id;
-            events.push((
-        member_id,
-        from_idx.u8_count(),
-        dest_idx.u8_count(),
-    ));
+            placed[k] = true;
+            if from_idx != dest_idx {
+                events.push((entry.card_id, from_idx.u8_count(), dest_idx.u8_count()));
+            }
         }
 
-        // Phase 2: place evicted cards / stay-in-place.
-        // Each evicted card goes to its mover's original position.
-        for &(member_id, ref dest) in &self.carried.formation_plan {
-            if member_id == -1 || dest.is_empty() {
+        // Pass 2: entries that could not take their destination (no answer yet,
+        // or two entries claiming one area) fall back to their ORIGINAL slot if
+        // it is still free. This keeps an early finalize -- e.g. every remaining
+        // area was already claimed -- from dropping members off the board.
+        for (k, entry) in self.carried.formation_plan.iter().enumerate() {
+            if placed[k] {
                 continue;
             }
-            let dest_idx = match dest.as_str() {
-                "left" => 0,
-                "center" => 1,
-                "right" => 2,
-                _ => continue,
-            };
-            let from_idx = match old_stage.iter().position(|&id| id == member_id) {
-                Some(idx) => idx,
-                None => continue,
-            };
-            if new_stage[from_idx] != -1 {
-                continue; // slot already filled
-            }
-            if from_idx == dest_idx {
-                // Stay in place (only if no one else moved into this slot)
-                new_stage[from_idx] = member_id;
+            let from_idx = entry.from as usize;
+            if from_idx < 3 && new_stage[from_idx] == -1 {
+                new_stage[from_idx] = entry.card_id;
                 new_under[from_idx] = old_under[from_idx].clone();
-            } else {
-                // Evicted occupant goes to the mover's vacated position.
-                // Skip occupants that are themselves planned movers — they
-                // were already relocated in Phase 1 (e.g. a clean two-way
-                // swap vacates both origins; nobody is evicted). Re-inserting
-                // them here would duplicate one member across two areas.
-                let evicted_id = old_stage[dest_idx];
-                let evicted_is_planned = self
-                    .carried.formation_plan
-                    .iter()
-                    .any(|(id, _)| *id == evicted_id);
-                if evicted_id != -1
-                    && evicted_id != member_id
-                    && !evicted_is_planned
-                    && new_stage[from_idx] == -1
-                {
-                    new_stage[from_idx] = evicted_id;
-                    new_under[from_idx] = old_under[dest_idx].clone();
-                    events.push((
-        evicted_id,
-        dest_idx.u8_count(),
-        from_idx.u8_count(),
-    ));
-                }
+                placed[k] = true;
             }
         }
 
-        // Phase 3: unplanned cards keep their original slot if free
+        // Pass 3 (last resort): a member with nowhere left goes to the first
+        // free slot. Dropping it would silently delete a card from the board.
+        for (k, entry) in self.carried.formation_plan.iter().enumerate() {
+            if placed[k] {
+                continue;
+            }
+            if let Some(free) = new_stage.iter().position(|&id| id == -1) {
+                new_stage[free] = entry.card_id;
+                new_under[free] = smallvec::SmallVec::new();
+                placed[k] = true;
+            }
+        }
+
+        // Phase 3: stage cards not covered by the plan keep their original slot
+        // if it is free (nothing planned a move out of that slot).
         for (i, &cid) in old_stage.iter().enumerate() {
-            if new_stage[i] == -1 && cid != -1 {
-                let is_planned = self.carried.formation_plan.iter().any(|(id, _)| *id == cid);
-                if !is_planned {
-                    new_stage[i] = cid;
-                    new_under[i] = old_under[i].clone();
-                }
+            if new_stage[i] == -1
+                && cid != -1
+                && !self
+                    .carried
+                    .formation_plan
+                    .iter()
+                    .any(|e| e.from as usize == i)
+            {
+                new_stage[i] = cid;
+                new_under[i] = old_under[i].clone();
             }
         }
 

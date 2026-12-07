@@ -233,7 +233,7 @@ _the same card INSTANCE in two stage slots (`stage.stage = [filler, y, filler]`)
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
-| `engine/tests/test_modules/effects/position/area_move/formation_change_test.rs` | `formation_change_with_duplicated_stage_instance_terminates` | 128 | a in 2 slots |
+| `engine/tests/test_modules/effects/position/area_move/formation_change_test.rs` | `formation_change_with_duplicated_stage_id_keeps_every_member` | 133 | a in 2 slots |
 
 ## count_inequality_only (0)
 

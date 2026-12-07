@@ -120,7 +120,14 @@ fn group_gated_debut_saintsnow_stage_formation_change_grants_blade() {
         match t.as_deref() {
             Some("SelectCard") => game.select_indices(&[0]),
             Some("SelectTarget") => game.select_option(1),
-            _ => panic!("unreachable: no other prompt kind is expected here"),
+            // Both 聖良 copies move in this formation change, so both of their
+            // 「このメンバーがエリアを移動したとき」 auto abilities trigger at once
+            // and the engine asks for a resolution order. Take the first.
+            Some("SelectAutoAbility") => game.select_option(0),
+            other => panic!(
+                "unreachable: unexpected prompt kind {other:?}\n{:?}",
+                game.state.get_pending_choice()
+            ),
         }
     }
 

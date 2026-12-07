@@ -237,6 +237,27 @@ pub struct Selection {
     pub keep_shuffle_selected: SmallVec<[u8; 8]>,
 }
 
+/// One member's pending move in a formation change (ポジション変更).
+///
+/// Keyed by the SLOT the member occupied when the plan was built, not by card
+/// id. A card id is normally unique (the deck builder gives every copy its own
+/// `create_copy` id), but the plan must not *depend* on that: an id-keyed plan
+/// cannot tell which of two equal ids a prompt belongs to, because
+/// `position(|id| id == member)` always returns the first slot. audit_1D6A4Q g2
+/// hit exactly that — a board with `[2979, 2979, 2995]` (an upstream
+/// zone-duplication defect) made every destination answer land in slot 0, the
+/// next slot never filled, and the prompts looped until the arena's same-turn
+/// iteration cap. Slot identity is also the precise key for a permutation: the
+/// swap is `from -> dest`, not `card -> dest`.
+#[derive(Clone, Debug, Default)]
+pub struct FormationEntry {
+    /// Slot index (0..3) the member occupied when the plan was built.
+    pub from: u8,
+    pub card_id: i16,
+    /// "left"/"center"/"right". Empty until the player answers for this entry.
+    pub dest: String,
+}
+
 /// Results memoised for the next step or the next choice.
 ///
 /// These outlive a single effect step but not the ability. They exist so a
@@ -259,9 +280,10 @@ pub struct Carried {
     /// registration, forwarded to push_temporary_effect so expiry can revert
     /// by card id instead of text-searching the gained maps.
     pub last_gain_effect_data: Option<crate::core::types::EffectData>,
-    /// Formation change plan: (member_id, chosen_destination) pairs accumulated
-    /// across sequential choices.  All swaps execute as a batch at the end.
-    pub formation_plan: SmallVec<[(i16, String); 2]>,
+    /// Formation change plan: one entry per OCCUPIED SLOT (source slot, member
+    /// id, chosen destination) accumulated across sequential choices. All swaps
+    /// execute as a batch at the end. Slot-keyed — see [`FormationEntry`].
+    pub formation_plan: SmallVec<[FormationEntry; 2]>,
     /// Zone the current `looked_at` pool was taken from (rule 5.7: looking at
     /// cards only informs — a DECLINED optional move must return them there,
     /// not to the default remainder destination).

@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-05T16:53:37.606028+00:00",
+  "generated_at": "2026-12-07T04:58:24.912100+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1147,
-  "n_tests": 5058,
+  "n_files": 1148,
+  "n_tests": 5059,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1883,8 +1883,8 @@
       "rows": [
         {
           "file": "engine/tests/test_modules/effects/position/area_move/formation_change_test.rs",
-          "test": "formation_change_with_duplicated_stage_instance_terminates",
-          "line": 128,
+          "test": "formation_change_with_duplicated_stage_id_keeps_every_member",
+          "line": 133,
           "detail": "a in 2 slots"
         }
       ]
@@ -1898,7 +1898,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5058,
+  "n_test_fns_parsed": 5059,
   "abilities": [
     {
       "idx": 0,
@@ -17295,7 +17295,8 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/hazuki_activate_discard_per_liella_member_blade_test.rs",
         "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs",
         "engine/tests/test_modules/jidou/combination/look_zero_match_discard_arms_waitroom_watcher_test.rs",
-        "engine/tests/test_modules/jidou/combination/sp_bp5_005_mill_arms_jidou_recover_test.rs"
+        "engine/tests/test_modules/jidou/combination/sp_bp5_005_mill_arms_jidou_recover_test.rs",
+        "engine/tests/test_modules/jidou/discard_watch/those_cards_return_to_hand_no_duplicate_test.rs"
       ],
       "covering_tests": [
         "hazuki_activate_no_liella_discarded_gain_0_blade",
@@ -17320,9 +17321,10 @@
         "q233_declined_optional_energy_allows_second_trigger_same_turn",
         "sp_bp5_005_declining_jidou_recover_keeps_the_mills_blade_but_recovers_nothing",
         "sp_bp5_005_mill_arms_jidou_recover_and_its_blade_counts_the_same_batch",
+        "those_cards_to_hand_does_not_duplicate_a_card_already_in_hand",
         "zero_match_look_discard_arms_the_any_zone_waitroom_watcher"
       ],
-      "covering_test_count": 23,
+      "covering_test_count": 24,
       "direct_tests": [
         "hazuki_activate_no_liella_discarded_gain_0_blade",
         "hazuki_activate_not_enough_deck_no_blade",
@@ -17346,9 +17348,10 @@
         "q233_declined_optional_energy_allows_second_trigger_same_turn",
         "sp_bp5_005_declining_jidou_recover_keeps_the_mills_blade_but_recovers_nothing",
         "sp_bp5_005_mill_arms_jidou_recover_and_its_blade_counts_the_same_batch",
+        "those_cards_to_hand_does_not_duplicate_a_card_already_in_hand",
         "zero_match_look_discard_arms_the_any_zone_waitroom_watcher"
       ],
-      "direct_test_count": 23,
+      "direct_test_count": 24,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -17387,7 +17390,8 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/hazuki_activate_discard_per_liella_member_blade_test.rs",
         "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs",
         "engine/tests/test_modules/jidou/combination/look_zero_match_discard_arms_waitroom_watcher_test.rs",
-        "engine/tests/test_modules/jidou/combination/sp_bp5_005_mill_arms_jidou_recover_test.rs"
+        "engine/tests/test_modules/jidou/combination/sp_bp5_005_mill_arms_jidou_recover_test.rs",
+        "engine/tests/test_modules/jidou/discard_watch/those_cards_return_to_hand_no_duplicate_test.rs"
       ],
       "covering_tests": [
         "hazuki_activate_no_liella_discarded_gain_0_blade",
@@ -17412,9 +17416,10 @@
         "q233_declined_optional_energy_allows_second_trigger_same_turn",
         "sp_bp5_005_declining_jidou_recover_keeps_the_mills_blade_but_recovers_nothing",
         "sp_bp5_005_mill_arms_jidou_recover_and_its_blade_counts_the_same_batch",
+        "those_cards_to_hand_does_not_duplicate_a_card_already_in_hand",
         "zero_match_look_discard_arms_the_any_zone_waitroom_watcher"
       ],
-      "covering_test_count": 23,
+      "covering_test_count": 24,
       "direct_tests": [
         "hazuki_activate_no_liella_discarded_gain_0_blade",
         "hazuki_activate_not_enough_deck_no_blade",
@@ -17438,9 +17443,10 @@
         "q233_declined_optional_energy_allows_second_trigger_same_turn",
         "sp_bp5_005_declining_jidou_recover_keeps_the_mills_blade_but_recovers_nothing",
         "sp_bp5_005_mill_arms_jidou_recover_and_its_blade_counts_the_same_batch",
+        "those_cards_to_hand_does_not_duplicate_a_card_already_in_hand",
         "zero_match_look_discard_arms_the_any_zone_waitroom_watcher"
       ],
-      "direct_test_count": 23,
+      "direct_test_count": 24,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -32768,7 +32774,7 @@
         "exclude_position_center_not_offered",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_still_offers_all_positions",
-        "formation_change_with_duplicated_stage_instance_terminates",
+        "formation_change_with_duplicated_stage_id_keeps_every_member",
         "formation_change_with_group_names_and_empty_slots",
         "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
@@ -32790,7 +32796,7 @@
         "chisato_non_liella_move_no_bonus",
         "constant_counts_other_unit_member_but_not_self_or_wrong_unit",
         "formation_change_still_offers_all_positions",
-        "formation_change_with_duplicated_stage_instance_terminates",
+        "formation_change_with_duplicated_stage_id_keeps_every_member",
         "one_moves_two_stay",
         "own_move_or_energy_draw_heart02_formation_change_triggers",
         "per_other_unit_member_constant_blades_excludes_self_and_wrong_unit",
@@ -32865,7 +32871,7 @@
         "exclude_position_center_not_offered",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_still_offers_all_positions",
-        "formation_change_with_duplicated_stage_instance_terminates",
+        "formation_change_with_duplicated_stage_id_keeps_every_member",
         "formation_change_with_group_names_and_empty_slots",
         "kanono_formation_change_can_be_declined",
         "kanono_formation_change_keeps_one_member_per_area_and_may_move_itself",
@@ -32887,7 +32893,7 @@
         "chisato_non_liella_move_no_bonus",
         "constant_counts_other_unit_member_but_not_self_or_wrong_unit",
         "formation_change_still_offers_all_positions",
-        "formation_change_with_duplicated_stage_instance_terminates",
+        "formation_change_with_duplicated_stage_id_keeps_every_member",
         "one_moves_two_stay",
         "own_move_or_energy_draw_heart02_formation_change_triggers",
         "per_other_unit_member_constant_blades_excludes_self_and_wrong_unit",

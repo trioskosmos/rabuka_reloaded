@@ -8,3 +8,4 @@ pub mod live_start_heart_requirement_reduction_counts_live_slot_cards_only_test;
 pub mod on_hand_to_discard_each_time_gain_heart01_and_blade_test;
 pub mod own_live_zone_discard_group_live_optional_deck_top_bottom_q252_test;
 pub mod real_mill_optional_discard_recover_self_test;
+pub mod those_cards_return_to_hand_no_duplicate_test;
