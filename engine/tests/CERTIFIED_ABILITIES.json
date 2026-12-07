@@ -179,6 +179,65 @@
       ],
       "certified_at": "2026-12-08",
       "note": "LL-bp8-001-R+ ab#0: look-6 reveal member UNDER the card (both 登場 and ライブ成功時 arms); memberless window drains 6; feeds ab#1's under-card copy source (2026-12-07)"
+    },
+    "316": {
+      "card_no": "PL!-bp8-023-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "75a7654641d04d89fc38bd82f08493497fb9b74570a668cf08987e15c8a3dd4c",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/effects/blade.rs": "519be66519c2b40c0d3dadc022ce4a57043e2f1fe2a3af9443b08d20c8ba7380"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/revealed_count_score_cluster_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "Snow halation ab#1: >=6 b_heart08 among cheer reveals -> +2; positive runs through ab#0 grant (no card prints b_heart08); bladers and 5-count pinned negative (2026-12-08)"
+    },
+    "473": {
+      "card_no": "PL!N-bp7-025-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "8c039e8b2200b9cb7b3e971a0959035f93933e730ff7199c1bc8694d6e590835",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/condition/card.rs": "d4d6bae3639444df558bed769240dfefcb064c831c55a51740dcb63a6ecfcd27"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/revealed_count_score_cluster_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "PL!N-bp7-025-L: >=3 distinct heart colours among cheer reveals -> +1 (unit=types); 2-colour boundary pinned (2026-12-08)"
+    },
+    "475": {
+      "card_no": "PL!N-bp7-026-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "239ac58c199c2c638fa9750a00a9408435fb5bfa472c8f872d356a8510675a59",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/revealed_count_score_cluster_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "PL!N-bp7-026-L: >=2 non-blade-heart members among reveals -> +1; negated has_blade_heart property honoured on matching_card_ids path; blader boundary pinned (2026-12-08)"
     }
   }
 }

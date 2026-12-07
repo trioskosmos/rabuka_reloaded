@@ -3,3 +3,4 @@
 pub mod card_score;
 pub mod live_total;
 pub mod per_card;
+pub mod revealed_count_score_cluster_test;
