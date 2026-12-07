@@ -274,3 +274,31 @@ fn distortion_no_catchu_no_change() {
     assert_eq!(need_heart(&game, live, HeartColor::Heart02), 6, "unchanged");
     assert_eq!(live_score_mod(&game, live), 0);
 }
+
+/// 「このカードの必要ハートに含まれるheart02が9以上」 is scoped to THIS live
+/// card, not to the sum of every card in the live/success zones. With one
+/// CatChu name Distortion's own heart02 is 7; an unrelated ability-free live
+/// card with heart02 2 must not close the gate by making the zone sum 9.
+#[test]
+fn distortion_gate_counts_only_this_cards_own_heart02() {
+    let (mut game, live) = setup_with_members(&["PL!SP-bp1-012-N"]);
+    let other = game.id("PL!S-PR-023-PR");
+    game.assert_card_identity(other, "PL!S-PR-023-PR");
+    game.state.player1.live_card_zone.cards.push(other);
+
+    advance_to_live_card_set_p1(&mut game);
+    advance_to_live_start(&mut game);
+    game.drain_choices();
+
+    assert_eq!(need_heart(&game, live, HeartColor::Heart02), 7, "6 + 1");
+    assert_eq!(
+        need_heart(&game, other, HeartColor::Heart02),
+        2,
+        "fixture: the other card really does contribute two heart02 to a zone sum"
+    );
+    assert_eq!(
+        live_score_mod(&game, live),
+        0,
+        "「このカード」 — 7 < 9, so the other live card's heart02 must not count"
+    );
+}

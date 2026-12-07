@@ -202,23 +202,33 @@ pub fn execute_effect(
         ActionType::ChooseTargetPlayer => resolver.execute_choose_target_player(gs, effect),
         ActionType::SelectNumber => resolver.execute_select_number(gs, effect),
         ActionType::PlayBatonTouch => resolver.execute_play_baton_touch(gs, effect),
-        ActionType::ModifyRequiredHeartsGlobal => resolver.execute_modify_required_hearts_standard(
-            gs,
-            effect.operation_or("increase"),
-            effect.value_or_count(1),
-            effect.heart_colors_any(),
-            effect.target_name(),
-            // The printed scope: 「ライブカード1枚」 names a count; the constant
-            // form 「すべてのライブカード」 sets `all` and leaves `count` unset.
-            // `None` here means "every live card in the zone" (Wien), `Some(n)`
-            // means "at most n cards" (PL!S-bp5-010-N / PL!S-bp5-011-N).
-            if effect.all_any().unwrap_or(false) {
-                None
+        ActionType::ModifyRequiredHeartsGlobal => {
+            // The 登場 print on PL!S-bp5-010-N / PL!S-bp5-011-N is dated
+            // 「相手のライブ開始時」. Applying it in dispatch hit the opponent's
+            // CURRENT live cards, and a live card set after the debut escaped
+            // the penalty entirely. Park it for that player's next live start.
+            if effect.timing_condition_any() == Some("opponent_live_start") {
+                resolver.queue_opponent_live_start_required_hearts(gs, effect)
             } else {
-                effect.count_any()
-            },
-            &effect.text,
-        ),
+                resolver.execute_modify_required_hearts_standard(
+                    gs,
+                    effect.operation_or("increase"),
+                    effect.value_or_count(1),
+                    effect.heart_colors_any(),
+                    effect.target_name(),
+                    // The printed scope: 「ライブカード1枚」 names a count; the
+                    // constant form 「すべてのライブカード」 sets `all` and
+                    // leaves `count` unset. `None` here means "every live card
+                    // in the zone" (Wien), `Some(n)` means "at most n cards".
+                    if effect.all_any().unwrap_or(false) {
+                        None
+                    } else {
+                        effect.count_any()
+                    },
+                    &effect.text,
+                )
+            }
+        }
         ActionType::ModifyYellCount => {
             resolver.execute_modify_yell_count(gs, effect);
             Ok(())

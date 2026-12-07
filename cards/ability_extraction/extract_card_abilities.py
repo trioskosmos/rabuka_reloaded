@@ -552,6 +552,22 @@ def main():
 
     result = process_abilities(result)
 
+    # Clause-to-IR gate. The checks below only see keys that were emitted; this
+    # one sees a printed qualifier that produced no field at all.
+    from clause_linter import lint_clauses
+
+    clause_issues = lint_clauses(result["unique_abilities"])
+    if clause_issues:
+        print(
+            f"CLAUSE LINTER: {len(clause_issues)} printed-clause/IR mismatches "
+            "(hard failure):"
+        )
+        for issue in clause_issues:
+            print(f"  [{issue['rule']}] {issue['card']}: {issue['detail']}")
+            print(f"      {issue['text']}")
+        sys.exit(1)
+    print("Clause linter: 0 printed-clause/IR mismatches.")
+
     if not args.validate_only:
         with open(output_file, "w", encoding="utf-8") as f:
             json.dump(result, f, ensure_ascii=False, indent=2)

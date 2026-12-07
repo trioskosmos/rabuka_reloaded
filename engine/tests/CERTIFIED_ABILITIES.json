@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "entries": {
+    "572": {
+      "card_no": "PL!SP-bp1-005-P",
+      "trigger": "登場",
+      "ir_hash": "2f389a3afccfe975839cadfb96b0a2ae213983e0fc358b2ed384414036e14714",
+      "engine": {
+        "engine/src/turn/phases.rs": "890d460e0fee7323b123ec75980d061dfc5a09bc8d7db052068b553fea872869",
+        "engine/src/turn/live/scoring.rs": "47001d51c7fae402e6a0e107c916203e88a169c0d6bafdad5d5ecf07f77c1dba"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/live_reveal_into_hand_not_drained_test.rs"
+      ],
+      "certified_at": "2026-12-07",
+      "note": "in-place reveals (RevealType Ability/Cost) must not drain to the waitroom; found by the conservation gate; guard: yelled cards still drain"
+    },
+    "915": {
+      "card_no": "PL!N-bp8-030-L",
+      "trigger": "自動",
+      "ir_hash": "1a4c81c0e2e0faa181e0cab43d0060ddadf8f847899ccbb928a57129a0251279",
+      "engine": {
+        "engine/src/ability/condition/movement.rs": "098fbe8bc1582e686b0468b4ef994270c5dc02a1166a6022a9a3e3f8f58e067a",
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/rules/bp08_sections/stay_test.rs"
+      ],
+      "certified_at": "2026-12-07",
+      "note": "Stay: 控え室からライブカード置き場に置かれたとき needs source AND destination; -3 to own heart00"
+    },
+    "1077": {
+      "card_no": "PL!SP-pb2-048-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "eab65a0b53fab63d53fa8e03dc48c44dcfca9ab97de01db828aa90732953d59e",
+      "engine": {
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/live_success_distortion_heart_requirement_test.rs"
+      ],
+      "certified_at": "2026-12-07",
+      "note": "Distortion: このカードの必要ハート aggregate is self-scoped, not zone-wide; 6/7/8/9 boundary pinned"
+    },
+    "1074": {
+      "card_no": "PL!SP-pb2-046-L",
+      "trigger": "常時",
+      "ir_hash": "d84d61ae64ce8bf9bf4afb6a77303cb74f3aa93b286d6baa7084cec3c2091b4b",
+      "engine": {
+        "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/per_card/butterfly_wing_suppress_test.rs"
+      ],
+      "certified_at": "2026-12-07",
+      "note": "Butterfly Wing suppresses stage members only; a live card beside it keeps its live-start ability"
+    },
+    "953": {
+      "card_no": "PL!S-bp5-010-N",
+      "trigger": "登場",
+      "ir_hash": "2ed3ab67942f45253e8ab288579c73e085b8925511394f770f7263747d3f71a1",
+      "engine": {
+        "engine/src/ability/effects/dispatch.rs": "8fd03bab026be983651ccb8f56d92024d404d08cdc2830fb27a4bae1a75e4854",
+        "engine/src/ability/effects/required_hearts.rs": "dded6ae918e7bef64eab333ec680b8585d6c5012ad8c2852e701d76af083cf58"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/modify_required_hearts_global_test.rs",
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/rina_debut_opponent_live_card_heart_increase_test.rs"
+      ],
+      "certified_at": "2026-12-07",
+      "note": "opponent-live-start timing condition: nothing at debut, exactly 1 card at live start, card set after debut is hit"
+    },
+    "970": {
+      "card_no": "PL!S-bp6-021-L",
+      "trigger": "自動",
+      "ir_hash": "048818a21aa8b262fb17314f5c7eebcf676f6dd29d9c79525871af27195b671a",
+      "engine": {
+        "engine/src/ability/effects/reyell.rs": "46a7a17eb1945c0ed8c4c2e6d128687fefc1ac0070467e0ec5e9e70d6b2723b3"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs"
+      ],
+      "certified_at": "2026-12-07",
+      "note": "MIRAI TICKET: revealed-cards selection and additional-yell tallies; skip leaves cards in revealed"
+    },
+    "453": {
+      "card_no": "PL!N-bp3-028-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "f9b15b08f14f39bb93d924e84518421d75231f81632dd3cc8f67790cc9d19fa1",
+      "engine": {
+        "engine/src/ability/compound/conditional_on.rs": "7364e105fbf416a2afd1ecea8c2b059a2efd23f6f5dbef9135f533b3d61fb87e",
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/pin_top/per_group_member_look_pin_reveal_score_test.rs"
+      ],
+      "certified_at": "2026-12-07",
+      "note": "PL!N-bp3-028-L: per-unit look/select + conditional_on_result reveal(live_card)->self score; both halves pinned (2026-12-07)"
+    }
+  }
+}

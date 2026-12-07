@@ -237,6 +237,60 @@ impl AbilityResolver {
         Ok(())
     }
 
+    /// Park a 登場 heart increase that the print dates 「相手のライブ開始時」
+    /// (`PL!S-bp5-010-N` / `PL!S-bp5-011-N`).
+    ///
+    /// The printed CONDITION (e.g. 「heart02が合計5つ以上」) has already been
+    /// checked by the time dispatch reaches here, so the only deferred part is
+    /// the zone modification. Resolving 「相手」 now pins the correct player
+    /// even when the card belongs to the second seat; resolving 「1枚」 later
+    /// is what lets a live card set after the debut be the one penalised.
+    pub(crate) fn queue_opponent_live_start_required_hearts(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+    ) -> Result<(), String> {
+        let operation = effect.operation_or("increase");
+        if operation != "increase" {
+            return Err(format!(
+                "Unsupported deferred required-heart operation: {}",
+                operation
+            ));
+        }
+        let player_id = gs.resolve_target_player(effect.target_name()).id.clone();
+        let colors: Vec<String> = {
+            let printed = effect.heart_colors_any();
+            if printed.is_empty() {
+                vec!["heart00".to_string()]
+            } else {
+                printed.to_vec()
+            }
+        };
+        let card_count = if effect.all_any().unwrap_or(false) {
+            None
+        } else {
+            effect.count_any()
+        };
+        let value = effect.value_or_count(1);
+        gs.pending_opponent_live_start_heart_mods
+            .push(crate::core::game_state::PendingOpponentLiveStartHeartMod {
+                player_id: player_id.clone(),
+                card_count,
+                value,
+                colors: colors.clone(),
+                source_card_id: gs.activating_card.unwrap_or(-1),
+                effect_text: effect.text.to_string(),
+            });
+        log::debug!(
+            "[DEFERRED_HEART_MOD] queued player={} value={} colors={:?} count={:?}",
+            player_id,
+            value,
+            colors,
+            card_count
+        );
+        Ok(())
+    }
+
     pub(crate) fn execute_modify_required_hearts_standard(
         &mut self,
         gs: &mut GameState,

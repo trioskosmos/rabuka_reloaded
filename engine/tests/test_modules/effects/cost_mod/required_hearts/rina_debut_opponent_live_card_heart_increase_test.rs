@@ -1,5 +1,13 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
+use rabuka_engine::turn::TurnEngine;
+
+fn fire_opponent_live_start(game: &mut TestGame) {
+    TurnEngine::trigger_live_start_abilities(&mut game.state, "p2");
+    let pid = game.state.player2.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
+    game.drain_choices_strict(&[], &[]);
+}
 
 /// PL!S-bp5-010-N 璃奈 (Rina, Aqours)
 /// 登場 (Debut): If stage members have >= 5 total heart02,
@@ -79,6 +87,16 @@ fn rina_bp5n_heart02_ge5_increases_opponent_need_heart00() {
         .mods
         .get_need_heart_modifier(opp_live, HeartColor::Heart00);
     trigger_debut_for_card(&mut game, rina);
+    let need_at_debut = game
+        .state
+        .mods
+        .get_need_heart_modifier(opp_live, HeartColor::Heart00);
+    assert_eq!(
+        need_at_debut, need_before,
+        "「相手のライブ開始時」: the opponent's live card is untouched at debut"
+    );
+
+    fire_opponent_live_start(&mut game);
     let need_after = game
         .state
         .mods
@@ -86,7 +104,7 @@ fn rina_bp5n_heart02_ge5_increases_opponent_need_heart00() {
 
     assert!(
         need_after > need_before,
-        "need_heart00 for opponent must increase ({} -> {})",
+        "need_heart00 for opponent must increase at their live start ({} -> {})",
         need_before,
         need_after
     );
@@ -137,7 +155,16 @@ fn rina_bp5n_heart02_lt5_no_effect() {
 
     assert_eq!(
         need_after, need_before,
-        "no change when heart02 < 5 ({} vs {})",
+        "no change at debut when heart02 < 5 ({} vs {})",
         need_before, need_after
+    );
+
+    fire_opponent_live_start(&mut game);
+    assert_eq!(
+        game.state
+            .mods
+            .get_need_heart_modifier(opp_live, HeartColor::Heart00),
+        need_before,
+        "no change at the opponent's live start when heart02 < 5"
     );
 }

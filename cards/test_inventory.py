@@ -352,21 +352,25 @@ TRIGGER_PATH_RE = {
     "登場": re.compile(
         r"\b(?:play_to_stage(?:_baton|_double_baton|_no_baton)?|"
         r"try_play_to_stage(?:_for)?|play_to_stage_for|"
-        r"fire_trigger\([^)]*AbilityTrigger::Debut)\b"
+        r"fire_trigger\([^)]*AbilityTrigger::Debut|"
+        r"trigger_printed_ability\w*\([^)]*\"登場\")\b"
     ),
     "自動": re.compile(
         r"\b(?:trigger_auto_abilit\w*|scan_autos_both|"
         r"process_pending_auto_abilities|drain_auto_ability_choices|"
-        r"fire_trigger\([^)]*AbilityTrigger::Auto)\b"
+        r"fire_trigger\([^)]*AbilityTrigger::Auto|"
+        r"trigger_printed_ability\w*\([^)]*\"自動\")\b"
     ),
     "起動": re.compile(
         r"\b(?:activate_ability(?:_for|_index)?|try_activate_ability(?:_for|_index)?|"
-        r"fire_trigger\([^)]*AbilityTrigger::Activation)\b"
+        r"fire_trigger\([^)]*AbilityTrigger::Activation|"
+        r"trigger_printed_ability\w*\([^)]*\"起動\")\b"
     ),
     "常時": re.compile(r"\brecalculate_constants\b|\btrigger_live_start_abilities\b"),
     "ライブ開始時": re.compile(
         r"\b(?:fire_live_start|fire_trigger\([^)]*AbilityTrigger::LiveStart|"
-        r"trigger_live_start_abilit\w*|advance_to_live_start)"
+        r"trigger_live_start_abilit\w*|advance_to_live_start|"
+        r"trigger_printed_ability\w*\([^)]*\"ライブ開始時\")"
         r"|advance_to_phase\([^)]*(?:FirstAttackerPerformance|LiveCardSetSecondAttacker)"
         r"|Phase::FirstAttackerPerformance|Phase::LiveCardSetSecondAttacker"
     ),
@@ -3926,6 +3930,18 @@ def main():
         print(f"REPORT INTEGRITY: {len(stale)} ability rows name a card that is not in the pool: {stale[:6]}")
     else:
         print("report integrity: every ability row names a card in the pool")
+    # Certification: how far the reviewed-and-pinned ratchet extends over the
+    # directly-driven set. test_inventory answers "does a test touch it";
+    # CERTIFIED_ABILITIES.json answers "has it been reviewed end to end".
+    cert_path = ROOT / "engine" / "tests" / "CERTIFIED_ABILITIES.json"
+    if cert_path.exists():
+        with open(cert_path, encoding="utf-8") as f:
+            cert = json.load(f)
+        cert_idx = {int(k) for k in cert.get("entries", {})}
+        driven_idx = {a["idx"] for a in inv["abilities"] if a["trigger_path_verified"]}
+        print(f"certification: {len(cert_idx)}/{n_ab} certified, {len(cert_idx & driven_idx)} of them directly driven; {len(driven_idx) - len(cert_idx & driven_idx)} driven but uncertified (review queue)")
+    else:
+        print("certification: no CERTIFIED_ABILITIES.json — run cards/certify_abilities.py --add after each reviewed defect")
     return 0
 
 

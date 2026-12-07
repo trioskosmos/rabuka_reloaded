@@ -323,14 +323,94 @@ failures (stale artifacts, no code change needed for those two).
 
 ## Verification commands
 
-- `cargo test --test run_all` from `engine/` (3355 passed / 0 failed at
-  2026-09-17 ~15:30).
+- `cargo test --test run_all` from `engine/` (5091 passed / 0 failed at
+  2026-12-07 ~22:00).
 - Use `cargo test` for Rust verification; do not run separate build,
   check, or Clippy loops. Capture complete output to a file and read it.
 - `python cards/test_inventory.py` then `--check` from repo root;
   `--families` refreshes `docs/ABILITY_FAMILIES.md`.
 - `python cards/test_inventory.py --update-softguard-baseline` only when a
   guarded site is genuinely legitimate (count may only go down otherwise).
+- `python cards/certify_abilities.py --check` — the certified-ability
+  registry gate; exits 1 when any entry's IR hash or engine-branch hash
+  no longer matches (see "Certification flow" below).
+- `cd engine && cargo run --bin bot_arena -- --games 8 --seed 1` — the
+  bot-vs-bot arena; every decision now runs the card-conservation
+  invariant on both sides of the action, so a zone move that forgets its
+  source or a drain that pushes twice aborts the game with the offending
+  card id and its locations.
+
+## Certification flow (2026-12-07)
+
+Inventory coverage answers "does a test touch this ability". Certification
+answers "has this ability been reviewed end to end and pinned", and it
+decays — a review goes stale silently when the corpus or the engine moves.
+Three layers now stand between the printed card text and the suite:
+
+1. **Clause linter** (`cards/ability_extraction/clause_linter.py`, wired as a
+   hard gate in `extract_card_abilities.py`). Printed Japanese phrases must
+   produce the IR fields they imply — 「から…に置かれた」 needs both
+   `source` and `destination`, 「このカードの必要ハート」 needs
+   `self_target`, 「ターン1回」 needs `use_limit`, etc. Every found parser
+   drop adds one linter rule; the rule set never shrinks.
+2. **Card conservation invariant** (`engine/src/core/game_state/conservation.rs`,
+   enforced by `bot_arena` after every action on both sides of it). Every
+   card is in exactly one physical zone at all times; transient reveal
+   buffers are counted only while a zone is short. A duplicated or vanished
+   card aborts the game naming the card, the decision, and its locations.
+   First catch: 「公開して手札に加える」 (PL!SP-bp1-005-R) — see FINDINGS.md.
+3. **Certified-ability registry** (`engine/tests/CERTIFIED_ABILITIES.json`,
+   maintained by `cards/certify_abilities.py`). One entry per reviewed
+   ability, each carrying:
+   - `ir_hash` — sha256 of the ability's parsed record in
+     `cards/abilities.json`; touching THIS ability's corpus entry
+     invalidates it, unrelated corpus edits do not,
+   - `engine` — sha256 of each engine file the dispatch arm lives in;
+     an engine-side change to the consuming branch invalidates it too,
+   - `checks` — the four-point checklist: `clause_trace` (no clause
+     dropped between print and IR), `real_phase` (the pin drives real
+     phases, not hand-pushed state), `boundary` (a threshold/limit case on
+     both sides), `distractor` (a same-zone/same-name look-alike pinned
+     NOT to trigger),
+   - `pinned_by` — the test files that pin the review; they must exist.
+   `--check` exits 1 on any invalidation; `test_inventory.py` reports
+   certified vs driven as the review queue. Certification is a ratchet:
+   entries are added after a deliberate review (every fixed defect is one),
+   never auto-generated, and only removed by `--drop` when the ability
+   itself is re-grouped away.
+
+## Failure recipes: seeded replay + minimizer (2026-12-07)
+
+When the arena's conservation gate aborts a game, `bot_arena` writes
+`arena_failure_g{N}.json` next to the working directory: the base seed, the
+game index, both deck lists, and every chosen action in order, each carrying
+the engine-RNG checkpoint (`rng::checkpoint()`) captured at the top of its
+decision. Because the engine RNG is global and consumed by settles, triggers
+and bot search between decisions, the action list alone does not pin a game —
+the checkpoints do. `--replay PATH` rebuilds the exact deal (`build_templates`
+on the caller's own `Arc<CardDatabase>` — building on a temporary clone
+discards the per-copy registrations via `Arc::make_mut`), restores each
+checkpoint, byte-matches every recorded action against a fresh
+`generate_possible_actions`, executes, settles, and runs the conservation
+check on both sides of every step. Verdicts: **reproduced** (same break, same
+step), **diverged** (recorded action no longer legal — upstream behaviour
+moved and the recipe is stale), **clean** (the recorded break no longer
+occurs). A greedy one-pass minimizer then tries removing each action and
+keeps any removal whose shorter sequence still breaks (`*.min.json`,
+`breaks_after`).
+
+Recipe fidelity rule: the recipe must carry everything execution needs.
+`stage_area_index` is `#[serde(skip)]` on `ActionParameters` — serde drops it
+on BOTH serialize and deserialize, and the headless arena resolves the lane
+exclusively through it (`stage_area_from_parameters`). A plain serialization
+therefore produces recipes whose baton-touch plays replay into the first
+empty lane instead of the recorded one ("Cannot baton touch - no member in
+target area"). Both the recorder (DecisionAudit history) and the replay
+(re-hydration from the JSON after deserialization) now handle the field
+explicitly, and the replay strips it before the legality byte-match, since
+freshly generated actions never serialize it. Lesson: any field that
+execution consumes must survive the recipe round trip — a `#[serde(skip)]`
+field is invisible to both ends of serde, not just one.
 
 ## Active work queue (after the naming sweep; 2026-09-17)
 

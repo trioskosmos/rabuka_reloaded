@@ -220,15 +220,18 @@ impl super::TurnEngine {
         }
     }
 
+    /// Is a `SuppressAbilityTrigger` for `trigger_name` active for this player?
+    ///
+    /// This answers "the suppression rule is in play", NOT "every candidate is
+    /// suppressed". The only printing (Butterfly Wing `PL!SP-pb2-046-L`) scopes
+    /// its suppression to ステージにいるメンバー, so the caller skips stage
+    /// candidates only — live cards in the same zone keep their own triggers.
     pub fn is_trigger_suppressed(game_state: &GameState, player_id: &str, trigger_name: &str) -> bool {
         let card_database = &game_state.card_database;
         // Fast path: no card in the pool carries a
         // SuppressAbilityTrigger ability, so no board card
-        // can either. The pool currently has zero such
-        // cards, so this returns before the board walk —
-        // the old code resolved every ability of every
-        // stage and live card on every live start to
-        // answer the same question.
+        // can either. The lone printing is Butterfly Wing,
+        // so most games return before the board walk.
         if card_database.suppress_cards.is_empty() {
             return false;
         }
@@ -260,6 +263,13 @@ impl super::TurnEngine {
     }
 
     pub fn trigger_live_start_abilities(game_state: &mut GameState, player_id: &str) {
+        // 登場 abilities dated 「相手のライブ開始時」 park a required-heart
+        // increase when they resolve. Apply it BEFORE scanning any live-start
+        // ability: the 「1枚」 scope must be read from the live zone at this
+        // moment (a live card set after the debut is eligible), and any
+        // live-start ability that reads a requirement must see the penalty.
+        game_state.apply_pending_live_start_heart_mods(player_id);
+
         if crate::ability::debug::ABILITY_DEBUG.load(core::sync::atomic::Ordering::Relaxed) {
             log::trace!(
                 "[LIVE_START_SCAN] player={} phase={:?} turn_phase={:?}",
@@ -268,12 +278,17 @@ impl super::TurnEngine {
                 game_state.current_turn_phase
             );
         }
-        if Self::is_trigger_suppressed(game_state, player_id, "live_start") {
+        // Butterfly Wing prints 「自分のステージにいるメンバーが持つライブ開始時
+        // 能力は発動しない」 — only STAGE MEMBERS are suppressed. Never return
+        // early here: a live card in the same live zone (e.g. Special Color's
+        // live-start set-blade) is outside that scope and must still be scanned.
+        let stage_live_start_suppressed =
+            Self::is_trigger_suppressed(game_state, player_id, "live_start");
+        if stage_live_start_suppressed {
             log::debug!(
-                "[LIVE_START_SUPPRESSED] live_start abilities suppressed for player {}",
+                "[LIVE_START_SUPPRESSED] stage members' live_start abilities suppressed for player {}",
                 player_id
             );
-            return;
         }
         let player = if player_id == game_state.player1.id {
             &game_state.player1
@@ -314,6 +329,14 @@ impl super::TurnEngine {
                 (id, Some(area))
             });
             for (card_id, position) in live_cards.chain(stage_cards) {
+                if stage_live_start_suppressed && position.is_some() {
+                    log::debug!(
+                        "[LIVE_START_SUPPRESSED] skip stage card={} player={}",
+                        card_id,
+                        player_id
+                    );
+                    continue;
+                }
                 if position.is_none() {
                     log::trace!(
                         "[LIVE_START_SCAN] checking card={} negated={}",

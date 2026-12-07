@@ -6,6 +6,7 @@ pub mod kasumi_bp5_002_heart_greater_test;
 pub mod kasumi_energy_under_test;
 pub mod live_success_per_revealed_card_live_total_score_cap_test;
 pub mod live_success_self_effect_move_live_total_score_test;
+pub mod nozomi_bp6_007_reveal_top_no_blade_member_test;
 pub mod opponent_success_score_six_constant_total_bonus_test;
 pub mod opponent_surplus_constant_total_score_test;
 pub mod optional_discard_named_members_live_total_score_test;

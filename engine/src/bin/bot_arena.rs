@@ -123,6 +123,12 @@ struct Options {
     /// JSON batch of matchups whose decks are supplied as data, not filenames.
     /// One process loads the card DB once and plays every job in the file.
     batch: Option<PathBuf>,
+    /// A failure-recipe file written by a conservation-gate abort. Replays the
+    /// recorded action sequence step by step and stops at the first decision
+    /// where the invariant breaks — the minimized repro — or reports the
+    /// earliest step where the recorded action is no longer legal (upstream
+    /// behaviour moved) or the sequence completes cleanly (bug already fixed).
+    replay: Option<PathBuf>,
 }
 
 impl Options {
@@ -144,6 +150,7 @@ impl Options {
         let mut check_p = false;
         let mut env: Vec<(String, String)> = Vec::new();
         let mut batch = None;
+        let mut replay = None;
         let mut args = args.iter();
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -187,7 +194,8 @@ impl Options {
                 // and measure the fix on a clean run.
                 "--check-p" => check_p = true,
                 "--games" | "--seed" | "--time" | "--game-timeout" | "--jobs" | "--audit"
-                | "--snapshots" | "--compare" | "--outcomes" | "--vs" | "--deck2" | "--batch" => {
+                | "--snapshots" | "--compare" | "--outcomes" | "--vs" | "--deck2" | "--batch"
+                | "--replay" => {
                     let value = args
                         .next()
                         .filter(|v| !v.starts_with("--"))
@@ -204,6 +212,7 @@ impl Options {
                         "--vs" => vs = Some(PathBuf::from(value)),
                         "--deck2" => deck2 = Some(value.clone()),
                         "--batch" => batch = Some(PathBuf::from(value)),
+                        "--replay" => replay = Some(PathBuf::from(value)),
                         _ => audit = Some(PathBuf::from(value)),
                     }
                 }
@@ -312,6 +321,7 @@ impl Options {
             check_p,
             env,
             batch,
+            replay,
         })
     }
 
@@ -334,6 +344,211 @@ impl Options {
 ///
 /// The multiplier is a 64-bit mix of the game index, so consecutive games land
 /// far apart in the seed space and the three seeds stop overlapping.
+/// Outcome of replaying (or shrinking) one recorded action sequence.
+enum ReplayOutcome {
+    /// The conservation invariant broke after `at` applied actions.
+    Break { at: usize, error: String },
+    /// Every action applied and the invariant held to the end.
+    Clean,
+    /// The recorded action at `at` is no longer legal — upstream behaviour
+    /// moved and the recipe is stale.
+    Diverged { at: usize },
+}
+
+/// Apply `actions` to the deal identified by `(base_seed, game)`, checking
+/// card conservation on both sides of every step, exactly like the arena.
+fn replay_sequence(
+    db: &mut Arc<CardDatabase>,
+    base_seed: u32,
+    game: u32,
+    deck1: &[String],
+    deck2: &[String],
+    actions: &[Value],
+) -> ArenaResult<ReplayOutcome> {
+    let n1: Vec<String> = deck1.to_vec();
+    let n2: Vec<String> = deck2.to_vec();
+    // `db` must be the caller's OWN Arc: the deck builders register per-copy
+    // card IDs via Arc::make_mut, and building on a temporary clone registers
+    // them on a deep copy that is thrown away, leaving dangling IDs (the
+    // deal's energy zone came up empty and the first play offer was wrong).
+    let (t1, t2) = build_templates(db, &n1, &n2);
+    let (engine_seed, _arena_seed) = game_seeds(base_seed, game);
+    rabuka_engine::rng::seed(engine_seed);
+    let mut gs = deal_from_templates(db, &t1, &t2);
+    let expected = gs.physical_card_multiset();
+    for (k, recorded) in actions.iter().enumerate() {
+        if let Err(error) = gs.check_card_conservation(&expected) {
+            return Ok(ReplayOutcome::Break {
+                at: k,
+                error: format!("BEFORE-ACTION {k}: {error}"),
+            });
+        }
+        // Restore the engine RNG to exactly where the recording run had it at
+        // this decision, so mid-game refresh shuffles match the original.
+        rabuka_engine::rng::restore(
+            recorded
+                .get("rng")
+                .and_then(Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+                .unwrap_or(0),
+        );
+        let action_value = recorded.get("action").cloned().unwrap_or(Value::Null);
+        let mut action: game_setup::Action = serde_json::from_value(action_value.clone())
+            .map_err(|e| format!("recorded action {k} does not deserialize: {e}"))?;
+        // `stage_area_index` is `#[serde(skip)]` on ActionParameters, so
+        // deserialization silently drops the lane the recorder re-injected
+        // into the JSON (audit_action). Without it `stage_area_from_parameters`
+        // falls back to the `stage_area` string (null in headless recordings)
+        // and the handler picks the first empty area — the wrong lane whenever
+        // the recorded play was a baton touch onto a specific occupied lane.
+        if let Some(index) = action_value
+            .get("parameters")
+            .and_then(|p| p.get("stage_area_index"))
+            .and_then(Value::as_u64)
+            .and_then(|v| u8::try_from(v).ok())
+        {
+            if let Some(params) = action.parameters.as_mut() {
+                params.stage_area_index = Some(index);
+            }
+        }
+        let legal = game_setup::generate_possible_actions(&gs);
+        // Legality comparison: fresh actions never serialize
+        // `stage_area_index` (serde skip), so drop the re-injected lane
+        // before matching — the lane is checked by execution, not here.
+        let mut match_value = action_value.clone();
+        if let Some(obj) = match_value.get_mut("parameters").and_then(Value::as_object_mut) {
+            obj.remove("stage_area_index");
+        }
+        let matches = legal
+            .iter()
+            .any(|a| serde_json::to_value(a).is_ok_and(|v| v == match_value));
+        if !matches {
+            return Ok(ReplayOutcome::Diverged { at: k });
+        }
+        if let Err(error) = game_setup::execute_action(&mut gs, &action) {
+            return Ok(ReplayOutcome::Break {
+                at: k,
+                error: format!("action {k} ({}) failed: {error}", action.action_type),
+            });
+        }
+        game_setup::settle_single_player_state(&mut gs);
+        if let Err(error) = gs.check_card_conservation(&expected) {
+            return Ok(ReplayOutcome::Break {
+                at: k + 1,
+                error,
+            });
+        }
+    }
+    Ok(ReplayOutcome::Clean)
+}
+
+/// Delta-debug a reproducing sequence: try removing each action in turn and
+/// keep every removal whose shorter sequence STILL breaks conservation.
+/// Sound because every trial re-applies the whole reduced prefix — a removed
+/// no-op cannot be distinguished from a removed load-bearing step except by
+/// re-running, and re-running is exactly what this does.
+///
+/// One pass, greedy: order is preserved (a reordered sequence is a different
+/// game), so the result is a subsequence, not a rewrite.
+fn shrink_sequence(
+    db: &mut Arc<CardDatabase>,
+    base_seed: u32,
+    game: u32,
+    deck1: &[String],
+    deck2: &[String],
+    actions: &[Value],
+) -> ArenaResult<(Vec<Value>, ReplayOutcome)> {
+    let mut current: Vec<Value> = actions.to_vec();
+    let mut i = 0;
+    while i < current.len() {
+        let mut trial = current.clone();
+        trial.remove(i);
+        let outcome = replay_sequence(db, base_seed, game, deck1, deck2, &trial)?;
+        if matches!(outcome, ReplayOutcome::Break { .. }) {
+            current = trial; // keep the shorter sequence, retry the same index
+        } else {
+            i += 1;
+        }
+    }
+    let outcome = replay_sequence(db, base_seed, game, deck1, deck2, &current)?;
+    Ok((current, outcome))
+}
+
+fn replay_failure(path: &std::path::Path, db: &mut Arc<CardDatabase>) -> ArenaResult<()> {
+    let doc: Value = serde_json::from_slice(&std::fs::read(path)?)?;
+    let base_seed = doc["base_seed"].as_u64().as_u32_or_err("base_seed")?;
+    let game = doc["game"].as_u64().as_u32_or_err("game")?;
+    let deck1: Vec<String> = serde_json::from_value(doc["deck1"].clone())?;
+    let deck2: Vec<String> = serde_json::from_value(doc["deck2"].clone())?;
+    let actions: Vec<Value> = serde_json::from_value(doc["actions"].clone())?;
+    eprintln!(
+        "REPLAY game={game} base_seed={base_seed} actions={} decks {}/{} entries",
+        actions.len(),
+        deck1.len(),
+        deck2.len()
+    );
+    match replay_sequence(db, base_seed, game, &deck1, &deck2, &actions)? {
+        ReplayOutcome::Break { at, error } => {
+            eprintln!("REPLAY reproduced: conservation broke after {at} actions");
+            eprintln!("REPLAY {error}");
+            eprintln!("REPLAY minimizing (one removal per trial, order preserved)…");
+            let (shrunk, outcome) =
+                shrink_sequence(db, base_seed, game, &deck1, &deck2, &actions)?;
+            let at = match outcome {
+                ReplayOutcome::Break { at, error } => {
+                    eprintln!("REPLAY minimized break after {at} actions: {error}");
+                    at
+                }
+                _ => {
+                    eprintln!("REPLAY minimized sequence did NOT reproduce — keeping the full one");
+                    actions.len()
+                }
+            };
+            eprintln!(
+                "REPLAY {} -> {} actions ({:.0}% of the original sequence)",
+                actions.len(),
+                shrunk.len(),
+                100.0 * shrunk.len() as f64 / actions.len().max(1) as f64
+            );
+            let mut out = doc.clone();
+            out["actions"] = json!(shrunk);
+            out["breaks_after"] = json!(at);
+            let out_path = path.with_extension("min.json");
+            std::fs::write(&out_path, serde_json::to_vec_pretty(&out)?)?;
+            eprintln!("REPLAY minimized recipe written to {}", out_path.display());
+            // A minimized repro that breaks is the deliverable; exit success so
+            // callers can distinguish "reproduced" from "diverged" in scripts.
+            Ok(())
+        }
+        ReplayOutcome::Clean => {
+            eprintln!(
+                "REPLAY all {} actions applied cleanly — the failure no longer reproduces \
+                 (the engine moved since the recipe was written; the file is stale)",
+                actions.len()
+            );
+            Ok(())
+        }
+        ReplayOutcome::Diverged { at } => {
+            eprintln!(
+                "REPLAY diverged at action {at}: the recorded action is no longer legal, \
+                 so earlier behaviour changed and the rest of the recipe is unreachable"
+            );
+            Ok(())
+        }
+    }
+}
+
+trait U32Field {
+    fn as_u32_or_err(&self, field: &str) -> ArenaResult<u32>;
+}
+
+impl U32Field for Option<u64> {
+    fn as_u32_or_err(&self, field: &str) -> ArenaResult<u32> {
+        self.and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| format!("failure file is missing a usable `{field}`").into())
+    }
+}
+
 fn game_seeds(base: u32, game: u32) -> (u32, u64) {
     let mixed = splitmix64(
         (u64::from(base) << 32) ^ u64::from(game).wrapping_mul(0x9E37_79B9_7F4A_7C15),
@@ -1758,6 +1973,18 @@ struct DecisionAudit {
     /// for a run that will throw it away - so with no `--audit` the audit
     /// path is skipped exactly as it was when the stream was a live file.
     audit_on: bool,
+    /// The physical card multiset at deal time. Checked after every action:
+    /// a batch move that forgets its source, or a drain that pushes twice,
+    /// must fail the game instead of quietly changing the deck's contents.
+    conservation: Option<std::collections::BTreeMap<i16, usize>>,
+    /// Every chosen action, in order, serialized. Written to the failure file
+    /// when a conservation check aborts the game, so `--replay` can re-apply
+    /// exactly this sequence and the first breaking step IS the minimized
+    /// repro — no bot re-derivation, no re-derivation drift.
+    history: Vec<Value>,
+    /// Deal identity for the failure file: base seed, game index, and the two
+    /// deck lists. `None` for callers that do not set it (batch runs).
+    replay_meta: Option<Value>,
 }
 
 fn write_jsonl(writer: &mut impl Write, value: &Value) -> ArenaResult<()> {
@@ -1851,6 +2078,12 @@ impl DecisionAudit {
         chosen: &game_setup::Action,
     ) -> ArenaResult<()> {
         self.decision += 1;
+        // The engine RNG is global and is consumed by settles, triggers and bot
+        // search between decisions, so the action list alone does NOT pin the
+        // game: a mid-game refresh shuffles with whatever state the stream is
+        // in. Recording the checkpoint at the top of each decision and
+        // restoring it in `--replay` makes the recipe exact regardless.
+        let rng_state = rabuka_engine::rng::checkpoint();
         // Events are buffered per game and written in game order by the merge
         // step. A parallel run finishes games out of order, and a JSONL audit
         // that interleaves two games is not a replay of either; the file this
@@ -1861,6 +2094,34 @@ impl DecisionAudit {
         // Cleared per action so `cost_paid` describes THIS decision and nothing
         // else — a play only sets it after the cost is actually charged.
         gs.last_play_cost_paid = None;
+        // Checked on BOTH sides of the action. Before the action it catches a
+        // corruption introduced between decisions (a settle, a trigger, a
+        // phase advance); after it names the action that caused one. Without
+        // the pre-check a between-decision break would be blamed on whatever
+        // action happened to run next.
+        if let Some(expected) = &self.conservation {
+            if let Err(error) = gs.check_card_conservation(expected) {
+                let message = format!(
+                    "ARENA game={} decision={} action={}: BEFORE-ACTION: {}",
+                    self.game, self.decision, chosen.action_type, error
+                );
+                self.write_failure_file(&message);
+                return Err(std::io::Error::new(std::io::ErrorKind::Other, message).into());
+            }
+        }
+        // The lane travels in `stage_area_index`, which is `#[serde(skip)]` on
+        // ActionParameters — a plain serialization drops it, and a replay then
+        // resolves the play into the first empty area instead of the recorded
+        // lane (wrong baton-touch replacement, "no member in target area").
+        // Re-inject it exactly like audit_action does for the event stream.
+        let mut chosen_value = serde_json::to_value(chosen).unwrap_or(Value::Null);
+        if let Some(index) = chosen.parameters.as_ref().and_then(|p| p.stage_area_index) {
+            chosen_value["parameters"]["stage_area_index"] = json!(index);
+        }
+        self.history.push(json!({
+            "rng": rng_state,
+            "action": chosen_value,
+        }));
         let result = game_setup::execute_action(gs, chosen);
         if let Err(error) = &result {
             self.errors += 1;
@@ -1882,7 +2143,51 @@ impl DecisionAudit {
             }));
         }
         game_setup::settle_single_player_state(gs);
+        if let Some(expected) = &self.conservation {
+            if let Err(error) = gs.check_card_conservation(expected) {
+                let message = format!(
+                    "ARENA game={} decision={} action={}: {}",
+                    self.game, self.decision, chosen.action_type, error
+                );
+                self.write_failure_file(&message);
+                return Err(std::io::Error::new(std::io::ErrorKind::Other, message).into());
+            }
+        }
         Ok(())
+    }
+
+    /// Persist the exact replay recipe for this failure: base seed, game
+    /// index, both deck lists, and every action taken up to and including the
+    /// one that broke the invariant. `--replay <file>` re-applies the
+    /// sequence step by step and stops at the FIRST breaking decision, which
+    /// is the minimized repro — nothing after the break can matter.
+    fn write_failure_file(&self, message: &str) {
+        let Some(meta) = &self.replay_meta else {
+            return;
+        };
+        let mut doc = meta.clone();
+        doc["error"] = json!(message);
+        doc["actions"] = json!(self.history);
+        let path = std::path::PathBuf::from(format!("arena_failure_g{}.json", self.game));
+        // This runs on the failure path itself: a write error must not mask
+        // the conservation break that triggered it, so it reports and moves on.
+        let payload = match serde_json::to_vec_pretty(&doc) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                eprintln!("ARENA could not serialize failure recipe: {e}");
+                return;
+            }
+        };
+        match std::fs::write(&path, payload) {
+            Ok(()) => eprintln!(
+                "ARENA failure recipe written to {} ({} actions) — replay with: \
+                 cargo run --bin bot_arena -- --replay {}",
+                path.display(),
+                self.history.len(),
+                path.display()
+            ),
+            Err(e) => eprintln!("ARENA could not write failure recipe: {e}"),
+        }
     }
 }
 
@@ -1990,6 +2295,11 @@ struct Matchup<'a> {
     logs: bool,
     snapshots: Option<&'a std::path::Path>,
     deck_name: &'a str,
+    /// The raw deck lists the templates were built from. Recorded in the
+    /// failure file so `--replay` can rebuild the exact deal without knowing
+    /// the deck names.
+    deck_nums1: &'a [String],
+    deck_nums2: &'a [String],
 }
 
 /// One finished game as pure data - the unit lanes hand back and the merge
@@ -2091,6 +2401,13 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
         }));
     }
     let mut gs = deal_from_templates(db, m.t1, m.t2);
+    decisions.conservation = Some(gs.physical_card_multiset());
+    decisions.replay_meta = Some(json!({
+        "base_seed": m.base_seed,
+        "game": game,
+        "deck1": m.deck_nums1,
+        "deck2": m.deck_nums2,
+    }));
     let mut captured_turns = std::collections::HashSet::new();
     let mut end_reason = "iteration_cap";
     // Archetype detection runs once per game over the full own decklist.
@@ -2962,6 +3279,7 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             check_p: false,
             env: Vec::new(),
             batch: None,
+            replay: None,
         };
         let m = Matchup {
             db: &db,
@@ -2978,6 +3296,8 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             logs: false,
             snapshots: None,
             deck_name: id,
+            deck_nums1: &n1,
+            deck_nums2: &n2,
         };
         let mut audit = None;
         let stats = run_and_merge(&job_options, &m, &mut audit)?;
@@ -3063,6 +3383,12 @@ fn main() -> ArenaResult<()> {
     }
     rabuka_engine::core::runtime_flags::set_action_display(false);
     rabuka_engine::core::runtime_flags::set_logging_enabled(options.logs || options.audit.is_some());
+    if let Some(path) = options.replay.clone() {
+        // Replay mode: the deal is rebuilt from the failure file, not from the
+        // CLI, so the option's other arguments are ignored by design.
+        let mut db = fresh_database();
+        return replay_failure(&path, &mut db);
+    }
     if options.batch.is_some() {
         return run_batch_jobs(&options);
     }
@@ -3204,6 +3530,8 @@ fn main() -> ArenaResult<()> {
         logs,
         snapshots: options.snapshots.as_deref(),
         deck_name,
+        deck_nums1: &nums,
+        deck_nums2: &nums2,
     };
     let RunStats {
         games,

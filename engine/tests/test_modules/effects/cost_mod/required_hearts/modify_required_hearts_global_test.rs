@@ -6,7 +6,20 @@
 ///         成功させるための必要ハートがheart00多くなる。
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
+use rabuka_engine::turn::TurnEngine;
 use rabuka_engine::zones::MemberArea;
+
+/// The 登場 print reads 「**相手のライブ開始時**、…ライブカード1枚は…必要ハートが
+/// heart0多くなる」. The timing phrase is the effect's trigger, not a condition
+/// evaluated at debut: nothing may change when the card is played, and the
+/// penalty lands on the opponent's next live start against a live card that
+/// exists **then** (including one set after the debut).
+fn fire_opponent_live_start(game: &mut TestGame) {
+    TurnEngine::trigger_live_start_abilities(&mut game.state, "p2");
+    let pid = game.state.player2.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
+    game.drain_choices_strict(&[], &[]);
+}
 
 /// Wien on stage, opponent has 1 live card → heart00 requirement increases by 1.
 #[test]
@@ -175,13 +188,25 @@ fn riko_bp5_condition_met_increases_opponent_hearts() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
 
+    let mod_at_debut = game
+        .state
+        .mods
+        .get_need_heart_modifier(opp_live, HeartColor::Heart00);
+    assert_eq!(
+        mod_at_debut, 0,
+        "「相手のライブ開始時」 defers the penalty: the opponent's live card \
+         must be untouched at the moment Riko debuts, got {mod_at_debut}"
+    );
+
+    fire_opponent_live_start(&mut game);
+
     let mod_val = game
         .state
         .mods
         .get_need_heart_modifier(opp_live, HeartColor::Heart00);
     assert_eq!(
         mod_val, 1,
-        "Condition met (heart05=5): Riko should increase opponent's heart00 by 1"
+        "Condition met (heart05=5): opponent's next live start raises heart00 by exactly 1, got {mod_val}"
     );
 }
 
@@ -232,6 +257,21 @@ fn riko_bp5_condition_met_increases_exactly_one_opponent_live_card() {
     game.play_to_stage(riko_bp5, MemberArea::RightSide);
     game.drain_choices();
 
+    let debut_total = [opp_live_a, opp_live_b]
+        .iter()
+        .map(|&live| {
+            game.state
+                .mods
+                .get_need_heart_modifier(live, HeartColor::Heart00)
+        })
+        .sum::<i16>();
+    assert_eq!(
+        debut_total, 0,
+        "nothing may be modified before the opponent's live start"
+    );
+
+    fire_opponent_live_start(&mut game);
+
     let mod_a = game
         .state
         .mods
@@ -247,10 +287,47 @@ fn riko_bp5_condition_met_increases_exactly_one_opponent_live_card() {
     assert_eq!(
         mod_a + mod_b,
         1,
-        "ライブカード1枚は… — exactly ONE opponent live card gains +1 heart00; \
-         got {mod_a} on the first and {mod_b} on the second (a zone-wide sweep \
-         gives (1, 1), which the two single-card tests above cannot distinguish \
-         from the printed scope)"
+        "ライブカード1枚は… — exactly ONE opponent live card gains +1 heart00 at \
+         the opponent's live start; got {mod_a} on the first and {mod_b} on the \
+         second (a zone-wide sweep gives (1, 1), which the single-card tests \
+         above cannot distinguish from the printed scope)"
+    );
+}
+
+/// A live card set AFTER the debut must still be the one hit: the printed
+/// timing resolves the 「1枚」 against the zone at the opponent's live start,
+/// not against the zone at the instant Riko was played.
+#[test]
+fn riko_bp5_live_card_set_after_debut_is_the_one_modified() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chika = game.id("PL!S-sd1-001-SD"); // heart05=2
+    let riko_sd = game.id("PL!S-sd1-011-SD"); // heart05=2
+    let riko_bp5 = game.id("PL!S-bp5-011-N"); // heart05=1
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage[0] = chika;
+    game.state.player1.stage.stage[1] = riko_sd;
+    // Deliberately NO opponent live card yet at debut time.
+    game.add_to_hand(riko_bp5);
+    game.add_to_hand(filler);
+    game.give_energy(10);
+
+    game.play_to_stage(riko_bp5, MemberArea::RightSide);
+    game.drain_choices_strict(&[], &[]);
+
+    let late_live = game.id("PL!-sd1-020-SD");
+    game.state.player2.live_card_zone.cards.push(late_live);
+
+    fire_opponent_live_start(&mut game);
+
+    assert_eq!(
+        game.state
+            .mods
+            .get_need_heart_modifier(late_live, HeartColor::Heart00),
+        1,
+        "the live card placed after the debut is in the zone at the opponent's live start"
     );
 }
 
@@ -280,12 +357,14 @@ fn riko_bp5_condition_not_met_does_nothing() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
 
+    fire_opponent_live_start(&mut game);
+
     let mod_val = game
         .state
         .mods
         .get_need_heart_modifier(opp_live, HeartColor::Heart00);
     assert_eq!(
         mod_val, 0,
-        "Condition not met (heart05=3): no modifier should be applied"
+        "Condition not met (heart05=3): no modifier should be applied at the opponent's live start"
     );
 }

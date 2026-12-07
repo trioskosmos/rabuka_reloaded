@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-07T18:39:02.478894",
+  "generated_at": "2026-12-07T22:15:31.718674",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "00566d63",
+  "engine_commit": "06a6b28a",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -38731,7 +38731,8 @@
           "any_location": true,
           "card_type": "live_card",
           "self_target": true,
-          "source": "discard"
+          "source": "discard",
+          "destination": "live_card_zone"
         },
         "action": "modify_required_hearts",
         "heart_colors": [
@@ -40174,7 +40175,8 @@
         "heart_colors": [
           "heart00"
         ],
-        "value": 1
+        "value": 1,
+        "timing_condition": "opponent_live_start"
       }
     },
     {
@@ -40210,7 +40212,8 @@
         "heart_colors": [
           "heart00"
         ],
-        "value": 1
+        "value": 1,
+        "timing_condition": "opponent_live_start"
       }
     },
     {
@@ -45257,7 +45260,8 @@
               "operator": ">=",
               "location": "live_card_zone",
               "aggregate": "total",
-              "type": "score_threshold_condition"
+              "type": "score_threshold_condition",
+              "self_target": true
             },
             "action": "modify_score",
             "value": 1,

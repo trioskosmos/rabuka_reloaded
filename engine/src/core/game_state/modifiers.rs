@@ -1,5 +1,7 @@
 use crate::core::constants::CountCast;
-use super::{GameState, RevealType, RevealedCardMeta};
+use super::{
+    GameState, PendingOpponentLiveStartHeartMod, RevealType, RevealedCardMeta,
+};
 #[cfg(feature = "no_std")]
 use alloc::{
     boxed::Box,
@@ -3043,6 +3045,82 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                 }
                 target.additive += entry.additive;
             }
+        }
+    }
+
+    /// Apply the heart increases that 登場 abilities dated
+    /// 「相手のライブ開始時」 parked when they resolved.
+    ///
+    /// Called at the TOP of every live-start scan, before any live-start
+    /// ability is evaluated, so both the 「1枚」 selection and any ability
+    /// that reads a live card's requirements see the penalty. Entries for
+    /// other players stay queued for their own live start.
+    pub fn apply_pending_live_start_heart_mods(&mut self, player_id: &str) {
+        if self.pending_opponent_live_start_heart_mods.is_empty() {
+            return;
+        }
+        let mut due = SmallVec::<[PendingOpponentLiveStartHeartMod; 2]>::new();
+        let mut i = 0;
+        while i < self.pending_opponent_live_start_heart_mods.len() {
+            if self.pending_opponent_live_start_heart_mods[i].player_id.as_str() == player_id {
+                due.push(self.pending_opponent_live_start_heart_mods.remove(i));
+            } else {
+                i += 1;
+            }
+        }
+        if due.is_empty() {
+            return;
+        }
+
+        for pending in due {
+            let card_ids: SmallVec<[i16; 2]> = {
+                let player = if player_id == self.player1.id {
+                    &self.player1
+                } else {
+                    &self.player2
+                };
+                let take = pending.card_count.map_or(usize::MAX, |n| n as usize);
+                player
+                    .live_card_zone
+                    .cards
+                    .iter()
+                    .copied()
+                    .take(take)
+                    .collect()
+            };
+            if card_ids.is_empty() {
+                log::debug!(
+                    "[DEFERRED_HEART_MOD] player={} has no live card at its live start",
+                    player_id
+                );
+                continue;
+            }
+            let delta = pending.value as i16;
+            for hc in &pending.colors {
+                let color = crate::card::parse_heart_color(hc);
+                for &card_id in &card_ids {
+                    self.mods.add_need_heart_modifier(card_id, color, delta);
+                    self.record_ability_application(
+                        pending.source_card_id,
+                        pending.effect_text.clone(),
+                        "need_heart_mod",
+                        card_id,
+                        Some(color.index().u8_count()),
+                        delta,
+                    );
+                }
+            }
+            self.push_rule_log_fmt(format_args!(
+                "{}: [[log_required_hearts_std:op=increase,value={}]] (deferred to live start)",
+                player_id, pending.value
+            ));
+            log::debug!(
+                "[DEFERRED_HEART_MOD] applied player={} value={} colors={:?} cards={:?}",
+                player_id,
+                pending.value,
+                pending.colors,
+                card_ids
+            );
         }
     }
 

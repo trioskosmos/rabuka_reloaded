@@ -742,6 +742,22 @@ impl super::TurnEngine {
         //   were removed from revealed_cards and MUST NOT be drained a second time.
         // - Cards newly revealed by re-yell / additional yell MUST be drained to
         //   waitroom at the end of check_live_success.
+        // - Cards revealed IN PLACE MUST NOT be drained at all. `revealed_cards`
+        //   is not "the cards that were yelled" — it is "the cards the UI should
+        //   show as revealed", and a reveal that does not MOVE a card lands in
+        //   it too. 「…を1枚まで公開して手札に加えてもよい」 (PL!SP-bp1-005-R 葉月
+        //   恋) reveals the card AND puts it in hand; draining it pushed a copy
+        //   into the waitroom while the original stayed in hand — exactly what
+        //   the arena's card-conservation gate caught on a real game
+        //   (`card 2903: expected 1, found 2 at ["p1.hand", "p1.waitroom"]`).
+        //   The discriminator is the reveal KIND, not zone membership: a card
+        //   id is shared by every copy of a print, so "is this id still in some
+        //   zone" cannot tell the yelled copy apart from its siblings still in
+        //   the deck. `RevealType::Ability` / `RevealType::Cost` mark reveals
+        //   that leave the card where it is (or move it themselves, in which
+        //   case it is already in a zone and draining would duplicate it);
+        //   `Yell` / `ReYell` / `Untracked` mark cards that were taken off the
+        //   deck and are in limbo until this drain.
         let performer_seat = game_state.seat_index_by_id(&performer_id);
         resolution_zone.cards.clear();
         resolution_zone.owners.clear();
@@ -751,7 +767,17 @@ impl super::TurnEngine {
                 .get(idx)
                 .and_then(|m| m.owner)
                 .is_none_or(|o| o == performer_seat);
-            if owned {
+            let revealed_in_place = game_state
+                .revealed_card_meta
+                .get(idx)
+                .is_some_and(|m| {
+                    matches!(
+                        m.reveal_type,
+                        crate::game_state::RevealType::Ability
+                            | crate::game_state::RevealType::Cost
+                    )
+                });
+            if owned && !revealed_in_place {
                 resolution_zone.add_card_for_owner(cid, performer_seat);
             }
         }

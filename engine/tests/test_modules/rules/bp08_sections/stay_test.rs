@@ -8,6 +8,7 @@
 //!   コスト9以上のブレードハートを持たない『虹ヶ咲』のメンバーカードがある
 //!   場合、このカードのスコアを＋１する。
 use crate::helpers::*;
+use rabuka_engine::card::HeartColor;
 use rabuka_engine::core::types::AbilityTrigger;
 
 const FILLER: &str = "PL!-sd1-010-SD";
@@ -59,6 +60,45 @@ fn stay_fire(top_five: &[&str], sixth: Option<&str>) -> (i16, i16, usize) {
         live,
         game.state.player1.waitroom.cards.len(),
     )
+}
+
+/// Stay's OTHER printing (ab#0) has no behavioural test at all:
+/// 「このカードが**控え室からライブカード置き場に置かれたとき**、このカードの
+/// 必要ハートをheart00 heart00 heart00減らす」.
+///
+/// The parsed condition is a `card_count_condition` with `trigger_event:
+/// zone_change`, `source: discard`, `self_target: true`. Drive the real movement
+/// path (typed event + actual zone change), not a manual ability fire, so a
+/// watcher that ignores the FROM zone cannot pass.
+#[test]
+fn stay_placed_from_waitroom_into_live_zone_reduces_its_own_need_heart_by_three() {
+    let mut game = setup();
+    let stay = game.id(STAY);
+    game.assert_card_identity(stay, STAY);
+    game.state.player1.waitroom.cards.push(stay);
+
+    let before = game
+        .state
+        .mods
+        .get_need_heart_modifier(stay, HeartColor::Heart00);
+    assert_eq!(before, 0, "fixture: no pre-existing heart modifier");
+
+    game.state
+        .push_movement_event(stay, "discard", "live_card_zone", None, "p1", true);
+    game.state.player1.waitroom.cards.retain(|c| *c != stay);
+    game.state.player1.live_card_zone.cards.push(stay);
+    game.state.dispatch_event_scan("p1", &[stay]);
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
+    game.drain_choices_strict(&[], &[]);
+
+    assert_eq!(
+        game.state
+            .mods
+            .get_need_heart_modifier(stay, HeartColor::Heart00),
+        -3,
+        "控え室からライブカード置き場に置かれたとき: own heart00 requirement -3"
+    );
 }
 
 #[test]

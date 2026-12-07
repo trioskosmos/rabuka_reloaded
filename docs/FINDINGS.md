@@ -23,6 +23,128 @@ _No open rows._ The Q288/Q289 row that claimed no exercisable card pair was
 
 ### Closed rows
 
+### 「公開して手札に加える」 — in-place reveals drained to the waitroom (FOUND BY THE CONSERVATION GATE, FIXED 2026-12-07)
+
+- Print: `PL!SP-bp1-005-R` 葉月 恋, 登場 — 「自分のデッキの上からカードを5枚見る。
+  その中から『Liella!』のカードを1枚まで**公開して手札に加えて**もよい」.
+- `revealed_cards` is not "the cards that were yelled" — it is "the cards the UI
+  should show as revealed", and a reveal that does not MOVE a card lands in it
+  too. `execute_performance_phase` rebuilt the resolution zone from
+  `revealed_cards` wholesale and let `check_live_success` drain it to the
+  waitroom, so every in-place reveal during a live produced a phantom duplicate:
+  the original stayed in hand while a second copy went to the discard pile.
+- Found by the arena's card-conservation gate on its first real run:
+  `card 2903: expected 1, found 2 at ["p1.hand", "p1.waitroom"]` at
+  `decision=27 action=confirm_live_card_set`. Triage chain: pre-action check
+  pinned the break inside the action window → per-phase stepping pinned it to
+  `FirstAttackerPerformance -> SecondAttackerPerformance` → a drain probe showed
+  `card=2903 in_hand=true` → the reconcile probe showed
+  `revealed=[2903] metas=[(source=PL!SP-bp1-005-R, "ability")]` with 2903 in hand.
+- Fix: the reconcile skips entries whose `RevealType` is `Ability` or `Cost`
+  (reveals that leave the card where it is, or move it themselves). `Yell` /
+  `ReYell` / `Untracked` — cards actually taken off the deck — still drain.
+  Zone membership was tried first and REJECTED: a card id is shared by every
+  copy of a print, so "is this id still in a zone" cannot tell the yelled copy
+  from its siblings still in the deck, and the guard test below fails on it.
+- Pinned in `live_reveal_into_hand_not_drained_test.rs` with BOTH halves: 恋's
+  debut reveals a Liella! card into hand, the live runs, and the card must still
+  be in hand and absent from the waitroom; plus a guard that a yelled deck card
+  still reaches the waitroom, so the fix cannot regress into "never drain".
+  Suite: 5091 passed / 0 failed. Arena clean on 5 seeds × 8 games. Trigger-path
+  ratchet 190 → 189 (恋's own path is now directly driven).
+
+### Arena failure recipes lost `stage_area_index` through serde skip (TOOLING, FIXED 2026-12-07)
+
+- The seeded replay (`--replay`) diverged from the recording at a baton-touch
+  play: the original resolved the recorded lane, the replay fell back to the
+  first empty area and failed with "Cannot baton touch - no member in target
+  area" from a byte-identical pre-state.
+- Root cause: the lane travels ONLY in `ActionParameters::stage_area_index`,
+  which is `#[serde(skip)]` — invisible to serialization AND deserialization —
+  while `stage_area` (the string) is null in headless recordings.
+  `stage_area_from_parameters` resolves from the index first. The recorder's
+  history entries used a plain `serde_json::to_value(chosen)`, so the written
+  recipe had no lane at all; the replay's `from_value` then re-produced a
+  laneless action. (The engine itself was correct both times — this is a
+  recipe-fidelity defect, not an engine defect.)
+- Fix: the recorder re-injects `stage_area_index` into every history entry
+  (mirroring `audit_action`), and the replay re-hydrates it from the JSON
+  after deserialization, stripping it before the legality byte-match since
+  freshly generated actions never serialize the skip field. Both recorded
+  recipes (g1 27 actions, g2 46 actions) now reproduce their original
+  conservation breaks at the identical step with the identical error.
+  Write-up: TEST_AUDIT_PLAN.md, "Failure recipes".
+
+### Certification engine hashes were line-ending sensitive (TOOLING, FIXED 2026-12-07)
+
+- `certify_abilities.py` hashed engine files over raw bytes, so an editor
+  round trip that flipped `engine/src/turn/phases.rs` between LF and CRLF
+  invalidated entry 572 with zero content change, while two entries pinned
+  on the opposite ending invalidated the moment hashing was normalized.
+- Fix: `sha256_engine_file` hashes LF-normalized bytes, and the three mixed-
+  ending registry entries were re-recorded with it. Content-only invalidation:
+  the hash tracks the dispatch arm's logic, not the checkout's line-ending
+  policy.
+
+### `PL!SP-pb2-048-L` Distortion — 「このカード」 heart gate summed the whole zone (FIXED 2026-12-07)
+
+- Print: ライブ開始時, after the per-CatChu heart00−2 / heart02+1 modifications,
+  **this card's** heart02 requirement ≥ 9 → score +1.
+- The parsed `score_threshold_condition` reached the generic aggregate-total
+  heart path, which summed heart02 need over every card in BOTH the live and
+  success zones. An unrelated ability-free live card with heart02 2 pushed
+  Distortion's own 7 to 9 and granted the score.
+- Fix: the parser now marks 「このカードの必要ハート…」 aggregate conditions
+  `self_target: true` (one unique ability affected); `check_aggregate_total`'s
+  live/success branch keeps only the activating card for that flag.
+- Pinned in `live_success_distortion_heart_requirement_test.rs` with a second
+  ability-free live card in the zone. Suite: 5089 passed / 0 failed.
+
+### `PL!N-bp8-030-L` Stay — 「控え室からライブカード置き場に置かれたとき」 lost its destination (FIXED 2026-12-07)
+
+- Print: 自動, when THIS CARD is placed from the waitroom into the live-card zone,
+  its own heart00 requirement is reduced by 3.
+- `_try_zone_placement` recognised the から…に置かれた event and set
+  `source: "discard"`, but `_ZONE_TO_PHRASES` did not list
+  `ライブカード置き場`. The parsed condition therefore had no `destination`.
+  With only a source, `evaluate_card_count_condition` fell through to a plain
+  zone count (`any_location`, empty location) and saw zero cards, so the effect
+  never fired even though `CardMoved { Discard → LiveCardZone }` was emitted.
+- Fix: added `ライブカード置き場 → live_card_zone` to `_ZONE_TO_PHRASES`.
+  Corpus blast radius was exactly one unique ability before the change (the two
+  Riko/璃奈 live-zone → discard clauses already resolved `discard` correctly).
+- Pinned in `stay_test.rs` by driving the real movement-event scan and asserting
+  the card's own `HeartColor::Heart00` modifier is −3. Suite: 5088 passed / 0 failed.
+
+### `PL!SP-pb2-046-L` Butterfly Wing — suppression applied to the whole live-start scan (FIXED 2026-12-07)
+
+- Print: 「自分の**ステージにいるメンバー**が持つライブ開始時能力は発動しない」.
+- `is_trigger_suppressed` returned one boolean for the player and
+  `trigger_live_start_abilities` returned early, so a DIFFERENT LIVE CARD in the
+  same live zone lost its own ライブ開始時 ability as well.
+- Fix: the flag now skips only `position.is_some()` (stage) candidates; live
+  cards stay in the scan. `is_trigger_suppressed`'s doc now states it answers
+  "the rule is in play", not "everything is suppressed".
+- Pinned in `butterfly_wing_suppress_test.rs`: Special Color's live-start
+  set-blade fires beside Butterfly Wing, while 鬼塚夏美's stage-member live-start
+  remains suppressed (positive control).
+
+### `PL!S-bp5-010-N` / `PL!S-bp5-011-N` — 「相手のライブ開始時」 discarded, modifier applied at debut (FIXED 2026-12-07)
+
+- Print: 登場, if own stage has ≥5 heart02 / heart05, **at the opponent's next
+  live start** one of that player's live cards gets +1 heart00 requirement.
+- Parser `_set_global_modifier_fields` kept the amount and the 「1枚」 scope but
+  dropped the timing phrase, so dispatch modified the opponent's live zone
+  immediately. A live card set after the debut escaped the penalty entirely.
+- Fix: corpus now carries `timing_condition: "opponent_live_start"` on exactly
+  these two abilities; dispatch parks a `PendingOpponentLiveStartHeartMod`,
+  and `GameState::apply_pending_live_start_heart_mods` resolves 「1枚」 against
+  the live zone at that player's next live start, before any live-start ability
+  is scanned.
+- Pinned in `modify_required_hearts_global_test.rs` and
+  `rina_debut_opponent_live_card_heart_increase_test.rs`: nothing at debut,
+  exactly one card at live start, and a card set after the debut is the one hit.
+
 ### Q295 / Q304 / Q305 / Q319 — a cost changed by 常時 is what later abilities see (FIXED 2026-11-24)
 
 - **Q295** — `LL-bp2-001-R＋`'s printed 20 is reduced to 10 by its own hand-size aura;

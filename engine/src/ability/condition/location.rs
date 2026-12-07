@@ -430,6 +430,21 @@ impl<'a> ConditionContext<'a> {
                 Some(Zone::LiveCardZone) | Some(Zone::SuccessLiveZone) => {
                     let mut cards: Vec<i16> = player.live_card_zone.cards.to_vec();
                     cards.extend(player.success_live_card_zone.cards.iter().copied());
+                    // 「このカードの必要ハート…」 (ディストーション) is a
+                    // self-scoped total, not a zone-wide one. Without this
+                    // restriction the same aggregate path sums every live and
+                    // success card, so an unrelated live card's heart02 could
+                    // close this card's own >=9 gate.
+                    if condition.get_self_target() == Some(true) {
+                        if let Some(activating) = self.activating_card_id {
+                            cards.retain(|&cid| cid == activating);
+                        }
+                        log::debug!(
+                            "[AGGREGATE_TOTAL] self_only=true card={:?} candidates={:?}",
+                            self.activating_card_id,
+                            cards
+                        );
+                    }
                     // If an operator is set (e.g. >=), sum all heart colors and compare
                     if let Some(op) = condition.get_operator() {
                         let total_need: u8 = self

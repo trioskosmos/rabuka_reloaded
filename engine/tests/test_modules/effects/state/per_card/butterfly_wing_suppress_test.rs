@@ -1,5 +1,95 @@
 use crate::helpers::*;
+use rabuka_engine::turn::TurnEngine;
 use rabuka_engine::zones::MemberArea;
+
+fn fire_p1_live_start(game: &mut TestGame) {
+    TurnEngine::trigger_live_start_abilities(&mut game.state, "p1");
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
+    game.drain_choices_strict(&[], &[]);
+}
+
+/// Butterfly Wing prints 「自分の**ステージにいるメンバー**が持つライブ開始時能力は
+/// 発動しない」. The suppressed set is stage members — not every card in the
+/// live-start scan. A OTHER LIVE CARD sitting beside it in the live zone keeps
+/// its own ライブ開始時 ability.
+///
+/// `is_trigger_suppressed` currently answers one boolean for the whole scan, so
+/// the live card's ability is silenced too. Special Color `PL!SP-bp4-025-L`
+/// gives a clean observable: its live-start sets the centre Liella!'s blade
+/// modifier to 3.
+#[test]
+fn butterfly_wing_does_not_suppress_another_live_cards_live_start() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let butterfly = game.id("PL!SP-pb2-046-L");
+    let special_color = game.id("PL!SP-bp4-025-L");
+    let center_liella = game.id("PL!SP-bp5-006-R"); // Liella!, blade 4
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.assert_card_identity(butterfly, "PL!SP-pb2-046-L");
+    game.assert_card_identity(special_color, "PL!SP-bp4-025-L");
+    assert!(
+        game.db
+            .get_card(special_color)
+            .is_some_and(|c| c.abilities.iter().any(|a| a.with_ability(|a| a
+                .triggers
+                .as_ref()
+                .is_some_and(|t| t.contains("ライブ開始時"))))),
+        "fixture: Special Color must carry a live-start ability"
+    );
+
+    game.state.player1.stage.stage = [filler, center_liella, filler];
+    game.state.player1.live_card_zone.cards.clear();
+    game.state.player1
+        .live_card_zone
+        .cards
+        .extend_from_slice(&[butterfly, special_color]);
+
+    fire_p1_live_start(&mut game);
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(center_liella),
+        3,
+        "the live card's own live-start ability is outside 「ステージにいるメンバー」 \
+         and must still fire; got modifier {}",
+        game.state.mods.get_blade_modifier(center_liella)
+    );
+}
+
+/// Positive control: the stage-member half of the print still suppresses.
+/// 鬼塚夏美's live-start activates two energy; with Butterfly Wing in the live
+/// zone that must not happen.
+#[test]
+fn butterfly_wing_still_suppresses_stage_member_live_start() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let butterfly = game.id("PL!SP-pb2-046-L");
+    let mei = game.id("PL!SP-pb1-007-R");
+    let filler = game.id("PL!-sd1-010-SD");
+    let ecard = game.id("LL-E-001-SD");
+
+    game.state.player1.stage.stage = [filler, mei, filler];
+    game.state.player1.live_card_zone.cards.clear();
+    game.state.player1
+        .live_card_zone
+        .cards
+        .push(butterfly);
+    for _ in 0..2 {
+        game.state.player1.energy_zone.cards.push(ecard);
+    }
+    game.state.player1.energy_zone.set_active_count(0);
+
+    fire_p1_live_start(&mut game);
+
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        0,
+        "stage members' live-start abilities must remain suppressed"
+    );
+}
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     for _ in 0..5 {

@@ -157,7 +157,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/characterization/zero_tested_action_types_test.rs` | `natsumi_sunshine_paying_nothing_grants_no_score` | 346 |  |
 
-## similar_cards (54)
+## similar_cards (55)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -181,6 +181,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/effects/look_select/per_card/live_success_distortion_heart_requirement_test.rs` | `<file>` | 1 | PL!SP-bp1-012-N, PL!SP-bp4-012-N |
 | `engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs` | `<file>` | 1 | PL!S-bp2-001-R, PL!S-pb1-001-R |
 | `engine/tests/test_modules/effects/score/card_score/success_count_revealed_score_live_pl_sp_bp5_023_l_test.rs` | `<file>` | 1 | PL!SP-bp1-023-L, PL!SP-bp5-023-L |
+| `engine/tests/test_modules/effects/score/live_total/nozomi_bp6_007_reveal_top_no_blade_member_test.rs` | `<file>` | 1 | PL!-bp3-001-P, PL!-bp6-001-P |
 | `engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs` | `<file>` | 1 | PL!HS-bp1-021-L, PL!HS-bp2-021-L |
 | `engine/tests/test_modules/effects/state/per_card/either_or_state_change_test.rs` | `<file>` | 1 | PL!N-bp4-008-R, PL!N-pb1-008-R |
 | `engine/tests/test_modules/effects/state/wait_activation/pb2_live_start_bibi_only_waits_opponent_cost_two_pl_pb2_024_n_test.rs` | `<file>` | 1 | PL!SP-bp1-014-N, PL!SP-pb1-014-N |
@@ -227,13 +228,15 @@ _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity p
 | `engine/tests/test_modules/rules/bp08_sections/common.rs` | `<file>` | 1 | PL!N-bp1-003-P, PL!N-bp8-003-P |
 | `engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs` | `<file>` | 1 | PL!HS-bp2-002-P, PL!HS-bp5-002-P |
 
-## duplicate_stage_id (1)
+## duplicate_stage_id (3)
 
 _the same card INSTANCE in two stage slots (`stage.stage = [filler, y, filler]`) — not a legal board; anything that counts members or dedupes by name measures a board that cannot occur, so use a second `new_id`_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/effects/position/area_move/formation_change_test.rs` | `formation_change_with_duplicated_stage_id_keeps_every_member` | 133 | a in 2 slots |
+| `engine/tests/test_modules/effects/state/per_card/butterfly_wing_suppress_test.rs` | `butterfly_wing_does_not_suppress_another_live_cards_live_start` | 21 | filler in 2 slots |
+| `engine/tests/test_modules/effects/state/per_card/butterfly_wing_suppress_test.rs` | `butterfly_wing_still_suppresses_stage_member_live_start` | 64 | filler in 2 slots |
 
 ## count_inequality_only (0)
 

@@ -224,6 +224,32 @@ fn a_non_mus_member_produces_no_bonus() {
     );
 }
 
+/// POSITIVE: one differently-named μ's member on stage must pay exactly +1 to
+/// 僕たちはひとつの光 itself. This is the case the file header records as open.
+#[test]
+fn one_distinct_mus_member_grants_one_score_to_this_live() {
+    assert_eq!(
+        score_with(&[ERI], &[]),
+        1,
+        "1人につき、このカードのスコアを＋１する — one μ's member scores this live +1"
+    );
+}
+
+/// The union pool: stage plus yell reveals, deduplicated by CARD NAME.
+#[test]
+fn stage_and_revealed_members_count_together_by_distinct_name() {
+    assert_eq!(
+        score_with(&[ERI, HANAYOME], &[NICO]),
+        3,
+        "ステージのメンバーとエールにより公開されたメンバー — three distinct μ's names = +3"
+    );
+    assert_eq!(
+        score_with(&[ERI], &[ERI, HANAYOME]),
+        2,
+        "名前の異なる — two copies of 絢瀬絵里 count once, 花陽 adds a second"
+    );
+}
+
 /// The card's own printed identity, and that the live-success path really ran — so a
 /// future failure of the positive cases cannot be blamed on the harness.
 #[test]

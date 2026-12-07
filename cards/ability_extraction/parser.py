@@ -3874,6 +3874,7 @@ _ZONE_TO_PHRASES = (
     (("控え室",), "discard"),
     (("手札", "手元"), "hand"),
     (("ステージ",), "stage"),
+    (("ライブカード置き場",), "live_card_zone"),
     (("エネルギーデッキ",), "energy_deck"),
     (("デッキ",), "deck"),
 )
@@ -6207,6 +6208,13 @@ def _infer_aggregate_total_type(condition, text):
             condition["cost_total"] = condition["count"]
     else:
         condition["type"] = "score_threshold_condition"
+        # 「このカードの必要ハートに含まれるheart02が9以上」
+        # (PL!SP-pb2-048-L ディストーション). Without this flag the engine's
+        # aggregate-total heart path sums EVERY live/success card, so an
+        # unrelated live card (or a card left in the success zone from an
+        # earlier live) could close a gate the print scopes to this card.
+        if "このカードの必要ハート" in text:
+            condition["self_target"] = True
 
 
 def _infer_location_target_type(condition, text):
@@ -10975,6 +10983,14 @@ def _set_global_modifier_fields(text, result):
         result["heart_colors"] = [f"heart{heart_match.group(1).zfill(2)}"]
     value_match = re.search(r"(\d+)つ多", text)
     result["value"] = as_int(value_match.group(1)) if value_match else 1
+    # 「相手のライブ開始時、相手のライブカード置き場にあるライブカード1枚は…」
+    # (PL!S-bp5-010-N / PL!S-bp5-011-N). The timing phrase is not a phantom
+    # condition: it defers the heart penalty to the opponent's NEXT LiveStart,
+    # so a live card they set AFTER this 登場 must still be counted. Keep it as
+    # a separate wire field; the engine applies the effect at that timing while
+    # the printed condition is still evaluated now.
+    if "相手のライブ開始時" in text:
+        result["timing_condition"] = "opponent_live_start"
 
 
 _try_play_baton_touch = EffectPattern(

@@ -14,6 +14,7 @@
 //! structure invisible.
 mod abilities;
 pub use abilities::event_bus::GameEvent;
+mod conservation;
 mod modifiers;
 mod state_changes;
 mod tracking;
@@ -119,6 +120,27 @@ pub struct PlayTimeCostPlay {
     /// Double-baton area indices (`[area1, area2]`) of the paused play, if any.
     /// Lost on resume the play silently degraded to a single baton.
     pub card_indices: Option<Vec<usize>>,
+}
+
+/// A required-heart change printed on a 登場 ability whose effect is dated
+/// 「相手のライブ開始時」 (`PL!S-bp5-010-N` / `PL!S-bp5-011-N`).
+///
+/// The debut evaluates the printed CONDITION now, but nothing touches the live
+/// zone until that player's next live start. The 「1枚」 scope is resolved at
+/// that later timing, against the zone AS IT EXISTS THEN — a live card set
+/// after the debut is eligible.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde_support", derive(Serialize, Deserialize))]
+pub struct PendingOpponentLiveStartHeartMod {
+    /// The player whose live start applies the modifier. Resolved from the
+    /// print's 「相手」 relative to the acting player when the debut resolved.
+    pub player_id: PlayerId,
+    /// `Some(n)` = 「ライブカードn枚」, `None` = every live card.
+    pub card_count: Option<u8>,
+    pub value: u8,
+    pub colors: Vec<String>,
+    pub source_card_id: i16,
+    pub effect_text: String,
 }
 
 /// One executed player decision, as recorded into [`GameState::action_history`].
@@ -431,6 +453,12 @@ pub struct GameState {
     /// pause on a player choice (re-yell discard, additional yell discard, etc.).
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub pending_performance: Option<Box<crate::types::PendingPerformance>>,
+    /// 登場 heart increases dated 「相手のライブ開始時」. The condition is
+    /// checked at debut; the modifier is applied at the named player's next
+    /// live start, so the 「1枚」 scope sees the live zone at that moment.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub pending_opponent_live_start_heart_mods:
+        SmallVec<[PendingOpponentLiveStartHeartMod; 2]>,
 
     // --- 2-byte aligned (i16, Option<i16>) ---
     pub activating_card: Option<i16>,
@@ -833,6 +861,7 @@ impl GameState {
             re_yell_occurred: false,
             pending_reyell_rebuild: None,
             pending_performance: None,
+            pending_opponent_live_start_heart_mods: SmallVec::new(),
             // 2-byte aligned
             activating_card: None,
             activating_ability_index: None,
