@@ -296,3 +296,16 @@ tools/decklog/analysis/
 tools/decklog/analysis_smoke/
 # engine_c_wip: one structured verdict per suite, written by tools/verdict_runner.c on every run. Regenerated evidence, never source.
 engine_c_wip/verdicts/
+engine_c_wip/zzcorpus/*.exe
+
+# Handoff hygiene: large datasets, compiled console outputs, scratch/backups
+tools/decklog/train_decks.jsonl
+tools/training/iterloop/*.bin
+cards/cards_redownload.json
+cards/archive/*.bak*
+.workbuddy-ai/tmp/
+engine/pgo/*.profdata
+platforms/jaguar/c/output/
+platforms/jaguar/c/obj/
+turn_tree.html
+

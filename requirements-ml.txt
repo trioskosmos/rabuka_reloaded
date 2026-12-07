@@ -1,0 +1,6 @@
+# Core ML training dependencies (used by tools/train_pair_residual.py and tools/train_ppo.py)
+numpy>=1.24
+torch>=2.1
+
+# Optional plotting (tools/plot_training.py)
+matplotlib>=3.7

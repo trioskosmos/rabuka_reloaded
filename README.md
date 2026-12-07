@@ -2,22 +2,21 @@
 
 A certain school idol collectible card game engine, AI, and web UI — built in Rust and ported to a dozen platforms.
 
-**2,526 cards · 936 unique abilities · ~77K lines of engine Rust**
+**2,884 cards · 1,097 unique abilities · 5,068+ real-card tests · Rust engine + exact/CRN solver AI**
 
-[Web UI](#web-ui) · [Console Ports](#target-platforms) · [AI Bot](#features) · [Quick Start](#quick-start) · [Docs](#documentation)
+[ML / GPU Handoff](HANDOFF_ML.md) · [Web UI](#web-ui) · [Console Ports](#target-platforms) · [AI Bot](#features) · [Quick Start](#quick-start) · [Docs](#documentation)
 
 ---
 
 ## Features
 
 - **Full game rules engine** — all phases (Active, Energy, Draw, Main, Live), all card types, full zone system (hand, stage, deck, waitroom, energy zone, etc.)
-- **2,526 real cards** with **936 unique abilities** compiled from Japanese card text via a Python extraction pipeline
-- **Custom bytecode VM** — compiles abilities into binary opcodes, reducing on-disk size from 1.4MB to 136KB (90% reduction), enabling console targets with <1MB RAM
-- **ISMCTS AI bot** — Information Set Monte Carlo Tree Search handling imperfect information (hidden cards), with a neural network evaluation function
-- **PPO training pipeline** — Proximal Policy Optimization to train the neural evaluation function; collects trajectories via self-play
+- **2,884 real cards** with **1,097 unique abilities** compiled from Japanese card text via a Python extraction pipeline, verified by **5,068+ behavioral tests** (`cargo test --test run_all`)
+- **Custom bytecode VM** — compiles abilities into compressed binary opcodes (~34 KB compressed), enabling console targets with <1MB RAM
+- **Mathematical + Search AI (`v15` / `v18` / `v19`)** — exact hypergeometric Live-Set solver, transposition-deduped Main DAG, baked ID-free pairwise residual MLP (`models/pair_residual_v2.bin`), and fair-determinization CRN rollouts. See **[HANDOFF_ML.md](HANDOFF_ML.md)** for GPU training & benchmarking.
 - **Web UI** — full game board, card browser, deck converter, interactive tutorial, multiplayer via SSE + chat, QR code deck sharing, i18n
-- **Memory-optimized** — bytecode VM + struct compaction keeps runtime RAM small enough for retro consoles (as low as 2 MB). DS (4 MB) ability activation crash fixed.
-- **15 binary targets** — CLI harness, bot arena/demo, training data generation, game tracing, profiling, and platform-specific builds
+- **Memory-optimized** — bytecode VM + struct compaction keeps runtime RAM small enough for retro consoles (as low as 2 MB).
+- **Arena & CLI tooling** — `bot_arena` (paired both-seats benchmark + JSONL decision audit), `trace_game`, `harness`, `play_game`, plus platform builds.
 
 ## Target Platforms
 
@@ -67,11 +66,12 @@ cargo run --release
 cargo run --release --features server -- web-server
 # → Open http://127.0.0.1:8080
 
-# Run all ~2,500 tests
+# Run all ~5,068 tests
 cargo test --test run_all
 
-# Run benchmarks
-cargo bench
+# Run the canonical 6-deck paired bot benchmark (see HANDOFF_ML.md)
+cd ..
+./scripts/bench.sh v15 v8 100
 ```
 
 ### Docker

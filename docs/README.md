@@ -8,11 +8,12 @@ their numbers are old — several are the only record of *why* a rule exists.
 
 | Need | Go to |
 |---|---|
+| **ML / GPU Training & Evaluation Handoff** | **[HANDOFF_ML.md](../HANDOFF_ML.md)** — start here for `v15`/`v18`/`v19`, `pair_residual_v2`, benchmarks, and plugging in trained models. |
 | Current defect status | [FINDINGS.md](FINDINGS.md) — the canonical ledger. Everything else defers to it for OPEN/FIXED status. |
 | Working on tests | [TEST_AUDIT_PLAN.md](TEST_AUDIT_PLAN.md) and [engine/tests/WRITING_TESTS.md](../engine/tests/WRITING_TESTS.md) |
 | Working on card data or the parser pipeline | [ADDING_AN_EXPANSION.md](ADDING_AN_EXPANSION.md) and [cards/ABILITY_DOCUMENTATION.md](../cards/ABILITY_DOCUMENTATION.md) |
 | Engine performance measurements | [PERF_ENGINE_COMBINED.md](PERF_ENGINE_COMBINED.md) — the single current performance document |
-| Bot design and experiments | [BOT_STRATEGY.md](BOT_STRATEGY.md), then [V8_IMPROVEMENT_LOG.md](V8_IMPROVEMENT_LOG.md) / [V8_NEXT_METHODS.md](V8_NEXT_METHODS.md) |
+| Bot solver design & active worklist | [MATH_SOLVER_DESIGN.md](MATH_SOLVER_DESIGN.md), [V15_GAP_WORKLIST.md](V15_GAP_WORKLIST.md), [BOT_STRATEGY.md](BOT_STRATEGY.md) |
 | Web multiplayer / deck sharing | [WEB_MULTIPLAYER_ARCHITECTURE.md](WEB_MULTIPLAYER_ARCHITECTURE.md), [QR_DECK_SHARING.md](QR_DECK_SHARING.md) |
 | Console ports | [3ds/VISUAL_DESIGN.md](3ds/VISUAL_DESIGN.md), `engine/PORTS.md`, `platforms/gba/output/GBA_PORT_NOTES.md` |
 
