@@ -136,7 +136,7 @@ impl WasmGameEngine {
             &mut self.game_state,
             &action_type,
             action.card_id,
-            action.card_indices.clone(),
+            action.card_indices.clone().map(Into::into),
             stage_area,
             action.use_baton_touch,
             action.ability_index,
