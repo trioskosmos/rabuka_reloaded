@@ -91,10 +91,11 @@ fn mixed_deck_dia_first_then_daisuki() {
     // SelectAutoAbility simply absent.
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
     game.set_live_card(daisuki);
-    // The yell happens as the live is performed, so step to the second
-    // attacker's window rather than the first: the first attacker's phase is
-    // reached before the yell prompt exists.
-    game.advance_to_phase(rabuka_engine::game_state::Phase::SecondAttackerPerformance);
+    // FirstAttackerPerformance now suspends at Rule 8.3.14 while yell choices
+    // are pending, so step to FirstAttackerPerformance and pass once to trigger
+    // the yell and stop on the SelectAutoAbility prompt.
+    game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
+    game.pass();
 
     assert!(game.has_pending_choice(), "SelectAutoAbility");
     game.select_option(0);
@@ -141,10 +142,11 @@ fn mixed_deck_daisuki_first_then_dia() {
             .push(game.id("PL!-sd1-010-SD"));
     }
     game.give_energy(15);
-    // By name, as in the sibling test: the set window, then the yell window.
+    // By name, as in the sibling test: the set window, then trigger the yell.
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
     game.set_live_card(daisuki);
-    game.advance_to_phase(rabuka_engine::game_state::Phase::SecondAttackerPerformance);
+    game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
+    game.pass();
 
     assert!(game.has_pending_choice(), "SelectAutoAbility");
     game.select_option(1);

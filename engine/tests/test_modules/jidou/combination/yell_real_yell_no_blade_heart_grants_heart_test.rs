@@ -163,7 +163,7 @@ fn a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct() {
     advance_into_performance(&mut game, LIVE_CARD);
 
     assert!(
-        game.state.yell_occurred,
+        !game.state.initial_yell_revealed_cards.is_empty(),
         "precondition: the stage scores, so a performance yell happened"
     );
     let yelled = &game.state.initial_yell_revealed_cards;
@@ -214,7 +214,7 @@ fn wien_real_yell_with_no_blade_heart_grants_heart03_during_the_live() {
     // The premise: a REAL yell happened and revealed cards. Without these the
     // test would pass for the same reason the old one "failed".
     assert!(
-        game.state.yell_occurred,
+        !game.state.initial_yell_revealed_cards.is_empty(),
         "a real yell must have occurred — a 0-score live card never produces one, \
          which is exactly why this ability was never exercised"
     );
@@ -243,7 +243,7 @@ fn sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live() {
     advance_into_performance(&mut game, LIVE_CARD);
 
     assert!(
-        game.state.yell_occurred,
+        !game.state.initial_yell_revealed_cards.is_empty(),
         "precondition: a real yell occurred"
     );
     assert_eq!(

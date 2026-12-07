@@ -735,29 +735,71 @@ impl TurnEngine {
     }
 
     fn apply_deferred_reyell(game_state: &mut GameState) {
-        // Rule 8.3.13.1 corrective path
+        // Fallback path for synthetic flows that resolve a re-yell / additional
+        // yell after a snapshot already exists. In normal gameplay,
+        // execute_performance_phase suspends at 8.3.14 until choices finish, so
+        // pending_reyell_rebuild is already consumed before check_live_success.
         let Some(rb) = game_state.pending_reyell_rebuild.take() else {
             return;
         };
         log::debug!(
-            "[REYELL_APPLY_DEFERRED] owner={} n={} note_icons={} prev={}",
+            "[REYELL_APPLY_DEFERRED] owner={} replace={} n={} note_icons={} prev={}",
             rb.owner,
+            rb.replace,
             rb.yell_cards.len(),
             rb.note_icons,
             rb.prev_note_icons
         );
+        let stage_hearts = {
+            let p = if rb.owner == game_state.player1.id {
+                &game_state.player1
+            } else {
+                &game_state.player2
+            };
+            p.calculate_stage_hearts(
+                &game_state.card_database,
+                &game_state.mods.heart_color_multiplier,
+                &game_state.mods.heart_override,
+                &game_state.mods.heart_modifiers,
+                &game_state.mods.heart_copy,
+            )
+        };
         if let Some(snap) = game_state
             .performance_snapshots
             .iter_mut()
             .rev()
             .find(|s| s.player_id == rb.owner)
         {
-            snap.yell_cards = rb.yell_cards.clone();
-            snap.total_hearts = rb.total_hearts;
+            if rb.replace {
+                snap.yell_cards = rb.yell_cards.clone();
+                snap.note_icons = rb.note_icons;
+            } else {
+                snap.yell_cards.extend(rb.yell_cards.iter().cloned());
+                snap.note_icons = snap.note_icons.saturating_add(rb.note_icons);
+            }
+            let mut total = [0u8; 8];
+            for (color, count) in &stage_hearts.hearts {
+                let idx = color.index();
+                if idx < 8 {
+                    total[idx] = total[idx].saturating_add(*count);
+                }
+            }
+            for yc in &snap.yell_cards {
+                for i in 0..8 {
+                    total[i] = total[i].saturating_add(yc.blade_hearts[i]);
+                }
+            }
+            snap.total_hearts = total;
+            let final_notes = snap.note_icons;
+            game_state.set_cheer_count_by_id(&rb.owner.clone(), final_notes);
+        } else {
+            let final_notes = if rb.replace {
+                rb.note_icons
+            } else {
+                rb.prev_note_icons.saturating_add(rb.note_icons)
+            };
+            game_state.set_cheer_count_by_id(&rb.owner.clone(), final_notes);
         }
-        // The owner id already selects the player: one id-keyed write
-        // replaces the `is_p1` branch (phases.rs shares the setter).
-        game_state.set_cheer_count_by_id(&rb.owner.clone(), rb.note_icons);
         game_state.re_yell_occurred = false;
         log::debug!(
             "[REYELL_DEFERRED] applied pending rebuild for owner={}",

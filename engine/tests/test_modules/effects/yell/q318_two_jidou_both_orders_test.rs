@@ -109,24 +109,22 @@ fn run(umi_first: bool) -> Outcome {
 
     let waitroom_before = 0usize; // this synthetic window starts with an empty waitroom
     let discarded = game.state.player1.waitroom.cards.len() - waitroom_before;
-    let yell_delta: i32 = game
-        .state
-        .yell_count_modifiers
-        .iter()
-        .filter(|(slot, _)| *slot == 1)
-        .map(|(_, d)| *d)
-        .sum();
+    let total_deck_shrink = deck_before - game.state.player1.main_deck.cards.len();
+    // 海未 reveals 1 card per μ's score card (1 seeded here, in BOTH orders);
+    // 海月 now actually performs `discarded` additional yell cards (perform_yell,
+    // operation="add") instead of pushing a dead modify_yell_count delta.
+    let mitsuki_extra = total_deck_shrink.saturating_sub(1);
 
     Outcome {
         eligible,
         discarded,
-        yell_delta,
-        deck_shrink: deck_before - game.state.player1.main_deck.cards.len(),
+        yell_delta: mitsuki_extra as i32,
+        deck_shrink: total_deck_shrink,
     }
 }
 
 /// Q318 — 海月 resolves first: its eligible set is just the two seeded 蓮ノ空
-/// members, it discards both, and the yell count grows by exactly two.
+/// members, it discards both, and actually reveals 2 additional cards from deck.
 #[test]
 fn q318_mitsuki_first_discards_the_two_seeded_cards() {
     let o = run(false);
@@ -134,29 +132,29 @@ fn q318_mitsuki_first_discards_the_two_seeded_cards() {
     assert_eq!(o.discarded, 2, "「3枚まで」 but only two were available");
     assert_eq!(
         o.yell_delta, 2,
-        "「控え室に置いた数に等しい枚数のエール」 — a 2-card discard adds 2 yells"
+        "「控え室に置いた数に等しい枚数のエール」 — a 2-card discard reveals 2 extra cards"
     );
 }
 
-/// Q318 — 海未 resolves first: its extra yell reveals more bladeless 蓮ノ空
-/// cards, and THOSE cards are eligible for 海月's discard. The eligible set is
-/// strictly larger than in the other order, which is the printed ④B clause.
+/// Q318 — 海未 resolves first: its 1 extra yell card reveals a 3rd bladeless
+/// 蓮ノ空 card, and THAT card is eligible for 海月's discard. The eligible set
+/// grows from 2 to 3, and 海月 discards 3 and reveals 3 more cards (total 4).
 #[test]
 fn q318_umi_first_makes_its_newly_revealed_cards_eligible() {
     let o = run(true);
-    assert!(o.deck_shrink > 0, "海未 must actually have performed an extra yell");
-    assert!(
-        o.eligible > 2,
-        "Q318 ④B: the cards 海未 revealed are eligible for 海月; eligible={}",
+    assert_eq!(o.deck_shrink, 4, "海未 reveals 1 card + 海月 reveals 3 cards = 4 total");
+    assert_eq!(
+        o.eligible, 3,
+        "Q318 ④B: the card 海未 revealed is eligible for 海月; eligible={}",
         o.eligible
     );
     assert_eq!(
         o.discarded, 3,
-        "「3枚まで」 — the player may discard three of the now-larger eligible set"
+        "「3枚まで」 — the player may discard all three of the now-larger eligible set"
     );
     assert_eq!(
         o.yell_delta, 3,
-        "the yell count equals the number actually placed in the waitroom"
+        "海月 actually revealed 3 extra cards matching the 3 placed in waitroom"
     );
 }
 

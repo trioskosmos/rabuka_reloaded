@@ -464,6 +464,7 @@ def _set_action_041(t, a):
             {
                 "text": "もう一度エールを行う",
                 "action": "perform_yell",
+                "operation": "replace",
                 "count": 1,
                 "target": "self",
             },
@@ -678,8 +679,10 @@ def _set_action_079(t, a):
 
 
 def _set_action_080(t, a):
-    """A count, defaulting to 1 when the clause does not state one."""
-    a["count"] = extract_count(t) or 1
+    """Additional N-card yell (追加でN枚エールを行う / N枚のエールを追加で行う)."""
+    a["operation"] = "add"
+    if not a.get("dynamic_count"):
+        a["count"] = extract_count(t) or 1
     return a
 
 
@@ -779,7 +782,7 @@ _ACTION_RULES: List[ActionRule] = [
     ActionRule(name='action_069_modify_score', condition=lambda t: ('スコアは' in t or 'スコアが' in t) and ('になる' in t or 'なった' in t or 'なっている' in t), action='modify_score', setter=_set_action_069),
     ActionRule(name='action_070_modify_score', match='スコアを', action='modify_score', setter=_set_action_070),
     ActionRule(name='action_071_move_cards', match_any=['デッキの上に置き', 'デッキの上に置く'], action='move_cards', setter=_set_action_071),
-    ActionRule(name='action_072_modify_yell_count', match_all=['エール'], match_any=['枚数', '数'], action='modify_yell_count'),
+    ActionRule(name='action_072_modify_yell_count', match_all=['エール'], match_any=['枚数', '数'], exclude='追加で行', action='modify_yell_count'),
     ActionRule(name='action_073_gain_ability_from_source', condition=lambda t: '持つ' in t and '能力' in t and ('得る' in t) and ('すべて' in t), action='gain_ability_from_source', setter=_set_action_073),
     ActionRule(name='action_074_gain_ability', condition=lambda t: '得る' in t and any((kw in t for kw in ('能力', '常時', 'ライブ成功時', 'ライブ開始時', '登場', '起動'))), action='gain_ability', setter=_set_action_074),
     ActionRule(name='action_075_reduce_live_card_set_limit', match_all=['ライブカードセットフェイズ', '減る'], match_any=['上限', '枚数'], action='reduce_live_card_set_limit'),
@@ -787,7 +790,7 @@ _ACTION_RULES: List[ActionRule] = [
     ActionRule(name='action_077_choose_required_hearts', match='必要ハートを選ぶ', action='choose_required_hearts'),
     ActionRule(name='action_078_all_blade_timing', match_all=['必要ハートを確認する時', 'ALLブレード', '任意の色のハートとして扱う'], action='all_blade_timing', defaults={'timing': 'check_required_hearts', 'treat_as': 'any_heart_color'}),
     ActionRule(name='action_079_set_card_identity', match_all=['すべての領域にあるこのカードは', 'として扱う'], action='set_card_identity', setter=_set_action_079),
-    ActionRule(name='action_080_perform_yell', condition=lambda t: bool(re.search('追加で.*エール.*行', t)), action='perform_yell', setter=_set_action_080),
+    ActionRule(name='action_080_perform_yell', condition=lambda t: bool(re.search(r'(?:追加で.*エール.*行|エール.*追加で行)', t)), action='perform_yell', setter=_set_action_080),
     ActionRule(name='action_081_conditional_alternative', match_all=['代わりに', '置く', '場合'], action='conditional_alternative', setter=_set_action_081),
     ActionRule(name='action_082_gain_resource', condition=lambda t: bool(re.search('［[^］]+ハート］', t)), action='gain_resource', setter=_set_heart_selection_resource),
 ]

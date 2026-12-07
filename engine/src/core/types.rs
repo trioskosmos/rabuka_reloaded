@@ -616,13 +616,41 @@ pub struct YellCardResult {
 pub struct PendingReyellRebuild {
     /// Player id of the re-yelling performer (stash consumer must match).
     pub owner: String,
+    /// `true` for a full re-yell (`もう一度エールを行う` — replaces the initial
+    /// yell's cards, blade hearts, and score icons); `false` for an additional
+    /// N-card yell (`追加でN枚エールを行う` — appends to the existing yell).
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub replace: bool,
     pub yell_cards: Vec<YellCardResult>,
     pub total_hearts: [u8; 8],
-    /// Score icons across the FINAL (re-yelled) reveal set — rule 8.4.2.1.
+    /// Score icons across the accumulated (or replacement) yell cards — rule 8.4.2.1.
     pub note_icons: u8,
     /// Cheer count that was already banked from the discarded first yell
     /// (0 in most flows); the owner's total must shift by the difference.
     pub prev_note_icons: u8,
+}
+
+/// In-flight performance phase state suspended at Rule 8.3.14 check timing
+/// while yell-triggered auto abilities (`re_yell`, `perform_yell`, etc.)
+/// wait for player choices. Resumed by `execute_performance_phase` before
+/// `check_live_success` (Rule 8.3.15-8.3.17) so failed lives are never
+/// discarded prematurely before a re-yell or additional yell resolves.
+#[derive(Debug, Clone)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub struct PendingPerformance {
+    pub is_first: bool,
+    pub performer_id: String,
+    pub turn: u8,
+    pub nhm_flat: Vec<(
+        i16,
+        crate::card::HeartColor,
+        crate::core::game_modifiers::ModifierEntry,
+    )>,
+    pub yell_data: LivePerformanceData,
+    pub resolution_zone: crate::zones::ResolutionZone,
 }
 
 #[derive(Debug, Clone)]

@@ -450,6 +450,7 @@ impl TurnEngine {
         card_db: &CardDatabase,
         mods: &crate::core::game_modifiers::GameModifiers,
         cannot_live: bool,
+        yell_count_delta: i32,
     ) -> LivePerformanceData {
         let blade_modifiers = &mods.blade_modifiers;
         let heart_override = &mods.heart_override;
@@ -498,10 +499,14 @@ impl TurnEngine {
             return Self::empty_live_performance(member_contributions);
         }
 
-        let total_blade =
+        let base_blade =
             player
                 .stage
                 .total_blades(card_db, blade_modifiers, orientation_modifiers, false);
+        // Apply live-scoped modify_yell_count deltas (e.g. PL!-pb2-039-L +10,
+        // PL!SP-bp2-010 Wien -8) so real gameplay honors the exact same rule as
+        // effective_cheer_checks_required.
+        let total_blade = crate::constants::saturate_u8(base_blade as i32 + yell_count_delta);
 
         let refreshed_ids =
             Self::reveal_yell_cards(player, resolution_zone, total_blade, owner);

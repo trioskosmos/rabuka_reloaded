@@ -11278,6 +11278,7 @@ def _set_re_yell(text, result):
             {
                 "text": "もう一度エールを行う",
                 "action": "perform_yell",
+                "operation": "replace",
                 "count": 1,
                 "target": "self",
             },

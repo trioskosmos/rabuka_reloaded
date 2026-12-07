@@ -23,33 +23,36 @@ use alloc::{
 };
 
 impl AbilityResolver {
-
     pub(crate) fn execute_re_yell(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         let lose_blade_hearts = effect.lose_blade_hearts_any().unwrap_or(false);
         let target = effect.target_name();
-        log::debug!(target: "rabuka_engine::ability::effects::misc","re_yell: lose_blade_hearts={}", lose_blade_hearts);
-        if lose_blade_hearts {
-            // Collect card IDs to clear first (avoid borrow conflict with gs.mods)
-            let cids: Vec<i16> = {
-                let player = gs.resolve_target_player(target);
-                player
-                    .stage
-                    .stage
-                    .iter()
-                    .copied()
-                    .filter(|&id| id != -1)
-                    .collect()
-            };
-            for cid in cids {
-                gs.mods.clear_all_for_card(cid);
-            }
-        }
+        let performer_id = gs.resolve_target_player(target).id.to_string();
+        log::debug!(
+            target: "rabuka_engine::ability::effects::misc",
+            "[RE_YELL] performer={} lose_blade_hearts={}",
+            performer_id,
+            lose_blade_hearts
+        );
+        // NOTE: 「そのエールで得たブレードハートを失い」 refers ONLY to the
+        // blade hearts obtained from the discarded yell — NOT stage member
+        // modifiers (blade/heart/orientation/recolor buffs on stage members
+        // MUST remain intact for the re-yell and live success check).
+        //
         // Clear the old yell cards so perform_yell's new cards replace them.
         // initial_yell_revealed_cards was already saved in the phase code before
-        // auto abilities fired, so it still contains the full initial yell list.
+        // auto abilities fired, so it still contains the initial yell list.
         gs.clear_revealed_cards();
+        gs.cheer_revealed_cards_mut(&performer_id).clear();
+        let prev_note_icons = gs.cheer_count_by_id(&performer_id);
+        gs.pending_reyell_rebuild = Some(crate::types::PendingReyellRebuild {
+            owner: performer_id,
+            replace: true,
+            yell_cards: Vec::new(),
+            total_hearts: [0u8; 8],
+            note_icons: 0,
+            prev_note_icons,
+        });
         gs.re_yell_occurred = true;
-        gs.prohibition_effects.push("re_yell".to_string());
         let pp = self.player_prefix(gs);
         if crate::core::runtime_flags::logging_enabled() {
             let act_name = gs
@@ -60,23 +63,26 @@ impl AbilityResolver {
         }
     }
 
-    /// Perform N additional yells.
-    /// A yell reveals cards from deck top until a live card is found.
-    /// Perform an actual yell: draw total_blade cards from the player's deck
-    /// and add them to revealed_cards. The yell count is the number of times
-    /// to repeat this draw-and-reveal process (calculated from per_unit for
-    /// MIRAI TICKET's "for every 5 cost, perform 1 additional yell").
+    /// Perform a re-yell or additional yell.
+    ///
+    /// Two distinct modes encoded by `effect.operation_any()`:
+    /// - `"replace"` (or preceded by `execute_re_yell` when absent): full re-yell
+    ///   (「もう一度エールを行う」 — Dia `PL!S-bp2-004`, Daisuki `PL!S-bp3-020-L`).
+    ///   Repeats `count` full yells of `effective_cheer_checks_required(total_blades)`
+    ///   cards and replaces the prior yell's cards, blade hearts, and score icons.
+    /// - `"add"` (default for standalone `perform_yell`): additional N-card yell
+    ///   (「追加でN枚エールを行う」 / 「N枚のエールを追加で行う」 — Umi `PL!-pb2-004`,
+    ///   Natsumi `PL!SP-pb2-020`, MIRAI TICKET `PL!S-bp6-021-L`, 月夜見海月 `PL!HS-bp6-027-L`).
+    ///   Reveals `count` additional cards (NOT `count × total_blades`) and appends
+    ///   their blade hearts and score icons onto the existing yell.
     pub(crate) fn execute_perform_yell(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
         let count: u8 = if effect.per_unit_any().unwrap_or(false) {
             // Two different pools can feed a per-unit yell, and the wire says which
             // (`per_unit_source`), the same discriminator `calculate_gain_multiplier`
-            // uses. Clamped for the same reason as the other per-unit divisions: an
-            // absent field defaults to 1, but a decoded `per_unit_count: 0` reached
-            // the division and panicked.
+            // uses. Clamped so a decoded `per_unit_count: 0` cannot panic.
             let divisor = effect.per_unit_count_any().unwrap_or(1).max(1);
             let units = if effect.per_unit_source_any() == Some("previous_moved_cards") {
-                // 「これにより控え室に置いたカードのコスト5につき」 — the cards the
-                // preceding action moved (MIRAI TICKET).
+                // 「これにより控え室に置いたカードのコスト5につき」 — MIRAI TICKET.
                 let total_cost: u8 = self
                     .selection
                     .moved_cards
@@ -85,12 +91,7 @@ impl AbilityResolver {
                     .sum();
                 total_cost / divisor
             } else {
-                // 「エールにより公開された自分のカードの中にある…1枚につき」 — the
-                // reveal buffer. This branch used to read `selection.moved_cards`
-                // too, where nothing has moved yet, so the count was always 0 and
-                // `PL!-pb2-004-PP` never performed its extra yell at all. The reveal
-                // list lives on the `GameState`, hence `revealed_cards_of`.
-                // See docs/FINDINGS.md PUZ.
+                // 「エールにより公開された自分のカードの中にある…1枚につき」 — Umi.
                 let revealed =
                     crate::ability::util::revealed_cards_of(gs, effect.target_name());
                 let filter = crate::ability::util::CardFilter::from_effect(effect);
@@ -111,66 +112,92 @@ impl AbilityResolver {
         } else {
             effect.count_or(1)
         };
+
+        let is_replace = match effect.operation_any() {
+            Some("replace") => true,
+            Some("add") => false,
+            _ => gs.re_yell_occurred,
+        };
+
         let target = effect.target_name();
+        let performer_id = gs.resolve_target_player(target).id.to_string();
         let card_db = gs.card_database.clone();
         let bm = gs.mods.blade_modifiers.clone();
         let om = gs.mods.orientation_modifiers.clone();
-        // set_blade_type recoloring for the performing player, identical to
-        // the primary yell path in player_perform_live.
         let override_color = {
-            let btm = &gs.mods.blade_type_modifiers;
             let performer = gs.resolve_target_player(target);
-            (0..3)
-                .filter_map(|i| {
-                    let cid = performer.stage.stage[i];
-                    if cid == -1 {
-                        None
-                    } else {
-                        btm.get(&cid).copied().map(crate::turn::live::blade_color_to_heart)
-                    }
-                })
-                .next()
+            crate::turn::live::blade_type_override_for_stage(
+                &performer.stage.stage,
+                &gs.mods.blade_type_modifiers,
+            )
+            .map(crate::turn::live::blade_color_to_heart)
         };
-        let mut all_drawn: Vec<i16> = Vec::new();
-        for _ in 0..count {
-            let total_blade = {
-                let player = gs.resolve_target_player_mut(target);
-                let tb = player.stage.total_blades(&card_db, &bm, &om, false);
-                let mut drawn: Vec<i16> = Vec::new();
-                // Q104 / Rule 10.2.1: refresh from waitroom mid-draw
-                for _ in 0..tb {
-                    if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
-                        player.refresh();
-                    }
-                    if let Some(cid) = player.main_deck.draw() {
-                        drawn.push(cid);
-                    }
+
+        // Determine total cards to reveal from deck.
+        let cards_to_reveal: usize = if is_replace {
+            let base_blades = gs
+                .resolve_target_player(target)
+                .stage
+                .total_blades(&card_db, &bm, &om, false);
+            let per_yell = gs.effective_cheer_checks_required(&performer_id, base_blades);
+            (count as usize).saturating_mul(per_yell as usize)
+        } else {
+            count as usize
+        };
+
+        let mut all_drawn: Vec<i16> = Vec::with_capacity(cards_to_reveal);
+        let mut refreshed_cards: Vec<i16> = Vec::new();
+        {
+            let player = gs.resolve_target_player_mut(target);
+            let from_bottom = player.yell_from_bottom;
+            // Q104 / Rule 10.2.1: refresh from waitroom mid-draw.
+            // G8 (恋になりたいAQUARIUM / 花丸): reveal from deck bottom when active.
+            for _ in 0..cards_to_reveal {
+                if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
+                    refreshed_cards.extend_from_slice(&player.waitroom.cards);
+                    player.refresh();
                 }
-                drawn
-            };
+                let card_id = if from_bottom {
+                    player.main_deck.draw_bottom()
+                } else {
+                    player.main_deck.draw()
+                };
+                if let Some(cid) = card_id {
+                    all_drawn.push(cid);
+                }
+            }
+        }
+        // QA Q339: record waitroom -> main_deck refresh movement events.
+        for cid in refreshed_cards {
+            gs.push_movement_event(cid, "waitroom", "main_deck", None, &performer_id, false);
+        }
+
+        if !all_drawn.is_empty() {
             let reyell_source = gs.current_ability_source_card_id();
             let reyell_owner = crate::ability::util::target_player_index(
                 target,
                 gs.ability_master_id(),
             );
             gs.reveal_cards(
-                &total_blade,
+                &all_drawn,
                 reyell_source,
                 reyell_owner,
                 crate::game_state::RevealType::ReYell,
                 "re_yell",
             );
-            all_drawn.extend(total_blade);
+            gs.cheer_revealed_cards_mut(&performer_id)
+                .extend_from_slice(&all_drawn);
+            if is_replace {
+                gs.re_yell_revealed_cards = all_drawn.iter().copied().collect();
+            } else {
+                gs.re_yell_revealed_cards.extend(all_drawn.iter().copied());
+            }
         }
-        gs.re_yell_revealed_cards = gs.revealed_cards.clone();
 
-        // Rule 8.3.12 / 8.3.15.1.1: process the re-yelled cards' blade-heart
-        // and special-heart icons through the SAME shared helper as the
-        // primary yell, then execute their draws immediately ("エールをすべ
-        // て行った後", rule 8.3.12.1). The tallies are stashed for the phase
-        // code, which applies them before its success check — it may already
-        // have computed its original yell data because this ability can pause
-        // on the optional discard choice.
+        // Rule 8.3.12 / 8.3.15.1.1: process the newly revealed cards' blade-heart
+        // and special-heart icons through the SAME shared helper as the primary
+        // yell, then execute their draws immediately ("エールをすべて行った後",
+        // rule 8.3.12.1).
         {
             let mut yell_cards: Vec<crate::core::types::YellCardResult> =
                 Vec::with_capacity(all_drawn.len());
@@ -196,23 +223,29 @@ impl AbilityResolver {
                         blade_hearts: outcome.blade_hearts,
                         note_icons: outcome.note_icons,
                         draw_icons: outcome.draw_icons,
-                        card_no: card.card_no.to_string().into(),
+                        card_no: card.card_no.clone(),
                     });
                 }
             }
-            log::debug!(target: "rabuka_engine::ability::effects::misc",
-                "[REYELL_REBUILD] n={} cards={:?} draws={} scores={}",
+            log::debug!(
+                target: "rabuka_engine::ability::effects::misc",
+                "[REYELL_REBUILD] performer={} mode={} count={} cards_to_reveal={} n={} cards={:?} draws={} scores={}",
+                performer_id,
+                if is_replace { "replace" } else { "add" },
+                count,
+                cards_to_reveal,
                 all_drawn.len(),
                 card_nos,
                 draw_total,
                 note_icons
             );
-            // Rule 8.3.12.1: each re-yelled draw icon draws 1 card.
+            // Rule 8.3.12.1: each revealed draw icon draws 1 card (with Q104/Q339 refresh).
+            let mut draw_refreshed: Vec<i16> = Vec::new();
             {
                 let player = gs.resolve_target_player_mut(target);
-                // Q104 / Rule 10.2.1: refresh from waitroom when deck runs out.
                 for _ in 0..draw_total {
                     if player.main_deck.cards.is_empty() && !player.waitroom.cards.is_empty() {
+                        draw_refreshed.extend_from_slice(&player.waitroom.cards);
                         player.refresh();
                     }
                     if let Some(new_card) = player.main_deck.draw() {
@@ -220,17 +253,56 @@ impl AbilityResolver {
                     }
                 }
             }
-            gs.pending_reyell_rebuild = Some(crate::types::PendingReyellRebuild {
-                owner: gs.resolve_target_player(target).id.to_string(),
-                prev_note_icons: {
-                    let player = gs.resolve_target_player(target);
-                    gs.cheer_count_by_id(&player.id)
-                },
-                yell_cards,
-                total_hearts,
-                note_icons,
-            });
+            for cid in draw_refreshed {
+                gs.push_movement_event(cid, "waitroom", "main_deck", None, &performer_id, false);
+            }
+
+            // Merge into pending_reyell_rebuild so multiple yell abilities in the
+            // same 8.3.14 window (e.g. 2x Umi, Umi + Mitsuki, Dia + Umi, Dia + Daisuki)
+            // compose accurately regardless of resolution order.
+            match gs.pending_reyell_rebuild.as_mut() {
+                Some(existing) if existing.owner == performer_id => {
+                    if is_replace && !existing.replace {
+                        existing.replace = true;
+                        existing.yell_cards = yell_cards;
+                        existing.total_hearts = total_hearts;
+                        existing.note_icons = note_icons;
+                    } else {
+                        existing.yell_cards.extend(yell_cards);
+                        for i in 0..8 {
+                            existing.total_hearts[i] =
+                                existing.total_hearts[i].saturating_add(total_hearts[i]);
+                        }
+                        existing.note_icons = existing.note_icons.saturating_add(note_icons);
+                    }
+                }
+                _ => {
+                    let prev_note_icons = gs.cheer_count_by_id(&performer_id);
+                    gs.pending_reyell_rebuild = Some(crate::types::PendingReyellRebuild {
+                        owner: performer_id.clone(),
+                        replace: is_replace,
+                        yell_cards,
+                        total_hearts,
+                        note_icons,
+                        prev_note_icons,
+                    });
+                }
+            }
         }
+
+        // Re-arm yell_occurred during performance phase so that once this ability
+        // finishes (and its ターン1回 use limit is recorded), execute_performance_phase
+        // can scan for any OTHER `自動` yell watchers that now match the new reveals.
+        if !all_drawn.is_empty()
+            && matches!(
+                gs.current_phase,
+                crate::game_state::Phase::FirstAttackerPerformance
+                    | crate::game_state::Phase::SecondAttackerPerformance
+            )
+        {
+            gs.yell_occurred = true;
+        }
+
         let pp = self.player_prefix(gs);
         let act_name = gs
             .activating_card
@@ -243,12 +315,6 @@ impl AbilityResolver {
     }
 
     pub(crate) fn execute_modify_yell_count(&mut self, gs: &mut GameState, effect: &AbilityEffect) {
-        // 「これにより控え室に置いた数に等しい枚数のエールを追加で行う」 (月夜見海月)
-        // carries a `dynamic_count` and NO `count`/`operation` fields. Reading only
-        // `count_or(0)` made the delta always 0 (and defaulting the operation to
-        // "subtract" would have made it negative once the count was resolved).
-        // Resolve the same dynamic references `execute_perform_yell` uses, and
-        // treat a dynamic count as an ADD unless the wire names an operation.
         let has_dynamic = effect.dynamic_count_any().is_some();
         let operation = effect.operation_or(if has_dynamic { "add" } else { "subtract" });
         let count: u8 = if let Some(dc) = effect.dynamic_count_any() {
@@ -277,7 +343,12 @@ impl AbilityResolver {
         // from base + Σ deltas at read time (see effective_cheer_checks_required).
         // Registration order and timing (before/after the base exists) do not
         // matter — Q111 semantics fall out naturally.
-        let slot: u8 = if pp.contains('2') { 2 } else { 1 };
+        let slot: u8 = crate::ability::util::target_player_index(
+            effect.target_name(),
+            gs.ability_master_id(),
+        )
+        .map(|idx| idx + 1)
+        .unwrap_or_else(|| if pp.contains('2') { 2 } else { 1 });
         match operation {
             "add" => gs.add_yell_count_modifier(slot, count as i32),
             "subtract" => gs.add_yell_count_modifier(slot, -(count as i32)),

@@ -84,16 +84,22 @@ pub(crate) fn matching_waitroom_indices(player: &Player, cards: &[i16]) -> Vec<u
 /// there. Searching the hand as well would remove the card before that call
 /// could find it. The order below is p1 before p2 for the same reason — first
 /// match wins, so a card present on both sides is taken from one, not both.
-fn remove_from_physical_zones(gs: &mut GameState, cards: &[i16]) {
-    for &cid in cards {
+fn remove_from_physical_zones(gs: &mut GameState, cards: &[(i16, bool)]) {
+    for &(cid, is_yell_reveal) in cards {
         if let Some(pos) = gs.player1.waitroom.cards.iter().position(|&c| c == cid) {
             gs.player1.waitroom.cards.remove(pos);
         } else if let Some(pos) = gs.player2.waitroom.cards.iter().position(|&c| c == cid) {
             gs.player2.waitroom.cards.remove(pos);
-        } else if let Some(pos) = gs.player1.main_deck.cards.iter().position(|&c| c == cid) {
-            gs.player1.main_deck.cards.remove(pos);
-        } else if let Some(pos) = gs.player2.main_deck.cards.iter().position(|&c| c == cid) {
-            gs.player2.main_deck.cards.remove(pos);
+        } else if !is_yell_reveal {
+            // Yell / ReYell cards were already drawn out of main_deck into
+            // resolution_zone (or drained to waitroom), so they are NEVER in
+            // main_deck — searching main_deck would delete an unrelated copy
+            // that shares an aliased card ID.
+            if let Some(pos) = gs.player1.main_deck.cards.iter().position(|&c| c == cid) {
+                gs.player1.main_deck.cards.remove(pos);
+            } else if let Some(pos) = gs.player2.main_deck.cards.iter().position(|&c| c == cid) {
+                gs.player2.main_deck.cards.remove(pos);
+            }
         }
     }
 }
@@ -111,7 +117,7 @@ impl AbilityResolver {
             indices,
             gs.revealed_cards.len()
         );
-        let cards: Vec<i16> = {
+        let cards_with_kind: Vec<(i16, bool)> = {
             let (revealed, revealed_meta) = (&mut gs.revealed_cards, &mut gs.revealed_card_meta);
             let mut result = Vec::new();
             let mut removed: Vec<usize> = indices.to_vec();
@@ -119,22 +125,32 @@ impl AbilityResolver {
             for &i in &removed {
                 if i < revealed.len() {
                     let cid = revealed.remove(i);
-                    if i < revealed_meta.len() {
-                        revealed_meta.remove(i);
-                    }
+                    let is_yell_reveal = if i < revealed_meta.len() {
+                        let meta = revealed_meta.remove(i);
+                        matches!(
+                            meta.reveal_type,
+                            crate::game_state::RevealType::Yell
+                                | crate::game_state::RevealType::ReYell
+                        )
+                    } else {
+                        // Synthetic tests that push straight into revealed_cards
+                        // without meta while yell_occurred is true.
+                        gs.yell_occurred
+                    };
                     if validate_card(cid) {
-                        result.push(cid);
+                        result.push((cid, is_yell_reveal));
                     }
                 }
             }
             result
         };
+        let cards: Vec<i16> = cards_with_kind.iter().map(|&(cid, _)| cid).collect();
         log::debug!(
             "[MOVE_FROM_REVEALED_DONE] moved={:?} revealed_after={}",
             cards,
             gs.revealed_cards.len()
         );
-        remove_from_physical_zones(gs, &cards);
+        remove_from_physical_zones(gs, &cards_with_kind);
         // Don't set self.selected_cards here — cards moved from
         // revealed_cards are effect-internal (not user-targeted
         // selections), and would bleed into downstream gain_resource

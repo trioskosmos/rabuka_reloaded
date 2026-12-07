@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-11-26T04:43:26.424927",
+  "generated_at": "2026-12-07T18:39:02.478894",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "2e16d75b",
+  "engine_commit": "00566d63",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -14937,6 +14937,7 @@
         "text": "自分がエールしたとき、エールにより公開された自分のカードの中にある{{icon_score.png|スコア}}を持つ『μ's』のカード1枚につき、1枚追加でエールを行う",
         "count": 1,
         "action": "perform_yell",
+        "operation": "add",
         "per_unit": true,
         "per_unit_count": 1,
         "per_unit_type": "revealed_cards",
@@ -22659,6 +22660,7 @@
             {
               "text": "もう一度エールを行う",
               "action": "perform_yell",
+              "operation": "replace",
               "count": 1,
               "target": "self"
             }
@@ -27562,6 +27564,7 @@
             "text": "追加で2枚エールを行う",
             "count": 2,
             "action": "perform_yell",
+            "operation": "add",
             "group_names": [
               "Liella!"
             ]
@@ -33476,7 +33479,8 @@
               "reference": "these_waitroom_placed_count",
               "mode": "equals"
             },
-            "action": "modify_yell_count",
+            "action": "perform_yell",
+            "operation": "add",
             "group_names": [
               "蓮ノ空"
             ]
@@ -39983,6 +39987,7 @@
           {
             "text": "もう一度エールを行う",
             "action": "perform_yell",
+            "operation": "replace",
             "count": 1,
             "target": "self"
           }
@@ -40824,6 +40829,7 @@
             "text": "これにより控え室に置いたカードのコスト5につき、追加で1枚エールを行う。この能力では4枚までしか追加でエールできない",
             "max": true,
             "action": "perform_yell",
+            "operation": "add",
             "max_repeats": 4,
             "per_unit": true,
             "per_unit_count": 5,

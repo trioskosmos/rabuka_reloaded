@@ -1,18 +1,18 @@
 {
   "schema": "compiled_abilities.v1",
   "compiler": "cards/compile_abilities.py",
-  "engine_commit": "2e16d75b",
+  "engine_commit": "00566d63",
   "input": {
     "source": "cards/abilities.json",
-    "sha256": "70fa28567d573817",
+    "sha256": "dd8b7a18a8659f54",
     "count": 1097
   },
   "output": {
-    "bytes": 106631,
-    "compressed_bytes": 34087,
-    "sha256": "7deed20cf52f3841",
-    "compressed_sha256": "6f890509156597fe",
-    "interned_strings": 6723,
+    "bytes": 106653,
+    "compressed_bytes": 34097,
+    "sha256": "ff34872f08445be1",
+    "compressed_sha256": "698bdd2183ef88d9",
+    "interned_strings": 6724,
     "card_ability_pairs": 2355,
     "zlib": "1.3.1.zlib-ng",
     "python": "3.14.2"

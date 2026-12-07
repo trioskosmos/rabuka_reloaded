@@ -58,11 +58,11 @@ fn pb2_020_yell_discards_liella_live_for_two_extra_yells() {
         game.state.player1.waitroom.cards.contains(&live),
         "paid: Liella! live discarded"
     );
-    // 2 triggering reveals + 2 extra yells x 2 blades each.
+    // 2 triggering reveals + 2 additional cards (追加で2枚エールを行う).
     assert_eq!(
         game.state.revealed_cards.len(),
-        6,
-        "triggering yell + exactly 2 additional yells revealed"
+        4,
+        "triggering yell (2) + exactly 2 additional yell cards = 4 revealed"
     );
     assert!(
         game.state

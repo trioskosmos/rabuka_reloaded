@@ -1767,6 +1767,12 @@ impl super::TurnEngine {
         result: crate::ability::types::ChoiceResult,
     ) -> Result<(), String> {
         if Self::resume_auto_ability_choice(game_state, &choice, &result)? {
+            if !game_state.has_pending_choice() {
+                if let Some(is_first) = game_state.pending_performance.as_ref().map(|p| p.is_first)
+                {
+                    Self::execute_performance_phase(game_state, is_first);
+                }
+            }
             return Ok(());
         }
 
@@ -1886,6 +1892,11 @@ impl super::TurnEngine {
                 ChoiceContinuation::CompleteIdle { common } => {
                     Self::complete_and_scan(game_state, &common);
                 }
+            }
+        }
+        if !game_state.has_pending_choice() {
+            if let Some(is_first) = game_state.pending_performance.as_ref().map(|p| p.is_first) {
+                Self::execute_performance_phase(game_state, is_first);
             }
         }
         Ok(())

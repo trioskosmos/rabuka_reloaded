@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-07T04:58:24.912100+00:00",
+  "generated_at": "2026-12-07T08:02:03.973858+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1148,
-  "n_tests": 5059,
+  "n_files": 1149,
+  "n_tests": 5068,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1006,
     "L2": 91
   },
-  "trigger_driven_count": 903,
+  "trigger_driven_count": 904,
   "direct_asserted_count": 1097,
-  "behavioural_count": 903,
+  "behavioural_count": 904,
   "trigger_path_gaps": {
     "12": [
       "PL!HS-bp1-001/登場"
@@ -737,9 +737,6 @@
     "730": [
       "PL!-pb2-029/ライブ開始時",
       "PL!-pb2-029/登場"
-    ],
-    "737": [
-      "PL!-pb2-039/ライブ開始時"
     ],
     "739": [
       "PL!-pb2-040/ライブ開始時"
@@ -1898,7 +1895,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5059,
+  "n_test_fns_parsed": 5068,
   "abilities": [
     {
       "idx": 0,
@@ -2646,12 +2643,15 @@
         "engine/tests/test_modules/effects/deploy/optional_two_energy_named_member_deploy_q199_q200_test.rs",
         "engine/tests/test_modules/effects/deploy/paid_energy_same_name_debut_chain_q200_q201_q202_test.rs",
         "engine/tests/test_modules/effects/yell/q318_two_jidou_both_orders_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_conditions_exact_counts_and_names_test.rs",
         "engine/tests/test_modules/jidou/discard_watch/real_mill_optional_discard_recover_self_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/yell_revealed_no_blade_heart_discard_q251_test.rs"
       ],
       "covering_tests": [
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "hime_name_keyed_constants_fire_independently_and_are_withdrawn",
         "issue10_dream_with_you_high_blade_plus_1_score",
         "issue10_dream_with_you_no_blade_no_score",
@@ -2679,11 +2679,9 @@
         "issue7_hajimari_set_modifier_replaces_not_adds",
         "issue7_hajimari_set_required_hearts",
         "issue9_izumi_debut_draw_2_discard_1",
-        "issue9_izumi_debut_empty_hand",
-        "kanan_grants_only_at_exactly_two_members_not_at_one_and_not_at_three",
-        "komari_grants_only_when_both_stages_together_hold_six_members"
+        "issue9_izumi_debut_empty_hand"
       ],
-      "covering_test_count": 53,
+      "covering_test_count": 62,
       "direct_tests": [
         "hime_name_keyed_constants_fire_independently_and_are_withdrawn",
         "optional_two_energy_named_member_deploy_target_has_database_abilities_q200",
@@ -2696,11 +2694,12 @@
         "shizuku_insufficient_energy_no_pay",
         "shizuku_pay_2e_deploys_shizuku",
         "shizuku_skip_pay_no_deploy",
+        "umi_and_mitsuki_real_performance_both_orders",
         "yell_revealed_mixed_pool_moves_member_but_keeps_score_heart_live_q251",
         "yell_revealed_no_blade_heart_member_moves_to_waitroom_q251",
         "yell_revealed_optional_discard_decline_keeps_member_revealed_q251"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -13925,6 +13924,7 @@
         "engine/tests/test_modules/effects/cost_mod/activation_discount/abilityless_member_play_cost_reduction_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_chosen_heart_area_moved_member_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs",
         "engine/tests/test_modules/rules/baton/no_ability_baton_touch_draws_one_test.rs"
       ],
@@ -13943,6 +13943,8 @@
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
         "chika_q218_no_ability_cost_reduced",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "eternalize_different_names_no_reduction",
         "eternalize_one_niji_one_other_triggers_zero",
         "eternalize_q204_two_niko_hearts_reduced",
@@ -13950,17 +13952,15 @@
         "eternalize_same_name_two_niji_identical",
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
         "mirai_ticket_cost10_two_extra_yells",
         "mirai_ticket_cost20_capped_at_four",
         "mirai_ticket_cost4_zero_extra_yells",
         "mirai_ticket_cost5_one_extra_yell",
-        "mirai_ticket_cost9_one_extra_yell",
-        "mirai_ticket_empty_revealed_triggers_and_auto_skips",
-        "mirai_ticket_skip_leaves_both_in_revealed",
-        "mirai_ticket_skip_with_single_card",
-        "mirai_ticket_two_cards_select_first"
+        "mirai_ticket_cost9_one_extra_yell"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 45,
       "direct_tests": [
         "abilityless_member_play_cost_four_pays_three_energy",
         "abilityless_member_play_cost_reduction_applies_to_no_ability_member",
@@ -14014,6 +14014,7 @@
         "engine/tests/test_modules/effects/cost_mod/activation_discount/abilityless_member_play_cost_reduction_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_chosen_heart_area_moved_member_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs",
         "engine/tests/test_modules/rules/baton/no_ability_baton_touch_draws_one_test.rs"
       ],
@@ -14032,6 +14033,8 @@
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
         "chika_q218_no_ability_cost_reduced",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "eternalize_different_names_no_reduction",
         "eternalize_one_niji_one_other_triggers_zero",
         "eternalize_q204_two_niko_hearts_reduced",
@@ -14039,17 +14042,15 @@
         "eternalize_same_name_two_niji_identical",
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
         "mirai_ticket_cost10_two_extra_yells",
         "mirai_ticket_cost20_capped_at_four",
         "mirai_ticket_cost4_zero_extra_yells",
         "mirai_ticket_cost5_one_extra_yell",
-        "mirai_ticket_cost9_one_extra_yell",
-        "mirai_ticket_empty_revealed_triggers_and_auto_skips",
-        "mirai_ticket_skip_leaves_both_in_revealed",
-        "mirai_ticket_skip_with_single_card",
-        "mirai_ticket_two_cards_select_first"
+        "mirai_ticket_cost9_one_extra_yell"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 45,
       "direct_tests": [
         "abilityless_member_play_cost_four_pays_three_energy",
         "abilityless_member_play_cost_reduction_applies_to_no_ability_member",
@@ -16118,6 +16119,7 @@
         "engine/tests/test_modules/effects/gain/hearts/per_card/q127_heart_set_plus_global_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_total_blade_threshold_live_score_q116_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs"
       ],
       "covering_tests": [
@@ -16137,6 +16139,8 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "blade_gained_after_live_start_does_not_reduce_yell_checks",
         "choice_condition_shows_proper_labels_in_actions",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "dia_sd1_optional_draw_pay_then_deck_top",
         "dia_sd1_optional_draw_skip_skips_movement",
         "distortion_basic_energy_refresh_with_catchu",
@@ -16148,14 +16152,13 @@
         "distortion_q97_all_active_no_catchu_score_plus_1",
         "distortion_same_name_catchu_all_active_score_plus_1",
         "distortion_same_name_catchu_condition_not_met",
-        "distortion_two_same_one_diff_catchu_condition_met",
-        "dream_with_you_blade_10_score_plus_1",
-        "dream_with_you_blade_6_no_score"
+        "distortion_two_same_one_diff_catchu_condition_met"
       ],
-      "covering_test_count": 98,
+      "covering_test_count": 107,
       "direct_tests": [
         "blade_gained_after_live_start_does_not_reduce_yell_checks",
         "dream_with_you_reduced_yell_count_does_not_block_score",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
         "opponent_cheer_checks_unaffected",
         "q117_second_wien_copy_counts_as_other_member",
         "q127_build_card_needs_set_plus_additive",
@@ -16175,7 +16178,7 @@
         "wien_q117_another_member_triggers_yell_reduction",
         "wien_with_partner_reduces_cheer_checks_by_8"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 21,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16216,6 +16219,7 @@
         "engine/tests/test_modules/effects/gain/hearts/per_card/q127_heart_set_plus_global_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_total_blade_threshold_live_score_q116_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs"
       ],
       "covering_tests": [
@@ -16235,6 +16239,8 @@
         "bella_q174_no_member_on_stage_ability_does_not_fire",
         "blade_gained_after_live_start_does_not_reduce_yell_checks",
         "choice_condition_shows_proper_labels_in_actions",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "dia_sd1_optional_draw_pay_then_deck_top",
         "dia_sd1_optional_draw_skip_skips_movement",
         "distortion_basic_energy_refresh_with_catchu",
@@ -16246,14 +16252,13 @@
         "distortion_q97_all_active_no_catchu_score_plus_1",
         "distortion_same_name_catchu_all_active_score_plus_1",
         "distortion_same_name_catchu_condition_not_met",
-        "distortion_two_same_one_diff_catchu_condition_met",
-        "dream_with_you_blade_10_score_plus_1",
-        "dream_with_you_blade_6_no_score"
+        "distortion_two_same_one_diff_catchu_condition_met"
       ],
-      "covering_test_count": 98,
+      "covering_test_count": 107,
       "direct_tests": [
         "blade_gained_after_live_start_does_not_reduce_yell_checks",
         "dream_with_you_reduced_yell_count_does_not_block_score",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
         "opponent_cheer_checks_unaffected",
         "q117_second_wien_copy_counts_as_other_member",
         "q127_build_card_needs_set_plus_additive",
@@ -16273,7 +16278,7 @@
         "wien_q117_another_member_triggers_yell_reduction",
         "wien_with_partner_reduces_cheer_checks_by_8"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 21,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20170,6 +20175,7 @@
         "engine/tests/test_modules/effects/score/card_score/distinct_waitroom_lives_pl_n_bp4_028_l_test.rs",
         "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_revealed_score_cards_extra_yell_pl_pb2_004_pp_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/copied_ability_registration_lifecycle_test.rs",
         "engine/tests/test_modules/jidou/combination/rurino_stage_to_waitroom_watcher_baseline_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/yell_discard_liella_live_grants_two_extra_yells_test.rs",
@@ -20217,7 +20223,7 @@
         "audit_set_zero_removes_requirement",
         "audit_sufficient_hearts_passes"
       ],
-      "covering_test_count": 311,
+      "covering_test_count": 320,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_qualifying_card",
         "a_non_mus_card_with_the_score_icon_contributes_no_extra_yell",
@@ -20250,7 +20256,7 @@
         "hinoshita_q237_name_contains_all_no_match",
         "hinoshita_q237_no_name_match_for_all_rarities"
       ],
-      "direct_test_count": 132,
+      "direct_test_count": 135,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -30334,6 +30340,7 @@
         "engine/tests/test_modules/effects/yell/pb2_revealed_score_cards_extra_yell_pl_pb2_004_pp_test.rs",
         "engine/tests/test_modules/effects/yell/q317_two_umi_reveal_chain_test.rs",
         "engine/tests/test_modules/effects/yell/q318_two_jidou_both_orders_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
       "covering_tests": [
@@ -30346,13 +30353,18 @@
         "a_non_mus_card_with_the_score_icon_contributes_no_extra_yell",
         "alternate_spellings_of_a_unit_name_are_folded",
         "an_expensive_non_mus_baton_touch_activates_nothing",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "empty_zone_grants_nothing",
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "fixture_cost_and_group_are_what_the_gates_assume",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
         "mixed_zone_counts_only_mus_score_icon_cards",
         "mus_card_with_draw_icon_is_not_counted",
         "mus_card_with_no_icon_is_not_counted",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "no_reveal_performs_no_extra_yell",
         "non_mus_card_with_score_icon_is_not_counted",
         "off_stage_grants_nothing",
@@ -30361,18 +30373,14 @@
         "opponent_zone_does_not_contribute",
         "q317_control_non_score_reveals_do_not_grow_the_second_count",
         "q317_first_copy_reveals_more_score_cards_than_it_was_given",
-        "q317_second_copy_counts_the_cards_the_first_copy_revealed",
-        "q318_both_orders_are_legal_and_produce_different_eligible_sets",
-        "q318_mitsuki_first_discards_the_two_seeded_cards",
-        "q318_umi_first_makes_its_newly_revealed_cards_eligible",
-        "q319_cost_fifteen_reduced_to_thirteen_does_not_energize",
-        "sunny_passion_resolves_through_the_unit_field"
+        "q317_second_copy_counts_the_cards_the_first_copy_revealed"
       ],
-      "covering_test_count": 34,
+      "covering_test_count": 43,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_qualifying_card",
         "a_mus_card_with_the_draw_icon_contributes_no_extra_yell",
         "a_non_mus_card_with_the_score_icon_contributes_no_extra_yell",
+        "daisuki_and_umi_both_orders_compose_exactly",
         "empty_zone_grants_nothing",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "mixed_zone_counts_only_mus_score_icon_cards",
@@ -30392,10 +30400,12 @@
         "q318_umi_first_makes_its_newly_revealed_cards_eligible",
         "q319_cost_fifteen_reduced_to_thirteen_does_not_energize",
         "three_qualifying_reveals_perform_three_extra_yells",
+        "two_copies_of_umi_exact_additional_cards_and_additive_notes",
         "two_mus_score_icon_cards_in_different_units_grant_two_blades",
-        "two_qualifying_reveals_perform_two_extra_yells"
+        "two_qualifying_reveals_perform_two_extra_yells",
+        "umi_and_mitsuki_real_performance_both_orders"
       ],
-      "direct_test_count": 24,
+      "direct_test_count": 27,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30434,6 +30444,7 @@
         "engine/tests/test_modules/effects/yell/pb2_revealed_score_cards_extra_yell_pl_pb2_004_pp_test.rs",
         "engine/tests/test_modules/effects/yell/q317_two_umi_reveal_chain_test.rs",
         "engine/tests/test_modules/effects/yell/q318_two_jidou_both_orders_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
       "covering_tests": [
@@ -30446,13 +30457,18 @@
         "a_non_mus_card_with_the_score_icon_contributes_no_extra_yell",
         "alternate_spellings_of_a_unit_name_are_folded",
         "an_expensive_non_mus_baton_touch_activates_nothing",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "empty_zone_grants_nothing",
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "fixture_cost_and_group_are_what_the_gates_assume",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
         "mixed_zone_counts_only_mus_score_icon_cards",
         "mus_card_with_draw_icon_is_not_counted",
         "mus_card_with_no_icon_is_not_counted",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "no_reveal_performs_no_extra_yell",
         "non_mus_card_with_score_icon_is_not_counted",
         "off_stage_grants_nothing",
@@ -30461,18 +30477,14 @@
         "opponent_zone_does_not_contribute",
         "q317_control_non_score_reveals_do_not_grow_the_second_count",
         "q317_first_copy_reveals_more_score_cards_than_it_was_given",
-        "q317_second_copy_counts_the_cards_the_first_copy_revealed",
-        "q318_both_orders_are_legal_and_produce_different_eligible_sets",
-        "q318_mitsuki_first_discards_the_two_seeded_cards",
-        "q318_umi_first_makes_its_newly_revealed_cards_eligible",
-        "q319_cost_fifteen_reduced_to_thirteen_does_not_energize",
-        "sunny_passion_resolves_through_the_unit_field"
+        "q317_second_copy_counts_the_cards_the_first_copy_revealed"
       ],
-      "covering_test_count": 34,
+      "covering_test_count": 43,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_qualifying_card",
         "a_mus_card_with_the_draw_icon_contributes_no_extra_yell",
         "a_non_mus_card_with_the_score_icon_contributes_no_extra_yell",
+        "daisuki_and_umi_both_orders_compose_exactly",
         "empty_zone_grants_nothing",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "mixed_zone_counts_only_mus_score_icon_cards",
@@ -30492,10 +30504,12 @@
         "q318_umi_first_makes_its_newly_revealed_cards_eligible",
         "q319_cost_fifteen_reduced_to_thirteen_does_not_energize",
         "three_qualifying_reveals_perform_three_extra_yells",
+        "two_copies_of_umi_exact_additional_cards_and_additive_notes",
         "two_mus_score_icon_cards_in_different_units_grant_two_blades",
-        "two_qualifying_reveals_perform_two_extra_yells"
+        "two_qualifying_reveals_perform_two_extra_yells",
+        "umi_and_mitsuki_real_performance_both_orders"
       ],
-      "direct_test_count": 24,
+      "direct_test_count": 27,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -43110,6 +43124,7 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/center_wait_discard_other_group_cost_plus_two_same_area_deploy_test.rs",
         "engine/tests/test_modules/effects/deploy/paid_energy_same_name_debut_chain_q200_q201_q202_test.rs",
         "engine/tests/test_modules/effects/draw/flat/live_success_own_revealed_live_draw_pl_s_pr_046_pr_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/dia_daisuki_both_activate_order_from_mixed_deck_test.rs",
@@ -43142,13 +43157,13 @@
         "condition_0_revealed_no_trigger",
         "condition_1_revealed_triggers",
         "condition_5_revealed_all_blade_heart_no_trigger",
+        "daisuki_and_umi_both_orders_compose_exactly",
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
         "ddd_option_b_requires_two_cards_in_live_zone",
-        "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
-        "discard_accept_then_re_yells"
+        "ddd_option_b_with_two_live_cards_fetches_hasunosora_live"
       ],
-      "covering_test_count": 69,
+      "covering_test_count": 78,
       "direct_tests": [
         "center_other_member_cost_plus_two_deploy_sacrifice_and_summon_cost_plus_two_to_vacated_area",
         "center_other_member_cost_plus_two_deploy_sacrifice_from_full_stage_other_members_undisturbed",
@@ -43158,10 +43173,12 @@
         "center_wait_discard_cost_plus_two_deploy_exclude_self",
         "center_wait_discard_cost_plus_two_deploy_selects_valid_target_among_wrong_group",
         "center_wait_discard_cost_plus_two_deploy_use_limit",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "discarded_first_yell_hearts_are_lost",
         "filler_deck_select_dia_first",
         "kanan_cannot_mill_itself",
         "kanan_mill_then_debut_exact_cost_plus_two_same_area",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
         "mixed_deck_daisuki_first_then_dia",
         "mixed_deck_dia_first_then_daisuki",
         "paid_energy_same_name_deploy_discard_looks_three_takes_one_discards_rest_q202",
@@ -43173,7 +43190,7 @@
         "with_dia_mixed_deck_both_trigger",
         "with_dia_only_dia_triggers"
       ],
-      "direct_test_count": 22,
+      "direct_test_count": 24,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -45037,7 +45054,8 @@
         "engine/tests/test_modules/effects/ability_mod/constant_deck_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
-        "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs"
+        "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs"
       ],
       "covering_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
@@ -45058,10 +45076,19 @@
         "cl1_010_each_leg_takes_only_its_own_icon",
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "no_yell_source_modifier_reveals_from_top",
-        "opponent_yell_source_modifier_does_not_change_own_yell"
+        "opponent_yell_source_modifier_does_not_change_own_yell",
+        "two_copies_of_natsumi_both_accept_reveals_four_extra_cards",
+        "two_copies_of_umi_exact_additional_cards_and_additive_notes",
+        "umi_and_mitsuki_real_performance_both_orders",
+        "yell_from_bottom_respected_by_additional_yell"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 29,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -45076,9 +45103,10 @@
         "cl1_010_colourless_blade_heart_live_is_the_third_pick",
         "cl1_010_each_leg_takes_only_its_own_icon",
         "no_yell_source_modifier_reveals_from_top",
-        "opponent_yell_source_modifier_does_not_change_own_yell"
+        "opponent_yell_source_modifier_does_not_change_own_yell",
+        "yell_from_bottom_respected_by_additional_yell"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45115,7 +45143,8 @@
         "engine/tests/test_modules/effects/ability_mod/constant_deck_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
-        "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs"
+        "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs"
       ],
       "covering_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
@@ -45136,10 +45165,19 @@
         "cl1_010_each_leg_takes_only_its_own_icon",
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "no_yell_source_modifier_reveals_from_top",
-        "opponent_yell_source_modifier_does_not_change_own_yell"
+        "opponent_yell_source_modifier_does_not_change_own_yell",
+        "two_copies_of_natsumi_both_accept_reveals_four_extra_cards",
+        "two_copies_of_umi_exact_additional_cards_and_additive_notes",
+        "umi_and_mitsuki_real_performance_both_orders",
+        "yell_from_bottom_respected_by_additional_yell"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 29,
       "direct_tests": [
         "aquarium_live_success_aqours_hearts_score_plus_one",
         "aquarium_live_success_non_aqours_hearts_do_not_score",
@@ -45154,9 +45192,10 @@
         "cl1_010_colourless_blade_heart_live_is_the_third_pick",
         "cl1_010_each_leg_takes_only_its_own_icon",
         "no_yell_source_modifier_reveals_from_top",
-        "opponent_yell_source_modifier_does_not_change_own_yell"
+        "opponent_yell_source_modifier_does_not_change_own_yell",
+        "yell_from_bottom_respected_by_additional_yell"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -51285,25 +51324,38 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/yell_discard_liella_live_grants_two_extra_yells_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/zero_yell_optional_live_discard_q264_test.rs"
       ],
       "covering_tests": [
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "pb2_020_decline_discard_no_extra_yells",
         "pb2_020_no_liella_live_in_hand_no_prompt",
         "pb2_020_use_limit_blocks_second_yell",
         "pb2_020_yell_discards_liella_live_for_two_extra_yells",
+        "two_copies_of_natsumi_both_accept_reveals_four_extra_cards",
+        "two_copies_of_umi_exact_additional_cards_and_additive_notes",
+        "umi_and_mitsuki_real_performance_both_orders",
+        "yell_from_bottom_respected_by_additional_yell",
         "zero_yell_q264_does_not_discard_live_for_additional_yells"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 14,
       "direct_tests": [
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "pb2_020_decline_discard_no_extra_yells",
         "pb2_020_no_liella_live_in_hand_no_prompt",
         "pb2_020_use_limit_blocks_second_yell",
         "pb2_020_yell_discards_liella_live_for_two_extra_yells",
+        "two_copies_of_natsumi_both_accept_reveals_four_extra_cards",
+        "yell_from_bottom_respected_by_additional_yell",
         "zero_yell_q264_does_not_discard_live_for_additional_yells"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -57149,10 +57201,12 @@
       "base": "PL!-pb2-039",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -57161,6 +57215,7 @@
         "engine/tests/test_modules/effects/score/card_score/pb2_live_success_plus_one_per_distinct_mus_member_pl_pb2_039_l_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/rules/conditions/q313_duo_counts_once_for_distinct_name_score_test.rs"
       ],
       "covering_tests": [
@@ -57172,7 +57227,12 @@
         "an_empty_pool_scores_nothing",
         "an_empty_success_zone_fires_nothing",
         "an_empty_zone_leaves_the_cheer_unmodified",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "fixtures_span_distinct_mus_names_across_units",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "q313_a_duo_adds_no_second_unit_for_a_name_already_present",
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
@@ -57188,17 +57248,16 @@
         "the_opponents_success_zone_does_not_count",
         "the_score_clause_gains_a_constant_this_harness_never_scans",
         "this_card_alone_counts_as_two_and_earns_the_score_bonus",
-        "this_card_is_not_a_lily_white_card_and_cannot_observe_the_weight",
-        "two_mus_lives_in_the_success_zone_add_ten_yell_cards",
-        "two_non_mus_lives_do_not_cross_the_threshold"
+        "this_card_is_not_a_lily_white_card_and_cannot_observe_the_weight"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 36,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "a_mixed_zone_counts_only_the_mus_cards",
         "a_non_mus_member_produces_no_bonus",
         "an_empty_pool_scores_nothing",
         "an_empty_zone_leaves_the_cheer_unmodified",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
         "q313_a_duo_adds_no_second_unit_for_a_name_already_present",
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
@@ -57213,7 +57272,7 @@
         "two_mus_lives_in_the_success_zone_add_ten_yell_cards",
         "two_non_mus_lives_do_not_cross_the_threshold"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57250,6 +57309,7 @@
         "engine/tests/test_modules/effects/score/card_score/pb2_live_success_plus_one_per_distinct_mus_member_pl_pb2_039_l_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/rules/conditions/q313_duo_counts_once_for_distinct_name_score_test.rs"
       ],
       "covering_tests": [
@@ -57261,7 +57321,12 @@
         "an_empty_pool_scores_nothing",
         "an_empty_success_zone_fires_nothing",
         "an_empty_zone_leaves_the_cheer_unmodified",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "fixtures_span_distinct_mus_names_across_units",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "q313_a_duo_adds_no_second_unit_for_a_name_already_present",
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
@@ -57277,17 +57342,16 @@
         "the_opponents_success_zone_does_not_count",
         "the_score_clause_gains_a_constant_this_harness_never_scans",
         "this_card_alone_counts_as_two_and_earns_the_score_bonus",
-        "this_card_is_not_a_lily_white_card_and_cannot_observe_the_weight",
-        "two_mus_lives_in_the_success_zone_add_ten_yell_cards",
-        "two_non_mus_lives_do_not_cross_the_threshold"
+        "this_card_is_not_a_lily_white_card_and_cannot_observe_the_weight"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 36,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "a_mixed_zone_counts_only_the_mus_cards",
         "a_non_mus_member_produces_no_bonus",
         "an_empty_pool_scores_nothing",
         "an_empty_zone_leaves_the_cheer_unmodified",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
         "q313_a_duo_adds_no_second_unit_for_a_name_already_present",
         "q313_a_duo_in_the_yell_reveal_counts_once_too",
         "q313_a_lone_duo_is_one_distinct_name_and_scores_one",
@@ -57302,7 +57366,7 @@
         "two_mus_lives_in_the_success_zone_add_ten_yell_cards",
         "two_non_mus_lives_do_not_cross_the_threshold"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -61591,10 +61655,13 @@
       "covering_files": [
         "engine/tests/test_modules/effects/compound/sequential_effects/q257_wait_self_then_score_four_live_from_waitroom_to_hand_test.rs",
         "engine/tests/test_modules/effects/yell/q318_two_jidou_both_orders_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/yell_revealed_no_blade_heart_discard_q251_test.rs"
       ],
       "covering_tests": [
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "issue10_dream_with_you_high_blade_plus_1_score",
         "issue10_dream_with_you_no_blade_no_score",
         "issue11_fanfare_15plus_cards_gives_blade",
@@ -61622,17 +61689,16 @@
         "issue7_hajimari_set_required_hearts",
         "issue9_izumi_debut_draw_2_discard_1",
         "issue9_izumi_debut_empty_hand",
-        "izumi_bp6_live_start_activates_at_score_two_for_both_rarities",
-        "izumi_bp6_live_start_ignores_opponents_score_two",
-        "izumi_bp6_live_start_stays_waited_at_score_three"
+        "izumi_bp6_live_start_activates_at_score_two_for_both_rarities"
       ],
-      "covering_test_count": 46,
+      "covering_test_count": 55,
       "direct_tests": [
         "issue13_kurage_card_exists",
         "izumi_bp6_q257_multiple_matches_use_filtered_waitroom_indices",
         "q318_both_orders_are_legal_and_produce_different_eligible_sets",
         "q318_mitsuki_first_discards_the_two_seeded_cards",
         "q318_umi_first_makes_its_newly_revealed_cards_eligible",
+        "umi_and_mitsuki_real_performance_both_orders",
         "yell_revealed_blade_heart_member_offers_no_discard_q251",
         "yell_revealed_mixed_pool_moves_member_but_keeps_score_heart_live_q251",
         "yell_revealed_no_blade_heart_member_moves_to_waitroom_q251",
@@ -61640,7 +61706,7 @@
         "yell_revealed_score_heart_live_stays_revealed_q251",
         "yell_revealed_wrong_group_offers_no_discard_q251"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -71612,6 +71678,7 @@
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_live_zone_heart04_threshold_gain_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/turn_limited_yell_second_activation_blocked_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/dia_daisuki_both_activate_order_from_mixed_deck_test.rs",
@@ -71625,28 +71692,31 @@
         "condition_0_revealed_no_trigger",
         "condition_1_revealed_triggers",
         "condition_5_revealed_all_blade_heart_no_trigger",
+        "daisuki_and_umi_both_orders_compose_exactly",
         "dia_pl_s_bp5_013_n_empty_live_zone_no_grant",
         "dia_pl_s_bp5_013_n_heart04_total_exactly_four_grants_heart04",
         "dia_pl_s_bp5_013_n_heart04_total_three_no_grant",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "discard_accept_then_re_yells",
         "discard_skip_no_re_yell",
         "filler_deck_select_dia_first",
         "full_flow_accept_discard_and_re_yell",
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
+        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
         "mixed_deck_daisuki_first_then_dia",
         "mixed_deck_dia_first_then_daisuki",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "no_yell_no_heart_for_both_watchers",
         "once_per_turn_does_not_trigger_again_same_turn",
         "sumire_real_yell_grants_exactly_one_heart06",
         "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live",
+        "two_copies_of_natsumi_both_accept_reveals_four_extra_cards",
+        "two_copies_of_umi_exact_additional_cards_and_additive_notes",
+        "umi_and_mitsuki_real_performance_both_orders",
         "wien_real_yell_grants_exactly_one_heart03",
-        "wien_real_yell_with_no_blade_heart_grants_heart03_during_the_live",
-        "with_dia_mixed_deck_both_trigger",
-        "with_dia_only_dia_triggers",
-        "yell_q112_real_yell_no_blade_heart_grants_heart06",
-        "yell_q112_real_yell_with_blade_heart_does_not_grant_heart06",
-        "yell_q113_zero_score_live_yields_no_yell_and_no_heart06"
+        "wien_real_yell_with_no_blade_heart_grants_heart03_during_the_live"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 36,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "blade_heart_0_triggers_discard",
@@ -71655,6 +71725,7 @@
         "condition_0_revealed_no_trigger",
         "condition_1_revealed_triggers",
         "condition_5_revealed_all_blade_heart_no_trigger",
+        "daisuki_and_umi_both_orders_compose_exactly",
         "dia_pl_s_bp5_013_n_heart04_total_three_no_grant",
         "discard_accept_then_re_yells",
         "discard_skip_no_re_yell",
@@ -71672,7 +71743,7 @@
         "yell_q112_real_yell_no_blade_heart_grants_heart06",
         "yell_q112_real_yell_with_blade_heart_does_not_grant_heart06"
       ],
-      "direct_test_count": 23,
+      "direct_test_count": 24,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -72901,10 +72972,13 @@
         "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_select_success_zone_live_and_gain_hearts_pl_s_bp6_004_r_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/hanamaru_live_start_blade_per_card_this_step_placed_pl_s_bp7_007_p_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs",
+        "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs"
       ],
       "covering_tests": [
         "blades_count_the_cards_this_step_placed_not_the_hand",
+        "daisuki_and_umi_both_orders_compose_exactly",
+        "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
         "issue10_dream_with_you_high_blade_plus_1_score",
         "issue10_dream_with_you_no_blade_no_score",
         "issue11_fanfare_15plus_cards_gives_blade",
@@ -72931,11 +73005,9 @@
         "issue7_hajimari_set_modifier_replaces_not_adds",
         "issue7_hajimari_set_required_hearts",
         "issue9_izumi_debut_draw_2_discard_1",
-        "issue9_izumi_debut_empty_hand",
-        "live_start_card_excluded",
-        "mirai_ticket_cost10_two_extra_yells"
+        "issue9_izumi_debut_empty_hand"
       ],
-      "covering_test_count": 46,
+      "covering_test_count": 55,
       "direct_tests": [
         "issue15_mirai_ticket_card_exists",
         "mirai_ticket_cost10_two_extra_yells",
@@ -72949,12 +73021,13 @@
         "mirai_ticket_two_cards_select_first",
         "mirai_ticket_two_cards_select_second",
         "mirai_ticket_use_limit_blocks_second_trigger",
+        "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "one_card_no_choice",
         "select_card_gains_hearts",
         "skip_no_hearts",
         "two_cards_choice_appears"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

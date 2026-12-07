@@ -4,9 +4,15 @@ use rabuka_engine::ability::types::Choice;
 fn setup_mirai(game: &mut TestGame, aqours_ids: &[i16]) {
     let mirai = game.id("PL!S-bp6-021-L");
     game.state.player1.live_card_zone.cards.push(mirai);
+    // Give P1 a real main deck of distinct filler cards so MIRAI TICKET's
+    // additional yells draw fresh cards instead of refreshing `aqours_ids`
+    // straight back out of the waitroom.
+    for _ in 0..10 {
+        let filler = game.new_id("PL!-sd1-010-SD");
+        game.state.player1.main_deck.cards.push(filler);
+    }
     for &id in aqours_ids {
         game.state.revealed_cards.push(id);
-        game.state.player1.waitroom.cards.push(id);
     }
     game.state.yell_occurred = true;
 }
@@ -189,6 +195,7 @@ fn mirai_ticket_cost4_zero_extra_yells() {
     let mut game = TestGame::new(db);
     let aq = game.id("PL!S-bp2-002-R");
     setup_mirai(&mut game, &[aq]);
+    let deck_before = game.state.player1.main_deck.cards.len();
     fire(&mut game);
 
     assert!(game.has_pending_choice(), "choice expected");
@@ -197,6 +204,11 @@ fn mirai_ticket_cost4_zero_extra_yells() {
     assert!(
         !game.state.revealed_cards.contains(&aq),
         "selected card should move to waitroom"
+    );
+    assert_eq!(
+        deck_before - game.state.player1.main_deck.cards.len(),
+        0,
+        "cost 4 / 5 = 0 additional yell cards"
     );
 }
 
@@ -206,6 +218,7 @@ fn mirai_ticket_cost5_one_extra_yell() {
     let mut game = TestGame::new(db);
     let aq = game.id("PL!S-bp6-013-N");
     setup_mirai(&mut game, &[aq]);
+    let deck_before = game.state.player1.main_deck.cards.len();
     fire(&mut game);
 
     assert!(game.has_pending_choice(), "choice expected");
@@ -214,6 +227,11 @@ fn mirai_ticket_cost5_one_extra_yell() {
     assert!(
         !game.state.revealed_cards.contains(&aq),
         "selected card should move to waitroom"
+    );
+    assert_eq!(
+        deck_before - game.state.player1.main_deck.cards.len(),
+        1,
+        "cost 5 / 5 = 1 additional yell card"
     );
 }
 
@@ -223,6 +241,7 @@ fn mirai_ticket_cost9_one_extra_yell() {
     let mut game = TestGame::new(db);
     let aq = game.id("PL!S-bp3-009-R");
     setup_mirai(&mut game, &[aq]);
+    let deck_before = game.state.player1.main_deck.cards.len();
     fire(&mut game);
 
     assert!(game.has_pending_choice(), "choice expected");
@@ -231,6 +250,11 @@ fn mirai_ticket_cost9_one_extra_yell() {
     assert!(
         !game.state.revealed_cards.contains(&aq),
         "selected card should move to waitroom"
+    );
+    assert_eq!(
+        deck_before - game.state.player1.main_deck.cards.len(),
+        1,
+        "cost 9 / 5 = 1 additional yell card"
     );
 }
 
@@ -240,6 +264,7 @@ fn mirai_ticket_cost10_two_extra_yells() {
     let mut game = TestGame::new(db);
     let aq = game.id("PL!S-bp5-001-R+");
     setup_mirai(&mut game, &[aq]);
+    let deck_before = game.state.player1.main_deck.cards.len();
     fire(&mut game);
 
     assert!(game.has_pending_choice(), "choice expected");
@@ -249,6 +274,11 @@ fn mirai_ticket_cost10_two_extra_yells() {
         !game.state.revealed_cards.contains(&aq),
         "selected card should move to waitroom"
     );
+    assert_eq!(
+        deck_before - game.state.player1.main_deck.cards.len(),
+        2,
+        "cost 10 / 5 = 2 additional yell cards"
+    );
 }
 
 #[test]
@@ -257,6 +287,7 @@ fn mirai_ticket_cost20_capped_at_four() {
     let mut game = TestGame::new(db);
     let aq = game.id("LL-bp2-001-R+");
     setup_mirai(&mut game, &[aq]);
+    let deck_before = game.state.player1.main_deck.cards.len();
     fire(&mut game);
 
     assert!(game.has_pending_choice(), "choice expected");
@@ -265,5 +296,10 @@ fn mirai_ticket_cost20_capped_at_four() {
     assert!(
         !game.state.revealed_cards.contains(&aq),
         "selected card should move to waitroom"
+    );
+    assert_eq!(
+        deck_before - game.state.player1.main_deck.cards.len(),
+        4,
+        "cost 20 / 5 = 4 additional yell cards (capped at 4)"
     );
 }

@@ -29,6 +29,7 @@ use crate::Arc;
 use crate::HashMap;
 #[cfg(feature = "no_std")]
 use alloc::{
+    boxed::Box,
     string::{String, ToString},
     vec::Vec,
 };
@@ -426,6 +427,10 @@ pub struct GameState {
     /// Necessary because re-yell abilities can pause on a player choice AFTER
     /// the phase has already computed its original yell data.
     pub pending_reyell_rebuild: Option<crate::types::PendingReyellRebuild>,
+    /// Suspended performance-phase state when Rule 8.3.14 yell auto-abilities
+    /// pause on a player choice (re-yell discard, additional yell discard, etc.).
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub pending_performance: Option<Box<crate::types::PendingPerformance>>,
 
     // --- 2-byte aligned (i16, Option<i16>) ---
     pub activating_card: Option<i16>,
@@ -827,6 +832,7 @@ impl GameState {
             yell_occurred: false,
             re_yell_occurred: false,
             pending_reyell_rebuild: None,
+            pending_performance: None,
             // 2-byte aligned
             activating_card: None,
             activating_ability_index: None,
