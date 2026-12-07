@@ -158,6 +158,27 @@
       ],
       "certified_at": "2026-12-07",
       "note": "PL!S-bp5-007-AR: look-4 select member with 2+ heart04, reveal into hand at live success; boundary 1-vs-2 heart04 pinned, in-place reveal not drained (2026-12-07)"
+    },
+    "679": {
+      "card_no": "LL-bp8-001-R＋",
+      "trigger": "ライブ成功時, 登場",
+      "ir_hash": "27cf2f6bb513e7eeabbe1234378e16c4adcf3d709df8b6291c62464af92ca225",
+      "engine": {
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/stage_discard.rs": "8a028193aa873b20771929f83fd6b2e8cd83b482b4a5e1020edee63923838932",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/ll_bp8_001_ab0_look_reveal_under_member_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "LL-bp8-001-R+ ab#0: look-6 reveal member UNDER the card (both 登場 and ライブ成功時 arms); memberless window drains 6; feeds ab#1's under-card copy source (2026-12-07)"
     }
   }
 }

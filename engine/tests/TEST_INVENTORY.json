@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-07T12:35:45.386799+00:00",
+  "generated_at": "2026-12-07T13:35:25.073156+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1154,
-  "n_tests": 5086,
+  "n_files": 1155,
+  "n_tests": 5089,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 910,
+  "trigger_driven_count": 911,
   "direct_asserted_count": 1097,
-  "behavioural_count": 910,
+  "behavioural_count": 911,
   "trigger_path_gaps": {
     "12": [
       "PL!HS-bp1-001/登場"
@@ -690,10 +690,6 @@
     ],
     "674": [
       "LL-bp6-001/登場"
-    ],
-    "679": [
-      "LL-bp8-001/ライブ成功時",
-      "LL-bp8-001/登場"
     ],
     "688": [
       "PL!-bp4-002/起動"
@@ -1895,7 +1891,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5086,
+  "n_test_fns_parsed": 5089,
   "abilities": [
     {
       "idx": 0,
@@ -53539,14 +53535,19 @@
       "base": "LL-bp8-001",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時",
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/helpers/mod.rs",
+        "engine/tests/test_modules/effects/look_select/per_card/ll_bp8_001_ab0_look_reveal_under_member_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -53579,15 +53580,18 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_reveals_a_member_under_the_joint_card"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 153,
       "direct_tests": [
+        "debut_reveals_a_member_under_the_joint_card",
+        "live_success_reveals_a_member_under_the_joint_card",
         "ll_copy_surface_and_revocation",
+        "memberless_window_drains_all_six",
         "the_copy_ignores_a_member_of_an_unnamed_character",
         "the_copy_takes_abilities_from_the_three_named_characters"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -53620,6 +53624,8 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/helpers/mod.rs",
+        "engine/tests/test_modules/effects/look_select/per_card/ll_bp8_001_ab0_look_reveal_under_member_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -53652,15 +53658,18 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_reveals_a_member_under_the_joint_card"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 153,
       "direct_tests": [
+        "debut_reveals_a_member_under_the_joint_card",
+        "live_success_reveals_a_member_under_the_joint_card",
         "ll_copy_surface_and_revocation",
+        "memberless_window_drains_all_six",
         "the_copy_ignores_a_member_of_an_unnamed_character",
         "the_copy_takes_abilities_from_the_three_named_characters"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

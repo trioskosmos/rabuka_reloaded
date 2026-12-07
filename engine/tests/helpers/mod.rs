@@ -129,17 +129,64 @@ pub fn push_energy_zone_change(game: &mut TestGame, player: &str) {
         .push_movement_event(-1, "energy_zone", "energy_deck", None, player, true);
 }
 
+/// Find the ability a `fire_trigger` call names.
+///
+/// Exact printed-trigger match first (`triggers == "登場"`), then a
+/// trigger-MASK fallback: combined printed strings ("登場/ライブ成功時") carry
+/// several triggers in ONE ability, and the engine's own
+/// `ability_matches_trigger` dispatches on the parsed mask, not the raw
+/// string — a helper that only exact-matches can never fire those abilities
+/// (idx 679 LL-bp8-001-R＋ ab#0 was unreachable from tests for exactly this).
+fn find_firable_ability(
+    card: &rabuka_engine::card::Card,
+    trigger: rabuka_engine::core::types::AbilityTrigger,
+    trig: &str,
+) -> Option<rabuka_engine::Arc<rabuka_engine::card::Ability>> {
+    use rabuka_engine::core::types::AbilityTrigger as T;
+    use rabuka_engine::triggers::TriggerKind;
+    let kind = match trigger {
+        T::Activation => TriggerKind::Activation,
+        T::Debut => TriggerKind::Debut,
+        T::LiveStart => TriggerKind::LiveStart,
+        T::LiveSuccess => TriggerKind::LiveSuccess,
+        T::Constant => TriggerKind::Constant,
+        T::Auto => TriggerKind::Auto,
+    };
+    card.resolved_abilities()
+        .find(|a| a.triggers.as_deref() == Some(trig))
+        .or_else(|| card.resolved_abilities().find(|a| a.has_trigger(kind)))
+}
+
 pub fn fire_trigger(
     game: &mut TestGame,
     cid: i16,
     trigger: rabuka_engine::core::types::AbilityTrigger,
     trig: &str,
 ) {
+    use rabuka_engine::core::types::AbilityTrigger as T;
+    use rabuka_engine::triggers::TriggerKind;
     let ability_id = {
         let card = game.db.get_card(cid).unwrap();
+        // Exact printed-trigger match first, then a trigger-MASK fallback:
+        // combined printed strings ("登場/ライブ成功時") carry several triggers
+        // in ONE ability, and the engine's own `ability_matches_trigger`
+        // dispatches on the parsed mask, not the raw string — a helper that
+        // only exact-matches can never fire those abilities (idx 679
+        // LL-bp8-001-R＋ ab#0 was unreachable from tests for exactly this).
         let ab = card
             .resolved_abilities()
             .find(|a| a.triggers.as_deref() == Some(trig))
+            .or_else(|| {
+                let kind = match trigger {
+                    T::Activation => TriggerKind::Activation,
+                    T::Debut => TriggerKind::Debut,
+                    T::LiveStart => TriggerKind::LiveStart,
+                    T::LiveSuccess => TriggerKind::LiveSuccess,
+                    T::Constant => TriggerKind::Constant,
+                    T::Auto => TriggerKind::Auto,
+                };
+                card.resolved_abilities().find(|a| a.has_trigger(kind))
+            })
             .unwrap_or_else(|| panic!("card {} lacks a '{trig}' ability", card.card_no));
         format!("{}_{}", card.card_no, ab.full_text)
     };
