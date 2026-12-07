@@ -616,6 +616,7 @@ impl TurnEngine {
                 })
                 .cloned()
                 .collect();
+            drop(existing);
             if mine.is_empty() {
                 continue;
             }
@@ -1306,7 +1307,11 @@ impl TurnEngine {
             // not card type, so a member still in the zone (e.g. Q213 eviction
             // skipped for one seat) must be rejected here as well — same filter
             // `build_success_zone_choice` already applies.
-            (std::env::var("V15_OLD_Q213").as_deref() == Ok("1")
+            #[cfg(not(feature = "no_std"))]
+            let old_q213 = std::env::var("V15_OLD_Q213").as_deref() == Ok("1");
+            #[cfg(feature = "no_std")]
+            let old_q213 = false;
+            (old_q213
                 || game_state
                     .card_database
                     .get_card(cid)

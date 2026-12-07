@@ -3,6 +3,7 @@ pub mod choice_resume;
 use choice_resume::{ChoiceContinuation, CompletionCommon, SkipReason};
 use crate::ability::enums::{ActionType, ConditionType, Zone};
 use crate::ability::types::ChoiceRoute;
+#[cfg(not(feature = "no_std"))]
 use crate::bot::solver::variant;
 use crate::card::CardDatabase;
 use crate::game_state::GameState;
@@ -2080,6 +2081,7 @@ impl super::TurnEngine {
                 })
                 .collect()
         };
+        #[cfg(not(feature = "no_std"))]
         if variant::env_flag("V15_TRACE_EVICT") {
             eprintln!(
                 "[Q213_EVICT] t{} phase={:?} seat={} zone={:?} invalids={:?}",

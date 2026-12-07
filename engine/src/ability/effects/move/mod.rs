@@ -148,16 +148,16 @@ impl AbilityResolver {
         &mut self,
         gs: &mut GameState,
         effect: &'a AbilityEffect,
-    ) -> Result<(Option<std::borrow::Cow<'a, str>>, bool), String> {
+    ) -> Result<(Option<alloc::borrow::Cow<'a, str>>, bool), String> {
         let Some(or_types) = effect.or_card_types_any() else {
             return Ok((
-                effect.card_type_any().map(|t| std::borrow::Cow::Borrowed(t.as_card_str())),
+                effect.card_type_any().map(|t| alloc::borrow::Cow::Borrowed(t.as_card_str())),
                 true,
             ));
         };
         if or_types.is_empty() {
             return Ok((
-                effect.card_type_any().map(|t| std::borrow::Cow::Borrowed(t.as_card_str())),
+                effect.card_type_any().map(|t| alloc::borrow::Cow::Borrowed(t.as_card_str())),
                 true,
             ));
         }
@@ -166,7 +166,7 @@ impl AbilityResolver {
             .current_entry()
             .and_then(|e| e.conditional_choice.clone());
         match chosen {
-            Some(ConditionalChoice::Str(s)) => Ok((Some(std::borrow::Cow::Owned(s)), true)),
+            Some(ConditionalChoice::Str(s)) => Ok((Some(alloc::borrow::Cow::Owned(s)), true)),
             _ => {
                 let type_labels: Vec<String> = or_types
                     .iter()

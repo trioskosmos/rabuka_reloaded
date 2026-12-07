@@ -3564,7 +3564,7 @@ pub(crate) fn moved_member_included_colours(
     }
     let included = moved_colours
         .iter()
-        .filter(|c| stage_colours.contains(c))
+        .filter(|&&c| stage_colours.contains(&c))
         .count();
     (included == moved_colours.len(), included)
 }

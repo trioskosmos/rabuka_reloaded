@@ -2,6 +2,7 @@ use crate::core::constants::CountCast;
 use super::{GameState, RevealType, RevealedCardMeta};
 #[cfg(feature = "no_std")]
 use alloc::{
+    boxed::Box,
     string::{String, ToString},
     vec::Vec,
 };

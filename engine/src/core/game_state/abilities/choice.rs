@@ -1,3 +1,5 @@
+#[cfg(feature = "no_std")]
+use alloc::{string::ToString, vec::Vec};
 use crate::core::game_state::GameState;
 use crate::ability::enums::Zone;
 impl GameState {

@@ -326,7 +326,11 @@ impl super::TurnEngine {
                     // 8.4.7 moves a MEMBER card into the success zone.
                     let first_seat = game_state.seat_index_by_id(&first_attacker_id);
                     let second_seat = game_state.seat_index_by_id(&second_attacker_id);
-                    let evicted = if std::env::var("V15_OLD_Q213").as_deref() == Ok("1") {
+                    #[cfg(not(feature = "no_std"))]
+                    let old_q213 = std::env::var("V15_OLD_Q213").as_deref() == Ok("1");
+                    #[cfg(feature = "no_std")]
+                    let old_q213 = false;
+                    let evicted = if old_q213 {
                         [first_seat, second_seat]
                             .into_iter()
                             .any(|seat| Self::evict_non_live_from_live_slot(game_state, seat))

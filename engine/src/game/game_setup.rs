@@ -603,10 +603,14 @@ fn record_action_history(gs: &mut GameState, action: &Action) {
         .as_ref()
         .and_then(|p| p.card_id)
         .unwrap_or(-1);
+    #[cfg(not(feature = "no_std"))]
+    let action_type = crate::bot::encoding::action_type_index(&action.action_type);
+    #[cfg(feature = "no_std")]
+    let action_type = 0;
     gs.push_action_history(HistoryEvent {
         turn: gs.turn_number,
         seat,
-        action_type: crate::bot::encoding::action_type_index(&action.action_type),
+        action_type,
         card,
     });
 }

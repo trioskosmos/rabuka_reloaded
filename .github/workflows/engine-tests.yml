@@ -57,6 +57,12 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('engine/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
+      - name: Generate baked cards and deck blobs
+        working-directory: engine
+        run: |
+          python3 ../cards/compile_cards.py
+          python3 ../tools/bake_deck_cards.py
+
       - name: Run engine test suite
         working-directory: engine
         run: cargo test --test run_all --locked
