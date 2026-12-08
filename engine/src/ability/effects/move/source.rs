@@ -5,7 +5,9 @@ use super::super::super::util;
 use crate::card::{AbilityEffect, Operator};
 use crate::core::constants::CountCast;
 use crate::game_state::GameState;
-use super::transport::{drain_under_cards_to_energy_zone, matching_waitroom_indices, remove_card_from_any_zone};
+use super::transport::{
+    atomic_take_for_transfer, drain_under_cards_to_energy_zone, matching_waitroom_indices,
+};
 use super::{MoveRoute, MoveSourceContext, SelectionSpec};
 #[cfg(feature = "no_std")]
 use alloc::{
@@ -111,11 +113,6 @@ impl AbilityResolver {
         let cost_total_operator = filter.cost_total_operator;
         let character_filter = filter.characters;
         let name_fragments = filter.name_fragments;
-        let player = if use_p2 {
-            &mut gs.player2
-        } else {
-            &mut gs.player1
-        };
 
         // Get cards from source
         let source_str = if source.is_empty() {
@@ -132,10 +129,11 @@ impl AbilityResolver {
             } else {
                 self.selection.cards.iter().copied().collect()
             };
-            for &card_id in &selected {
-                remove_card_from_any_zone(player, &mut gs.last_vacated_stage_area, card_id);
-            }
-            return Ok(selected);
+            let taken: Vec<i16> = selected
+                .into_iter()
+                .filter(|&card_id| atomic_take_for_transfer(gs, use_p2, card_id, "selected_cards"))
+                .collect();
+            return Ok(taken);
         }
 
         if source_str == "recently_moved" {
@@ -178,10 +176,11 @@ impl AbilityResolver {
                 None,
                 None,
             );
-            for &card_id in &cards {
-                remove_card_from_any_zone(player, &mut gs.last_vacated_stage_area, card_id);
-            }
-            return Ok(cards);
+            let taken: Vec<i16> = cards
+                .into_iter()
+                .filter(|&card_id| atomic_take_for_transfer(gs, use_p2, card_id, "preceding_moved"))
+                .collect();
+            return Ok(taken);
         }
         if source_str == "looked_at_remaining" {
             return self.resolve_from_looked_at(gs);
@@ -247,11 +246,6 @@ impl AbilityResolver {
         card_db: &crate::card::CardDatabase,
         use_p2: bool,
     ) -> Result<Vec<i16>, String> {
-        let player = if use_p2 {
-            &mut gs.player2
-        } else {
-            &mut gs.player1
-        };
         // Baton touch / cost payment — target the card(s) just moved.
         // This ensures "the card placed by this baton touch" actually
         // refers to the specific card that was moved, not any matching
@@ -269,12 +263,13 @@ impl AbilityResolver {
                 group_name.is_none() || util::card_matches_group_str(card_db, cid, group_name)
             })
             .collect();
-        for &card_id in &cards {
-            remove_card_from_any_zone(player, &mut gs.last_vacated_stage_area, card_id);
-        }
+        let taken: Vec<i16> = cards
+            .into_iter()
+            .filter(|&card_id| atomic_take_for_transfer(gs, use_p2, card_id, "recently_moved"))
+            .collect();
         // Card left any zone → full zone-exit cleanup (rule 4.1.4)
-        gs.on_cards_left_zones(&cards);
-        Ok(cards)
+        gs.on_cards_left_zones(&taken);
+        Ok(taken)
     }
 
     /// Resolve the `looked_at_remaining` source: the cards left
@@ -563,27 +558,11 @@ impl AbilityResolver {
                     //   be declinable, never auto-execute;
                     // - deck_top_or_bottom with MORE matches than count is the
                     //   dedicated Q252 pick-one branch below.
-                    let found = all_matching[..count.min(all_matching.len())].to_vec();
+                    let mut found = all_matching[..count.min(all_matching.len())].to_vec();
                     if !effect.optional.unwrap_or(false) {
-                        // Take each card out of whichever zone still holds it.
-                        // This used to search the WAITROOM only, so a card that
-                        // was already in hand stayed there and the placement
-                        // that follows added a SECOND copy of the same id --
-                        // the zone-duplication defect behind audit_1D6A4Q g2
-                        // (2979 in hand twice, later two stage slots with the
-                        // same id, then the formation-prompt loop).
-                        let mut vacated: Option<u8> = None;
-                        let player = if use_p2 {
-                            &mut gs.player2
-                        } else {
-                            &mut gs.player1
-                        };
-                        for &cid in &found {
-                            remove_card_from_any_zone(player, &mut vacated, cid);
-                        }
-                        if vacated.is_some() {
-                            gs.last_vacated_stage_area = vacated;
-                        }
+                        found.retain(|&cid| {
+                            atomic_take_for_transfer(gs, use_p2, cid, "those_cards_direct_take")
+                        });
                     }
                     self.carried.last_move_moved_any = Some(!found.is_empty());
                     return Ok(Some(found));
@@ -1475,20 +1454,14 @@ impl AbilityResolver {
             util::InsufficientBehavior::Silent,
         )? {
             util::SelectionOutcome::Exact(indices) => {
-                let taken: Vec<i16> = indices.iter().map(|&i| selected[i]).collect();
-                for &card_id in &taken {
-                    let player = if c.use_p2 {
-                        &mut gs.player2
-                    } else {
-                        &mut gs.player1
-                    };
-                    remove_card_from_any_zone(
-                        player,
-                        &mut gs.last_vacated_stage_area,
-                        card_id,
-                    );
-                    gs.remove_revealed_card(card_id);
-                    gs.remove_revealed_cost_card(card_id);
+                let candidates: Vec<i16> = indices.iter().map(|&i| selected[i]).collect();
+                let mut taken = Vec::with_capacity(candidates.len());
+                for card_id in candidates {
+                    if atomic_take_for_transfer(gs, c.use_p2, card_id, "source_selected_cards") {
+                        gs.remove_revealed_card(card_id);
+                        gs.remove_revealed_cost_card(card_id);
+                        taken.push(card_id);
+                    }
                 }
                 self.selection.cards.retain(|card_id| !taken.contains(card_id));
                 // Card left any zone → full zone-exit cleanup (rule 4.1.4)

@@ -42,22 +42,79 @@ pub(crate) fn drain_under_cards_to_energy_zone(
     moved
 }
 
+/// Remove `card_id` from one of `player`'s movable zones (`hand`, `waitroom`,
+/// `stage`, `energy_zone`). Returns `true` if the card was physically removed,
+/// `false` if it was not present in any of those zones.
 pub(crate) fn remove_card_from_any_zone(
     player: &mut Player,
     last_vacated_stage_area: &mut Option<u8>,
     card_id: i16,
-) {
+) -> bool {
     if let Some(pos) = player.hand.cards.iter().position(|&id| id == card_id) {
         player.hand.cards.remove(pos);
+        true
     } else if let Some(pos) = player.waitroom.cards.iter().position(|&id| id == card_id) {
         player.waitroom.cards.remove(pos);
+        true
     } else if let Some(pos) = player.stage.stage.iter().position(|&id| id == card_id) {
         player.stage.stage[pos] = -1;
         player.deployed_this_turn.retain(|id| *id != card_id);
         *last_vacated_stage_area = Some(pos.u8_count());
+        true
     } else if let Some(pos) = player.energy_zone.cards.iter().position(|&id| id == card_id) {
         player.energy_zone.cards.remove(pos);
+        true
+    } else {
+        false
     }
+}
+
+/// Atomically take `card_id` from `use_p2`'s movable zones before placement.
+///
+/// Returns `true` when placement is safe: either the card was physically
+/// removed from `player` (`-1 + 1 = 0`), or the card is currently in NO
+/// physical zone of either player (transient look-at buffer / synthetic test).
+///
+/// Returns `false` (refusing placement) when `card_id` was NOT removed from
+/// `player` AND still physically exists in some zone (e.g. opponent's waitroom,
+/// `success_live_card_zone`, or `main_deck`) — placing it would create a
+/// duplicate copy and break card conservation.
+pub(crate) fn atomic_take_for_transfer(
+    gs: &mut GameState,
+    use_p2: bool,
+    card_id: i16,
+    source_tag: &str,
+) -> bool {
+    if card_id < 0 {
+        return true;
+    }
+    let mut vacated: Option<u8> = None;
+    let removed = {
+        let player = if use_p2 {
+            &mut gs.player2
+        } else {
+            &mut gs.player1
+        };
+        remove_card_from_any_zone(player, &mut vacated, card_id)
+    };
+    if vacated.is_some() {
+        gs.last_vacated_stage_area = vacated;
+    }
+    if removed {
+        return true;
+    }
+    if let Some((seat, zone)) = gs.locate_card(card_id) {
+        log::debug!(
+            "[ATOMIC_TRANSFER_REFUSED] source={} cid={} target_p2={} still_in=(seat={}, zone={:?}) — refusing placement to preserve card conservation",
+            source_tag,
+            card_id,
+            use_p2,
+            seat,
+            zone
+        );
+        return false;
+    }
+    true
 }
 
 pub(crate) fn matching_waitroom_indices(player: &Player, cards: &[i16]) -> Vec<usize> {
