@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T06:11:09.671693+00:00",
+  "generated_at": "2026-12-08T06:22:13.969978+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1162,
-  "n_tests": 5114,
+  "n_files": 1163,
+  "n_tests": 5117,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 925,
+  "trigger_driven_count": 926,
   "direct_asserted_count": 1097,
-  "behavioural_count": 925,
+  "behavioural_count": 926,
   "trigger_path_gaps": {
     "12": [
       "PL!HS-bp1-001/登場"
@@ -648,9 +648,6 @@
     ],
     "660": [
       "PL!SP-PR-034/自動"
-    ],
-    "671": [
-      "LL-bp5-001/ライブ成功時"
     ],
     "674": [
       "LL-bp6-001/登場"
@@ -1855,7 +1852,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5114,
+  "n_test_fns_parsed": 5117,
   "abilities": [
     {
       "idx": 0,
@@ -2728,6 +2725,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/self_wait_discard_niji_live_recovery_test.rs",
         "engine/tests/test_modules/effects/score/card_score/distinct_waitroom_lives_pl_n_bp4_028_l_test.rs",
         "engine/tests/test_modules/effects/score/live_total/opponent_surplus_constant_total_score_test.rs",
+        "engine/tests/test_modules/effects/score/per_card/ll_bp5_001_live_with_a_smile_three_branch_or_score_test.rs",
         "engine/tests/test_modules/integration/multi_card/sumire_wien_yell_no_blade_gain_through_real_live_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
         "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_gain_heart_edges_q112_test.rs",
@@ -2770,7 +2768,7 @@
         "bp2024_cannot_place_blocks_both_live_zones",
         "bp2024_positive_control_normal_live_card_is_placeable"
       ],
-      "covering_test_count": 194,
+      "covering_test_count": 197,
       "direct_tests": [
         "ability_filter_mixed_one_null_one_livestart_gains",
         "ability_filter_no_ability_live_gains",
@@ -2803,7 +2801,7 @@
         "pb1_007_cost_3_with_0_success",
         "pb1_007_cost_clamped_0_with_4_success"
       ],
-      "direct_test_count": 64,
+      "direct_test_count": 66,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -37574,6 +37572,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/live_success_add_one_niji_live_among_cards_moved_to_hand_plus_score_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
         "engine/tests/test_modules/effects/score/card_score/distinct_waitroom_lives_pl_n_bp4_028_l_test.rs",
+        "engine/tests/test_modules/effects/score/per_card/ll_bp5_001_live_with_a_smile_three_branch_or_score_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/self_stage_to_waitroom_recovery_and_group_baton_replacement_test.rs",
         "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_swap_grants_blade_heart_or_recovers_group_live_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs",
@@ -37611,7 +37610,7 @@
         "cooking_only_member_without_blade_no_offer",
         "does_not_grant_a_blade_to_the_opponents_mus_members"
       ],
-      "covering_test_count": 160,
+      "covering_test_count": 163,
       "direct_tests": [
         "a_low_score_live_from_another_group_is_not_recovered",
         "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
@@ -37644,7 +37643,7 @@
         "mia_bp5_distinct_names_3_names_returns_1",
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top"
       ],
-      "direct_test_count": 47,
+      "direct_test_count": 48,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -52941,10 +52940,12 @@
       "base": "LL-bp5-001",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -52957,6 +52958,7 @@
         "engine/tests/test_modules/effects/gain/hearts/constants/cross_side_success_score_sum_ten_pr_024_pr_034_pr_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_collective_stage_hearts_q224_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/discard_cost_mill_then_member_recovery_test.rs",
+        "engine/tests/test_modules/effects/score/per_card/ll_bp5_001_live_with_a_smile_three_branch_or_score_test.rs",
         "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_gain_heart_edges_q112_test.rs",
         "engine/tests/test_modules/rules/conditions/q300_maki_reveal_five_heart_color_bounds_test.rs"
       ],
@@ -52987,12 +52989,12 @@
         "rina_n_bp1_009_declining_the_optional_cost_stops_the_mill",
         "rina_n_bp1_009_the_recovered_member_can_be_one_the_mill_just_discarded",
         "shiko_satisfies_the_same_text_on_her_own",
-        "smile_q224_five_icons_with_three_types_does_not_score",
-        "smile_q224_four_distinct_heart_types_is_one_short_and_does_not_score",
-        "smile_q224_live_success_score_plus_1",
-        "the_granted_heart_is_heart01_and_nothing_else"
+        "smile_branch_a_two_revealed_lives_score_plus_one",
+        "smile_branch_b_five_heart_types_score_plus_one",
+        "smile_no_branch_matches_score_unchanged",
+        "smile_q224_five_icons_with_three_types_does_not_score"
       ],
-      "covering_test_count": 40,
+      "covering_test_count": 43,
       "direct_tests": [
         "chosen_player_look_two_choose_opponent_empty_deck_blocked",
         "chosen_player_look_two_choose_opponent_look_at_opponent_deck",
@@ -53011,6 +53013,9 @@
         "revealed_live_above_hand_threshold_does_not_draw_again",
         "rina_n_bp1_009_the_recovered_member_can_be_one_the_mill_just_discarded",
         "shiko_satisfies_the_same_text_on_her_own",
+        "smile_branch_a_two_revealed_lives_score_plus_one",
+        "smile_branch_b_five_heart_types_score_plus_one",
+        "smile_no_branch_matches_score_unchanged",
         "smile_q224_five_icons_with_three_types_does_not_score",
         "smile_q224_four_distinct_heart_types_is_one_short_and_does_not_score",
         "smile_q224_live_success_score_plus_1",
@@ -53020,7 +53025,7 @@
         "tote_mari_q68_live_performance_discards_live_card",
         "yell_score_icon_live_counts_as_a_blade_heart_q112"
       ],
-      "direct_test_count": 25,
+      "direct_test_count": 28,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

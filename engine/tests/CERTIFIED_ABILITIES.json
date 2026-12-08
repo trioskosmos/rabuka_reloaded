@@ -397,6 +397,27 @@
       ],
       "certified_at": "2026-12-08",
       "note": "登場 look-5, take up to 1 虹ヶ咲 live to hand, rest to waitroom. Driven by the REAL PlayMemberToStage debut. Both filter directions pinned (虹ヶ咲 member excluded by card_type, μ's live excluded by group) plus 「1枚まで」 max boundary with two eligible lives. No engine defect — the gap was missing coverage."
+    },
+    "671": {
+      "card_no": "LL-bp5-001-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "77df070418fd73184966bd345923b10f7bab58000d68e7d27edb92779e0d86e7",
+      "engine": {
+        "engine/src/turn/live/resolution.rs": "5f2450c072d439b8d13b2d579c6c26168cd5d25c9f56774157b7b1ab04697793",
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/condition/state.rs": "ba8f4b117f678b310c97f3916fd94571cc28267f7955a5b5b3b72ab6a840b580"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/per_card/ll_bp5_001_live_with_a_smile_three_branch_or_score_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "LiveSuccess OR-of-three: >=2 lives revealed / 5 distinct heart types on stage / member area move this turn. Driven by the REAL live walk with the live card itself performing; branches A and B isolated against each other (member-card reveals distract branch A, 3-type board distracts branch B). The +1 lands in the snapshot total (via pre-game extras) and is then deliberately reverted from mods — pinned as characterization. Branch C (has_moved) untested: evaluate_has_moved scopes to the activating card, which for a live's own ability can never have moved — follow-up lead."
     }
   }
 }

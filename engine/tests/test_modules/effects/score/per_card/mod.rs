@@ -5,6 +5,7 @@ pub mod energy_state_condition_active_energy_gate_test;
 pub mod excess_heart_score_shift_never_below_zero_pl_n_bp5_010_r_test;
 pub mod live_success_remaining_yell_live_score_q253_test;
 pub mod live_success_surplus_score_zero_floor_test;
+pub mod ll_bp5_001_live_with_a_smile_three_branch_or_score_test;
 pub mod mute_kibiriver_revealed_card_heart_gain_test;
 pub mod neutral_live_success_test;
 pub mod replacement_choose_order_on_live_event_test;
