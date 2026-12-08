@@ -1,6 +1,7 @@
 /// Tests for Dazzling Game (PL!SP-bp4-023-L) — Q187: exclude_selected
 /// sequential select: pick 1 from {澁谷かのん, ウィーン・マルガレーテ, 鬼塚冬毬},
 /// then pick 1 Liella! member OTHER than that. Both gain blade.
+/// @covers PL!SP-bp4-023 trigger = ライブ開始時
 use crate::helpers::*;
 
 fn advance_to_live_set(game: &mut TestGame) {

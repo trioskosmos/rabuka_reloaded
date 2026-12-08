@@ -933,6 +933,28 @@
       ],
       "certified_at": "2026-12-09",
       "note": "登場 optional hand-discard cost gates look-6 take-one-Aqours-member + sweep. Real play_to_stage debut pins cost, group filter, and look-window boundary (seventh card stays in deck)."
+    },
+    "730": {
+      "card_no": "PL!-pb2-029-N",
+      "trigger": "ライブ開始時, 登場",
+      "ir_hash": "307f85c872c5d2309337a64094c8564600b572811d84720f7c4f7c48c5ac0a0d",
+      "engine": {
+        "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
+        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/ability/condition/group.rs": "702a315ebe644d731bd956358b467e70d9ed87ee9ab16199bad5ce8ecca648af",
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_opponent_low_blade_mus_only_pl_pb2_029_n_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "Dual 登場/ライブ開始時 wait: new file drives BOTH arms through real play_to_stage and set_live_card phase walks; pins μ's-only gate, printed-blade 2/3 boundary, group negative."
     }
   }
 }

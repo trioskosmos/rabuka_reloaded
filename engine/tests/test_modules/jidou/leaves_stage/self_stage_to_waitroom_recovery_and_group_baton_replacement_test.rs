@@ -1,3 +1,4 @@
+/// @covers PL!HS-bp2-013 trigger = 自動
 use crate::helpers::*;
 use crate::test_modules::support::baton_swap_auto_helpers::*;
 use rabuka_engine::ability::types::Choice;

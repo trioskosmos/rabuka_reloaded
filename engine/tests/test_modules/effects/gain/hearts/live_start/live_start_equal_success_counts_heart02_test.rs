@@ -3,6 +3,7 @@
 /// ab#0 (LiveStart): If both players have equal counts in success_live_zone,
 ///   gain heart02 x2 until live end.
 /// ab#1 (LiveSuccess): If surplus heart >= 1, draw 2, then discard 1 from hand.
+/// @covers PL!N-bp5-007 trigger = ライブ成功時
 use crate::helpers::*;
 use rabuka_engine::ability::condition::ConditionContext;
 use rabuka_engine::ability::resolver::AbilityResolver;

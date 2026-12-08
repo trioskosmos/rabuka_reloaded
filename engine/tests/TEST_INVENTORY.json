@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T16:24:28.933855+00:00",
+  "generated_at": "2026-12-08T16:42:22.467968+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1178,
-  "n_tests": 5168,
+  "n_files": 1179,
+  "n_tests": 5173,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 967,
+  "trigger_driven_count": 973,
   "direct_asserted_count": 1097,
-  "behavioural_count": 967,
+  "behavioural_count": 973,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -355,9 +355,6 @@
     ],
     "96": [
       "PL!N-bp4-007/ライブ成功時"
-    ],
-    "104": [
-      "PL!N-bp5-007/ライブ成功時"
     ],
     "113": [
       "PL!N-bp7-007/ライブ成功時"
@@ -520,12 +517,6 @@
     "596": [
       "PL!SP-bp4-021/常時"
     ],
-    "597": [
-      "PL!SP-bp4-023/ライブ開始時"
-    ],
-    "598": [
-      "PL!SP-bp4-023/ライブ開始時"
-    ],
     "604": [
       "PL!SP-bp4-028/ライブ開始時"
     ],
@@ -565,10 +556,6 @@
     "718": [
       "PL!-bp8-019/ライブ開始時"
     ],
-    "730": [
-      "PL!-pb2-029/ライブ開始時",
-      "PL!-pb2-029/登場"
-    ],
     "739": [
       "PL!-pb2-040/ライブ開始時"
     ],
@@ -583,9 +570,6 @@
     ],
     "762": [
       "PL!HS-bp1-023/ライブ成功時"
-    ],
-    "764": [
-      "PL!HS-bp2-013/自動"
     ],
     "766": [
       "PL!HS-bp2-015/自動"
@@ -647,9 +631,6 @@
     ],
     "876": [
       "PL!N-bp4-027/ライブ開始時"
-    ],
-    "879": [
-      "PL!N-bp4-030/ライブ成功時"
     ],
     "891": [
       "PL!N-bp7-013/登場"
@@ -1741,7 +1722,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5168,
+  "n_test_fns_parsed": 5173,
   "abilities": [
     {
       "idx": 0,
@@ -4221,6 +4202,7 @@
         "engine/tests/test_modules/effects/deck_order/restore/both_waitrooms_member_restore_threshold_q242_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/color_choice/live_start_optional_energy_chosen_heart_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/no_blade_heart_group_look_test.rs",
+        "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_opponent_low_blade_mus_only_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_debut_wait_opponent_blade_two_or_less_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/baton_touch_nijigasaki_partner_cost_gate_energizes_and_draws_test.rs",
         "engine/tests/test_modules/rules/bp08_sections/common.rs",
@@ -4260,11 +4242,12 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 203,
+      "covering_test_count": 208,
       "direct_tests": [
         "a_three_blade_member_is_never_offered",
         "cost_ten_or_twenty_reveal_reveal_cost10_places_under",
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
+        "fixture_blade_counts_are_the_boundary",
         "fixture_blade_counts_are_what_the_test_assumes",
         "hanaho_offers_only_members_of_cost_nine_or_less",
         "kanata_no_eligible_among_looked_discards_all",
@@ -4272,6 +4255,7 @@
         "kasumi_bp8_014_a_blade_heart_member_cannot_pay_the_cost",
         "kasumi_bp8_014_declining_the_cost_grants_no_blades",
         "kasumi_bp8_014_paying_the_waitroom_cost_grants_two_blades",
+        "live_start_boundary_excludes_three_blade_member",
         "live_start_declining_the_energy_cost_spends_nothing_and_grants_no_heart",
         "live_start_paying_one_energy_gains_chosen_heart04",
         "niji_bp5_partner_with_blade_heart_nothing_fires",
@@ -4284,7 +4268,7 @@
         "vivid_world_live_phase_blade_and_success",
         "vivid_world_missing_heart_color"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -4931,6 +4915,7 @@
         "engine/tests/test_modules/effects/choice/selection_filter/distinct_name_discard_cost_pl_pb2_018_p_plus_test.rs",
         "engine/tests/test_modules/effects/draw/flat/stage_member_identity_and_cost_gated_draw_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_heart_color_choice_test.rs",
+        "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_opponent_low_blade_mus_only_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_debut_wait_opponent_blade_two_or_less_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -4966,12 +4951,17 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 175,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
         "an_opponent_member_at_the_blade_bound_is_waited",
+        "debut_from_hand_waits_low_blade_opponent_member",
+        "fixture_blade_counts_are_the_boundary",
         "fixture_blade_counts_are_what_the_test_assumes",
+        "live_start_boundary_excludes_three_blade_member",
+        "live_start_waits_low_blade_opponent_member",
+        "live_start_with_non_mus_ally_waits_nobody",
         "ll_copy_surface_and_revocation",
         "nico_bp3_009_activation_self_wait_cost_grants_only_chosen_heart",
         "nico_bp3_009_debut_cost_thirteen_member_present_draws_one",
@@ -4982,7 +4972,7 @@
         "the_copy_takes_abilities_from_the_three_named_characters",
         "three_distinct_names_pay_the_full_three_card_cost"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 18,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5021,6 +5011,7 @@
         "engine/tests/test_modules/effects/choice/selection_filter/distinct_name_discard_cost_pl_pb2_018_p_plus_test.rs",
         "engine/tests/test_modules/effects/draw/flat/stage_member_identity_and_cost_gated_draw_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_heart_color_choice_test.rs",
+        "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_opponent_low_blade_mus_only_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_debut_wait_opponent_blade_two_or_less_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -5056,12 +5047,17 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 175,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
         "an_opponent_member_at_the_blade_bound_is_waited",
+        "debut_from_hand_waits_low_blade_opponent_member",
+        "fixture_blade_counts_are_the_boundary",
         "fixture_blade_counts_are_what_the_test_assumes",
+        "live_start_boundary_excludes_three_blade_member",
+        "live_start_waits_low_blade_opponent_member",
+        "live_start_with_non_mus_ally_waits_nobody",
         "ll_copy_surface_and_revocation",
         "nico_bp3_009_activation_self_wait_cost_grants_only_chosen_heart",
         "nico_bp3_009_debut_cost_thirteen_member_present_draws_one",
@@ -5072,7 +5068,7 @@
         "the_copy_takes_abilities_from_the_three_named_characters",
         "three_distinct_names_pay_the_full_three_card_cost"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 18,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -11257,6 +11253,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ成功時",
         "ライブ開始時"
       ],
       "trigger_path_verified": true,
@@ -11340,10 +11337,12 @@
       "base": "PL!N-bp5-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -19774,6 +19773,7 @@
         "engine/tests/test_modules/effects/state/per_card/sd2_nijigasaki_abilities_gap_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/kanata_active_phase_restriction_and_live_success_self_wait_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_filters_pl_n_bp5_004_r_pl_sp_pr_021_pr_test.rs",
+        "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_opponent_low_blade_mus_only_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs",
         "engine/tests/test_modules/harness/drain_helpers_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
@@ -19841,7 +19841,7 @@
         "audit_additive_modifier_stacks_on_base",
         "audit_allocations_match_filled"
       ],
-      "covering_test_count": 1015,
+      "covering_test_count": 1020,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19874,7 +19874,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 473,
+      "direct_test_count": 476,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -47973,10 +47973,12 @@
       "base": "PL!SP-bp4-023",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -48028,10 +48030,12 @@
       "base": "PL!SP-bp4-023",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -57190,15 +57194,19 @@
       "base": "PL!-pb2-029",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時",
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/helpers/mod.rs",
+        "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_opponent_low_blade_mus_only_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_debut_wait_opponent_blade_two_or_less_pl_pb2_029_n_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_discard_three_distinct_bibi_waits_foe_pl_pb2_018_p_plus_test.rs"
       ],
@@ -57210,7 +57218,12 @@
         "a_three_blade_member_is_never_offered",
         "an_empty_ally_slot_still_satisfies_exclusivity",
         "an_opponent_member_at_the_blade_bound_is_waited",
+        "debut_from_hand_waits_low_blade_opponent_member",
+        "fixture_blade_counts_are_the_boundary",
         "fixture_blade_counts_are_what_the_test_assumes",
+        "live_start_boundary_excludes_three_blade_member",
+        "live_start_waits_low_blade_opponent_member",
+        "live_start_with_non_mus_ally_waits_nobody",
         "no_eligible_opponent_member_is_harmless",
         "only_the_in_bound_member_is_affected",
         "skipping_the_optional_cost_means_no_wait",
@@ -57219,12 +57232,16 @@
         "the_positive_case_fires",
         "two_prints_are_one_name"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 20,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
-        "a_three_blade_member_is_never_offered"
+        "a_three_blade_member_is_never_offered",
+        "debut_from_hand_waits_low_blade_opponent_member",
+        "live_start_boundary_excludes_three_blade_member",
+        "live_start_waits_low_blade_opponent_member",
+        "live_start_with_non_mus_ally_waits_nobody"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59984,10 +60001,12 @@
       "base": "PL!HS-bp2-013",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -67621,10 +67640,12 @@
       "base": "PL!N-bp4-030",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
