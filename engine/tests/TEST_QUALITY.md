@@ -157,7 +157,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/characterization/zero_tested_action_types_test.rs` | `natsumi_sunshine_paying_nothing_grants_no_score` | 346 |  |
 
-## similar_cards (55)
+## similar_cards (56)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -180,6 +180,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs` | `<file>` | 1 | PL!S-PR-015-PR, PL!S-bp2-015-PR |
 | `engine/tests/test_modules/effects/look_select/per_card/live_success_distortion_heart_requirement_test.rs` | `<file>` | 1 | PL!SP-bp1-012-N, PL!SP-bp4-012-N |
 | `engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs` | `<file>` | 1 | PL!S-bp2-001-R, PL!S-pb1-001-R |
+| `engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs` | `<file>` | 1 | PL!S-bp2-011-N, PL!S-pb1-011-N |
 | `engine/tests/test_modules/effects/score/card_score/success_count_revealed_score_live_pl_sp_bp5_023_l_test.rs` | `<file>` | 1 | PL!SP-bp1-023-L, PL!SP-bp5-023-L |
 | `engine/tests/test_modules/effects/score/live_total/nozomi_bp6_007_reveal_top_no_blade_member_test.rs` | `<file>` | 1 | PL!-bp3-001-P, PL!-bp6-001-P |
 | `engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs` | `<file>` | 1 | PL!HS-bp1-021-L, PL!HS-bp2-021-L |

@@ -238,6 +238,103 @@
       ],
       "certified_at": "2026-12-08",
       "note": "PL!N-bp7-026-L: >=2 non-blade-heart members among reveals -> +1; negated has_blade_heart property honoured on matching_card_ids path; blader boundary pinned (2026-12-08)"
+    },
+    "73": {
+      "card_no": "PL!HS-bp6-005-P",
+      "trigger": "ライブ成功時",
+      "ir_hash": "f32fe803efeece7a458318e891880a6782e02929aa1205925f505b08e02f6920",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "bdce6bca9d3e0bdfd617bf770952819297134599dcd5d2fee5b514281563b7ab"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "LiveSuccess take 1 DOLLCHESTRA member from yell-revealed to hand; pinned on real LiveVictoryDetermination with non-DOLLCHESTRA member and DOLLCHESTRA live distractors."
+    },
+    "505": {
+      "card_no": "PL!N-pb1-012-P＋",
+      "trigger": "ライブ成功時",
+      "ir_hash": "c03aad5b68cd176b7d09513cf9b2c0662e1bcf7d5a3a452092284afee226af3c",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "bdce6bca9d3e0bdfd617bf770952819297134599dcd5d2fee5b514281563b7ab"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/per_card/pb1_012_lanzhu_live_success_revealed_nijigasaki_to_hand_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "LiveSuccess take 1 Nijigasaki member from yell-revealed to hand; pinned on real LiveVictoryDetermination with non-Nijigasaki member and Nijigasaki live distractors."
+    },
+    "988": {
+      "card_no": "PL!S-cl1-002-CL",
+      "trigger": "ライブ成功時",
+      "ir_hash": "9a9a5cde9b56082558221dca91264eea76c1b01e7f246ca8c4762d8328d18168",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "bdce6bca9d3e0bdfd617bf770952819297134599dcd5d2fee5b514281563b7ab"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "LiveSuccess put up to 3 Aqours yell-revealed cards to deck bottom in chosen order; pinned on real LiveVictoryDetermination with non-Aqours distractors, max_select=3, order, and skip."
+    },
+    "274": {
+      "card_no": "PL!-bp3-007-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "e87daf22c165327c35e84b4a40862d4c04cab38d65caa2bb54d0e4bd5abda853",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/selection.rs": "589570f77d02ffdc5153a9f39adc08e8b9bc0bac69fc93d679e707f0bcf8494a"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "LiveStart optional discard-2 cost -> look 3 split 1 hand / 1 deck-top / 1 waitroom; verified decline and full 3-way split with distinct cards on real FirstAttackerPerformance."
+    },
+    "995": {
+      "card_no": "PL!S-cl1-011-CL",
+      "trigger": "ライブ成功時",
+      "ir_hash": "e140a8ee6fa9c2144de14c255ff4a71f795960ec6a4e0fd96563c66125845bc1",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "bdce6bca9d3e0bdfd617bf770952819297134599dcd5d2fee5b514281563b7ab",
+        "engine/src/ability/condition/mod.rs": "e5b46a88c45e86c733ac0a027c95b89e1fc8c3cefe8d5b12aa7bb2e84d622f29"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "LiveSuccess compound gate (3+ Aqours sharing a heart colour) -> take matching-colour Aqours member from yell-revealed; pinned on real LiveVictoryDetermination with 2-Aqours, 3-disjoint-Aqours, and non-Aqours negatives."
     }
   }
 }
