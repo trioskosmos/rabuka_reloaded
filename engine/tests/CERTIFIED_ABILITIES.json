@@ -516,6 +516,47 @@
       ],
       "certified_at": "2026-12-08",
       "note": "ライブ開始時 optional wait of any μ's member -> +2 heart03 until live end; REAL FirstAttackerPerformance walk pins choosing a DIFFERENT μ's member with an Aqours distractor, group filter, and owner-scoped hearts; pay/decline/no-candidate already pinned in card_ability_test.rs; credited via @covers trigger override."
+    },
+    "32": {
+      "card_no": "PL!-bp4-005-P",
+      "trigger": "登場",
+      "ir_hash": "82e740f78e858f0763d7b9793bf658caa6278aa5afe3e0fd3dd9ce98a1a1155f",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/debut_cost_two_member_recovery_bp4_005_rin_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "登場: recover 1 cost<=2 member from waitroom to hand. Real debut (play_to_stage); pins cost-2 bound on the prompt, member_card filter (live excluded), exactly-one selection, and the no-eligible-candidate no-prompt path."
+    },
+    "33": {
+      "card_no": "PL!-bp4-005-P",
+      "trigger": "常時",
+      "ir_hash": "569104459f4ce9f620d1849700ba6b35b1382cf036614369457a5361b7a080b9",
+      "engine": {
+        "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932",
+        "engine/src/core/game_state/modifiers.rs": "d66863c89c5eb76137a2f87013822311932a71c6608b331fc1a9b24b8572e14f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/live_total/bp4_005_rin_center_live_total_score_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "常時 center: +1 live total, per player. recalculate_constants pins centre slot (index 1), both side negatives, enter/leave/restore dynamics, and opponent-centre isolation."
     }
   }
 }

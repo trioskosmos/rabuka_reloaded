@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T07:38:09.908343+00:00",
+  "generated_at": "2026-12-08T07:45:18.176159+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1166,
-  "n_tests": 5126,
+  "n_files": 1168,
+  "n_tests": 5132,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,16 +340,10 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 931,
+  "trigger_driven_count": 933,
   "direct_asserted_count": 1097,
-  "behavioural_count": 931,
+  "behavioural_count": 933,
   "trigger_path_gaps": {
-    "32": [
-      "PL!-bp4-005/登場"
-    ],
-    "33": [
-      "PL!-bp4-005/常時"
-    ],
     "51": [
       "PL!-bp8-009/起動"
     ],
@@ -1837,7 +1831,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5126,
+  "n_test_fns_parsed": 5132,
   "abilities": [
     {
       "idx": 0,
@@ -2131,6 +2125,7 @@
         "engine/tests/test_modules/effects/recover/to_discard/debut_mill_top_three_distinct_blade_heart_colors_gain_heart04_pl_n_bp7_020_n_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_grants_blade_to_distinct_niji_members_q272_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/debut_cost_two_member_recovery_bp4_005_rin_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/optional_discard_two_recover_heart03_member_and_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_member_own_card_is_candidate_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_member_q79_test.rs",
@@ -2197,7 +2192,7 @@
         "alone_on_stage_sets_cannot_live_restriction",
         "already_has_all_heart_no_double_grant"
       ],
-      "covering_test_count": 609,
+      "covering_test_count": 611,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -2221,16 +2216,16 @@
         "chika_bp5_001_normal_debut_no_draw",
         "compound_condition_two_self_three_opp",
         "debut_optional_energy_without_active_energy_is_clean_noop",
+        "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live",
         "declining_draws_nothing_and_leaves_the_opponent_waited",
         "deploy_cost2_redirects_to_budget_card",
         "deploy_cost2_then_cost4_exceeds",
         "deploy_high_cost_not_selectable",
         "deploy_over_cost_filtered",
         "deploy_single_cost4_ok",
-        "deploy_stage_full_graceful",
-        "deploy_two_cost2_ok"
+        "deploy_stage_full_graceful"
       ],
-      "direct_test_count": 172,
+      "direct_test_count": 173,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5323,33 +5318,49 @@
       "base": "PL!-bp4-005",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs"
+        "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/debut_cost_two_member_recovery_bp4_005_rin_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/bp4_005_rin_center_live_total_score_test.rs"
       ],
       "covering_tests": [
+        "an_opponent_center_rin_credits_only_the_opponent",
+        "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live",
         "exclude_position_and_exclude_self_combine_correctly",
         "exclude_position_center_not_offered",
         "formation_change_still_offers_all_positions",
+        "moving_rin_out_of_center_removes_the_bonus_and_putting_her_back_restores_it",
+        "no_cost_two_member_means_no_prompt_and_no_recovery",
         "non_optional_pc_excludes_self_from_center",
         "non_optional_pc_excludes_self_from_left",
         "non_optional_pc_excludes_self_from_right",
         "non_optional_pc_executes_move_correctly",
         "non_optional_pc_with_all_positions_excluded_fizzles",
-        "optional_pc_excludes_self_but_can_skip"
+        "optional_pc_excludes_self_but_can_skip",
+        "rin_at_center_grants_one_live_total_score",
+        "rin_off_center_grants_nothing"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 15,
       "direct_tests": [
+        "an_opponent_center_rin_credits_only_the_opponent",
+        "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live",
         "exclude_position_and_exclude_self_combine_correctly",
-        "exclude_position_center_not_offered"
+        "exclude_position_center_not_offered",
+        "moving_rin_out_of_center_removes_the_bonus_and_putting_her_back_restores_it",
+        "no_cost_two_member_means_no_prompt_and_no_recovery",
+        "rin_at_center_grants_one_live_total_score",
+        "rin_off_center_grants_nothing"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5375,33 +5386,49 @@
       "base": "PL!-bp4-005",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs"
+        "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/debut_cost_two_member_recovery_bp4_005_rin_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/bp4_005_rin_center_live_total_score_test.rs"
       ],
       "covering_tests": [
+        "an_opponent_center_rin_credits_only_the_opponent",
+        "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live",
         "exclude_position_and_exclude_self_combine_correctly",
         "exclude_position_center_not_offered",
         "formation_change_still_offers_all_positions",
+        "moving_rin_out_of_center_removes_the_bonus_and_putting_her_back_restores_it",
+        "no_cost_two_member_means_no_prompt_and_no_recovery",
         "non_optional_pc_excludes_self_from_center",
         "non_optional_pc_excludes_self_from_left",
         "non_optional_pc_excludes_self_from_right",
         "non_optional_pc_executes_move_correctly",
         "non_optional_pc_with_all_positions_excluded_fizzles",
-        "optional_pc_excludes_self_but_can_skip"
+        "optional_pc_excludes_self_but_can_skip",
+        "rin_at_center_grants_one_live_total_score",
+        "rin_off_center_grants_nothing"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 15,
       "direct_tests": [
+        "an_opponent_center_rin_credits_only_the_opponent",
+        "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live",
         "exclude_position_and_exclude_self_combine_correctly",
-        "exclude_position_center_not_offered"
+        "exclude_position_center_not_offered",
+        "moving_rin_out_of_center_removes_the_bonus_and_putting_her_back_restores_it",
+        "no_cost_two_member_means_no_prompt_and_no_recovery",
+        "rin_at_center_grants_one_live_total_score",
+        "rin_off_center_grants_nothing"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5437,25 +5464,39 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs"
+        "engine/tests/test_modules/effects/position/area_move/position_change_non_optional_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/debut_cost_two_member_recovery_bp4_005_rin_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/bp4_005_rin_center_live_total_score_test.rs"
       ],
       "covering_tests": [
+        "an_opponent_center_rin_credits_only_the_opponent",
+        "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live",
         "exclude_position_and_exclude_self_combine_correctly",
         "exclude_position_center_not_offered",
         "formation_change_still_offers_all_positions",
+        "moving_rin_out_of_center_removes_the_bonus_and_putting_her_back_restores_it",
+        "no_cost_two_member_means_no_prompt_and_no_recovery",
         "non_optional_pc_excludes_self_from_center",
         "non_optional_pc_excludes_self_from_left",
         "non_optional_pc_excludes_self_from_right",
         "non_optional_pc_executes_move_correctly",
         "non_optional_pc_with_all_positions_excluded_fizzles",
-        "optional_pc_excludes_self_but_can_skip"
+        "optional_pc_excludes_self_but_can_skip",
+        "rin_at_center_grants_one_live_total_score",
+        "rin_off_center_grants_nothing"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 15,
       "direct_tests": [
+        "an_opponent_center_rin_credits_only_the_opponent",
+        "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live",
         "exclude_position_and_exclude_self_combine_correctly",
-        "exclude_position_center_not_offered"
+        "exclude_position_center_not_offered",
+        "moving_rin_out_of_center_removes_the_bonus_and_putting_her_back_restores_it",
+        "no_cost_two_member_means_no_prompt_and_no_recovery",
+        "rin_at_center_grants_one_live_total_score",
+        "rin_off_center_grants_nothing"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
