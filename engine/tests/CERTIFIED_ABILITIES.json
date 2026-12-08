@@ -456,6 +456,25 @@
       ],
       "certified_at": "2026-12-08",
       "note": "起動 (center, turn-1/turn): rest self + 1 hand to waitroom; choose live card OR cost>=10 member (exclude self); reveal deck top one-by-one until chosen type appears; take it to hand, sweep other revealed to waitroom. Driven by REAL activation (ActionType::UseAbility -> cost -> or_card_types choice -> reveal-until) in reveal_from_deck_until_chosen_type_found_test.rs; credited via @covers trigger-override annotation since the synthetic-call regex cannot see real activation dispatch."
+    },
+    "12": {
+      "card_no": "PL!HS-bp1-001-R",
+      "trigger": "登場",
+      "ir_hash": "e987447829494209915061a3ff1836e5ebc7c5fef16ac203e51d95b3dcaefd15",
+      "engine": {
+        "engine/src/core/zones.rs": "32d4b6896b7f576971d2528bfa206803028c5a5444e2c89dd808e24ba756148e"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/energy/debut_activate_two_energies_hs_bp1_001_kaho_n_sd1_008_emma_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "登場: activate 2 energies. Real debut (play_to_stage) walk. Measurement model: play path pays cost by DECREMENTING the active counter (pay_energy, zones.rs Rule 5.9) and never consumes cards; the 登場 flips wait-side cards active via set_indices_active (positional rebuild, no blind arithmetic). Pins: kaho cost11 -> exactly 2 active / 13 cards; emma SD print parity (cost7 -> 2); paid energies return to wait and are re-activatable (seed exactly cost, zero spare -> 2 active, zone len unchanged); ability-less filler -> 0 active (play path alone, no 登場 contribution). Shared by 6 prints (HS-bp1-001-P/R, N-sd1-008-P/RM/SD/SD2)."
     }
   }
 }
