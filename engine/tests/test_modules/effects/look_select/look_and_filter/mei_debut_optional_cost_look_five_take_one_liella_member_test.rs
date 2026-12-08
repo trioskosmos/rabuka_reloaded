@@ -289,3 +289,67 @@ fn declining_the_optional_cost_resolves_the_whole_ability() {
         game.state.player1.waitroom.cards
     );
 }
+
+/// The select filters on `card_type: member_card` as well as group: a
+/// 『Liella!』 LIVE card in the look window must NOT be taken even though its
+/// group matches, and must go to the waitroom with the rest.
+///
+/// The group filter alone (tested above with plain fillers) cannot see this
+/// difference — a wrong filter that accepted lives would pass every other test
+/// in this file.
+#[test]
+fn liella_live_card_in_the_window_is_excluded_by_card_type() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let mei = game.id(MEI);
+    let liella_member = game.id(LIELLA_MEMBER);
+    let liella_live = game.id("PL!SP-bp1-023-L"); // START!! True dreams, 『Liella!』 live
+    let filler = game.id(FILLER);
+    game.assert_card_in_group(liella_live, "Liella!", "the distractor must be Liella!");
+    assert!(
+        game.db.get_card(liella_live).unwrap().is_live(),
+        "the distractor must be a live card"
+    );
+
+    // Look window: the member, the live distractor, then three fillers.
+    let deck_filler = game.id(FILLER);
+    fill_decks(&mut game, deck_filler);
+    for &cid in [liella_member, liella_live, filler, filler, filler].iter().rev() {
+        put_on_deck_top(&mut game, 0, cid);
+    }
+    let below_window = game.id(FILLER);
+    game.state.player1.main_deck.cards.push(below_window);
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(15);
+
+    deploy_mei(&mut game, mei);
+    settle_optional_cost(&mut game, true);
+
+    // Exactly one eligible candidate → the select prompt offers it.
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "the 『Liella!』 member is offered despite the live card also matching group"
+    );
+    game.select_indices(&[0]);
+    game.drain_choices_strict(&[], &[]);
+
+    let hand: Vec<i16> = game.state.player1.hand.cards.iter().copied().collect();
+    let wr: Vec<i16> = game.state.player1.waitroom.cards.iter().copied().collect();
+    assert!(
+        hand.contains(&liella_member),
+        "the member is taken"
+    );
+    assert!(
+        !hand.contains(&liella_live),
+        "the 『Liella!』 live card must be excluded by card_type: member_card"
+    );
+    assert!(
+        wr.contains(&liella_live),
+        "the excluded live card goes to the waitroom with the rest"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.contains(&below_window),
+        "the card below the window is untouched"
+    );
+}

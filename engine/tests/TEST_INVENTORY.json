@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T05:43:20.172550+00:00",
+  "generated_at": "2026-12-08T06:00:11.376978+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1161,
-  "n_tests": 5109,
+  "n_tests": 5110,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 921,
+  "trigger_driven_count": 924,
   "direct_asserted_count": 1097,
-  "behavioural_count": 921,
+  "behavioural_count": 924,
   "trigger_path_gaps": {
     "12": [
       "PL!HS-bp1-001/登場"
@@ -424,12 +424,6 @@
     ],
     "151": [
       "PL!S-bp7-007/登場"
-    ],
-    "159": [
-      "PL!SP-bp2-007/登場"
-    ],
-    "164": [
-      "PL!SP-bp4-005/登場"
     ],
     "165": [
       "PL!SP-bp4-005/常時"
@@ -597,9 +591,6 @@
     ],
     "514": [
       "PL!N-pb1-021/登場"
-    ],
-    "516": [
-      "PL!N-pb1-023/登場"
     ],
     "517": [
       "PL!N-pb1-024/登場"
@@ -1867,7 +1858,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5109,
+  "n_test_fns_parsed": 5110,
   "abilities": [
     {
       "idx": 0,
@@ -15983,10 +15974,12 @@
       "base": "PL!SP-bp2-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -16003,6 +15996,7 @@
         "emma_bp4008_energy_side_leaves_member_waited",
         "emma_bp4008_member_side_leaves_energy_alone",
         "emma_pb1008_debut_choice_picks_member",
+        "liella_live_card_in_the_window_is_excluded_by_card_type",
         "no_liella_member_among_the_five_discards_all_five_without_prompting",
         "rina_n_bp1_009_debut_discard_cost_mills_two_then_recovers_member",
         "rina_n_bp1_009_declining_the_optional_cost_stops_the_mill",
@@ -16010,15 +16004,16 @@
         "series_level_and_unit_level_groups_resolve_by_different_routes",
         "taking_one_liella_member_discards_the_other_four"
       ],
-      "covering_test_count": 12,
+      "covering_test_count": 13,
       "direct_tests": [
         "chisato_bp5003_live_start_activates_all_members_and_energy",
         "declining_the_optional_cost_resolves_the_whole_ability",
         "declining_the_select_discards_all_five",
+        "liella_live_card_in_the_window_is_excluded_by_card_type",
         "no_liella_member_among_the_five_discards_all_five_without_prompting",
         "taking_one_liella_member_discards_the_other_four"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16434,10 +16429,12 @@
       "base": "PL!SP-bp4-005",
       "covered": true,
       "depth": "L2",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": false,
       "has_negative": true,
@@ -16844,7 +16841,9 @@
       "base": "PL!SP-bp5-001",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
+      "driven_triggers": [
+        "登場"
+      ],
       "trigger_path_verified": false,
       "direct_asserted": true,
       "behavioural": false,
@@ -23918,7 +23917,7 @@
         "declining_the_optional_cost_resolves_the_whole_ability",
         "declining_the_select_discards_all_five"
       ],
-      "covering_test_count": 136,
+      "covering_test_count": 137,
       "direct_tests": [
         "a_preexisting_liella_member_is_not_offered_as_a_recovery_candidate",
         "blade_goes_to_stage_member_not_live_card",
@@ -23951,7 +23950,7 @@
         "kinako_normal_debut_does_not_recover_a_hand_card",
         "left_exceeds_center_without_self_on_stage_no_heart"
       ],
-      "direct_test_count": 65,
+      "direct_test_count": 66,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -24035,7 +24034,7 @@
         "declining_the_optional_cost_resolves_the_whole_ability",
         "declining_the_select_discards_all_five"
       ],
-      "covering_test_count": 136,
+      "covering_test_count": 137,
       "direct_tests": [
         "a_preexisting_liella_member_is_not_offered_as_a_recovery_candidate",
         "blade_goes_to_stage_member_not_live_card",
@@ -24068,7 +24067,7 @@
         "kinako_normal_debut_does_not_recover_a_hand_card",
         "left_exceeds_center_without_self_on_stage_no_heart"
       ],
-      "direct_test_count": 65,
+      "direct_test_count": 66,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -42337,10 +42336,12 @@
       "base": "PL!N-pb1-023",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -46323,6 +46324,7 @@
         "engine/tests/test_modules/effects/draw/chains/full_group_cost_twenty_draw_three_topdeck_three_test.rs",
         "engine/tests/test_modules/effects/energy/place/start_true_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/group_live_need_heart_eight_constant_heart03_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/mei_debut_optional_cost_look_five_take_one_liella_member_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_three_distinct_revealed_retrieves_live_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/livesuccess_revealed_distinct_name_threshold_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/unit_group_recovery_excludes_same_series_test.rs",
@@ -46335,6 +46337,8 @@
         "a_total_of_exactly_eight_grants_the_bonus",
         "a_total_of_nine_still_grants_only_one",
         "a_total_of_seven_grants_nothing",
+        "declining_the_optional_cost_resolves_the_whole_ability",
+        "declining_the_select_discards_all_five",
         "group_baton_replacement_places_energy_under_arriving_member",
         "group_total_need_heart_bonus_removed_when_cards_leaves_zone",
         "group_total_need_heart_empty_live_card_zone_no_bonus",
@@ -46343,11 +46347,13 @@
         "group_total_need_heart_non_liella_live_no_bonus",
         "group_total_need_heart_success_zone_does_not_count",
         "group_total_need_heart_two_liella_live_cards_sum_to_8",
+        "liella_live_card_in_the_window_is_excluded_by_card_type",
         "mia_group_distinct_option_adds_two_same_named_lives",
         "neo_sky_live_start_does_not_fire_at_total_cost_nineteen",
         "neo_sky_live_start_draws_three_and_places_them_in_chosen_order",
         "neo_sky_live_start_requires_every_area_to_be_nijigasaki",
         "neo_sky_live_start_selects_three_from_larger_hand_before_ordering",
+        "no_liella_member_among_the_five_discards_all_five_without_prompting",
         "non_nijigasaki_arriver_gets_no_energy_under",
         "other_member_stage_to_waitroom_does_not_trigger_self_live_recovery",
         "pl_pr_020_pr_live_total_eight_grants_constant_score_ability",
@@ -46356,13 +46362,9 @@
         "self_stage_to_waitroom_declined_discard_grants_nothing",
         "self_stage_to_waitroom_draw_two_discard_one_leaves_one_card_in_hand",
         "self_stage_to_waitroom_draws_then_discards_the_exact_two_cards",
-        "self_stage_to_waitroom_look_five_adds_live_to_hand",
-        "self_stage_to_waitroom_look_five_does_not_reach_the_sixth_card",
-        "self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade",
-        "self_stage_to_waitroom_recovers_group_live",
-        "series_level_and_unit_level_groups_resolve_by_different_routes"
+        "self_stage_to_waitroom_look_five_adds_live_to_hand"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 41,
       "direct_tests": [
         "a_qualifying_total_off_centre_grants_nothing",
         "a_total_of_exactly_eight_grants_the_bonus",
@@ -46375,6 +46377,7 @@
         "group_total_need_heart_non_liella_live_no_bonus",
         "group_total_need_heart_success_zone_does_not_count",
         "group_total_need_heart_two_liella_live_cards_sum_to_8",
+        "liella_live_card_in_the_window_is_excluded_by_card_type",
         "mia_group_distinct_option_adds_two_same_named_lives",
         "neo_sky_live_start_does_not_fire_at_total_cost_nineteen",
         "neo_sky_live_start_draws_three_and_places_them_in_chosen_order",
@@ -46390,7 +46393,7 @@
         "three_names_that_are_not_liella_retrieve_nothing",
         "two_distinct_names_retrieve_nothing_however_many_copies_are_revealed"
       ],
-      "direct_test_count": 25,
+      "direct_test_count": 26,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

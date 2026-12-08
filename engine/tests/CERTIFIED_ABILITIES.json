@@ -357,6 +357,26 @@
       ],
       "certified_at": "2026-12-08",
       "note": "LiveSuccess: under-member energy 1枚 to energy zone in WAIT state; そうしたとき gates draw+discard (skip path verified); count=1 caps the drain — the surplus energy stays under its member (previously swept ALL). Re-reviewed after the stage_select_drain_limit stash + budgeted resume in stage_discard."
+    },
+    "159": {
+      "card_no": "PL!SP-bp2-007-P",
+      "trigger": "登場",
+      "ir_hash": "180ffaac02a0a95984919e2f3a0aba361f81d7ad7935a49b725852248f00a964",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/look_and_filter/mei_debut_optional_cost_look_five_take_one_liella_member_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "登場 optional cost (hand 1 to waitroom) gates look-5; select 1 Liella! member to hand (reveal), rest to waitroom. Driven by the REAL PlayMemberToStage debut. card_type distractor pinned (Liella! live excluded). Also credited 164/516 when the ratchet learned ActionType::PlayMemberToStage."
     }
   }
 }

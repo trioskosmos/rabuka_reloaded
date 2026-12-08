@@ -352,6 +352,7 @@ TRIGGER_PATH_RE = {
     "登場": re.compile(
         r"\b(?:play_to_stage(?:_baton|_double_baton|_no_baton)?|"
         r"try_play_to_stage(?:_for)?|play_to_stage_for|"
+        r"ActionType::PlayMemberToStage|"
         r"fire_trigger\([^)]*AbilityTrigger::Debut|"
         r"trigger_printed_ability\w*\([^)]*\"登場\")\b"
     ),
