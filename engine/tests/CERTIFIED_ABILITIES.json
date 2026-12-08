@@ -475,6 +475,25 @@
       ],
       "certified_at": "2026-12-08",
       "note": "登場: activate 2 energies. Real debut (play_to_stage) walk. Measurement model: play path pays cost by DECREMENTING the active counter (pay_energy, zones.rs Rule 5.9) and never consumes cards; the 登場 flips wait-side cards active via set_indices_active (positional rebuild, no blind arithmetic). Pins: kaho cost11 -> exactly 2 active / 13 cards; emma SD print parity (cost7 -> 2); paid energies return to wait and are re-activatable (seed exactly cost, zero spare -> 2 active, zone len unchanged); ability-less filler -> 0 active (play path alone, no 登場 contribution). Shared by 6 prints (HS-bp1-001-P/R, N-sd1-008-P/RM/SD/SD2)."
+    },
+    "19": {
+      "card_no": "PL!N-PR-005-PR",
+      "trigger": "登場",
+      "ir_hash": "f7034d3d2519e341006ed24e675ae326c2a8889f6824333b7be1063f1bcfae8e",
+      "engine": {
+        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/debut_draw_two_discard_two_pl_n_pr_005_shizuku_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "登場: draw 2, then discard 2 from hand to waitroom (mandatory). Real debut (play_to_stage) walk. Pins: draw takes deck TOP (two known seeded cards land in hand, deck 32->30); discard prompt is SelectCard zone=hand count=2 allow_skip=false; discard pool is the POST-DRAW hand (just-drawn cards are legal fodder, pinned by selecting them); print parity on S-bp2-010-N (Chika). 5-print family (N-PR-005/007/011, N-bp3-024, S-bp2-010)."
     }
   }
 }
