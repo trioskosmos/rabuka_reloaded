@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-08T14:55:02.770381",
+  "generated_at": "2026-12-09T02:51:21.869259",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "07ef584d",
+  "engine_commit": "e60058be",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -15483,35 +15483,25 @@
             ],
             "action": "move_cards",
             "destination": "hand",
-            "source": "discard",
+            "source": "revealed_cards",
             "condition": {
               "text": "それらがすべて『lily white』のカードの場合",
               "group_names": [
                 "lily white"
               ],
-              "source": "preceding_moved",
               "type": "card_count_condition",
-              "count": 1,
-              "operator": "="
+              "count": 4,
+              "operator": "=",
+              "location": "revealed_cards"
             }
           },
           {
             "text": "残りを控え室に置く",
             "destination": "discard",
             "action": "move_cards",
-            "source": "hand",
+            "source": "revealed_cards",
             "card_type": "card",
-            "count": 1,
-            "condition": {
-              "text": "それらがすべて『lily white』のカードの場合",
-              "group_names": [
-                "lily white"
-              ],
-              "source": "preceding_moved",
-              "type": "card_count_condition",
-              "count": 1,
-              "operator": "="
-            }
+            "count": 1
           }
         ]
       }

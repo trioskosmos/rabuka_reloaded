@@ -757,6 +757,75 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時 optional discard one live from hand then choose any heart colour (heart01-06, not ALL) until live end. Real phase-walk tests pin the filtered hand cost, six-colour prompt, chosen-colour modifier, skip path; credited via narrow @covers trigger override."
+    },
+    "345": {
+      "card_no": "PL!-pb2-001-PP",
+      "trigger": "ライブ開始時",
+      "ir_hash": "0dc2881ebf980942ddfcabcb9c26f7b02e08733d2369425972f678ce2049fe78",
+      "engine": {
+        "engine/src/ability/effects/ability_ops.rs": "801f29cbf85ef0efd9ebd3980425aecbee71ed3f43e61564c241267e02c25149",
+        "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
+        "engine/src/core/game_state/modifiers.rs": "d66863c89c5eb76137a2f87013822311932a71c6608b331fc1a9b24b8572e14f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/live_total/pb2_001_honoka_real_live_icon_gates_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 three independent success-zone icon gates. NEW real-live test settles the previously recorded open question: score icon grants the +1 live-total constant after a real FirstAttackerPerformance walk; all-blade grants ALL heart only; draw recovers one μ's card; icon-free card fires nothing. Older synthetic file pins the other boundaries."
+    },
+    "361": {
+      "card_no": "PL!-pb2-013-P＋",
+      "trigger": "登場",
+      "ir_hash": "437e86213b236f7b1f88d5c9f558c5ecdd1ee35e65c9f61001fcdc9be9a1c584",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/reveal/debut_reveal_four_all_lily_white_pb2_013_umi_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 reveal four; if all lily white take one lily-white live to hand and sweep the rest. Real play_to_stage test exposed a REAL parser defect: the all-four gate kept count=1/source=preceding_moved and both follow-up moves read discard/hand, so the payoff never fired. Fixed narrowly in parser.py (reveal-pool binding, source, trailing-gate dedup) — only idx 361 IR changed; test now pins take and sweep plus the mixed-reveal negative."
+    },
+    "387": {
+      "card_no": "PL!HS-bp2-022-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "c714d81c46b19bc6231e8627552cf46630fff0454e00e8b6b79a78d7ebfce1d4",
+      "engine": {
+        "engine/src/ability/condition/card.rs": "d4d6bae3639444df558bed769240dfefcb064c831c55a51740dcb63a6ecfcd27",
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932",
+        "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時: >=3 スリーズブーケ lives in discard -> this card's score +1. Three real live-start tests pin the threshold, group filter (set_card_identity AURORA counts as third), and negative; credited via narrow @covers trigger override."
     }
   }
 }

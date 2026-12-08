@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T14:01:49.233974+00:00",
+  "generated_at": "2026-12-08T15:53:01.378899+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1174,
-  "n_tests": 5147,
+  "n_files": 1176,
+  "n_tests": 5153,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -337,12 +337,12 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 1007,
-    "L2": 90
+    "L2+choice": 1008,
+    "L2": 89
   },
-  "trigger_driven_count": 942,
+  "trigger_driven_count": 945,
   "direct_asserted_count": 1097,
-  "behavioural_count": 942,
+  "behavioural_count": 945,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -453,20 +453,11 @@
     "342": [
       "PL!-pb1-030/ライブ成功時"
     ],
-    "345": [
-      "PL!-pb2-001/ライブ開始時"
-    ],
     "347": [
       "PL!-pb2-003/ライブ開始時"
     ],
-    "361": [
-      "PL!-pb2-013/登場"
-    ],
     "364": [
       "PL!-pb2-016/ライブ開始時"
-    ],
-    "387": [
-      "PL!HS-bp2-022/ライブ開始時"
     ],
     "389": [
       "PL!HS-bp2-026/ライブ開始時"
@@ -1804,7 +1795,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5147,
+  "n_test_fns_parsed": 5153,
   "abilities": [
     {
       "idx": 0,
@@ -25351,6 +25342,7 @@
         "engine/tests/test_modules/effects/gain/hearts/constants/success_score_sum_constant_heart_test.rs",
         "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/pb2_001_honoka_real_live_icon_gates_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/effects/score/per_card/replacement_choose_order_on_live_event_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_debut_recover_and_score_pl_pb2_000_duo_test.rs",
@@ -25389,7 +25381,7 @@
         "live_phase_success_zone_replacement_routes_choice_to_player_one",
         "live_phase_success_zone_replacement_routes_choice_to_player_two"
       ],
-      "covering_test_count": 86,
+      "covering_test_count": 90,
       "direct_tests": [
         "ceras_bp8_007_heart_colors_live_look_discards_all_four_unmatched_members",
         "combined_success_count_includes_zero_score_and_removes_blades_dynamically_pl_s_pb1_009_r",
@@ -25417,12 +25409,12 @@
         "q301_declining_replacement_places_crossroads_in_success_zone",
         "q330_miracle_auto_does_not_fire_when_success_zone_exceeds_one",
         "q330_miracle_auto_fires_after_yell_and_live_zone_cleanup",
+        "real_live_score_icon_grants_the_live_total_constant",
         "reveal_live_card_gets_score_boost",
         "success_score_sum_not_card_count_gates_hearts_pl_bp5_008_r",
-        "the_fixtures_carry_exactly_the_icon_under_test",
-        "the_live_end_score_bonus_needs_a_cost_total_of_fifteen"
+        "the_fixtures_carry_exactly_the_icon_under_test"
       ],
-      "direct_test_count": 35,
+      "direct_test_count": 36,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -29910,6 +29902,7 @@
         "engine/tests/test_modules/effects/gain/blades/constants/pb2_lily_white_success_cards_per_blade_pl_pb2_025_n_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/pb2_mus_score_cards_per_blade_pl_pb2_004_pp_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/success_zone_subunit_constant_heart_test.rs",
+        "engine/tests/test_modules/effects/look_select/reveal/debut_reveal_four_all_lily_white_pb2_013_umi_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/pb2_kidou_self_to_waitroom_recover_mus_live_then_energy_per_mus_pl_pb2_007_pp_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/pb2_live_success_take_member_when_reveal_is_all_one_group_pl_pb2_037_l_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_empty_zone_all_lily_white_pl_pb1_029_srl_test.rs",
@@ -29924,6 +29917,7 @@
         "a_mixed_zone_counts_only_the_mus_cards",
         "a_mus_and_a_non_mus_member_do_not_qualify",
         "a_mus_live_is_recovered_from_the_waitroom",
+        "a_non_lily_white_card_in_the_four_gates_off_the_take",
         "a_non_lily_white_member_blocks_the_bonus",
         "a_non_mus_card_in_the_success_zone_activates_no_energy",
         "a_non_mus_member_does_not_qualify",
@@ -29946,14 +29940,14 @@
         "empty_success_zone_grants_nothing",
         "empty_success_zone_scores_zero",
         "empty_zone_grants_nothing",
-        "every_branch_carries_the_all_marker",
-        "hazuki_copies_only_the_kidou_and_not_a_sources_other_triggers"
+        "every_branch_carries_the_all_marker"
       ],
-      "covering_test_count": 92,
+      "covering_test_count": 94,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_mixed_zone_counts_only_the_mus_cards",
         "a_mus_live_is_recovered_from_the_waitroom",
+        "a_non_lily_white_card_in_the_four_gates_off_the_take",
         "a_non_lily_white_member_blocks_the_bonus",
         "a_non_mus_unit_also_breaks_exclusivity",
         "a_spaced_card_matches_the_unspaced_group_name",
@@ -29962,6 +29956,7 @@
         "each_type_filter_matches_only_its_own_type",
         "empty_stage_lily_white_only_boundary",
         "empty_success_zone_and_all_lily_white_stage_scores_plus_one",
+        "four_lily_white_revealed_takes_one_live_and_sweeps_the_rest",
         "lily_white_cards_in_hand_do_not_count",
         "mixed_zone_counts_only_mus_score_icon_cards",
         "mixed_zone_counts_only_the_lily_white_cards",
@@ -29978,11 +29973,9 @@
         "single_lily_white_alone_qualifies",
         "the_choice_is_presented_and_selecting_an_option_runs_it",
         "the_cost_sends_her_to_the_waitroom",
-        "the_opponents_success_zone_does_not_count",
-        "the_prompt_does_not_enumerate_its_options",
-        "the_same_option_stays_selectable_on_the_repeat"
+        "the_opponents_success_zone_does_not_count"
       ],
-      "direct_test_count": 41,
+      "direct_test_count": 43,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30255,16 +30248,19 @@
       "base": "PL!-pb2-001",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/characterization/card_type_filter_test.rs",
         "engine/tests/test_modules/effects/energy/pb2_baton_by_cost_15_mus_activates_two_energy_pl_pb2_009_pp_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/pb2_001_honoka_real_live_icon_gates_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
@@ -30285,13 +30281,17 @@
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "fixture_cost_and_group_are_what_the_gates_assume",
         "q319_cost_fifteen_reduced_to_thirteen_does_not_energize",
+        "real_live_all_blade_icon_grants_all_heart_only",
+        "real_live_draw_icon_recovers_one_mus_card_and_nothing_else",
+        "real_live_icon_free_card_fires_no_clause",
+        "real_live_score_icon_grants_the_live_total_constant",
         "sunny_passion_resolves_through_the_unit_field",
         "the_auto_fires_and_the_zeros_are_not_a_dead_ability",
         "the_fixtures_carry_exactly_the_icon_under_test",
         "the_score_clause_gains_a_constant_this_harness_never_scans",
         "type_filter_spellings_do_not_change_the_verdict"
       ],
-      "covering_test_count": 21,
+      "covering_test_count": 25,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "a_cost_15_plus_mus_baton_touch_activates_two_energy",
@@ -30302,11 +30302,15 @@
         "each_type_filter_matches_only_its_own_type",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "fixture_cost_and_group_are_what_the_gates_assume",
+        "real_live_all_blade_icon_grants_all_heart_only",
+        "real_live_draw_icon_recovers_one_mus_card_and_nothing_else",
+        "real_live_icon_free_card_fires_no_clause",
+        "real_live_score_icon_grants_the_live_total_constant",
         "the_auto_fires_and_the_zeros_are_not_a_dead_ability",
         "the_score_clause_gains_a_constant_this_harness_never_scans",
         "type_filter_spellings_do_not_change_the_verdict"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30457,6 +30461,7 @@
         "engine/tests/test_modules/effects/move_cards/pb2_reveal_lily_white_live_and_swap_success_zone_pl_pb2_014_p_plus_test.rs",
         "engine/tests/test_modules/effects/position/area_gated/love_wing_bell_all_mus_stage_offers_position_change_test.rs",
         "engine/tests/test_modules/effects/score/card_score/pb2_live_success_plus_one_per_distinct_mus_member_pl_pb2_039_l_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/pb2_001_honoka_real_live_icon_gates_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_discard_three_distinct_bibi_waits_foe_pl_pb2_018_p_plus_test.rs",
         "engine/tests/test_modules/rules/conditions/q296_q316_watcher_edge_tests.rs"
@@ -30483,17 +30488,17 @@
         "our_own_live_success_abilities_are_not_invalidated",
         "q296_energy_phase_placement_does_not_fire_the_energy_watcher",
         "q316_negating_an_already_negated_ability_gains_no_second_heart",
+        "real_live_all_blade_icon_grants_all_heart_only",
+        "real_live_draw_icon_recovers_one_mus_card_and_nothing_else",
+        "real_live_icon_free_card_fires_no_clause",
+        "real_live_score_icon_grants_the_live_total_constant",
         "skipping_the_optional_cost_means_no_wait",
         "stage_and_revealed_members_count_together_by_distinct_name",
         "the_cost_clause_is_an_optional_reveal_of_a_lily_white_live_from_hand",
         "the_cost_requires_three_distinct_names",
-        "the_effect_places_the_revealed_card_into_the_success_zone",
-        "the_fixtures_carry_exactly_the_icon_under_test",
-        "the_live_success_harness_fires_the_ability",
-        "the_optional_cost_moves_three_distinct_bibi_to_the_waitroom",
-        "the_positive_case_fires"
+        "the_effect_places_the_revealed_card_into_the_success_zone"
       ],
-      "covering_test_count": 33,
+      "covering_test_count": 37,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "a_draw_card_in_the_zone_recovers_one_mus_card_to_hand",
@@ -30506,13 +30511,15 @@
         "invalidating_a_live_success_ability_gains_heart03",
         "our_own_live_success_abilities_are_not_invalidated",
         "q316_negating_an_already_negated_ability_gains_no_second_heart",
+        "real_live_draw_icon_recovers_one_mus_card_and_nothing_else",
+        "real_live_icon_free_card_fires_no_clause",
         "skipping_the_optional_cost_means_no_wait",
         "stage_and_revealed_members_count_together_by_distinct_name",
         "the_fixtures_carry_exactly_the_icon_under_test",
         "the_optional_cost_moves_three_distinct_bibi_to_the_waitroom",
         "the_positive_case_fires"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 18,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -31561,37 +31568,44 @@
       ],
       "base": "PL!-pb2-013",
       "covered": true,
-      "depth": "L2",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "depth": "L2+choice",
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/reveal/debut_reveal_four_all_lily_white_pb2_013_umi_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_empty_zone_all_lily_white_pl_pb1_029_srl_test.rs"
       ],
       "covering_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
+        "a_non_lily_white_card_in_the_four_gates_off_the_take",
         "a_non_lily_white_member_blocks_the_bonus",
         "a_non_mus_unit_also_breaks_exclusivity",
         "both_clauses_broken_scores_nothing",
         "empty_stage_lily_white_only_boundary",
         "empty_success_zone_and_all_lily_white_stage_scores_plus_one",
+        "four_lily_white_revealed_takes_one_live_and_sweeps_the_rest",
         "single_lily_white_alone_qualifies",
         "two_lily_white_members_still_score_only_one"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 10,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
+        "a_non_lily_white_card_in_the_four_gates_off_the_take",
         "a_non_lily_white_member_blocks_the_bonus",
         "a_non_mus_unit_also_breaks_exclusivity",
         "empty_success_zone_and_all_lily_white_stage_scores_plus_one",
+        "four_lily_white_revealed_takes_one_live_and_sweeps_the_rest",
         "single_lily_white_alone_qualifies",
         "two_lily_white_members_still_score_only_one"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33387,10 +33401,12 @@
       "base": "PL!HS-bp2-022",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -57539,6 +57555,7 @@
       "covering_files": [
         "engine/tests/test_modules/effects/count/count_as_two_lily_white_pl_pb2_041_l_test.rs",
         "engine/tests/test_modules/effects/score/card_score/pb2_live_success_plus_one_per_distinct_mus_member_pl_pb2_039_l_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/pb2_001_honoka_real_live_icon_gates_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs",
         "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
@@ -57568,15 +57585,15 @@
         "q313_two_differently_named_singles_score_two",
         "q324_all_staged_members_waited_still_gets_the_ten_yell_cards",
         "q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards",
+        "real_live_all_blade_icon_grants_all_heart_only",
+        "real_live_draw_icon_recovers_one_mus_card_and_nothing_else",
+        "real_live_icon_free_card_fires_no_clause",
+        "real_live_score_icon_grants_the_live_total_constant",
         "self_score_is_not_applied_once_per_zone_occurrence",
         "stage_and_revealed_members_count_together_by_distinct_name",
-        "the_constant_parses_as_a_counting_weight_of_two",
-        "the_fixtures_carry_exactly_the_icon_under_test",
-        "the_live_success_harness_fires_the_ability",
-        "the_opponents_success_zone_does_not_count",
-        "the_score_clause_gains_a_constant_this_harness_never_scans"
+        "the_constant_parses_as_a_counting_weight_of_two"
       ],
-      "covering_test_count": 38,
+      "covering_test_count": 42,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "a_mixed_zone_counts_only_the_mus_cards",
@@ -57593,6 +57610,7 @@
         "q313_two_differently_named_singles_score_two",
         "q324_all_staged_members_waited_still_gets_the_ten_yell_cards",
         "q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards",
+        "real_live_icon_free_card_fires_no_clause",
         "stage_and_revealed_members_count_together_by_distinct_name",
         "the_live_success_harness_fires_the_ability",
         "the_opponents_success_zone_does_not_count",
@@ -57600,7 +57618,7 @@
         "two_mus_lives_in_the_success_zone_add_ten_yell_cards",
         "two_non_mus_lives_do_not_cross_the_threshold"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 22,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -57635,6 +57653,7 @@
       "covering_files": [
         "engine/tests/test_modules/effects/count/count_as_two_lily_white_pl_pb2_041_l_test.rs",
         "engine/tests/test_modules/effects/score/card_score/pb2_live_success_plus_one_per_distinct_mus_member_pl_pb2_039_l_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/pb2_001_honoka_real_live_icon_gates_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs",
         "engine/tests/test_modules/effects/yell/pb2_yell_plus_ten_when_two_mus_success_pl_pb2_039_l_test.rs",
         "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
@@ -57664,15 +57683,15 @@
         "q313_two_differently_named_singles_score_two",
         "q324_all_staged_members_waited_still_gets_the_ten_yell_cards",
         "q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards",
+        "real_live_all_blade_icon_grants_all_heart_only",
+        "real_live_draw_icon_recovers_one_mus_card_and_nothing_else",
+        "real_live_icon_free_card_fires_no_clause",
+        "real_live_score_icon_grants_the_live_total_constant",
         "self_score_is_not_applied_once_per_zone_occurrence",
         "stage_and_revealed_members_count_together_by_distinct_name",
-        "the_constant_parses_as_a_counting_weight_of_two",
-        "the_fixtures_carry_exactly_the_icon_under_test",
-        "the_live_success_harness_fires_the_ability",
-        "the_opponents_success_zone_does_not_count",
-        "the_score_clause_gains_a_constant_this_harness_never_scans"
+        "the_constant_parses_as_a_counting_weight_of_two"
       ],
-      "covering_test_count": 38,
+      "covering_test_count": 42,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "a_mixed_zone_counts_only_the_mus_cards",
@@ -57689,6 +57708,7 @@
         "q313_two_differently_named_singles_score_two",
         "q324_all_staged_members_waited_still_gets_the_ten_yell_cards",
         "q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards",
+        "real_live_icon_free_card_fires_no_clause",
         "stage_and_revealed_members_count_together_by_distinct_name",
         "the_live_success_harness_fires_the_ability",
         "the_opponents_success_zone_does_not_count",
@@ -57696,7 +57716,7 @@
         "two_mus_lives_in_the_success_zone_add_ten_yell_cards",
         "two_non_mus_lives_do_not_cross_the_threshold"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 22,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

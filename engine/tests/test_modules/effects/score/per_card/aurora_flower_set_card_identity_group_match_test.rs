@@ -10,6 +10,8 @@
 /// checks each card's `set_card_identity` abilities for additional group identities
 /// so the effect is honored in all zones. Same fix applied to the inline check in
 /// `evaluate_multi_count_condition` (engine/src/ability/condition/card.rs:650).
+///
+/// @covers PL!HS-bp2-022 trigger = ライブ開始時
 use crate::helpers::*;
 use rabuka_engine::ability::util::card_matches_group_str;
 

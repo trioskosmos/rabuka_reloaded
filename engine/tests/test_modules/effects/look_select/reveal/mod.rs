@@ -2,6 +2,7 @@
 // Regenerated from the directory listing at compile time.
 pub mod debut_group_look_three_reveal_test;
 pub mod debut_look_liella_cost4_hand_or_debut_test;
+pub mod debut_reveal_four_all_lily_white_pb2_013_umi_test;
 pub mod empty_hand_skips_optional_discard_look_test;
 pub mod live_success_reveal_top_member_without_blade_heart_total_score_test;
 pub mod look_five_reveal_cost9_group_member_test;

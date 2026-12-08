@@ -12906,6 +12906,27 @@ def _bind_condition_to_moved_count(cond, prev_count):
     cond["source"] = "preceding_moved"
 
 
+def _bind_condition_to_revealed_count(cond, prev_count):
+    """Point a 「すべて」 condition at the cards the previous step REVEALED.
+
+    「デッキの上から4枚公開する。それらがすべて…」 has no move: the antecedent is
+    the reveal pool, not `preceding_moved`. The generic extractor gives the
+    condition its default count of 1, which can never equal the four revealed
+    cards, so PL!-pb2-013's whole payoff was unconditionally skip-gated.
+    """
+    if cond.get("type") not in ("card_count_condition", "group_condition"):
+        return
+    if cond.get("count", 1) not in (1, prev_count):
+        return
+    if cond.get("operator", "") not in (">=", "=", ""):
+        return
+    cond["type"] = "card_count_condition"
+    cond["count"] = prev_count
+    cond["operator"] = "="
+    cond["location"] = "revealed_cards"
+    cond.pop("source", None)
+
+
 def _walk_propagate_sequential_links(d):
     """Link a sequential's conditions to the step before them.
 
@@ -12924,8 +12945,19 @@ def _walk_propagate_sequential_links(d):
         prev_cost_limit = None
         prev_cost_op = None
         prev_count = None
+        prev_count_kind = None
         prev_pm_cond = None
+        reveal_context = False
+        last_gate_text = None
         for act in acts:
+            clause = act.get("text") or ""
+            # 「公開したカードの中から…／残りを…」 refers to the reveal pool,
+            # not to whatever zone the destination happens to suggest.
+            if act.get("action") == "reveal":
+                reveal_context = True
+            elif reveal_context and act.get("action") == "move_cards":
+                if "公開したカードの中から" in clause or clause.startswith("残り"):
+                    act["source"] = "revealed_cards"
             # Propagate cost_limit from select to subsequent reveal
             if act.get("action") == "select":
                 prev_cost_limit = act.get("cost_limit")
@@ -12935,19 +12967,23 @@ def _walk_propagate_sequential_links(d):
                     act["cost_limit"] = prev_cost_limit
                 if "cost_limit_operator" not in act and prev_cost_op is not None:
                     act["cost_limit_operator"] = prev_cost_op
-            if act.get("action") == "move_cards" and act.get("count"):
-                prev_count = act["count"]
-            # Also look inside a nested sequential (e.g. draw+discard grouped together)
-            elif act.get("action") == "sequential" and "actions" in act:
-                for _sub in act["actions"]:
-                    if _sub.get("action") == "move_cards" and _sub.get("count"):
-                        prev_count = _sub["count"]
             cond = act.get("condition", {})
             cond_text = cond.get("text", "")
+            # 「場合、Aし、残りをBに置く」: the trailing sweep is inside the
+            # branch that ALREADY passed its gate. Re-evaluating that gate
+            # after the take shrank the pool makes it false (4 -> 3) and the
+            # remainder never moves.
+            if clause.startswith("残り") and cond_text and cond_text == last_gate_text:
+                act.pop("condition", None)
+                cond = {}
+                cond_text = ""
             if (
                 "すべて" in cond_text or "全部" in cond_text
             ) and prev_count is not None:
-                _bind_condition_to_moved_count(cond, prev_count)
+                if prev_count_kind == "reveal":
+                    _bind_condition_to_revealed_count(cond, prev_count)
+                else:
+                    _bind_condition_to_moved_count(cond, prev_count)
             if (
                 "それらの中に" in cond_text or "これにより" in cond_text
             ) and prev_count is not None:
@@ -13006,6 +13042,23 @@ def _walk_propagate_sequential_links(d):
                 for _key in ("card_type", "negation", "card_property"):
                     if _key in prev_pm_cond and _key not in cond:
                         cond[_key] = prev_pm_cond[_key]
+            # Update the "preceding" set AFTER this step's condition has been
+            # bound: a step's 「すべて」 refers to what came BEFORE it, not to
+            # the move the step itself is about to perform.
+            if act.get("action") == "move_cards" and act.get("count"):
+                prev_count = act["count"]
+                prev_count_kind = "move"
+            elif act.get("action") == "reveal" and act.get("count"):
+                prev_count = act["count"]
+                prev_count_kind = "reveal"
+            # Also look inside a nested sequential (e.g. draw+discard grouped together)
+            elif act.get("action") == "sequential" and "actions" in act:
+                for _sub in act["actions"]:
+                    if _sub.get("action") == "move_cards" and _sub.get("count"):
+                        prev_count = _sub["count"]
+                        prev_count_kind = "move"
+            if cond_text:
+                last_gate_text = cond_text
 
 
 # Condition kinds that carry a count and therefore need an operator.
@@ -18335,8 +18388,9 @@ def _validate_semantic(abilities):
             lambda e, eff: _json_has_field(eff, "sign", "negative"),
             "Lose resource described but no sign: negative",
         ),
-        # The engine only implements "ALL moved cards match" as
-        # card_count_condition{source: preceding_moved, operator: "="}.
+        # "ALL of the antecedent cards match" is either the moved set
+        # (source=preceding_moved) or, when the preceding step REVEALED them,
+        # the reveal pool (location=revealed_cards). Both use operator "=".
         SemanticRule(
             "all_preceding_match",
             r"それらがすべて",
@@ -18344,11 +18398,15 @@ def _validate_semantic(abilities):
                 eff,
                 lambda d: isinstance(d, dict)
                 and d.get("type") == "card_count_condition"
-                and d.get("source") == "preceding_moved"
-                and d.get("operator") == "=",
+                and d.get("operator") == "="
+                and (
+                    d.get("source") == "preceding_moved"
+                    or d.get("location") == "revealed_cards"
+                ),
             ),
-            "'それらがすべて' (all moved cards match) but no "
-            "card_count_condition with source=preceding_moved + operator='='",
+            "'それらがすべて' (all preceding cards match) but no "
+            "card_count_condition with source=preceding_moved or "
+            "location=revealed_cards + operator='='",
         ),
         # Engine evaluates temporal=this_turn + location=deck as
         # deck_refreshed_this_turn — anything else loses the mechanic.
