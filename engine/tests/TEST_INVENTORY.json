@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T06:00:11.376978+00:00",
+  "generated_at": "2026-12-08T06:11:09.671693+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1161,
-  "n_tests": 5110,
+  "n_files": 1162,
+  "n_tests": 5114,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 924,
+  "trigger_driven_count": 925,
   "direct_asserted_count": 1097,
-  "behavioural_count": 924,
+  "behavioural_count": 925,
   "trigger_path_gaps": {
     "12": [
       "PL!HS-bp1-001/登場"
@@ -467,9 +467,6 @@
     ],
     "223": [
       "PL!N-bp5-006/ライブ成功時"
-    ],
-    "228": [
-      "PL!N-sd1-001/登場"
     ],
     "230": [
       "PL!N-sd1-004/ライブ開始時"
@@ -1858,7 +1855,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5110,
+  "n_test_fns_parsed": 5114,
   "abilities": [
     {
       "idx": 0,
@@ -2725,6 +2722,7 @@
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_live_zone_heart05_threshold_gain_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/rurino_debut_activate_wait_member_add_live_card_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/optional_discard_look_five_take_unit_live_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_wait_discard_niji_live_recovery_test.rs",
@@ -2762,17 +2760,17 @@
         "ayumu_bp3n_debit_place_one_under_draw_two",
         "ayumu_bp3n_debut_skip_no_draw",
         "ayumu_bp3n_q157_wait_energy_placed_under",
+        "ayumu_sd1_debut_declining_select_discards_all_five",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "baton_touch_recycles_owner_under_energy",
         "both_players_have_live_cards",
         "both_players_live_score_compared",
         "bp2024_cannot_place_blocks_both_live_zones",
-        "bp2024_positive_control_normal_live_card_is_placeable",
-        "compound_dododo_hasunosora_on_stage_passes",
-        "compound_dododo_no_hasunosora_fails",
-        "compound_dododo_tied_score_with_hasunosora_fails",
-        "daydream_mermaid_no_niji_in_success_pick_one"
+        "bp2024_positive_control_normal_live_card_is_placeable"
       ],
-      "covering_test_count": 190,
+      "covering_test_count": 194,
       "direct_tests": [
         "ability_filter_mixed_one_null_one_livestart_gains",
         "ability_filter_no_ability_live_gains",
@@ -2782,6 +2780,9 @@
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
         "activation_under_energy_cost_removes_one_energy_from_zone",
         "an_option_taken_under_any_number_cannot_be_taken_again",
+        "ayumu_sd1_debut_declining_select_discards_all_five",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "bp2024_positive_control_normal_live_card_is_placeable",
         "compound_dododo_tied_score_with_hasunosora_fails",
         "daydream_mermaid_q191_niji_in_success_pick_both",
@@ -2800,12 +2801,9 @@
         "pb1_007_cost_1_with_2_success",
         "pb1_007_cost_2_with_1_success",
         "pb1_007_cost_3_with_0_success",
-        "pb1_007_cost_clamped_0_with_4_success",
-        "pb1_007_insufficient_hand_blocked",
-        "pb1_007_non_muse_live_not_retrieved",
-        "pb1_007_turn1_blocks_second"
+        "pb1_007_cost_clamped_0_with_4_success"
       ],
-      "direct_test_count": 61,
+      "direct_test_count": 64,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -19691,6 +19689,7 @@
         "engine/tests/test_modules/effects/gain/hearts/constants/ten_energy_constant_heart06_threshold_boundary_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
         "engine/tests/test_modules/effects/live_start/dazzling_game_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/look_count_from_total_live_score_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/no_blade_heart_group_look_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/move_five_to_discard_draws_if_live_card_test.rs",
@@ -19797,7 +19796,7 @@
         "audit_additive_modifier_stacks_on_base",
         "audit_allocations_match_filled"
       ],
-      "covering_test_count": 1002,
+      "covering_test_count": 1006,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19820,17 +19819,17 @@
         "audit_sufficient_hearts_passes",
         "audit_zero_stage_live_card_must_fail",
         "ayumu_live_start_triggers",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
         "b_heart07_yell_contributes_two_colorless_hearts_each",
         "both_clauses_broken_scores_nothing",
         "both_players_at_three_success_cards_is_a_draw",
         "both_players_have_live_cards",
         "both_players_live_score_compared",
         "both_success_zones_occupied_grant_no_blades",
-        "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live",
-        "bp3_008_activation_recovers_a_mus_live_from_the_discard",
-        "bp3_024_live_start_requires_a_success_live_and_grants_a_chosen_heart"
+        "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 462,
+      "direct_test_count": 464,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20874,6 +20873,7 @@
       "covering_files": [
         "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs",
         "engine/tests/test_modules/integration/per_card/live_end_expiry_rollover_and_dual_trigger_window_gates_test.rs",
@@ -20902,6 +20902,10 @@
         "ab1_rescan_after_flags_cleared_does_not_double_grant",
         "ab1_two_niji_members_only_one_gets_blade",
         "active_phase_stands_only_the_turn_players_cards",
+        "ayumu_sd1_debut_declining_select_discards_all_five",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "baton_touch_blocked_on_arrival_turn_allowed_next_turn",
         "bella_q173_single_life_places_single_waited_energy",
         "bella_q173_two_lives_succeed_both_trigger_waited_placement",
@@ -20913,13 +20917,9 @@
         "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
         "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
         "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
-        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades",
-        "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
-        "count_zero_of_no_blade_heart_holds_when_all_carry_one",
-        "count_zero_of_no_blade_heart_holds_when_nothing_is_revealed",
-        "distinct_card_name_prevents_same_card_twice"
+        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades"
       ],
-      "covering_test_count": 90,
+      "covering_test_count": 94,
       "direct_tests": [
         "ab0_declined_ab1_not_fired",
         "ab0_does_not_fire_outside_main_phase",
@@ -20932,6 +20932,8 @@
         "ab1_rescan_after_flags_cleared_does_not_double_grant",
         "ab1_two_niji_members_only_one_gets_blade",
         "active_phase_stands_only_the_turn_players_cards",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
         "baton_touch_blocked_on_arrival_turn_allowed_next_turn",
         "bella_q173_single_life_places_single_waited_energy",
         "bella_q173_two_lives_succeed_both_trigger_waited_placement",
@@ -20948,11 +20950,9 @@
         "hanabiko_stage_to_discard_triggers_ability",
         "issue3_ayumu_compound_both_conditions_met",
         "issue3_ayumu_live_card_in_hand_blocks_effect",
-        "karin_live_start_window_rests_exactly_blade4_member",
-        "non_niji_live_card_does_not_trigger",
-        "only_moved_copy_triggers_static_copy_does_not"
+        "karin_live_start_window_rests_exactly_blade4_member"
       ],
-      "direct_test_count": 39,
+      "direct_test_count": 41,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -21577,10 +21577,12 @@
       "base": "PL!N-sd1-001",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -21592,6 +21594,7 @@
         "engine/tests/test_modules/effects/gain/blades/under_member/shizuku_under_member_heart_copy_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_same_group_pair_cost_heart01_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/look_select/reorder_top/skip_all_reorder_sends_all_to_waitroom_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_score_per_waited_member_test.rs",
         "engine/tests/test_modules/effects/score/per_card/excess_heart_score_shift_never_below_zero_pl_n_bp5_010_r_test.rs",
@@ -21617,6 +21620,10 @@
         "ab1_no_niji_target_no_crash",
         "ab1_two_niji_members_only_one_gets_blade",
         "alternate_spellings_of_a_unit_name_are_folded",
+        "ayumu_sd1_debut_declining_select_discards_all_five",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
         "cost10_debut_with_watcher_draws_to_replace_played_card_q197",
         "cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198",
@@ -21628,15 +21635,15 @@
         "hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196",
         "hand_activation_empty_stage_resolves_draw_after_discard_choices_q196",
         "himeno_bp5_ar_variant",
-        "himeno_bp5_cross_unit_same_group",
-        "himeno_bp5_different_group_pair_still_works",
-        "himeno_bp5_discarded_go_to_waitroom",
-        "himeno_bp5_empty_hand_skips",
-        "himeno_bp5_left_position"
+        "himeno_bp5_cross_unit_same_group"
       ],
-      "covering_test_count": 94,
+      "covering_test_count": 98,
       "direct_tests": [
         "ab1_two_niji_members_only_one_gets_blade",
+        "ayumu_sd1_debut_declining_select_discards_all_five",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "every_canonical_group_name_resolves_as_a_filter",
         "hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196",
         "himeno_bp5_no_group_cards_auto_skip",
@@ -21663,7 +21670,7 @@
         "wait_other_group_draw_opponent_nijigasaki_is_not_a_cost_target",
         "wait_other_group_draw_other_group_member_pays_cost"
       ],
-      "direct_test_count": 26,
+      "direct_test_count": 30,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21705,6 +21712,7 @@
         "engine/tests/test_modules/effects/gain/blades/under_member/shizuku_under_member_heart_copy_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_same_group_pair_cost_heart01_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/look_select/reorder_top/skip_all_reorder_sends_all_to_waitroom_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_score_per_waited_member_test.rs",
         "engine/tests/test_modules/effects/score/per_card/excess_heart_score_shift_never_below_zero_pl_n_bp5_010_r_test.rs",
@@ -21730,6 +21738,10 @@
         "ab1_no_niji_target_no_crash",
         "ab1_two_niji_members_only_one_gets_blade",
         "alternate_spellings_of_a_unit_name_are_folded",
+        "ayumu_sd1_debut_declining_select_discards_all_five",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
         "cost10_debut_with_watcher_draws_to_replace_played_card_q197",
         "cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198",
@@ -21741,15 +21753,15 @@
         "hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196",
         "hand_activation_empty_stage_resolves_draw_after_discard_choices_q196",
         "himeno_bp5_ar_variant",
-        "himeno_bp5_cross_unit_same_group",
-        "himeno_bp5_different_group_pair_still_works",
-        "himeno_bp5_discarded_go_to_waitroom",
-        "himeno_bp5_empty_hand_skips",
-        "himeno_bp5_left_position"
+        "himeno_bp5_cross_unit_same_group"
       ],
-      "covering_test_count": 94,
+      "covering_test_count": 98,
       "direct_tests": [
         "ab1_two_niji_members_only_one_gets_blade",
+        "ayumu_sd1_debut_declining_select_discards_all_five",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "every_canonical_group_name_resolves_as_a_filter",
         "hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196",
         "himeno_bp5_no_group_cards_auto_skip",
@@ -21776,7 +21788,7 @@
         "wait_other_group_draw_opponent_nijigasaki_is_not_a_cost_target",
         "wait_other_group_draw_other_group_member_pays_cost"
       ],
-      "direct_test_count": 26,
+      "direct_test_count": 30,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -37558,6 +37570,7 @@
         "engine/tests/test_modules/effects/draw/chains/full_group_cost_twenty_draw_three_topdeck_three_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/honoka_live_start_mus_live_grants_blade_to_all_mus_members_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_shuffle_group_members_heart01_test.rs",
+        "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_add_one_niji_live_among_cards_moved_to_hand_plus_score_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
         "engine/tests/test_modules/effects/score/card_score/distinct_waitroom_lives_pl_n_bp4_028_l_test.rs",
@@ -37575,6 +37588,10 @@
         "area_swap_grants_self_two_blades",
         "area_swap_recovers_low_score_group_live",
         "area_without_swap_grants_no_blades",
+        "ayumu_sd1_debut_declining_select_discards_all_five",
+        "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
+        "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live",
         "bp3_008_activation_recovers_a_mus_live_from_the_discard",
         "bp3_024_live_start_requires_a_success_live_and_grants_a_chosen_heart",
@@ -37592,15 +37609,12 @@
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
-        "does_not_grant_a_blade_to_the_opponents_mus_members",
-        "fu_pb1_debut_heart06_member_auto_gains_heart06",
-        "fu_pb1_debut_no_heart06_member_no_effect",
-        "fu_pb1_debut_two_heart06_members_prompts_choice",
-        "grants_a_blade_to_every_mus_member_on_my_stage"
+        "does_not_grant_a_blade_to_the_opponents_mus_members"
       ],
-      "covering_test_count": 156,
+      "covering_test_count": 160,
       "direct_tests": [
         "a_low_score_live_from_another_group_is_not_recovered",
+        "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
         "cooking_accept_gives_heart01_to_all_niji_members",
         "cooking_accept_shuffles_discard_to_deck_bottom",
         "cooking_both_in_discard_offers_optional",
@@ -37628,10 +37642,9 @@
         "mia_bp5_different_groups_3_distinct_groups_returns_2",
         "mia_bp5_different_groups_5_cards_3_groups_returns_2",
         "mia_bp5_distinct_names_3_names_returns_1",
-        "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
-        "n_sd1_007_no_eligible_live_adds_nothing"
+        "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top"
       ],
-      "direct_test_count": 46,
+      "direct_test_count": 47,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
