@@ -826,6 +826,113 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時: >=3 スリーズブーケ lives in discard -> this card's score +1. Three real live-start tests pin the threshold, group filter (set_card_identity AURORA counts as third), and negative; credited via narrow @covers trigger override."
+    },
+    "509": {
+      "card_no": "PL!N-pb1-016-R",
+      "trigger": "登場",
+      "ir_hash": "a39b992172f52bb6923b8a07117e7724ef13eef1ab1368f6fef24dc53d700583",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 look-2 take one 朝香果林 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary (third card stays in deck)."
+    },
+    "514": {
+      "card_no": "PL!N-pb1-021-R",
+      "trigger": "登場",
+      "ir_hash": "a3ae83d733f1d52ebb86741e04ed2fe9f274b8dfd6aad11f7afdd09ed8472f4c",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 look-2 take one 天王寺璃奈 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary."
+    },
+    "517": {
+      "card_no": "PL!N-pb1-024-R",
+      "trigger": "登場",
+      "ir_hash": "18c86bd53c088e6da67756ce82b7acd72e26dd1c0abd2fff7fb50aa10c5de401",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 look-2 take one 鐘 嵐珠 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary."
+    },
+    "535": {
+      "card_no": "PL!S-bp3-004-R",
+      "trigger": "登場",
+      "ir_hash": "cea92e6b9065a7ee4ba7d84f12ac624ff9364e653ad25d7f7ba12d00a1e1d6fa",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
+        "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 optional hand-discard cost gates look-4 take-one-member + sweep. Real play_to_stage debut pins cost, member/live filter, and look-window boundary (fifth card stays in deck)."
+    },
+    "539": {
+      "card_no": "PL!S-bp3-009-R",
+      "trigger": "登場",
+      "ir_hash": "138b5402a1f66a8ddd115ac14ff63a74a90e49840eb6a1b19b3b88039eb99f4c",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
+        "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 optional hand-discard cost gates look-6 take-one-Aqours-member + sweep. Real play_to_stage debut pins cost, group filter, and look-window boundary (seventh card stays in deck)."
     }
   }
 }

@@ -56,7 +56,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (74)
+## drain_zero_may_decline (76)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. State the prompt with `assert_pending_choice_type` / `assert_select_card` before answering it. The `detail` column splits the bucket: 'prompt stated — resolved' rows already name the prompt and are finished; 'prompt NOT stated — review' rows are the real work list and sort first. The live count in the heading is authoritative — the old hardcoded 'work list is now EMPTY / shrank from 61 to 56' prose was a lie as soon as the tests changed, so it was removed_
 
@@ -99,6 +99,8 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/effects/look_select/reveal/paid_discard_look_reveal_group_card_test.rs` | `PL!N-sd2-012-SD2,PL!SP-pb1-015-N,PL!SP-pb1-016-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs` | `PL!-bp5-002-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_group_member_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs` | `PL!S-bp3-004-R,PL!S-bp3-009-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs` | `PL!N-pb1-016-R,PL!N-pb1-021-R,PL!N-pb1-024-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/look_five_take_group_live_card_test.rs` | `PL!-sd1-004-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_double_heart04_test.rs` | `PL!S-bp5-007-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/look_four_take_member_with_heart05_or_heart06_test.rs` | `PL!-bp5-014-N` | 1 | prompt stated — resolved |

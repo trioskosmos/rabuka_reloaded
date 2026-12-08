@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T16:10:22.327816+00:00",
+  "generated_at": "2026-12-08T16:24:28.933855+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1176,
-  "n_tests": 5153,
+  "n_files": 1178,
+  "n_tests": 5168,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 962,
+  "trigger_driven_count": 967,
   "direct_asserted_count": 1097,
-  "behavioural_count": 962,
+  "behavioural_count": 967,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -493,15 +493,6 @@
     "497": [
       "PL!N-pb1-007/常時"
     ],
-    "509": [
-      "PL!N-pb1-016/登場"
-    ],
-    "514": [
-      "PL!N-pb1-021/登場"
-    ],
-    "517": [
-      "PL!N-pb1-024/登場"
-    ],
     "522": [
       "PL!N-sd2-025/ライブ開始時"
     ],
@@ -513,12 +504,6 @@
     ],
     "533": [
       "PL!S-bp2-024/常時"
-    ],
-    "535": [
-      "PL!S-bp3-004/登場"
-    ],
-    "539": [
-      "PL!S-bp3-009/登場"
     ],
     "573": [
       "PL!SP-bp1-008/登場"
@@ -887,7 +872,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 74,
+      "count": 76,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
@@ -1108,6 +1093,18 @@
         {
           "file": "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_group_member_test.rs",
           "test": "PL!HS-bp5-008-R",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs",
+          "test": "PL!S-bp3-004-R,PL!S-bp3-009-R",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs",
+          "test": "PL!N-pb1-016-R,PL!N-pb1-021-R,PL!N-pb1-024-R",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -1744,7 +1741,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5153,
+  "n_test_fns_parsed": 5168,
   "abilities": [
     {
       "idx": 0,
@@ -2229,6 +2226,7 @@
         "engine/tests/test_modules/effects/look_select/per_card/optional_discard_all_hand_cost_draws_six_test.rs",
         "engine/tests/test_modules/effects/look_select/reorder_top/skip_all_reorder_sends_all_to_waitroom_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/optional_hand_discard_cost_look_three_take_one_test.rs",
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs",
         "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/debut_mill_top_three_distinct_blade_heart_colors_gain_heart04_pl_n_bp7_020_n_test.rs",
@@ -2280,7 +2278,7 @@
         "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "an_opponent_effect_really_cannot_wait_the_protected_member"
       ],
-      "covering_test_count": 534,
+      "covering_test_count": 540,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
@@ -2313,7 +2311,7 @@
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom"
       ],
-      "direct_test_count": 111,
+      "direct_test_count": 117,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19743,6 +19741,7 @@
         "engine/tests/test_modules/effects/look_select/reorder_top/live_success_look_three_deck_size_q36_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/live_success_reveal_top_member_without_blade_heart_total_score_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/optional_live_discard_look_five_take_one_test.rs",
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/reveal_from_deck_until_chosen_type_found_test.rs",
         "engine/tests/test_modules/effects/look_select/sequential_mill_then_group_recovery_test.rs",
         "engine/tests/test_modules/effects/look_select/unit_filter_look_and_live_only_cost_test.rs",
@@ -19842,7 +19841,7 @@
         "audit_additive_modifier_stacks_on_base",
         "audit_allocations_match_filled"
       ],
-      "covering_test_count": 1009,
+      "covering_test_count": 1015,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19875,7 +19874,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 467,
+      "direct_test_count": 473,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -37325,6 +37324,8 @@
         "engine/tests/test_modules/effects/conditional/state_gated/deployed_member_blade_heart_wait_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/both_waitrooms_member_restore_threshold_q242_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/debut_group_look_three_reveal_test.rs",
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs",
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_two_reveal_named_member_to_hand_test.rs",
         "engine/tests/test_modules/effects/state/per_card/ai_debut_optional_energy_under_nijigasaki_member_test.rs"
       ],
@@ -37337,42 +37338,47 @@
         "debut_look_three_decline_discards_all_looked_cards",
         "debut_look_three_no_group_card_discards_all_without_pick",
         "debut_look_three_reveals_group_member_and_discards_other_cards",
+        "diya_debut_look_window_stops_at_four",
+        "diya_debut_pays_discard_takes_one_member_and_sweeps_the_rest",
+        "diya_debut_with_no_member_looks_four_and_takes_nothing",
         "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242",
         "kanon_invalidate_liella_live_start",
+        "karin_debut_look_window_stops_at_two",
+        "karin_debut_takes_named_member_and_sweeps_the_other",
+        "karin_debut_with_no_named_member_adds_nothing",
         "konata_bp4_deploy_blade_heart_member_waits",
         "konata_bp4_deploy_non_blade_heart_member_stays_active",
         "konata_bp4_q188_placed_in_wait_no_trigger",
         "konata_bp4_skip_cost_no_effect",
+        "lanzhu_debut_look_window_stops_at_two",
+        "lanzhu_debut_takes_named_member_and_sweeps_the_other",
+        "lanzhu_debut_with_no_named_member_adds_nothing",
         "natsumi_sunshine_pay_any_energy_for_score",
         "natsumi_sunshine_paying_nothing_grants_no_score",
         "nineteen_restored_members_grant_neither_recovery_nor_blades_q242",
         "p_plus_twenty_restored_members_gain_two_blades_without_recoverable_live_q242",
         "pl_n_pb1_016_r_named_look_removes_karin_from_deck",
         "pl_n_pb1_018_r_looks_two_reveals_kanata_to_hand",
-        "pl_n_pb1_018_r_no_matching_kanata_adds_nothing_to_hand",
-        "pl_n_pb1_021_r_looks_two_reveals_rina_to_hand",
-        "pl_n_pb1_021_r_wrong_character_stays_out_of_hand",
-        "pl_n_pb1_024_r_looks_two_reveals_lanzhu_to_hand",
-        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand",
-        "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
-        "step_zero_to_one_live_start_full_ability",
-        "twenty_members_restored_from_own_waitroom_alone_grant_blades_q242",
-        "twenty_restored_members_gain_two_blades_without_recoverable_live_q242",
-        "twenty_restored_members_recover_live_and_gain_two_blades_q242"
+        "pl_n_pb1_018_r_no_matching_kanata_adds_nothing_to_hand"
       ],
-      "covering_test_count": 35,
+      "covering_test_count": 50,
       "direct_tests": [
         "ai_accept_places_energy_under_nijigasaki",
         "ai_skip_places_nothing",
         "debut_look_three_decline_discards_all_looked_cards",
         "debut_look_three_reveals_group_member_and_discards_other_cards",
+        "karin_debut_look_window_stops_at_two",
+        "karin_debut_takes_named_member_and_sweeps_the_other",
         "konata_bp4_deploy_non_blade_heart_member_stays_active",
         "pl_n_pb1_016_r_named_look_removes_karin_from_deck",
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
+        "ruby_debut_look_window_stops_at_six",
+        "ruby_debut_pays_discard_takes_aqours_member_and_sweeps_the_rest",
+        "ruby_debut_with_no_aqours_member_takes_nothing",
         "vivid_world_all_heart_colors_present",
         "vivid_world_live_phase_blade_and_success"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39314,9 +39320,16 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/color_choice/nijigaku_wait_cost_chosen_heart01_test.rs",
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_two_reveal_named_member_to_hand_test.rs"
       ],
       "covering_tests": [
+        "karin_debut_look_window_stops_at_two",
+        "karin_debut_takes_named_member_and_sweeps_the_other",
+        "karin_debut_with_no_named_member_adds_nothing",
+        "lanzhu_debut_look_window_stops_at_two",
+        "lanzhu_debut_takes_named_member_and_sweeps_the_other",
+        "lanzhu_debut_with_no_named_member_adds_nothing",
         "pl_n_bp7_012_r_declining_the_wait_grants_no_heart_and_waits_nobody",
         "pl_n_bp7_012_r_wait_cost_waits_a_nijigaku_member_then_grants_heart01",
         "pl_n_pb1_016_r_named_look_removes_karin_from_deck",
@@ -39325,15 +39338,19 @@
         "pl_n_pb1_021_r_looks_two_reveals_rina_to_hand",
         "pl_n_pb1_021_r_wrong_character_stays_out_of_hand",
         "pl_n_pb1_024_r_looks_two_reveals_lanzhu_to_hand",
-        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand"
+        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand",
+        "rina_debut_look_window_stops_at_two",
+        "rina_debut_takes_named_member_and_sweeps_the_other",
+        "rina_debut_with_no_named_member_adds_nothing"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 18,
       "direct_tests": [
         "pl_n_bp7_012_r_declining_the_wait_grants_no_heart_and_waits_nobody",
         "pl_n_bp7_012_r_wait_cost_waits_a_nijigaku_member_then_grants_heart01",
-        "pl_n_pb1_021_r_wrong_character_stays_out_of_hand"
+        "pl_n_pb1_021_r_wrong_character_stays_out_of_hand",
+        "rina_debut_with_no_named_member_adds_nothing"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -42120,30 +42137,45 @@
       "base": "PL!N-pb1-016",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_two_reveal_named_member_to_hand_test.rs"
       ],
       "covering_tests": [
+        "karin_debut_look_window_stops_at_two",
+        "karin_debut_takes_named_member_and_sweeps_the_other",
+        "karin_debut_with_no_named_member_adds_nothing",
+        "lanzhu_debut_look_window_stops_at_two",
+        "lanzhu_debut_takes_named_member_and_sweeps_the_other",
+        "lanzhu_debut_with_no_named_member_adds_nothing",
         "pl_n_pb1_016_r_named_look_removes_karin_from_deck",
         "pl_n_pb1_018_r_looks_two_reveals_kanata_to_hand",
         "pl_n_pb1_018_r_no_matching_kanata_adds_nothing_to_hand",
         "pl_n_pb1_021_r_looks_two_reveals_rina_to_hand",
         "pl_n_pb1_021_r_wrong_character_stays_out_of_hand",
         "pl_n_pb1_024_r_looks_two_reveals_lanzhu_to_hand",
-        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand"
+        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand",
+        "rina_debut_look_window_stops_at_two",
+        "rina_debut_takes_named_member_and_sweeps_the_other",
+        "rina_debut_with_no_named_member_adds_nothing"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 16,
       "direct_tests": [
+        "karin_debut_look_window_stops_at_two",
+        "karin_debut_takes_named_member_and_sweeps_the_other",
+        "karin_debut_with_no_named_member_adds_nothing",
         "pl_n_pb1_016_r_named_look_removes_karin_from_deck"
       ],
-      "direct_test_count": 1,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -42364,31 +42396,46 @@
       "base": "PL!N-pb1-021",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_two_reveal_named_member_to_hand_test.rs"
       ],
       "covering_tests": [
+        "karin_debut_look_window_stops_at_two",
+        "karin_debut_takes_named_member_and_sweeps_the_other",
+        "karin_debut_with_no_named_member_adds_nothing",
+        "lanzhu_debut_look_window_stops_at_two",
+        "lanzhu_debut_takes_named_member_and_sweeps_the_other",
+        "lanzhu_debut_with_no_named_member_adds_nothing",
         "pl_n_pb1_016_r_named_look_removes_karin_from_deck",
         "pl_n_pb1_018_r_looks_two_reveals_kanata_to_hand",
         "pl_n_pb1_018_r_no_matching_kanata_adds_nothing_to_hand",
         "pl_n_pb1_021_r_looks_two_reveals_rina_to_hand",
         "pl_n_pb1_021_r_wrong_character_stays_out_of_hand",
         "pl_n_pb1_024_r_looks_two_reveals_lanzhu_to_hand",
-        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand"
+        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand",
+        "rina_debut_look_window_stops_at_two",
+        "rina_debut_takes_named_member_and_sweeps_the_other",
+        "rina_debut_with_no_named_member_adds_nothing"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 16,
       "direct_tests": [
         "pl_n_pb1_021_r_looks_two_reveals_rina_to_hand",
-        "pl_n_pb1_021_r_wrong_character_stays_out_of_hand"
+        "pl_n_pb1_021_r_wrong_character_stays_out_of_hand",
+        "rina_debut_look_window_stops_at_two",
+        "rina_debut_takes_named_member_and_sweeps_the_other",
+        "rina_debut_with_no_named_member_adds_nothing"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -42501,31 +42548,46 @@
       "base": "PL!N-pb1-024",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_two_reveal_named_member_to_hand_test.rs"
       ],
       "covering_tests": [
+        "karin_debut_look_window_stops_at_two",
+        "karin_debut_takes_named_member_and_sweeps_the_other",
+        "karin_debut_with_no_named_member_adds_nothing",
+        "lanzhu_debut_look_window_stops_at_two",
+        "lanzhu_debut_takes_named_member_and_sweeps_the_other",
+        "lanzhu_debut_with_no_named_member_adds_nothing",
         "pl_n_pb1_016_r_named_look_removes_karin_from_deck",
         "pl_n_pb1_018_r_looks_two_reveals_kanata_to_hand",
         "pl_n_pb1_018_r_no_matching_kanata_adds_nothing_to_hand",
         "pl_n_pb1_021_r_looks_two_reveals_rina_to_hand",
         "pl_n_pb1_021_r_wrong_character_stays_out_of_hand",
         "pl_n_pb1_024_r_looks_two_reveals_lanzhu_to_hand",
-        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand"
+        "pl_n_pb1_024_r_wrong_character_stays_out_of_hand",
+        "rina_debut_look_window_stops_at_two",
+        "rina_debut_takes_named_member_and_sweeps_the_other",
+        "rina_debut_with_no_named_member_adds_nothing"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 16,
       "direct_tests": [
+        "lanzhu_debut_look_window_stops_at_two",
+        "lanzhu_debut_takes_named_member_and_sweeps_the_other",
+        "lanzhu_debut_with_no_named_member_adds_nothing",
         "pl_n_pb1_024_r_looks_two_reveals_lanzhu_to_hand",
         "pl_n_pb1_024_r_wrong_character_stays_out_of_hand"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -43702,6 +43764,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/conditional/per_card/chika_debut_result_character_condition_test.rs",
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
       "covering_tests": [
@@ -43714,6 +43777,9 @@
         "chika_adds_non_matching_member_gets_no_blades",
         "chika_adds_riko_gets_2_blades",
         "chika_adds_yo_gets_2_blades",
+        "diya_debut_look_window_stops_at_four",
+        "diya_debut_pays_discard_takes_one_member_and_sweeps_the_rest",
+        "diya_debut_with_no_member_looks_four_and_takes_nothing",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
@@ -43730,18 +43796,19 @@
         "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe",
         "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
         "pr012_activation_waits_discards_one_and_draws_one",
-        "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score",
-        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live",
-        "sp_bp4_008_live_start_moves_the_member_to_another_area",
-        "sp_bp7_006_live_success_adds_one_total_score_after_an_energy_return",
-        "sp_bp7_007_live_start_returns_two_energy_and_gains_three_blades"
+        "ruby_debut_look_window_stops_at_six",
+        "ruby_debut_pays_discard_takes_aqours_member_and_sweeps_the_rest"
       ],
-      "covering_test_count": 34,
+      "covering_test_count": 40,
       "direct_tests": [
         "chika_adds_riko_gets_2_blades",
+        "diya_debut_look_window_stops_at_four",
+        "diya_debut_pays_discard_takes_one_member_and_sweeps_the_rest",
+        "ruby_debut_look_window_stops_at_six",
+        "ruby_debut_pays_discard_takes_aqours_member_and_sweeps_the_rest",
         "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -43765,27 +43832,39 @@
       "base": "PL!S-bp3-004",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_distinct_heart_colors_q246_test.rs"
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_distinct_heart_colors_q246_test.rs",
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs"
       ],
       "covering_tests": [
+        "diya_debut_look_window_stops_at_four",
+        "diya_debut_pays_discard_takes_one_member_and_sweeps_the_rest",
+        "diya_debut_with_no_member_looks_four_and_takes_nothing",
         "live_start_discard_overlapping_heart_colors_gains_each_color_once_q246",
         "live_start_discard_single_member_gains_its_three_heart_colors_q246",
-        "live_start_discard_subset_excludes_unselected_heart_colors_q246"
+        "live_start_discard_subset_excludes_unselected_heart_colors_q246",
+        "ruby_debut_look_window_stops_at_six",
+        "ruby_debut_pays_discard_takes_aqours_member_and_sweeps_the_rest",
+        "ruby_debut_with_no_aqours_member_takes_nothing"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 9,
       "direct_tests": [
+        "diya_debut_look_window_stops_at_four",
+        "diya_debut_pays_discard_takes_one_member_and_sweeps_the_rest",
+        "diya_debut_with_no_member_looks_four_and_takes_nothing",
         "live_start_discard_overlapping_heart_colors_gains_each_color_once_q246",
         "live_start_discard_subset_excludes_unselected_heart_colors_q246"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -43983,17 +44062,23 @@
       "base": "PL!S-bp3-009",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs"
+        "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs",
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs"
       ],
       "covering_tests": [
+        "diya_debut_look_window_stops_at_four",
+        "diya_debut_pays_discard_takes_one_member_and_sweeps_the_rest",
+        "diya_debut_with_no_member_looks_four_and_takes_nothing",
         "mirai_ticket_cost10_two_extra_yells",
         "mirai_ticket_cost20_capped_at_four",
         "mirai_ticket_cost4_zero_extra_yells",
@@ -44004,18 +44089,24 @@
         "mirai_ticket_skip_with_single_card",
         "mirai_ticket_two_cards_select_first",
         "mirai_ticket_two_cards_select_second",
-        "mirai_ticket_use_limit_blocks_second_trigger"
+        "mirai_ticket_use_limit_blocks_second_trigger",
+        "ruby_debut_look_window_stops_at_six",
+        "ruby_debut_pays_discard_takes_aqours_member_and_sweeps_the_rest",
+        "ruby_debut_with_no_aqours_member_takes_nothing"
       ],
-      "covering_test_count": 11,
+      "covering_test_count": 17,
       "direct_tests": [
         "mirai_ticket_cost9_one_extra_yell",
         "mirai_ticket_skip_leaves_both_in_revealed",
         "mirai_ticket_skip_with_single_card",
         "mirai_ticket_two_cards_select_first",
         "mirai_ticket_two_cards_select_second",
-        "mirai_ticket_use_limit_blocks_second_trigger"
+        "mirai_ticket_use_limit_blocks_second_trigger",
+        "ruby_debut_look_window_stops_at_six",
+        "ruby_debut_pays_discard_takes_aqours_member_and_sweeps_the_rest",
+        "ruby_debut_with_no_aqours_member_takes_nothing"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
