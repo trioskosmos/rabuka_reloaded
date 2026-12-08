@@ -623,6 +623,73 @@
       ],
       "certified_at": "2026-12-08",
       "note": "起動 E3: recover one 蓮ノ空 live from waitroom. Real UseAbility; pins live_card type gate, group filter (μ's live ahead of two HS lives), exactly-one take, three-energy delta, and no-prompt when no HS live exists."
+    },
+    "57": {
+      "card_no": "PL!HS-bp2-002-P",
+      "trigger": "登場",
+      "ir_hash": "4f881a3a63bfabd526bffdd7f26d87db06d3c0a638813963ccaa0f4cd28954cd",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/debut_recovers_up_to_two_cost_two_members_hs_bp2_002_sayaka_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/recovers_two_cost_two_members_to_hand_pl_hs_bp2_002_r_plus_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "登場: recover up to two cost<=2 members from waitroom. NEW real play_to_stage test pins '2枚まで' (allow_skip, one-or-two takes), cost-2 bound, member_card filter, pricey/live distractors, no-eligible no-prompt; older test pins per-player separation."
+    },
+    "60": {
+      "card_no": "PL!HS-bp2-005-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "2d81690f7f071657b740c1afacdd6689dc056bb06628324843d943ed81c6b828",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/ability/condition/appearance.rs": "ea1af3859779f11ea5436f177e0967922eae34ac733c8ef13d4d49f50160e6c2",
+        "engine/src/core/game_state/modifiers.rs": "d66863c89c5eb76137a2f87013822311932a71c6608b331fc1a9b24b8572e14f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/bp2_005_rurino_all_areas_optional_blade_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "ライブ開始時 optional E1: if all stage areas occupied, +2 blade until live end. fire_live_start pins pay/decline/one-empty-area, owner-scoped blade modifier, energy delta."
+    },
+    "61": {
+      "card_no": "PL!HS-bp2-007-P",
+      "trigger": "登場",
+      "ir_hash": "c58d24e01cf35740086a29d9702425697e9bba18f3ba72080fc5eacd1c1a2d7d",
+      "engine": {
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f",
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "登場 baton touch from cheaper スリーズブーケ member: recover one 蓮ノ空 live. Existing real play_to_stage_baton tests pin cost/group of the SOURCE and group filter of the recovered live; credited via narrow @covers trigger=登場 (helper-hidden dispatch); ライブ開始時 sibling not credited."
     }
   }
 }

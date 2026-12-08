@@ -22,6 +22,14 @@
 ///   PL!-sd1-006-SD        cost 9 μ's (wrong-group replace target)
 ///   PL!HS-bp1-019-L       Dream Believers — 蓮ノ空 series live card
 ///   PL!-sd1-020-SD        きっと青春が聞こえる — μ's live card (control)
+///
+/// @covers PL!HS-bp2-007 trigger = 登場
+///
+/// The 登場 trigger is dispatched by a REAL baton-touch play
+/// (`play_to_stage_baton`) inside `baton_touch_live_recovery_source`, which the
+/// ratchet's per-file synthetic-call scan cannot see. Only this ability's 登場
+/// is credited; its ライブ開始時 sibling is driven by
+/// `nahone_live_start_same_name_test.rs`.
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 
