@@ -1607,6 +1607,17 @@ impl AbilityResolver {
     ) -> Result<Vec<i16>, String> {
         log::debug!("[UNDER_MEMBER] called selected={:?} pending={:?}", self.selection.cards, self.awaiting.choice.is_some());
         let target = c.effect.target.as_deref().unwrap_or("self");
+        // 「すべてのエネルギーカード」 (Burn!!) drains everything; a fixed
+        // count (「エネルギーカード1枚」, PL!N-bp8-001-P) caps the drain so
+        // the surplus stays under its member.
+        let drain_limit = if c.effect.all_any().unwrap_or(false) {
+            None
+        } else {
+            Some(
+                c.effect
+                    .count_or(c.effect.energy_count_any().unwrap_or(1)) as usize,
+            )
+        };
         // If this is a resumed call after the player selected a stage member,
         // self.selected_cards will contain that member's ID.
         if !self.selection.cards.is_empty() {
@@ -1617,7 +1628,7 @@ let player = gs.resolve_target_player(target);
                 player.stage.stage.iter().position(|&id| id == selected_member_id)
             };
             if let Some(idx) = idx_opt {
-                let moved = drain_under_cards_to_energy_zone(gs, target, idx);
+                let moved = drain_under_cards_to_energy_zone(gs, target, idx, drain_limit);
                 self.carried.last_move_moved_any = Some(!moved.is_empty());
                 if !moved.is_empty() {
 gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
@@ -1664,11 +1675,12 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 );
                 self.awaiting.stage_select_intent =
                     Some(crate::ability::types::StageSelectIntent::UnderMemberMove);
+                self.awaiting.stage_select_drain_limit = Some(drain_limit);
                 self.in_flight.execution_context = crate::ability::types::ExecutionContext::SingleEffect { effect_index: 0 };
                 return Ok(vec![]);
             }
             let idx = candidates[0];
-            let moved = drain_under_cards_to_energy_zone(gs, target, idx);
+            let moved = drain_under_cards_to_energy_zone(gs, target, idx, drain_limit);
             self.carried.last_move_moved_any = Some(!moved.is_empty());
             if !moved.is_empty() {
 gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
@@ -1692,6 +1704,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
         );
         self.awaiting.stage_select_intent =
             Some(crate::ability::types::StageSelectIntent::UnderMemberMove);
+        self.awaiting.stage_select_drain_limit = Some(drain_limit);
         self.in_flight.execution_context = crate::ability::types::ExecutionContext::SingleEffect { effect_index: 0 };
         Ok(vec![])
     }

@@ -195,6 +195,14 @@ pub struct AwaitingChoice {
     /// Declared intent of the pending Stage SelectCard choice, if its producer
     /// declared one. Consumed by handle_stage_selection.
     pub stage_select_intent: Option<crate::ability::types::StageSelectIntent>,
+    /// How many under-member energy cards the pending `UnderMemberMove` stage
+    /// selection may drain (`None` = all). Fixed-count clauses
+    /// (「エネルギーカード1枚」, PL!N-bp8-001-P) cap the drain; the answer
+    /// handler (`StageSelectIntent::UnderMemberMove` in stage_discard) reads
+    /// this instead of re-deriving the count from the queue root, which only
+    /// has the parent sequential and would misread a 「すべての…」 step
+    /// (Burn!!) as count=1.
+    pub stage_select_drain_limit: Option<Option<usize>>,
     pub energy_payment: Option<u8>,
     /// Binary sub-costs (e.g. change_state self_cost) in a sequential_cost that
     /// were deferred until the choice sub-cost is confirmed by the player.

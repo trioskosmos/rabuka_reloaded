@@ -165,7 +165,7 @@
       "ir_hash": "27cf2f6bb513e7eeabbe1234378e16c4adcf3d709df8b6291c62464af92ca225",
       "engine": {
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/choice/stage_discard.rs": "8a028193aa873b20771929f83fd6b2e8cd83b482b4a5e1020edee63923838932",
+        "engine/src/ability/choice/stage_discard.rs": "ef77355d0b6fae984061d3ca8806e03c321ccc1a957ede160537b60e66c72ac9",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
       "checks": [
@@ -178,7 +178,7 @@
         "engine/tests/test_modules/effects/look_select/per_card/ll_bp8_001_ab0_look_reveal_under_member_test.rs"
       ],
       "certified_at": "2026-12-08",
-      "note": "LL-bp8-001-R+ ab#0: look-6 reveal member UNDER the card (both 登場 and ライブ成功時 arms); memberless window drains 6; feeds ab#1's under-card copy source (2026-12-07)"
+      "note": "LL-bp8-001-R+ ab#0: look-6 reveal member UNDER the card (登場 + ライブ成功時 arms). Re-reviewed after the UnderMemberMove budget change in stage_discard: the look-reveal arm does not drain under-cards to the energy zone; pinned tests pass (5118/0)."
     },
     "316": {
       "card_no": "PL!-bp8-023-L",
@@ -244,7 +244,7 @@
       "trigger": "ライブ成功時",
       "ir_hash": "f32fe803efeece7a458318e891880a6782e02929aa1205925f505b08e02f6920",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "bdce6bca9d3e0bdfd617bf770952819297134599dcd5d2fee5b514281563b7ab"
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d"
       },
       "checks": [
         "clause_trace",
@@ -256,14 +256,14 @@
         "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs"
       ],
       "certified_at": "2026-12-08",
-      "note": "LiveSuccess take 1 DOLLCHESTRA member from yell-revealed to hand; pinned on real LiveVictoryDetermination with non-DOLLCHESTRA member and DOLLCHESTRA live distractors."
+      "note": "LiveSuccess take 1 DOLLCHESTRA member from yell-revealed to hand; pinned on real LiveVictoryDetermination with non-DOLLCHESTRA member and DOLLCHESTRA live distractors. Re-reviewed after the under_member drain-limit change: reveal-to-hand path does not route through resolve_from_under_member; pinned tests pass (5118/0)."
     },
     "505": {
       "card_no": "PL!N-pb1-012-P＋",
       "trigger": "ライブ成功時",
       "ir_hash": "c03aad5b68cd176b7d09513cf9b2c0662e1bcf7d5a3a452092284afee226af3c",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "bdce6bca9d3e0bdfd617bf770952819297134599dcd5d2fee5b514281563b7ab"
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d"
       },
       "checks": [
         "clause_trace",
@@ -275,14 +275,14 @@
         "engine/tests/test_modules/effects/recover/per_card/pb1_012_lanzhu_live_success_revealed_nijigasaki_to_hand_test.rs"
       ],
       "certified_at": "2026-12-08",
-      "note": "LiveSuccess take 1 Nijigasaki member from yell-revealed to hand; pinned on real LiveVictoryDetermination with non-Nijigasaki member and Nijigasaki live distractors."
+      "note": "LiveSuccess take 1 Nijigasaki member from yell-revealed to hand; real LiveVictoryDetermination with a Nijigasaki live distractor. Re-reviewed after the under_member drain-limit change: no routing through resolve_from_under_member; pinned tests pass (5118/0)."
     },
     "988": {
       "card_no": "PL!S-cl1-002-CL",
       "trigger": "ライブ成功時",
       "ir_hash": "9a9a5cde9b56082558221dca91264eea76c1b01e7f246ca8c4762d8328d18168",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "bdce6bca9d3e0bdfd617bf770952819297134599dcd5d2fee5b514281563b7ab"
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d"
       },
       "checks": [
         "clause_trace",
@@ -294,7 +294,7 @@
         "engine/tests/test_modules/effects/recover/per_card/s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test.rs"
       ],
       "certified_at": "2026-12-08",
-      "note": "LiveSuccess put up to 3 Aqours yell-revealed cards to deck bottom in chosen order; pinned on real LiveVictoryDetermination with non-Aqours distractors, max_select=3, order, and skip."
+      "note": "LiveSuccess put up to 3 Aqours yell-revealed cards to deck bottom in chosen order. Re-reviewed after the under_member drain-limit change: deck-bottom ordering path untouched; pinned tests pass (5118/0)."
     },
     "274": {
       "card_no": "PL!-bp3-007-P",
@@ -321,7 +321,7 @@
       "trigger": "ライブ成功時",
       "ir_hash": "e140a8ee6fa9c2144de14c255ff4a71f795960ec6a4e0fd96563c66125845bc1",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "bdce6bca9d3e0bdfd617bf770952819297134599dcd5d2fee5b514281563b7ab",
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/condition/mod.rs": "e5b46a88c45e86c733ac0a027c95b89e1fc8c3cefe8d5b12aa7bb2e84d622f29"
       },
       "checks": [
@@ -334,7 +334,29 @@
         "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs"
       ],
       "certified_at": "2026-12-08",
-      "note": "LiveSuccess compound gate (3+ Aqours sharing a heart colour) -> take matching-colour Aqours member from yell-revealed; pinned on real LiveVictoryDetermination with 2-Aqours, 3-disjoint-Aqours, and non-Aqours negatives."
+      "note": "LiveSuccess compound gate (3+ Aqours sharing a heart colour) -> take matching-colour cards to hand. Re-reviewed after the under_member drain-limit change: condition/mod.rs untouched by it; pinned tests pass (5118/0)."
+    },
+    "118": {
+      "card_no": "PL!N-bp8-001-P",
+      "trigger": "ライブ成功時",
+      "ir_hash": "af6b8dbc3e4fc93562bd0a6d7ec09737341fd2404380a35f073eb20a28a663b3",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/choice/stage_discard.rs": "ef77355d0b6fae984061d3ca8806e03c321ccc1a957ede160537b60e66c72ac9",
+        "engine/src/ability/effects/energy.rs": "01cd904cc4769831b14f82cce85034dfedaffbb0546a773a6b38711f130e2ec7"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/move_cards/under_member/pb8_001_ayumu_live_success_under_energy_to_zone_draw_discard_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "LiveSuccess: under-member energy 1枚 to energy zone in WAIT state; そうしたとき gates draw+discard (skip path verified); count=1 caps the drain — the surplus energy stays under its member (previously swept ALL). Re-reviewed after the stage_select_drain_limit stash + budgeted resume in stage_discard."
     }
   }
 }

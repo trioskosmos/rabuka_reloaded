@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T04:40:12.698722+00:00",
+  "generated_at": "2026-12-08T05:43:20.172550+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1160,
-  "n_tests": 5105,
+  "n_files": 1161,
+  "n_tests": 5109,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 920,
+  "trigger_driven_count": 921,
   "direct_asserted_count": 1097,
-  "behavioural_count": 920,
+  "behavioural_count": 921,
   "trigger_path_gaps": {
     "12": [
       "PL!HS-bp1-001/登場"
@@ -409,9 +409,6 @@
     ],
     "113": [
       "PL!N-bp7-007/ライブ成功時"
-    ],
-    "118": [
-      "PL!N-bp8-001/ライブ成功時"
     ],
     "123": [
       "PL!N-bp8-005/起動"
@@ -1870,7 +1867,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5105,
+  "n_test_fns_parsed": 5109,
   "abilities": [
     {
       "idx": 0,
@@ -12533,6 +12530,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/move_cards/under_member/pb8_001_ayumu_live_success_under_energy_to_zone_draw_discard_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -12567,12 +12565,16 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 154,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
+        "pb8_001_accept_moves_energy_to_zone_then_draws_and_discards",
+        "pb8_001_count_is_one_even_with_two_energies_under",
+        "pb8_001_no_under_energy_auto_skips_without_prompt",
+        "pb8_001_skip_moves_nothing_and_draw_discard_is_gated",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12598,14 +12600,17 @@
       "base": "PL!N-bp8-001",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/move_cards/under_member/pb8_001_ayumu_live_success_under_energy_to_zone_draw_discard_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -12640,12 +12645,16 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 154,
       "direct_tests": [
         "debut_places_one_energy_under_this_member_and_one_under_another",
+        "pb8_001_accept_moves_energy_to_zone_then_draws_and_discards",
+        "pb8_001_count_is_one_even_with_two_energies_under",
+        "pb8_001_no_under_energy_auto_skips_without_prompt",
+        "pb8_001_skip_moves_nothing_and_draw_discard_is_gated",
         "without_a_second_nijigasaki_member_the_extra_energy_returns_to_the_deck"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

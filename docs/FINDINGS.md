@@ -23,6 +23,32 @@ _No open rows._ The Q288/Q289 row that claimed no exercisable card pair was
 
 ### Closed rows
 
+### 「エネルギーカード1枚」 swept EVERY energy under the member (FOUND BY THE TRIGGER-GAP AUDIT, FIXED 2026-12-08)
+
+- Print: `PL!N-bp8-001-P` 上原歩夢, ab#1 (ライブ成功時) — 「自分のステージにいる
+  メンバー1人の下にある**エネルギーカード1枚**を、自分のエネルギー置き場にウェイト状態で
+  置いてもよい。そうしたとき、カードを1枚引き、手札を1枚控え室に置く」.
+- `drain_under_cards_to_energy_zone` (`effects/move/transport.rs`) took the whole
+  under-card stack, kept only the non-energies, and moved every energy to the
+  zone — the effect's `count: 1` was never consulted. Burn!! (`PL!N-bp7-029-L`,
+  「すべてのエネルギーカード」) is the drain-ALL clause and shares the helper, so
+  the fixed-count shape had no way to express itself.
+- Fix: the helper takes a `limit` (`None` = all). `resolve_from_under_member`
+  computes it from `all_any()` / `count` and stashes it on
+  `awaiting.stage_select_drain_limit` when the member-selection prompt is
+  emitted; the `StageSelectIntent::UnderMemberMove` answer handler in
+  `choice/stage_discard.rs` drains under that budget across the selected
+  members. The stash is needed because the resume path can only see the
+  sequential ROOT from the queue entry — reading `count` there would default to
+  1 and break Burn!!'s drain-all.
+- Guard: `pb8_001_ayumu_live_success_under_energy_to_zone_draw_discard_test.rs`
+  (4 tests, real `LiveVictoryDetermination` walk) — accept path (zone +1 in WAIT
+  state, under drained, draw+discard exactly once each), skip path (そうしたとき
+  gates draw AND discard — the deferred gate already handled this), zero-candidates
+  auto-skip, and `count=1` with two energies under (the surplus stays).
+- Suite after: **5118 passed / 0 failed**; Burn!!'s drain-all tests unchanged.
+- idx 118 certified; `TRIGGER_PATH_BASELINE` 177 → 176.
+
 ### 「控え室に置かれるたび」 fired for the OPPONENT's card (FOUND BY THE REAL-DECK ARENA, FIXED 2026-12-08)
 
 - Print: `PL!SP-bp5-005-R＋` 葉月 恋, ab#1 (自動・ターン1回) — 「自分のメインフェイズの間、

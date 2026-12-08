@@ -4,10 +4,16 @@ use crate::core::constants::CountCast;
 use alloc::{string::{String, ToString}, vec::Vec};
 use smallvec::SmallVec;
 
+/// Move energy cards from under stage member `stage_idx` to the energy zone
+/// in WAIT state. `limit` caps how many energies move (`None` = all, for the
+/// 「すべてのエネルギーカード」 shape); a fixed count clause
+/// (「エネルギーカード1枚」, PL!N-bp8-001-P) passes `Some(count)` so the
+/// surplus stays under its member.
 pub(crate) fn drain_under_cards_to_energy_zone(
     gs: &mut GameState,
     target: &str,
     stage_idx: usize,
+    limit: Option<usize>,
 ) -> Vec<i16> {
     let under = core::mem::take(
         &mut gs.resolve_target_player_mut(target).stage.under_cards[stage_idx],
@@ -19,6 +25,12 @@ pub(crate) fn drain_under_cards_to_energy_zone(
     for cid in under {
         let is_energy = gs.card_database.get_card(cid).is_some_and(|c| c.is_energy());
         if is_energy {
+            if limit.is_some_and(|cap| moved.len() >= cap) {
+                // Count already satisfied: the surplus energy stays under
+                // its member instead of being swept along.
+                gs.resolve_target_player_mut(target).stage.under_cards[stage_idx].push(cid);
+                continue;
+            }
             gs.resolve_target_player_mut(target).energy_zone.cards.push(cid);
             gs.set_orientation(cid, "wait");
             moved.push(cid);

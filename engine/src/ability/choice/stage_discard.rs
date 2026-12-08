@@ -251,7 +251,20 @@ impl super::resolver::AbilityResolver {
                             .unwrap_or("self")
                             .to_string();
                         let mut moved: Vec<i16> = Vec::new();
+                        // Drain budget stashed by the prompt producer
+                        // (`resolve_from_under_member`): `None` = all (the
+                        // 「すべてのエネルギーカード」 shape), `Some(n)` = a
+                        // fixed-count clause. Falls back to all only when no
+                        // prompt produced this resume.
+                        let mut budget = self
+                            .awaiting
+                            .stage_select_drain_limit
+                            .take()
+                            .unwrap_or(None);
                         for &mid in &cards {
+                            if budget == Some(0) {
+                                break;
+                            }
                             if let Some(idx) = gs
                                 .resolve_target_player(&entry_target)
                                 .stage
@@ -260,8 +273,11 @@ impl super::resolver::AbilityResolver {
                                 .position(|&id| id == mid)
                             {
                                 let mut m = crate::ability::effects::move_cards::drain_under_cards_to_energy_zone(
-                                    gs, &entry_target, idx,
+                                    gs, &entry_target, idx, budget,
                                 );
+                                if let Some(b) = budget.as_mut() {
+                                    *b = b.saturating_sub(m.len());
+                                }
                                 moved.append(&mut m);
                             }
                         }
