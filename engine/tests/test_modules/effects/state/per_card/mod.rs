@@ -5,6 +5,7 @@ pub mod ai_debut_choice_activate_energy_or_under_member_test;
 pub mod ai_debut_optional_energy_under_nijigasaki_member_test;
 pub mod bp7_q266_natsumi_blade_wait_test;
 pub mod bp7_q280_energy_do_not_activate_test;
+pub mod bp8_009_nico_kidou_put_hand_member_under_self_test;
 pub mod butterfly_wing_suppress_test;
 pub mod cerise_bouquet_teammate_energy_activation_test;
 pub mod debut_optional_single_member_activation_test;

@@ -557,6 +557,72 @@
       ],
       "certified_at": "2026-12-08",
       "note": "常時 center: +1 live total, per player. recalculate_constants pins centre slot (index 1), both side negatives, enter/leave/restore dynamics, and opponent-centre isolation."
+    },
+    "51": {
+      "card_no": "PL!-bp8-009-P",
+      "trigger": "起動",
+      "ir_hash": "9f52c1ef2995b77831c38b2321117456c3fd827b4f7b2c2e3790a5b0c07598f1",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/placement.rs": "3f38f75467a2655f13e22acc4fedff4d88412555c5b8da878a8b8f27dd7b5af8",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/per_card/bp8_009_nico_kidou_put_hand_member_under_self_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "起動 E2: put one hand member under self. Real UseAbility activation; pins hand->under_member destination on Nico's own stack, two-energy delta, exactly-one selection from two candidates, and the empty-hand no-prompt path."
+    },
+    "53": {
+      "card_no": "PL!HS-bp1-003-P",
+      "trigger": "起動",
+      "ir_hash": "1cf1c633238ec714f9da6ae6adcf97714f8b86e0d4717b93f8a5765fa3b282d7",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "起動 E1: recover one cost<=4 蓮ノ空 member from waitroom. Real UseAbility; pins inclusive cost-4 bound, 蓮ノ空 group filter behaviourally (μ's cost-4 seeded ahead), exactly-one take, E delta, and no-prompt ineligible-only pool."
+    },
+    "54": {
+      "card_no": "PL!HS-bp1-004-P",
+      "trigger": "起動",
+      "ir_hash": "7db05818d0936d7d54cc03e1a385c5c910919091121776a9cd9da2a0ecb25c88",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_004_tsuregi_hs_live_recovery_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "起動 E3: recover one 蓮ノ空 live from waitroom. Real UseAbility; pins live_card type gate, group filter (μ's live ahead of two HS lives), exactly-one take, three-energy delta, and no-prompt when no HS live exists."
     }
   }
 }

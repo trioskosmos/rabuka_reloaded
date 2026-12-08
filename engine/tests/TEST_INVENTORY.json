@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T07:45:18.176159+00:00",
+  "generated_at": "2026-12-08T09:02:02.338943+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1168,
-  "n_tests": 5132,
+  "n_files": 1171,
+  "n_tests": 5139,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,19 +340,10 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 933,
+  "trigger_driven_count": 936,
   "direct_asserted_count": 1097,
-  "behavioural_count": 933,
+  "behavioural_count": 936,
   "trigger_path_gaps": {
-    "51": [
-      "PL!-bp8-009/起動"
-    ],
-    "53": [
-      "PL!HS-bp1-003/起動"
-    ],
-    "54": [
-      "PL!HS-bp1-004/起動"
-    ],
     "57": [
       "PL!HS-bp2-002/登場"
     ],
@@ -1831,7 +1822,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5132,
+  "n_test_fns_parsed": 5139,
   "abilities": [
     {
       "idx": 0,
@@ -2126,6 +2117,7 @@
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_grants_blade_to_distinct_niji_members_q272_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_cost_two_member_recovery_bp4_005_rin_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/optional_discard_two_recover_heart03_member_and_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_member_own_card_is_candidate_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_member_q79_test.rs",
@@ -2134,6 +2126,7 @@
         "engine/tests/test_modules/effects/score/card_score/all_blade_yell_live_success_live_score_q192_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_total_blade_threshold_live_score_q116_test.rs",
         "engine/tests/test_modules/effects/score/per_card/solitude_rain_unique_heart_color_score_q67_test.rs",
+        "engine/tests/test_modules/effects/state/per_card/bp8_009_nico_kidou_put_hand_member_under_self_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/hanayo_self_wait_cost_activates_other_member_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_filters_pl_n_bp5_004_r_pl_sp_pr_021_pr_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/riko_center_gated_live_start_low_blade_opponent_wait_test.rs",
@@ -2173,6 +2166,8 @@
         "a_waited_member_with_another_name_is_not_activated",
         "activating_one_member_draws_one",
         "activating_two_waited_members_draws_two",
+        "activation_places_one_hand_member_under_nico_only",
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_screeam_answer_both_discard",
         "ai_screeam_answer_both_draw",
         "ai_screeam_answer_both_gain_blade",
@@ -2188,19 +2183,21 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause",
         "all_heart_expires_at_live_end",
-        "all_members_excluded_no_reduction",
-        "alone_on_stage_sets_cannot_live_restriction",
-        "already_has_all_heart_no_double_grant"
+        "all_members_excluded_no_reduction"
       ],
-      "covering_test_count": 611,
+      "covering_test_count": 616,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "a_live_in_the_waitroom_is_not_a_candidate",
         "activating_one_member_draws_one",
         "activating_two_waited_members_draws_two",
+        "activation_places_one_hand_member_under_nico_only",
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause",
         "all_members_excluded_no_reduction",
+        "an_empty_hand_places_nothing",
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "another_stage_member_prevents_cannot_live_restriction",
         "audrey_high_target_scores_plus_1",
         "audrey_own_stage_other_member_lower_scores_plus_1",
@@ -2215,17 +2212,13 @@
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
         "compound_condition_two_self_three_opp",
+        "cost_four_is_inclusive",
         "debut_optional_energy_without_active_energy_is_clean_noop",
         "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live",
         "declining_draws_nothing_and_leaves_the_opponent_waited",
-        "deploy_cost2_redirects_to_budget_card",
-        "deploy_cost2_then_cost4_exceeds",
-        "deploy_high_cost_not_selectable",
-        "deploy_over_cost_filtered",
-        "deploy_single_cost4_ok",
-        "deploy_stage_full_graceful"
+        "deploy_cost2_redirects_to_budget_card"
       ],
-      "direct_test_count": 173,
+      "direct_test_count": 178,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2314,6 +2307,7 @@
         "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/debut_mill_top_three_distinct_blade_heart_colors_gain_heart04_pl_n_bp7_020_n_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_score_per_waited_member_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/center_optional_unit_wait_opponent_wait_immunity_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/optional_self_wait_target_pl_pr_007_pr_test.rs",
@@ -2338,6 +2332,7 @@
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
         "activation_reveals_same_name_hand_member_and_moves_it_under_self",
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "activation_under_energy_cost_removes_one_energy_from_zone",
         "actual_cost_nine_wait_does_not_trigger_maki_draw",
         "ai_screeam_answer_both_discard",
@@ -2357,13 +2352,14 @@
         "all_three_equal_cost_grants_no_heart",
         "alternate_spellings_of_a_unit_name_are_folded",
         "an_empty_live_zone_grants_no_blade",
-        "an_opponent_effect_really_cannot_wait_the_protected_member",
-        "awakening_move_1_of_2",
-        "awakening_move_all_energy"
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
+        "an_opponent_effect_really_cannot_wait_the_protected_member"
       ],
-      "covering_test_count": 531,
+      "covering_test_count": 534,
       "direct_tests": [
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "awakening_targets_energy_owner_member_only",
         "baton_touch_activates_energy",
         "bp3_007_declining_optional_cost_does_nothing",
@@ -2390,11 +2386,9 @@
         "cl1_010_colourless_blade_heart_live_is_the_third_pick",
         "cl1_010_each_leg_takes_only_its_own_icon",
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
-        "cl1_010_score_icon_live_goes_to_the_deck_bottom",
-        "cl1_013_blade_heart_holding_member_is_not_a_candidate",
-        "cl1_013_blade_heart_less_member_goes_under_the_deck"
+        "cl1_010_score_icon_live_goes_to_the_deck_bottom"
       ],
-      "direct_test_count": 108,
+      "direct_test_count": 111,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2703,6 +2697,7 @@
         "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/optional_discard_look_five_take_unit_live_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_004_tsuregi_hs_live_recovery_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_wait_discard_niji_live_recovery_test.rs",
         "engine/tests/test_modules/effects/score/card_score/distinct_waitroom_lives_pl_n_bp4_028_l_test.rs",
         "engine/tests/test_modules/effects/score/live_total/opponent_surplus_constant_total_score_test.rs",
@@ -2727,6 +2722,7 @@
         "ability_filter_success_zone_does_not_count",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
+        "activation_recovers_the_hs_live_and_not_the_mus_live",
         "activation_reveals_same_name_hand_member_and_moves_it_under_self",
         "activation_under_energy_cost_removes_one_energy_from_zone",
         "an_option_taken_under_any_number_cannot_be_taken_again",
@@ -2746,10 +2742,9 @@
         "baton_touch_recycles_owner_under_energy",
         "both_players_have_live_cards",
         "both_players_live_score_compared",
-        "bp2024_cannot_place_blocks_both_live_zones",
-        "bp2024_positive_control_normal_live_card_is_placeable"
+        "bp2024_cannot_place_blocks_both_live_zones"
       ],
-      "covering_test_count": 197,
+      "covering_test_count": 199,
       "direct_tests": [
         "ability_filter_mixed_one_null_one_livestart_gains",
         "ability_filter_no_ability_live_gains",
@@ -2757,6 +2752,7 @@
         "ability_filter_success_zone_does_not_count",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
+        "activation_recovers_the_hs_live_and_not_the_mus_live",
         "activation_under_energy_cost_removes_one_energy_from_zone",
         "an_option_taken_under_any_number_cannot_be_taken_again",
         "ayumu_sd1_debut_declining_select_discards_all_five",
@@ -2773,16 +2769,15 @@
         "izumi_bp6_live_start_activates_at_score_two_for_both_rarities",
         "izumi_bp6_live_start_ignores_opponents_score_two",
         "n_bp3_004_activation_rest_and_discard_recovers_niji_live",
+        "no_hs_live_means_no_prompt_and_no_recovery",
         "opponent_surplus_exactly_one_grants_no_live_total_bonus_pl_s_bp5_008_r",
         "optional_discard_look_five_selects_unit_live_q82_pr_012",
         "options_not_yet_taken_remain_available",
         "pb1_007_cost_0_with_3_success",
         "pb1_007_cost_1_with_2_success",
-        "pb1_007_cost_2_with_1_success",
-        "pb1_007_cost_3_with_0_success",
-        "pb1_007_cost_clamped_0_with_4_success"
+        "pb1_007_cost_2_with_1_success"
       ],
-      "direct_test_count": 66,
+      "direct_test_count": 68,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -6857,6 +6852,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/state/per_card/bp8_009_nico_kidou_put_hand_member_under_self_test.rs",
         "engine/tests/test_modules/rules/bp08_sections/nico_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -6864,6 +6860,7 @@
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "a_live_of_another_group_grants_no_blade",
         "a_waited_member_with_another_name_is_not_activated",
+        "activation_places_one_hand_member_under_nico_only",
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_non_rennosora_members_do_not_count_toward_the_total",
         "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
@@ -6871,6 +6868,7 @@
         "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
         "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
         "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_hand_places_nothing",
         "an_empty_live_zone_grants_no_blade",
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "baton_touch_with_another_character_draws_only_the_base_card",
@@ -6888,12 +6886,12 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 156,
+      "covering_test_count": 158,
       "direct_tests": [
+        "activation_places_one_hand_member_under_nico_only",
+        "an_empty_hand_places_nothing",
         "nico_counts_only_the_cards_under_herself",
         "nico_duplicate_costs_count_once_not_once_per_card",
         "nico_ignores_non_members_under_her",
@@ -6901,7 +6899,7 @@
         "nico_with_an_empty_stack_has_no_aura",
         "q328_cost_eleven_plus_two_cost_twos_counts_as_two_units"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -6927,14 +6925,17 @@
       "base": "PL!-bp8-009",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "起動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/state/per_card/bp8_009_nico_kidou_put_hand_member_under_self_test.rs",
         "engine/tests/test_modules/rules/bp08_sections/nico_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
@@ -6942,6 +6943,7 @@
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "a_live_of_another_group_grants_no_blade",
         "a_waited_member_with_another_name_is_not_activated",
+        "activation_places_one_hand_member_under_nico_only",
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_non_rennosora_members_do_not_count_toward_the_total",
         "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
@@ -6949,6 +6951,7 @@
         "aiishi_the_cost_boost_is_evaluated_before_the_thirty_cost_gate",
         "aiishi_the_thirty_cost_gate_stays_closed_below_the_threshold",
         "aiishi_the_wait_cost_needs_two_members",
+        "an_empty_hand_places_nothing",
         "an_empty_live_zone_grants_no_blade",
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "baton_touch_with_another_character_draws_only_the_base_card",
@@ -6966,12 +6969,12 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
-        "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 156,
+      "covering_test_count": 158,
       "direct_tests": [
+        "activation_places_one_hand_member_under_nico_only",
+        "an_empty_hand_places_nothing",
         "nico_counts_only_the_cards_under_herself",
         "nico_duplicate_costs_count_once_not_once_per_card",
         "nico_ignores_non_members_under_her",
@@ -6979,7 +6982,7 @@
         "nico_with_an_empty_stack_has_no_aura",
         "q328_cost_eleven_plus_two_cost_twos_counts_as_two_units"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": 2,
       "watches_abilities": false,
@@ -7021,12 +7024,14 @@
         "engine/tests/test_modules/effects/recover/per_card/constant_total_score_bonus_requires_distinct_hasunosora_names_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_two_blade_gain_when_either_stage_has_cost13_plus_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_grant_lifecycle_test.rs",
         "engine/tests/test_modules/jidou/combination/rurino_stage_to_waitroom_watcher_baseline_test.rs"
       ],
       "covering_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_grant_expires_through_the_real_live_end_rollover",
         "ai_grant_is_a_flat_bonus_past_its_two_debut_threshold",
         "all_areas_hasunosora_with_multiname_gains_score",
@@ -7034,6 +7039,7 @@
         "all_heart_expires_at_live_end",
         "already_has_all_heart_no_double_grant",
         "an_empty_area_fails_the_printed_clause",
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "ayase_accepts_jyouji_rejects_debut",
         "ayase_accepts_no_ability_mus",
         "ayase_both_match_only_one_selectable",
@@ -7053,16 +7059,17 @@
         "cost13_on_opponent_stage_meets_condition",
         "cost13_on_self_triggers",
         "cost9_alone_does_not_meet_cost13_condition",
-        "distinct_names_gain_when_all_different",
-        "distinct_names_no_gain_when_an_area_is_empty",
-        "distinct_names_no_gain_when_same_name"
+        "cost_four_is_inclusive"
       ],
-      "covering_test_count": 61,
+      "covering_test_count": 64,
       "direct_tests": [
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "all_areas_hasunosora_with_multiname_gains_score",
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "ayase_rejects_a_non_mus_card_even_when_it_has_the_required_constant_ability",
         "baad_cage_cost_limit_two_hasunosora_members_grants_score",
         "baad_cage_three_members_score_still_one",
+        "cost_four_is_inclusive",
         "distinct_names_gain_when_all_different",
         "distinct_names_no_gain_when_an_area_is_empty",
         "distinct_names_no_gain_when_same_name",
@@ -7077,7 +7084,7 @@
         "missing_hasunosora_member_fails_condition",
         "multiname_card_matches_hasunosora_group"
       ],
-      "direct_test_count": 17,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -7103,10 +7110,12 @@
       "base": "PL!HS-bp1-003",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "起動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -7117,12 +7126,14 @@
         "engine/tests/test_modules/effects/recover/per_card/constant_total_score_bonus_requires_distinct_hasunosora_names_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_two_blade_gain_when_either_stage_has_cost13_plus_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_success_all_areas_hasunosora_constant_total_score_bonus_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_grant_lifecycle_test.rs",
         "engine/tests/test_modules/jidou/combination/rurino_stage_to_waitroom_watcher_baseline_test.rs"
       ],
       "covering_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_grant_expires_through_the_real_live_end_rollover",
         "ai_grant_is_a_flat_bonus_past_its_two_debut_threshold",
         "all_areas_hasunosora_with_multiname_gains_score",
@@ -7130,6 +7141,7 @@
         "all_heart_expires_at_live_end",
         "already_has_all_heart_no_double_grant",
         "an_empty_area_fails_the_printed_clause",
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "ayase_accepts_jyouji_rejects_debut",
         "ayase_accepts_no_ability_mus",
         "ayase_both_match_only_one_selectable",
@@ -7149,16 +7161,17 @@
         "cost13_on_opponent_stage_meets_condition",
         "cost13_on_self_triggers",
         "cost9_alone_does_not_meet_cost13_condition",
-        "distinct_names_gain_when_all_different",
-        "distinct_names_no_gain_when_an_area_is_empty",
-        "distinct_names_no_gain_when_same_name"
+        "cost_four_is_inclusive"
       ],
-      "covering_test_count": 61,
+      "covering_test_count": 64,
       "direct_tests": [
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "all_areas_hasunosora_with_multiname_gains_score",
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "ayase_rejects_a_non_mus_card_even_when_it_has_the_required_constant_ability",
         "baad_cage_cost_limit_two_hasunosora_members_grants_score",
         "baad_cage_three_members_score_still_one",
+        "cost_four_is_inclusive",
         "distinct_names_gain_when_all_different",
         "distinct_names_no_gain_when_an_area_is_empty",
         "distinct_names_no_gain_when_same_name",
@@ -7173,7 +7186,7 @@
         "missing_hasunosora_member_fails_condition",
         "multiname_card_matches_hasunosora_group"
       ],
-      "direct_test_count": 17,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -7199,19 +7212,23 @@
       "base": "PL!HS-bp1-004",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "起動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_total_score_bonus_requires_distinct_hasunosora_names_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_004_tsuregi_hs_live_recovery_test.rs",
         "engine/tests/test_modules/rules/conditions/q38_live_card_zone_test.rs"
       ],
       "covering_tests": [
+        "activation_recovers_the_hs_live_and_not_the_mus_live",
         "distinct_names_gain_when_all_different",
         "distinct_names_no_gain_when_an_area_is_empty",
         "distinct_names_no_gain_when_same_name",
@@ -7219,6 +7236,7 @@
         "eutopia_q38_three_live_cards_score_plus_2",
         "issue12_proof_look_and_select_cost_20plus",
         "issue12_proof_look_and_select_cost_30plus",
+        "no_hs_live_means_no_prompt_and_no_recovery",
         "proof_cost_20plus_draws_card",
         "proof_cost_below_20_no_effect",
         "proof_cost_total_of_exactly_twenty_triggers_the_look",
@@ -7226,15 +7244,17 @@
         "proof_threshold_table_across_seven_totals",
         "rainbow_q38_member_on_stage_per_live_card_blade"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 15,
       "direct_tests": [
+        "activation_recovers_the_hs_live_and_not_the_mus_live",
         "distinct_names_gain_when_all_different",
         "distinct_names_no_gain_when_an_area_is_empty",
         "issue12_proof_look_and_select_cost_20plus",
         "issue12_proof_look_and_select_cost_30plus",
+        "no_hs_live_means_no_prompt_and_no_recovery",
         "rainbow_q38_member_on_stage_per_live_card_blade"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -7272,9 +7292,11 @@
       "covering_files": [
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_total_score_bonus_requires_distinct_hasunosora_names_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_004_tsuregi_hs_live_recovery_test.rs",
         "engine/tests/test_modules/rules/conditions/q38_live_card_zone_test.rs"
       ],
       "covering_tests": [
+        "activation_recovers_the_hs_live_and_not_the_mus_live",
         "distinct_names_gain_when_all_different",
         "distinct_names_no_gain_when_an_area_is_empty",
         "distinct_names_no_gain_when_same_name",
@@ -7282,6 +7304,7 @@
         "eutopia_q38_three_live_cards_score_plus_2",
         "issue12_proof_look_and_select_cost_20plus",
         "issue12_proof_look_and_select_cost_30plus",
+        "no_hs_live_means_no_prompt_and_no_recovery",
         "proof_cost_20plus_draws_card",
         "proof_cost_below_20_no_effect",
         "proof_cost_total_of_exactly_twenty_triggers_the_look",
@@ -7289,15 +7312,17 @@
         "proof_threshold_table_across_seven_totals",
         "rainbow_q38_member_on_stage_per_live_card_blade"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 15,
       "direct_tests": [
+        "activation_recovers_the_hs_live_and_not_the_mus_live",
         "distinct_names_gain_when_all_different",
         "distinct_names_no_gain_when_an_area_is_empty",
         "issue12_proof_look_and_select_cost_20plus",
         "issue12_proof_look_and_select_cost_30plus",
+        "no_hs_live_means_no_prompt_and_no_recovery",
         "rainbow_q38_member_on_stage_per_live_card_blade"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19923,6 +19948,7 @@
         "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_cost_gated_recovered_member_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/simultaneous_triggers_active_player_resolves_first_test.rs",
         "engine/tests/test_modules/rules/conditions/q290_hime_debut_tutor_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
@@ -19931,6 +19957,7 @@
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "a_live_of_another_group_grants_no_blade",
         "a_waited_member_with_another_name_is_not_activated",
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_non_rennosora_members_do_not_count_toward_the_total",
         "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
@@ -19941,6 +19968,7 @@
         "all_equal_cost_no_heart",
         "all_three_equal_cost_grants_no_heart",
         "an_empty_live_zone_grants_no_blade",
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "baton_touch_activates_energy",
         "baton_touch_with_another_character_draws_only_the_base_card",
@@ -19955,18 +19983,19 @@
         "center_equal_cost_no_heart",
         "center_has_highest_cost_gains_heart03",
         "center_highest_among_three_different_costs",
-        "center_highest_between_two_members_grants_heart03",
-        "center_highest_cost_gains_heart",
-        "center_highest_two_members_only"
+        "center_highest_between_two_members_grants_heart03"
       ],
-      "covering_test_count": 241,
+      "covering_test_count": 244,
       "direct_tests": [
+        "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
+        "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "baton_touch_activates_energy",
         "center_has_highest_cost_gains_heart03",
         "center_highest_among_three_different_costs",
         "center_lowest_with_high_right_grants_no_heart",
         "center_lowest_with_high_sides_no_heart",
         "center_not_highest_right_is",
+        "cost_four_is_inclusive",
         "diamond_rejects_member_with_one_owned_heart04",
         "diamond_takes_member_with_two_owned_heart04",
         "empty_center_with_two_side_members_grants_no_heart",
@@ -19987,12 +20016,9 @@
         "q290_a_met_condition_activates_energy_and_takes_the_live_card",
         "q290_each_of_the_three_named_characters_meets_the_condition",
         "q290_fixtures_are_three_distinct_names_of_one_group",
-        "q290_tutor_resolves_with_every_energy_already_active",
-        "right_cost_above_center_grants_no_heart",
-        "sp_bp2_004_cost_modifier_flips_result",
-        "sp_bp2_004_dynamic_toggle_on_removal"
+        "q290_tutor_resolves_with_every_energy_already_active"
       ],
-      "direct_test_count": 36,
+      "direct_test_count": 39,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20253,6 +20279,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/discard_cost_group_live_recovery_q209_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/energy_discard_live_recovery_pl_sp_sd2_006_sd2_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_004_tsuregi_hs_live_recovery_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/pay_two_energy_recovers_score_three_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs",
         "engine/tests/test_modules/effects/score/card_score/distinct_waitroom_lives_pl_n_bp4_028_l_test.rs",
@@ -20285,6 +20312,7 @@
         "activation_energy_and_discard_recovers_same_nijigasaki_live_q209",
         "activation_energy_and_discard_without_nijigasaki_live_recovers_nothing_q209",
         "activation_live_recovery_once_per_turn_blocks_second_use_q209",
+        "activation_recovers_the_hs_live_and_not_the_mus_live",
         "all_areas_aqours_diff_names_gains_ability",
         "all_areas_hasunosora_with_multiname_gains_score",
         "all_prohibited_live_cards_leave_the_success_zone_empty",
@@ -20303,16 +20331,16 @@
         "audit_perf_review_shows_considered_abilities",
         "audit_perf_review_shows_live_success_abilities",
         "audit_rule_log_shows_considered_abilities",
-        "audit_set_zero_removes_requirement",
-        "audit_sufficient_hearts_passes"
+        "audit_set_zero_removes_requirement"
       ],
-      "covering_test_count": 326,
+      "covering_test_count": 328,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_qualifying_card",
         "a_non_mus_card_with_the_score_icon_contributes_no_extra_yell",
         "activation_energy_and_discard_recovers_preexisting_nijigasaki_live_q209",
         "activation_energy_and_discard_recovers_same_nijigasaki_live_q209",
         "activation_live_recovery_once_per_turn_blocks_second_use_q209",
+        "activation_recovers_the_hs_live_and_not_the_mus_live",
         "aoku_haruka_live_start_fails_with_only_non_suzu_live_cards",
         "audit_allocations_match_filled",
         "audit_two_cards_second_fails",
@@ -20336,10 +20364,9 @@
         "hinoshita_no_matching_live_in_discard_fails",
         "hinoshita_q236_name_contains_all_matches",
         "hinoshita_q236_name_contains_all_matches_for_all_rarities",
-        "hinoshita_q237_name_contains_all_no_match",
-        "hinoshita_q237_no_name_match_for_all_rarities"
+        "hinoshita_q237_name_contains_all_no_match"
       ],
-      "direct_test_count": 135,
+      "direct_test_count": 137,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,

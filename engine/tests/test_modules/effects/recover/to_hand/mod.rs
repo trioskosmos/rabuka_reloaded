@@ -15,6 +15,8 @@ pub mod distinct_trio_reveals_pl_sp_bp2_025_l_test;
 pub mod energy_discard_live_recovery_pl_sp_sd2_006_sd2_test;
 pub mod hasunosora_cost_gated_recovery_test;
 pub mod heart01_filtered_live_recovery_pl_pr_004_pr_test;
+pub mod kidou_hs_bp1_003_kozue_cost_four_member_recovery_test;
+pub mod kidou_hs_bp1_004_tsuregi_hs_live_recovery_test;
 pub mod kidou_self_to_waitroom_live_recovery_not_softlocked_test;
 pub mod lilywhite_gated_live_pl_pb1_007_r_test;
 pub mod live_success_add_one_niji_live_among_cards_moved_to_hand_plus_score_test;
