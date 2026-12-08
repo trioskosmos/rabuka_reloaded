@@ -263,6 +263,19 @@ impl GameState {
             trigger_moved_cards,
             triggering_member_id,
         } = trigger;
+        // Enqueue-time TYPED snapshot of the movement batch that triggered this
+        // entry. `trigger_moved_cards` above is the same set as bare ids; this
+        // twin carries the owner and both zones, so a watcher asks "did SEAT's
+        // card go TO the waitroom" instead of inferring either half from where
+        // the card sits now.
+        //
+        // It must be captured HERE, not read live: two copies of 葉月恋 both
+        // trigger on one mill, and once the first copy takes a card back to
+        // hand the live batch describes a hand move. An ability has to see the
+        // world as it was when it triggered.
+        let trigger_moved_typed: Option<SmallVec<[crate::types::MovedCard; 4]>> = trigger_moved_cards
+            .as_ref()
+            .map(|ids| ids.iter().map(|&cid| self.moved_fact_now(cid)).collect());
         crate::ability::queue::AbilityQueueEntry {
             card_no,
             // Normalise "player1"/"player2" to "p1"/"p2" exactly as before,

@@ -11,57 +11,25 @@ use alloc::{
     vec::Vec,
 };
 
-/// Which zone currently holds `card_id`, or `None` when no zone does.
-///
-/// `None` is the honest answer for a card held in a transient buffer (a
-/// look-at pool, a resolver `ordered` list) and for a test fixture that seeds
-/// `recently_moved_cards` without moving anything. Callers must not read it as
-/// "the card is nowhere, so it is not where I expected".
-fn zone_holding(gs: &crate::game_state::GameState, card_id: i16) -> Option<&'static str> {
-    for player in [&gs.player1, &gs.player2] {
-        if player.waitroom.cards.contains(&card_id) {
-            return Some("waitroom");
-        }
-        if player.hand.cards.contains(&card_id) {
-            return Some("hand");
-        }
-        if player.stage.stage.contains(&card_id) {
-            return Some("stage");
-        }
-        if player.energy_zone.cards.contains(&card_id) {
-            return Some("energy_zone");
-        }
-        if player.main_deck.cards.contains(&card_id) {
-            return Some("main_deck");
-        }
-        if player.energy_deck.cards.contains(&card_id) {
-            return Some("energy_deck");
-        }
-        if player.live_card_zone.cards.contains(&card_id) {
-            return Some("live_card_zone");
-        }
-        if player.success_live_card_zone.cards.contains(&card_id) {
-            return Some("success_live_card_zone");
-        }
-        if player.exclusion_zone.cards.contains(&card_id) {
-            return Some("exclusion_zone");
-        }
-        if player
-            .stage
-            .under_cards
-            .iter()
-            .any(|under| under.contains(&card_id))
-        {
-            return Some("under_cards");
-        }
-    }
-    if gs.resolution_zone.cards.contains(&card_id) {
-        return Some("resolution_zone");
-    }
-    None
-}
-
 impl<'a> ConditionContext<'a> {
+    /// Typed fact about `cid` from the current `recently_moved` batch.
+    ///
+    /// This is the read side of the separation: the batch records
+    /// `(card_id, owner_seat, from, to)` when the move happens, so a watcher
+    /// asks "did SEAT's card go TO the waitroom" instead of inferring either
+    /// half from where the card happens to sit now. That inference is what let
+    /// P1's 葉月恋 fire on a P2 card, and on a card placed into the SUCCESS
+    /// LIVE ZONE.
+    ///
+    /// `None` when the batch has no entry (a fixture that seeded ids without
+    /// moving anything); the last entry wins, because a copy id can
+    /// legitimately move more than once in a batch.
+    fn moved_fact(&self, cid: i16) -> Option<crate::types::MovedCard> {
+        self.game_state
+            .recently_moved_typed()
+            .and_then(|entries| entries.iter().rev().find(|m| m.card_id == cid).copied())
+    }
+
     pub(crate) fn resolve_moved_cards_source(
         &self,
         condition: &Condition,
@@ -217,17 +185,28 @@ impl<'a> ConditionContext<'a> {
         // deck), and those keep the historic behaviour. The anonymous `-1`
         // energy pseudo-card has no owner either and is skipped explicitly.
         let moved_source = if matches!(condition.get_target(), Some("self") | Some("opponent")) {
-            let target_player = self.resolve_condition_player(
-                condition.get_target().unwrap_or("self"),
-            );
+            let target_player =
+                self.resolve_condition_player(condition.get_target().unwrap_or("self"));
+            let target_seat: u8 = if core::ptr::eq(target_player, &self.game_state.player1) {
+                0
+            } else {
+                1
+            };
             moved_source
                 .into_iter()
                 .filter(|&cid| {
-                    cid < 0
-                        || self
-                            .game_state
-                            .owner_of_card(cid)
-                            .is_none_or(|owner| core::ptr::eq(owner, target_player))
+                    if cid < 0 {
+                        // The anonymous energy pseudo-card has no owner.
+                        return true;
+                    }
+                    // Typed fact first: the batch recorded WHOSE card this was
+                    // at the moment it moved. Falling back to "where does it
+                    // sit now" is only for fixtures that seed ids without
+                    // moving anything.
+                    self.moved_fact(cid)
+                        .and_then(|m| m.owner_seat)
+                        .or_else(|| self.game_state.locate_card(cid).map(|(seat, _)| seat))
+                        .is_none_or(|owner| owner == target_seat)
                 })
                 .collect::<SmallVec<[i16; 8]>>()
         } else {
@@ -395,21 +374,27 @@ impl<'a> ConditionContext<'a> {
                         }
                     }
                 }
-                // 「…控え室に置かれる」 must mean the card is IN the waitroom.
-                // Reject only a card that provably sits in some OTHER zone:
-                // `zone_holding` returns None for a card in no zone at all
-                // (a transient buffer, or a test fixture that seeds
-                // `recently_moved_cards` directly), and "unknown" must not be
-                // read as "not there".
+                // 「…控え室に置かれる」 must mean the card IS IN the waitroom.
+                // Read the destination the batch recorded; fall back to the
+                // zone the card occupies only when the batch carries none.
+                // "Unknown" is not "not there".
                 if let Some(placed) = placement_only_zone {
-                    if let Some(actual) = zone_holding(self.game_state, cid) {
+                    let dest = self
+                        .moved_fact(cid)
+                        .map(|m| m.to)
+                        .filter(|z| *z != crate::types::ZoneId::Unknown)
+                        .or_else(|| self.game_state.locate_card(cid).map(|(_, zone)| zone));
+                    if let Some(actual) = dest {
                         let in_place = match placed {
-                            "discard" | "waitroom" => actual == "waitroom",
-                            other => actual == other,
+                            "discard" | "waitroom" => matches!(
+                                actual,
+                                crate::types::ZoneId::Waitroom | crate::types::ZoneId::Discard
+                            ),
+                            other => actual == crate::types::ZoneId::from_source_str(other),
                         };
                         if !in_place {
                             log::debug!(
-                                "[PRECEDING_MOVED] reject card={} placed_zone={} but holding={}",
+                                "[PRECEDING_MOVED] reject card={} placed_zone={} but dest={:?}",
                                 cid,
                                 placed,
                                 actual

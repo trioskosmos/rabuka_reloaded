@@ -1420,6 +1420,7 @@ impl super::TurnEngine {
                 game_state.ability_queue.promote_entry_by_abs(queue_index);
                 if game_state.ability_queue.start_next() {
                     let saved_moved = game_state.recently_moved_cards.take();
+                    let saved_moved_typed = game_state.recently_moved_typed.take();
                     let saved_from_zone = game_state.recently_moved_from_zone.take();
                     // `recently_state_changed` is deliberately NOT cleared here.
                     // Movement batches are carried on their queue entry
@@ -1433,6 +1434,7 @@ impl super::TurnEngine {
                     game_state.process_current_ability();
                     if game_state.recently_moved_cards.is_none() {
                         game_state.recently_moved_cards = saved_moved;
+                        game_state.recently_moved_typed = saved_moved_typed;
                         game_state.recently_moved_from_zone = saved_from_zone;
                     }
                 }

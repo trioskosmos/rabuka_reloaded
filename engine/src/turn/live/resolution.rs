@@ -1564,7 +1564,18 @@ impl TurnEngine {
         );
         if !moved_cards.is_empty() || event_enqueued > 0 {
             if !moved_cards.is_empty() {
-                game_state.set_recently_moved_batch(moved_cards.into(), Some("live_card_zone"));
+                // The batch holds two different destinations: the live card
+                // PLACED INTO THE SUCCESS ZONE, and the yell/resolution cards
+                // SWEPT TO THE WAITROOM. A bare id list cannot tell a
+                // destination-sensitive watcher (「…控え室に置かれるたび」) which
+                // is which, and the success-zone placement is not in the
+                // movement log, so record the typed entries here, where the
+                // placements have just happened and the zones are exact.
+                let typed: smallvec::SmallVec<[crate::types::MovedCard; 4]> = moved_cards
+                    .iter()
+                    .map(|&card_id| game_state.moved_fact_now(card_id))
+                    .collect();
+                game_state.set_recently_moved_batch_typed(typed, Some("live_card_zone"));
 
                 // Scan and queue legacy triggers for both players
                 Self::trigger_auto_abilities_for_player(game_state, &p1_id);

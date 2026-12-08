@@ -356,6 +356,16 @@ pub struct GameState {
     /// `accumulate_recently_moved` / `clear_recently_moved_batch`; external
     /// (test-crate) readers use `recently_moved_cards()`.
     pub(crate) recently_moved_cards: Option<SmallVec<[i16; 4]>>,
+    /// Typed twin of `recently_moved_cards`, kept in lockstep by the same
+    /// writers. Watchers read THIS: a batch entry carries the owner and the
+    /// destination, so a 「自分のカードが…控え室に置かれるたび」 condition never
+    /// has to infer either from where the card happens to sit now.
+    ///
+    /// `None` while no batch is open. Entries whose owner could not be
+    /// determined (the card was in no zone when recorded) carry
+    /// `owner_seat: None` and are treated as "unknown", never as "someone
+    /// else's".
+    pub(crate) recently_moved_typed: Option<SmallVec<[crate::types::MovedCard; 4]>>,
     pub recently_appeared_cards: SmallVec<[i16; 4]>,
     pub recently_moved_from_zone: Option<String>,
     #[cfg_attr(feature = "serde_support", serde(default))]
@@ -827,6 +837,7 @@ impl GameState {
              ability_applications: SmallVec::new(),
              considered_abilities: SmallVec::new(),
              recently_moved_cards: None,
+             recently_moved_typed: None,
              recently_appeared_cards: SmallVec::new(),
              recently_moved_from_zone: None,
              deck_emptied_by_effect: None,
@@ -1210,7 +1221,40 @@ impl GameState {
 
     /// R1-gated write view for the recently-moved batch (tests + internal).
     pub fn set_recently_moved_cards(&mut self, cards: Vec<i16>) {
+        // Keep the typed twin in step: derive what the movement log knows and
+        // leave the rest Unknown, so a fixture that seeds ids without moving
+        // anything falls back to the zone scan instead of asserting a fact.
+        let typed: SmallVec<[crate::types::MovedCard; 4]> = cards
+            .iter()
+            .map(|&card_id| match self
+                .turn_movements
+                .iter()
+                .rev()
+                .find(|m| m.moved_card_id == card_id)
+            {
+                Some(m) => crate::types::MovedCard {
+                    card_id,
+                    owner_seat: m.owner_seat,
+                    from: m.source_zone,
+                    to: m.dest_zone,
+                },
+                None => crate::types::MovedCard {
+                    card_id,
+                    owner_seat: None,
+                    from: crate::types::ZoneId::Unknown,
+                    to: crate::types::ZoneId::Unknown,
+                },
+            })
+            .collect();
         self.recently_moved_cards = Some(cards.into());
+        self.recently_moved_typed = Some(typed);
+    }
+
+    /// Typed read view of the recently-moved batch. `None` while no batch is
+    /// open; entries with `owner_seat: None` / `to: ZoneId::Unknown` carry no
+    /// fact and the caller must consult the zones.
+    pub fn recently_moved_typed(&self) -> Option<&SmallVec<[crate::types::MovedCard; 4]>> {
+        self.recently_moved_typed.as_ref()
     }
 
     pub fn last_energy_placed_by_effect(&self) -> bool {

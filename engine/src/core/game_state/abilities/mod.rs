@@ -619,6 +619,60 @@ impl GameState {
         }
     }
 
+    /// Which player owns `card_id`, and which zone currently holds it.
+    ///
+    /// [`Self::owner_of_card`] answers "whose card is this" for the zones card
+    /// abilities care about. This one also covers the decks, the exclusion
+    /// zone and stage under-cards, and returns the ZONE as well, because the
+    /// movement recorder runs right after a card lands anywhere at all and
+    /// needs both facts to build a typed [`crate::types::MovedCard`].
+    ///
+    /// `None` means "in no zone" — a card parked in a transient buffer (a
+    /// look-at pool, a resolver `ordered` list) or sitting in the shared
+    /// resolution zone, which has no owner. Callers must not read `None` as
+    /// "the other player's card".
+    pub fn locate_card(&self, card_id: i16) -> Option<(u8, crate::types::ZoneId)> {
+        use crate::types::ZoneId;
+        for (seat, player) in [(0u8, &self.player1), (1u8, &self.player2)] {
+            if player.stage.stage.contains(&card_id) {
+                return Some((seat, ZoneId::Stage));
+            }
+            if player.hand.cards.contains(&card_id) {
+                return Some((seat, ZoneId::Hand));
+            }
+            if player.waitroom.cards.contains(&card_id) {
+                return Some((seat, ZoneId::Waitroom));
+            }
+            if player.live_card_zone.cards.contains(&card_id) {
+                return Some((seat, ZoneId::LiveCardZone));
+            }
+            if player.success_live_card_zone.cards.contains(&card_id) {
+                return Some((seat, ZoneId::SuccessLiveZone));
+            }
+            if player.energy_zone.cards.contains(&card_id) {
+                return Some((seat, ZoneId::EnergyZone));
+            }
+            if player.main_deck.cards.contains(&card_id) {
+                return Some((seat, ZoneId::Deck));
+            }
+            if player.energy_deck.cards.contains(&card_id) {
+                return Some((seat, ZoneId::EnergyDeck));
+            }
+            if player.exclusion_zone.cards.contains(&card_id) {
+                return Some((seat, ZoneId::ExclusionZone));
+            }
+            if player
+                .stage
+                .under_cards
+                .iter()
+                .any(|under| under.contains(&card_id))
+            {
+                return Some((seat, ZoneId::UnderMember));
+            }
+        }
+        None
+    }
+
     /// Which player owns `card_id`, checked across every card-holding zone.
     /// Single source of truth for owner lookups — used by
     /// [`Self::resolve_target_player`] and by the condition layer's

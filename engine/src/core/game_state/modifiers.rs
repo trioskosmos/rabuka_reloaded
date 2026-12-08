@@ -2694,6 +2694,10 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             moved_card_id,
             source_zone: src_id,
             dest_zone: dst_id,
+            // Recorded here, once, from the zones the card now occupies —
+            // the only moment where "whose card is this" is unambiguous and
+            // cheap. Watchers must never re-derive it.
+            owner_seat: self.locate_card(moved_card_id).map(|(seat, _)| seat),
             cause_card_id,
             // `ArcStr`, not `String`. This runs once per card movement and the event built here is
         // cloned into `batch_movements` and `turn_movements` (plus `turn_area_movements` for
@@ -2717,6 +2721,15 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         }
         let cards = self.recently_moved_cards.get_or_insert_with(SmallVec::new);
         cards.push(moved_card_id);
+        // Typed twin: same entry, same order, with the owner and both zones.
+        self.recently_moved_typed
+            .get_or_insert_with(SmallVec::new)
+            .push(crate::types::MovedCard {
+                card_id: moved_card_id,
+                owner_seat: event.owner_seat,
+                from: src_id,
+                to: dst_id,
+            });
         // This runs once per movement, and a batch almost always moves cards out of
         // the same zone, so the unconditional `to_string()` re-allocated for a value
         // that was already stored. Compared before assigning: the write is identical,
@@ -2819,7 +2832,22 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         cards: SmallVec<[i16; 4]>,
         from_zone: Option<&str>,
     ) {
+        // Derive the typed twin from this turn's movement log. The batch
+        // writer is handed cards that ALREADY moved, so the log is the only
+        // place that still knows where each one went — a bare id list cannot
+        // say whether a card reached the waitroom or the success live zone,
+        // which is exactly the conflation that let P1's 葉月恋 fire on a live
+        // card placed into `success_live_card_zone`.
+        //
+        // A card with no log entry keeps `owner_seat: None` / `to: Unknown`.
+        // The condition layer treats those as "ask the zones", never as facts,
+        // so fixtures that seed ids without moving anything keep working.
+        let typed: SmallVec<[crate::types::MovedCard; 4]> = cards
+            .iter()
+            .map(|&card_id| self.moved_fact_from_log(card_id))
+            .collect();
         self.recently_moved_cards = Some(cards);
+        self.recently_moved_typed = Some(typed);
         // Same guard as push_movement_event: this is the batch-level writer, called
         // once per batch rather than once per card, so the allocation matters far
         // less here — kept for consistency rather than for the profile.
@@ -2830,9 +2858,79 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         }
     }
 
+    /// Best known fact about `card_id` from this turn's movement log.
+    ///
+    /// Falls back to an entry with no owner and `ZoneId::Unknown` destinations
+    /// when the log has nothing — the caller must then consult the zones.
+    pub(crate) fn moved_fact_from_log(&self, card_id: i16) -> crate::types::MovedCard {
+        match self
+            .turn_movements
+            .iter()
+            .rev()
+            .find(|m| m.moved_card_id == card_id)
+        {
+            Some(m) => crate::types::MovedCard {
+                card_id,
+                owner_seat: m.owner_seat,
+                from: m.source_zone,
+                to: m.dest_zone,
+            },
+            None => crate::types::MovedCard {
+                card_id,
+                owner_seat: None,
+                from: crate::types::ZoneId::Unknown,
+                to: crate::types::ZoneId::Unknown,
+            },
+        }
+    }
+
+    /// Best known fact about `card_id` right now: this turn's movement log
+    /// first, then the zone the card actually occupies.
+    ///
+    /// Use this at the moment a batch is BUILT (immediately after the
+    /// placements), where reading the zone is not a guess — it is the
+    /// authoritative result of the placement that just happened. That is what
+    /// lets the post-live-placement batch keep a success-zone placement and a
+    /// waitroom sweep apart instead of merging them into one id list.
+    pub(crate) fn moved_fact_now(&self, card_id: i16) -> crate::types::MovedCard {
+        let mut fact = self.moved_fact_from_log(card_id);
+        if fact.to == crate::types::ZoneId::Unknown {
+            if let Some((seat, zone)) = self.locate_card(card_id) {
+                fact.to = zone;
+                if fact.owner_seat.is_none() {
+                    fact.owner_seat = Some(seat);
+                }
+            }
+        }
+        fact
+    }
+
+    /// Replace the batch with entries that already carry owner and both zones.
+    ///
+    /// Use this when the caller knows the destinations and the movement log
+    /// does not (the post-live-placement batch: the success-zone placement is
+    /// not logged as a movement, so deriving would leave it Unknown). Mixing
+    /// two destinations into one id list is what made the batch unusable for
+    /// destination-sensitive conditions.
+    pub fn set_recently_moved_batch_typed(
+        &mut self,
+        entries: SmallVec<[crate::types::MovedCard; 4]>,
+        from_zone: Option<&str>,
+    ) {
+        let ids: SmallVec<[i16; 4]> = entries.iter().map(|m| m.card_id).collect();
+        self.recently_moved_cards = Some(ids);
+        self.recently_moved_typed = Some(entries);
+        if let Some(z) = from_zone {
+            if self.recently_moved_from_zone.as_deref() != Some(z) {
+                self.recently_moved_from_zone = Some(z.to_string());
+            }
+        }
+    }
+
     /// R1 choke point companion: clears the recently-batch scratch views.
     pub fn clear_recently_moved_batch(&mut self) {
         self.recently_moved_cards = None;
+        self.recently_moved_typed = None;
         self.recently_moved_from_zone = None;
     }
 
@@ -2841,8 +2939,15 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
     /// adds its moves to the same logical batch). Duplicates are significant:
     /// identical copy ids can legitimately move more than once.
     pub fn accumulate_recently_moved(&mut self, card_ids: &[i16]) {
+        let typed: SmallVec<[crate::types::MovedCard; 4]> = card_ids
+            .iter()
+            .map(|&card_id| self.moved_fact_from_log(card_id))
+            .collect();
         let cards = self.recently_moved_cards.get_or_insert_with(SmallVec::new);
         cards.extend_from_slice(card_ids);
+        self.recently_moved_typed
+            .get_or_insert_with(SmallVec::new)
+            .extend(typed);
     }
 
     pub fn clear_card_movement_tracking(&mut self) {

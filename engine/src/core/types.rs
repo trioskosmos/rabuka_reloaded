@@ -1049,6 +1049,14 @@ pub struct MovementEvent {
     pub source_zone: ZoneId,
     /// The zone the card moved TO.
     pub dest_zone: ZoneId,
+    /// Which player OWNED the card when it moved (0 = p1, 1 = p2).
+    ///
+    /// This is deliberately separate from `cause_player_id`: a card can be
+    /// moved by the opponent's effect, and 「自分のカードが…」 clauses are about
+    /// ownership, not about who caused the move. `None` means the card was in
+    /// no zone when the event was recorded (a transient buffer), which callers
+    /// must not read as "somebody else's".
+    pub owner_seat: Option<u8>,
     /// The card whose ability/action caused the move (None = rule/cost with no source card).
     pub cause_card_id: Option<i16>,
     /// The player whose effect/action caused the move.
@@ -1057,6 +1065,38 @@ pub struct MovementEvent {
     pub effect_only: bool,
     /// Monotonically increasing counter for ordering events.
     pub timestamp: u16,
+}
+
+/// One entry of the `recently_moved` batch, typed.
+///
+/// The batch used to be a bare `Vec<i16>`, so every watcher had to reconstruct
+/// owner and destination by scanning where the card currently sits — which is
+/// how P1's 葉月恋 (「自分のカードが…控え室に置かれるたび」) came to fire on a P2
+/// card being evicted, and on a card that was placed into the SUCCESS LIVE
+/// ZONE rather than the waitroom. A watcher should read the facts, not infer
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub struct MovedCard {
+    /// The card that moved.
+    pub card_id: i16,
+    /// Which player owned it (0 = p1, 1 = p2); `None` when it was in no zone.
+    pub owner_seat: Option<u8>,
+    /// Where it came from.
+    pub from: ZoneId,
+    /// Where it went. This is the field 「〜に置かれる」 conditions need.
+    pub to: ZoneId,
+}
+
+impl MovedCard {
+    /// Whether this entry is a placement of `seat`'s card into the waitroom —
+    /// the shape 「自分のカードが…控え室に置かれるたび」 describes.
+    pub fn is_waitroom_placement_by(&self, seat: u8) -> bool {
+        self.owner_seat == Some(seat) && matches!(self.to, ZoneId::Waitroom | ZoneId::Discard)
+    }
 }
 
 /// A structured record of a stage-area-to-stage-area position change.
