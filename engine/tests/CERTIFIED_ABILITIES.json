@@ -494,6 +494,28 @@
       ],
       "certified_at": "2026-12-08",
       "note": "登場: draw 2, then discard 2 from hand to waitroom (mandatory). Real debut (play_to_stage) walk. Pins: draw takes deck TOP (two known seeded cards land in hand, deck 32->30); discard prompt is SelectCard zone=hand count=2 allow_skip=false; discard pool is the POST-DRAW hand (just-drawn cards are legal fodder, pinned by selecting them); print parity on S-bp2-010-N (Chika). 5-print family (N-PR-005/007/011, N-bp3-024, S-bp2-010)."
+    },
+    "27": {
+      "card_no": "PL!-bp3-008-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "822007e2836adb18499fe4a7cf176ee21d7cd7e756c2761de9debfffe1eef1b3",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/bp3_008_hanayo_optional_mus_wait_heart03_test.rs",
+        "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "ライブ開始時 optional wait of any μ's member -> +2 heart03 until live end; REAL FirstAttackerPerformance walk pins choosing a DIFFERENT μ's member with an Aqours distractor, group filter, and owner-scoped hearts; pay/decline/no-candidate already pinned in card_ability_test.rs; credited via @covers trigger override."
     }
   }
 }

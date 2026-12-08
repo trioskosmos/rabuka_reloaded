@@ -182,7 +182,7 @@ Triggers: ライブ開始時 — 69/69 L0-covered.
 | `PL!N-bp1-001` | L2+choice | 112 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!N-sd1-001` | L2+choice | 98 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、自分のステージにいるほかの『虹ヶ咲』のメンバーは{{icon_blade.png/ブレード}}を得る。 |
 | `PL!-bp3-026` | L2+choice | 81 | {{live_start.png/ライブ開始時}}手札を2枚控え室に置いてもよい：ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png |
-| `PL!-bp3-008` | L2+choice | 70 | {{live_start.png/ライブ開始時}}『μ's』のメンバー1人をウェイトにしてもよい：ライブ終了時まで、{{heart_03.png/heart03}}{{heart_03.png/heart03}}を得る。 |
+| `PL!-bp3-008` | L2+choice | 72 | {{live_start.png/ライブ開始時}}『μ's』のメンバー1人をウェイトにしてもよい：ライブ終了時まで、{{heart_03.png/heart03}}{{heart_03.png/heart03}}を得る。 |
 | `PL!SP-sd1-003` | L2+choice | 69 | {{live_start.png/ライブ開始時}}手札を2枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blad |
 | `PL!HS-bp5-003` | L2+choice | 65 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、これにより控え室に置いたカードと同じグループ名を持つメンバー1人は、{{heart_01.png/heart01}}を得る。 |
 | `PL!S-bp6-002` | L2+choice | 60 | {{live_start.png/ライブ開始時}}自分のライブカード置き場にあるカードが『Aqours』のみで、かつそれらの必要ハートに含まれる{{heart_02.png/heart02}}と{{heart_04.png/heart04}}と{{heart_ |
@@ -196,11 +196,11 @@ Triggers: ライブ開始時 — 69/69 L0-covered.
 | `PL!SP-bp2-009` | L2+choice | 34 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分の手札2枚につき、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!S-bp5-022` | L2+choice | 34 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる、このターン中にエリアを移動したメンバーは{{icon_blade.png/ブレード}}を得る。 |
 | `LL-bp3-001` | L2+choice | 32 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}{{icon_energy.png/E}}{{icon_energy.png/E}}{{icon_energy.png/E}}{{icon_energy.png/E}} |
+| `PL!-bp4-024` | L2+choice | 30 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる『μ's』のメンバー1人は、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!S-PR-013` | L2+choice | 30 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}} |
 | `PL!HS-sd1-020` | L2+choice | 29 | {{live_start.png/ライブ開始時}}手札の『蓮ノ空』のメンバーカードを3枚まで控え室に置いてもよい：ライブ終了時まで、自分のステージのメンバー1人は、これにより控え室に置いたカード1枚につき、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!HS-bp5-006` | L2+choice | 27 | {{live_start.png/ライブ開始時}}手札の同じグループ名を持つカード2枚を控え室に置いてもよい：ライブ終了時まで、{{heart_01.png/heart01}}{{heart_01.png/heart01}}を得る。 |
 | `PL!N-sd1-004` | L2+choice | 27 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
-| `PL!-bp4-024` | L2+choice | 27 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる『μ's』のメンバー1人は、{{icon_blade.png/ブレード}}を得る。 |
 | `LL-bp5-002` | L2+choice | 21 | {{live_start.png/ライブ開始時}}自分のステージにグループ名がそれぞれ異なるメンバーが3人以上いる場合、ライブ終了時まで、自分のセンターエリアにいるメンバーは{{icon_all.png/ハート}}を得る。 |
 | `PL!N-bp7-025` | L2+choice | 20 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる『虹ヶ咲』のメンバー1人は、{{icon_blade.png/ブレード}}を得る。 |
 | `LL-bp6-001` | L2+choice | 20 | {{live_start.png/ライブ開始時}}手札の「南 ことり」と「黒澤ダイヤ」と「徒町小鈴」を、好きな枚数控え室に置いてもよい：ライブ終了時まで、これにより控え室に置いたそれらのカードが持つハートの色1つにつき、その色のハートを1つずつ得る。 |
@@ -231,8 +231,8 @@ Triggers: 登場 — 69/69 L0-covered.
 | `PL!HS-sd1-013` | L2+choice | 69 | {{toujyou.png/登場}}自分のデッキの上からカードを3枚控え室に置く。それらがすべて{{heart_05.png/heart05}}を持つメンバーカードの場合、ライブ終了時まで、{{heart_05.png/heart05}}を得る。 |
 | `PL!HS-pb1-003` | L2+choice | 64 | {{toujyou.png/登場}}手札の『みらくらぱーく！』のメンバーカードを好きな枚数控え室に置き、その後、その枚数に1を足した枚数のカードを引く。 |
 | `PL!SP-bp4-004` | L2+choice | 58 | {{toujyou.png/登場}}{{center.png/センター}}『Liella!』のメンバー2人からバトンタッチして登場している場合、カードを2枚引き、自分の控え室にあるコスト4以下の『Liella!』のメンバーカード1枚を自分のステージのメンバーの |
+| `PL!N-PR-005` | L2+choice | 56 | {{toujyou.png/登場}}カードを2枚引き、手札を2枚控え室に置く。 |
 | `PL!HS-bp5-001` | L2+choice | 54 | {{toujyou.png/登場}}自分のデッキの上からカードを4枚控え室に置く。それらの中にライブカードがある場合、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
-| `PL!N-PR-005` | L2+choice | 53 | {{toujyou.png/登場}}カードを2枚引き、手札を2枚控え室に置く。 |
 | `PL!-pb2-018` | L2+choice | 48 | {{toujyou.png/登場}}相手のステージにいるウェイト状態のメンバーを3人までアクティブにしてもよい。そうしたとき、これによりアクティブにしたメンバー1人につき、カードを1枚引く。 |
 | `PL!-sd1-007` | L2+choice | 48 | {{toujyou.png/登場}}自分のデッキの上からカードを5枚控え室に置く。それらの中にライブカードがある場合、カードを1枚引く。 |
 | `PL!SP-pb1-008` | L2+choice | 47 | {{toujyou.png/登場}}カードを1枚引く。その後、登場したエリアとは別の自分のエリア1つを選ぶ。このメンバーをそのエリアに移動する。選んだエリアにメンバーがいる場合、そのメンバーは、このメンバーがいたエリアに移動させる。 |
@@ -800,7 +800,7 @@ Triggers: ライブ開始時, 登場 — 34/34 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!HS-bp1-001` | L2+choice | 212 | {{toujyou.png/登場}}エネルギーを2枚アクティブにする。 |
+| `PL!HS-bp1-001` | L2+choice | 216 | {{toujyou.png/登場}}エネルギーを2枚アクティブにする。 |
 | `PL!HS-bp6-004` | L2+choice | 157 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}相手のステージにいるコスト9以下のメンバー1人をウェイトにする。 |
 | `PL!N-bp8-016` | L2+choice | 150 | {{toujyou.png/登場}}相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が2つ以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png/ブレード}}は、エールで公開する枚数を増 |
 | `PL!-PR-007` | L2+choice | 98 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}このメンバーをウェイトにしてもよい：相手のステージにいるコスト4以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png/ブレード |
@@ -963,7 +963,7 @@ Triggers: 自動 — 26/26 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!S-sd1-001` | L2+choice | 376 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分がエールしたとき、ライブ終了時まで、エールにより公開された自分のカードの中のライブカード1枚につき、{{heart_02.png/heart02}}を得る。この能力では{{heart_0 |
+| `PL!S-sd1-001` | L2+choice | 378 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分がエールしたとき、ライブ終了時まで、エールにより公開された自分のカードの中のライブカード1枚につき、{{heart_02.png/heart02}}を得る。この能力では{{heart_0 |
 | `PL!HS-bp8-001` | L2+choice | 158 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分の控え室にあるカードがデッキに置かれたとき、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png |
 | `PL!SP-bp7-005` | L2+choice | 48 | {{jidou.png/自動}}{{turn2.png/ターン2回}}自分のカードの効果によって、自分のエネルギー置き場にエネルギーが置かれたとき、ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!SP-bp2-015` | L2+choice | 40 | {{jidou.png/自動}}{{turn1.png/ターン1回}}エールにより公開された自分のカードの中にブレードハートを持つカードがないとき、ライブ終了時まで、{{heart_06.png/heart06}}を得る。 |
@@ -1439,9 +1439,9 @@ Triggers: 起動 — 6/6 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!-pb1-019` | L2+choice | 607 | {{kidou.png/起動}}このメンバーをステージから控え室に置く：自分の控え室からメンバーカードを1枚手札に加える。 |
+| `PL!-pb1-019` | L2+choice | 609 | {{kidou.png/起動}}このメンバーをステージから控え室に置く：自分の控え室からメンバーカードを1枚手札に加える。 |
 | `PL!-bp4-003` | L2+choice | 484 | {{kidou.png/起動}}このメンバーをステージから控え室に置く：自分の控え室からライブカードを1枚手札に加える。 |
-| `PL!-bp3-008` | L2+choice | 70 | {{kidou.png/起動}}{{turn1.png/ターン1回}}このメンバーをウェイトにする：自分の控え室から『μ's』のライブカードを1枚手札に加える。 |
+| `PL!-bp3-008` | L2+choice | 72 | {{kidou.png/起動}}{{turn1.png/ターン1回}}このメンバーをウェイトにする：自分の控え室から『μ's』のライブカードを1枚手札に加える。 |
 | `PL!HS-cl1-008` | L2+choice | 7 | {{kidou.png/起動}}このメンバーをステージから控え室に置く：自分の控え室から『蓮ノ空』のカードを1枚手札に加える。 |
 | `PL!S-cl1-003` | L2+choice | 7 | {{kidou.png/起動}}このメンバーをステージから控え室に置く：自分の控え室から『Aqours』のカードを1枚手札に加える。 |
 | `PL!SP-bp4-018` | L2+choice | 2 | {{kidou.png/起動}}このメンバーをステージから控え室に置く：自分の控え室から『Liella!』のカードを1枚手札に加える。 |
@@ -1513,7 +1513,7 @@ Triggers: ライブ成功時 — 5/5 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!-sd1-019` | L2+choice | 1006 | {{live_success.png/ライブ成功時}}自分のデッキの上からカードを3枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く。 |
+| `PL!-sd1-019` | L2+choice | 1009 | {{live_success.png/ライブ成功時}}自分のデッキの上からカードを3枚見る。その中から好きな枚数を好きな順番でデッキの上に置き、残りを控え室に置く。 |
 | `PL!N-bp8-003` | L2+choice | 156 | {{live_success.png/ライブ成功時}}自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『虹ヶ咲』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。 |
 | `PL!-bp5-001` | L2+choice | 36 | {{live_success.png/ライブ成功時}}手札を1枚控え室に置いてもよい：自分のデッキの上から、自分のライブの合計スコアに2を足した数に等しい枚数見る。その中からカードを1枚手札に加える。残りを控え室に置く。 |
 | `PL!S-bp5-007` | L2+choice | 15 | {{live_success.png/ライブ成功時}}自分のデッキの上からカードを4枚見る。その中からハートに{{heart_04.png/heart04}}を2つ以上持つメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。 |
