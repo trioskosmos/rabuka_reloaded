@@ -26,7 +26,7 @@
       "trigger": "自動",
       "ir_hash": "1a4c81c0e2e0faa181e0cab43d0060ddadf8f847899ccbb928a57129a0251279",
       "engine": {
-        "engine/src/ability/condition/movement.rs": "2903dd900769f3e01da103912fa73d93f054a9bd586235240b7bbffac488b3a7",
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb"
       },
       "checks": [
@@ -39,7 +39,7 @@
         "engine/tests/test_modules/rules/bp08_sections/stay_test.rs"
       ],
       "certified_at": "2026-12-08",
-      "note": "Stay: source+destination check; re-verified after moved_fact reads trigger_moved_typed snapshot (Stay has no target/location, unaffected)"
+      "note": "Stay: source+destination check; re-verified after dest_zone split (is_new_movement checks live zone per Q277, preceding_moved checks typed snapshot)"
     },
     "1077": {
       "card_no": "PL!SP-pb2-048-L",

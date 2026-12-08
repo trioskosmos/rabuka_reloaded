@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-07T22:15:31.718674",
+  "generated_at": "2026-12-08T14:55:02.770381",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "06a6b28a",
+  "engine_commit": "07ef584d",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -7945,17 +7945,16 @@
               "trigger_event": {
                 "type": "temporal"
               },
-              "phase_target": "self",
-              "location": "discard"
+              "phase_target": "self"
             },
             {
               "type": "card_count_condition",
               "count": 1,
               "operator": ">=",
               "text": "自分のカードが1枚以上いずれかの領域から控え室に置かれる",
-              "location": "discard",
               "target": "self",
-              "source": "preceding_moved"
+              "source": "preceding_moved",
+              "destination": "discard"
             }
           ]
         }
@@ -17905,9 +17904,9 @@
           "count": 1,
           "operator": ">=",
           "text": "自分の手札からカードが1枚以上控え室に置かれる",
-          "location": "discard",
           "target": "self",
-          "source": "preceding_moved"
+          "source": "preceding_moved",
+          "destination": "discard"
         }
       }
     },

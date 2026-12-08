@@ -8549,6 +8549,8 @@ def _finish_each_time(text, trigger_text, sub):
             and "source" not in trigger_cond
         ):
             trigger_cond["source"] = "preceding_moved"
+            if "destination" not in trigger_cond:
+                trigger_cond["destination"] = trigger_cond.pop("location")
         # Merge into condition (previously trigger_condition — unified).
         # If condition already exists (from the action part), combine via compound AND.
         existing = sub.get("condition")
