@@ -12,6 +12,8 @@
 ///
 /// heart04 = +1 heart of color heart04 (the 4th color = yellow).
 /// The "04" is the color index, NOT the count.
+///
+/// @covers PL!HS-bp2-007 trigger = ライブ開始時
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 

@@ -4,6 +4,8 @@
 ///
 /// Q190 ruling: the player specifies ANY heart COLOR — the catch-all「ALL」
 /// (heart00) is not a color and must NOT be offered. Only heart01-06 appear.
+///
+/// @covers PL!N-bp4-011 trigger = ライブ開始時
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::card::HeartColor;

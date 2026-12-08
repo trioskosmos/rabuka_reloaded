@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-08T09:07:27.963751+00:00",
+  "generated_at": "2026-12-08T14:01:49.233974+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1173,
-  "n_tests": 5145,
+  "n_files": 1174,
+  "n_tests": 5147,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1007,
     "L2": 90
   },
-  "trigger_driven_count": 939,
+  "trigger_driven_count": 942,
   "direct_asserted_count": 1097,
-  "behavioural_count": 939,
+  "behavioural_count": 942,
   "trigger_path_gaps": {
-    "62": [
-      "PL!HS-bp2-007/ライブ開始時"
-    ],
     "74": [
       "PL!HS-bp6-006/常時"
     ],
@@ -356,14 +353,8 @@
     "76": [
       "PL!HS-bp6-006/ライブ成功時"
     ],
-    "90": [
-      "PL!N-bp3-008/ライブ開始時"
-    ],
     "96": [
       "PL!N-bp4-007/ライブ成功時"
-    ],
-    "99": [
-      "PL!N-bp4-011/ライブ開始時"
     ],
     "104": [
       "PL!N-bp5-007/ライブ成功時"
@@ -1813,7 +1804,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5145,
+  "n_test_fns_parsed": 5147,
   "abilities": [
     {
       "idx": 0,
@@ -1882,6 +1873,7 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_cost_reveal_five_conditional_mus_search_pl_bp6_006_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_two_self_and_other_group_debut_retrigger_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs",
+        "engine/tests/test_modules/effects/compound/cost_and_effect/n_bp3_008_emma_live_start_discard_two_reactivate_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/self_discard_same_name_same_area_deploy_energy_under_q157_q184_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/baton_touch_place_liella_under_then_activate_copied_ability_pl_sp_pb2_005_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_own_discard_two_member_bottomdeck_hearts_q164_test.rs",
@@ -1971,7 +1963,7 @@
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers"
       ],
-      "covering_test_count": 484,
+      "covering_test_count": 486,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
@@ -2004,7 +1996,7 @@
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "fuyumari_edge_exclude_self_from_cost"
       ],
-      "direct_test_count": 165,
+      "direct_test_count": 167,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -7755,6 +7747,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ開始時",
         "登場"
       ],
       "trigger_path_verified": true,
@@ -7849,11 +7842,12 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ開始時",
         "登場"
       ],
-      "trigger_path_verified": false,
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -10195,6 +10189,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ開始時",
         "起動"
       ],
       "trigger_path_verified": true,
@@ -10205,7 +10200,8 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/cost_and_effect/activate_wait_other_group_member_then_draw_one_test.rs",
-        "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs"
+        "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs",
+        "engine/tests/test_modules/effects/compound/cost_and_effect/n_bp3_008_emma_live_start_discard_two_reactivate_test.rs"
       ],
       "covering_tests": [
         "live_start_discard_reactivate_heart_activates_wait_both_gain_heart04",
@@ -10213,22 +10209,26 @@
         "live_start_discard_reactivate_heart_alone_no_other_members_no_heart",
         "live_start_discard_reactivate_heart_no_wait_members_no_heart",
         "live_start_discard_reactivate_heart_three_members_only_activated_gets_heart",
+        "live_start_no_wait_member_pays_but_grants_no_heart",
+        "live_start_paying_two_reactivates_chosen_wait_member_and_both_gain_heart04",
         "wait_other_group_draw_opponent_nijigasaki_is_not_a_cost_target",
         "wait_other_group_draw_other_group_member_pays_cost",
         "wait_other_group_draw_self_excluded_no_other_group_cost_fails"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 10,
       "direct_tests": [
         "live_start_discard_reactivate_heart_activates_wait_both_gain_heart04",
         "live_start_discard_reactivate_heart_active_member_not_affected",
         "live_start_discard_reactivate_heart_alone_no_other_members_no_heart",
         "live_start_discard_reactivate_heart_no_wait_members_no_heart",
         "live_start_discard_reactivate_heart_three_members_only_activated_gets_heart",
+        "live_start_no_wait_member_pays_but_grants_no_heart",
+        "live_start_paying_two_reactivates_chosen_wait_member_and_both_gain_heart04",
         "wait_other_group_draw_opponent_nijigasaki_is_not_a_cost_target",
         "wait_other_group_draw_other_group_member_pays_cost",
         "wait_other_group_draw_self_excluded_no_other_group_cost_fails"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -10254,16 +10254,19 @@
       "base": "PL!N-bp3-008",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/cost_and_effect/activate_wait_other_group_member_then_draw_one_test.rs",
-        "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs"
+        "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs",
+        "engine/tests/test_modules/effects/compound/cost_and_effect/n_bp3_008_emma_live_start_discard_two_reactivate_test.rs"
       ],
       "covering_tests": [
         "live_start_discard_reactivate_heart_activates_wait_both_gain_heart04",
@@ -10271,22 +10274,26 @@
         "live_start_discard_reactivate_heart_alone_no_other_members_no_heart",
         "live_start_discard_reactivate_heart_no_wait_members_no_heart",
         "live_start_discard_reactivate_heart_three_members_only_activated_gets_heart",
+        "live_start_no_wait_member_pays_but_grants_no_heart",
+        "live_start_paying_two_reactivates_chosen_wait_member_and_both_gain_heart04",
         "wait_other_group_draw_opponent_nijigasaki_is_not_a_cost_target",
         "wait_other_group_draw_other_group_member_pays_cost",
         "wait_other_group_draw_self_excluded_no_other_group_cost_fails"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 10,
       "direct_tests": [
         "live_start_discard_reactivate_heart_activates_wait_both_gain_heart04",
         "live_start_discard_reactivate_heart_active_member_not_affected",
         "live_start_discard_reactivate_heart_alone_no_other_members_no_heart",
         "live_start_discard_reactivate_heart_no_wait_members_no_heart",
         "live_start_discard_reactivate_heart_three_members_only_activated_gets_heart",
+        "live_start_no_wait_member_pays_but_grants_no_heart",
+        "live_start_paying_two_reactivates_chosen_wait_member_and_both_gain_heart04",
         "wait_other_group_draw_opponent_nijigasaki_is_not_a_cost_target",
         "wait_other_group_draw_other_group_member_pays_cost",
         "wait_other_group_draw_self_excluded_no_other_group_cost_fails"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -11026,10 +11033,12 @@
       "base": "PL!N-bp4-011",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -11081,7 +11090,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "ライブ成功時"
+        "ライブ成功時",
+        "ライブ開始時"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,

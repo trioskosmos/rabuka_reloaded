@@ -690,6 +690,73 @@
       ],
       "certified_at": "2026-12-08",
       "note": "登場 baton touch from cheaper スリーズブーケ member: recover one 蓮ノ空 live. Existing real play_to_stage_baton tests pin cost/group of the SOURCE and group filter of the recovered live; credited via narrow @covers trigger=登場 (helper-hidden dispatch); ライブ開始時 sibling not credited."
+    },
+    "62": {
+      "card_no": "PL!HS-bp2-007-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "f871a18bc44cb31891176df795cb50e1827989e32536454c0b365d6ce2ca96b2",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
+        "engine/src/ability/effects/blade.rs": "519be66519c2b40c0d3dadc022ce4a57043e2f1fe2a3af9443b08d20c8ba7380",
+        "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
+        "engine/src/core/game_state/modifiers.rs": "d66863c89c5eb76137a2f87013822311932a71c6608b331fc1a9b24b8572e14f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/cost_and_effect/nahone_live_start_same_name_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 optional hand-to-waitroom cost; if the discarded card is a member, one same-name member gains heart04+blade until live end. 21 real FirstAttackerPerformance tests pin pay/skip/non-member/empty-hand, same-name only-one and opponent isolation, all four prints, colour isolation, temporary duration; credited via narrow @covers trigger override."
+    },
+    "90": {
+      "card_no": "PL!N-bp3-008-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "03920b88125deff14e06173cfedbd7bffdcc3512384435c6e94283150918e4ed",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f",
+        "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/cost_and_effect/n_bp3_008_emma_live_start_discard_two_reactivate_test.rs",
+        "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 optional discard-2 then activate one other waiting stage member; both gain heart04 until live end. NEW real phase-walk test pins the hand cost, two-candidate stage selection, active/wait outcome, and the no-wait-member conditional; older synthetic tests cover additional boundaries; credited via narrow @covers."
+    },
+    "99": {
+      "card_no": "PL!N-bp4-011-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "0b82297ca5d2c8ff10b7988c82e3660d71602a20f25112dbc1ebb03782dccb64",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/choice/target.rs": "1363a29ebbc2f587ab2a2482c0eedd5915046aa4e2fcaab53c628d7a4240e2bc",
+        "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_live_discard_chosen_heart_q190_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 optional discard one live from hand then choose any heart colour (heart01-06, not ALL) until live end. Real phase-walk tests pin the filtered hand cost, six-colour prompt, chosen-colour modifier, skip path; credited via narrow @covers trigger override."
     }
   }
 }
