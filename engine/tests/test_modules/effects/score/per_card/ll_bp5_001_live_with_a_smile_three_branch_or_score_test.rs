@@ -11,10 +11,13 @@
 //! Branches A (≥2 lives revealed) and B (5 distinct heart types on stage) are
 //! isolated against each other by the deck-top seeding and the staged members.
 //!
-//! Not covered here: branch C (エリアを移動 this turn) — a real member area
-//! move needs a position-change effect mid-walk; `evaluate_has_moved` also
-//! scopes to the activating card, which for a live's own ability can never have
-//! moved (flagged for a follow-up audit).
+//! Not covered here: branch C (エリアを移動 this turn). It routes through the
+//! state.rs temporal evaluator, whose no-position shape falls back to
+//! `position_change_occurred_this_turn` (whole-stage, group-filtered) — the
+//! correct scoping for 「ステージにいるメンバーが…移動している場合」. But area
+//! moves are effect-gated (no player-facing rule action), so driving branch C
+//! needs another card's real position-change ability mid-walk; left for a
+//! dedicated audit rather than a synthetic flag write.
 use crate::helpers::*;
 use rabuka_engine::game_state::Phase;
 use rabuka_engine::zones::MemberArea;
