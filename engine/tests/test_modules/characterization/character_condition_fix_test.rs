@@ -11,6 +11,7 @@
 ///
 /// Fix 4 (parser.py + normalize): spurious position/position_compare not added
 ///     when positions_characters is present
+/// @covers PL!HS-bp2-026 trigger = ライブ開始時
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 

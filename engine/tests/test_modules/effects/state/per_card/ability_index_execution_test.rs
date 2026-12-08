@@ -8,6 +8,7 @@
 //! - ab#1: mill top 3 cards to waitroom (no energy) → conditional choice
 //!
 //! The zone deltas of each are mutually exclusive fingerprints.
+/// @covers PL!N-bp7-006 trigger = 起動
 
 use crate::helpers::*;
 use rabuka_engine::game_setup::{self, ActionType};

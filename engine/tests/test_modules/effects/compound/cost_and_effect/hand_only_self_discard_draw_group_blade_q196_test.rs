@@ -3,6 +3,7 @@
 /// 起動/2E: このカードを手札から控え室に置く：カードを1枚引き、ライブ終了時まで、
 /// 自分のステージにいる『虹ヶ咲』のメンバー1人はブレードを得る。
 /// この能力は、このカードが手札にある場合のみ起動できる。
+/// @covers PL!N-pb1-003 trigger = 起動
 use crate::helpers::*;
 use rabuka_engine::game_setup::ActionType;
 use rabuka_engine::turn::TurnEngine;

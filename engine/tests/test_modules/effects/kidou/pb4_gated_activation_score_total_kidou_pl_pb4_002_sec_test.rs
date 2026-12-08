@@ -35,6 +35,7 @@
 //!   * `PL!SP-bp1-027-L` (score 6) alone = **6** — must be offered
 //! A `<=` implementation, or `>` in place of `>=`, would fail one of these.
 
+/// @covers PL!-bp4-002 trigger = 起動
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 

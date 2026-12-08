@@ -7,6 +7,7 @@
 //! and must not draw. The revival recipe is the one already proven against
 //! `PL!S-bp6-008-R` in `debut_draw_two_blade_only_when_revived_from_discard_*`.
 
+/// @covers PL!N-PR-033 trigger = 自動
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 

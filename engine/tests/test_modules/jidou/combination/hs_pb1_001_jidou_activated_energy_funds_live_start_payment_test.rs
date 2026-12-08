@@ -26,6 +26,7 @@
 //! A single appearance fires ab#0 once, so this file is independent of the
 //! ターン2回 re-scan-guard bug (Bug B, §6) — no second firing is needed here.
 
+/// @covers PL!HS-pb1-001 trigger = 自動
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::core::types::AbilityTrigger;

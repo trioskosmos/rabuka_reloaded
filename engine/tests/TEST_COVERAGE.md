@@ -25,9 +25,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; the tr
 - **Distinct cards (base identity):** 904
 - **Cards referenced in tests (L0):** 904 / 904  (904/904)
 - **Abilities on a referenced card (legacy L0):** 1097 / 1097
-- **Abilities whose own trigger is driven by a direct test:** 945 / 1097  (945/1097)
+- **Abilities whose own trigger is driven by a direct test:** 962 / 1097  (962/1097)
 - **Abilities asserted in a DIRECT test:** 1097 / 1097  (1097/1097)
-- **Behaviourally covered (driven + asserted + referenced):** 945 / 1097  (945/1097)
+- **Behaviourally covered (driven + asserted + referenced):** 962 / 1097  (962/1097)
 - **Depth (inferred, file-level — legacy):** L2: 89, L2+choice: 1008
 
 The legacy depth ladder credits an `assert` anywhere in a covering FILE, so a card used only as fodder can still read `L2+choice`. Use the per-ability trigger-driven / behavioural numbers above when judging whether a card's own printed behaviour is tested.
@@ -146,7 +146,7 @@ _None — every ability's card is referenced by at least one test._
 
 ## Trigger-path gap (referenced but never dispatched)
 
-152 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
+135 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
 
 | Ability | Condition | Depth | Tests | Text |
 |---|---|---|---|---|
@@ -155,8 +155,6 @@ _None — every ability's card is referenced by at least one test._
 | `PL!HS-bp6-006` | none | L2+choice | 9/14 | {{live_success.png/ライブ成功時}}このメンバーをウェイトにし、次のターンのアクティブフェイズにアクティブしない。 |
 | `PL!N-bp4-007` | none | L2+choice | 10/41 | {{live_success.png/ライブ成功時}}自分と相手はそれぞれ、自身のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。 |
 | `PL!N-bp5-007` | comparison_condition | L2+choice | 8/43 | {{live_success.png/ライブ成功時}}自分が余剰ハートを1つ以上持っている場合、カードを2枚引き、手札を1枚控え室に置く。 |
-| `PL!N-bp7-006` | none | L2+choice | 12/22 | {{kidou.png/起動}}{{turn1.png/ターン1回}}{{icon_energy.png/E}}：自分のデッキの上からカードを4枚見る。その後、それらを好きな順番でデッキの上に置く。 |
-| `PL!N-bp7-006` | or_condition | L2+choice | 12/22 | {{kidou.png/起動}}{{turn2.png/ターン2回}}デッキの上からカードを3枚控え室に置く：これにより控え室に置いたカードの中に『虹ヶ咲』のライブカードかブレードハートを持たない『虹ヶ咲』のメンバーカー |
 | `PL!N-bp7-007` | none | L2+choice | 21/33 | {{live_success.png/ライブ成功時}}自分のエネルギーデッキから、エネルギーカード1枚をこのメンバーの下に置く。 |
 | `PL!N-bp8-005` | none | L2+choice | 3/150 | {{kidou.png/起動}}{{icon_energy.png/E}}{{turn1.png/ターン1回}}エネルギー置き場にあるエネルギー1枚をこのメンバーの下に置く：自分の控え室から『虹ヶ咲』のメンバーカード1枚 |
 | `PL!S-bp3-003` | none | L2+choice | 3/8 | {{toujyou.png/登場}}手札のライブカードを1枚控え室に置いてもよい：カードを3枚引く。 |
@@ -170,13 +168,11 @@ _None — every ability's card is referenced by at least one test._
 | `PL!SP-bp7-007` | comparison_condition | L2+choice | 4/37 | {{live_success.png/ライブ成功時}}自分のエネルギーが相手より多い場合、エネルギーを6枚アクティブにする。 |
 | `PL!-PR-025` | movement:baton_touch | L2+choice | 4/4 | {{jidou.png/自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト9以上のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blad |
 | `PL!-bp3-001` | none | L2+choice | 4/7 | {{live_start.png/ライブ開始時}}自分のステージにいるメンバーを1人までアクティブにする。 |
-| `PL!-bp4-002` | none | L2+choice | 7/12 | {{kidou.png/起動}}{{turn1.png/ターン1回}}手札を2枚控え室に置く：自分の控え室から『μ's』のライブカードを1枚手札に加える。この能力は、自分の成功ライブカード置き場にあるカードのスコアの合計 |
 | `PL!-bp4-022` | group_condition | L2+choice | 4/13 | {{live_start.png/ライブ開始時}}自分のセンターエリアに{{icon_blade.png/ブレード}}を9つ以上持つ『μ's』のメンバーがいる場合、このカードのスコアを＋２する。 |
 | `PL!-bp5-006` | card_count_condition | L2+choice | 11/30 | {{live_start.png/ライブ開始時}}自分のライブカード置き場にカードが2枚以上ある場合、カードを1枚引く。 |
 | `PL!-bp5-009` | none | L2+choice | 5/5 | {{kidou.png/起動}}{{turn1.png/ターン1回}}手札を2枚控え室に置く：自分の控え室から必要ハートに{{heart_06.png/heart06}}を3以上含むライブカードを1枚手札に加える。 |
 | `PL!HS-bp5-007` | group_condition | L2+choice | 10/16 | {{jyouji.png/常時}}自分のステージにこのメンバー以外の『Edel Note』のメンバーがいるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!N-bp5-003` | none | L2+choice | 3/3 | {{kidou.png/起動}}{{turn1.png/ターン1回}}手札を1枚控え室に置く：自分の控え室にあるライブカードを1枚選び、そのカードのスコアに等しい数の{{icon_energy.png/E}}を支払っても |
-| `PL!N-bp5-006` | location_condition | L2+choice | 5/5 | {{live_success.png/ライブ成功時}}自分のステージにこのメンバー以外のメンバーがいる場合、このメンバーをウェイトにする。 |
 | `PL!N-sd1-004` | none | L2+choice | 11/27 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!SP-bp2-024` | comparison_condition | L2+choice | 4/12 | {{live_success.png/ライブ成功時}}自分の手札の枚数が相手より多い場合、このカードのスコアを＋１する。 |
 | `PL!-bp3-025` | temporal_condition | L2+choice | 7/44 | {{live_success.png/ライブ成功時}}このターン、自分が余剰ハートを持たない場合、このカードのスコアを＋１する。 |
@@ -188,13 +184,10 @@ _None — every ability's card is referenced by at least one test._
 | `PL!-pb1-030` | location_condition | L2+choice | 2/19 | {{live_success.png/ライブ成功時}}自分のステージに名前の異なる『BiBi』のメンバーが2人以上いる場合、自分の控え室から『BiBi』のメンバーカードを1枚手札に加える。 |
 | `PL!-pb2-003` | none | L2+choice | 18/37 | {{live_start.png/ライブ開始時}}相手のステージにいるメンバー1人のすべての{{live_success.png/ライブ成功時}}能力を、ライブ終了時まで、無効にする。これにより無効にした場合、ライブ終了 |
 | `PL!-pb2-016` | none | L2+choice | 5/20 | {{live_start.png/ライブ開始時}}自分の成功ライブカード置き場にある『lily white』のカード1枚につき、以下から1つを選ぶ。同じ選択肢を2回以上選んでもよい。 ・自分のセンターエリアにいるメンバー |
-| `PL!HS-bp2-026` | appearance_condition | L2 | 11/25 | {{live_start.png/ライブ開始時}}自分のステージの右サイドエリアに「大沢瑠璃乃」が、左サイドエリアに「安養寺姫芽」が、センターエリアに「藤島 慈」がそれぞれ登場している場合、このカードのスコアを＋２する。 |
 | `PL!HS-bp6-003` | none | L2+choice | 6/11 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、自分のステージにいる『みらくらぱーく！』のメンバー1人は、{{heart_01.png/heart01}}を得る。 |
-| `PL!HS-pb1-001` | appearance_condition | L2+choice | 9/47 | {{jidou.png/自動}}{{turn2.png/ターン2回}}自分のステージにほかの『スリーズブーケ』のメンバーが登場するたび、{{icon_energy.png/E}}支払ってもよい。そうした場合、エネルギーを |
 | `PL!HS-pb1-010` | comparison_condition | L2+choice | 3/4 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}自分のステージにコスト10以上のメンバーがいる場合、相手のステージにいるコスト4以下のメンバー1人をウェイトにする。 |
 | `PL!N-bp1-005` | none | L2+choice | 6/19 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!N-bp3-002` | none | L2+choice | 3/6 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：好きなハートの色を1つ指定する。ライブ終了時まで、自分のステージにいるこのメンバー以外の『虹ヶ咲』のメンバー1人は、そのハートを1つ得る。 |
-| `PL!N-bp4-003` | comparison_condition | L2+choice | 6/24 | {{live_success.png/ライブ成功時}}ライブの合計スコアが相手より高い場合、カードを1枚引く。 |
 | `PL!N-bp5-014` | none | L2+choice | 9/14 | {{kidou.png/起動}}{{turn1.png/ターン1回}}{{icon_energy.png/E}}{{icon_energy.png/E}}手札を1枚控え室に置く：自分の控え室から『虹ヶ咲』のライブカードを |
 | `PL!N-bp7-002` | card_count_condition | L2+choice | 3/14 | {{toujyou.png/登場}}自分のステージに『QU4RTZ』のメンバーが3人以上いる場合、自分の控え室からカードを1枚手札に加える。 |
 | `PL!N-bp7-005` | location_condition | L2+choice | 7/7 | {{toujyou.png/登場}}自分のステージに名前の異なる『DiverDiva』のメンバーが2人いる場合、以下から1つを選ぶ。 ・エネルギーを2枚アクティブにする。 ・自分のエネルギーデッキから、エネルギーカード1 |
@@ -203,18 +196,13 @@ _None — every ability's card is referenced by at least one test._
 | `PL!N-bp7-019` | movement:baton_touch | L2+choice | 3/29 | {{jidou.png/自動}}このメンバーがステージから控え室に置かれたとき、このメンバーが『虹ヶ咲』のメンバーとバトンタッチしていた場合、自分のエネルギーデッキから、エネルギーカード1枚をこのバトンタッチで登場したメ |
 | `PL!N-bp7-026` | none | L2+choice | 12/17 | {{live_start.png/ライブ開始時}}手札を2枚まで控え室に置いてもよい：自分のステージにいる『虹ヶ咲』のメンバーを、これにより控え室に置いたカードの枚数に等しい数まで選ぶ。ライブ終了時まで、それらは{{ic |
 | `PL!N-pb1-001` | card_count_condition | L2+choice | 20/53 | {{toujyou.png/登場}}手札を1枚控え室に置いてもよい：自分のステージにこのメンバー以外のコスト11のメンバーがいる場合、自分の控え室から『虹ヶ咲』のライブカードを1枚手札に加える。 |
-| `PL!N-pb1-002` | card_count_condition | L2+choice | 17/68 | {{jyouji.png/常時}}このメンバーの下にエネルギーカードが2枚以上置かれているかぎり、ライブの合計スコアを＋１する。 (メンバーがステージから離れたとき、下に置かれているエネルギーカードはエネルギーデッキに戻 |
-| `PL!N-pb1-003` | none | L2+choice | 4/8 | {{kidou.png/起動}}{{icon_energy.png/E}}{{icon_energy.png/E}}このカードを手札から控え室に置く：カードを1枚引き、ライブ終了時まで、自分のステージにいる『虹ヶ咲』のメ |
 | `PL!N-pb1-004` | temporal_condition | L2+choice | 14/62 | {{jyouji.png/常時}}このターンにこのメンバーが移動していないかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!N-pb1-005` | appearance_condition | L2+choice | 12/17 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のステージにコスト10のメンバーが登場したとき、カードを1枚引く。 |
 | `PL!N-pb1-007` | temporal_condition | L2+choice | 12/12 | {{jyouji.png/常時}}自分のライブ中のライブカードの必要ハートの中に{{heart_01.png/heart01}}、{{heart_02.png/heart02}}、{{heart_03.png/heart |
-| `PL!N-pb1-008` | state_condition | L2+choice | 9/118 | {{jyouji.png/常時}}自分のステージにウェイト状態の『虹ヶ咲』のメンバーがいるかぎり、手札にあるこのメンバーカードのコストは2減る。 |
-| `PL!N-pb1-012` | appearance_condition | L2+choice | 5/21 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のステージにこのメンバー以外のコスト11のメンバーが登場したとき、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。 |
 | `PL!N-pb1-016` | none | L2+choice | 1/7 | {{toujyou.png/登場}}自分のデッキの上からカードを2枚見る。その中から「朝香果林」のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。 |
 | `PL!N-pb1-021` | none | L2+choice | 2/7 | {{toujyou.png/登場}}自分のデッキの上からカードを2枚見る。その中から「天王寺璃奈」のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。 |
 | `PL!N-pb1-024` | none | L2+choice | 2/7 | {{toujyou.png/登場}}自分のデッキの上からカードを2枚見る。その中から「鐘 嵐珠」のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。 |
 | `PL!N-sd2-025` | none | L2+choice | 4/5 | {{live_start.png/ライブ開始時}}自分のステージにいる『虹ヶ咲』のメンバー1人をアクティブにする。 |
-| `PL!S-PR-048` | card_count_condition | L2+choice | 5/5 | {{live_start.png/ライブ開始時}}自分の控え室にあるカードが9枚以下の場合、自分の控え室にあるライブカードを3枚まで選び、自分のデッキの上に好きな順番で置く。 |
 | `PL!S-bp2-003` | card_count_condition | L2+choice | 2/23 | {{jidou.png/自動}}［ターン1回］エールにより公開された自分のカードの中にライブカードが1枚以上あるとき、ライブ終了時まで、{{heart_04.png/heart04}}を得る。 |
 | `PL!S-bp2-023` | group_condition | L2 | 9/9 | {{live_start.png/ライブ開始時}}自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合、ライブ終了時まで、自分のステージのメンバーは{{icon_blade. |
 | `PL!S-bp2-024` | none | L2+choice | 17/130 | {{jyouji.png/常時}}このカードは成功ライブカード置き場に置くことができない。 |
@@ -233,7 +221,6 @@ _None — every ability's card is referenced by at least one test._
 | `PL!SP-bp7-009` | none | L2 | 3/6 | {{live_start.png/ライブ開始時}}{{center.png/センター}}相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が2つ以下のメンバー1人をウェイトにする。 |
 | `PL!SP-PR-034` | movement:baton_touch | L2+choice | 2/8 | {{jidou.png/自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_bla |
 | `LL-bp6-001` | none | L2+choice | 6/20 | {{toujyou.png/登場}}自分のデッキの上からカードを6枚見る。その中からカードを2枚手札に加え、残りを控え室に置く。 |
-| `PL!-bp4-002` | none | L2+choice | 10/12 | {{kidou.png/起動}}{{turn1.png/ターン1回}}手札を2枚控え室に置く：自分の控え室から『μ's』のライブカードを1枚手札に加える。この能力は、自分の成功ライブカード置き場にあるカードのスコアの合計 |
 | `PL!-bp5-024` | group_condition | L2+choice | 3/3 | {{live_start.png/ライブ開始時}}自分のステージに『A-RISE』のメンバーがいる場合、以下から1つを選ぶ。 ・ウェイト状態のメンバー1人をアクティブにし、ライブ終了時まで、そのメンバーは{{icon_b |
 | `PL!-bp6-012` | group_condition | L2+choice | 2/11 | {{jyouji.png/常時}}自分の成功ライブカード置き場に『Printemps』のカードがあるかぎり、{{heart_03.png/heart03}}を得る。 |
 | `PL!-bp6-013` | comparison_condition | L2+choice | 2/2 | {{toujyou.png/登場}}自分の成功ライブカード置き場にあるカードのスコアの合計が６以上の場合、自分の控え室から『μ's』のライブカードを1枚手札に加える。 |
@@ -266,9 +253,7 @@ _None — every ability's card is referenced by at least one test._
 | `PL!HS-pb1-027` | group_condition | L2+choice | 2/4 | {{live_success.png/ライブ成功時}}自分のステージに『スリーズブーケ』のメンバーがいる場合、自分のデッキの上からカードを4枚控え室に置いてもよい。 |
 | `PL!HS-sd1-004` | location_condition | L2+choice | 7/26 | {{jyouji.png/常時}}自分のステージに「日野下花帆」か「徒町小鈴」か「安養寺姫芽」がいるかぎり、{{heart_04.png/heart04}}を得る。 |
 | `PL!N-PR-025` | or_condition | L2 | 5/7 | {{jidou.png/自動}}{{turn2.png/ターン2回}}自分のステージに、このメンバーか、ほかのメンバーがバトンタッチして登場したとき、カードを1枚引く。 |
-| `PL!N-PR-033` | appearance_condition | L2+choice | 3/3 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分の控え室からメンバーが登場したとき、カードを1枚引く。 |
 | `PL!N-bp1-029` | card_count_condition | L2+choice | 2/7 | {{live_start.png/ライブ開始時}}自分のライブ中のカードが3枚以上ある場合、このカードのスコアを＋２する。 |
-| `PL!N-bp3-031` | none | L2+choice | 3/4 | {{live_success.png/ライブ成功時}}自分のステージにいるウェイト状態のメンバー1人につき、このカードのスコアを＋１する。 |
 | `PL!N-bp4-027` | none | L2 | 4/4 | {{live_start.png/ライブ開始時}}自分の成功ライブカード置き場にあるカード名が「EMOTION」のカード1枚につき、このカードのスコアを＋２し、成功させるための必要ハートを{{heart_00.png/h |
 | `PL!N-bp4-030` | none | L2+choice | 9/25 | {{live_success.png/ライブ成功時}}以下から1つを選ぶ。自分の成功ライブカード置き場に『虹ヶ咲』のカードがある場合、代わりに1つ以上を選ぶ。 ・自分のエネルギーデッキから、エネルギーカードを1枚ウェイト |
 | `PL!N-bp7-013` | group_condition | L2+choice | 6/11 | {{toujyou.png/登場}}自分のステージに『A・ZU・NA』のメンバーが3人いる場合、カードを1枚引く。 |
@@ -276,7 +261,6 @@ _None — every ability's card is referenced by at least one test._
 | `PL!N-bp7-020` | none | L2+choice | 10/11 | {{toujyou.png/登場}}自分のデッキの上からカードを3枚控え室に置く。それらのメンバーカードの中に2種類以上のブレードハートの色がある場合、ライブ終了時まで、{{heart_04.png/heart04}}を |
 | `PL!N-bp7-028` | compound | L2+choice | 11/14 | {{live_start.png/ライブ開始時}}自分の控え室に『虹ヶ咲』のライブカードと、ブレードハートを持たない『虹ヶ咲』のメンバーカードがある場合、自分の控え室にあるすべてのカードをシャッフルし、デッキの下に置いて |
 | `PL!N-bp7-029` | none | L2+choice | 7/7 | {{live_success.png/ライブ成功時}}自分のステージにいるメンバー1人の下にあるすべてのエネルギーカードを、自分のエネルギー置き場にウェイト状態で置いてもよい。これによりエネルギーカードを1枚以上置いてお |
-| `PL!N-bp7-030` | none | L2+choice | 8/12 | {{live_success.png/ライブ成功時}}このカードをライブカード置き場から手札に戻す。その後、手札を1枚控え室に置く。 |
 | `PL!N-bp7-031` | none | L2+choice | 13/13 | {{live_success.png/ライブ成功時}}自分のデッキの上からカードを3枚控え室に置く。 |
 | `PL!N-pb1-037` | state_condition | L2+choice | 5/13 | {{live_start.png/ライブ開始時}}このターン、自分の『虹ヶ咲』のカードの効果によってウェイト状態の自分のエネルギーをアクティブにしていた場合、このカードのスコアを＋１する。さらに、自分の『虹ヶ咲』のカード |
 | `PL!N-sd2-006` | none | L2+choice | 2/12 | {{live_start.png/ライブ開始時}}『虹ヶ咲』のメンバー1人をウェイトにしてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
@@ -285,7 +269,6 @@ _None — every ability's card is referenced by at least one test._
 | `PL!S-PR-041` | none | L2+choice | 3/12 | {{toujyou.png/登場}}自分か相手を選ぶ。自分は、そのプレイヤーの控え室にあるライブカードを1枚、そのプレイヤーのデッキの一番下に置く。そうした場合、自分はカードを1枚引く。 |
 | `PL!S-bp2-022` | location_condition | L2+choice | 7/32 | {{live_success.png/ライブ成功時}}このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを＋２する。 |
 | `PL!S-bp2-025` | card_count_condition | L2+choice | 1/5 | {{live_start.png/ライブ開始時}}自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png/ブレード}}{{icon_ |
-| `PL!S-bp3-020` | card_count_condition | L2+choice | 24/36 | {{jidou.png/自動}}［ターン1回］エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合、それらのカードをすべて控え室に置いてもよい。そのエールで得たブ |
 | `PL!S-bp3-024` | comparison_condition | L2+choice | 8/11 | {{live_start.png/ライブ開始時}}自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。 ・ライブ終了時まで、自分のステージにいるメンバー1人は、{{ic |
 | `PL!S-bp3-025` | none | L2+choice | 4/39 | {{live_start.png/ライブ開始時}}自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つ{{icon_blade.png/ブレード}}が6つ以上の場合、このカードのスコアを＋１する。 |
 | `PL!S-bp5-020` | comparison_condition | L2+choice | 3/8 | {{live_success.png/ライブ成功時}}自分が余剰ハートを3つ以上持っている場合、それらをすべて失い、このカードのスコアを＋１する。 |

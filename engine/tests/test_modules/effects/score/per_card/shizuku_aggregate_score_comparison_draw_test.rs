@@ -5,6 +5,7 @@
 ///
 /// Parsing fix: aggregate condition now has location:"stage" (was None),
 ///              ensuring the score comparison evaluates against the correct zone.
+/// @covers PL!N-bp4-003 trigger = ライブ成功時
 use crate::helpers::*;
 
 fn fill_decks(game: &mut TestGame, filler: i16) {

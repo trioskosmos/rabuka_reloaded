@@ -9,6 +9,7 @@
 //!  * 「デッキの上に好きな順番で置く」 — the select carried no destination at all, so the
 //!    chosen cards never left the waitroom. Now: select → move to deck_top → the
 //!    「好きな順番で」 ORDER prompt.
+/// @covers PL!S-PR-048 trigger = ライブ開始時
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::zones::MemberArea;

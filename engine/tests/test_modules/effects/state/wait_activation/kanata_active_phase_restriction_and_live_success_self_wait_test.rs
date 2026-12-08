@@ -5,6 +5,7 @@
 ///
 /// ab#1 (ライブ成功時):
 ///   自分のステージにこのメンバー以外のメンバーがいる場合、このメンバーをウェイトにする。
+/// @covers PL!N-bp5-006 trigger = ライブ成功時
 use crate::helpers::*;
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {

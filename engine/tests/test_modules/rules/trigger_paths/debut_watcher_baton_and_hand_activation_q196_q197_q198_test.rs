@@ -14,6 +14,7 @@
 ///   起動(EE): このカードを手札から控え室に置く：
 ///     カードを1枚引き、ライブ終了時まで自分のステージの『虹ヶ咲』メンバー1人にブレード。
 ///   Ruling: Can activate even with 0 members on stage (draw still works).
+/// @covers PL!N-pb1-012 trigger = 自動
 use crate::helpers::*;
 use rabuka_engine::game_setup::ActionType;
 use rabuka_engine::turn::TurnEngine;

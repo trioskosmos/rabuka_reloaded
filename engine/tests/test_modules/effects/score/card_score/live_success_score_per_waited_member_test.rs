@@ -1,3 +1,4 @@
+/// @covers PL!N-bp3-031 trigger = ライブ成功時
 use crate::helpers::*;
 
 /// PL!N-bp3-031-L: ライブ成功時 自分のステージにいるウェイト状態の

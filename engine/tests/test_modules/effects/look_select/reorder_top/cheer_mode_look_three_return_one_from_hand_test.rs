@@ -13,6 +13,7 @@
 ///
 /// rule: the card's own ライブ成功時 return-to-hand is mandatory and beats the success-zone
 /// placement — after the winning live the card is in the hand, not the success zone.
+/// @covers PL!N-bp7-030 trigger = ライブ成功時
 use crate::helpers::*;
 
 const CHEER: &str = "PL!N-bp7-030-L"; // need {heart04:1, heart0:1}, score 0

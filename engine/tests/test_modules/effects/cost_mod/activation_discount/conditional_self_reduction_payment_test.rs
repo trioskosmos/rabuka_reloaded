@@ -13,6 +13,7 @@
 //! never evaluated `effect.condition` — so the engine charged 2 less even
 //! when the condition was false, and no existing test could see it. Every
 //! test here drives a REAL play and pins the exact energy drained.
+/// @covers PL!N-pb1-008 trigger = 常時
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 

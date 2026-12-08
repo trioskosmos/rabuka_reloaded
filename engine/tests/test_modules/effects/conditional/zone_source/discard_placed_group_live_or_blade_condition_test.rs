@@ -16,6 +16,7 @@
 /// the condition used `location:"stage"` (should scope to the 3 cards just
 /// placed into discard), and the live-card OR branch was dropped — only
 /// `card_type:member_card` survived. These tests pin the correct behavior.
+/// @covers PL!N-bp7-006 trigger = 起動
 use crate::helpers::*;
 use rabuka_engine::card::CardType;
 use rabuka_engine::game_setup::ActionType;
