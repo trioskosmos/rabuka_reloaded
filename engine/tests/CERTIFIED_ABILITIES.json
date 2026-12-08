@@ -418,6 +418,25 @@
       ],
       "certified_at": "2026-12-08",
       "note": "LiveSuccess OR-of-three: >=2 lives revealed / 5 distinct heart types on stage / member area move this turn. Driven by the REAL live walk with the live card itself performing; branches A and B isolated against each other (member-card reveals distract branch A, 3-type board distracts branch B). The +1 lands in the snapshot total (via pre-game extras) and is then deliberately reverted from mods — pinned as characterization. Branch C (has_moved) untested: evaluate_has_moved scopes to the activating card, which for a live's own ability can never have moved — follow-up lead."
+    },
+    "314": {
+      "card_no": "PL!-bp8-021-L",
+      "trigger": "自動",
+      "ir_hash": "7351d737e04f1162f9083a8bbafeab2cf9351d15b8a79736f988a6bc68ebf59e",
+      "engine": {
+        "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/rules/trigger_paths/q330_q332_success_zone_trigger_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "自動 (success-zone, <=1 card there): look 4, take 1 muse member, rest to waitroom. Driven by REAL event-bus dispatch in q330_q332_success_zone_trigger_test.rs (LiveVictoryDetermination walk -> SelectLiveSuccess prompt -> look-4 SelectCard); credited via @covers trigger-override annotation since the synthetic-call regex cannot see real dispatch. Includes >1-card condition boundary and failed-performance negative. Q332 ab#1 live-start tree remains deliberately open (parser encoding gap, ver109_bp08_test.rs)."
     }
   }
 }

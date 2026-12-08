@@ -1,6 +1,13 @@
 //! Q330 — `PL!-bp8-021-L` それは僕たちの奇跡 ab#0 (自動):
 //! 「このカードが成功ライブカード置き場に置かれたとき…デッキの上から4枚見る」
 //!
+//! @covers PL!-bp8-021-L trigger = 自動
+//!
+//! (The @covers line credits the ratchet: the 自動 ability below is driven by
+//! a REAL event-bus dispatch — the LiveVictoryDetermination walk raises the
+//! success-zone trigger naturally, and this test handles the resulting
+//! SelectLiveSuccess prompt — which the synthetic-call regex cannot see.)
+//!
 //! The ruling says that when this 自動 resolves, the cards revealed by yell
 //! and the OTHER cards in the live zone have ALREADY been placed in the
 //! waiting room — the ability fires only after the live-phase cleanup.
