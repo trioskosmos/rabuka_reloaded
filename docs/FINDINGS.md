@@ -23,6 +23,59 @@ _No open rows._ The Q288/Q289 row that claimed no exercisable card pair was
 
 ### Closed rows
 
+### 「控え室に置かれるたび」 fired for the OPPONENT's card (FOUND BY THE REAL-DECK ARENA, FIXED 2026-12-08)
+
+- Print: `PL!SP-bp5-005-R＋` 葉月 恋, ab#1 (自動・ターン1回) — 「自分のメインフェイズの間、
+  **自分のカード**が1枚以上いずれかの領域から控え室に置かれるたび、Eを支払ってもよい。
+  そうした場合、**それらのカードの中から1枚手札に加える**」.
+- The legacy `preceding_moved` path in `condition/movement.rs` takes EVERY card that
+  moved this turn (the enqueue snapshot, else `recently_moved_cards`) and never
+  consulted `target`. The condition carries `target: "self"`, so the clause was
+  evaluated against the opponent's moves too: the Q213 live-card eviction moved a
+  **p2** live card into **p2's** waitroom, p1's 葉月恋 was enqueued with
+  `trigger_moved_cards=[<p2 card>]`, the condition counted it as "moved", and the
+  following `those_cards → hand` move placed it into **p1's** hand. `direct_take`
+  removes via `remove_card_from_any_zone(player, …)` — the ACTING player — so
+  nothing was removed and the same physical card ended up in `p1.hand` **and**
+  `p2.waitroom`.
+- Found by `tools/rare_deck_arena.py` → 12 genuine `tools/decklog/decks.jsonl`
+  decks: `card 3822 (PL!SP-bp5-005-R＋): expected 1, found 2 at ["p1.hand",
+  "p2.waitroom"]` at `game=1 decision=38 action=choose_option`. Replay reproduced
+  it deterministically; the trace showed
+  `[Q213_EVICT] seat=1 player=p2 evicting [3018]` → `[THOSE_RESOLVE] entry:
+  trigger_moved_cards=Some([3018])` → `[MOVE_COMMITTED] p1: 1 card from those
+  cards to hand`.
+- Fix: `moved_source` is filtered by owner when the condition names a target —
+  `owner_of_card(cid)` must be the resolved target player. Only a POSITIVE
+  ownership match on the other player rejects a card (an in-flight card has no
+  owner, and the `-1` energy pseudo-card is skipped), so the historic behaviour of
+  the 49 `preceding_moved` conditions with no target is untouched.
+
+### 「控え室に置かれるたび」 accepted a card that never entered the waitroom (FOUND BY THE REAL-DECK ARENA, FIXED 2026-12-08)
+
+- Same ability, second hole, exposed by the same sweep once the owner gate landed:
+  `card 3740 (PL!SP-bp4-026-L): expected 1, found 2 at ["p1.hand",
+  "p1.success_live_card_zone"]`.
+- For a `preceding_moved` condition with only `location` and no `locations` pair,
+  `dest_zone` is `None`, and the whole zone check (`if let Some(ref dest) =
+  dest_zone`) is skipped. So the count accepted ANY card that moved this turn: the
+  live-success placement put `PL!SP-bp4-026-L` into the **success live zone**, that
+  woke 葉月恋's 「控え室に置かれる」 watcher, the condition said "1 moved", and the
+  `those_cards → hand` step copied the live card into hand — `remove_card_from_any_zone`
+  does not search `success_live_card_zone`.
+- `location` is not uniformly a destination in this corpus: `discard`/`waitroom`
+  and `energy_zone` are placement zones (`PL!SP-bp5-005 ab#1`, `PL!HS-pb1-003 ab#1`,
+  `PL!N-bp7-029-L`), while `stage` is a **state** check (`PL!S-bp7-021-L`
+  「自分のステージにメンバーが3人以上いる場合」). So the fix is scoped to the
+  placement zones: a moved card that provably sits in a DIFFERENT zone is rejected,
+  and "no zone at all" (a transient buffer, or a fixture that seeds
+  `recently_moved_cards` directly) still counts — `zone_holding` returns `None`
+  there and the caller must not read that as "not there".
+- Guard: `those_cards_return_to_hand_no_duplicate_test` now models a VALID trigger
+  (card in the waitroom) and then resolves a second copy on the same event, which
+  must offer no cost gate and add nothing. The old setup only reached the guarded
+  code because the gate was permissive.
+
 ### 「公開して手札に加える」 — in-place reveals drained to the waitroom (FOUND BY THE CONSERVATION GATE, FIXED 2026-12-07)
 
 - Print: `PL!SP-bp1-005-R` 葉月 恋, 登場 — 「自分のデッキの上からカードを5枚見る。

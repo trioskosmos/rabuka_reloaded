@@ -412,6 +412,58 @@ freshly generated actions never serialize it. Lesson: any field that
 execution consumes must survive the recipe round trip — a `#[serde(skip)]`
 field is invisible to both ends of serde, not just one.
 
+## Gate additions and the real-deck sweep (2026-12-08)
+
+Four cheap gates now run without a human deciding to run them:
+
+1. **CI wiring.** `coverage.yml` gained two steps after the parser round-trip:
+   `python cards/ability_extraction/tests/test_clause_linter.py` and
+   `python cards/certify_abilities.py --check` (with both files added to the
+   `push`/`pull_request` path filters). `engine-tests.yml` gained
+   `cargo run --locked --bin bot_arena -- --games 8 --seed 1 --jobs 4` right
+   after the suite — a seeded conservation smoke, cheap enough for every PR.
+2. **Phase-boundary hygiene.** `core/game_state/hygiene.rs` is the second half
+   of the conservation idea: `conservation.rs` says every card is in exactly one
+   zone, hygiene says a transient flag must not outlive the live that set it.
+   `phase_boundary_leaks()` names the offender (`pending_performance`,
+   `pending_reyell_rebuild`, `yell_occurred`, `re_yell_occurred`,
+   `revealed_cards`, `revealed_card_meta`, `yell_count_modifiers`,
+   `cheer_check_base`, `mods.heart_color_multiplier`, `mods.orange_blade_grant`)
+   and `advance_phase` enforces it at the END of the `LiveVictoryDetermination`
+   rollover arm. Placement matters: it must run AFTER `check_expired_effects()`,
+   which is what clears LiveEnd-scoped state — before it, a passing test failed
+   because `heart_color_multiplier` was still set.
+3. **Residual qualifier scan.** `clause_linter.py` already checked printed
+   clause → IR. `lint_residual_keywords` is the reverse direction: 11 high-risk
+   qualifiers (`以外`, `のみ`, `それぞれ`, `異なる`, `代わり`, `一番上`, `一番下`,
+   `倍`, `同じ`, `このカードの`, `相手の`) that must leave a trace somewhere in the
+   serialized ability. 53 reviewed-benign pairs live in
+   `residual_keyword_baseline.json`; only NEW pairs fail, so the gate can be hard
+   from day one. Wired into `extract_card_abilities.py`, so the normal parser run
+   checks both directions.
+4. **Real-deck coverage sweep.** `tools/rare_deck_arena.py` reads the worklist
+   cards out of `docs/TRIGGER_GAP_WORKLIST.md`, scans the 36 500 real decks in
+   `tools/decklog/decks.jsonl`, and greedily picks EXISTING decks that between
+   them contain the most worklist cards — 12 decks cover 85 of 170. It never
+   invents a list or tops one up; the batch it emits is plain `bot_arena --batch`
+   input. This is the cheap way to reach rare cards: real decks already contain
+   the combinations, and the conservation oracle does the finding.
+
+The sweep paid for itself immediately — it found two independent defects in the
+same clause family (both in `docs/FINDINGS.md`, both fixed): a `preceding_moved`
+condition that ignored `target` and fired on the opponent's card, and a
+`preceding_moved` condition that accepted a card which never entered the
+destination zone. Neither was reachable from a hand-written test: the first needs
+a Q213 live-card eviction during a live, the second needs a live success while a
+「控え室に置かれるたび」 watcher is on stage.
+
+Lesson for the next sweep: when a conservation failure says **`expected 1,
+found 2`**, that is a genuine duplication — a card inserted into a zone without
+being removed from its source — not an oracle blind spot. Blind spots always show
+`expected 1, found 0` (the oracle cannot see a transient buffer). Triage the
+former by tracing the card id through the replay log; triage the latter by
+teaching `accounted_card_multiset` the buffer.
+
 ## Active work queue (after the naming sweep; 2026-09-17)
 
 1. **Confusable-number sweep (TOP PRIORITY)**: 27 `similar_cards` rows in

@@ -15,7 +15,13 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from clause_linter import lint_clauses
+from clause_linter import (
+    BASELINE_PATH,
+    lint_clauses,
+    lint_residual_keywords,
+    load_baseline,
+    residual_key,
+)
 from _runner import run_module
 
 
@@ -133,10 +139,38 @@ def test_live_end_requires_duration_on_modifier():
     assert "live_end_needs_duration" in _rules(ability)
 
 
+def test_residual_scan_flags_a_qualifier_with_no_evidence_field():
+    ability = _ability(
+        "相手のステージのメンバー1人をウェイトにする",
+        {"action": "change_state", "state_change": "wait", "count": 1},
+    )
+    issues = lint_residual_keywords([ability], set())
+    assert [issue["rule"] for issue in issues] == ["residual_keyword_unmatched"]
+
+
+def test_residual_scan_accepts_an_equivalent_evidence_field():
+    ability = _ability(
+        "相手のステージのメンバー1人をウェイトにする",
+        {"action": "change_state", "target": "both", "state_change": "wait"},
+    )
+    assert lint_residual_keywords([ability], set()) == []
+
+
+def test_residual_baseline_suppresses_a_reviewed_benign_pair():
+    ability = _ability(
+        "デッキの一番下のカードを控え室に置く",
+        {"action": "move_cards", "source": "deck", "count": 1},
+    )
+    key = residual_key(ability, "一番下")
+    assert lint_residual_keywords([ability], set())
+    assert lint_residual_keywords([ability], {key}) == []
+
+
 def test_current_corpus_is_clean():
     corpus = Path(__file__).resolve().parents[2] / "abilities.json"
     data = json.loads(corpus.read_text(encoding="utf-8"))
     issues = lint_clauses(data["unique_abilities"])
+    issues.extend(lint_residual_keywords(data["unique_abilities"], load_baseline(BASELINE_PATH)))
     assert issues == [], "\n".join(
         f"[{issue['rule']}] {issue['card']}: {issue['detail']}"
         for issue in issues

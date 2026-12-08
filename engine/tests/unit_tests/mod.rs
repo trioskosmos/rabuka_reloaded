@@ -15,6 +15,7 @@ pub mod game_language_tests;
 pub mod game_link_tests;
 pub mod game_sav_tests;
 pub mod game_state_sim_clone_tests;
+pub mod phase_boundary_hygiene_tests;
 pub mod ability_vm_tests;
 pub mod bot_belief_depletion_tests;
 pub mod bot_choice_unexecutable_tests;

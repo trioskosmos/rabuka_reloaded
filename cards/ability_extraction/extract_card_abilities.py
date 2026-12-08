@@ -554,9 +554,16 @@ def main():
 
     # Clause-to-IR gate. The checks below only see keys that were emitted; this
     # one sees a printed qualifier that produced no field at all.
-    from clause_linter import lint_clauses
+    from clause_linter import lint_clauses, lint_residual_keywords, load_baseline
 
     clause_issues = lint_clauses(result["unique_abilities"])
+    # Reverse direction: high-risk printed qualifiers with no plausible IR
+    # field. Known-benign pairs live in a reviewed baseline; a NEW pair is a
+    # candidate parser drop and fails the same hard gate as the forward rules.
+    residual_issues = lint_residual_keywords(
+        result["unique_abilities"], load_baseline()
+    )
+    clause_issues.extend(residual_issues)
     if clause_issues:
         print(
             f"CLAUSE LINTER: {len(clause_issues)} printed-clause/IR mismatches "
@@ -566,7 +573,7 @@ def main():
             print(f"  [{issue['rule']}] {issue['card']}: {issue['detail']}")
             print(f"      {issue['text']}")
         sys.exit(1)
-    print("Clause linter: 0 printed-clause/IR mismatches.")
+    print("Clause linter: 0 printed-clause/IR mismatches; 0 new residual qualifiers.")
 
     if not args.validate_only:
         with open(output_file, "w", encoding="utf-8") as f:

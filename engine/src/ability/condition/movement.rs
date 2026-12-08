@@ -11,6 +11,56 @@ use alloc::{
     vec::Vec,
 };
 
+/// Which zone currently holds `card_id`, or `None` when no zone does.
+///
+/// `None` is the honest answer for a card held in a transient buffer (a
+/// look-at pool, a resolver `ordered` list) and for a test fixture that seeds
+/// `recently_moved_cards` without moving anything. Callers must not read it as
+/// "the card is nowhere, so it is not where I expected".
+fn zone_holding(gs: &crate::game_state::GameState, card_id: i16) -> Option<&'static str> {
+    for player in [&gs.player1, &gs.player2] {
+        if player.waitroom.cards.contains(&card_id) {
+            return Some("waitroom");
+        }
+        if player.hand.cards.contains(&card_id) {
+            return Some("hand");
+        }
+        if player.stage.stage.contains(&card_id) {
+            return Some("stage");
+        }
+        if player.energy_zone.cards.contains(&card_id) {
+            return Some("energy_zone");
+        }
+        if player.main_deck.cards.contains(&card_id) {
+            return Some("main_deck");
+        }
+        if player.energy_deck.cards.contains(&card_id) {
+            return Some("energy_deck");
+        }
+        if player.live_card_zone.cards.contains(&card_id) {
+            return Some("live_card_zone");
+        }
+        if player.success_live_card_zone.cards.contains(&card_id) {
+            return Some("success_live_card_zone");
+        }
+        if player.exclusion_zone.cards.contains(&card_id) {
+            return Some("exclusion_zone");
+        }
+        if player
+            .stage
+            .under_cards
+            .iter()
+            .any(|under| under.contains(&card_id))
+        {
+            return Some("under_cards");
+        }
+    }
+    if gs.resolution_zone.cards.contains(&card_id) {
+        return Some("resolution_zone");
+    }
+    None
+}
+
 impl<'a> ConditionContext<'a> {
     pub(crate) fn resolve_moved_cards_source(
         &self,
@@ -146,6 +196,43 @@ impl<'a> ConditionContext<'a> {
         } else {
             moved_source
         };
+        // Owner gate for 「自分のカードが…」 / 「相手のカードが…」.
+        //
+        // The legacy `preceding_moved` path takes EVERY card that moved this
+        // turn (the enqueue snapshot, else `recently_moved_cards`) and never
+        // looked at `target`, so an 自動 watcher on `CardMoved → waitroom`
+        // fired for the OPPONENT's card as well. Observed on the real-deck
+        // arena sweep: the Q213 live-card eviction moved a p2 live card into
+        // p2's waitroom, p1's 葉月恋 (PL!SP-bp5-005-R＋, 「自分のカードが1枚
+        // 以上いずれかの領域から控え室に置かれるたび…それらのカードの中から1
+        // 枚手札に加える」) was enqueued with `trigger_moved_cards=[<p2 card>]`,
+        // this condition counted it as "moved", and the following
+        // those_cards→hand move placed it into p1's hand — while
+        // `remove_card_from_any_zone(p1, …)` found nothing to remove, because
+        // the card was in p2's zones. The same physical card then sat in
+        // `p1.hand` AND `p2.waitroom`.
+        //
+        // Only a POSITIVE ownership match on the OTHER player filters a card
+        // out: `owner_of_card` returns None for an in-flight card (or one in a
+        // deck), and those keep the historic behaviour. The anonymous `-1`
+        // energy pseudo-card has no owner either and is skipped explicitly.
+        let moved_source = if matches!(condition.get_target(), Some("self") | Some("opponent")) {
+            let target_player = self.resolve_condition_player(
+                condition.get_target().unwrap_or("self"),
+            );
+            moved_source
+                .into_iter()
+                .filter(|&cid| {
+                    cid < 0
+                        || self
+                            .game_state
+                            .owner_of_card(cid)
+                            .is_none_or(|owner| core::ptr::eq(owner, target_player))
+                })
+                .collect::<SmallVec<[i16; 8]>>()
+        } else {
+            moved_source
+        };
         // Determine destination zone for zone-transition filtering.
         // Prefer the explicit `destination` field (new pattern), then fall back
         // to inferring from locations (old pattern: location=source, locations contains dest).
@@ -163,6 +250,30 @@ impl<'a> ConditionContext<'a> {
         let moved_group_name = condition
             .get_group_names()
             .and_then(|g| g.first().map(|s| s.as_str()));
+        // 「〜に置かれる」 with ONLY `location` and no `locations` pair: the
+        // parser recorded the zone the card ENTERED. That reading is only
+        // sound for zones a card can be *placed into* — in this corpus
+        // `discard`/`waitroom` (PL!SP-bp5-005 ab#1 「…控え室に置かれるたび」,
+        // PL!HS-pb1-003 ab#1 「…控え室に置かれるたび」) and `energy_zone`
+        // (PL!N-bp7-029-L 「…エネルギー置き場に置いており」). `stage` is NOT
+        // one: PL!S-bp7-021-L records `location: "stage"` for
+        // 「自分のステージにメンバーが3人以上いる場合」, a state check.
+        //
+        // Without this, the `dest_zone` block below never runs for these
+        // conditions (dest_zone is None), so a `preceding_moved` count
+        // accepted ANY card that moved this turn. Observed on the real-deck
+        // arena sweep: the Q213 live-card eviction and the live-success
+        // placement both wake a 「控え室に置かれる」 watcher, p1's 葉月恋 then
+        // fired with `trigger_moved_cards=[<card in success_live_card_zone>]`
+        // and the following those_cards→hand move copied it into hand —
+        // PL!SP-bp4-026-L in `p1.hand` + `p1.success_live_card_zone`.
+        let placement_only_zone: Option<&str> = condition
+            .get_locations()
+            .is_none()
+            .then_some(())
+            .and_then(|()| condition.get_location())
+            .filter(|z| matches!(*z, "discard" | "waitroom" | "energy_zone"))
+            .filter(|_| super::is_moved_source(condition.get_source().unwrap_or("")));
         let moved_ids = moved_source
             .iter()
             .filter(|&&cid| {
@@ -284,6 +395,29 @@ impl<'a> ConditionContext<'a> {
                         }
                     }
                 }
+                // 「…控え室に置かれる」 must mean the card is IN the waitroom.
+                // Reject only a card that provably sits in some OTHER zone:
+                // `zone_holding` returns None for a card in no zone at all
+                // (a transient buffer, or a test fixture that seeds
+                // `recently_moved_cards` directly), and "unknown" must not be
+                // read as "not there".
+                if let Some(placed) = placement_only_zone {
+                    if let Some(actual) = zone_holding(self.game_state, cid) {
+                        let in_place = match placed {
+                            "discard" | "waitroom" => actual == "waitroom",
+                            other => actual == other,
+                        };
+                        if !in_place {
+                            log::debug!(
+                                "[PRECEDING_MOVED] reject card={} placed_zone={} but holding={}",
+                                cid,
+                                placed,
+                                actual
+                            );
+                            return false;
+                        }
+                    }
+                }
 
                 true
             })
@@ -321,12 +455,14 @@ impl<'a> ConditionContext<'a> {
             passed
         };
         log::debug!(
-                "[PRECEDING_MOVED] card_type={:?} prop={:?} hc={:?} negate={} actual={} op={:?} count={} -> {}",
+                "[PRECEDING_MOVED] target={:?} card_type={:?} prop={:?} hc={:?} negate={} actual={} ids={:?} op={:?} count={} -> {}",
+                condition.get_target(),
                 card_type,
                 condition.get_card_property(),
                 hc,
                 negate,
                 actual,
+                moved_ids,
                 condition.get_operator(),
                 count,
                 result

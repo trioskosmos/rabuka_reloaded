@@ -133,6 +133,46 @@ impl GameState {
         for &card_id in &self.player2_cheer_revealed_cards {
             account(card_id);
         }
+        // A 「好きな順番で」 deck-order prompt is answered ONE CARD PER ACTION:
+        // each answer removes that card from `looked_at_cards` and parks it in
+        // the resolver's `LookAndSelectStep::Order { ordered }` until the group
+        // is complete. Between those actions the card is in no zone and no
+        // reveal buffer, so the oracle must count the in-flight `ordered` list
+        // or it reports a lost card on every intermediate answer.
+        for entry in self.ability_queue.iter() {
+            let Some(resolver) = entry.resolver.as_ref() else {
+                continue;
+            };
+            // Every card the resolver is holding on the ability's behalf. The
+            // `account` closure only tops up below the expected count, so a
+            // card that is ALSO still in a zone (the common case) is not
+            // double-counted; the list may be generous without hiding a loss.
+            for &card_id in resolver.selection.cards.iter() {
+                account(card_id);
+            }
+            for &card_id in resolver.selection.moved_cards.iter() {
+                account(card_id);
+            }
+            for (card_id, _) in resolver.awaiting.stage_cards.iter() {
+                account(*card_id);
+            }
+            match &resolver.in_flight.execution_context {
+                crate::ability::types::ExecutionContext::LookAndSelect {
+                    step: crate::ability::types::LookAndSelectStep::Order { ordered, .. },
+                } => {
+                    for &card_id in ordered {
+                        account(card_id);
+                    }
+                }
+                // A card moved onto a full/partly-occupied stage is removed
+                // from its source zone FIRST and then parked here while the
+                // player answers the position prompt.
+                crate::ability::types::ExecutionContext::MoveCardsPosition { card_id, .. } => {
+                    account(*card_id);
+                }
+                _ => {}
+            }
+        }
         out
     }
 
@@ -223,8 +263,17 @@ impl GameState {
             let got = actual.get(&card_id).copied().unwrap_or(0);
             if got != want {
                 let where_it_is = self.card_location_labels(card_id);
+                // Per-copy ids can exceed the printed-card id space (the
+                // deck builder registers one id per copy), so the raw id alone
+                // does not name the card a human can look up. Include the
+                // print number in the failure message.
+                let card_no = self
+                    .card_database
+                    .get_card(card_id)
+                    .map(|card| &*card.card_no)
+                    .unwrap_or("<unknown>");
                 lines.push(format!(
-                    "card {card_id}: expected {want}, found {got} at {:?}",
+                    "card {card_id} ({card_no}): expected {want}, found {got} at {:?}",
                     where_it_is
                 ));
             }

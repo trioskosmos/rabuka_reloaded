@@ -430,6 +430,17 @@ impl super::TurnEngine {
                     game_state.current_phase = Phase::Active;
                     game_state.clear_card_movement_tracking();
                     game_state.check_expired_effects();
+                    // The live/performance window ends here, AFTER expiry drops
+                    // LiveEnd-scoped modifiers. `conservation.rs` cannot see a
+                    // flag that outlives its phase: a pending performance never
+                    // resumed, a yell flag left armed, a reveal buffer never
+                    // drained. Check the exact boundary so the leak is
+                    // attributed to the live that caused it, not to the first
+                    // ability of the next turn.
+                    if let Err(leaks) = game_state.check_phase_boundary_hygiene() {
+                        log::error!("[PHASE_HYGIENE] {leaks}");
+                        debug_assert!(false, "[PHASE_HYGIENE] {leaks}");
+                    }
                 }
                 _ => {}
             }

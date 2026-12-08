@@ -17,7 +17,9 @@ and any non-empty result is a hard failure.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from typing import Any, Iterable
 
 
@@ -270,3 +272,129 @@ def lint_clauses(unique_abilities: list[dict]) -> list[dict]:
         for rule in RULES:
             issues.extend(rule(ability, nodes))
     return sorted(issues, key=lambda issue: (issue["rule"], issue["card"]))
+
+
+# ---------------------------------------------------------------------------
+# Reverse / residual keyword scan
+# ---------------------------------------------------------------------------
+# The forward rules above only catch phrases somebody already thought to
+# write a rule for. Stay and Distortion were both discovered that way — but
+# the NEXT parser drop will contain a qualifier nobody has written a rule for
+# yet. This scan is the other direction: it flags a high-risk printed
+# qualifier whose parsed IR has NO plausible field at all. "Plausible" is
+# deliberately broad, so a benign phrasing that happens to be expressed by a
+# differently named field does not flood the report. Anything still unmatched
+# is either a real drop or a reviewed benign case, and the latter live in the
+# baseline file. A NEW unmatched pair fails the parser gate.
+
+RESIDUAL_EVIDENCE: dict[str, tuple[str, ...]] = {
+    "以外": ('"exclude_self"', '"exclude_group_names"', '"negation"', '"except"', '"other_than"', '"different"'),
+    "のみ": ('"only"', '"card_type"', '"location"', '"group_names"', '"restriction_type"', '"limit"'),
+    "それぞれ": ('"per_unit"', '"multiple_targets"', '"each"', '"per_card"', '"unit"'),
+    "異なる": ('"distinct"', '"different"', '"unit"', '"group_names"'),
+    "代わり": ('"instead"', '"replace"', '"yell_source"', '"followup"', '"alternate"'),
+    "一番上": ('"deck_top"', '"top"', '"position"', '"placement_order"'),
+    "一番下": ('"deck_bottom"', '"bottom"', '"position"', '"placement_order"'),
+    "倍": ('"multiplier"', '"double"', '"multiply"'),
+    "同じ": ('"same"', '"group_names"', '"card_type"', '"matching"'),
+    "このカードの": ('"self_target"', '"this_card"', '"source_card"'),
+    "相手の": ('"opponent"', '"target_player"', '"opponent_id"', '"both"'),
+}
+
+BASELINE_PATH = Path(__file__).with_name("residual_keyword_baseline.json")
+
+
+def residual_key(ability: dict, keyword: str) -> str:
+    """Stable identity for a reviewed (ability, qualifier) pair."""
+    return f"{_label(ability)}:{keyword}"
+
+
+def residual_unmatched(unique_abilities: list[dict]) -> list[tuple[str, dict]]:
+    """Every (key, ability) whose qualifier has no evidence field in the IR."""
+    out: list[tuple[str, dict]] = []
+    for ability in unique_abilities:
+        if ability.get("is_null"):
+            continue
+        text = ability.get("full_text") or ""
+        ir = json.dumps(
+            {k: ability[k] for k in ("cost", "effect") if k in ability},
+            ensure_ascii=False,
+        )
+        for keyword, evidence in RESIDUAL_EVIDENCE.items():
+            if keyword in text and not any(token in ir for token in evidence):
+                out.append((residual_key(ability, keyword), ability))
+    return out
+
+
+def lint_residual_keywords(
+    unique_abilities: list[dict], baseline: set[str]
+) -> list[dict]:
+    """Flag NEW qualifier/IR mismatches; reviewed ones are in `baseline`."""
+    issues = [
+        _issue(
+            "residual_keyword_unmatched",
+            ability,
+            f"「{key.rsplit(':', 1)[-1]}」 appears in full_text but no evidence field "
+            "was emitted (review it, then add the key to the baseline if benign)",
+        )
+        for key, ability in residual_unmatched(unique_abilities)
+        if key not in baseline
+    ]
+    return sorted(issues, key=lambda issue: (issue["rule"], issue["card"], issue["detail"]))
+
+
+def load_baseline(path: Path = BASELINE_PATH) -> set[str]:
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    return set(doc["reviewed"])
+
+
+def _residual_main() -> None:
+    """Standalone inspector: `python clause_linter.py [--update-baseline]`."""
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--abilities",
+        type=Path,
+        default=Path(__file__).parent.parent / "abilities.json",
+    )
+    parser.add_argument("--baseline", type=Path, default=BASELINE_PATH)
+    parser.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="rewrite the reviewed-exemption baseline from the current corpus",
+    )
+    args = parser.parse_args()
+    abilities = json.loads(args.abilities.read_text(encoding="utf-8"))["unique_abilities"]
+    if args.update_baseline:
+        keys = sorted({key for key, _ in residual_unmatched(abilities)})
+        args.baseline.write_text(
+            json.dumps(
+                {
+                    "note": (
+                        "Reviewed benign residual-qualifier matches. Each key is "
+                        "<first print label>:<keyword>. Regenerate with "
+                        "python cards/ability_extraction/clause_linter.py "
+                        "--update-baseline after reviewing new entries."
+                    ),
+                    "reviewed": keys,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        print(f"Residual baseline written: {len(keys)} reviewed pairs")
+        return
+    issues = lint_residual_keywords(abilities, load_baseline(args.baseline))
+    print(f"Residual keyword scan: {len(issues)} new unmatched pair(s)")
+    for issue in issues:
+        print(f"  [{issue['rule']}] {issue['card']}: {issue['detail']}")
+        print(f"      {issue['text']}")
+    raise SystemExit(1 if issues else 0)
+
+
+if __name__ == "__main__":
+    _residual_main()

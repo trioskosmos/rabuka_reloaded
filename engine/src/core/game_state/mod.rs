@@ -15,6 +15,7 @@
 mod abilities;
 pub use abilities::event_bus::GameEvent;
 mod conservation;
+mod hygiene;
 mod modifiers;
 mod state_changes;
 mod tracking;

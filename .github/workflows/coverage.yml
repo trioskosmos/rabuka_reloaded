@@ -6,11 +6,13 @@ on:
       - 'cards/abilities.json'
       - 'cards/cards.json'
       - 'cards/test_inventory.py'
+      - 'cards/certify_abilities.py'
       - 'cards/ability_docs_scripts/**'
       - 'cards/ability_extraction/**'
       - 'cards/compile_abilities.py'
       - 'cards/generate_condition_decoder.py'
       - 'cards/generate_effect_decoder.py'
+      - 'engine/tests/CERTIFIED_ABILITIES.json'
       - 'engine/tests/**'
       - 'engine/src/ability/**'
       - 'engine/src/core/card.rs'
@@ -20,11 +22,13 @@ on:
       - 'cards/abilities.json'
       - 'cards/cards.json'
       - 'cards/test_inventory.py'
+      - 'cards/certify_abilities.py'
       - 'cards/ability_docs_scripts/**'
       - 'cards/ability_extraction/**'
       - 'cards/compile_abilities.py'
       - 'cards/generate_condition_decoder.py'
       - 'cards/generate_effect_decoder.py'
+      - 'engine/tests/CERTIFIED_ABILITIES.json'
       - 'engine/tests/**'
       - 'engine/src/ability/**'
       - 'engine/src/core/card.rs'
@@ -50,6 +54,23 @@ jobs:
       - name: Validate parser round-trip against baseline
         run: |
           python cards/ability_extraction/extract_card_abilities.py --validate-only --check
+
+      # The clause linter is the forward direction of the parser gate: it
+      # asserts that specific high-risk Japanese clauses leave a field in the
+      # IR. `extract_card_abilities.py --validate-only` invokes it on the real
+      # corpus, but that only proves the rules pass — it cannot prove the
+      # rules themselves still fire. These unit tests pin each rule with a
+      # minimal synthetic ability, so a rule silently deleted (or weakened)
+      # fails CI even while the corpus stays green.
+      - name: Clause-linter rule tests
+        run: python cards/ability_extraction/tests/test_clause_linter.py
+
+      # Layer 3 of the certification system: a reviewed ability's IR hash and
+      # the hashes of the engine files its dispatch arm lives in must still
+      # match. An engine or parser edit that invalidates a past review must
+      # fail the merge instead of silently erasing the evidence.
+      - name: Certified abilities are still valid
+        run: python cards/certify_abilities.py --check
 
       - name: Generated decoders are fresh
         run: |

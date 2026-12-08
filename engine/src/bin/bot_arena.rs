@@ -363,6 +363,7 @@ fn replay_sequence(
     game: u32,
     deck1: &[String],
     deck2: &[String],
+    copy_id_base: Option<i16>,
     actions: &[Value],
 ) -> ArenaResult<ReplayOutcome> {
     let n1: Vec<String> = deck1.to_vec();
@@ -371,6 +372,7 @@ fn replay_sequence(
     // card IDs via Arc::make_mut, and building on a temporary clone registers
     // them on a deep copy that is thrown away, leaving dangling IDs (the
     // deal's energy zone came up empty and the first play offer was wrong).
+    let new_copy_id_base = db.next_id;
     let (t1, t2) = build_templates(db, &n1, &n2);
     let (engine_seed, _arena_seed) = game_seeds(base_seed, game);
     rabuka_engine::rng::seed(engine_seed);
@@ -395,6 +397,22 @@ fn replay_sequence(
         let action_value = recorded.get("action").cloned().unwrap_or(Value::Null);
         let mut action: game_setup::Action = serde_json::from_value(action_value.clone())
             .map_err(|e| format!("recorded action {k} does not deserialize: {e}"))?;
+        // Per-copy ids are assigned from a shared DB in `--batch`, so a recipe
+        // recorded there does not point at the same copies when rebuilt on a
+        // fresh DB. Shift every id at or above the recorded base by the same
+        // offset; template ids below the base are stable.
+        if let Some(old_base) = copy_id_base {
+            let delta = new_copy_id_base - old_base;
+            if delta != 0 {
+                if let Some(params) = action.parameters.as_mut() {
+                    if let Some(card_id) = params.card_id {
+                        if card_id >= old_base {
+                            params.card_id = Some(card_id + delta);
+                        }
+                    }
+                }
+            }
+        }
         // `stage_area_index` is `#[serde(skip)]` on ActionParameters, so
         // deserialization silently drops the lane the recorder re-injected
         // into the JSON (audit_action). Without it `stage_area_from_parameters`
@@ -412,10 +430,10 @@ fn replay_sequence(
             }
         }
         let legal = game_setup::generate_possible_actions(&gs);
-        // Legality comparison: fresh actions never serialize
-        // `stage_area_index` (serde skip), so drop the re-injected lane
-        // before matching — the lane is checked by execution, not here.
-        let mut match_value = action_value.clone();
+        // Legality comparison: serialize the REMAPPED action (batch recipes
+        // carry ids from a different DB), and drop `stage_area_index` because
+        // fresh actions never serialize that serde-skip field.
+        let mut match_value = serde_json::to_value(&action).unwrap_or(Value::Null);
         if let Some(obj) = match_value.get_mut("parameters").and_then(Value::as_object_mut) {
             obj.remove("stage_area_index");
         }
@@ -456,6 +474,7 @@ fn shrink_sequence(
     game: u32,
     deck1: &[String],
     deck2: &[String],
+    copy_id_base: Option<i16>,
     actions: &[Value],
 ) -> ArenaResult<(Vec<Value>, ReplayOutcome)> {
     let mut current: Vec<Value> = actions.to_vec();
@@ -463,14 +482,14 @@ fn shrink_sequence(
     while i < current.len() {
         let mut trial = current.clone();
         trial.remove(i);
-        let outcome = replay_sequence(db, base_seed, game, deck1, deck2, &trial)?;
+        let outcome = replay_sequence(db, base_seed, game, deck1, deck2, copy_id_base, &trial)?;
         if matches!(outcome, ReplayOutcome::Break { .. }) {
             current = trial; // keep the shorter sequence, retry the same index
         } else {
             i += 1;
         }
     }
-    let outcome = replay_sequence(db, base_seed, game, deck1, deck2, &current)?;
+    let outcome = replay_sequence(db, base_seed, game, deck1, deck2, copy_id_base, &current)?;
     Ok((current, outcome))
 }
 
@@ -480,6 +499,11 @@ fn replay_failure(path: &std::path::Path, db: &mut Arc<CardDatabase>) -> ArenaRe
     let game = doc["game"].as_u64().as_u32_or_err("game")?;
     let deck1: Vec<String> = serde_json::from_value(doc["deck1"].clone())?;
     let deck2: Vec<String> = serde_json::from_value(doc["deck2"].clone())?;
+    // Recipes written before `copy_id_base` existed have no remap; they were
+    // recorded against a fresh DB, which is what replay builds anyway.
+    let copy_id_base = doc["copy_id_base"]
+        .as_i64()
+        .and_then(|v| i16::try_from(v).ok());
     let actions: Vec<Value> = serde_json::from_value(doc["actions"].clone())?;
     eprintln!(
         "REPLAY game={game} base_seed={base_seed} actions={} decks {}/{} entries",
@@ -487,13 +511,13 @@ fn replay_failure(path: &std::path::Path, db: &mut Arc<CardDatabase>) -> ArenaRe
         deck1.len(),
         deck2.len()
     );
-    match replay_sequence(db, base_seed, game, &deck1, &deck2, &actions)? {
+    match replay_sequence(db, base_seed, game, &deck1, &deck2, copy_id_base, &actions)? {
         ReplayOutcome::Break { at, error } => {
             eprintln!("REPLAY reproduced: conservation broke after {at} actions");
             eprintln!("REPLAY {error}");
             eprintln!("REPLAY minimizing (one removal per trial, order preserved)…");
             let (shrunk, outcome) =
-                shrink_sequence(db, base_seed, game, &deck1, &deck2, &actions)?;
+                shrink_sequence(db, base_seed, game, &deck1, &deck2, copy_id_base, &actions)?;
             let at = match outcome {
                 ReplayOutcome::Break { at, error } => {
                     eprintln!("REPLAY minimized break after {at} actions: {error}");
@@ -2300,6 +2324,11 @@ struct Matchup<'a> {
     /// the deck names.
     deck_nums1: &'a [String],
     deck_nums2: &'a [String],
+    /// First per-copy card id handed out for this matchup. In `--batch` the
+    /// card DB is shared across jobs, so ids are NOT reproducible from a fresh
+    /// DB; the recipe records this base and replay shifts every recorded
+    /// `card_id` by `new_base - old_base`.
+    copy_id_base: i16,
 }
 
 /// One finished game as pure data - the unit lanes hand back and the merge
@@ -2407,6 +2436,7 @@ fn play_game(game: u32, m: &Matchup) -> ArenaResult<GameRecord> {
         "game": game,
         "deck1": m.deck_nums1,
         "deck2": m.deck_nums2,
+        "copy_id_base": m.copy_id_base,
     }));
     let mut captured_turns = std::collections::HashSet::new();
     let mut end_reason = "iteration_cap";
@@ -3257,6 +3287,7 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
         let s = job.get("seed").and_then(Value::as_u64).map(|x| x as u32).unwrap_or(def_seed);
         let j = job.get("jobs").and_then(Value::as_u64).map(|x| x as usize).unwrap_or(def_jobs);
 
+        let copy_id_base = db.next_id;
         let (t1, t2) = build_templates(&mut db, &n1, &n2);
         let job_options = Options {
             p1,
@@ -3298,6 +3329,7 @@ fn run_batch_jobs(options: &Options) -> ArenaResult<()> {
             deck_name: id,
             deck_nums1: &n1,
             deck_nums2: &n2,
+            copy_id_base,
         };
         let mut audit = None;
         let stats = run_and_merge(&job_options, &m, &mut audit)?;
@@ -3496,6 +3528,7 @@ fn main() -> ArenaResult<()> {
             nums2.iter().collect::<std::collections::HashSet<_>>().len()
         );
     }
+    let copy_id_base = db.next_id;
     let (t1, t2) = build_templates(&mut db, &nums, &nums2);
     if let Some(ref mut network) = neural {
         if network.card_attrs.iter().all(|&x| x == 0.0) {
@@ -3532,6 +3565,7 @@ fn main() -> ArenaResult<()> {
         deck_name,
         deck_nums1: &nums,
         deck_nums2: &nums2,
+        copy_id_base,
     };
     let RunStats {
         games,

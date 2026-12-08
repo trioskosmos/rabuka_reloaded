@@ -67,6 +67,17 @@ jobs:
         working-directory: engine
         run: cargo test --test run_all --locked
 
+      # Permanent card-conservation merge gate. DecisionAudit checks the
+      # physical card multiset on BOTH sides of every action, not just at the
+      # end of a game; a break aborts the game and `main` returns Err, so this
+      # step fails the job. Fixed seed/count = a reproducible 8-game sweep;
+      # --jobs 4 keeps the smoke small. The first bug this caught (恋's
+      # in-place reveal drained to the waitroom) was invisible to the unit
+      # suite and only showed up in a real game loop.
+      - name: Seeded conservation smoke (bot_arena)
+        working-directory: engine
+        run: cargo run --locked --bin bot_arena -- --games 8 --seed 1 --jobs 4
+
       # The default-feature gate above NEVER COMPILES the json_path_test code:
       # the bytecode-vs-JSON deep-compare oracle
       # (test_modules/characterization/bytecode_deep_compare_test.rs) is
