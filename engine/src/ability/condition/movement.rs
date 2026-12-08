@@ -25,6 +25,20 @@ impl<'a> ConditionContext<'a> {
     /// moving anything); the last entry wins, because a copy id can
     /// legitimately move more than once in a batch.
     fn moved_fact(&self, cid: i16) -> Option<crate::types::MovedCard> {
+        // Enqueue-time snapshot first: when two watchers (e.g. 2x 葉月恋)
+        // trigger on the same mill and the first returns a card to hand, the
+        // live batch now describes a hand move — the second watcher MUST still
+        // see the typed fact from when it triggered.
+        if let Some(entries) = self
+            .game_state
+            .ability_queue
+            .current_entry()
+            .and_then(|e| e.trigger_moved_typed.as_ref())
+        {
+            if let Some(found) = entries.iter().rev().find(|m| m.card_id == cid) {
+                return Some(*found);
+            }
+        }
         self.game_state
             .recently_moved_typed()
             .and_then(|entries| entries.iter().rev().find(|m| m.card_id == cid).copied())

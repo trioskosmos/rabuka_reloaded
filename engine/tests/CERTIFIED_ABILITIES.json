@@ -26,7 +26,7 @@
       "trigger": "自動",
       "ir_hash": "1a4c81c0e2e0faa181e0cab43d0060ddadf8f847899ccbb928a57129a0251279",
       "engine": {
-        "engine/src/ability/condition/movement.rs": "f203b86b115db563f77b5dbd66242364a8b0daa9d96279ed882582e5d613cf0c",
+        "engine/src/ability/condition/movement.rs": "2903dd900769f3e01da103912fa73d93f054a9bd586235240b7bbffac488b3a7",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb"
       },
       "checks": [
@@ -39,7 +39,7 @@
         "engine/tests/test_modules/rules/bp08_sections/stay_test.rs"
       ],
       "certified_at": "2026-12-08",
-      "note": "Stay: 控え室からライブカード置き場に置かれたとき needs source AND destination; -3 to own heart00. Re-reviewed after the preceding_moved owner gate + placement-zone guard: this arm has no target and no location, so neither applies."
+      "note": "Stay: source+destination check; re-verified after moved_fact reads trigger_moved_typed snapshot (Stay has no target/location, unaffected)"
     },
     "1077": {
       "card_no": "PL!SP-pb2-048-L",

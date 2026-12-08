@@ -126,6 +126,13 @@ pub struct AbilityQueueEntry {
     /// recently_moved_cards at enqueue time). Used by source:"those_cards"
     /// to resolve to only the trigger cards, not the full discard pile.
     pub trigger_moved_cards: Option<SmallVec<[i16; 4]>>,
+    /// Enqueue-time typed twin of `trigger_moved_cards` carrying `(card_id,
+    /// owner_seat, from, to)`. Read first by `ConditionContext::moved_fact` so
+    /// a second queued watcher on the same mill still sees the original
+    /// `DeckTop -> Discard` fact even after the first watcher returns a card to
+    /// hand (overwriting the live `recently_moved` batch).
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub trigger_moved_typed: Option<SmallVec<[crate::types::MovedCard; 4]>>,
     /// Snapshot of `recently_appeared_cards` at enqueue time. The mirror of
     /// `trigger_moved_cards` for APPEARANCE events: a card played to stage
     /// records an appearance but NO movement, so `trigger_moved_cards` is empty
@@ -249,6 +256,7 @@ impl AbilityQueueEntry {
             pending_actions: Vec::new(),
             resolver: None,
             trigger_moved_cards: None,
+            trigger_moved_typed: None,
             trigger_appeared_cards: SmallVec::new(),
             triggering_member_id: None,
             snapshot_movements: SmallVec::new(),

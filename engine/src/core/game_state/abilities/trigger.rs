@@ -307,6 +307,7 @@ impl GameState {
             pending_actions: Vec::new(),
             resolver: None,
             trigger_moved_cards,
+            trigger_moved_typed,
             // Enqueue-time snapshot of the appearance batch. This is the single
             // central capture point: every ability queue entry is built here, so
             // the snapshot always reflects the event that triggered THIS entry.

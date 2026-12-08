@@ -30,6 +30,7 @@ use rabuka_engine::ability::queue::*;
             optional_cost_result: None,
             choice_player_id: None,
             trigger_moved_cards: None,
+            trigger_moved_typed: None,
             trigger_appeared_cards: SmallVec::new(),
             pending_actions: Vec::new(),
             resolver: None,

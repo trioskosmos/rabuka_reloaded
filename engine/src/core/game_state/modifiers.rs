@@ -2696,8 +2696,22 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
             dest_zone: dst_id,
             // Recorded here, once, from the zones the card now occupies —
             // the only moment where "whose card is this" is unambiguous and
-            // cheap. Watchers must never re-derive it.
-            owner_seat: self.locate_card(moved_card_id).map(|(seat, _)| seat),
+            // cheap. Prefer non-deck physical zones (`owner_of_card`) so an
+            // aliased copy sitting in the other player's main_deck cannot
+            // shadow a card that hasn't been pushed to its destination yet;
+            // fall back to `cause_player_id` when known, then `locate_card`.
+            owner_seat: self
+                .owner_of_card(moved_card_id)
+                .map(|p| if core::ptr::eq(p, &self.player1) { 0 } else { 1 })
+                .or_else(|| {
+                    if cause_player_id == self.player1.id || cause_player_id == "p1" {
+                        Some(0)
+                    } else if cause_player_id == self.player2.id || cause_player_id == "p2" {
+                        Some(1)
+                    } else {
+                        self.locate_card(moved_card_id).map(|(seat, _)| seat)
+                    }
+                }),
             cause_card_id,
             // `ArcStr`, not `String`. This runs once per card movement and the event built here is
         // cloned into `batch_movements` and `turn_movements` (plus `turn_area_movements` for
