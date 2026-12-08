@@ -437,6 +437,25 @@
       ],
       "certified_at": "2026-12-08",
       "note": "自動 (success-zone, <=1 card there): look 4, take 1 muse member, rest to waitroom. Driven by REAL event-bus dispatch in q330_q332_success_zone_trigger_test.rs (LiveVictoryDetermination walk -> SelectLiveSuccess prompt -> look-4 SelectCard); credited via @covers trigger-override annotation since the synthetic-call regex cannot see real dispatch. Includes >1-card condition boundary and failed-performance negative. Q332 ab#1 live-start tree remains deliberately open (parser encoding gap, ver109_bp08_test.rs)."
+    },
+    "318": {
+      "card_no": "PL!-pb1-001-R",
+      "trigger": "起動",
+      "ir_hash": "c96fed0d270fd809db812d861afddba5a7045b0918f21f358577082d9d4fa17d",
+      "engine": {
+        "engine/src/ability/compound/conditional_on.rs": "7364e105fbf416a2afd1ecea8c2b059a2efd23f6f5dbef9135f533b3d61fb87e"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/reveal_from_deck_until_chosen_type_found_test.rs"
+      ],
+      "certified_at": "2026-12-08",
+      "note": "起動 (center, turn-1/turn): rest self + 1 hand to waitroom; choose live card OR cost>=10 member (exclude self); reveal deck top one-by-one until chosen type appears; take it to hand, sweep other revealed to waitroom. Driven by REAL activation (ActionType::UseAbility -> cost -> or_card_types choice -> reveal-until) in reveal_from_deck_until_chosen_type_found_test.rs; credited via @covers trigger-override annotation since the synthetic-call regex cannot see real activation dispatch."
     }
   }
 }

@@ -1,4 +1,9 @@
 /// Tests for PL!-pb1-001-R (高坂穂乃果) ab#0 — Q166, Q167
+///
+/// @covers PL!-pb1-001-R trigger = 起動
+/// (Credits the ratchet: the 起動 below is driven by a REAL activation —
+/// `ActionType::UseAbility` → hand-discard cost → card-type choice →
+/// reveal-until — which the synthetic-call regex cannot see.)
 use crate::helpers::*;
 use rabuka_engine::game_setup::ActionType;
 use rabuka_engine::turn::TurnEngine;
