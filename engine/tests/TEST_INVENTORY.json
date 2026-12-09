@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T14:42:04.069369+00:00",
+  "generated_at": "2026-12-09T14:51:26.778754+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1203,
-  "n_tests": 5284,
+  "n_files": 1204,
+  "n_tests": 5286,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1017,
+  "trigger_driven_count": 1018,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1017,
+  "behavioural_count": 1018,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -352,9 +352,6 @@
     ],
     "76": [
       "PL!HS-bp6-006/ライブ成功時"
-    ],
-    "113": [
-      "PL!N-bp7-007/ライブ成功時"
     ],
     "123": [
       "PL!N-bp8-005/起動"
@@ -1648,7 +1645,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5284,
+  "n_test_fns_parsed": 5286,
   "abilities": [
     {
       "idx": 0,
@@ -11914,6 +11911,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ成功時",
         "常時"
       ],
       "trigger_path_verified": true,
@@ -11924,6 +11922,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/conditional/zone_source/discard_placed_group_live_or_blade_condition_test.rs",
+        "engine/tests/test_modules/effects/energy/under_member/live_success_energy_deck_under_setsuna_bp7_007_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_under_member_energy_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/setsuna_under_member_and_energy_over_six_constant_hearts_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_shuffle_group_members_heart01_test.rs"
@@ -11950,6 +11949,7 @@
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
+        "failed_live_places_no_energy_under_member",
         "kanata_another_groups_blade_heart_less_member_does_not_offer_choice",
         "kanata_cost_mills_top_three",
         "kanata_live_card_in_discard_offers_choice",
@@ -11957,10 +11957,9 @@
         "kanata_member_without_blade_heart_offers_choice",
         "kanata_no_matching_card_does_not_offer_choice",
         "kanata_option_activate_two_energy",
-        "kanata_option_gain_blade_two",
-        "kanata_preexisting_live_in_discard_does_not_count"
+        "kanata_option_gain_blade_two"
       ],
-      "covering_test_count": 33,
+      "covering_test_count": 35,
       "direct_tests": [
         "ab0_only_energy_under_counts",
         "ab0_two_energy_under_two_heart",
@@ -11980,11 +11979,13 @@
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
+        "failed_live_places_no_energy_under_member",
         "kanata_member_with_blade_heart_does_not_offer_choice",
+        "live_success_places_one_energy_under_the_member",
         "the_fixture_invariants_hold",
         "two_under_member_energies_grant_two_heart02"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12011,6 +12012,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ成功時",
         "常時"
       ],
       "trigger_path_verified": true,
@@ -12021,6 +12023,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/conditional/zone_source/discard_placed_group_live_or_blade_condition_test.rs",
+        "engine/tests/test_modules/effects/energy/under_member/live_success_energy_deck_under_setsuna_bp7_007_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_under_member_energy_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/setsuna_under_member_and_energy_over_six_constant_hearts_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_shuffle_group_members_heart01_test.rs"
@@ -12047,6 +12050,7 @@
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
+        "failed_live_places_no_energy_under_member",
         "kanata_another_groups_blade_heart_less_member_does_not_offer_choice",
         "kanata_cost_mills_top_three",
         "kanata_live_card_in_discard_offers_choice",
@@ -12054,10 +12058,9 @@
         "kanata_member_without_blade_heart_offers_choice",
         "kanata_no_matching_card_does_not_offer_choice",
         "kanata_option_activate_two_energy",
-        "kanata_option_gain_blade_two",
-        "kanata_preexisting_live_in_discard_does_not_count"
+        "kanata_option_gain_blade_two"
       ],
-      "covering_test_count": 33,
+      "covering_test_count": 35,
       "direct_tests": [
         "ab0_only_energy_under_counts",
         "ab0_two_energy_under_two_heart",
@@ -12077,11 +12080,13 @@
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
+        "failed_live_places_no_energy_under_member",
         "kanata_member_with_blade_heart_does_not_offer_choice",
+        "live_success_places_one_energy_under_the_member",
         "the_fixture_invariants_hold",
         "two_under_member_energies_grant_two_heart02"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12107,15 +12112,18 @@
       "base": "PL!N-bp7-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/conditional/zone_source/discard_placed_group_live_or_blade_condition_test.rs",
+        "engine/tests/test_modules/effects/energy/under_member/live_success_energy_deck_under_setsuna_bp7_007_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_under_member_energy_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/setsuna_under_member_and_energy_over_six_constant_hearts_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_shuffle_group_members_heart01_test.rs"
@@ -12142,6 +12150,7 @@
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
+        "failed_live_places_no_energy_under_member",
         "kanata_another_groups_blade_heart_less_member_does_not_offer_choice",
         "kanata_cost_mills_top_three",
         "kanata_live_card_in_discard_offers_choice",
@@ -12149,10 +12158,9 @@
         "kanata_member_without_blade_heart_offers_choice",
         "kanata_no_matching_card_does_not_offer_choice",
         "kanata_option_activate_two_energy",
-        "kanata_option_gain_blade_two",
-        "kanata_preexisting_live_in_discard_does_not_count"
+        "kanata_option_gain_blade_two"
       ],
-      "covering_test_count": 33,
+      "covering_test_count": 35,
       "direct_tests": [
         "ab0_only_energy_under_counts",
         "ab0_two_energy_under_two_heart",
@@ -12172,11 +12180,13 @@
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
+        "failed_live_places_no_energy_under_member",
         "kanata_member_with_blade_heart_does_not_offer_choice",
+        "live_success_places_one_energy_under_the_member",
         "the_fixture_invariants_hold",
         "two_under_member_energies_grant_two_heart02"
       ],
-      "direct_test_count": 21,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -18249,6 +18259,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/energy/under_member/live_success_energy_deck_under_setsuna_bp7_007_real_live_test.rs",
         "engine/tests/test_modules/effects/state/energy_state/live_success_energy_advantage_activates_six_pl_sp_bp7_007_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp7_q280_energy_do_not_activate_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
@@ -18261,10 +18272,12 @@
         "bp4_023_live_success_draws_when_surplus_heart01_exists",
         "bp5_020_live_start_reduces_required_hearts_from_center_heart03",
         "equal_energy_does_not_activate_anything",
+        "failed_live_places_no_energy_under_member",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
+        "live_success_places_one_energy_under_the_member",
         "live_success_with_more_energy_activates_six_energy",
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
         "n_sd2_001_activation_recovers_a_nijigaku_live_with_two_energy",
@@ -18281,11 +18294,9 @@
         "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
         "pr012_activation_waits_discards_one_and_draws_one",
         "q280_active_phase_excludes_flagged_energy",
-        "q280_already_active_restricted_energy_is_not_deactivated",
-        "q280_live_success_flags_placed_energy_not_member",
-        "q280_mei_activation_then_payment_keeps_next_phase_restriction"
+        "q280_already_active_restricted_energy_is_not_deactivated"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 43,
       "direct_tests": [
         "equal_energy_does_not_activate_anything",
         "live_success_with_more_energy_activates_six_energy",
@@ -18332,6 +18343,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/energy/under_member/live_success_energy_deck_under_setsuna_bp7_007_real_live_test.rs",
         "engine/tests/test_modules/effects/state/energy_state/live_success_energy_advantage_activates_six_pl_sp_bp7_007_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp7_q280_energy_do_not_activate_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
@@ -18344,10 +18356,12 @@
         "bp4_023_live_success_draws_when_surplus_heart01_exists",
         "bp5_020_live_start_reduces_required_hearts_from_center_heart03",
         "equal_energy_does_not_activate_anything",
+        "failed_live_places_no_energy_under_member",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
+        "live_success_places_one_energy_under_the_member",
         "live_success_with_more_energy_activates_six_energy",
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
         "n_sd2_001_activation_recovers_a_nijigaku_live_with_two_energy",
@@ -18364,11 +18378,9 @@
         "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
         "pr012_activation_waits_discards_one_and_draws_one",
         "q280_active_phase_excludes_flagged_energy",
-        "q280_already_active_restricted_energy_is_not_deactivated",
-        "q280_live_success_flags_placed_energy_not_member",
-        "q280_mei_activation_then_payment_keeps_next_phase_restriction"
+        "q280_already_active_restricted_energy_is_not_deactivated"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 43,
       "direct_tests": [
         "equal_energy_does_not_activate_anything",
         "live_success_with_more_energy_activates_six_energy",
@@ -18415,6 +18427,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/energy/under_member/live_success_energy_deck_under_setsuna_bp7_007_real_live_test.rs",
         "engine/tests/test_modules/effects/state/energy_state/live_success_energy_advantage_activates_six_pl_sp_bp7_007_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp7_q280_energy_do_not_activate_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
@@ -18427,10 +18440,12 @@
         "bp4_023_live_success_draws_when_surplus_heart01_exists",
         "bp5_020_live_start_reduces_required_hearts_from_center_heart03",
         "equal_energy_does_not_activate_anything",
+        "failed_live_places_no_energy_under_member",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
+        "live_success_places_one_energy_under_the_member",
         "live_success_with_more_energy_activates_six_energy",
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
         "n_sd2_001_activation_recovers_a_nijigaku_live_with_two_energy",
@@ -18447,11 +18462,9 @@
         "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
         "pr012_activation_waits_discards_one_and_draws_one",
         "q280_active_phase_excludes_flagged_energy",
-        "q280_already_active_restricted_energy_is_not_deactivated",
-        "q280_live_success_flags_placed_energy_not_member",
-        "q280_mei_activation_then_payment_keeps_next_phase_restriction"
+        "q280_already_active_restricted_energy_is_not_deactivated"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 43,
       "direct_tests": [
         "equal_energy_does_not_activate_anything",
         "live_success_with_more_energy_activates_six_energy",
@@ -68501,21 +68514,25 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/condition_and_effect/stage_heart02_score_requirement_pl_n_bp5_028_l_test.rs",
-        "engine/tests/test_modules/effects/energy/live_success_energy_deck_wait_both_setsuna_bp4_007_real_live_test.rs"
+        "engine/tests/test_modules/effects/energy/live_success_energy_deck_wait_both_setsuna_bp4_007_real_live_test.rs",
+        "engine/tests/test_modules/effects/energy/under_member/live_success_energy_deck_under_setsuna_bp7_007_real_live_test.rs"
       ],
       "covering_tests": [
         "failed_live_places_no_energy",
+        "failed_live_places_no_energy_under_member",
+        "live_success_places_one_energy_under_the_member",
         "live_success_places_one_wait_energy_for_both_players",
         "pl_n_bp5_028_l_live_start_heart02_member_grants_score_and_heart02_requirement",
         "pl_n_bp5_028_l_wrong_group_member_does_not_trigger"
       ],
-      "covering_test_count": 4,
+      "covering_test_count": 6,
       "direct_tests": [
+        "live_success_places_one_energy_under_the_member",
         "live_success_places_one_wait_energy_for_both_players",
         "pl_n_bp5_028_l_live_start_heart02_member_grants_score_and_heart02_requirement",
         "pl_n_bp5_028_l_wrong_group_member_does_not_trigger"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

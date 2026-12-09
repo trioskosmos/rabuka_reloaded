@@ -189,7 +189,7 @@ Triggers: ライブ開始時 — 69/69 L0-covered.
 | `PL!HS-bp2-005` | L2+choice | 48 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}支払ってもよい：自分のステージのエリアすべてにメンバーが登場している場合、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.pn |
 | `PL!HS-bp6-025` | L2+choice | 45 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、自分のステージにいる『蓮ノ空』のメンバー1人は、{{heart_05.png/heart05}}を得る。 |
 | `PL!N-bp5-007` | L2+choice | 43 | {{live_start.png/ライブ開始時}}自分と相手の成功ライブカード置き場にあるカードの枚数が同じ場合、ライブ終了時まで、{{heart_02.png/heart02}}{{heart_02.png/heart02}}を得る。 |
-| `PL!SP-bp7-007` | L2+choice | 41 | {{live_start.png/ライブ開始時}}エネルギー置き場にあるエネルギー2枚をエネルギーデッキに置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.pn |
+| `PL!SP-bp7-007` | L2+choice | 43 | {{live_start.png/ライブ開始時}}エネルギー置き場にあるエネルギー2枚をエネルギーデッキに置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.pn |
 | `PL!N-bp7-003` | L2+choice | 38 | {{live_start.png/ライブ開始時}}ライブ終了時まで、このメンバーの下に置かれている名前の異なるメンバーカード1枚につき、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!N-bp5-013` | L2+choice | 36 | {{live_start.png/ライブ開始時}}自分のステージにエネルギーカードが下にあるメンバーがいる場合、ライブ終了時まで、{{heart_01.png/heart01}}を得る。 |
 | `PL!S-bp5-016` | L2+choice | 36 | {{live_start.png/ライブ開始時}}相手のステージにいるすべてのメンバーのそれぞれのコストよりコストが高いメンバーが自分のステージにいる場合、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレー |
@@ -435,7 +435,7 @@ Triggers: 常時 — 52/52 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!N-bp7-007` | L2+choice | 33 | {{jyouji.png/常時}}自分のエネルギーが6枚より多いかぎり、その差に等しい数の{{heart_02.png/heart02}}を得る。 |
+| `PL!N-bp7-007` | L2+choice | 35 | {{jyouji.png/常時}}自分のエネルギーが6枚より多いかぎり、その差に等しい数の{{heart_02.png/heart02}}を得る。 |
 
 ### variant: {'text': '自分のエネルギーが相手より多いかぎり', 'target': 'self', 'resource_type': 'energy', 'operator': '>', 'comparison_target': 'opponent', 'type': 'comparison_condition'} — 2 abilities
 
@@ -933,7 +933,7 @@ Triggers: ライブ成功時 — 28/28 L0-covered.
 | `PL!S-bp2-024` | L2+choice | 137 | {{live_success.png/ライブ成功時}}カードを2枚引き、手札を1枚控え室に置く。 |
 | `PL!S-bp6-024` | L2+choice | 46 | {{live_success.png/ライブ成功時}}ライブ終了時まで、相手は余剰ハートをすべて失う。これにより相手が余剰ハートを2つ以上失っている場合、このカードのスコアを＋１する。 |
 | `PL!N-bp5-007` | L2+choice | 43 | {{live_success.png/ライブ成功時}}自分が余剰ハートを1つ以上持っている場合、カードを2枚引き、手札を1枚控え室に置く。 |
-| `PL!SP-bp7-007` | L2+choice | 41 | {{live_success.png/ライブ成功時}}自分のエネルギーデッキから、エネルギーカードを2枚ウェイト状態で置く。それらのエネルギーカードは、次のターンのアクティブフェイズにアクティブしない。 |
+| `PL!SP-bp7-007` | L2+choice | 43 | {{live_success.png/ライブ成功時}}自分のエネルギーデッキから、エネルギーカードを2枚ウェイト状態で置く。それらのエネルギーカードは、次のターンのアクティブフェイズにアクティブしない。 |
 | `PL!N-bp5-010` | L2+choice | 35 | {{live_success.png/ライブ成功時}}自分が余剰ハートを持たない場合、ライブの合計スコアを＋１する。自分が余剰ハートを2つ以上持つ場合、ライブの合計スコアを－１する。この効果ではライブの合計スコアは０未満にはならない。 |
 | `PL!-bp6-023` | L2+choice | 35 | {{live_success.png/ライブ成功時}}カードを1枚引く。自分の成功ライブカード置き場に『μ's』のカードがある場合、さらにカードを1枚引く。 |
 | `PL!SP-bp5-027` | L2+choice | 23 | {{live_success.png/ライブ成功時}}自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置いてもよい。そうした場合、相手はカードを1枚引く。 |
@@ -1009,7 +1009,7 @@ Triggers: 常時 — 26/26 L0-covered.
 | `PL!-bp5-111` | L2+choice | 40 | {{jyouji.png/常時}}自分のステージにいるこのメンバー以外の『A-RISE』のメンバー1人につき、{{heart_05.png/heart05}}を得る。 |
 | `PL!-pb1-002` | L2+choice | 39 | {{jyouji.png/常時}}相手のステージにいるウェイト状態のメンバー1人につき、{{heart_06.png/heart06}}を得る。 |
 | `PL!N-pb1-011` | L2+choice | 38 | {{jyouji.png/常時}}このメンバーの下にあるエネルギーカード1枚につき、{{icon_blade.png/ブレード}}を得る。 |
-| `PL!N-bp7-007` | L2+choice | 33 | {{jyouji.png/常時}}このメンバーの下にあるエネルギーカード1枚につき、{{heart_02.png/heart02}}を得る。 |
+| `PL!N-bp7-007` | L2+choice | 35 | {{jyouji.png/常時}}このメンバーの下にあるエネルギーカード1枚につき、{{heart_02.png/heart02}}を得る。 |
 | `PL!S-bp7-005` | L2+choice | 29 | {{jyouji.png/常時}}自分のステージにいる、メンバーカードが下に置かれている『Aqours』のメンバーは、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!-pb2-025` | L2+choice | 27 | {{jyouji.png/常時}}自分の成功ライブカード置き場にある『lily white』のカード1枚につき、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!-pb2-011` | L2+choice | 19 | {{jyouji.png/常時}}このメンバーの下に置かれている『BiBi』のメンバーカード1枚につき、{{icon_blade.png/ブレード}}を得る。 |
@@ -1596,7 +1596,7 @@ Triggers: ライブ成功時 — 3/3 L0-covered.
 | Card | Depth | Tests | Text |
 |---|---|---|---|
 | `PL!-bp6-003` | L2+choice | 46 | {{live_success.png/ライブ成功時}}このメンバーの下にあるコスト2以下の『μ's』のメンバーカードを1枚、メンバーのいないエリアに登場させてもよい。 |
-| `PL!N-bp7-007` | L2+choice | 33 | {{live_success.png/ライブ成功時}}自分のエネルギーデッキから、エネルギーカード1枚をこのメンバーの下に置く。 |
+| `PL!N-bp7-007` | L2+choice | 35 | {{live_success.png/ライブ成功時}}自分のエネルギーデッキから、エネルギーカード1枚をこのメンバーの下に置く。 |
 | `PL!N-bp5-012` | L2+choice | 21 | {{live_success.png/ライブ成功時}}ライブの合計スコアが相手より高い場合、自分のエネルギーデッキから、このメンバーの下にあるエネルギーカードの枚数に1を足した枚数のエネルギーカードをウェイト状態で置く。 |
 
 ## other:常時:gain_ability
@@ -1807,7 +1807,7 @@ Triggers: ライブ成功時 — 2/2 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!SP-bp7-007` | L2+choice | 41 | {{live_success.png/ライブ成功時}}自分のエネルギーが相手より多い場合、エネルギーを6枚アクティブにする。 |
+| `PL!SP-bp7-007` | L2+choice | 43 | {{live_success.png/ライブ成功時}}自分のエネルギーが相手より多い場合、エネルギーを6枚アクティブにする。 |
 | `PL!N-bp5-006` | L2+choice | 5 | {{live_success.png/ライブ成功時}}自分のステージにこのメンバー以外のメンバーがいる場合、このメンバーをウェイトにする。 |
 
 ## other:常時:modify_required_hearts

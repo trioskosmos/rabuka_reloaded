@@ -49,8 +49,8 @@ fn walk_live_with(live_no: &str) -> Walk {
 
     // Both energy decks seeded distinctly is impossible (shared template id),
     // so seed different counts and assert deltas rather than identities.
-    fill_energy_deck(&mut game, 1, 4);
-    fill_energy_deck(&mut game, 2, 4);
+    fill_energy_deck(&mut game, 0, 4); // seat 0 = player1
+    fill_energy_deck(&mut game, 1, 4); // seat 1 = player2
 
     let live = game.id(live_no);
     game.assert_card_identity(live, live_no);
@@ -100,15 +100,15 @@ fn active_count(game: &TestGame, player: u8) -> u8 {
 #[test]
 fn live_success_places_one_wait_energy_for_both_players() {
     let mut w = walk_live();
-    let (p1_deck_before, p1_zone_before) = energy_count(&w.game, 1);
-    let (p2_deck_before, p2_zone_before) = energy_count(&w.game, 2);
-    let p1_active_before = active_count(&w.game, 1);
-    let p2_active_before = active_count(&w.game, 2);
+    let (p1_deck_before, p1_zone_before) = energy_count(&w.game, 0);
+    let (p2_deck_before, p2_zone_before) = energy_count(&w.game, 1);
+    let p1_active_before = active_count(&w.game, 0);
+    let p2_active_before = active_count(&w.game, 1);
 
     finish_success(&mut w.game);
 
-    let (p1_deck_after, p1_zone_after) = energy_count(&w.game, 1);
-    let (p2_deck_after, p2_zone_after) = energy_count(&w.game, 2);
+    let (p1_deck_after, p1_zone_after) = energy_count(&w.game, 0);
+    let (p2_deck_after, p2_zone_after) = energy_count(&w.game, 1);
     assert_eq!(
         p1_deck_after,
         p1_deck_before - 1,
@@ -130,12 +130,12 @@ fn live_success_places_one_wait_energy_for_both_players() {
         "P2: one card entered the energy zone"
     );
     assert_eq!(
-        active_count(&w.game, 1),
+        active_count(&w.game, 0),
         p1_active_before,
         "P1: the placed card is WAITED — active count is unchanged"
     );
     assert_eq!(
-        active_count(&w.game, 2),
+        active_count(&w.game, 1),
         p2_active_before,
         "P2: the placed card is WAITED — active count is unchanged"
     );
@@ -147,8 +147,8 @@ fn live_success_places_one_wait_energy_for_both_players() {
 #[test]
 fn failed_live_places_no_energy() {
     let mut w = walk_live_with("PL!-bp3-021-L");
-    let (p1_deck_before, _) = energy_count(&w.game, 1);
-    let (p2_deck_before, _) = energy_count(&w.game, 2);
+    let (p1_deck_before, _) = energy_count(&w.game, 0);
+    let (p2_deck_before, _) = energy_count(&w.game, 1);
     w.game.pass();
     while w.game.has_pending_choice() {
         match w.game.get_pending_choice() {
@@ -163,8 +163,8 @@ fn failed_live_places_no_energy() {
         !w.game.state.p1_live_success_this_turn,
         "precondition: this live must FAIL"
     );
-    let (p1_deck_after, _) = energy_count(&w.game, 1);
-    let (p2_deck_after, _) = energy_count(&w.game, 2);
+    let (p1_deck_after, _) = energy_count(&w.game, 0);
+    let (p2_deck_after, _) = energy_count(&w.game, 1);
     assert_eq!(
         p1_deck_after, p1_deck_before,
         "P1 energy deck untouched on a failed live"
