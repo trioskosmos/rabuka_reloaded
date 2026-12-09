@@ -1250,6 +1250,46 @@
       ],
       "certified_at": "2026-12-09",
       "note": "DUAL trigger 登場/ライブ開始時, same clause: cost-10+ member on MY stage -> wait one opponent cost<=4 member. Both windows walked for real (play_to_stage for 登場, FirstAttackerPerformance for ライブ開始時); both gates pinned separately (no cost-10 member -> nothing; cost-7 opponent -> nothing)"
+    },
+    "188": {
+      "card_no": "PL!SP-bp7-007-P",
+      "trigger": "ライブ成功時",
+      "ir_hash": "2c213b4730baa65d98f95c2442e36c4acbf85be0e94f2f599846dd0ae482dbe0",
+      "engine": {
+        "engine/src/ability/condition/comparison.rs": "8638f45809c6395563a4c1a642404324dad0436d28272678550a9bda9ca8f54a",
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/energy_state/live_success_energy_advantage_activates_six_pl_sp_bp7_007_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ成功時: my energy > opponent's -> activate 6 energy. Real live walk into the success zone. All four cases are ORDER-INDEPENDENT against ab#1 (which also fires and adds 2 energy), so the strict-> boundary is tested with an EMPTY energy deck: 5v4 activates all 5, 4v4 and 4v5 activate nothing, 8v0 activates 6"
+    },
+    "187": {
+      "card_no": "PL!SP-bp7-007-P",
+      "trigger": "ライブ成功時",
+      "ir_hash": "56cefc700d4ae488e6f26008f5f34afd9394330b544de30f0f6f09c20fb79a76",
+      "engine": {
+        "engine/src/ability/effects/energy.rs": "01cd904cc4769831b14f82cce85034dfedaffbb0546a773a6b38711f130e2ec7",
+        "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/energy_state/live_success_energy_advantage_activates_six_pl_sp_bp7_007_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ成功時: place 2 energy from the energy DECK into the zone in WAIT state (they skip the next Active phase, Q280). Driven as a side effect of the same real live walk; the fixture asserts exactly +2 zone cards, and the empty-deck cases pin that it is a no-op with nothing to place"
     }
   }
 }

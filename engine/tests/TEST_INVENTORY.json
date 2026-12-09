@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T05:27:00.579493+00:00",
+  "generated_at": "2026-12-09T05:35:18.715408+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1187,
-  "n_tests": 5217,
+  "n_files": 1189,
+  "n_tests": 5221,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 997,
+  "trigger_driven_count": 999,
   "direct_asserted_count": 1097,
-  "behavioural_count": 997,
+  "behavioural_count": 999,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -383,12 +383,6 @@
     ],
     "184": [
       "PL!SP-bp7-006/登場"
-    ],
-    "187": [
-      "PL!SP-bp7-007/ライブ成功時"
-    ],
-    "188": [
-      "PL!SP-bp7-007/ライブ成功時"
     ],
     "192": [
       "PL!-bp3-001/ライブ開始時"
@@ -1685,7 +1679,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5217,
+  "n_test_fns_parsed": 5221,
   "abilities": [
     {
       "idx": 0,
@@ -18191,6 +18185,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ成功時",
         "ライブ開始時"
       ],
       "trigger_path_verified": true,
@@ -18200,6 +18195,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/state/energy_state/live_success_energy_advantage_activates_six_pl_sp_bp7_007_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp7_q280_energy_do_not_activate_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -18210,13 +18206,17 @@
         "bp3_024_live_start_scores_when_two_success_lives_are_present",
         "bp4_023_live_success_draws_when_surplus_heart01_exists",
         "bp5_020_live_start_reduces_required_hearts_from_center_heart03",
+        "equal_energy_does_not_activate_anything",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
+        "live_success_with_more_energy_activates_six_energy",
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
         "n_sd2_001_activation_recovers_a_nijigaku_live_with_two_energy",
         "n_sd2_013_live_start_waits_a_low_blade_foe_when_stage_is_nijigaku_only",
+        "one_fewer_energy_than_the_opponent_activates_nothing",
+        "one_more_energy_than_the_opponent_is_enough",
         "pb1_002_debut_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
         "pb1_002_live_start_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
         "pb1_015_debut_at_center_waits_an_opponent_active_member_after_waiting_a_bibi",
@@ -18229,20 +18229,20 @@
         "q280_active_phase_excludes_flagged_energy",
         "q280_already_active_restricted_energy_is_not_deactivated",
         "q280_live_success_flags_placed_energy_not_member",
-        "q280_mei_activation_then_payment_keeps_next_phase_restriction",
-        "q280_mei_live_success_abilities_compose_before_payment",
-        "q280_opponents_active_phase_does_not_clear_owner_flag",
-        "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score",
-        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live"
+        "q280_mei_activation_then_payment_keeps_next_phase_restriction"
       ],
-      "covering_test_count": 37,
+      "covering_test_count": 41,
       "direct_tests": [
+        "equal_energy_does_not_activate_anything",
+        "live_success_with_more_energy_activates_six_energy",
+        "one_fewer_energy_than_the_opponent_activates_nothing",
+        "one_more_energy_than_the_opponent_is_enough",
         "q280_live_success_flags_placed_energy_not_member",
         "q280_mei_activation_then_payment_keeps_next_phase_restriction",
         "q280_mei_live_success_abilities_compose_before_payment",
         "sp_bp7_007_live_start_returns_two_energy_and_gains_three_blades"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -18268,14 +18268,17 @@
       "base": "PL!SP-bp7-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/state/energy_state/live_success_energy_advantage_activates_six_pl_sp_bp7_007_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp7_q280_energy_do_not_activate_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -18286,13 +18289,17 @@
         "bp3_024_live_start_scores_when_two_success_lives_are_present",
         "bp4_023_live_success_draws_when_surplus_heart01_exists",
         "bp5_020_live_start_reduces_required_hearts_from_center_heart03",
+        "equal_energy_does_not_activate_anything",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
+        "live_success_with_more_energy_activates_six_energy",
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
         "n_sd2_001_activation_recovers_a_nijigaku_live_with_two_energy",
         "n_sd2_013_live_start_waits_a_low_blade_foe_when_stage_is_nijigaku_only",
+        "one_fewer_energy_than_the_opponent_activates_nothing",
+        "one_more_energy_than_the_opponent_is_enough",
         "pb1_002_debut_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
         "pb1_002_live_start_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
         "pb1_015_debut_at_center_waits_an_opponent_active_member_after_waiting_a_bibi",
@@ -18305,20 +18312,20 @@
         "q280_active_phase_excludes_flagged_energy",
         "q280_already_active_restricted_energy_is_not_deactivated",
         "q280_live_success_flags_placed_energy_not_member",
-        "q280_mei_activation_then_payment_keeps_next_phase_restriction",
-        "q280_mei_live_success_abilities_compose_before_payment",
-        "q280_opponents_active_phase_does_not_clear_owner_flag",
-        "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score",
-        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live"
+        "q280_mei_activation_then_payment_keeps_next_phase_restriction"
       ],
-      "covering_test_count": 37,
+      "covering_test_count": 41,
       "direct_tests": [
+        "equal_energy_does_not_activate_anything",
+        "live_success_with_more_energy_activates_six_energy",
+        "one_fewer_energy_than_the_opponent_activates_nothing",
+        "one_more_energy_than_the_opponent_is_enough",
         "q280_live_success_flags_placed_energy_not_member",
         "q280_mei_activation_then_payment_keeps_next_phase_restriction",
         "q280_mei_live_success_abilities_compose_before_payment",
         "sp_bp7_007_live_start_returns_two_energy_and_gains_three_blades"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -18344,14 +18351,17 @@
       "base": "PL!SP-bp7-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/state/energy_state/live_success_energy_advantage_activates_six_pl_sp_bp7_007_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp7_q280_energy_do_not_activate_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -18362,13 +18372,17 @@
         "bp3_024_live_start_scores_when_two_success_lives_are_present",
         "bp4_023_live_success_draws_when_surplus_heart01_exists",
         "bp5_020_live_start_reduces_required_hearts_from_center_heart03",
+        "equal_energy_does_not_activate_anything",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
+        "live_success_with_more_energy_activates_six_energy",
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
         "n_sd2_001_activation_recovers_a_nijigaku_live_with_two_energy",
         "n_sd2_013_live_start_waits_a_low_blade_foe_when_stage_is_nijigaku_only",
+        "one_fewer_energy_than_the_opponent_activates_nothing",
+        "one_more_energy_than_the_opponent_is_enough",
         "pb1_002_debut_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
         "pb1_002_live_start_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
         "pb1_015_debut_at_center_waits_an_opponent_active_member_after_waiting_a_bibi",
@@ -18381,20 +18395,20 @@
         "q280_active_phase_excludes_flagged_energy",
         "q280_already_active_restricted_energy_is_not_deactivated",
         "q280_live_success_flags_placed_energy_not_member",
-        "q280_mei_activation_then_payment_keeps_next_phase_restriction",
-        "q280_mei_live_success_abilities_compose_before_payment",
-        "q280_opponents_active_phase_does_not_clear_owner_flag",
-        "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score",
-        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live"
+        "q280_mei_activation_then_payment_keeps_next_phase_restriction"
       ],
-      "covering_test_count": 37,
+      "covering_test_count": 41,
       "direct_tests": [
+        "equal_energy_does_not_activate_anything",
+        "live_success_with_more_energy_activates_six_energy",
+        "one_fewer_energy_than_the_opponent_activates_nothing",
+        "one_more_energy_than_the_opponent_is_enough",
         "q280_live_success_flags_placed_energy_not_member",
         "q280_mei_activation_then_payment_keeps_next_phase_restriction",
         "q280_mei_live_success_abilities_compose_before_payment",
         "sp_bp7_007_live_start_returns_two_energy_and_gains_three_blades"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

@@ -711,17 +711,20 @@ def main():
         dk, brick_no = args.brick_test
         p = os.path.join(DECKS_DIR, dk + ".txt")
         entries = parse_deck(p)
-        # Replace 4 copies of a mid/core member with 4x brick_no
+        # Replace 4 copies of same-type cards (Live -> Live, Member -> Member)
+        # so the deck stays a legal 48M / 12L structure.
+        brick_card = db.get(norm_no(brick_no))
+        brick_type = brick_card.get("type") if brick_card else "メンバー"
         replaced = 0
         bricked = []
         for cno, q in entries:
             c = db.get(norm_no(cno))
-            if replaced < 4 and c and c.get("type") == "メンバー" and q >= 4:
+            if replaced < 4 and c and c.get("type") == brick_type:
                 take = min(4 - replaced, q)
                 replaced += take
                 if q - take > 0:
                     bricked.append((cno, q - take))
-                print(f"Replaced {take}x {cno} ({c.get('name')}) with {take}x {brick_no}")
+                print(f"Replaced {take}x {cno} ({c.get('name')}) [{brick_type}] with {take}x {brick_no}")
             else:
                 bricked.append((cno, q))
         bricked.append((brick_no, replaced))
