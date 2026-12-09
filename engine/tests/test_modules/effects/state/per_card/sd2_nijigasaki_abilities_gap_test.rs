@@ -10,6 +10,12 @@
 ///   - PL!N-sd2-019-SD2 優木せつ菜 (登場): heart05 till live end
 ///   - PL!N-sd2-021-SD2 天王寺璃奈 (登場): wait 1 opp member cost <= 4
 /// @covers PL!N-sd2-019 trigger = ライブ開始時
+/// @covers PL!N-sd2-010 trigger = 自動
+///   (`shioriko_auto_activates_waited_ally` drives 010's 自動 arm through the
+///   REAL state-change transition — しずく's 起動 genuinely waits herself and
+///   010 answers it — but the drain runs through the local `drain()` helper,
+///   which carries no scanner-visible 自動 dispatch token, so the cover is
+///   declared here.)
 use crate::helpers::*;
 use crate::test_modules::support::bp7_wait_immunity_helpers::is_waited;
 use rabuka_engine::card::HeartColor;

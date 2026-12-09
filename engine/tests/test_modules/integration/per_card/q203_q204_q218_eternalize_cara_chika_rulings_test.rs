@@ -1,4 +1,11 @@
 /// REAL gameplay tests for Q203, Q204, Q218 — matching qa_data.json.
+///
+/// The cara_q203_* tests drive PL!N-pb1-037-L's ライブ開始時 arm through a real
+/// live-start walk (`run_cara_live_start`: set_live_card + real passes) and pin
+/// the +0/+1/+2 tiers with actual score-modifier reads — the bare-pass walk has
+/// no scanner-visible dispatch token, so the cover is declared here.
+///
+/// @covers PL!N-pb1-037 trigger = ライブ開始時
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 

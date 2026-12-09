@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T06:36:49.132033+00:00",
+  "generated_at": "2026-12-09T06:42:42.634699+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -340,9 +340,9 @@
     "L2+choice": 1009,
     "L2": 88
   },
-  "trigger_driven_count": 1005,
+  "trigger_driven_count": 1007,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1005,
+  "behavioural_count": 1007,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -558,14 +558,8 @@
     "903": [
       "PL!N-bp7-031/ライブ成功時"
     ],
-    "919": [
-      "PL!N-pb1-037/ライブ開始時"
-    ],
     "929": [
       "PL!N-sd2-006/ライブ開始時"
-    ],
-    "932": [
-      "PL!N-sd2-010/自動"
     ],
     "939": [
       "PL!S-PR-041/登場"
@@ -70361,10 +70355,12 @@
       "base": "PL!N-pb1-037",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -71185,7 +71181,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "登場"
+        "登場",
+        "自動"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,
@@ -71257,10 +71254,12 @@
       "base": "PL!N-sd2-010",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,

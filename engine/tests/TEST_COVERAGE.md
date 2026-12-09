@@ -25,9 +25,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; the tr
 - **Distinct cards (base identity):** 904
 - **Cards referenced in tests (L0):** 904 / 904  (904/904)
 - **Abilities on a referenced card (legacy L0):** 1097 / 1097
-- **Abilities whose own trigger is driven by a direct test:** 1005 / 1097  (1005/1097)
+- **Abilities whose own trigger is driven by a direct test:** 1007 / 1097  (1007/1097)
 - **Abilities asserted in a DIRECT test:** 1097 / 1097  (1097/1097)
-- **Behaviourally covered (driven + asserted + referenced):** 1005 / 1097  (1005/1097)
+- **Behaviourally covered (driven + asserted + referenced):** 1007 / 1097  (1007/1097)
 - **Depth (inferred, file-level — legacy):** L2: 88, L2+choice: 1009
 
 The legacy depth ladder credits an `assert` anywhere in a covering FILE, so a card used only as fodder can still read `L2+choice`. Use the per-ability trigger-driven / behavioural numbers above when judging whether a card's own printed behaviour is tested.
@@ -146,7 +146,7 @@ _None — every ability's card is referenced by at least one test._
 
 ## Trigger-path gap (referenced but never dispatched)
 
-92 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
+90 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
 
 | Ability | Condition | Depth | Tests | Text |
 |---|---|---|---|---|
@@ -221,9 +221,7 @@ _None — every ability's card is referenced by at least one test._
 | `PL!N-bp7-013` | group_condition | L2+choice | 6/11 | {{toujyou.png/登場}}自分のステージに『A・ZU・NA』のメンバーが3人いる場合、カードを1枚引く。 |
 | `PL!N-bp7-020` | none | L2+choice | 10/11 | {{toujyou.png/登場}}自分のデッキの上からカードを3枚控え室に置く。それらのメンバーカードの中に2種類以上のブレードハートの色がある場合、ライブ終了時まで、{{heart_04.png/heart04}}を |
 | `PL!N-bp7-031` | none | L2+choice | 13/13 | {{live_success.png/ライブ成功時}}自分のデッキの上からカードを3枚控え室に置く。 |
-| `PL!N-pb1-037` | state_condition | L2+choice | 5/13 | {{live_start.png/ライブ開始時}}このターン、自分の『虹ヶ咲』のカードの効果によってウェイト状態の自分のエネルギーをアクティブにしていた場合、このカードのスコアを＋１する。さらに、自分の『虹ヶ咲』のカード |
 | `PL!N-sd2-006` | none | L2+choice | 2/13 | {{live_start.png/ライブ開始時}}『虹ヶ咲』のメンバー1人をウェイトにしてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
-| `PL!N-sd2-010` | state_change_condition | L2+choice | 3/29 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のステージにいる『虹ヶ咲』のメンバー1人がウェイト状態になったとき、手札を1枚控え室に置いてもよい。そうしたとき、そのメンバーをアクティブにし、ラ |
 | `PL!S-PR-041` | none | L2+choice | 3/12 | {{toujyou.png/登場}}自分か相手を選ぶ。自分は、そのプレイヤーの控え室にあるライブカードを1枚、そのプレイヤーのデッキの一番下に置く。そうした場合、自分はカードを1枚引く。 |
 | `PL!S-bp2-022` | location_condition | L2+choice | 7/32 | {{live_success.png/ライブ成功時}}このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを＋２する。 |
 | `PL!S-bp2-025` | card_count_condition | L2+choice | 1/5 | {{live_start.png/ライブ開始時}}自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png/ブレード}}{{icon_ |
