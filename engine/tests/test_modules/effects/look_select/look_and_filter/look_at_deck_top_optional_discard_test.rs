@@ -1,3 +1,4 @@
+/// @covers PL!HS-pb1-027 trigger = ライブ成功時
 use crate::helpers::*;
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {

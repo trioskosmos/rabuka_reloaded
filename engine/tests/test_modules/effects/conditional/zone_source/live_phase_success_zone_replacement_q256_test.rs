@@ -1,3 +1,4 @@
+/// @covers PL!-bp6-024 trigger = 常時
 use crate::helpers::*;
 use rabuka_engine::turn::TurnEngine;
 use rabuka_engine::zones::MemberArea;

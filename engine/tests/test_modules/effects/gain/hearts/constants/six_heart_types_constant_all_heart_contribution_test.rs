@@ -2,6 +2,7 @@
 ///
 /// 常時: During live, if live card's need_heart contains heart01-06 each >= 1,
 /// gain ALL heart (heart00).
+/// @covers PL!N-pb1-007 trigger = 常時
 use crate::helpers::*;
 
 fn advance_to_live_set(game: &mut TestGame) {

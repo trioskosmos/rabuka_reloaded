@@ -1,3 +1,4 @@
+/// @covers PL!N-pb1-004 trigger = 常時
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 

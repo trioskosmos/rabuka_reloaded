@@ -52,6 +52,8 @@ fn drain_paying(game: &mut TestGame) {
 // ---------------------------------------------------------------------------
 // 自動 (PL!SP-PR-034 / PL!N-PR-038): baton-touched off by a cost<=11 member →
 // the arriving member gains 2 blades until live end.
+//
+/// @covers PL!SP-PR-034 trigger = 自動
 // ---------------------------------------------------------------------------
 
 #[test]

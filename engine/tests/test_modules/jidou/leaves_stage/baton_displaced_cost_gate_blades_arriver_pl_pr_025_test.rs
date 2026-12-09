@@ -8,6 +8,8 @@ use rabuka_engine::zones::MemberArea;
 // The subject is the REPLACED member (she is the one who reaches the waitroom),
 // so the printed cost gate describes the ARRIVING member, and the blade goes to
 // that same arriver. Three prints share this exact text.
+//
+/// @covers PL!-PR-025 trigger = 自動
 const SUBJECT_PR_025: &str = "PL!-PR-025-PR"; // 南 ことり, cost 4
 const SUBJECT_S_047: &str = "PL!S-PR-047-PR"; // 桜内梨子, cost 4
 const SUBJECT_HS_040: &str = "PL!HS-PR-040-PR"; // 安養寺姫芽, cost 4

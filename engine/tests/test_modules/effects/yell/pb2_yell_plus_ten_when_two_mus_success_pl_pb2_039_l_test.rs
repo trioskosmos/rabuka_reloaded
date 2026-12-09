@@ -33,6 +33,7 @@
 //! Group-name spacing is pinned separately, in
 //! `tests/test_modules/characterization/group_name_spacing_normalisation_test.rs`.
 
+/// @covers PL!-pb2-041 trigger = 常時
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 use rabuka_engine::core::types::AbilityTrigger;

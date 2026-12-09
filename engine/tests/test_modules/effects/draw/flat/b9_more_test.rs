@@ -1,4 +1,5 @@
 /// Batch 9 — more 1-QA cards with engine behavior
+/// @covers PL!SP-bp1-024 trigger = ライブ成功時
 use crate::helpers::*;
 /// PL!-pb1-030-L (Cutie Panther) Q36: LiveStart — reduce required hearts
 /// if wait members on stage.

@@ -1,3 +1,4 @@
+/// @covers PL!-bp5-006 trigger = ライブ開始時
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 
