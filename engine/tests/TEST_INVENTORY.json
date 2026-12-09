@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T05:59:08.670979+00:00",
+  "generated_at": "2026-12-09T06:04:33.059490+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1192,
-  "n_tests": 5234,
+  "n_files": 1193,
+  "n_tests": 5238,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1009,
     "L2": 88
   },
-  "trigger_driven_count": 1002,
+  "trigger_driven_count": 1003,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1002,
+  "behavioural_count": 1003,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -558,9 +558,6 @@
     ],
     "895": [
       "PL!N-bp7-020/登場"
-    ],
-    "900": [
-      "PL!N-bp7-028/ライブ開始時"
     ],
     "901": [
       "PL!N-bp7-029/ライブ成功時"
@@ -1670,7 +1667,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5234,
+  "n_test_fns_parsed": 5238,
   "abilities": [
     {
       "idx": 0,
@@ -1736,6 +1733,7 @@
         "engine/tests/test_modules/abilities/per_card/promo_and_bp_edges_test.rs",
         "engine/tests/test_modules/characterization/strict_engine_bug_expected_fail_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs",
+        "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_waitroom_shuffle_gate_niji_heart_pl_n_bp7_028_l_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_cost_reveal_five_conditional_mus_search_pl_bp6_006_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_two_self_and_other_group_debut_retrigger_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs",
@@ -1801,12 +1799,15 @@
         "engine/tests/unit_tests/choice_renderer_tests.rs"
       ],
       "covering_tests": [
+        "a_bibi_heart_member_in_the_waitroom_offers_nothing",
         "a_confirms_the_first_option",
         "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "a_on_a_dimmed_option_is_ignored_and_b_skips_when_allowed",
         "a_plain_placement_does_not_draw",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
+        "a_waitroom_without_a_niji_live_offers_nothing",
+        "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
         "activation_reveals_same_name_hand_member_and_moves_it_under_self",
@@ -1827,14 +1828,14 @@
         "awakening_move_all_energy",
         "awakening_no_energy_nothing_happens",
         "awakening_skip_all",
-        "awakening_targets_energy_owner_member_only",
-        "ayumu_bp3n_debit_place_one_under_draw_two",
-        "ayumu_bp3n_debut_skip_no_draw",
-        "ayumu_bp3n_q157_wait_energy_placed_under"
+        "awakening_targets_energy_owner_member_only"
       ],
-      "covering_test_count": 498,
+      "covering_test_count": 502,
       "direct_tests": [
+        "a_bibi_heart_member_in_the_waitroom_offers_nothing",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
+        "a_waitroom_without_a_niji_live_offers_nothing",
+        "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
         "all_members_excluded_no_reduction",
         "an_effect_that_moves_another_member_does_not_fire_it",
         "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
@@ -1846,6 +1847,7 @@
         "cost12_below_threshold_no_trigger",
         "cutie_panther_live_start_no_wait_opponent_no_reduction",
         "cutie_panther_live_start_reduce_hearts",
+        "declining_skips_both_the_shuffle_and_the_heart_grant",
         "declining_the_cost_grants_no_blade",
         "declining_the_optional_cost_grants_no_blades",
         "deploy_cost2_redirects_to_budget_card",
@@ -1859,13 +1861,9 @@
         "discard_self_same_area_group_deploy_q80_debut_to_vacated_area_same_turn",
         "discard_two_debut_retrigger_activates_both_chosen_debut_abilities",
         "discarding_one_card_buys_only_one_blade",
-        "discarding_one_member_gives_exactly_one_blade",
-        "discarding_two_cards_grants_blade_to_two_niji_members_at_a_real_live_start",
-        "discarding_two_members_gives_the_stage_member_two_blades",
-        "distinct_stage_costs_constant_blade_uses_modified_cost",
-        "duplicate_cards_on_stage_have_unique_ids"
+        "discarding_one_member_gives_exactly_one_blade"
       ],
-      "direct_test_count": 175,
+      "direct_test_count": 179,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20899,6 +20897,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
+        "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_waitroom_shuffle_gate_niji_heart_pl_n_bp7_028_l_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs",
@@ -20915,6 +20914,8 @@
         "engine/tests/test_modules/rules/targeting/target_selection_test.rs"
       ],
       "covering_tests": [
+        "a_bibi_heart_member_in_the_waitroom_offers_nothing",
+        "a_waitroom_without_a_niji_live_offers_nothing",
         "ab0_declined_ab1_not_fired",
         "ab0_does_not_fire_outside_main_phase",
         "ab0_no_trigger_from_static_hand",
@@ -20928,6 +20929,7 @@
         "ab1_no_niji_target_no_crash",
         "ab1_rescan_after_flags_cleared_does_not_double_grant",
         "ab1_two_niji_members_only_one_gets_blade",
+        "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
         "active_phase_stands_only_the_turn_players_cards",
         "ayumu_sd1_debut_declining_select_discards_all_five",
         "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
@@ -20941,13 +20943,11 @@
         "both_in_success_does_not_trigger",
         "both_retrieval_arms_own_dive_not_opponents",
         "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
-        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
-        "bp8_020_kotori_wait_activates_and_waits_a_cost_four_opponent",
-        "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
-        "cl1_006_paying_hand_to_deck_bottom_grants_exactly_two_blades"
+        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two"
       ],
-      "covering_test_count": 94,
+      "covering_test_count": 98,
       "direct_tests": [
+        "a_waitroom_without_a_niji_live_offers_nothing",
         "ab0_declined_ab1_not_fired",
         "ab0_does_not_fire_outside_main_phase",
         "ab0_placement_reduces_live_card_set_limit",
@@ -20958,6 +20958,7 @@
         "ab1_no_blade_when_statically_in_live_zone",
         "ab1_rescan_after_flags_cleared_does_not_double_grant",
         "ab1_two_niji_members_only_one_gets_blade",
+        "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
         "active_phase_stands_only_the_turn_players_cards",
         "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
         "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
@@ -20968,18 +20969,16 @@
         "both_in_live_zone_check_success_zone_condition",
         "both_in_success_does_not_trigger",
         "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two",
+        "declining_skips_both_the_shuffle_and_the_heart_grant",
         "dive_live_zone_only_ab1_triggers",
         "dive_not_in_live_zone_no_trigger",
         "exist_no_blade_heart_rejects_a_cost_below_the_bound",
         "full_chain_setsuna_debut_retrieval",
         "hanabiko_baton_touch_replaced_triggers",
         "hanabiko_replaced_by_new_card_on_same_position_triggers",
-        "hanabiko_stage_to_discard_triggers_ability",
-        "issue3_ayumu_compound_both_conditions_met",
-        "issue3_ayumu_live_card_in_hand_blocks_effect",
-        "karin_live_start_window_rests_exactly_blade4_member"
+        "hanabiko_stage_to_discard_triggers_ability"
       ],
-      "direct_test_count": 41,
+      "direct_test_count": 44,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -66910,14 +66909,18 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_waitroom_shuffle_gate_niji_heart_pl_n_bp7_028_l_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/success_zone_mus_score_five_reduces_heart00_pl_bp6_022_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/awakening_promise_per_recycled_energy_grants_hearts_pl_n_bp3_025_l_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs"
       ],
       "covering_tests": [
+        "a_bibi_heart_member_in_the_waitroom_offers_nothing",
         "a_live_with_original_score_below_five_is_not_reduced",
         "a_non_mus_live_is_not_reduced",
         "a_preexisting_energy_deck_card_is_not_counted",
+        "a_waitroom_without_a_niji_live_offers_nothing",
+        "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
         "activation_reveals_same_name_hand_member_and_moves_it_under_self",
@@ -66931,6 +66934,7 @@
         "ayumu_bp3n_debut_skip_no_draw",
         "ayumu_bp3n_q157_wait_energy_placed_under",
         "baton_touch_recycles_owner_under_energy",
+        "declining_skips_both_the_shuffle_and_the_heart_grant",
         "declining_the_step_grants_no_hearts",
         "dreamin_in_the_success_zone_reduces_heart00_by_two",
         "kasumi_debut_place_two_energy_under",
@@ -66940,25 +66944,24 @@
         "kasumi_rule_4553_under_cards_follow_position_change",
         "live_start_no_under_material_ignores_same_name_in_hand_and_grants_no_heart_or_cost",
         "live_start_three_under_members_grant_three_heart05",
-        "live_start_with_under_energy_grants_one_heart01",
-        "live_start_without_under_energy_grants_no_heart01",
-        "member_with_under_energy_moving_to_hand_recycles_energy",
-        "recycling_one_energy_grants_heart02_three",
-        "recycling_three_energy_grants_heart02_nine"
+        "live_start_with_under_energy_grants_one_heart01"
       ],
-      "covering_test_count": 46,
+      "covering_test_count": 50,
       "direct_tests": [
+        "a_bibi_heart_member_in_the_waitroom_offers_nothing",
         "a_non_mus_live_is_not_reduced",
         "a_preexisting_energy_deck_card_is_not_counted",
+        "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
         "awakening_move_1_of_2",
         "awakening_move_all_energy",
         "awakening_no_energy_nothing_happens",
         "awakening_skip_all",
         "awakening_targets_energy_owner_member_only",
+        "declining_skips_both_the_shuffle_and_the_heart_grant",
         "declining_the_step_grants_no_hearts",
         "recycling_two_energy_grants_heart02_six"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -69081,18 +69084,24 @@
       "base": "PL!N-bp7-028",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/characterization/card_type_filter_test.rs",
+        "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_waitroom_shuffle_gate_niji_heart_pl_n_bp7_028_l_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_shuffle_group_members_heart01_test.rs"
       ],
       "covering_tests": [
+        "a_bibi_heart_member_in_the_waitroom_offers_nothing",
+        "a_waitroom_without_a_niji_live_offers_nothing",
+        "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
         "an_unrecognized_type_filter_matches_nothing",
         "cooking_accept_gives_heart01_to_all_niji_members",
         "cooking_accept_shuffles_discard_to_deck_bottom",
@@ -69105,11 +69114,15 @@
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
         "cooking_only_member_without_blade_no_offer",
+        "declining_skips_both_the_shuffle_and_the_heart_grant",
         "each_type_filter_matches_only_its_own_type",
         "type_filter_spellings_do_not_change_the_verdict"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 18,
       "direct_tests": [
+        "a_bibi_heart_member_in_the_waitroom_offers_nothing",
+        "a_waitroom_without_a_niji_live_offers_nothing",
+        "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
         "cooking_accept_gives_heart01_to_all_niji_members",
         "cooking_accept_shuffles_discard_to_deck_bottom",
         "cooking_both_in_discard_offers_optional",
@@ -69120,9 +69133,10 @@
         "cooking_non_niji_in_discard_no_offer",
         "cooking_only_live_card_no_offer",
         "cooking_only_member_with_blade_no_offer",
-        "cooking_only_member_without_blade_no_offer"
+        "cooking_only_member_without_blade_no_offer",
+        "declining_skips_both_the_shuffle_and_the_heart_grant"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

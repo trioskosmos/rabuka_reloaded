@@ -1351,6 +1351,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "常時 in MY success live zone: mu's lives with ORIGINAL score >=5 lose 2 heart00 from their required hearts, non-stackable. Score boundary pinned from both sides (score 6 reduced, score 2 untouched), a score-6 NON-mu's live untouched (so the series filter is proven, not vacuous), named colours heart01/heart06 unchanged"
+    },
+    "900": {
+      "card_no": "PL!N-bp7-028-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "bb66d8eb71eefe2c5eb6406631d51fec49bebb7879889c7d73abd52e6ea79858",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/effects/move/handlers.rs": "d102b374f3b5bcbed931c415c723133ceba34672fc1b242386c88b908577a8f0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_waitroom_shuffle_gate_niji_heart_pl_n_bp7_028_l_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 on this live: waitroom has (a 虹ヶ咲 live) AND (a 虹ヶ咲 member WITHOUT a blade heart) -> optional shuffle ALL waitroom to deck bottom; そうしたとき every 虹ヶ咲 stage member gains heart01. Real live-start walk; each gate half has its own negative; decline proves そうしたとき gates the grant"
     }
   }
 }

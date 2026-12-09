@@ -236,102 +236,6 @@
     },
     {
       "action": {
-        "action_type": "SelectMulligan",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2938,
-          "card_index": 1,
-          "card_indices": [
-            1
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3493731870
-    },
-    {
-      "action": {
-        "action_type": "SelectMulligan",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2896,
-          "card_index": 2,
-          "card_indices": [
-            2
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3493731870
-    },
-    {
-      "action": {
-        "action_type": "SelectMulligan",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2899,
-          "card_index": 4,
-          "card_indices": [
-            4
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3493731870
-    },
-    {
-      "action": {
-        "action_type": "SelectMulligan",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2919,
-          "card_index": 5,
-          "card_indices": [
-            5
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3493731870
-    },
-    {
-      "action": {
         "action_type": "ConfirmMulligan",
         "description": "",
         "parameters": {
@@ -371,7 +275,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -393,7 +297,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -401,7 +305,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -411,8 +315,8 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": 4,
-          "card_id": 2925,
-          "card_index": 3,
+          "card_id": 2919,
+          "card_index": 4,
           "card_indices": null,
           "card_name": null,
           "card_no": null,
@@ -423,7 +327,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -431,7 +335,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -455,7 +359,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -479,7 +383,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -500,7 +404,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -510,7 +414,55 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2886,
+          "card_id": 2902,
+          "card_index": 4,
+          "card_indices": [
+            4
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2892,
+          "card_index": 5,
+          "card_indices": [
+            5
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2899,
           "card_index": 3,
           "card_indices": [
             3
@@ -524,31 +476,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "SelectLiveCard",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2889,
-          "card_index": 0,
-          "card_indices": [
-            0
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -569,7 +497,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -591,7 +519,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -599,7 +527,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -608,42 +536,89 @@
         "parameters": {
           "ability_index": null,
           "available_areas": null,
-          "base_cost": 4,
-          "card_id": 2890,
-          "card_index": 4,
+          "base_cost": 9,
+          "card_id": 2887,
+          "card_index": 3,
           "card_indices": null,
           "card_name": null,
           "card_no": null,
           "double_baton_pairs": null,
-          "final_cost": 4,
-          "stage_area": null,
-          "stage_area_index": 0,
-          "use_baton_touch": null
-        }
-      },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "PlayMemberToStage",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": 4,
-          "card_id": 2891,
-          "card_index": 5,
-          "card_indices": null,
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": 0,
+          "final_cost": 5,
           "stage_area": null,
           "stage_area_index": 1,
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2941,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2896,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2940,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
     },
     {
       "action": {
@@ -651,7 +626,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -675,7 +650,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -699,7 +674,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -720,7 +695,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -730,31 +705,7 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2910,
-          "card_index": 4,
-          "card_indices": [
-            4
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "SelectLiveCard",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2896,
+          "card_id": 2920,
           "card_index": 5,
           "card_indices": [
             5
@@ -768,7 +719,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -778,10 +729,10 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2926,
-          "card_index": 6,
+          "card_id": 2884,
+          "card_index": 3,
           "card_indices": [
-            6
+            3
           ],
           "card_name": null,
           "card_no": null,
@@ -792,7 +743,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -813,7 +764,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -835,7 +786,7 @@
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -857,7 +808,7 @@
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -865,7 +816,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -874,20 +825,41 @@
         "parameters": {
           "ability_index": null,
           "available_areas": null,
-          "base_cost": 4,
-          "card_id": 2927,
+          "base_cost": 15,
+          "card_id": 2901,
           "card_index": 4,
           "card_indices": null,
           "card_name": null,
           "card_no": null,
           "double_baton_pairs": null,
-          "final_cost": 4,
+          "final_cost": 6,
           "stage_area": null,
-          "stage_area_index": 2,
+          "stage_area_index": 1,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoicePosition",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 1,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": "center",
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -895,7 +867,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -916,7 +888,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -926,7 +898,31 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2932,
+          "card_id": 2938,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2910,
           "card_index": 2,
           "card_indices": [
             2
@@ -940,7 +936,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -950,7 +946,7 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2892,
+          "card_id": 2922,
           "card_index": 4,
           "card_indices": [
             4
@@ -964,31 +960,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "SelectLiveCard",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2922,
-          "card_index": 5,
-          "card_indices": [
-            5
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1009,28 +981,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "ChoiceDecision",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 1,
-          "card_index": null,
-          "card_indices": null,
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        }
-      },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1039,20 +990,88 @@
         "parameters": {
           "ability_index": null,
           "available_areas": null,
-          "base_cost": 11,
-          "card_id": 2899,
-          "card_index": 3,
+          "base_cost": 4,
+          "card_id": 2889,
+          "card_index": 0,
           "card_indices": null,
           "card_name": null,
           "card_no": null,
           "double_baton_pairs": null,
-          "final_cost": 7,
+          "final_cost": 4,
           "stage_area": null,
-          "stage_area_index": 2,
-          "use_baton_touch": true
+          "stage_area_index": 0,
+          "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2939,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSelect",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2936,
+          "card_index": 3,
+          "card_indices": [
+            3
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 2,
+          "card_id": 2915,
+          "card_index": 2,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 2,
+          "stage_area": null,
+          "stage_area_index": 2,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1060,7 +1079,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1082,7 +1101,7 @@
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1090,7 +1109,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1100,31 +1119,7 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2943,
-          "card_index": 6,
-          "card_indices": [
-            6
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "SelectLiveCard",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2913,
+          "card_id": 2942,
           "card_index": 3,
           "card_indices": [
             3
@@ -1138,28 +1133,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "ConfirmLiveCardSet",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": null,
-          "card_index": null,
-          "card_indices": null,
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        }
-      },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1169,7 +1143,7 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2966,
+          "card_id": 2895,
           "card_index": 2,
           "card_indices": [
             2
@@ -1183,7 +1157,31 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2900,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1204,34 +1202,36 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
-        "action_type": "ChoiceOption",
+        "action_type": "SelectLiveCard",
         "description": "",
         "parameters": {
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 0,
-          "card_index": null,
-          "card_indices": null,
+          "card_id": 2959,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
           "card_name": null,
           "card_no": null,
           "double_baton_pairs": null,
           "final_cost": null,
           "stage_area": null,
           "use_baton_touch": null
-        }
+        },
+        "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
-        "action_type": "ChoiceSkip",
+        "action_type": "ConfirmLiveCardSet",
         "description": "",
-        "description_ja": "スキップ",
         "parameters": {
           "ability_index": null,
           "available_areas": null,
@@ -1247,7 +1247,28 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceOption",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 1,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1257,7 +1278,7 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 3001,
+          "card_id": 2889,
           "card_index": 0,
           "card_indices": [
             0
@@ -1270,7 +1291,29 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "PlayMemberToStage",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": 11,
+          "card_id": 2911,
+          "card_index": 4,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": 7,
+          "stage_area": null,
+          "stage_area_index": 0,
+          "use_baton_touch": true
+        }
+      },
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1278,7 +1321,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1300,7 +1343,7 @@
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1310,10 +1353,10 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2959,
-          "card_index": 0,
+          "card_id": 2966,
+          "card_index": 1,
           "card_indices": [
-            0
+            1
           ],
           "card_name": null,
           "card_no": null,
@@ -1323,7 +1366,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1346,7 +1389,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1369,7 +1412,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1392,7 +1435,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1414,7 +1457,7 @@
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1422,7 +1465,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1432,7 +1475,55 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2941,
+          "card_id": 2936,
+          "card_index": 1,
+          "card_indices": [
+            1
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2917,
+          "card_index": 2,
+          "card_indices": [
+            2
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2929,
           "card_index": 4,
           "card_indices": [
             4
@@ -1446,55 +1537,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "SelectLiveCard",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2912,
-          "card_index": 6,
-          "card_indices": [
-            6
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "SelectLiveCard",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2895,
-          "card_index": 5,
-          "card_indices": [
-            5
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1515,7 +1558,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1539,7 +1582,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1563,7 +1606,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1587,7 +1630,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1608,7 +1651,28 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceOption",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 0,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1630,7 +1694,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1652,7 +1716,7 @@
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1674,7 +1738,7 @@
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1682,7 +1746,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1691,88 +1755,20 @@
         "parameters": {
           "ability_index": null,
           "available_areas": null,
-          "base_cost": 20,
-          "card_id": 2908,
-          "card_index": 8,
+          "base_cost": 11,
+          "card_id": 2912,
+          "card_index": 3,
           "card_indices": null,
           "card_name": null,
           "card_no": null,
           "double_baton_pairs": null,
-          "final_cost": 3,
+          "final_cost": 9,
           "stage_area": null,
           "stage_area_index": 2,
           "use_baton_touch": true
         }
       },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "PlayMemberToStage",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": 4,
-          "card_id": 2884,
-          "card_index": 2,
-          "card_indices": null,
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": 0,
-          "stage_area": null,
-          "stage_area_index": 0,
-          "use_baton_touch": true
-        }
-      },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "ChoiceSelect",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2938,
-          "card_index": 0,
-          "card_indices": [
-            0
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        }
-      },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "ChoiceSelect",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2936,
-          "card_index": 0,
-          "card_indices": [
-            0
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        }
-      },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1780,7 +1776,7 @@
         "description": "",
         "parameters": null
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1804,7 +1800,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1828,7 +1824,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1852,7 +1848,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1873,7 +1869,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1883,31 +1879,7 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2939,
-          "card_index": 1,
-          "card_indices": [
-            1
-          ],
-          "card_name": null,
-          "card_no": null,
-          "double_baton_pairs": null,
-          "final_cost": null,
-          "stage_area": null,
-          "use_baton_touch": null
-        },
-        "selected": false
-      },
-      "rng": 3326525256
-    },
-    {
-      "action": {
-        "action_type": "SelectLiveCard",
-        "description": "",
-        "parameters": {
-          "ability_index": null,
-          "available_areas": null,
-          "base_cost": null,
-          "card_id": 2904,
+          "card_id": 2934,
           "card_index": 5,
           "card_indices": [
             5
@@ -1921,7 +1893,7 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1931,7 +1903,7 @@
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2905,
+          "card_id": 2928,
           "card_index": 4,
           "card_indices": [
             4
@@ -1945,7 +1917,31 @@
         },
         "selected": false
       },
-      "rng": 3326525256
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "SelectLiveCard",
+        "description": "",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": 2893,
+          "card_index": 0,
+          "card_indices": [
+            0
+          ],
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        },
+        "selected": false
+      },
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1966,7 +1962,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -1987,7 +1983,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -2010,7 +2006,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -2031,7 +2027,7 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
@@ -2052,21 +2048,19 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
     },
     {
       "action": {
-        "action_type": "ChoiceSelect",
+        "action_type": "ChoiceOption",
         "description": "",
         "parameters": {
           "ability_index": null,
           "available_areas": null,
           "base_cost": null,
-          "card_id": 2884,
-          "card_index": 0,
-          "card_indices": [
-            0
-          ],
+          "card_id": 0,
+          "card_index": null,
+          "card_indices": null,
           "card_name": null,
           "card_no": null,
           "double_baton_pairs": null,
@@ -2075,7 +2069,51 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3326525256
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
+    },
+    {
+      "action": {
+        "action_type": "ChoiceSkip",
+        "description": "",
+        "description_ja": "スキップ",
+        "parameters": {
+          "ability_index": null,
+          "available_areas": null,
+          "base_cost": null,
+          "card_id": null,
+          "card_index": null,
+          "card_indices": null,
+          "card_name": null,
+          "card_no": null,
+          "double_baton_pairs": null,
+          "final_cost": null,
+          "stage_area": null,
+          "use_baton_touch": null
+        }
+      },
+      "rng": 3307980878
     },
     {
       "action": {
@@ -2086,7 +2124,7 @@
           "available_areas": null,
           "base_cost": null,
           "card_id": 2965,
-          "card_index": 4,
+          "card_index": 3,
           "card_indices": [
             0
           ],
@@ -2098,84 +2136,84 @@
           "use_baton_touch": null
         }
       },
-      "rng": 3922863093
+      "rng": 1053739488
     }
   ],
   "base_seed": 11,
   "copy_id_base": 2884,
   "deck1": [
+    "PL！HS-BP1-005-P",
+    "PL！HS-BP1-005-P",
+    "PL！HS-BP1-005-P",
+    "PL！HS-BP1-005-P",
     "PL！HS-BP1-009-P",
     "PL！HS-BP1-009-P",
+    "PL！HS-BP1-009-P",
+    "PL！HS-BP1-009-P",
+    "PL！HS-BP1-015-N",
+    "PL！HS-BP1-015-N",
+    "PL！HS-BP1-015-N",
+    "PL！HS-BP1-015-N",
     "PL！HS-BP2-005-P",
     "PL！HS-BP2-005-P",
-    "PL！HS-BP2-005-R",
-    "PL！HS-BP2-005-R",
+    "PL！HS-BP2-005-P",
+    "PL！HS-BP2-006-R",
+    "PL！HS-BP2-006-R",
+    "PL！HS-BP2-006-R",
+    "PL！HS-BP2-006-R",
+    "PL！HS-BP2-009-R",
+    "PL！HS-BP2-009-R",
+    "PL！HS-BP2-009-R",
+    "PL！HS-BP2-009-R",
     "PL！HS-BP2-014-N",
     "PL！HS-BP2-014-N",
     "PL！HS-BP2-014-N",
-    "PL！HS-BP2-014-N",
-    "PL！HS-BP5-003-AR",
-    "PL！HS-BP5-003-R",
-    "PL！HS-BP5-003-R",
-    "PL！HS-BP5-003-R",
-    "PL！HS-BP5-006-AR",
-    "PL！HS-BP5-006-P",
-    "PL！HS-BP5-006-P",
-    "PL！HS-BP5-014-N",
-    "PL！HS-BP5-014-N",
     "PL！HS-BP6-003-P",
     "PL！HS-BP6-003-P",
-    "PL！HS-BP6-003-R",
-    "PL！HS-BP6-003-R",
-    "PL！HS-BP6-006-P",
-    "PL！HS-BP6-006-P",
-    "PL！HS-BP6-006-R",
-    "PL！HS-BP6-006-R",
-    "PL！HS-BP6-011-R",
-    "PL！HS-BP6-011-R",
-    "PL！HS-BP6-011-R",
-    "PL！HS-CL1-003-CL",
-    "PL！HS-CL1-003-CL",
-    "PL！HS-CL1-006-CL",
-    "PL！HS-CL1-006-CL",
-    "PL！HS-PB1-006-P",
-    "PL！HS-PB1-006-R",
-    "PL！HS-PB1-019-N",
-    "PL！HS-PB1-019-N",
-    "PL！HS-PB1-019-N",
-    "PL！HS-PB1-019-N",
+    "PL！HS-BP6-003-P",
+    "PL！HS-BP6-014-R",
+    "PL！HS-BP6-014-R",
+    "PL！HS-BP6-014-R",
+    "PL！HS-BP6-014-R",
+    "PL！HS-PR-006-PR",
+    "PL！HS-PR-006-PR",
+    "PL！HS-PR-006-PR",
+    "PL！HS-PR-006-PR",
+    "PL！HS-PR-009-PR",
+    "PL！HS-PR-009-PR",
+    "PL！HS-PR-009-PR",
+    "PL！HS-PR-009-PR",
     "PL！HS-PR-018-PR",
     "PL！HS-PR-018-PR",
     "PL！HS-PR-018-PR",
-    "PL！HS-PR-018-PR",
-    "PL！HS-PR-021-PR",
-    "PL！HS-PR-021-PR",
-    "PL！HS-PR-021-RM",
-    "PL！HS-PR-021-RM",
+    "PL！HS-SD1-011-SD",
+    "PL！HS-SD1-011-SD",
+    "PL！HS-SD1-011-SD",
+    "PL！HS-SD1-011-SD",
     "PL！HS-BP1-023-L",
     "PL！HS-BP1-023-L",
     "PL！HS-BP1-023-L",
     "PL！HS-BP1-023-L",
     "PL！HS-BP2-025-L",
-    "PL！HS-BP6-031-L",
-    "PL！HS-BP6-031-L",
-    "PL！HS-BP6-031-L",
-    "PL！HS-CL1-011-CL",
-    "PL！HS-CL1-011-CL",
-    "PL！HS-PB1-029-L",
-    "PL！HS-PB1-029-L",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE",
-    "PL！HS-BP6-E10-LLE"
+    "PL！HS-BP2-025-L",
+    "PL！HS-BP2-025-L",
+    "PL！HS-BP5-021-L",
+    "PL！HS-BP5-021-L",
+    "PL！HS-BP5-021-L",
+    "PL！HS-BP5-021-L",
+    "PL！N-BP1-029-L",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR",
+    "LL-E-002-PR"
   ],
   "deck2": [
     "PL！S-bp2-022-L",
@@ -2251,6 +2289,6 @@
     "PL！S-bp3-029-PE",
     "PL！S-bp3-029-PE"
   ],
-  "error": "ARENA game=11 decision=104 action=select_card: card conservation violated: card 2965 (PL!S-bp3-025-L): expected 1, found 2 at [\"p1.hand\", \"p2.main_deck\"] | recent trace: [T6]phase phase_performance_second | [T6]phase phase_victory | [T6]resolve ok card=Some(2994) idx=1 pending_choice=true | [T6]resolve ok card=Some(2908) idx=2 pending_choice=false | [T7]phase phase_active_first | [T7]phase phase_energy | [T7]phase phase_draw | [T7]phase phase_main",
+  "error": "ARENA game=11 decision=106 action=select_card: card conservation violated: card 2965 (PL!S-bp3-025-L): expected 1, found 2 at [\"p1.hand\", \"p2.main_deck\"] | recent trace: [T6]phase phase_victory | [T6]resolve ok card=Some(2994) idx=1 pending_choice=true | [T6]gate BLOCK card=Some(2934) action=move_cards cond_type=Some(Compound) location=Some(\"stage\") | [T6]resolve ok card=Some(2934) idx=0 pending_choice=false | [T7]phase phase_active_first | [T7]phase phase_energy | [T7]phase phase_draw | [T7]phase phase_main",
   "game": 11
 }
