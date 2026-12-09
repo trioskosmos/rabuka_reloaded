@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T04:42:34.223351+00:00",
+  "generated_at": "2026-12-09T04:48:06.923925+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1183,
-  "n_tests": 5200,
+  "n_files": 1184,
+  "n_tests": 5205,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 982,
+  "trigger_driven_count": 984,
   "direct_asserted_count": 1097,
-  "behavioural_count": 982,
+  "behavioural_count": 984,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -435,15 +435,9 @@
     "347": [
       "PL!-pb2-003/ライブ開始時"
     ],
-    "394": [
-      "PL!HS-bp6-003/ライブ開始時"
-    ],
     "427": [
       "PL!HS-pb1-010/ライブ開始時",
       "PL!HS-pb1-010/登場"
-    ],
-    "446": [
-      "PL!N-bp3-002/ライブ開始時"
     ],
     "462": [
       "PL!N-bp5-014/起動"
@@ -1713,7 +1707,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5200,
+  "n_test_fns_parsed": 5205,
   "abilities": [
     {
       "idx": 0,
@@ -1809,6 +1803,7 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/pl_hs_sd1_020_live_start_discard_per_card_blade_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/under_liella_member_constant_host_blade_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_optional_discard_group_member_heart01_hs_bp6_003_and_n_bp3_002_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/subunit_stage_count_gated_debut_heart_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/effects/position/area_gated/success_zone_center_area_mus_member_constant_blade_test.rs",
@@ -1872,7 +1867,7 @@
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers"
       ],
-      "covering_test_count": 486,
+      "covering_test_count": 491,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
@@ -1905,7 +1900,7 @@
         "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
         "fuyumari_edge_exclude_self_from_cost"
       ],
-      "direct_test_count": 167,
+      "direct_test_count": 169,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33833,6 +33828,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ開始時",
         "登場"
       ],
       "trigger_path_verified": true,
@@ -33842,6 +33838,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_optional_discard_group_member_heart01_hs_bp6_003_and_n_bp3_002_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/rurino_debut_activate_wait_member_add_live_card_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
@@ -33851,23 +33848,31 @@
         "alternate_spellings_of_a_unit_name_are_folded",
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
+        "kasumi_live_start_declined_cost_grants_no_heart",
+        "kasumi_live_start_paid_discard_grants_the_chosen_heart_to_another_niji_member",
         "rurino_activates_wait_member_and_adds_live",
         "rurino_bp5_live_start_gains_heart_from_discarded_group",
         "rurino_empty_discard_no_crash",
+        "rurino_live_start_declined_cost_grants_no_heart",
+        "rurino_live_start_may_target_herself_because_this_member_other_is_not_printed",
+        "rurino_live_start_paid_discard_grants_heart01_to_the_chosen_group_member",
         "rurino_no_wait_member_skips_entire_sequence",
         "rurino_skip_optional_leaves_live_in_discard",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 11,
+      "covering_test_count": 16,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "rurino_activates_wait_member_and_adds_live",
         "rurino_empty_discard_no_crash",
+        "rurino_live_start_declined_cost_grants_no_heart",
+        "rurino_live_start_may_target_herself_because_this_member_other_is_not_printed",
+        "rurino_live_start_paid_discard_grants_heart01_to_the_chosen_group_member",
         "rurino_no_wait_member_skips_entire_sequence",
         "rurino_skip_optional_leaves_live_in_discard"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -33891,14 +33896,17 @@
       "base": "PL!HS-bp6-003",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_optional_discard_group_member_heart01_hs_bp6_003_and_n_bp3_002_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/rurino_debut_activate_wait_member_add_live_card_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
@@ -33908,23 +33916,31 @@
         "alternate_spellings_of_a_unit_name_are_folded",
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
+        "kasumi_live_start_declined_cost_grants_no_heart",
+        "kasumi_live_start_paid_discard_grants_the_chosen_heart_to_another_niji_member",
         "rurino_activates_wait_member_and_adds_live",
         "rurino_bp5_live_start_gains_heart_from_discarded_group",
         "rurino_empty_discard_no_crash",
+        "rurino_live_start_declined_cost_grants_no_heart",
+        "rurino_live_start_may_target_herself_because_this_member_other_is_not_printed",
+        "rurino_live_start_paid_discard_grants_heart01_to_the_chosen_group_member",
         "rurino_no_wait_member_skips_entire_sequence",
         "rurino_skip_optional_leaves_live_in_discard",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 11,
+      "covering_test_count": 16,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "rurino_activates_wait_member_and_adds_live",
         "rurino_empty_discard_no_crash",
+        "rurino_live_start_declined_cost_grants_no_heart",
+        "rurino_live_start_may_target_herself_because_this_member_other_is_not_printed",
+        "rurino_live_start_paid_discard_grants_heart01_to_the_chosen_group_member",
         "rurino_no_wait_member_skips_entire_sequence",
         "rurino_skip_optional_leaves_live_in_discard"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -37818,33 +37834,43 @@
       "base": "PL!N-bp3-002",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/deck_order/restore/waited_opponent_nijigasaki_topdeck_pl_n_bp4_004_r_plus_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/color_choice/paid_heart_color_choice_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_optional_discard_group_member_heart01_hs_bp6_003_and_n_bp3_002_test.rs",
         "engine/tests/test_modules/effects/look_select/heart_colour_choice_and_optional_banking_test.rs"
       ],
       "covering_tests": [
         "hanao_accepting_the_banking_sends_the_card_to_the_waitroom",
         "hanao_declining_the_banking_returns_the_looked_card_to_the_deck",
+        "kasumi_live_start_declined_cost_grants_no_heart",
+        "kasumi_live_start_paid_discard_grants_the_chosen_heart_to_another_niji_member",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
         "kasumi_the_granted_colour_follows_the_option_not_a_fixed_default",
         "nico_bp3_009_activation_self_wait_cost_grants_only_chosen_heart",
-        "pl_n_bp4_004_r_plus_live_start_waited_opponents_recover_nijigasaki_member_to_deck_top"
+        "pl_n_bp4_004_r_plus_live_start_waited_opponents_recover_nijigasaki_member_to_deck_top",
+        "rurino_live_start_declined_cost_grants_no_heart",
+        "rurino_live_start_may_target_herself_because_this_member_other_is_not_printed",
+        "rurino_live_start_paid_discard_grants_heart01_to_the_chosen_group_member"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 11,
       "direct_tests": [
+        "kasumi_live_start_declined_cost_grants_no_heart",
+        "kasumi_live_start_paid_discard_grants_the_chosen_heart_to_another_niji_member",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
         "kasumi_the_granted_colour_follows_the_option_not_a_fixed_default",
         "pl_n_bp4_004_r_plus_live_start_waited_opponents_recover_nijigasaki_member_to_deck_top"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

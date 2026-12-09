@@ -1150,6 +1150,46 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時 per-card choice: one pick per lily white card in the success live zone. Driven from a real FirstAttackerPerformance pass; 2 cards -> repeat, 1 -> once, 0 -> NO prompt (engine fix: the saturating_sub floor had granted a free mandatory pick at multiplier 0); each of the three options asserted by its observable effect"
+    },
+    "394": {
+      "card_no": "PL!HS-bp6-003-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "d82ad74442d9cbc995e2a3f96cb757b2fc56c3af77feae276c1be6b1ca7ac098",
+      "engine": {
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/ability/effects/cost.rs": "c67887fb67b1df8f36255686a129eb48a0c9f3f8409a6c504cf66b093b124e89"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_optional_discard_group_member_heart01_hs_bp6_003_and_n_bp3_002_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 optional hand-discard -> one みらくらぱーく！ stage member gains heart01. Real FirstAttackerPerformance walk; decline leaves hand/waitroom untouched, pay costs exactly one card, μ's member excluded, and with no 「このメンバー以外」 the source may target herself"
+    },
+    "446": {
+      "card_no": "PL!N-bp3-002-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "c3aa1ebb0d43cc08eec9d22aabd93064d7ab34ae57bee216abe028468f40d1b8",
+      "engine": {
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/ability/effects/cost.rs": "c67887fb67b1df8f36255686a129eb48a0c9f3f8409a6c504cf66b093b124e89"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_optional_discard_group_member_heart01_hs_bp6_003_and_n_bp3_002_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 optional hand-discard -> choose a heart colour, another 虹ヶ咲 member gains it. Real live-start walk; the CHOSEN colour (heart04 via SelectHeartColor option 3) is the one granted and heart01 stays 0, so the selection is not a default; 「このメンバー以外」 keeps かすみ off her own target list"
     }
   }
 }
