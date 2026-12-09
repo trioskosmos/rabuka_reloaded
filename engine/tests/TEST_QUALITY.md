@@ -164,7 +164,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | `engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs` | `live_start_does_not_wait_an_opponent_member_above_cost_four` | 149 |  |
 | `engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs` | `live_start_waits_the_opponents_cost_four_member_on_the_same_clause` | 106 |  |
 
-## similar_cards (60)
+## similar_cards (61)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -178,6 +178,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/effects/compound/sequential_effects/debut_two_distinct_live_cards_opponent_picks_one_q118_test.rs` | `<file>` | 1 | PL!SP-bp2-011-R, PL!SP-pb2-011-R |
 | `engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs` | `<file>` | 1 | PL!S-bp2-016-N, PL!S-bp3-016-N, PL!S-bp7-016-N |
 | `engine/tests/test_modules/effects/cost_mod/activation_discount/play_time_three_named_member_discard_cost_ten_test.rs` | `<file>` | 1 | PL!SP-bp5-014-N, PL!SP-bp7-014-N |
+| `engine/tests/test_modules/effects/deck_order/per_card/live_start_kiseki_hikaru_per_unit_same_name_real_live_test.rs` | `<file>` | 1 | PL!S-bp2-021-L, PL!S-bp3-021-L |
 | `engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs` | `<file>` | 1 | PL!S-bp2-021-L, PL!S-bp3-021-L |
 | `engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs` | `<file>` | 1 | PL!N-bp3-013-N, PL!N-bp5-013-N |
 | `engine/tests/test_modules/effects/gain/blades/constants/energy_count_and_stage_cost_constant_blade_test.rs` | `<file>` | 1 | PL!-PR-021-PR, PL!-pb1-021-PR |

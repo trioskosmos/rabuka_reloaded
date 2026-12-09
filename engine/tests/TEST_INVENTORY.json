@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T10:03:56.568805+00:00",
+  "generated_at": "2026-12-09T14:28:30.381288+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1200,
-  "n_tests": 5276,
+  "n_files": 1201,
+  "n_tests": 5279,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1010,
     "L2": 87
   },
-  "trigger_driven_count": 1014,
+  "trigger_driven_count": 1015,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1014,
+  "behavioural_count": 1015,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -569,9 +569,6 @@
     ],
     "986": [
       "PL!S-bp7-024/ライブ開始時"
-    ],
-    "996": [
-      "PL!S-cl1-012/ライブ開始時"
     ],
     "1010": [
       "PL!S-sd1-006/登場"
@@ -1238,7 +1235,7 @@
       ]
     },
     "similar_cards": {
-      "count": 60,
+      "count": 61,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
@@ -1287,6 +1284,12 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!SP-bp5-014-N, PL!SP-bp7-014-N"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/deck_order/per_card/live_start_kiseki_hikaru_per_unit_same_name_real_live_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!S-bp2-021-L, PL!S-bp3-021-L"
         },
         {
           "file": "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs",
@@ -1651,7 +1654,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5276,
+  "n_test_fns_parsed": 5279,
   "abilities": [
     {
       "idx": 0,
@@ -72232,6 +72235,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/per_card/live_start_kiseki_hikaru_per_unit_same_name_real_live_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/s_bp2_021_live_success_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_success_per_wait_member_score_and_yell_reveal_to_deck_bottom_test.rs",
@@ -72246,6 +72250,9 @@
         "cl1_012_only_same_name_lives_are_candidates",
         "cl1_012_retrieval_can_be_declined",
         "cl1_012_units_without_matching_candidates_do_nothing",
+        "live_start_candidate_pool_spans_all_success_zone_units",
+        "live_start_retrieves_same_name_live_to_deck_top",
+        "live_start_with_empty_success_zone_raises_no_prompt",
         "live_success_per_wait_member_adds_score",
         "live_success_yell_reveal_live_to_deck_bottom",
         "q312_a_same_name_live_with_a_different_card_number_is_selectable",
@@ -72254,11 +72261,14 @@
         "s_bp2_021_live_success_skip_optional",
         "s_bp2_021_live_success_with_live_in_yell_moves_to_deck_bottom"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 18,
       "direct_tests": [
         "cl1_012_matching_live_is_retrieved_to_the_deck_top",
         "cl1_012_only_same_name_lives_are_candidates",
         "cl1_012_units_without_matching_candidates_do_nothing",
+        "live_start_candidate_pool_spans_all_success_zone_units",
+        "live_start_retrieves_same_name_live_to_deck_top",
+        "live_start_with_empty_success_zone_raises_no_prompt",
         "live_success_yell_reveal_live_to_deck_bottom",
         "q312_a_same_name_live_with_a_different_card_number_is_selectable",
         "s_bp2_021_live_success_empty_yell_no_move",
@@ -72266,7 +72276,7 @@
         "s_bp2_021_live_success_skip_optional",
         "s_bp2_021_live_success_with_live_in_yell_moves_to_deck_bottom"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -72696,6 +72706,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/cost_and_effect/optional_member_topdeck_blade_pl_s_bp3_021_l_test.rs",
+        "engine/tests/test_modules/effects/deck_order/per_card/live_start_kiseki_hikaru_per_unit_same_name_real_live_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs"
       ],
       "covering_tests": [
@@ -72704,19 +72715,23 @@
         "cl1_012_only_same_name_lives_are_candidates",
         "cl1_012_retrieval_can_be_declined",
         "cl1_012_units_without_matching_candidates_do_nothing",
+        "live_start_candidate_pool_spans_all_success_zone_units",
+        "live_start_retrieves_same_name_live_to_deck_top",
+        "live_start_with_empty_success_zone_raises_no_prompt",
         "pl_s_bp3_021_l_live_start_declined_recovery_preserves_waitroom_without_blade",
         "pl_s_bp3_021_l_live_start_empty_waitroom_has_no_prompt_or_blade",
         "pl_s_bp3_021_l_live_start_member_to_deck_top_grants_blade",
         "q312_a_same_name_live_with_a_different_card_number_is_selectable"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 12,
       "direct_tests": [
+        "live_start_candidate_pool_spans_all_success_zone_units",
         "pl_s_bp3_021_l_live_start_declined_recovery_preserves_waitroom_without_blade",
         "pl_s_bp3_021_l_live_start_empty_waitroom_has_no_prompt_or_blade",
         "pl_s_bp3_021_l_live_start_member_to_deck_top_grants_blade",
         "q312_a_same_name_live_with_a_different_card_number_is_selectable"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -75259,6 +75274,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/per_card/live_start_kiseki_hikaru_per_unit_same_name_real_live_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs"
       ],
@@ -75272,17 +75288,21 @@
         "cl1_012_only_same_name_lives_are_candidates",
         "cl1_012_retrieval_can_be_declined",
         "cl1_012_units_without_matching_candidates_do_nothing",
+        "live_start_candidate_pool_spans_all_success_zone_units",
+        "live_start_retrieves_same_name_live_to_deck_top",
+        "live_start_with_empty_success_zone_raises_no_prompt",
         "q312_a_same_name_live_with_a_different_card_number_is_selectable"
       ],
-      "covering_test_count": 10,
+      "covering_test_count": 13,
       "direct_tests": [
         "cl1_011_non_aqours_revealed_cards_are_not_candidates",
         "cl1_011_three_aqours_sharing_a_colour_take_one_aqours_member",
         "cl1_011_three_aqours_without_a_shared_colour_do_nothing",
         "cl1_011_two_aqours_members_do_nothing",
+        "live_start_candidate_pool_spans_all_success_zone_units",
         "q312_a_same_name_live_with_a_different_card_number_is_selectable"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -75305,14 +75325,17 @@
       "base": "PL!S-cl1-012",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/per_card/live_start_kiseki_hikaru_per_unit_same_name_real_live_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs"
       ],
       "covering_tests": [
@@ -75321,18 +75344,24 @@
         "cl1_012_only_same_name_lives_are_candidates",
         "cl1_012_retrieval_can_be_declined",
         "cl1_012_units_without_matching_candidates_do_nothing",
+        "live_start_candidate_pool_spans_all_success_zone_units",
+        "live_start_retrieves_same_name_live_to_deck_top",
+        "live_start_with_empty_success_zone_raises_no_prompt",
         "q312_a_same_name_live_with_a_different_card_number_is_selectable"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 9,
       "direct_tests": [
         "cl1_012_empty_success_zone_does_nothing",
         "cl1_012_matching_live_is_retrieved_to_the_deck_top",
         "cl1_012_only_same_name_lives_are_candidates",
         "cl1_012_retrieval_can_be_declined",
         "cl1_012_units_without_matching_candidates_do_nothing",
+        "live_start_candidate_pool_spans_all_success_zone_units",
+        "live_start_retrieves_same_name_live_to_deck_top",
+        "live_start_with_empty_success_zone_raises_no_prompt",
         "q312_a_same_name_live_with_a_different_card_number_is_selectable"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -76569,6 +76598,7 @@
         "engine/tests/test_modules/effects/ability_mod/s_cl1_007_optional_discard_bottom_yell_source_test.rs",
         "engine/tests/test_modules/effects/auto/s_cl1_004_center_yell_two_lives_wait_small_opponent_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/s_cl1_006_optional_hand_bottom_two_blades_test.rs",
+        "engine/tests/test_modules/effects/deck_order/per_card/live_start_kiseki_hikaru_per_unit_same_name_real_live_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/live_start_two_cards_optional_group_live_topdeck_gain_hearts_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_012_kiseki_hikaru_per_unit_same_name_test.rs",
@@ -76612,7 +76642,7 @@
         "cl1_007_expiry_returns_the_yell_to_the_deck_top",
         "cl1_007_paid_cost_yells_from_the_deck_bottom"
       ],
-      "covering_test_count": 89,
+      "covering_test_count": 92,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "ab1_group_bearing_live_card_can_move",
@@ -76645,7 +76675,7 @@
         "group_only_required_hearts_twelve_live_start_non_aq_present_all_members_fails",
         "group_only_required_hearts_twelve_live_start_three_slots_all_aqours_passes"
       ],
-      "direct_test_count": 41,
+      "direct_test_count": 44,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
