@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T16:32:14.026682+00:00",
+  "generated_at": "2026-12-09T16:37:12.494997+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1207,
-  "n_tests": 5300,
+  "n_tests": 5302,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1023,
+  "trigger_driven_count": 1024,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1023,
+  "behavioural_count": 1024,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -400,9 +400,6 @@
     ],
     "464": [
       "PL!N-bp7-002/登場"
-    ],
-    "467": [
-      "PL!N-bp7-008/登場"
     ],
     "468": [
       "PL!N-bp7-009/登場"
@@ -1636,7 +1633,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5300,
+  "n_test_fns_parsed": 5302,
   "abilities": [
     {
       "idx": 0,
@@ -2008,7 +2005,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause"
       ],
-      "covering_test_count": 638,
+      "covering_test_count": 640,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -39411,10 +39408,12 @@
       "base": "PL!N-bp7-008",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -39427,14 +39426,18 @@
         "nothing_placeable_earns_nothing_despite_a_full_hand",
         "pl_n_bp7_008_r_bottoms_only_non_blade_heart_members_and_activates_energy",
         "pl_n_bp7_008_r_empty_waitroom_is_a_noop",
+        "real_debut_bottoms_clean_members_and_activates_energy",
+        "real_debut_with_no_eligible_members_is_a_noop",
         "the_placed_cards_go_under_the_deck_in_the_chosen_order"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 7,
       "direct_tests": [
         "pl_n_bp7_008_r_bottoms_only_non_blade_heart_members_and_activates_energy",
-        "pl_n_bp7_008_r_empty_waitroom_is_a_noop"
+        "pl_n_bp7_008_r_empty_waitroom_is_a_noop",
+        "real_debut_bottoms_clean_members_and_activates_energy",
+        "real_debut_with_no_eligible_members_is_a_noop"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
