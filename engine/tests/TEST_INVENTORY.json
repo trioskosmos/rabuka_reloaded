@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T16:37:12.494997+00:00",
+  "generated_at": "2026-12-09T16:45:07.424215+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1207,
-  "n_tests": 5302,
+  "n_tests": 5304,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1024,
+  "trigger_driven_count": 1025,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1024,
+  "behavioural_count": 1025,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -412,9 +412,6 @@
     ],
     "522": [
       "PL!N-sd2-025/ライブ開始時"
-    ],
-    "529": [
-      "PL!S-bp2-003/自動"
     ],
     "532": [
       "PL!S-bp2-023/ライブ開始時"
@@ -1633,7 +1630,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5302,
+  "n_test_fns_parsed": 5304,
   "abilities": [
     {
       "idx": 0,
@@ -1797,7 +1794,7 @@
         "awakening_no_energy_nothing_happens",
         "awakening_skip_all"
       ],
-      "covering_test_count": 504,
+      "covering_test_count": 506,
       "direct_tests": [
         "a_bibi_heart_member_in_the_waitroom_offers_nothing",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
@@ -3895,7 +3892,7 @@
         "four_printed_hearts_is_never_offered",
         "izumi_judges_the_printed_blade_count_not_a_modified_one"
       ],
-      "covering_test_count": 76,
+      "covering_test_count": 78,
       "direct_tests": [
         "a_member_entering_a_side_slot_is_unaffected",
         "a_member_that_appeared_before_the_rule_is_unaffected",
@@ -19898,6 +19895,7 @@
         "engine/tests/test_modules/jidou/ability_watch/copied_ability_registration_lifecycle_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/invalidated_live_start_restores_next_live_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/lifecycle_tail_idempotence_test.rs",
+        "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/bare_draw_and_zone_disjunction_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/deck_contents_decide_debut_branch_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/jump_up_high_multi_target_blade_grant_lifecycle_test.rs",
@@ -19929,6 +19927,7 @@
         "a_non_lily_white_member_blocks_the_bonus",
         "a_non_mus_unit_also_breaks_exclusivity",
         "a_qualifying_total_off_centre_grants_nothing",
+        "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "a_total_of_exactly_eight_grants_the_bonus",
         "a_total_of_nine_still_grants_only_one",
@@ -19950,10 +19949,9 @@
         "aoku_haruka_live_start_no_score_when_aurora_missing",
         "aoku_haruka_live_start_scores_with_aurora_in_discard",
         "audit_additive_modifier_can_cause_failure",
-        "audit_additive_modifier_stacks_on_base",
-        "audit_allocations_match_filled"
+        "audit_additive_modifier_stacks_on_base"
       ],
-      "covering_test_count": 1021,
+      "covering_test_count": 1027,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19986,7 +19984,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 477,
+      "direct_test_count": 479,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -43689,18 +43687,22 @@
       "base": "PL!S-bp2-003",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/cost_and_effect/center_wait_discard_other_group_cost_plus_two_same_area_deploy_test.rs",
-        "engine/tests/test_modules/effects/compound/per_card/q274_wait_immune_member_still_selectable_pl_s_bp7_003_r_test.rs"
+        "engine/tests/test_modules/effects/compound/per_card/q274_wait_immune_member_still_selectable_pl_s_bp7_003_r_test.rs",
+        "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs"
       ],
       "covering_tests": [
+        "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "center_other_member_cost_plus_two_deploy_empty_hand_cost_fails",
         "center_other_member_cost_plus_two_deploy_multiple_aqours_choice",
         "center_other_member_cost_plus_two_deploy_no_matching_cost_in_discard",
@@ -43720,17 +43722,24 @@
         "center_wait_discard_cost_plus_two_deploy_no_valid_target_after_sacrifice",
         "center_wait_discard_cost_plus_two_deploy_selects_valid_target_among_wrong_group",
         "center_wait_discard_cost_plus_two_deploy_use_limit",
+        "kanon_real_yell_with_live_card_grants_heart04",
+        "kanon_real_yell_without_live_card_grants_nothing",
+        "no_yell_no_heart_for_both_watchers",
         "q274_immune_target_still_offered_and_not_waited",
         "q274_immunity_uses_printed_blade_not_current_blade",
         "q274_non_immune_pick_is_still_waited",
-        "q274_without_immunity_the_member_is_waited"
+        "q274_without_immunity_the_member_is_waited",
+        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live",
+        "wien_real_yell_with_no_blade_heart_grants_heart03_during_the_live"
       ],
-      "covering_test_count": 23,
+      "covering_test_count": 29,
       "direct_tests": [
         "center_wait_discard_cost_plus_two_deploy_cost_calculation",
+        "kanon_real_yell_with_live_card_grants_heart04",
+        "kanon_real_yell_without_live_card_grants_nothing",
         "q274_immunity_uses_printed_blade_not_current_blade"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -54579,7 +54588,7 @@
         "distortion_exact_max_boundary_6_wait_all_refreshed",
         "distortion_max_cap_8_wait_refresh_6_only"
       ],
-      "covering_test_count": 154,
+      "covering_test_count": 156,
       "direct_tests": [
         "a_one_blade_member_is_waited",
         "a_one_printed_heart_opponent_member_is_waited",
@@ -54683,7 +54692,7 @@
         "circle_of_love_scores_nothing_without_surplus",
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts"
       ],
-      "covering_test_count": 185,
+      "covering_test_count": 187,
       "direct_tests": [
         "a_cheap_centre_bibi_does_not_satisfy_the_cost_bound",
         "a_cheap_centre_non_bibi_does_not_satisfy_the_group",
@@ -72720,6 +72729,8 @@
         "discard_skip_no_re_yell",
         "filler_deck_select_dia_first",
         "full_flow_accept_discard_and_re_yell",
+        "kanon_real_yell_with_live_card_grants_heart04",
+        "kanon_real_yell_without_live_card_grants_nothing",
         "live_start_modify_yell_count_plus_ten_works_in_real_performance",
         "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
         "mixed_deck_daisuki_first_then_dia",
@@ -72731,11 +72742,9 @@
         "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live",
         "two_copies_of_natsumi_both_accept_reveals_four_extra_cards",
         "two_copies_of_umi_exact_additional_cards_and_additive_notes",
-        "umi_and_mitsuki_real_performance_both_orders",
-        "wien_real_yell_grants_exactly_one_heart03",
-        "wien_real_yell_with_no_blade_heart_grants_heart03_during_the_live"
+        "umi_and_mitsuki_real_performance_both_orders"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 38,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "blade_heart_0_triggers_discard",
@@ -72750,6 +72759,8 @@
         "discard_skip_no_re_yell",
         "filler_deck_select_dia_first",
         "full_flow_accept_discard_and_re_yell",
+        "kanon_real_yell_with_live_card_grants_heart04",
+        "kanon_real_yell_without_live_card_grants_nothing",
         "mixed_deck_daisuki_first_then_dia",
         "mixed_deck_dia_first_then_daisuki",
         "once_per_turn_does_not_trigger_again_same_turn",
@@ -72762,7 +72773,7 @@
         "yell_q112_real_yell_no_blade_heart_grants_heart06",
         "yell_q112_real_yell_with_blade_heart_does_not_grant_heart06"
       ],
-      "direct_test_count": 24,
+      "direct_test_count": 26,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -76308,9 +76319,9 @@
         "kaguya_live_success_cheer_recover",
         "kaguya_live_success_recover",
         "kanan_live_success_timing",
-        "live_card_own_live_success_no_trigger"
+        "kanon_real_yell_with_live_card_grants_heart04"
       ],
-      "covering_test_count": 132,
+      "covering_test_count": 134,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "any_card_fails_hearts_all_fail",
@@ -76320,6 +76331,8 @@
         "daydream_mermaid_choice_cannot_be_applied_twice_q191",
         "daydream_mermaid_choice_selects_recover",
         "kaguya_live_success_cheer_recover",
+        "kanon_real_yell_with_live_card_grants_heart04",
+        "kanon_real_yell_without_live_card_grants_nothing",
         "live_fails_with_insufficient_hearts",
         "live_set_menu_offers_every_hand_card",
         "live_success_each_time_draws_card",
@@ -76339,11 +76352,9 @@
         "setsuna_pl_n_pr_032_pr_mills_shortfall_and_recovers_live_to_deck_top",
         "setsuna_pl_n_pr_032_pr_no_live_among_milled_no_prompt",
         "setsuna_pl_n_pr_032_pr_waitroom_at_threshold_mills_nothing",
-        "setsuna_pl_n_pr_032_pr_waitroom_seven_mills_one_and_recovers_live",
-        "shizuku_bp5_015_n_all_six_stage_heart_colors_grant_two_blades",
-        "smile_q224_five_icons_with_three_types_does_not_score"
+        "setsuna_pl_n_pr_032_pr_waitroom_seven_mills_one_and_recovers_live"
       ],
-      "direct_test_count": 50,
+      "direct_test_count": 52,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -77126,6 +77137,8 @@
       "covering_tests": [
         "a_draw_icon_live_carries_a_real_blade_heart_so_it_cannot_expose_the_q112_difference",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
+        "kanon_real_yell_with_live_card_grants_heart04",
+        "kanon_real_yell_without_live_card_grants_nothing",
         "mei_declined_live_only_cost_cancels_the_look_by_the_colon_gate",
         "mei_paid_cost_looks_five_takes_one_and_banks_the_rest",
         "no_yell_no_heart_for_both_watchers",
@@ -77151,11 +77164,9 @@
         "yell_mixed_blade_and_no_blade_no_gain",
         "yell_multiple_no_blade_vs_mixed",
         "yell_no_blade_heart_gains_heart06",
-        "yell_no_blade_heart_grants_heart03_to_only_present_watcher",
-        "yell_only_one_present_triggers_self_only",
-        "yell_proper_all_blade_blocks_via_live"
+        "yell_no_blade_heart_grants_heart03_to_only_present_watcher"
       ],
-      "covering_test_count": 40,
+      "covering_test_count": 42,
       "direct_tests": [
         "no_yell_no_heart_for_both_watchers",
         "strict_joint_sumire_wien_both_gain_no_blade",
@@ -77290,6 +77301,8 @@
       "covering_tests": [
         "a_draw_icon_live_carries_a_real_blade_heart_so_it_cannot_expose_the_q112_difference",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
+        "kanon_real_yell_with_live_card_grants_heart04",
+        "kanon_real_yell_without_live_card_grants_nothing",
         "no_yell_no_heart_for_both_watchers",
         "series_level_and_unit_level_groups_resolve_by_different_routes",
         "strict_highest_cost_respects_modifier",
@@ -77315,11 +77328,9 @@
         "yell_empty_revealed_no_gain",
         "yell_mixed_blade_and_no_blade_no_gain",
         "yell_multiple_no_blade_vs_mixed",
-        "yell_no_blade_heart_gains_heart06",
-        "yell_no_blade_heart_grants_heart03_to_only_present_watcher",
-        "yell_only_one_present_triggers_self_only"
+        "yell_no_blade_heart_gains_heart06"
       ],
-      "covering_test_count": 38,
+      "covering_test_count": 40,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "no_yell_no_heart_for_both_watchers",

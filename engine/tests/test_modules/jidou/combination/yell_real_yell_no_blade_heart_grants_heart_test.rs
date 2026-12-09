@@ -28,7 +28,8 @@
 //! observed and misdiagnosed).
 
 use crate::helpers::*;
-use rabuka_engine::card::HeartColor;
+use rabuka_engine::card::{CardType, HeartColor};
+use rabuka_engine::game_state::Phase;
 
 /// A live card with a real score requirement, so performing it produces a genuine
 /// yell. A 0-score filler produces none — that is the defect being corrected.
@@ -289,5 +290,101 @@ fn no_yell_no_heart_for_both_watchers() {
         game.state.mods.get_heart_modifier(sumire, HeartColor::Heart06),
         0,
         "no yell → no heart06"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 松浦果南 PL!S-bp2-003-P (trigger-path baseline idx 529)
+// ---------------------------------------------------------------------------
+//
+//   自動 [ターン1回] エールにより公開された自分のカードの中にライブカードが
+//   1枚以上あるとき、ライブ終了時まで heart04 を得る。
+//
+// The existing direct-asserted tests never yell. Here a real performance yell
+// reveals the deck prefix, which may or may not contain a live card.
+
+/// Walk to a real yell with 果南 on stage. When `plant_live` is set, a live
+/// card sits at deck top so the yelled set necessarily contains one.
+fn yell_with_live_card_prefix(plant_live: bool) -> (TestGame, i16) {
+    let mut game = TestGame::new(load_real_database());
+    let kanon = game.id("PL!S-bp2-003-P");
+    game.assert_card_identity(kanon, "PL!S-bp2-003-P");
+    game.state.player1.stage.stage = [game.new_id("PL!S-sd1-003-SD"), kanon, -1];
+    game.give_energy(15);
+
+    let no_bh = game.id(NO_BLADE_HEART_CARD);
+    let filler = game.id(FILLER);
+    for _ in 0..60 {
+        game.state.player1.main_deck.cards.push(no_bh);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    let live = game.id(LIVE_CARD);
+    game.state.player1.hand.cards.push(live);
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(live);
+    // The yell and its 自動 check happen while processing the performance, not
+    // at phase entry: advance stops at entry, so step once more.
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
+    if plant_live {
+        // Plant at the TOP of the yell window — the Draw phase earlier in the
+        // walk would have consumed a marker placed during initial setup.
+        // START:DASH!! is a LIVE card.
+        game.state
+            .player1
+            .main_deck
+            .cards
+            .insert(0, game.id("PL!-sd1-019-SD"));
+    }
+    game.pass();
+    game.drain_auto_ability_choices();
+    (game, kanon)
+}
+
+fn yell_revealed_live(game: &TestGame) -> bool {
+    game.state
+        .initial_yell_revealed_cards
+        .iter()
+        .any(|&cid| game.db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
+}
+
+/// A real yell revealing a live card grants heart04 until the live ends.
+///
+/// @covers PL!S-bp2-003 trigger = 自動
+#[test]
+fn kanon_real_yell_with_live_card_grants_heart04() {
+    let (game, kanon) = yell_with_live_card_prefix(true);
+    assert!(
+        !game.state.initial_yell_revealed_cards.is_empty(),
+        "precondition: a real yell occurred"
+    );
+    assert!(
+        yell_revealed_live(&game),
+        "precondition: the yelled set contains a live card, got {:?}",
+        game.state.initial_yell_revealed_cards
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(kanon, HeartColor::Heart04),
+        1,
+        "エールにより公開された自分のカードの中にライブカードが1枚以上 — +heart04 during the live"
+    );
+}
+
+/// A real yell with no live card among the revealed cards is a no-op.
+#[test]
+fn kanon_real_yell_without_live_card_grants_nothing() {
+    let (game, kanon) = yell_with_live_card_prefix(false);
+    assert!(
+        !game.state.initial_yell_revealed_cards.is_empty(),
+        "precondition: a real yell occurred, otherwise the negative is vacuous"
+    );
+    assert!(
+        !yell_revealed_live(&game),
+        "precondition: no live card was yelled, got {:?}",
+        game.state.initial_yell_revealed_cards
+    );
+    assert_eq!(
+        game.state.mods.get_heart_modifier(kanon, HeartColor::Heart04),
+        0,
+        "no live card among the yelled cards → no heart04"
     );
 }
