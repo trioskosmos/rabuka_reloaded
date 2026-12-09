@@ -175,9 +175,9 @@ Triggers: ライブ開始時 — 69/69 L0-covered.
 | `PL!-bp6-001` | L2+choice | 217 | {{live_start.png/ライブ開始時}}{{center.png/センター}}自分のライブカード置き場に『μ's』のカードがある場合、ライブ終了時まで、自分のステージにいるすべての『μ's』のメンバーは{{icon_blade.png/ブレード}}を |
 | `PL!-bp4-010` | L2+choice | 180 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `LL-bp2-001` | L2+choice | 175 | {{live_start.png/ライブ開始時}}手札の「渡辺 曜」と「鬼塚夏美」と「大沢瑠璃乃」を、好きな枚数控え室に置いてもよい：ライブ終了時まで、これによって控え室に置いた枚数1枚につき、{{icon_blade.png/ブレード}}を得る。 （手札のこ |
+| `PL!N-sd1-010` | L2+choice | 155 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{heart_04.png/heart04}}を得る。 |
 | `PL!N-bp8-014` | L2+choice | 154 | {{live_start.png/ライブ開始時}}控え室にあるブレードハートを持たないメンバーカードを1枚デッキの一番下に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!HS-bp8-013` | L2+choice | 153 | {{live_start.png/ライブ開始時}}自分のライブカード置き場に『DOLLCHESTRA』のカードがある場合、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.p |
-| `PL!N-sd1-010` | L2+choice | 153 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{heart_04.png/heart04}}を得る。 |
 | `PL!N-bp8-023` | L2+choice | 150 | {{live_start.png/ライブ開始時}}手札の『虹ヶ咲』のカードを1枚控え室に置いてもよい：ライブ終了時まで、{{heart_03.png/heart03}}を得る。 |
 | `PL!N-bp1-001` | L2+choice | 114 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!N-sd1-001` | L2+choice | 109 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、自分のステージにいるほかの『虹ヶ咲』のメンバーは{{icon_blade.png/ブレード}}を得る。 |
@@ -220,11 +220,11 @@ Triggers: 登場 — 69/69 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!HS-bp1-006` | L2+choice | 210 | {{toujyou.png/登場}}カードを2枚引き、手札を1枚控え室に置く。 |
+| `PL!HS-bp1-006` | L2+choice | 212 | {{toujyou.png/登場}}カードを2枚引き、手札を1枚控え室に置く。 |
 | `PL!HS-bp8-004` | L2+choice | 161 | {{toujyou.png/登場}}カードを1枚引く。「日野下花帆」とバトンタッチして登場した場合、さらにカードを1枚引く。 |
 | `PL!HS-bp8-001` | L2+choice | 158 | {{toujyou.png/登場}}自分のデッキの上からカードを3枚控え室に置く。それらがすべて『スリーズブーケ』のカードの場合、エネルギーを2枚アクティブにする。 |
 | `PL!-bp8-007` | L2+choice | 157 | {{toujyou.png/登場}}自分のデッキの上からカードを4枚控え室に置く。それらの中に『μ's』のライブカードがある場合、ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
-| `PL!S-bp5-009` | L2+choice | 108 | {{toujyou.png/登場}}{{icon_energy.png/E}}支払ってもよい：自分の控え室から『Saint Snow』のカードを1枚手札に加える。そうした場合、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_bla |
+| `PL!S-bp5-009` | L2+choice | 109 | {{toujyou.png/登場}}{{icon_energy.png/E}}支払ってもよい：自分の控え室から『Saint Snow』のカードを1枚手札に加える。そうした場合、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_bla |
 | `PL!-sd1-006` | L2+choice | 98 | {{toujyou.png/登場}}手札のライブカードを1枚公開してもよい：自分の成功ライブカード置き場にあるカードを1枚手札に加える。そうした場合、これにより公開したカードを自分の成功ライブカード置き場に置く。 |
 | `PL!HS-sd1-006` | L2+choice | 93 | {{toujyou.png/登場}}自分のステージに「大沢瑠璃乃」か「百生吟子」か「徒町小鈴」がいる場合、エネルギーを1枚アクティブにし、自分の控え室から『蓮ノ空』のライブカードを1枚手札に加える。 |
 | `PL!HS-pb1-003` | L2+choice | 75 | {{toujyou.png/登場}}手札の『みらくらぱーく！』のメンバーカードを好きな枚数控え室に置き、その後、その枚数に1を足した枚数のカードを引く。 |
@@ -821,7 +821,7 @@ Triggers: ライブ開始時, 登場 — 34/34 L0-covered.
 | `PL!-pb2-029` | L2+choice | 20 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}自分のステージにいるメンバーが『μ's』のみの場合、相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が2つ以下のメンバー1人をウェイトにする。 |
 | `PL!-bp3-005` | L2+choice | 18 | {{toujyou.png/登場}}自分のステージにいるすべてのメンバーをアクティブにする。 |
 | `PL!N-sd2-021` | L2+choice | 13 | {{toujyou.png/登場}}相手のステージにいるコスト4以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png/ブレード}}は、エールで公開する枚数を増やさない。） |
-| `PL!HS-pb1-010` | L2+choice | 9 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}自分のステージにコスト10以上のメンバーがいる場合、相手のステージにいるコスト4以下のメンバー1人をウェイトにする。 |
+| `PL!HS-pb1-010` | L2+choice | 10 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}自分のステージにコスト10以上のメンバーがいる場合、相手のステージにいるコスト4以下のメンバー1人をウェイトにする。 |
 | `PL!HS-pb1-008` | L2+choice | 6 | {{toujyou.png/登場}}自分と相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が3つ以下のすべてのメンバーをウェイトにする。 |
 | `PL!S-bp3-010` | L2+choice | 6 | {{toujyou.png/登場}}自分のステージにいるメンバーを1人までアクティブにする。 |
 | `PL!S-bp6-015` | L2+choice | 6 | {{toujyou.png/登場}}相手のステージにいるコスト2以下のメンバー1人をウェイトにする。 |
@@ -829,10 +829,10 @@ Triggers: ライブ開始時, 登場 — 34/34 L0-covered.
 | `PL!HS-bp6-012` | L2 | 6 | {{toujyou.png/登場}}自分のステージにほかの『スリーズブーケ』のメンバーがいる場合、エネルギーを1枚アクティブにする。 |
 | `PL!N-bp5-004` | L2+choice | 5 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}このメンバーをウェイトにしてもよい：相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数がちょうど4つのメンバー1人をウェイトにする。（ウェイト状 |
 | `PL!-pb1-012` | L2+choice | 4 | {{toujyou.png/登場}}自分のステージにいる『Printemps』のメンバーを1人までアクティブにする。 |
+| `PL!HS-bp6-013` | L2+choice | 4 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が3つ以下の『DOLLCHESTRA』以外のメンバー1人をウェイトにする。 |
 | `PL!-bp4-009` | L2+choice | 3 | {{toujyou.png/登場}}相手は、自身のステージにいるアクティブ状態のメンバー1人をウェイトにする。 |
 | `PL!-pb1-003` | L2+choice | 3 | {{toujyou.png/登場}}このメンバーをウェイトにしてもよい：自分のステージにいる『Printemps』のメンバー1人につき、エネルギーを1枚アクティブにする。 |
 | `PL!-bp4-004` | L2 | 2 | {{toujyou.png/登場}}自分の成功ライブカード置き場にあるカードのスコアの合計が６以上の場合、エネルギーを2枚アクティブにする。 |
-| `PL!HS-bp6-013` | L2+choice | 2 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が3つ以下の『DOLLCHESTRA』以外のメンバー1人をウェイトにする。 |
 | `PL!S-bp6-001` | L2 | 1 | {{toujyou.png/登場}}控え室から登場している場合、相手のステージの右サイドエリアか左サイドエリアにいるコスト13以上のメンバー1人をウェイトにする。 |
 
 ## other:ライブ開始時:modify_score
@@ -1020,7 +1020,7 @@ Triggers: 常時 — 26/26 L0-covered.
 | `PL!SP-bp5-011` | L2 | 8 | {{jyouji.png/常時}}{{leftside.png/左サイド}}{{heart_02.png/heart02}}{{heart_02.png/heart02}}{{heart_02.png/heart02}}を得る。 |
 | `PL!SP-bp5-011` | L2 | 8 | {{jyouji.png/常時}}{{center.png/センター}}{{heart_03.png/heart03}}{{heart_03.png/heart03}}{{heart_03.png/heart03}}を得る。 |
 | `PL!SP-bp5-011` | L2 | 8 | {{jyouji.png/常時}}{{rightside.png/右サイド}}{{heart_05.png/heart05}}{{heart_05.png/heart05}}{{heart_05.png/heart05}}を得る。 |
-| `PL!SP-bp7-009` | L2 | 6 | {{jyouji.png/常時}}{{leftside.png/左サイド}}{{rightside.png/右サイド}}{{heart_02.png/heart02}}を得る。 |
+| `PL!SP-bp7-009` | L2 | 7 | {{jyouji.png/常時}}{{leftside.png/左サイド}}{{rightside.png/右サイド}}{{heart_02.png/heart02}}を得る。 |
 | `PL!SP-pb2-035` | L2 | 3 | {{jyouji.png/常時}}{{leftside.png/左サイド}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!SP-pb2-041` | L2 | 3 | {{jyouji.png/常時}}{{rightside.png/右サイド}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!SP-sd2-004` | L2 | 3 | {{jyouji.png/常時}}{{center.png/センター}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得 |
@@ -1151,7 +1151,7 @@ Triggers: ライブ開始時 — 14/14 L0-covered.
 | `PL!N-sd2-019` | L2+choice | 13 | {{live_start.png/ライブ開始時}}相手のステージにいるコスト2以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png/ブレード}}は、エールで公開する枚数を増やさない。） |
 | `PL!SP-pb2-018` | L2+choice | 12 | {{live_start.png/ライブ開始時}}自分のステージにいるこのメンバーと名前の異なる『CatChu!』のメンバー1人につき、エネルギーを1枚アクティブにする。 |
 | `PL!HS-bp6-008` | L2+choice | 10 | {{live_start.png/ライブ開始時}}自分のライブ中のカードにスコア２以下のライブカードがある場合、このメンバーをアクティブにする。 |
-| `PL!SP-bp7-009` | L2 | 6 | {{live_start.png/ライブ開始時}}{{center.png/センター}}相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が2つ以下のメンバー1人をウェイトにする。 |
+| `PL!SP-bp7-009` | L2 | 7 | {{live_start.png/ライブ開始時}}{{center.png/センター}}相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が2つ以下のメンバー1人をウェイトにする。 |
 | `PL!N-sd2-025` | L2+choice | 5 | {{live_start.png/ライブ開始時}}自分のステージにいる『虹ヶ咲』のメンバー1人をアクティブにする。 |
 | `PL!-pb2-024` | L2+choice | 5 | {{live_start.png/ライブ開始時}}自分のステージにいるメンバーが『BiBi』のみの場合、相手のステージにいるコスト2以下のメンバー1人をウェイトにする。 |
 | `PL!SP-PR-021` | L2+choice | 2 | {{live_start.png/ライブ開始時}}自分のステージにいるメンバーが持つハートが合計5つ以上ある場合、相手のステージにいるコスト2以下のメンバー1人をウェイトにする。 |

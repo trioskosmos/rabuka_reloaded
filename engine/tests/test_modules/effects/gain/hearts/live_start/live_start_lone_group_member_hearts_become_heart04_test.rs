@@ -1,31 +1,19 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
-use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::game_state::Phase;
 
 const FILLER: &str = "PL!-sd1-010-SD";
 
+/// Drive the printed ライブ開始時 through a real set-live walk instead of a
+/// hand-pushed ability. The named `FirstAttackerPerformance` window is the
+/// real trigger point the scanner needs to see.
 fn fire_pl_s_bp7_024_l_live_start(game: &mut TestGame, cid: i16) {
-    let ability_id = {
-        let card = game.db.get_card(cid).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap_or_else(|| panic!("card {} lacks a ライブ開始時 ability", card.card_no));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(cid).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(cid),
-        None,
-        None,
-    );
-    game.state.activating_card = Some(cid);
-    game.state.process_pending_auto_abilities(&pid);
+    let filler = game.new_id(FILLER);
+    fill_decks(game, filler);
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.state.player1.hand.cards.push(cid);
+    game.set_live_card(cid);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 }
 
 fn has_pl_s_bp7_024_l_heart04_transform(game: &TestGame, cid: i16) -> bool {
@@ -37,7 +25,6 @@ fn pl_s_bp7_024_l_lone_aqours_member_hearts_become_heart04() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let live = game.id("PL!S-bp7-024-L");
-    game.state.player1.live_card_zone.cards.push(live);
 
     let aqours = game.id("PL!S-bp5-007-R");
     game.state.player1.stage.stage[0] = aqours;
@@ -65,7 +52,6 @@ fn pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let live = game.id("PL!S-bp7-024-L");
-    game.state.player1.live_card_zone.cards.push(live);
 
     let first = game.id("PL!S-bp5-007-R");
     let second = game.id("PL!S-bp5-009-R");
@@ -90,7 +76,6 @@ fn pl_s_bp7_024_l_no_aqours_member_no_transform() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let live = game.id("PL!S-bp7-024-L");
-    game.state.player1.live_card_zone.cards.push(live);
 
     let other = game.new_id(FILLER);
     game.state.player1.stage.stage[0] = other;

@@ -1,5 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::game_state::Phase;
 
 const FILLER: &str = "PL!-sd1-010-SD";
 const CLEAN_KOTORI: &str = "PL!-pb1-021-PR";
@@ -143,5 +144,37 @@ fn natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponen
     assert!(
         !is_waited(&game, low),
         "（センター限定）: not in center → no effect even with eligible targets"
+    );
+}
+
+/// Real ライブ開始時 dispatch for the center-gated opponent wait (baseline idx 614).
+/// The synthetic test above proves the blade filter; this one names the live
+/// phase window that hands the trigger to the ability.
+#[test]
+fn real_live_start_center_waits_low_original_blade_opponent() {
+    let mut game = TestGame::new(load_real_database());
+    let natsumi = game.id("PL!SP-bp7-009-R");
+    let low = game.id(FILLER);
+    let high = game.id(BIG_RUBY);
+    let filler = game.new_id(FILLER);
+
+    fill_decks(&mut game, filler);
+    game.state.player1.stage.stage[1] = natsumi; // CENTER required
+    game.state.player2.stage.stage = [low, high, -1];
+
+    let live = game.new_id("PL!-sd1-020-SD");
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.state.player1.hand.cards.push(live);
+    game.set_live_card(live);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
+    game.drain_choices_strict(&[], &[]);
+
+    assert!(
+        is_waited(&game, low),
+        "opponent member with 元々ブレード1 ≤ 2 is waited by a real LiveStart"
+    );
+    assert!(
+        !is_waited(&game, high),
+        "original blade 5 exceeds the limit → untouched"
     );
 }

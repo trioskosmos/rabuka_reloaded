@@ -679,3 +679,10 @@ through a real set-live walk while the existing LiveSuccess `@covers` stays
 intact; 未熟DREAMER gained two real LiveVictoryDetermination tests pinning the
 refresh flag and snapshot delta. Baseline **67 → 64**; full suite **5317/0**;
 inventory and certification gates green (68/68).
+
+**Cycle 57 result (2026-12-10):** pass 2 (synthetic-only live gaps) closed.
+Wondermates and ときめき分類学 now drive ライブ開始時 through real set-live
+walks; 夏生 added a named center live-start test; 徒町小鈴 gained both a real
+live-start and a real 15-energy debut test, so its dual trigger is fully
+scanner-visible. Baseline **64 → 60**; full suite **5320/0**; inventory and
+certification gates green (68/68).

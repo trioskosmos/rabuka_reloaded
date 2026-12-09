@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T17:09:51.152697+00:00",
+  "generated_at": "2026-12-09T17:19:36.324122+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1208,
-  "n_tests": 5308,
+  "n_tests": 5311,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1033,
+  "trigger_driven_count": 1037,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1033,
+  "behavioural_count": 1037,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -410,9 +410,6 @@
     "495": [
       "PL!N-pb1-005/自動"
     ],
-    "522": [
-      "PL!N-sd2-025/ライブ開始時"
-    ],
     "533": [
       "PL!S-bp2-024/常時"
     ],
@@ -427,9 +424,6 @@
     ],
     "606": [
       "PL!SP-bp5-222/ライブ開始時"
-    ],
-    "614": [
-      "PL!SP-bp7-009/ライブ開始時"
     ],
     "674": [
       "LL-bp6-001/登場"
@@ -469,10 +463,6 @@
     ],
     "778": [
       "PL!HS-bp5-018/ライブ開始時"
-    ],
-    "787": [
-      "PL!HS-bp6-013/ライブ開始時",
-      "PL!HS-bp6-013/登場"
     ],
     "792": [
       "PL!HS-bp6-018/自動"
@@ -518,9 +508,6 @@
     ],
     "981": [
       "PL!S-bp7-017/登場"
-    ],
-    "986": [
-      "PL!S-bp7-024/ライブ開始時"
     ],
     "1010": [
       "PL!S-sd1-006/登場"
@@ -1606,7 +1593,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5308,
+  "n_test_fns_parsed": 5311,
   "abilities": [
     {
       "idx": 0,
@@ -3445,7 +3432,7 @@
         "hanabiko_hand_to_discard_no_trigger",
         "hanabiko_replaced_by_new_card_on_same_position_triggers"
       ],
-      "covering_test_count": 210,
+      "covering_test_count": 212,
       "direct_tests": [
         "baton_touch_does_not_lock_all_full_lanes",
         "baton_touch_moves_replaced_member_to_waitroom",
@@ -3478,7 +3465,7 @@
         "kinako_hand_cost_minus_two_while_liella_moved",
         "kinako_hand_cost_normal_when_liella_did_not_move"
       ],
-      "direct_test_count": 108,
+      "direct_test_count": 110,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -22568,7 +22555,7 @@
         "distortion_q97_all_active_no_catchu_score_plus_1",
         "distortion_same_name_catchu_all_active_score_plus_1"
       ],
-      "covering_test_count": 108,
+      "covering_test_count": 109,
       "direct_tests": [
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "honoka_bp4_001_live_start_cheaper_stage_total_draws_one_otherwise_skips",
@@ -22578,6 +22565,7 @@
         "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side",
         "pl_hs_bp2_002_r_plus_three_blades_track_higher_cost_member_presence",
         "pl_s_bp7_024_l_only_one_of_two_aqours_members_is_transformed",
+        "real_live_start_center_waits_low_original_blade_opponent",
         "repeated_sayaka_copies_keep_fetch_choices_and_constants_separate_per_player",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "ruby_s_bp5_009_debut_declined_energy_payment_skips_recovery_and_blades",
@@ -22589,7 +22577,7 @@
         "shared_pr_debut_waits_only_low_cost_opposing_members_for_each_card_identity",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -36649,11 +36637,12 @@
         "live_start_does_not_wait_an_opponent_member_above_cost_four",
         "live_start_waits_the_opponents_cost_four_member_on_the_same_clause",
         "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side",
+        "real_live_start_center_waits_low_original_blade_opponent",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_excludes_cost_five_opponent",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_waits_cost_four_opponent",
         "sayaka_hs_pb1_010_debut_without_cost_ten_member_leaves_opponent_active"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 10,
       "direct_tests": [
         "debut_does_not_wait_an_opponent_member_above_cost_four",
         "debut_waits_the_opponents_cost_four_member_when_a_cost_ten_member_is_present",
@@ -43142,10 +43131,12 @@
       "base": "PL!N-sd2-025",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -49424,17 +49415,19 @@
         "left_and_right_sides_each_grant_heart02",
         "natsumi_sp_bp7_009_constant_on_sides_grants_heart02_but_not_in_center",
         "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side",
+        "real_live_start_center_waits_low_original_blade_opponent",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_excludes_cost_five_opponent",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_waits_cost_four_opponent",
         "sayaka_hs_pb1_010_debut_without_cost_ten_member_leaves_opponent_active"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 7,
       "direct_tests": [
         "left_and_right_sides_each_grant_heart02",
         "natsumi_sp_bp7_009_constant_on_sides_grants_heart02_but_not_in_center",
-        "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side"
+        "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side",
+        "real_live_start_center_waits_low_original_blade_opponent"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -49458,10 +49451,12 @@
       "base": "PL!SP-bp7-009",
       "covered": true,
       "depth": "L2",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": false,
       "has_negative": true,
@@ -49474,17 +49469,19 @@
         "left_and_right_sides_each_grant_heart02",
         "natsumi_sp_bp7_009_constant_on_sides_grants_heart02_but_not_in_center",
         "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side",
+        "real_live_start_center_waits_low_original_blade_opponent",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_excludes_cost_five_opponent",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_waits_cost_four_opponent",
         "sayaka_hs_pb1_010_debut_without_cost_ten_member_leaves_opponent_active"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 7,
       "direct_tests": [
         "left_and_right_sides_each_grant_heart02",
         "natsumi_sp_bp7_009_constant_on_sides_grants_heart02_but_not_in_center",
-        "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side"
+        "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side",
+        "real_live_start_center_waits_low_original_blade_opponent"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -61957,10 +61954,13 @@
       "base": "PL!HS-bp6-013",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時",
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -61969,14 +61969,18 @@
       ],
       "covering_tests": [
         "pl_hs_bp6_013_r_empty_opponent_stage_is_a_noop",
-        "pl_hs_bp6_013_r_live_start_waits_low_blade_opponent_member"
+        "pl_hs_bp6_013_r_live_start_waits_low_blade_opponent_member",
+        "real_debut_waits_low_blade_opponent_member",
+        "real_live_start_waits_low_blade_opponent_member"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 4,
       "direct_tests": [
         "pl_hs_bp6_013_r_empty_opponent_stage_is_a_noop",
-        "pl_hs_bp6_013_r_live_start_waits_low_blade_opponent_member"
+        "pl_hs_bp6_013_r_live_start_waits_low_blade_opponent_member",
+        "real_debut_waits_low_blade_opponent_member",
+        "real_live_start_waits_low_blade_opponent_member"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -71069,7 +71073,7 @@
         "issue16_hanamaru_opponent_higher_cost_no_blade",
         "issue17_suzu_cost_bonus_condition_met"
       ],
-      "covering_test_count": 153,
+      "covering_test_count": 155,
       "direct_tests": [
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
@@ -71102,7 +71106,7 @@
         "live_start_discard_reactivate_heart_activates_wait_both_gain_heart04",
         "live_start_discard_reactivate_heart_active_member_not_affected"
       ],
-      "direct_test_count": 92,
+      "direct_test_count": 94,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -74918,10 +74922,12 @@
       "base": "PL!S-bp7-024",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,

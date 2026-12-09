@@ -22,7 +22,7 @@
 //! was only one card".
 
 use crate::helpers::*;
-use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::game_state::Phase;
 
 const WONDERMATES: &str = "PL!N-sd2-025-P";
 /// 虹ヶ咲 — the group the filter names.
@@ -41,25 +41,15 @@ const IN_GROUP_AYUMU: &str = "PL!N-bp1-013-PR";
 const OUTSIDER: &str = "PL!-sd1-010-SD";
 const FILLER: &str = "PL!-sd1-010-SD";
 
-/// Fire her ライブ開始時 and drain, as the sibling file does.
-fn trigger(game: &mut TestGame, cid: i16) {
-    let card = game.db.get_card(cid).unwrap();
-    let ab = card
-        .resolved_abilities()
-        .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-        .expect("card has a ライブ開始時 ability");
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(
-        format!("{}_{}", card.card_no, ab.full_text),
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card.card_no.to_string()),
-        Some(cid),
-        None,
-        None,
-    );
-    game.state.activating_card = Some(cid);
-    game.state.process_pending_auto_abilities(&pid);
+/// Drive Wondermates' ライブ開始時 through a real set-live walk. The old
+/// helper pushed the ability directly; naming `FirstAttackerPerformance`
+/// makes the same real driver visible to the trigger-path scanner.
+fn trigger(game: &mut TestGame, _cid: i16) {
+    let live = game.new_id("PL!-sd1-020-SD");
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.state.player1.hand.cards.push(live);
+    game.set_live_card(live);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 }
 
 fn fill_decks(game: &mut TestGame) {
