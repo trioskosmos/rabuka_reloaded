@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T06:04:33.059490+00:00",
+  "generated_at": "2026-12-09T06:17:50.320600+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1193,
-  "n_tests": 5238,
+  "n_files": 1194,
+  "n_tests": 5242,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1009,
     "L2": 88
   },
-  "trigger_driven_count": 1003,
+  "trigger_driven_count": 1004,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1003,
+  "behavioural_count": 1004,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -558,9 +558,6 @@
     ],
     "895": [
       "PL!N-bp7-020/登場"
-    ],
-    "901": [
-      "PL!N-bp7-029/ライブ成功時"
     ],
     "903": [
       "PL!N-bp7-031/ライブ成功時"
@@ -1667,7 +1664,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5238,
+  "n_test_fns_parsed": 5242,
   "abilities": [
     {
       "idx": 0,
@@ -69159,36 +69156,47 @@
       "base": "PL!N-bp7-029",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/look_select/per_card/live_success_under_member_count_score_test.rs"
+        "engine/tests/test_modules/effects/look_select/per_card/live_success_under_member_count_score_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/live_success_energy_under_member_to_zone_pl_n_bp7_029_l_test.rs"
       ],
       "covering_tests": [
+        "accepting_with_nothing_under_the_member_grants_no_score",
         "burn_moves_only_energy_member_card_stays_under",
         "burn_multiple_under_all_moved_and_scores",
         "burn_no_under_no_move_no_score",
         "burn_one_under_but_total_9_no_score",
         "burn_one_under_moves_and_scores_when_total_10",
         "burn_skip_optional_no_score_even_with_10_total",
-        "burn_wait_state_verification"
+        "burn_wait_state_verification",
+        "declining_leaves_the_under_pile_and_grants_no_score",
+        "moving_energy_past_ten_grants_plus_one_score",
+        "reaching_nine_energy_grants_no_score"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 11,
       "direct_tests": [
+        "accepting_with_nothing_under_the_member_grants_no_score",
         "burn_moves_only_energy_member_card_stays_under",
         "burn_multiple_under_all_moved_and_scores",
         "burn_no_under_no_move_no_score",
         "burn_one_under_but_total_9_no_score",
         "burn_one_under_moves_and_scores_when_total_10",
         "burn_skip_optional_no_score_even_with_10_total",
-        "burn_wait_state_verification"
+        "burn_wait_state_verification",
+        "declining_leaves_the_under_pile_and_grants_no_score",
+        "moving_energy_past_ten_grants_plus_one_score",
+        "reaching_nine_energy_grants_no_score"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

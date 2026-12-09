@@ -1371,6 +1371,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時 on this live: waitroom has (a 虹ヶ咲 live) AND (a 虹ヶ咲 member WITHOUT a blade heart) -> optional shuffle ALL waitroom to deck bottom; そうしたとき every 虹ヶ咲 stage member gains heart01. Real live-start walk; each gate half has its own negative; decline proves そうしたとき gates the grant"
+    },
+    "901": {
+      "card_no": "PL!N-bp7-029-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "563f23330093c05134287edce4d80a94b7a2fc07826faa7dd4654b05e74f1c7d",
+      "engine": {
+        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/card_score/live_success_energy_under_member_to_zone_pl_n_bp7_029_l_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "Burn!! ライブ成功時: moves ALL energy under one stage member to the zone WAIT; +1 score iff >=1 moved AND my energy >=10. Boundary 9vs10 pinned; no-move and decline negatives; WAIT-arrival pinned pre-Active-phase."
     }
   }
 }
