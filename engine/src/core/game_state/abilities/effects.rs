@@ -55,6 +55,33 @@ impl GameState {
         )
     }
 
+    /// Unconditionally drop all live-scoped transient state when leaving the
+    /// live phase (e.g. `LiveVictoryDetermination` rollover). Needed even when
+    /// no `TemporaryEffect` with `Duration::LiveEnd` was registered — effects
+    /// like `modify_yell_count` write directly to `yell_count_modifiers`.
+    pub fn clear_live_scoped_state(&mut self) {
+        if !self.yell_count_modifiers.is_empty()
+            || self.cheer_check_base.is_some()
+            || !self.mods.heart_color_multiplier.is_empty()
+            || self.player1.timed_yell_from_bottom
+            || self.player2.timed_yell_from_bottom
+        {
+            log::debug!(
+                "[LIVE_END_CLEAR] clearing live-scoped state: yell_count_modifiers={:?} cheer_check_base={:?} heart_mult={} timed_yell_bottom=({},{})",
+                self.yell_count_modifiers,
+                self.cheer_check_base,
+                self.mods.heart_color_multiplier.len(),
+                self.player1.timed_yell_from_bottom,
+                self.player2.timed_yell_from_bottom,
+            );
+        }
+        self.mods.heart_color_multiplier.clear();
+        self.cheer_check_base = None;
+        self.yell_count_modifiers.clear();
+        self.player1.timed_yell_from_bottom = false;
+        self.player2.timed_yell_from_bottom = false;
+    }
+
     /// Drop the state that belongs to a finished live, but only when a
     /// live-scoped effect is what expired. A ThisTurn effect expiring between
     /// turns must NOT wipe the multiplier mid-live.
@@ -65,17 +92,7 @@ impl GameState {
         if !any_live_scoped_expired {
             return;
         }
-        self.mods.heart_color_multiplier.clear();
-        // LiveEnd-scoped cheer-check state: the base and all
-        // modify_yell_count modifiers belong to the finished live.
-        self.cheer_check_base = None;
-        self.yell_count_modifiers.clear();
-        // The timed yell-source flag is live-scoped too. The `yell_source`
-        // temporary effect's expiry clears it in the normal path; this is the
-        // belt-and-braces clear for a live that ends without that effect being
-        // processed (e.g. a permanent printing, which registers no effect).
-        self.player1.timed_yell_from_bottom = false;
-        self.player2.timed_yell_from_bottom = false;
+        self.clear_live_scoped_state();
     }
 
     /// Undo one expired effect's modifiers.

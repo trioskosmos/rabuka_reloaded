@@ -56,7 +56,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (77)
+## drain_zero_may_decline (78)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. State the prompt with `assert_pending_choice_type` / `assert_select_card` before answering it. The `detail` column splits the bucket: 'prompt stated — resolved' rows already name the prompt and are finished; 'prompt NOT stated — review' rows are the real work list and sort first. The live count in the heading is authoritative — the old hardcoded 'work list is now EMPTY / shrank from 61 to 56' prose was a lie as soon as the tests changed, so it was removed_
 
@@ -131,6 +131,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/rules/conditions/q341_q343_cost_is_before_the_colon_test.rs` | `PL!HS-bp1-011-N,PL!HS-bp5-008-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/conditions/q345_q346_gained_debut_ability_without_cost_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/rules/conditions/uncited_card_gameplay_faq_rulings_test.rs` | `PL!N-sd1-001-SD,PL!S-bp2-005-R＋` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/phases/live_set_and_success_zone_card_types_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/phases/live_success_rules_test.rs` | `PL!S-sd1-003-SD` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/rules/targeting/target_selection_test.rs` | `PL!N-PR-003-PR` | 1 | prompt stated — resolved |
@@ -163,7 +164,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | `engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs` | `live_start_does_not_wait_an_opponent_member_above_cost_four` | 149 |  |
 | `engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs` | `live_start_waits_the_opponents_cost_four_member_on_the_same_clause` | 106 |  |
 
-## similar_cards (58)
+## similar_cards (60)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -202,6 +203,8 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/jidou/movement/under_member_placement/live_success_or_self_move_place_discard_group_member_under_self_test.rs` | `<file>` | 1 | PL!SP-bp5-006-R, PL!SP-pb2-006-R |
 | `engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/distinct_blade_heart_types_three_and_six_gain_heart01_test.rs` | `<file>` | 1 | PL!S-PR-015-PR, PL!S-bp2-015-PR |
 | `engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs` | `<file>` | 1 | PL!S-bp5-009-R, PL!S-bp7-009-R |
+| `engine/tests/test_modules/rules/conditions/uncited_card_gameplay_faq_rulings_test.rs` | `<file>` | 1 | PL!-bp3-016-N, PL!-bp5-016-N |
+| `engine/tests/test_modules/rules/conditions/uncited_card_gameplay_faq_rulings_test.rs` | `<file>` | 1 | PL!S-bp5-012-N, PL!S-pb1-012-N |
 | `engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs` | `<file>` | 1 | PL!-pb1-015-P\u{ff0b}, PL!-pb2-015-P\u{ff0b} |
 | `engine/tests/test_modules/rules/trigger_paths/multi_ability_force_chain_test.rs` | `<file>` | 1 | PL!SP-bp4-016-N, PL!SP-bp7-016-N |
 | `engine/tests/test_modules/rules/trigger_paths/retrieval_placement_blade_ability_chain_test.rs` | `<file>` | 1 | PL!S-bp2-019-L, PL!S-bp3-019-L |

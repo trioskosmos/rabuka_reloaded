@@ -269,6 +269,11 @@ impl super::TurnEngine {
                         game_state.current_phase = Phase::Active;
                     } else {
                         Self::log_phase(game_state, "phase_live_set");
+                        // Drop momentary Main-phase reveals (e.g. look-5
+                        // reveal-into-hand) before entering the Live phase so
+                        // they cannot bleed into LiveStart/LiveSuccess reveal
+                        // pools (caught by 30-deck arena sweep).
+                        game_state.clear_revealed_cards();
                         game_state.current_turn_phase = crate::game_state::TurnPhase::Live;
                         game_state.current_phase = Phase::LiveCardSetFirstAttacker;
                     }
@@ -430,6 +435,7 @@ impl super::TurnEngine {
                     game_state.current_phase = Phase::Active;
                     game_state.clear_card_movement_tracking();
                     game_state.check_expired_effects();
+                    game_state.clear_live_scoped_state();
                     // The live/performance window ends here, AFTER expiry drops
                     // LiveEnd-scoped modifiers. `conservation.rs` cannot see a
                     // flag that outlives its phase: a pending performance never

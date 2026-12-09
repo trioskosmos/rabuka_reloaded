@@ -141,36 +141,59 @@ pub(crate) fn matching_waitroom_indices(player: &Player, cards: &[i16]) -> Vec<u
     indices
 }
 
-/// Take `cards` out of whichever physical zone still holds them.
+/// Take `cid` out of whichever physical zone still holds it.
+///
+/// Returns `true` if `cid` was physically removed from a zone, or `false` if it
+/// was not found in any eligible source zone.
 ///
 /// A revealed card is only a *record* of visibility — the card itself is
-/// still somewhere: a yell card in a waitroom, a deck-peeked card in a deck.
-/// The caller is about to place them, so they must not also be sitting in their
-/// old zone.
-///
-/// Note the hand is NOT searched, despite what the old comment here claimed: a
-/// cost reveal leaves its card in hand and `place_card_in_zone` moves it from
-/// there. Searching the hand as well would remove the card before that call
-/// could find it. The order below is p1 before p2 for the same reason — first
-/// match wins, so a card present on both sides is taken from one, not both.
-fn remove_from_physical_zones(gs: &mut GameState, cards: &[(i16, bool)]) {
-    for &(cid, is_yell_reveal) in cards {
-        if let Some(pos) = gs.player1.waitroom.cards.iter().position(|&c| c == cid) {
-            gs.player1.waitroom.cards.remove(pos);
-        } else if let Some(pos) = gs.player2.waitroom.cards.iter().position(|&c| c == cid) {
-            gs.player2.waitroom.cards.remove(pos);
-        } else if !is_yell_reveal {
-            // Yell / ReYell cards were already drawn out of main_deck into
-            // resolution_zone (or drained to waitroom), so they are NEVER in
-            // main_deck — searching main_deck would delete an unrelated copy
-            // that shares an aliased card ID.
-            if let Some(pos) = gs.player1.main_deck.cards.iter().position(|&c| c == cid) {
-                gs.player1.main_deck.cards.remove(pos);
-            } else if let Some(pos) = gs.player2.main_deck.cards.iter().position(|&c| c == cid) {
-                gs.player2.main_deck.cards.remove(pos);
-            }
+/// still somewhere: a yell card in a waitroom, a deck-peeked card in a deck,
+/// or an ability-revealed card in hand. The caller (`move_from_revealed`) is
+/// about to place it via `place_card_in_zone_checked` (which only inserts,
+/// never removes), so it must be removed from its physical zone first to
+/// preserve card conservation. The order below is p1 before p2 — first match
+/// wins, so a card present on both sides is taken from one, not both.
+fn remove_one_from_physical_zones(gs: &mut GameState, cid: i16, is_yell_reveal: bool) -> bool {
+    if let Some(pos) = gs.player1.waitroom.cards.iter().position(|&c| c == cid) {
+        gs.player1.waitroom.cards.remove(pos);
+        return true;
+    }
+    if let Some(pos) = gs.player2.waitroom.cards.iter().position(|&c| c == cid) {
+        gs.player2.waitroom.cards.remove(pos);
+        return true;
+    }
+    if !is_yell_reveal {
+        // Yell / ReYell cards were already drawn out of main_deck into
+        // resolution_zone (or drained to waitroom), so they are NEVER in
+        // main_deck or hand unless a deck refresh already shuffled them back
+        // into main_deck — searching main_deck/hand for a yell reveal would
+        // either pull a refreshed card illegally or delete an aliased copy.
+        if let Some(pos) = gs.player1.main_deck.cards.iter().position(|&c| c == cid) {
+            gs.player1.main_deck.cards.remove(pos);
+            return true;
+        }
+        if let Some(pos) = gs.player2.main_deck.cards.iter().position(|&c| c == cid) {
+            gs.player2.main_deck.cards.remove(pos);
+            return true;
+        }
+        if let Some(pos) = gs.player1.hand.cards.iter().position(|&c| c == cid) {
+            log::debug!(
+                "[REMOVE_FROM_PHYSICAL] cid={} removed from p1.hand before placement",
+                cid
+            );
+            gs.player1.hand.cards.remove(pos);
+            return true;
+        }
+        if let Some(pos) = gs.player2.hand.cards.iter().position(|&c| c == cid) {
+            log::debug!(
+                "[REMOVE_FROM_PHYSICAL] cid={} removed from p2.hand before placement",
+                cid
+            );
+            gs.player2.hand.cards.remove(pos);
+            return true;
         }
     }
+    false
 }
 
 impl AbilityResolver {
@@ -213,21 +236,27 @@ impl AbilityResolver {
             }
             result
         };
-        let cards: Vec<i16> = cards_with_kind.iter().map(|&(cid, _)| cid).collect();
-        log::debug!(
-            "[MOVE_FROM_REVEALED_DONE] moved={:?} revealed_after={}",
-            cards,
-            gs.revealed_cards.len()
-        );
-        remove_from_physical_zones(gs, &cards_with_kind);
+        // Phase 1: remove ALL selected cards from their physical source zones
+        // BEFORE placing any of them, so moving multiple aliased IDs to
+        // `waitroom` does not delete an earlier card placed in the same batch.
+        for &(cid, is_yell_reveal) in &cards_with_kind {
+            remove_one_from_physical_zones(gs, cid, is_yell_reveal);
+        }
+        // Phase 2: place all selected cards into `dst`.
         // Don't set self.selected_cards here — cards moved from
         // revealed_cards are effect-internal (not user-targeted
         // selections), and would bleed into downstream gain_resource
         // via the "pure sequential select→gain_resource" path.
         let tgt = gs.active_player().id.clone();
+        let cards: Vec<i16> = cards_with_kind.iter().map(|&(cid, _)| cid).collect();
         for &cid in &cards {
             util::place_card_in_zone_checked(gs, &tgt, cid, dst, None, false, 1);
         }
+        log::debug!(
+            "[MOVE_FROM_REVEALED_DONE] moved={:?} revealed_after={}",
+            cards,
+            gs.revealed_cards.len()
+        );
         cards
     }
 

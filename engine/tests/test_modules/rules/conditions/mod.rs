@@ -29,3 +29,4 @@ pub mod q38_live_card_zone_test;
 pub mod restriction_and_aura_mechanics_test;
 pub mod rule_9_9_layering_test;
 pub mod turn_number_condition_test;
+pub mod uncited_card_gameplay_faq_rulings_test;

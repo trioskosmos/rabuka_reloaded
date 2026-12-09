@@ -65,11 +65,61 @@ impl GameState {
     pub fn collect_pending_player_events(&mut self) {
         if self.player1.deck_refresh_pending_event {
             self.player1.deck_refresh_pending_event = false;
+            self.prune_yell_reveals_after_deck_refresh(0);
             self.emit_event(GameEvent::DeckRefreshed { owner_seat: 0 });
         }
         if self.player2.deck_refresh_pending_event {
             self.player2.deck_refresh_pending_event = false;
+            self.prune_yell_reveals_after_deck_refresh(1);
             self.emit_event(GameEvent::DeckRefreshed { owner_seat: 1 });
+        }
+    }
+
+    /// When a player's deck refreshes (`waitroom → main_deck`), any yell-revealed
+    /// cards that had already drained to `waitroom` are now shuffled back into
+    /// `main_deck`. Drop their stale `revealed_cards` entries so a subsequent
+    /// `LiveSuccess` move-from-revealed ability cannot select a refreshed card
+    /// and duplicate it out of `main_deck` (caught by 30-deck arena sweep).
+    fn prune_yell_reveals_after_deck_refresh(&mut self, owner_seat: u8) {
+        if self.revealed_cards.is_empty() {
+            return;
+        }
+        let player = if owner_seat == 0 {
+            &self.player1
+        } else {
+            &self.player2
+        };
+        let mut pruned = 0usize;
+        let mut i = self.revealed_cards.len();
+        while i > 0 {
+            i -= 1;
+            let cid = self.revealed_cards[i];
+            let is_owned_yell = self.revealed_card_meta.get(i).is_some_and(|m| {
+                m.owner == Some(owner_seat)
+                    && matches!(
+                        m.reveal_type,
+                        crate::game_state::RevealType::Yell
+                            | crate::game_state::RevealType::ReYell
+                    )
+            });
+            if is_owned_yell
+                && !player.waitroom.cards.contains(&cid)
+                && player.main_deck.cards.contains(&cid)
+            {
+                self.revealed_cards.remove(i);
+                if i < self.revealed_card_meta.len() {
+                    self.revealed_card_meta.remove(i);
+                }
+                pruned += 1;
+            }
+        }
+        if pruned > 0 {
+            log::debug!(
+                "[DECK_REFRESH_PRUNE_REVEALED] owner_seat={} pruned={} remaining={}",
+                owner_seat,
+                pruned,
+                self.revealed_cards.len()
+            );
         }
     }
 

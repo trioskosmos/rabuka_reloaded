@@ -6,7 +6,7 @@
       "trigger": "登場",
       "ir_hash": "2f389a3afccfe975839cadfb96b0a2ae213983e0fc358b2ed384414036e14714",
       "engine": {
-        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
         "engine/src/turn/live/scoring.rs": "47001d51c7fae402e6a0e107c916203e88a169c0d6bafdad5d5ecf07f77c1dba"
       },
       "checks": [
@@ -18,7 +18,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/per_card/live_reveal_into_hand_not_drained_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "in-place reveals (RevealType Ability/Cost) must not drain to the waitroom; found by the conservation gate; guard: yelled cards still drain. Re-reviewed after the phase-boundary hygiene diagnostic was added to the rollover arm (log-only, no dispatch change)."
     },
     "915": {
@@ -342,7 +342,7 @@
       "ir_hash": "af6b8dbc3e4fc93562bd0a6d7ec09737341fd2404380a35f073eb20a28a663b3",
       "engine": {
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/stage_discard.rs": "ef77355d0b6fae984061d3ca8806e03c321ccc1a957ede160537b60e66c72ac9",
         "engine/src/ability/effects/energy.rs": "01cd904cc4769831b14f82cce85034dfedaffbb0546a773a6b38711f130e2ec7"
       },
@@ -355,7 +355,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/move_cards/under_member/pb8_001_ayumu_live_success_under_energy_to_zone_draw_discard_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "LiveSuccess: under-member energy 1枚 to energy zone in WAIT state; そうしたとき gates draw+discard (skip path verified); count=1 caps the drain — the surplus energy stays under its member (previously swept ALL). Re-reviewed after the stage_select_drain_limit stash + budgeted resume in stage_discard."
     },
     "159": {
@@ -481,7 +481,7 @@
       "trigger": "登場",
       "ir_hash": "f7034d3d2519e341006ed24e675ae326c2a8889f6824333b7be1063f1bcfae8e",
       "engine": {
-        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9"
+        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1"
       },
       "checks": [
         "clause_trace",
@@ -492,7 +492,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/draw/flat/debut_draw_two_discard_two_pl_n_pr_005_shizuku_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "登場: draw 2, then discard 2 from hand to waitroom (mandatory). Real debut (play_to_stage) walk. Pins: draw takes deck TOP (two known seeded cards land in hand, deck 32->30); discard prompt is SelectCard zone=hand count=2 allow_skip=false; discard pool is the POST-DRAW hand (just-drawn cards are legal fodder, pinned by selecting them); print parity on S-bp2-010-N (Chika). 5-print family (N-PR-005/007/011, N-bp3-024, S-bp2-010)."
     },
     "27": {
@@ -586,7 +586,7 @@
       "ir_hash": "1cf1c633238ec714f9da6ae6adcf97714f8b86e0d4717b93f8a5765fa3b282d7",
       "engine": {
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609"
       },
@@ -599,7 +599,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "起動 E1: recover one cost<=4 蓮ノ空 member from waitroom. Real UseAbility; pins inclusive cost-4 bound, 蓮ノ空 group filter behaviourally (μ's cost-4 seeded ahead), exactly-one take, E delta, and no-prompt ineligible-only pool."
     },
     "54": {
@@ -608,7 +608,7 @@
       "ir_hash": "7db05818d0936d7d54cc03e1a385c5c910919091121776a9cd9da2a0ecb25c88",
       "engine": {
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609"
       },
@@ -621,7 +621,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_004_tsuregi_hs_live_recovery_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "起動 E3: recover one 蓮ノ空 live from waitroom. Real UseAbility; pins live_card type gate, group filter (μ's live ahead of two HS lives), exactly-one take, three-energy delta, and no-prompt when no HS live exists."
     },
     "57": {
@@ -630,7 +630,7 @@
       "ir_hash": "4f881a3a63bfabd526bffdd7f26d87db06d3c0a638813963ccaa0f4cd28954cd",
       "engine": {
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c"
       },
@@ -644,7 +644,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/debut_recovers_up_to_two_cost_two_members_hs_bp2_002_sayaka_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/recovers_two_cost_two_members_to_hand_pl_hs_bp2_002_r_plus_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "登場: recover up to two cost<=2 members from waitroom. NEW real play_to_stage test pins '2枚まで' (allow_skip, one-or-two takes), cost-2 bound, member_card filter, pricey/live distractors, no-eligible no-prompt; older test pins per-player separation."
     },
     "60": {
@@ -676,7 +676,7 @@
       "engine": {
         "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f",
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
       },
       "checks": [
@@ -688,7 +688,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "登場 baton touch from cheaper スリーズブーケ member: recover one 蓮ノ空 live. Existing real play_to_stage_baton tests pin cost/group of the SOURCE and group filter of the recovered live; credited via narrow @covers trigger=登場 (helper-hidden dispatch); ライブ開始時 sibling not credited."
     },
     "62": {
@@ -789,7 +789,7 @@
       "engine": {
         "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
       },
@@ -940,7 +940,7 @@
       "ir_hash": "307f85c872c5d2309337a64094c8564600b572811d84720f7c4f7c48c5ac0a0d",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
         "engine/src/ability/condition/group.rs": "702a315ebe644d731bd956358b467e70d9ed87ee9ab16199bad5ce8ecca648af",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
       },
@@ -1050,7 +1050,7 @@
       "ir_hash": "0357ab06dd458aa73776d2844ef0c6c353be11256953f0da61d6d73fd339702c",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
       },
       "checks": [
@@ -1071,7 +1071,7 @@
       "ir_hash": "0e839c9e7dec95824ab534171cfb5837f3e05ff1ca9094fe5ff90d142e847e4f",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
         "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
@@ -1094,7 +1094,7 @@
       "ir_hash": "4a80d53991f1f9e1e899595c25a362ecfdd9bfa7e789cd9c3996d7b8f716f435",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
         "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
@@ -1377,7 +1377,7 @@
       "trigger": "ライブ成功時",
       "ir_hash": "563f23330093c05134287edce4d80a94b7a2fc07826faa7dd4654b05e74f1c7d",
       "engine": {
-        "engine/src/ability/effects/move/transport.rs": "a9696795627f17b91f127d743353405bec1fa2b869ecdb9c0d3f8e6e46614ff9",
+        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f"
       },
       "checks": [
@@ -1397,7 +1397,7 @@
       "trigger": "ライブ開始時, 登場",
       "ir_hash": "e26257a165cf6745d7c4d6a24e02901262a5b2a65a8b7c7a06acd232291390dc",
       "engine": {
-        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
         "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
       },
       "checks": [
