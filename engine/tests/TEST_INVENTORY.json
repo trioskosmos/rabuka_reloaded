@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T15:52:41.934544+00:00",
+  "generated_at": "2026-12-09T16:00:22.462194+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1205,
-  "n_tests": 5288,
+  "n_files": 1206,
+  "n_tests": 5290,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1019,
+  "trigger_driven_count": 1020,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1019,
+  "behavioural_count": 1020,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -367,9 +367,6 @@
     ],
     "165": [
       "PL!SP-bp4-005/常時"
-    ],
-    "184": [
-      "PL!SP-bp7-006/登場"
     ],
     "192": [
       "PL!-bp3-001/ライブ開始時"
@@ -1648,7 +1645,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5288,
+  "n_test_fns_parsed": 5290,
   "abilities": [
     {
       "idx": 0,
@@ -18115,14 +18112,17 @@
       "base": "PL!SP-bp7-006",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/recover/to_hand/debut_bp7_006_kinako_energy_to_deck_recover_liella_real_debut_test.rs",
         "engine/tests/test_modules/jidou/energy_watch/debut_or_own_energy_return_place_waited_energy_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -18158,12 +18158,14 @@
         "pb2_006_activation_waits_an_opponent_member_with_one_printed_heart",
         "pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps"
       ],
-      "covering_test_count": 42,
+      "covering_test_count": 44,
       "direct_tests": [
         "debut_or_own_energy_return_other_member_appearance_does_not_trigger",
+        "real_debut_accept_moves_energy_to_deck_and_recovers_one_liella_member",
+        "real_debut_decline_skips_both_cost_and_recovery",
         "sp_bp7_006_live_success_adds_one_total_score_after_an_energy_return"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -18190,7 +18192,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "ライブ成功時"
+        "ライブ成功時",
+        "登場"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,
@@ -18199,6 +18202,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/recover/to_hand/debut_bp7_006_kinako_energy_to_deck_recover_liella_real_debut_test.rs",
         "engine/tests/test_modules/jidou/energy_watch/debut_or_own_energy_return_place_waited_energy_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -18234,12 +18238,14 @@
         "pb2_006_activation_waits_an_opponent_member_with_one_printed_heart",
         "pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps"
       ],
-      "covering_test_count": 42,
+      "covering_test_count": 44,
       "direct_tests": [
         "debut_or_own_energy_return_other_member_appearance_does_not_trigger",
+        "real_debut_accept_moves_energy_to_deck_and_recovers_one_liella_member",
+        "real_debut_decline_skips_both_cost_and_recovery",
         "sp_bp7_006_live_success_adds_one_total_score_after_an_energy_return"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -22782,6 +22788,7 @@
         "engine/tests/test_modules/effects/draw/flat/higher_cost_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/draw/flat/optional_energy_catchu_trio_draw_sumire_bp7_015_n_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/debut_look_liella_cost4_hand_or_debut_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/debut_bp7_006_kinako_energy_to_deck_recover_liella_real_debut_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/distinct_trio_reveals_pl_sp_bp2_025_l_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/tied_score_reveals_pl_hs_cl1_012_cl_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp7_q266_natsumi_blade_wait_test.rs",
@@ -22823,7 +22830,7 @@
         "kanon_select_liella_cost4_keep_in_hand",
         "kanon_select_liella_debut_to_stage"
       ],
-      "covering_test_count": 74,
+      "covering_test_count": 76,
       "direct_tests": [
         "a_double_baton_debut_draws_one_per_member_it_displaced",
         "abilityless_member_play_no_reduction_for_member_with_ability",
@@ -22842,6 +22849,8 @@
         "pl_sp_bp2_025_l_one_trio_name_does_not_retrieve_revealed_card",
         "pl_sp_bp2_025_l_two_distinct_trio_names_retrieve_revealed_card_to_hand",
         "q266_cost_b0_waits_nothing_incl_blade0",
+        "real_debut_accept_moves_energy_to_deck_and_recovers_one_liella_member",
+        "real_debut_decline_skips_both_cost_and_recovery",
         "sp_pb2_029_debut_opponent_cost2_member_is_waited",
         "sumire_bp7_015_n_only_two_catchu_members_do_not_draw",
         "sumire_bp7_015_n_three_catchu_members_and_paid_energy_draw_one",
@@ -22853,7 +22862,7 @@
         "welcome_to_bokura_no_sekai_sp_pb2_047_live_start_with_all_liella_and_discard_waits_cost_two_enemy",
         "welcome_to_bokura_no_sekai_sp_pb2_047_live_start_with_non_liella_and_discard_does_not_wait_enemy"
       ],
-      "direct_test_count": 27,
+      "direct_test_count": 29,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -37429,6 +37438,7 @@
         "engine/tests/test_modules/effects/look_select/per_card/livesuccess_revealed_distinct_name_threshold_test.rs",
         "engine/tests/test_modules/effects/look_select/pin_top/per_group_member_look_pin_reveal_score_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_success_highest_blade_niji_member_scores_plus_one_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/debut_bp7_006_kinako_energy_to_deck_recover_liella_real_debut_test.rs",
         "engine/tests/test_modules/effects/score/live_total/optional_discard_named_members_live_total_score_test.rs",
         "engine/tests/test_modules/effects/score/per_card/tokimeki_runners_all_heart_colors_live_success_score_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/bp7_karin_wait_blade_limit_test.rs",
@@ -37467,7 +37477,7 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242"
       ],
-      "covering_test_count": 112,
+      "covering_test_count": 114,
       "direct_tests": [
         "audrey_alone_on_stage_scores_plus_1",
         "audrey_high_target_scores_plus_1",
@@ -37500,7 +37510,7 @@
         "joint_live_start_discard_two_gains_score3",
         "joint_live_start_skip_optional_no_effect"
       ],
-      "direct_test_count": 69,
+      "direct_test_count": 71,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -80850,6 +80860,7 @@
         "engine/tests/test_modules/effects/gain/blades/under_member/bp7_under_member_per_unit_blade_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/under_liella_member_constant_host_blade_test.rs",
         "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/debut_bp7_006_kinako_energy_to_deck_recover_liella_real_debut_test.rs",
         "engine/tests/test_modules/effects/state/per_card/mei_per_distinct_catchu_member_energy_activation_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/baton_displaced_self_placed_under_arriver_test.rs",
@@ -80887,7 +80898,7 @@
         "distortion_q103_two_triggers_only_one_plus_1",
         "distortion_q96_score_permanent_after_energy_used"
       ],
-      "covering_test_count": 130,
+      "covering_test_count": 132,
       "direct_tests": [
         "baton_displaced_self_baton_touch_places_under_arriver",
         "baton_displaced_self_placed_under_liella_arriver_grants_host_blade",
@@ -80915,12 +80926,12 @@
         "mirai_non_liella_in_discard_not_moved",
         "mirai_skip_leaves_discard_and_no_blade",
         "nothing_placeable_earns_nothing_despite_a_full_hand",
+        "real_debut_accept_moves_energy_to_deck_and_recovers_one_liella_member",
+        "real_debut_decline_skips_both_cost_and_recovery",
         "sd1_catchu_prints_count_like_pb2_prints",
-        "shizuku_live_start_blade_counts_only_under",
-        "shizuku_live_start_blade_dedups_same_name",
-        "shizuku_live_start_blade_per_distinct_under"
+        "shizuku_live_start_blade_counts_only_under"
       ],
-      "direct_test_count": 40,
+      "direct_test_count": 42,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

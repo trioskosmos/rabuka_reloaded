@@ -2,6 +2,7 @@
 // Regenerated from the directory listing at compile time.
 pub mod baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test;
 pub mod chika_pb1_hand_gap_recovers_live_pl_s_pb1_001_r_test;
+pub mod debut_bp7_006_kinako_energy_to_deck_recover_liella_real_debut_test;
 pub mod debut_character_condition_energy_recover_live_test;
 pub mod debut_cost_two_member_recovery_bp4_005_rin_test;
 pub mod debut_recovers_one_live_card_from_waitroom_to_hand_test;
