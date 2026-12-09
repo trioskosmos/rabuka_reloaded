@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T16:45:07.424215+00:00",
+  "generated_at": "2026-12-09T16:50:39.792183+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1207,
-  "n_tests": 5304,
+  "n_files": 1208,
+  "n_tests": 5306,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1025,
+  "trigger_driven_count": 1026,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1025,
+  "behavioural_count": 1026,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -430,9 +430,6 @@
     ],
     "596": [
       "PL!SP-bp4-021/常時"
-    ],
-    "605": [
-      "PL!SP-bp5-111/起動"
     ],
     "606": [
       "PL!SP-bp5-222/ライブ開始時"
@@ -1630,7 +1627,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5304,
+  "n_test_fns_parsed": 5306,
   "abilities": [
     {
       "idx": 0,
@@ -17578,7 +17575,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "常時"
+        "常時",
+        "起動"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,
@@ -17593,6 +17591,7 @@
         "engine/tests/test_modules/effects/energy/place/live_start_optional_payment_wait_energy_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/exact_energy_gain_pl_pr_021_pr_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/center_highest_cost_constant_heart03_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp5_111_sunny_energy_to_deck_recover_live_real_activation_test.rs",
         "engine/tests/test_modules/effects/score/live_total/exact_energy_count_constant_score_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
@@ -17628,20 +17627,22 @@
         "kanon_unless_pay_pay_avoids_discard",
         "kanon_unless_pay_skip_triggers_discard"
       ],
-      "covering_test_count": 93,
+      "covering_test_count": 95,
       "direct_tests": [
         "center_not_highest_right_is",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "keke_look_select_sunny_passion_member",
         "pl_pr_021_pr_exact_seven_energy_blades_refresh_after_pl_sp_bp5_222_r_energy_gain",
         "pr045_cost8_no_draw",
+        "real_activation_is_once_per_turn",
+        "real_activation_pays_two_energy_to_deck_and_recovers_one_live",
         "strict_pr045_cost8_should_not_draw",
         "sunny_passion_resolves_through_the_unit_field",
         "three_distinct_costs_center_highest",
         "yuna_sp_bp5_222_constant_exactly_eight_energy_grants_one_total_score",
         "yuna_sp_bp5_222_live_start_optional_payment_places_wait_energy_only_when_paid"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19862,6 +19863,7 @@
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/discard_two_recover_heart06_threshold_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp5_111_sunny_energy_to_deck_recover_live_real_activation_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_partial_resolution_of_revealed_live_q93_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/optional_discard_two_recover_heart03_member_and_live_test.rs",
@@ -19951,7 +19953,7 @@
         "audit_additive_modifier_can_cause_failure",
         "audit_additive_modifier_stacks_on_base"
       ],
-      "covering_test_count": 1027,
+      "covering_test_count": 1029,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19984,7 +19986,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 479,
+      "direct_test_count": 481,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -48817,10 +48819,12 @@
       "base": "PL!SP-bp5-111",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "起動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -48829,6 +48833,7 @@
         "engine/tests/test_modules/effects/compound/condition_and_effect/baton_touch_debut_draws_two_pl_s_pr_045_pr_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/center_highest_cost_constant_heart03_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp5_111_sunny_energy_to_deck_recover_live_real_activation_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
       "covering_tests": [
@@ -48863,17 +48868,19 @@
         "kanon_unless_pay_pay_avoids_discard",
         "kanon_unless_pay_skip_triggers_discard"
       ],
-      "covering_test_count": 90,
+      "covering_test_count": 92,
       "direct_tests": [
         "center_not_highest_right_is",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "keke_look_select_sunny_passion_member",
         "pr045_cost8_no_draw",
+        "real_activation_is_once_per_turn",
+        "real_activation_pays_two_energy_to_deck_and_recovers_one_live",
         "strict_pr045_cost8_should_not_draw",
         "sunny_passion_resolves_through_the_unit_field",
         "three_distinct_costs_center_highest"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
