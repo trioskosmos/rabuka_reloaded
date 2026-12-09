@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T16:50:39.792183+00:00",
+  "generated_at": "2026-12-09T17:02:40.271175+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1026,
+  "trigger_driven_count": 1030,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1026,
+  "behavioural_count": 1030,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -476,12 +476,6 @@
     "778": [
       "PL!HS-bp5-018/ライブ開始時"
     ],
-    "780": [
-      "PL!HS-bp5-021/ライブ開始時"
-    ],
-    "781": [
-      "PL!HS-bp5-021/ライブ開始時"
-    ],
     "787": [
       "PL!HS-bp6-013/ライブ開始時",
       "PL!HS-bp6-013/登場"
@@ -497,9 +491,6 @@
     ],
     "843": [
       "PL!HS-sd1-004/常時"
-    ],
-    "861": [
-      "PL!N-bp1-029/ライブ開始時"
     ],
     "876": [
       "PL!N-bp4-027/ライブ開始時"
@@ -554,9 +545,6 @@
     ],
     "1065": [
       "PL!SP-pb2-028/自動"
-    ],
-    "1075": [
-      "PL!SP-pb2-046/ライブ成功時"
     ]
   },
   "qa_rulings": {
@@ -61489,10 +61477,12 @@
       "base": "PL!HS-bp5-021",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -61544,10 +61534,12 @@
       "base": "PL!HS-bp5-021",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -66958,10 +66950,12 @@
       "base": "PL!N-bp1-029",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -80302,10 +80296,12 @@
       "base": "PL!SP-pb2-046",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,

@@ -596,3 +596,78 @@ no-fire paths, distinguish voluntary decline from cost refusal, assert exact
 threshold boundaries, and regenerate artifacts before investigating failures.
 The detailed card-by-card report was consolidated here; its original history
 remains in Git history.
+
+## Trigger-path gap triage — the last 71 (2026-12-10)
+
+**Status: active strategy.** `docs/TRIGGER_GAP_WORKLIST.md` is generated and
+informational; this section is the human decision record. As of cycle 54
+(commit `a4f5ff16`) `TRIGGER_PATH_BASELINE.json` contains **71** gaps, the
+full suite is green, and rank order alone is no longer the cheapest way to
+shrink the ratchet.
+
+### Why rank order is misleading here
+
+The scanner (`cards/test_inventory.py`) credits a trigger only when a driver
+appears in a direct test body or one level of local helpers. Fodder coverage
+(`covered` via card-number substring) is much cheaper than real dispatch, so
+several high-rank entries are scanner near-misses or broad-fixture artifacts
+rather than untested engine behavior.
+
+Audited distribution:
+
+| Trigger | Gaps |
+|---|---:|
+| ライブ開始時 | 22 |
+| 登場 | 16 |
+| 常時 | 11 |
+| 自動 | 11 |
+| ライブ成功時 | 7 |
+| 起動 | 3 |
+| ライブ開始時 + 登場 | 1 |
+
+By action: `sequential` 15, `gain_resource` 12, `move_cards` 11,
+`modify_score` 7, `change_state` 6, `modify_cost` 4, `draw_card` 4, `choice` 3.
+
+### Priority passes (these overlap; do not sum the counts)
+
+1. **Real-walk near-misses**: `532, 577, 780, 781, 861, 945, 1075`.
+   Covering tests already walk live phases. Prefer adding a named phase
+   window (`Phase::FirstAttackerPerformance` for ライブ開始時,
+   `Phase::LiveVictoryDetermination` + `pass()` for ライブ成功時) to the
+   direct, card-reachable test. Use `@covers ... trigger=...` only when the
+   true driver is hidden behind a cross-module helper.
+2. **Synthetic-only live gaps**: `522, 614, 787, 986`.
+   Replace direct `trigger_auto_ability` / printed-trigger calls with a real
+   live phase walk.
+3. **Live-score family**: `718, 778, 781, 861, 945, 1039, 1075`.
+   Share one named-phase walk helper. Assert the frozen snapshot delta
+   (`score - base_score`), never the transient `get_score_modifier()`.
+4. **High-direct-test fodder artifacts** (10+ direct tests; 13 entries):
+   `488, 347, 533, 577, 136, 142, 151, 333, 495, 216, 718, 778, 1075`.
+   Add one focused real-driver test per ability; do not patch the broad
+   shared-fixture files.
+5. **Multi-print families**: `PL!HS-bp6-006` (idx `74/75/76`) and
+   `PL!HS-bp5-021` (idx `780/781`) share one fixture each.
+6. Resume strict rank order only after the above passes.
+
+### Guardrails
+
+- Do not globally broaden `TRIGGER_PATH_RE` to accept bare `pass()`;
+  that would credit a live window without proving dispatch.
+- `advance_to_phase(Phase::LiveVictoryDetermination)` stops at phase entry;
+  resolution happens on the next `game.pass()`.
+- Live-success score modifiers are reverted after snapshot finalization;
+  assert `performance_snapshots[].lives[].score - base_score`.
+- A real yell reveals deck cards during performance; plant deterministic
+  markers after entering `FirstAttackerPerformance`.
+
+First batch chosen from pass 1: `780/781/861/1075`, because their existing
+tests already contain the clearest direct real-walk evidence.
+
+**Cycle 55 result (2026-12-10):** all four were closed by naming the phase
+windows the tests already walked, without adding tests or changing engine code.
+`PL!HS-bp5-021` live-start and Q38 Eutopia now step through
+`Phase::LiveCardSetFirstAttacker` → `Phase::FirstAttackerPerformance`;
+Butterfly Wing additionally names `Phase::LiveVictoryDetermination` and passes
+once so ライブ成功時 resolves. Baseline **71 → 67**; full suite **5315/0**;
+inventory and certification gates green (68/68).

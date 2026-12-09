@@ -6,12 +6,7 @@
 ///
 /// Q38: "ライブカード" means cards placed in the live card zone.
 use crate::helpers::*;
-
-fn advance_to_live_card_set_p1(game: &mut TestGame) {
-    for _ in 0..5 {
-        game.pass();
-    }
-}
+use rabuka_engine::game_state::Phase;
 
 /// Eutopia: LiveStart condition checks live_card_zone count (≥3 → +2 score).
 #[test]
@@ -39,10 +34,11 @@ fn eutopia_q38_score_condition_checks_live_card_count() {
     }
     game.give_energy(15);
 
-    advance_to_live_card_set_p1(&mut game);
+    // Name the live window: ライブ開始時 is dispatched on entry to
+    // FirstAttackerPerformance. Blind passes left that real driver invisible.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(eutopia);
-    game.pass(); // LiveCardSetP1 → P2
-    game.pass(); // LiveCardSetP2 → FirstAttackerPerformance (LiveStart triggers)
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 
     // Only 1 live card in zone, needs 3 → no bonus
     assert_eq!(
@@ -80,12 +76,11 @@ fn eutopia_q38_three_live_cards_score_plus_2() {
     }
     game.give_energy(15);
 
-    advance_to_live_card_set_p1(&mut game);
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(eutopia);
     game.set_live_card(live2);
     game.set_live_card(live3);
-    game.pass(); // LiveCardSetP1 → P2 (draws 3 for P1)
-    game.pass(); // LiveCardSetP2 → FirstAttackerPerformance
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 
     while game.has_pending_choice() {
         game.assert_choice_kind(&["SelectTarget"]);
@@ -125,10 +120,9 @@ fn rainbow_q38_member_on_stage_per_live_card_blade() {
     }
     game.give_energy(15);
 
-    advance_to_live_card_set_p1(&mut game);
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live1);
-    game.pass(); // LiveCardSetP1 → P2
-    game.pass(); // LiveCardSetP2 → FirstAttackerPerformance
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 
     // Pay optional energy (1) for Rainbow's LiveStart ability
     while game.has_pending_choice() {

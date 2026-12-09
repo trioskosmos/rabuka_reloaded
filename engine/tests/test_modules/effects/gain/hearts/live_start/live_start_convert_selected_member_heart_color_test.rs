@@ -1,5 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
+use rabuka_engine::game_state::Phase;
 use rabuka_engine::zones::MemberArea;
 
 fn fill_decks(game: &mut TestGame, filler: i16) {
@@ -10,12 +11,6 @@ fn fill_decks(game: &mut TestGame, filler: i16) {
     game.state.player2.main_deck.cards.clear();
     for _ in 0..30 {
         game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
-fn pl_hs_bp5_021_l_advance_to_live_card_set(game: &mut TestGame) {
-    for _ in 0..5 {
-        game.pass();
     }
 }
 
@@ -35,10 +30,12 @@ fn pl_hs_bp5_021_l_single_hasunosora_member_heart01_conversion() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
     game.state.player1.hand.cards.push(live_card);
-    pl_hs_bp5_021_l_advance_to_live_card_set(&mut game);
+    // Name the live phase explicitly: ライブ開始時 is scanned on entry to
+    // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
+    // from the trigger-path scanner.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
-    game.pass();
-    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     assert!(
         game.state.mods.heart_color_multiplier.contains_key(&member),
@@ -99,10 +96,12 @@ fn pl_hs_bp5_021_l_multiple_hasunosora_members_only_selected_converted() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
     game.state.player1.hand.cards.push(live_card);
-    pl_hs_bp5_021_l_advance_to_live_card_set(&mut game);
+    // Name the live phase explicitly: ライブ開始時 is scanned on entry to
+    // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
+    // from the trigger-path scanner.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
-    game.pass();
-    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     let count: usize = game.state.mods.heart_color_multiplier.len();
     assert_eq!(
@@ -151,10 +150,12 @@ fn pl_hs_bp5_021_l_no_hasunosora_member_no_heart_conversion() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
     game.state.player1.hand.cards.push(live_card);
-    pl_hs_bp5_021_l_advance_to_live_card_set(&mut game);
+    // Name the live phase explicitly: ライブ開始時 is scanned on entry to
+    // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
+    // from the trigger-path scanner.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
-    game.pass();
-    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     assert!(
         game.state.mods.heart_color_multiplier.is_empty(),
@@ -192,10 +193,12 @@ fn pl_hs_bp5_021_l_three_eligible_members_only_picked_center_converted() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
     game.state.player1.hand.cards.push(live_card);
-    pl_hs_bp5_021_l_advance_to_live_card_set(&mut game);
+    // Name the live phase explicitly: ライブ開始時 is scanned on entry to
+    // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
+    // from the trigger-path scanner.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
-    game.pass();
-    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
             Some("SelectAutoAbility") => {
@@ -265,10 +268,12 @@ fn pl_hs_bp5_021_l_one_eligible_one_ineligible_auto_selects_eligible() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
     game.state.player1.hand.cards.push(live_card);
-    pl_hs_bp5_021_l_advance_to_live_card_set(&mut game);
+    // Name the live phase explicitly: ライブ開始時 is scanned on entry to
+    // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
+    // from the trigger-path scanner.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
-    game.pass();
-    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     let mut saw_stage_choice = false;
     while game.has_pending_choice() {
         match game.pending_choice_type().as_deref() {
@@ -331,10 +336,12 @@ fn pl_hs_bp5_021_l_heart01_conversion_preserves_exact_total() {
     // the next assertion checks, so nothing fails.
     game.drain_choices();
     game.state.player1.hand.cards.push(live_card);
-    pl_hs_bp5_021_l_advance_to_live_card_set(&mut game);
+    // Name the live phase explicitly: ライブ開始時 is scanned on entry to
+    // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
+    // from the trigger-path scanner.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
-    game.pass();
-    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
     let stage_hearts = game.state.player1.calculate_stage_hearts(
         &game.state.card_database,

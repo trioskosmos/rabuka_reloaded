@@ -204,7 +204,7 @@ fn butterfly_suppresses_own_live_start_but_still_scores_on_live_success() {
     advance_to_live_card_set_p1(&mut game);
     game.state.player1.hand.cards.push(butterfly);
     game.set_live_card(butterfly);
-    advance_to_live_start(&mut game);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
@@ -216,13 +216,11 @@ fn butterfly_suppresses_own_live_start_but_still_scores_on_live_success() {
         "the suppressed LiveStart must not activate energy"
     );
 
-    for _ in 0..3 {
-        game.pass();
-        // Answer what cannot be declined, decline what can: a mandatory
-        // prompt left parked mid-ability produces exactly the absence
-        // the next assertion checks, so nothing fails.
-        game.drain_choices();
-    }
+    // Name the victory window too: ライブ成功時 resolves on the pass OUT of
+    // LiveVictoryDetermination, not at phase entry. Blind passes hid both the
+    // live-start and live-success drivers from the trigger-path scanner.
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+    game.pass();
 
     let live = game
         .state

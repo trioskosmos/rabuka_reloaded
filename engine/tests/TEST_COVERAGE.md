@@ -25,9 +25,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; the tr
 - **Distinct cards (base identity):** 904
 - **Cards referenced in tests (L0):** 904 / 904  (904/904)
 - **Abilities on a referenced card (legacy L0):** 1097 / 1097
-- **Abilities whose own trigger is driven by a direct test:** 1026 / 1097  (1026/1097)
+- **Abilities whose own trigger is driven by a direct test:** 1030 / 1097  (1030/1097)
 - **Abilities asserted in a DIRECT test:** 1097 / 1097  (1097/1097)
-- **Behaviourally covered (driven + asserted + referenced):** 1026 / 1097  (1026/1097)
+- **Behaviourally covered (driven + asserted + referenced):** 1030 / 1097  (1030/1097)
 - **Depth (inferred, file-level — legacy):** L2: 86, L2+choice: 1011
 
 The legacy depth ladder credits an `assert` anywhere in a covering FILE, so a card used only as fodder can still read `L2+choice`. Use the per-ability trigger-driven / behavioural numbers above when judging whether a card's own printed behaviour is tested.
@@ -146,7 +146,7 @@ _None — every ability's card is referenced by at least one test._
 
 ## Trigger-path gap (referenced but never dispatched)
 
-71 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
+67 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
 
 | Ability | Condition | Depth | Tests | Text |
 |---|---|---|---|---|
@@ -194,14 +194,11 @@ _None — every ability's card is referenced by at least one test._
 | `PL!HS-bp2-015` | card_count_condition | L2+choice | 2/13 | {{jidou.png/自動}}このメンバーがステージから控え室に置かれたとき、カードを2枚引き、手札を1枚控え室に置く。 |
 | `PL!HS-bp5-014` | movement:area_move | L2+choice | 2/38 | {{jidou.png/自動}}{{turn1.png/ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!HS-bp5-018` | compound | L2+choice | 10/24 | {{live_start.png/ライブ開始時}}自分のステージに名前とコストが両方ともそれぞれ異なるメンバーが3人以上いる場合、このカードのスコアを＋１する。 |
-| `PL!HS-bp5-021` | none | L2+choice | 8/8 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる『蓮ノ空』のメンバー1人が元々持つハートをすべて{{heart_01.png/heart01}}にする。 |
-| `PL!HS-bp5-021` | card_count_condition | L2+choice | 8/8 | {{live_start.png/ライブ開始時}}自分のステージに『みらくらぱーく！』のメンバーが3人以上いる場合、このカードのスコアを＋１する。 |
 | `PL!HS-bp6-013` | none | L2+choice | 2/2 | {{toujyou.png/登場}}/{{live_start.png/ライブ開始時}}相手のステージにいる元々持つ{{icon_blade.png/ブレード}}の数が3つ以下の『DOLLCHESTRA』以外のメンバー1 |
 | `PL!HS-bp6-018` | card_count_condition | L2+choice | 2/10 | {{jidou.png/自動}}このメンバーがステージから控え室に置かれたとき、手札を1枚控え室に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{heart_05.png/heart |
 | `PL!HS-bp6-019` | card_count_condition | L2+choice | 3/14 | {{jidou.png/自動}}このメンバーがステージから控え室に置かれたとき、カードを2枚引き、手札を2枚控え室に置く。 |
 | `PL!HS-bp8-014` | card_count_condition | L2+choice | 2/150 | {{jidou.png/自動}}このメンバーがステージから控え室に置かれたとき、手札を2枚控え室に置く。 |
 | `PL!HS-sd1-004` | location_condition | L2+choice | 7/26 | {{jyouji.png/常時}}自分のステージに「日野下花帆」か「徒町小鈴」か「安養寺姫芽」がいるかぎり、{{heart_04.png/heart04}}を得る。 |
-| `PL!N-bp1-029` | card_count_condition | L2+choice | 2/7 | {{live_start.png/ライブ開始時}}自分のライブ中のカードが3枚以上ある場合、このカードのスコアを＋２する。 |
 | `PL!N-bp4-027` | none | L2 | 4/4 | {{live_start.png/ライブ開始時}}自分の成功ライブカード置き場にあるカード名が「EMOTION」のカード1枚につき、このカードのスコアを＋２し、成功させるための必要ハートを{{heart_00.png/h |
 | `PL!N-bp7-013` | group_condition | L2+choice | 6/11 | {{toujyou.png/登場}}自分のステージに『A・ZU・NA』のメンバーが3人いる場合、カードを1枚引く。 |
 | `PL!N-sd2-006` | none | L2+choice | 2/13 | {{live_start.png/ライブ開始時}}『虹ヶ咲』のメンバー1人をウェイトにしてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
@@ -220,7 +217,6 @@ _None — every ability's card is referenced by at least one test._
 | `PL!SP-bp5-025` | none | L2+choice | 2/9 | {{live_success.png/ライブ成功時}}{{icon_energy.png/E}}を好きな数支払ってもよい：これにより支払った{{icon_energy.png/E}}4つにつき、このカードのスコアを＋１す |
 | `PL!SP-bp7-014` | movement:area_move | L2+choice | 3/30 | {{jidou.png/自動}}{{turn1.png/ターン1回}}このメンバーがエリアを移動したとき、ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得 |
 | `PL!SP-pb2-028` | compound | L2+choice | 4/5 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のメインフェイズの間、このメンバーがエリアを移動したとき、エネルギーを2枚アクティブにする。 |
-| `PL!SP-pb2-046` | location_condition | L2+choice | 10/34 | {{live_success.png/ライブ成功時}}自分のステージに{{live_start.png/ライブ開始時}}能力を持つメンバーがいる場合、このカードのスコアを＋１する。 |
 
 ## Jidou (自動) interaction coverage
 
