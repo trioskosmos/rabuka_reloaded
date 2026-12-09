@@ -1210,6 +1210,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時 アクティブ状態の自分のエネルギーがある場合 -> this live +1 score. Driven from a real FirstAttackerPerformance pass with the live set via set_live_card; boundaries: all energy WAIT -> 0, no energy -> 0, opponent-only ACTIVE energy -> 0"
+    },
+    "474": {
+      "card_no": "PL!N-bp7-026-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "74058e46bbac62a1ee07be25a4bb0ddf3379025d8f8d097e4f205657a46941b7",
+      "engine": {
+        "engine/src/ability/dynamic_count.rs": "8ed76de263951c0b5fa0b7cfca7f2991dacc86cc46ceb561ef6255746ceb6690",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/live_start_discard_up_to_two_grants_blade_dynamic_count_pl_n_bp7_026_l_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 手札を2枚まで discard -> pick that many 虹ヶ咲 stage members, each +1 blade. Real live-start walk; dynamic count follows the cards ACTUALLY discarded (1 -> one pick/one blade, 2 -> two picks), μ's member on the same stage gains nothing, decline buys nothing"
     }
   }
 }

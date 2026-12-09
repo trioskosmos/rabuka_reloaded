@@ -8,6 +8,7 @@ pub mod honoka_live_start_mus_live_grants_blade_to_all_mus_members_test;
 pub mod left_area_moved_blades_pl_sp_bp4_017_n_test;
 pub mod live_start_blade_per_discard_test;
 pub mod live_start_center_liella_set_blade_three_test;
+pub mod live_start_discard_up_to_two_grants_blade_dynamic_count_pl_n_bp7_026_l_test;
 pub mod live_start_hand_pair_blade_snapshot_q109_test;
 pub mod live_start_hand_pair_blades_test;
 pub mod live_start_high_cost_hasunosora_member_blades_test;

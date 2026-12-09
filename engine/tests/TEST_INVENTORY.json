@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T04:52:50.735127+00:00",
+  "generated_at": "2026-12-09T04:58:24.592362+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1185,
-  "n_tests": 5209,
+  "n_files": 1186,
+  "n_tests": 5212,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 985,
+  "trigger_driven_count": 986,
   "direct_asserted_count": 1097,
-  "behavioural_count": 985,
+  "behavioural_count": 986,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -456,9 +456,6 @@
     ],
     "471": [
       "PL!N-bp7-019/自動"
-    ],
-    "474": [
-      "PL!N-bp7-026/ライブ開始時"
     ],
     "488": [
       "PL!N-pb1-001/登場"
@@ -1710,7 +1707,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5209,
+  "n_test_fns_parsed": 5212,
   "abilities": [
     {
       "idx": 0,
@@ -1803,6 +1800,7 @@
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/pl_bp6_003_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/distinct_stage_costs_constant_blade_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/live_start/live_start_discard_up_to_two_grants_blade_dynamic_count_pl_n_bp7_026_l_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/pl_hs_sd1_020_live_start_discard_per_card_blade_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/under_liella_member_constant_host_blade_test.rs",
@@ -1870,7 +1868,7 @@
         "ayumu_kanon_koko_debut_recover_from_discard",
         "ayumu_live_start_triggers"
       ],
-      "covering_test_count": 491,
+      "covering_test_count": 494,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
@@ -1883,6 +1881,7 @@
         "cost12_below_threshold_no_trigger",
         "cutie_panther_live_start_no_wait_opponent_no_reduction",
         "cutie_panther_live_start_reduce_hearts",
+        "declining_the_cost_grants_no_blade",
         "declining_the_optional_cost_grants_no_blades",
         "deploy_cost2_redirects_to_budget_card",
         "deploy_cost2_then_cost4_exceeds",
@@ -1894,16 +1893,15 @@
         "discard_self_same_area_group_deploy_q63_ability_debut_no_cost_payment",
         "discard_self_same_area_group_deploy_q80_debut_to_vacated_area_same_turn",
         "discard_two_debut_retrigger_activates_both_chosen_debut_abilities",
+        "discarding_one_card_buys_only_one_blade",
         "discarding_one_member_gives_exactly_one_blade",
+        "discarding_two_cards_grants_blade_to_two_niji_members_at_a_real_live_start",
         "discarding_two_members_gives_the_stage_member_two_blades",
         "distinct_stage_costs_constant_blade_uses_modified_cost",
         "duplicate_cards_on_stage_have_unique_ids",
-        "empty_hand_raises_no_prompt_and_grants_nothing",
-        "energy_parked_under_member_does_not_trigger_energy_zone_blade",
-        "equal_stage_cost_skips_draw_and_topdeck_pl_n_bp4_009_r",
-        "fuyumari_edge_exclude_self_from_cost"
+        "empty_hand_raises_no_prompt_and_grants_nothing"
       ],
-      "direct_test_count": 169,
+      "direct_test_count": 172,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39676,18 +39674,24 @@
       "base": "PL!N-bp7-026",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/live_start_discard_up_to_two_grants_blade_dynamic_count_pl_n_bp7_026_l_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_grants_blade_to_distinct_niji_members_q272_test.rs",
         "engine/tests/test_modules/effects/score/revealed_count_score_cluster_test.rs"
       ],
       "covering_tests": [
+        "declining_the_cost_grants_no_blade",
+        "discarding_one_card_buys_only_one_blade",
+        "discarding_two_cards_grants_blade_to_two_niji_members_at_a_real_live_start",
         "one_non_blade_member_among_reveals_no_score",
         "q271_ab1_member_plus_live_no_score",
         "q271_ab1_mixed_members_no_score",
@@ -39706,8 +39710,11 @@
         "two_distinct_heart_colors_among_reveals_no_score",
         "two_non_blade_members_among_reveals_score_plus1"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 20,
       "direct_tests": [
+        "declining_the_cost_grants_no_blade",
+        "discarding_one_card_buys_only_one_blade",
+        "discarding_two_cards_grants_blade_to_two_niji_members_at_a_real_live_start",
         "one_non_blade_member_among_reveals_no_score",
         "q271_ab1_member_plus_live_no_score",
         "q271_ab1_mixed_members_no_score",
@@ -39721,7 +39728,7 @@
         "q272_two_distinct_members_each_gain_blade",
         "two_non_blade_members_among_reveals_score_plus1"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39746,7 +39753,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "ライブ成功時"
+        "ライブ成功時",
+        "ライブ開始時"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,
@@ -39755,10 +39763,14 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/live_start_discard_up_to_two_grants_blade_dynamic_count_pl_n_bp7_026_l_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_grants_blade_to_distinct_niji_members_q272_test.rs",
         "engine/tests/test_modules/effects/score/revealed_count_score_cluster_test.rs"
       ],
       "covering_tests": [
+        "declining_the_cost_grants_no_blade",
+        "discarding_one_card_buys_only_one_blade",
+        "discarding_two_cards_grants_blade_to_two_niji_members_at_a_real_live_start",
         "one_non_blade_member_among_reveals_no_score",
         "q271_ab1_member_plus_live_no_score",
         "q271_ab1_mixed_members_no_score",
@@ -39777,8 +39789,11 @@
         "two_distinct_heart_colors_among_reveals_no_score",
         "two_non_blade_members_among_reveals_score_plus1"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 20,
       "direct_tests": [
+        "declining_the_cost_grants_no_blade",
+        "discarding_one_card_buys_only_one_blade",
+        "discarding_two_cards_grants_blade_to_two_niji_members_at_a_real_live_start",
         "one_non_blade_member_among_reveals_no_score",
         "q271_ab1_member_plus_live_no_score",
         "q271_ab1_mixed_members_no_score",
@@ -39792,7 +39807,7 @@
         "q272_two_distinct_members_each_gain_blade",
         "two_non_blade_members_among_reveals_score_plus1"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
