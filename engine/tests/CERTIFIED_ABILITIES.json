@@ -1130,6 +1130,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "LiveSuccess recover: >=2 DISTINCT-name BiBi members on stage -> 1 BiBi member waitroom->hand; positive drives a real live into success_live_card_zone, negatives pin the 2-member threshold, the distinct-name clause (3 copies of 西木野真姫) and the unit clause (3 non-BiBi), plus a non-BiBi waitroom card that must stay put"
+    },
+    "364": {
+      "card_no": "PL!-pb2-016-P＋",
+      "trigger": "ライブ開始時",
+      "ir_hash": "fdcccee9c7b5e545e78d347d5d1bf88abd2cc23343d6cf9b32b029794bd788da",
+      "engine": {
+        "engine/src/ability/effects/choice.rs": "00ecb6fbb97306b67d0a348e325866b0a9a5132724821afa32f45be2fe9a387b",
+        "engine/src/ability/choice/target.rs": "1363a29ebbc2f587ab2a2482c0eedd5915046aa4e2fcaab53c628d7a4240e2bc"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/choice/live_start_per_lily_white_choice_real_dispatch_pl_pb2_016_p_plus_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 per-card choice: one pick per lily white card in the success live zone. Driven from a real FirstAttackerPerformance pass; 2 cards -> repeat, 1 -> once, 0 -> NO prompt (engine fix: the saturating_sub floor had granted a free mandatory pick at multiplier 0); each of the three options asserted by its observable effect"
     }
   }
 }

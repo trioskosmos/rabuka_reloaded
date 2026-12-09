@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T04:34:32.599953+00:00",
+  "generated_at": "2026-12-09T04:42:34.223351+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1182,
-  "n_tests": 5194,
+  "n_files": 1183,
+  "n_tests": 5200,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 981,
+  "trigger_driven_count": 982,
   "direct_asserted_count": 1097,
-  "behavioural_count": 981,
+  "behavioural_count": 982,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -434,9 +434,6 @@
     ],
     "347": [
       "PL!-pb2-003/ライブ開始時"
-    ],
-    "364": [
-      "PL!-pb2-016/ライブ開始時"
     ],
     "394": [
       "PL!HS-bp6-003/ライブ開始時"
@@ -1716,7 +1713,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5194,
+  "n_test_fns_parsed": 5200,
   "abilities": [
     {
       "idx": 0,
@@ -29859,6 +29856,7 @@
       "covering_files": [
         "engine/tests/test_modules/characterization/card_type_filter_test.rs",
         "engine/tests/test_modules/characterization/group_name_spacing_normalisation_test.rs",
+        "engine/tests/test_modules/effects/choice/live_start_per_lily_white_choice_real_dispatch_pl_pb2_016_p_plus_test.rs",
         "engine/tests/test_modules/effects/choice/pb2_repeatable_three_option_choice_per_lily_white_live_pl_pb2_016_p_plus_test.rs",
         "engine/tests/test_modules/effects/choice/per_unit_choice_repeats_per_lily_white_card_pl_pb2_016_p_plus_test.rs",
         "engine/tests/test_modules/effects/count/count_as_two_lily_white_pl_pb2_041_l_test.rs",
@@ -29898,15 +29896,15 @@
         "an_unrecognized_type_filter_matches_nothing",
         "an_unspaced_card_matches_the_spaced_group_name",
         "both_clauses_broken_scores_nothing",
+        "choosing_the_activate_option_brings_a_wait_member_back_to_active",
+        "choosing_the_center_blade_twice_grants_two_blades_to_the_center_member",
+        "choosing_the_draw_discard_option_draws_one_and_discards_one",
         "each_type_filter_matches_only_its_own_type",
         "empty_stage_lily_white_only_boundary",
         "empty_success_zone_and_all_lily_white_stage_scores_plus_one",
-        "empty_success_zone_grants_nothing",
-        "empty_success_zone_scores_zero",
-        "empty_zone_grants_nothing",
-        "every_branch_carries_the_all_marker"
+        "empty_success_zone_grants_nothing"
       ],
-      "covering_test_count": 94,
+      "covering_test_count": 100,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_mixed_zone_counts_only_the_mus_cards",
@@ -29917,6 +29915,9 @@
         "a_spaced_card_matches_the_unspaced_group_name",
         "an_unrecognized_type_filter_matches_nothing",
         "both_clauses_broken_scores_nothing",
+        "choosing_the_activate_option_brings_a_wait_member_back_to_active",
+        "choosing_the_center_blade_twice_grants_two_blades_to_the_center_member",
+        "choosing_the_draw_discard_option_draws_one_and_discards_one",
         "each_type_filter_matches_only_its_own_type",
         "empty_stage_lily_white_only_boundary",
         "empty_success_zone_and_all_lily_white_stage_scores_plus_one",
@@ -29924,22 +29925,19 @@
         "lily_white_cards_in_hand_do_not_count",
         "mixed_zone_counts_only_mus_score_icon_cards",
         "mixed_zone_counts_only_the_lily_white_cards",
+        "no_lily_white_card_offers_no_choice_at_all",
         "off_stage_grants_nothing",
         "one_lily_white_card_grants_one_blade",
         "one_lily_white_card_offers_the_choice_exactly_once",
+        "one_lily_white_card_offers_the_choice_once_through_a_real_live_start",
         "one_lily_white_success_card_scores_zero",
         "one_mus_card_in_the_success_zone_activates_one_energy",
         "opponent_zone_does_not_contribute",
         "q324_all_staged_members_waited_still_gets_the_ten_yell_cards",
         "q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards",
-        "real_phase_walk_to_live_success_registers_and_fires_the_copy_once",
-        "self_score_is_not_applied_once_per_zone_occurrence",
-        "single_lily_white_alone_qualifies",
-        "the_choice_is_presented_and_selecting_an_option_runs_it",
-        "the_cost_sends_her_to_the_waitroom",
-        "the_opponents_success_zone_does_not_count"
+        "real_phase_walk_to_live_success_registers_and_fires_the_copy_once"
       ],
-      "direct_test_count": 43,
+      "direct_test_count": 49,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -31740,15 +31738,18 @@
       "base": "PL!-pb2-016",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/choice/any_number_choice_cannot_repeat_same_option_pl_n_bp4_030_l_test.rs",
+        "engine/tests/test_modules/effects/choice/live_start_per_lily_white_choice_real_dispatch_pl_pb2_016_p_plus_test.rs",
         "engine/tests/test_modules/effects/choice/pb2_repeatable_three_option_choice_per_lily_white_live_pl_pb2_016_p_plus_test.rs",
         "engine/tests/test_modules/effects/choice/per_unit_choice_repeats_per_lily_white_card_pl_pb2_016_p_plus_test.rs",
         "engine/tests/test_modules/effects/position/area_move/live_start_subunit_threshold_formation_test.rs",
@@ -31758,11 +31759,16 @@
         "a_hand_without_bibi_produces_no_wait",
         "a_non_bibi_ally_blocks_the_wait",
         "an_option_taken_under_any_number_cannot_be_taken_again",
+        "choosing_the_activate_option_brings_a_wait_member_back_to_active",
+        "choosing_the_center_blade_twice_grants_two_blades_to_the_center_member",
+        "choosing_the_draw_discard_option_draws_one_and_discards_one",
         "live_start_one_subunit_member_does_not_offer_formation",
         "live_start_two_subunit_members_can_decline_the_formation_change",
         "live_start_two_subunit_members_can_keep_formation",
         "live_start_two_subunit_members_can_reform_all_members",
+        "no_lily_white_card_offers_no_choice_at_all",
         "one_lily_white_card_offers_the_choice_exactly_once",
+        "one_lily_white_card_offers_the_choice_once_through_a_real_live_start",
         "options_not_yet_taken_remain_available",
         "skipping_the_optional_cost_means_no_wait",
         "the_choice_ends_after_every_option_has_been_taken_once",
@@ -31774,17 +31780,24 @@
         "the_prompt_does_not_enumerate_its_options",
         "the_same_option_stays_selectable_on_the_repeat",
         "two_lily_white_cards_offer_the_choice_twice",
+        "two_lily_white_cards_repeat_the_choice_through_a_real_live_start",
         "two_prints_are_one_name"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 26,
       "direct_tests": [
+        "choosing_the_activate_option_brings_a_wait_member_back_to_active",
+        "choosing_the_center_blade_twice_grants_two_blades_to_the_center_member",
+        "choosing_the_draw_discard_option_draws_one_and_discards_one",
+        "no_lily_white_card_offers_no_choice_at_all",
         "one_lily_white_card_offers_the_choice_exactly_once",
+        "one_lily_white_card_offers_the_choice_once_through_a_real_live_start",
         "the_choice_is_presented_and_selecting_an_option_runs_it",
         "the_parse_is_a_three_option_choice",
         "the_same_option_stays_selectable_on_the_repeat",
-        "two_lily_white_cards_offer_the_choice_twice"
+        "two_lily_white_cards_offer_the_choice_twice",
+        "two_lily_white_cards_repeat_the_choice_through_a_real_live_start"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

@@ -81,6 +81,24 @@ impl AbilityResolver {
                 }
             }
         }
+        // 「…のカード1枚につき、以下から1つを選ぶ」 with ZERO qualifying cards is a
+        // multiplier of 0: the clause selects nothing, so no prompt may be raised.
+        // `per_card_choice_repeats` only covers the SECOND and later offerings, and
+        // its `saturating_sub(1)` deliberately floors the first one — which is right
+        // for a 1-card case but wrong for 0, where it handed the player a free choice
+        // the card never printed. Only PL!-pb2-016-P＋/R (`PL!-pb2-016`, ability 364)
+        // uses a per-unit choice in the whole pool, so this cannot reach any other
+        // card. The mandatory shape is why it matters: `allow_skip` is false here, so
+        // the "the player may decline it" rationale below cannot rescue it.
+        if options.is_some() && effect.per_unit_any().unwrap_or(false) {
+            let qualifying = self.per_card_choice_qualifying(gs, effect);
+            if qualifying == 0 {
+                log::debug!(
+                    "[CHOICE_PER_CARD] qualifying=0 -> clause skipped, no prompt (per_unit choice)"
+                );
+                return Ok(());
+            }
+        }
         // Propagate parent choice's group_names to each child option when the
         // group_names is a selection filter (not a condition threshold).  We detect
         // this by checking for alternative_count_type — when set, the group_names is
@@ -225,31 +243,15 @@ impl AbilityResolver {
     /// Further offerings owed for a 「…のカード1枚につき、以下から1つを選ぶ」 choice.
     ///
     /// Returns `count - 1`, because the choice about to be presented IS the first of the
-    /// `count` offerings. A non-per-unit choice owes nothing, and so does one with no
-    /// qualifying card at all (the choice still runs once — the player may decline it —
-    /// but 「1枚につき」 gives no extra offerings).
+    /// `count` offerings. A non-per-unit choice owes nothing. A per-unit choice with no
+    /// qualifying card owes nothing either, and `execute_choice` skips it outright —
+    /// 「1枚につき」 with a multiplier of 0 selects nothing at all, so there is no first
+    /// offering to subtract from.
     fn per_card_choice_repeats(&mut self, gs: &GameState, effect: &AbilityEffect) -> u8 {
         if !effect.per_unit_any().unwrap_or(false) {
             return 0;
         }
-        let player = gs.resolve_target_player(effect.target_name());
-        let filter = crate::ability::util::CardFilter::from_effect(effect);
-        // The counted zone is `location`, with per_unit_type only naming the counter unit
-        // (枚) — the same `location.or(per_unit_type)` precedence the score modifier uses.
-        // Without the location a bare 枚 resolves to the hand, which would count the
-        // player's hand instead of the 置き場 the clause names.
-        let zone = effect.location_any().or(effect.per_unit_type_any());
-        let qualifying = crate::ability::util::resolve_per_unit_count(
-            true,
-            zone,
-            player,
-            &gs.card_database,
-            &filter,
-            effect.heart_colors_any(),
-            effect.state_any(),
-            &gs.mods.orientation_modifiers,
-            None,
-        );
+        let qualifying = self.per_card_choice_qualifying(gs, effect);
         let per = effect.per_unit_count_any().unwrap_or(1).max(1);
         let offerings = (qualifying / per).saturating_sub(1);
         log::debug!(
@@ -260,6 +262,29 @@ impl AbilityResolver {
             offerings
         );
         offerings
+    }
+
+    /// Number of cards the 「…のカード1枚につき」 multiplier counts.
+    ///
+    /// The counted zone is `location`, with per_unit_type only naming the counter unit
+    /// (枚) — the same `location.or(per_unit_type)` precedence the score modifier uses.
+    /// Without the location a bare 枚 resolves to the hand, which would count the
+    /// player's hand instead of the 置き場 the clause names.
+    fn per_card_choice_qualifying(&self, gs: &GameState, effect: &AbilityEffect) -> u8 {
+        let player = gs.resolve_target_player(effect.target_name());
+        let filter = crate::ability::util::CardFilter::from_effect(effect);
+        let zone = effect.location_any().or(effect.per_unit_type_any());
+        crate::ability::util::resolve_per_unit_count(
+            true,
+            zone,
+            player,
+            &gs.card_database,
+            &filter,
+            effect.heart_colors_any(),
+            effect.state_any(),
+            &gs.mods.orientation_modifiers,
+            None,
+        )
     }
 
     /// Build EffectData for a single-card resource grant (blade or heart).
