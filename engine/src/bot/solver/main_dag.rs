@@ -1587,6 +1587,10 @@ fn advance_to_next_turn_main(sim: &GameState, me: u8) -> GameState {
     let mut next = sim.clone();
     next.turn_number = next.turn_number.saturating_add(1);
     next.reset_keyword_tracking();
+    // reset_keyword_tracking no longer clears baton history (it runs twice
+    // per round in the real engine); this helper is already a true turn
+    // rollover, so keep the previous no-stale-baton behaviour for the solver.
+    next.clear_baton_touch_tracking();
     {
         let p = next.seat_player_mut(me);
         p.deployed_this_turn.clear();

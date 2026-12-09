@@ -56,7 +56,7 @@ _file CALLS trigger_live_success_abilities on a live whose printed need_heart no
 
 None.
 
-## drain_zero_may_decline (76)
+## drain_zero_may_decline (77)
 
 _file drains a prompt with index [0] AND asserts an absence, while naming a card whose select_cards is `optional`. On a skippable prompt [0] is NOT reliably 'take' and NOT reliably 'skip' — it depends on the PROMPT KIND and the harness does not say which. An optional-COST prompt takes the card on [0] (look_at_deck_top_optional_discard_test.rs proves it: two tests differing only in [0] vs []); a `looked_at` selection behaves differently again. So the hazard is AMBIGUITY: a test intending to take and instead declines passes silently when its assertion is an absence, which a positive assertion would have caught. State the prompt with `assert_pending_choice_type` / `assert_select_card` before answering it. The `detail` column splits the bucket: 'prompt stated — resolved' rows already name the prompt and are finished; 'prompt NOT stated — review' rows are the real work list and sort first. The live count in the heading is authoritative — the old hardcoded 'work list is now EMPTY / shrank from 61 to 56' prose was a lie as soon as the tests changed, so it was removed_
 
@@ -99,6 +99,7 @@ _file drains a prompt with index [0] AND asserts an absence, while naming a card
 | `engine/tests/test_modules/effects/look_select/reveal/paid_discard_look_reveal_group_card_test.rs` | `PL!N-sd2-012-SD2,PL!SP-pb1-015-N,PL!SP-pb1-016-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs` | `PL!-bp5-002-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_group_member_test.rs` | `PL!HS-bp5-008-R` | 1 | prompt stated — resolved |
+| `engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs` | `PL!HS-pb1-018-N,PL!N-bp7-018-N,PL!SP-pb1-017-N` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs` | `PL!S-bp3-004-R,PL!S-bp3-009-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs` | `PL!N-pb1-016-R,PL!N-pb1-021-R,PL!N-pb1-024-R` | 1 | prompt stated — resolved |
 | `engine/tests/test_modules/effects/look_select/search_deck/look_five_take_group_live_card_test.rs` | `PL!-sd1-004-SD` | 1 | prompt stated — resolved |
@@ -159,7 +160,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/characterization/zero_tested_action_types_test.rs` | `natsumi_sunshine_paying_nothing_grants_no_score` | 346 |  |
 
-## similar_cards (56)
+## similar_cards (57)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -181,6 +182,7 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/effects/live_start/dazzling_game_test.rs` | `<file>` | 1 | PL!S-PR-015-PR, PL!S-bp2-015-PR |
 | `engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs` | `<file>` | 1 | PL!S-PR-015-PR, PL!S-bp2-015-PR |
 | `engine/tests/test_modules/effects/look_select/per_card/live_success_distortion_heart_requirement_test.rs` | `<file>` | 1 | PL!SP-bp1-012-N, PL!SP-bp4-012-N |
+| `engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs` | `<file>` | 1 | PL!N-bp3-016-N, PL!N-bp7-016-N |
 | `engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs` | `<file>` | 1 | PL!S-bp2-001-R, PL!S-pb1-001-R |
 | `engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs` | `<file>` | 1 | PL!S-bp2-011-N, PL!S-pb1-011-N |
 | `engine/tests/test_modules/effects/score/card_score/success_count_revealed_score_live_pl_sp_bp5_023_l_test.rs` | `<file>` | 1 | PL!SP-bp1-023-L, PL!SP-bp5-023-L |

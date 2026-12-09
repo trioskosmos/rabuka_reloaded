@@ -9,6 +9,7 @@
 ///   - PL!N-sd2-017-SD2 宮下 愛    (ライブ開始時): pay 1E optional -> active 1 stage member
 ///   - PL!N-sd2-019-SD2 優木せつ菜 (登場): heart05 till live end
 ///   - PL!N-sd2-021-SD2 天王寺璃奈 (登場): wait 1 opp member cost <= 4
+/// @covers PL!N-sd2-019 trigger = ライブ開始時
 use crate::helpers::*;
 use crate::test_modules::support::bp7_wait_immunity_helpers::is_waited;
 use rabuka_engine::card::HeartColor;
@@ -399,6 +400,29 @@ fn setsuna_live_start_waits_only_cost2_or_less() {
     assert!(
         !is_waited(&g, opp4) && !is_waited(&g, opp5),
         "019: live_start wait targets cost<=2, so cost-4/5 members are NOT waited"
+    );
+}
+
+/// Positive half of the same boundary: a cost-2 opponent member IS waited.
+#[test]
+fn setsuna_live_start_waits_cost2_member() {
+    let db = load_real_database();
+    let mut g = TestGame::new(db);
+    let setsu = g.id(SETSUNA);
+    let opp2 = g.new_id("PL!-sd1-002-SD"); // cost 2 — the boundary
+    let opp4 = g.id(OPP_COST4_B1);
+    assert_eq!(g.db.get_card(opp2).unwrap().cost, Some(2));
+    g.state.player1.stage.stage = [-1, setsu, -1];
+    g.state.player2.stage.stage = [opp2, opp4, -1];
+    g.give_energy(8);
+    seed_decks(&mut g);
+    drive_to_live_start(&mut g);
+    drain(&mut g, true);
+
+    assert!(is_waited(&g, opp2), "cost 2 satisfies 「コスト2以下」");
+    assert!(
+        !is_waited(&g, opp4),
+        "only one member is waited and the cost-4 one is out of range"
     );
 }
 

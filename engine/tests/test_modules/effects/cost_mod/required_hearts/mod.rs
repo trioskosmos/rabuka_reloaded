@@ -6,6 +6,7 @@ pub mod distinct_stage_waitroom_members_required_hearts_test;
 pub mod hanamusubi_required_hearts_exclude_self_test;
 pub mod jellyfish_appeared_moved_member_required_hearts_test;
 pub mod ladybug_stage_cost_comparison_required_hearts_test;
+pub mod live_start_two_baton_touch_hasunosora_bp2_021_test;
 pub mod modify_required_hearts_13key_test;
 pub mod modify_required_hearts_exclude_heart_test;
 pub mod modify_required_hearts_global_test;

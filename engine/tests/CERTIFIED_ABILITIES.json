@@ -544,7 +544,7 @@
       "ir_hash": "569104459f4ce9f620d1849700ba6b35b1382cf036614369457a5361b7a080b9",
       "engine": {
         "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932",
-        "engine/src/core/game_state/modifiers.rs": "d66863c89c5eb76137a2f87013822311932a71c6608b331fc1a9b24b8572e14f"
+        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
       "checks": [
         "clause_trace",
@@ -555,7 +555,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/score/live_total/bp4_005_rin_center_live_total_score_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "常時 center: +1 live total, per player. recalculate_constants pins centre slot (index 1), both side negatives, enter/leave/restore dynamics, and opponent-centre isolation."
     },
     "51": {
@@ -655,7 +655,7 @@
         "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/ability/condition/appearance.rs": "ea1af3859779f11ea5436f177e0967922eae34ac733c8ef13d4d49f50160e6c2",
-        "engine/src/core/game_state/modifiers.rs": "d66863c89c5eb76137a2f87013822311932a71c6608b331fc1a9b24b8572e14f"
+        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
       "checks": [
         "clause_trace",
@@ -666,7 +666,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/gain/blades/live_start/bp2_005_rurino_all_areas_optional_blade_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "ライブ開始時 optional E1: if all stage areas occupied, +2 blade until live end. fire_live_start pins pay/decline/one-empty-area, owner-scoped blade modifier, energy delta."
     },
     "61": {
@@ -700,7 +700,7 @@
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
         "engine/src/ability/effects/blade.rs": "519be66519c2b40c0d3dadc022ce4a57043e2f1fe2a3af9443b08d20c8ba7380",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
-        "engine/src/core/game_state/modifiers.rs": "d66863c89c5eb76137a2f87013822311932a71c6608b331fc1a9b24b8572e14f"
+        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
       "checks": [
         "clause_trace",
@@ -767,7 +767,7 @@
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
-        "engine/src/core/game_state/modifiers.rs": "d66863c89c5eb76137a2f87013822311932a71c6608b331fc1a9b24b8572e14f"
+        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
       "checks": [
         "clause_trace",
@@ -955,6 +955,115 @@
       ],
       "certified_at": "2026-12-09",
       "note": "Dual 登場/ライブ開始時 wait: new file drives BOTH arms through real play_to_stage and set_live_card phase walks; pins μ's-only gate, printed-blade 2/3 boundary, group negative."
+    },
+    "771": {
+      "card_no": "PL!HS-bp2-021-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "4ff771304311e07d6d4323192664dae30b2c501183de66b2b2aceadddcec37d4",
+      "engine": {
+        "engine/src/ability/effects/required_hearts.rs": "dded6ae918e7bef64eab333ec680b8585d6c5012ad8c2852e701d76af083cf58",
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/core/game_state/tracking.rs": "8e55b9c11c8639058bfedc7e4fc0c5403946996e35ebbfc37e74918b24106819",
+        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/live_start_two_baton_touch_hasunosora_bp2_021_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時: two same-turn 蓮ノ空 baton arrivals -> heart04 requirement -1. Real play_to_stage_baton swaps and real set_live_card/FirstAttackerPerformance walk; one-touch threshold negative, non-蓮ノ空 arrivals negative. Fix: turn-scoped baton history now clears at turn rollover, not the second Active."
+    },
+    "827": {
+      "card_no": "PL!HS-pb1-018-N",
+      "trigger": "登場",
+      "ir_hash": "47c9a7d3987c4ddaf5efff9e036eddf18bfbb699d2096b459ce1855bf0dd4a17",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
+        "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 optional hand-discard gates look-5 take one DOLLCHESTRA card + sweep. Real play_to_stage debut; paid/declined cost, no-DOLLCHESTRA negative, sixth-card look-window boundary."
+    },
+    "894": {
+      "card_no": "PL!N-bp7-018-N",
+      "trigger": "登場",
+      "ir_hash": "68f9963ee88fca30219ebbe5c9c61aa5ae0771d31490209f6c20b4f6adb2a9e5",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
+        "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 optional hand-discard gates look-5 take one 虹ヶ咲 member WITHOUT a blade heart + sweep. Real play_to_stage debut; blade-heart member rejected, sixth-card look-window boundary."
+    },
+    "1060": {
+      "card_no": "PL!SP-pb1-017-N",
+      "trigger": "登場",
+      "ir_hash": "9bd0eec88760e324af208e9fdd2655ba8162fb3b4311be623d2f89c1392a7a17",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
+        "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場 optional hand-discard gates look-5 take one 5yncri5e! card + sweep. Real play_to_stage debut; no-5yncri5e negative, sixth-card look-window boundary."
+    },
+    "937": {
+      "card_no": "PL!N-sd2-019-SD2",
+      "trigger": "ライブ開始時",
+      "ir_hash": "0357ab06dd458aa73776d2844ef0c6c353be11256953f0da61d6d73fd339702c",
+      "engine": {
+        "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
+        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/per_card/sd2_nijigasaki_abilities_gap_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時: wait one opponent member cost<=2. Real live-start walk; cost-2 boundary waited, cost-4/5 out-of-range members are the distractors."
     }
   }
 }

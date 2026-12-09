@@ -25,13 +25,14 @@ impl GameState {
         self.reset_change_flags();
         self.cheer_check_completed = false;
         self.reset_loop_detection();
-        // These seven were open-coded here while `clear_baton_touch_tracking`
-        // sat uncalled in modifiers.rs — two copies of one reset, free to
-        // drift. Note the split from `clear_play_scoped_baton_touch`, which
-        // deliberately preserves the turn-scoped counts and arriving ids so
-        // 「このターン中にバトンタッチして登場したメンバーが2人以上」 can
-        // accumulate across two plays within one turn.
-        self.clear_baton_touch_tracking();
+        // Baton-touch history is turn-scoped, NOT Active-phase-scoped: this
+        // method runs on every Active-phase entry (twice per round), but
+        // 「このターン中にバトンタッチして登場したメンバーが2人以上」 (e.g.
+        // PL!HS-bp2-021-L) must still see first-attacker arrivals at live
+        // start. Clearing here erased them at the second attacker's Active
+        // boundary. `clear_play_scoped_baton_touch` already drops only the
+        // play-scoped fields between plays; the full clear now happens at the
+        // real turn rollover in `clear_card_movement_tracking`.
         self.clear_area_placement_tracking();
     }
 

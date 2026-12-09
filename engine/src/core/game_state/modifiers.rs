@@ -2986,6 +2986,12 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         // (`engine_c_wip/src/core/tracking.c`); Rust never did.
         self.card_appearance_source.clear();
         self.turn_area_movements.clear();
+        // 「このターン中にバトンタッチして登場した…」 spans BOTH players'
+        // main phases in the round. It was cleared in reset_keyword_tracking,
+        // which runs at every Active-phase entry, so first-attacker arrivals
+        // vanished before live start (PL!HS-bp2-021-L). Play-scoped fields are
+        // already reset between plays; full history turns over only here.
+        self.clear_baton_touch_tracking();
         // Opponent-cause watcher dedupe is turn-scoped: a given move can arm
         // a marked watcher once, and the set resets with the movement data.
         self.mods.opp_cause_fired_keys.clear();
