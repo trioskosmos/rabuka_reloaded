@@ -1311,6 +1311,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "登場: 2+ distinct-NAME DiverDiva members -> choice of (activate 2 energy | energy from energy deck UNDER a 虹ヶ咲 member). Real play_to_stage dispatch. Distinct-name clause pinned by 愛 + a second 愛 print (one name -> no prompt); unit clause by a μ's partner; option 1 asserted to place UNDER a member and NOT into the energy zone"
+    },
+    "853": {
+      "card_no": "PL!N-PR-025-PR",
+      "trigger": "自動",
+      "ir_hash": "eb3450ed9d0c0bf948e1507617f9a5b39197c86877d4f074d851b676fb742dca",
+      "engine": {
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f",
+        "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/leaves_stage/baton_touch_arrival_draw_turn_limit_pl_n_pr_025_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "自動 ターン2回: any baton-touch ARRIVAL on my stage (self OR another member) -> draw 1. Real play_to_stage_baton dispatches; both OR arms asserted separately, plain placement into an empty area draws nothing, and the third arrival in the same turn draws nothing (use limit)"
     }
   }
 }

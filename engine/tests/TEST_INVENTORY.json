@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T05:40:31.632094+00:00",
+  "generated_at": "2026-12-09T05:51:02.529906+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1190,
-  "n_tests": 5226,
+  "n_files": 1191,
+  "n_tests": 5230,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -337,12 +337,12 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 1008,
-    "L2": 89
+    "L2+choice": 1009,
+    "L2": 88
   },
-  "trigger_driven_count": 1000,
+  "trigger_driven_count": 1001,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1000,
+  "behavioural_count": 1001,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -549,9 +549,6 @@
     ],
     "843": [
       "PL!HS-sd1-004/常時"
-    ],
-    "853": [
-      "PL!N-PR-025/自動"
     ],
     "861": [
       "PL!N-bp1-029/ライブ開始時"
@@ -1676,7 +1673,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5226,
+  "n_test_fns_parsed": 5230,
   "abilities": [
     {
       "idx": 0,
@@ -1795,6 +1792,7 @@
         "engine/tests/test_modules/jidou/ability_watch/copied_ability_registration_lifecycle_test.rs",
         "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
         "engine/tests/test_modules/jidou/energy_watch/energy_placement_blade_excludes_area_move_and_under_member_test.rs",
+        "engine/tests/test_modules/jidou/leaves_stage/baton_touch_arrival_draw_turn_limit_pl_n_pr_025_test.rs",
         "engine/tests/test_modules/jidou/state_watch/opponent_effect_wait_places_bibi_under_self_pl_pb2_011_test.rs",
         "engine/tests/test_modules/jidou/state_watch/own_effect_wait_cheap_opponent_draw_one_q177_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_replacement_name_and_cost_gate_test.rs",
@@ -1809,6 +1807,7 @@
         "a_confirms_the_first_option",
         "a_non_bibi_wait_only_fires_the_own_effect_watchers",
         "a_on_a_dimmed_option_is_ignored_and_b_skips_when_allowed",
+        "a_plain_placement_does_not_draw",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
@@ -1826,6 +1825,7 @@
         "an_effect_that_moves_another_member_does_not_fire_it",
         "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
+        "another_members_baton_touch_arrival_draws_one",
         "awakening_move_1_of_2",
         "awakening_move_all_energy",
         "awakening_no_energy_nothing_happens",
@@ -1833,16 +1833,15 @@
         "awakening_targets_energy_owner_member_only",
         "ayumu_bp3n_debit_place_one_under_draw_two",
         "ayumu_bp3n_debut_skip_no_draw",
-        "ayumu_bp3n_q157_wait_energy_placed_under",
-        "ayumu_kanon_koko_debut_recover_from_discard",
-        "ayumu_live_start_triggers"
+        "ayumu_bp3n_q157_wait_energy_placed_under"
       ],
-      "covering_test_count": 494,
+      "covering_test_count": 498,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "all_members_excluded_no_reduction",
         "an_effect_that_moves_another_member_does_not_fire_it",
         "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
+        "another_members_baton_touch_arrival_draws_one",
         "bp4_003_kidou_sends_self_to_waitroom_and_recovers_one_live",
         "center_mus_zero_heart03_no_reduction",
         "cheap_opponent_wait_draw_cause_player_decides",
@@ -1867,10 +1866,9 @@
         "discarding_two_cards_grants_blade_to_two_niji_members_at_a_real_live_start",
         "discarding_two_members_gives_the_stage_member_two_blades",
         "distinct_stage_costs_constant_blade_uses_modified_cost",
-        "duplicate_cards_on_stage_have_unique_ids",
-        "empty_hand_raises_no_prompt_and_grants_nothing"
+        "duplicate_cards_on_stage_have_unique_ids"
       ],
-      "direct_test_count": 172,
+      "direct_test_count": 175,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -66060,37 +66058,48 @@
       ],
       "base": "PL!N-PR-025",
       "covered": true,
-      "depth": "L2",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "depth": "L2+choice",
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/look_select/per_card/turn_limited_yell_second_activation_blocked_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/baton_touch_arrival_self_or_other_draws_one_twice_per_turn_test.rs",
-        "engine/tests/test_modules/jidou/debut_watch/other_member_baton_arrival_draws_one_test.rs"
+        "engine/tests/test_modules/jidou/debut_watch/other_member_baton_arrival_draws_one_test.rs",
+        "engine/tests/test_modules/jidou/leaves_stage/baton_touch_arrival_draw_turn_limit_pl_n_pr_025_test.rs"
       ],
       "covering_tests": [
+        "a_plain_placement_does_not_draw",
+        "another_members_baton_touch_arrival_draws_one",
         "other_member_baton_arrival_draws_one_card",
+        "setsuna_arriving_by_baton_touch_herself_draws_one",
         "setsuna_normal_debut_does_not_fire",
         "setsuna_opponent_stage_arrival_does_not_fire",
         "setsuna_self_baton_arrival_draws_one",
         "setsuna_turn2_budget_two_draws_third_refused",
         "sumire_real_yell_grants_exactly_one_heart06",
+        "the_third_baton_touch_in_the_same_turn_draws_nothing",
         "wien_real_yell_grants_exactly_one_heart03"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 11,
       "direct_tests": [
+        "a_plain_placement_does_not_draw",
+        "another_members_baton_touch_arrival_draws_one",
         "other_member_baton_arrival_draws_one_card",
+        "setsuna_arriving_by_baton_touch_herself_draws_one",
         "setsuna_normal_debut_does_not_fire",
         "setsuna_opponent_stage_arrival_does_not_fire",
         "setsuna_self_baton_arrival_draws_one",
-        "setsuna_turn2_budget_two_draws_third_refused"
+        "setsuna_turn2_budget_two_draws_third_refused",
+        "the_third_baton_touch_in_the_same_turn_draws_nothing"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": 2,
       "watches_abilities": false,
