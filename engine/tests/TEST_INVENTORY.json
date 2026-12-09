@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T17:19:36.324122+00:00",
+  "generated_at": "2026-12-09T17:31:40.011543+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1208,
-  "n_tests": 5311,
+  "n_files": 1210,
+  "n_tests": 5315,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1037,
+  "trigger_driven_count": 1040,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1037,
+  "behavioural_count": 1040,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -440,9 +440,6 @@
     "705": [
       "PL!-bp6-019/常時"
     ],
-    "718": [
-      "PL!-bp8-019/ライブ開始時"
-    ],
     "739": [
       "PL!-pb2-040/ライブ開始時"
     ],
@@ -460,9 +457,6 @@
     ],
     "775": [
       "PL!HS-bp5-014/自動"
-    ],
-    "778": [
-      "PL!HS-bp5-018/ライブ開始時"
     ],
     "792": [
       "PL!HS-bp6-018/自動"
@@ -514,9 +508,6 @@
     ],
     "1019": [
       "PL!SP-PR-024/自動"
-    ],
-    "1039": [
-      "PL!SP-bp5-025/ライブ成功時"
     ],
     "1044": [
       "PL!SP-bp7-014/自動"
@@ -1593,7 +1584,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5311,
+  "n_test_fns_parsed": 5315,
   "abilities": [
     {
       "idx": 0,
@@ -56800,15 +56791,18 @@
       "base": "PL!-bp8-019",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/look_select/reveal/look_four_take_live_with_heart_requirement_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/live_start_single_live_zone_card_bonus_pl_bp8_019_real_walk_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs",
         "engine/tests/test_modules/rules/bp08_sections/hanaho_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
@@ -56845,20 +56839,22 @@
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom"
       ],
-      "covering_test_count": 160,
+      "covering_test_count": 162,
       "direct_tests": [
         "baton_from_another_ren_member_recovers_a_live_card",
         "baton_from_the_excluded_character_does_not_recover_a_live_card",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
         "hanaho_cannot_take_a_live_card_from_the_discard",
         "pl_s_pb1_014_n_debut_rejects_a_live_without_heart02",
+        "real_live_start_single_live_zone_card_grants_plus_two",
+        "real_live_start_two_live_zone_cards_grant_nothing",
         "start_ability_cannot_be_used_twice_in_one_turn",
         "start_ability_pays_both_costs_then_takes_one_of_the_two_looked_at_cards",
         "success_zone_reference_bonus_changes_a_real_score_threshold",
         "three_group_members_moved_grant_two_heart04",
         "two_group_members_moved_grant_no_heart"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59520,6 +59516,7 @@
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs",
         "engine/tests/test_modules/effects/conditional/state_gated/center_highest_cost_constant_heart_edges_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/optional_discard_cost_plus_total_cost_comparison_gain_heart05_and_blade_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/live_start_single_live_zone_card_bonus_pl_bp8_019_real_walk_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_group_cheer_count_live_score_q36_q107_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_grant_lifecycle_test.rs",
@@ -59557,7 +59554,7 @@
         "issue13_kurage_card_exists",
         "issue14_koware_yasuki_card_exists"
       ],
-      "covering_test_count": 88,
+      "covering_test_count": 90,
       "direct_tests": [
         "awake_exactly_ten_revealed_hasetsu_members_score_plus_one",
         "awake_only_nine_revealed_hasetsu_members_score_nothing",
@@ -59578,12 +59575,14 @@
         "pr034_pr038_cost_15_baton_arriver_gets_no_blades",
         "pr037_eight_total_hearts_grants_no_blades",
         "pr037_twelve_total_hearts_grants_three_blades",
+        "real_live_start_single_live_zone_card_grants_plus_two",
+        "real_live_start_two_live_zone_cards_grant_nothing",
         "sp_bp2_004_dynamic_toggle_on_removal",
         "sp_bp2_004_opponent_center_high_does_not_block",
         "vitamin_summer_live_success_hand_condition",
         "vivid_world_half_nijigasaki_half_other"
       ],
-      "direct_test_count": 23,
+      "direct_test_count": 25,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -61319,10 +61318,12 @@
       "base": "PL!HS-bp5-018",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -78301,20 +78302,25 @@
       "base": "PL!SP-bp5-025",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/characterization/zero_tested_action_types_test.rs"
+        "engine/tests/test_modules/characterization/zero_tested_action_types_test.rs",
+        "engine/tests/test_modules/effects/score/card_score/live_success_pay_four_energy_blocks_score_pl_sp_bp5_025_real_walk_test.rs"
       ],
       "covering_tests": [
         "kanon_invalidate_liella_live_start",
         "natsumi_sunshine_pay_any_energy_for_score",
         "natsumi_sunshine_paying_nothing_grants_no_score",
+        "real_live_success_eight_energy_paid_grants_plus_two",
+        "real_live_success_no_energy_paid_grants_nothing",
         "step_zero_to_one_live_start_full_ability",
         "vitamin_summer_live_success_hand_condition",
         "vivid_world_all_heart_colors_present",
@@ -78322,12 +78328,14 @@
         "vivid_world_live_phase_blade_and_success",
         "vivid_world_missing_heart_color"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 11,
       "direct_tests": [
         "natsumi_sunshine_pay_any_energy_for_score",
-        "natsumi_sunshine_paying_nothing_grants_no_score"
+        "natsumi_sunshine_paying_nothing_grants_no_score",
+        "real_live_success_eight_energy_paid_grants_plus_two",
+        "real_live_success_no_energy_paid_grants_nothing"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

@@ -686,3 +686,12 @@ walks; 夏生 added a named center live-start test; 徒町小鈴 gained both a r
 live-start and a real 15-energy debut test, so its dual trigger is fully
 scanner-visible. Baseline **64 → 60**; full suite **5320/0**; inventory and
 certification gates green (68/68).
+
+**Cycle 58 result (2026-12-10):** the remaining `modify_score` live gaps
+closed. AURORA FLOWER's shared helpers now name the live-start window;
+友情ノーチェンジ gained two real walks pinning the 1-vs-2 live-card-zone bound;
+常夏☆サンシャイン gained two real LiveVictoryDetermination payment tests.
+Important variation: this optional-payment LiveSuccess keeps its score
+modifier after resolution, so the observable is `get_score_modifier(live)`,
+not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
+inventory and certification gates green (68/68).

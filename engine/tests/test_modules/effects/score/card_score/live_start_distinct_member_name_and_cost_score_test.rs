@@ -1,14 +1,13 @@
 use crate::helpers::*;
+use rabuka_engine::game_state::Phase;
 
 fn advance_to_live_set(game: &mut TestGame) {
-    for _ in 0..5 {
-        game.pass();
-    }
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
 }
 
 fn finish_live_setup(game: &mut TestGame) {
-    game.pass();
-    game.pass();
+    // Name the window where AURORA FLOWER's ライブ開始時 is scanned.
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 }
 
 const AURORA: &str = "PL!HS-bp5-018-L";
