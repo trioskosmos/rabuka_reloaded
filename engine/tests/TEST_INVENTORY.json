@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T14:34:30.684997+00:00",
+  "generated_at": "2026-12-09T14:42:04.069369+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1202,
-  "n_tests": 5282,
+  "n_files": 1203,
+  "n_tests": 5284,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -337,12 +337,12 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 1010,
-    "L2": 87
+    "L2+choice": 1011,
+    "L2": 86
   },
-  "trigger_driven_count": 1016,
+  "trigger_driven_count": 1017,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1016,
+  "behavioural_count": 1017,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -352,9 +352,6 @@
     ],
     "76": [
       "PL!HS-bp6-006/ライブ成功時"
-    ],
-    "96": [
-      "PL!N-bp4-007/ライブ成功時"
     ],
     "113": [
       "PL!N-bp7-007/ライブ成功時"
@@ -1651,7 +1648,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5282,
+  "n_test_fns_parsed": 5284,
   "abilities": [
     {
       "idx": 0,
@@ -10480,6 +10477,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ成功時",
         "登場"
       ],
       "trigger_path_verified": true,
@@ -10490,6 +10488,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/rina_gain_live_success_from_under_member_test.rs",
+        "engine/tests/test_modules/effects/energy/live_success_energy_deck_wait_both_setsuna_bp4_007_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_energy_other_group_blades_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/combined_energy_fifteen_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/combined_energy_fifteen_heart02_boundary_test.rs",
@@ -10507,11 +10506,13 @@
         "combined_energy_fifteen_grants_two_heart02_including_waited_energy",
         "combined_energy_fourteen_grants_no_heart02",
         "determination_cascade_p1_failure_relocation_p2_success",
+        "failed_live_places_no_energy",
         "hazuki_copies_only_the_kidou_and_not_a_sources_other_triggers",
         "hazuki_copy_is_withdrawn_when_the_under_area_empties",
         "hazuki_offers_no_activation_once_the_source_is_gone",
         "host_zone_exit_clears_the_copy_so_a_returned_host_starts_clean",
         "live_start_pay_energy_grants_blade_to_other_group_member",
+        "live_success_places_one_wait_energy_for_both_players",
         "miyamiya_baton_touch_blade_heart_newcomer_nothing",
         "miyamiya_baton_touch_cost13_newcomer_energy_only",
         "miyamiya_baton_touch_cost15_newcomer_full_payoff",
@@ -10526,24 +10527,23 @@
         "riko_responds_only_to_own_side_live_zone",
         "rina_copied_live_success_ability_does_nothing_without_energy_deficit",
         "rina_copied_live_success_ability_places_energy_from_energy_deck",
-        "rina_copied_live_success_places_one_energy_after_repeated_scans",
-        "rina_copies_from_multiple_under_cards",
-        "rina_copies_only_the_live_success_and_not_a_sources_other_triggers"
+        "rina_copied_live_success_places_one_energy_after_repeated_scans"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 43,
       "direct_tests": [
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "both_retrieval_arms_own_dive_not_opponents",
         "combined_energy_exactly_fifteen_grants_two_heart02",
         "combined_energy_fifteen_grants_two_heart02_including_waited_energy",
         "combined_energy_fourteen_grants_no_heart02",
+        "failed_live_places_no_energy",
         "live_start_pay_energy_grants_blade_to_other_group_member",
         "miyamiya_baton_touch_cost13_newcomer_energy_only",
         "p2_setsuna_retrieves_independent_live_instances_from_each_waitroom",
         "retrieval_then_dive_placement_then_blade_grant",
         "rina_respects_cost_limit"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -10570,6 +10570,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ成功時",
         "常時"
       ],
       "trigger_path_verified": true,
@@ -10580,6 +10581,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/rina_gain_live_success_from_under_member_test.rs",
+        "engine/tests/test_modules/effects/energy/live_success_energy_deck_wait_both_setsuna_bp4_007_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_energy_other_group_blades_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/combined_energy_fifteen_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/combined_energy_fifteen_heart02_boundary_test.rs",
@@ -10597,11 +10599,13 @@
         "combined_energy_fifteen_grants_two_heart02_including_waited_energy",
         "combined_energy_fourteen_grants_no_heart02",
         "determination_cascade_p1_failure_relocation_p2_success",
+        "failed_live_places_no_energy",
         "hazuki_copies_only_the_kidou_and_not_a_sources_other_triggers",
         "hazuki_copy_is_withdrawn_when_the_under_area_empties",
         "hazuki_offers_no_activation_once_the_source_is_gone",
         "host_zone_exit_clears_the_copy_so_a_returned_host_starts_clean",
         "live_start_pay_energy_grants_blade_to_other_group_member",
+        "live_success_places_one_wait_energy_for_both_players",
         "miyamiya_baton_touch_blade_heart_newcomer_nothing",
         "miyamiya_baton_touch_cost13_newcomer_energy_only",
         "miyamiya_baton_touch_cost15_newcomer_full_payoff",
@@ -10616,24 +10620,23 @@
         "riko_responds_only_to_own_side_live_zone",
         "rina_copied_live_success_ability_does_nothing_without_energy_deficit",
         "rina_copied_live_success_ability_places_energy_from_energy_deck",
-        "rina_copied_live_success_places_one_energy_after_repeated_scans",
-        "rina_copies_from_multiple_under_cards",
-        "rina_copies_only_the_live_success_and_not_a_sources_other_triggers"
+        "rina_copied_live_success_places_one_energy_after_repeated_scans"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 43,
       "direct_tests": [
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "both_retrieval_arms_own_dive_not_opponents",
         "combined_energy_exactly_fifteen_grants_two_heart02",
         "combined_energy_fifteen_grants_two_heart02_including_waited_energy",
         "combined_energy_fourteen_grants_no_heart02",
+        "failed_live_places_no_energy",
         "live_start_pay_energy_grants_blade_to_other_group_member",
         "miyamiya_baton_touch_cost13_newcomer_energy_only",
         "p2_setsuna_retrieves_independent_live_instances_from_each_waitroom",
         "retrieval_then_dive_placement_then_blade_grant",
         "rina_respects_cost_limit"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -10659,15 +10662,18 @@
       "base": "PL!N-bp4-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/ability_mod/rina_gain_live_success_from_under_member_test.rs",
+        "engine/tests/test_modules/effects/energy/live_success_energy_deck_wait_both_setsuna_bp4_007_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_energy_other_group_blades_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/combined_energy_fifteen_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/combined_energy_fifteen_heart02_boundary_test.rs",
@@ -10685,11 +10691,13 @@
         "combined_energy_fifteen_grants_two_heart02_including_waited_energy",
         "combined_energy_fourteen_grants_no_heart02",
         "determination_cascade_p1_failure_relocation_p2_success",
+        "failed_live_places_no_energy",
         "hazuki_copies_only_the_kidou_and_not_a_sources_other_triggers",
         "hazuki_copy_is_withdrawn_when_the_under_area_empties",
         "hazuki_offers_no_activation_once_the_source_is_gone",
         "host_zone_exit_clears_the_copy_so_a_returned_host_starts_clean",
         "live_start_pay_energy_grants_blade_to_other_group_member",
+        "live_success_places_one_wait_energy_for_both_players",
         "miyamiya_baton_touch_blade_heart_newcomer_nothing",
         "miyamiya_baton_touch_cost13_newcomer_energy_only",
         "miyamiya_baton_touch_cost15_newcomer_full_payoff",
@@ -10704,24 +10712,23 @@
         "riko_responds_only_to_own_side_live_zone",
         "rina_copied_live_success_ability_does_nothing_without_energy_deficit",
         "rina_copied_live_success_ability_places_energy_from_energy_deck",
-        "rina_copied_live_success_places_one_energy_after_repeated_scans",
-        "rina_copies_from_multiple_under_cards",
-        "rina_copies_only_the_live_success_and_not_a_sources_other_triggers"
+        "rina_copied_live_success_places_one_energy_after_repeated_scans"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 43,
       "direct_tests": [
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "both_retrieval_arms_own_dive_not_opponents",
         "combined_energy_exactly_fifteen_grants_two_heart02",
         "combined_energy_fifteen_grants_two_heart02_including_waited_energy",
         "combined_energy_fourteen_grants_no_heart02",
+        "failed_live_places_no_energy",
         "live_start_pay_energy_grants_blade_to_other_group_member",
         "miyamiya_baton_touch_cost13_newcomer_energy_only",
         "p2_setsuna_retrieves_independent_live_instances_from_each_waitroom",
         "retrieval_then_dive_placement_then_blade_grant",
         "rina_respects_cost_limit"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -68482,7 +68489,7 @@
       ],
       "base": "PL!N-bp5-028",
       "covered": true,
-      "depth": "L2",
+      "depth": "L2+choice",
       "driven_triggers": [
         "ライブ開始時"
       ],
@@ -68490,21 +68497,25 @@
       "direct_asserted": true,
       "behavioural": true,
       "has_assert": true,
-      "has_choice": false,
+      "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/compound/condition_and_effect/stage_heart02_score_requirement_pl_n_bp5_028_l_test.rs"
+        "engine/tests/test_modules/effects/compound/condition_and_effect/stage_heart02_score_requirement_pl_n_bp5_028_l_test.rs",
+        "engine/tests/test_modules/effects/energy/live_success_energy_deck_wait_both_setsuna_bp4_007_real_live_test.rs"
       ],
       "covering_tests": [
+        "failed_live_places_no_energy",
+        "live_success_places_one_wait_energy_for_both_players",
         "pl_n_bp5_028_l_live_start_heart02_member_grants_score_and_heart02_requirement",
         "pl_n_bp5_028_l_wrong_group_member_does_not_trigger"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 4,
       "direct_tests": [
+        "live_success_places_one_wait_energy_for_both_players",
         "pl_n_bp5_028_l_live_start_heart02_member_grants_score_and_heart02_requirement",
         "pl_n_bp5_028_l_wrong_group_member_does_not_trigger"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
