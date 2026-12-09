@@ -331,6 +331,12 @@ impl AbilityResolver {
         };
         let eligible: Vec<usize> = (0..gs.revealed_cards.len())
             .filter(|&i| {
+                // Stale limbo entries re-homed by refresh/other effects
+                // (now in deck/hand/stage…) must not be offered: moving
+                // them would copy the card (arena_failure_g24).
+                if gs.revealed_entry_rehomed(i) {
+                    return false;
+                }
                 match (
                     wanted_seat,
                     gs.revealed_card_meta.get(i).and_then(|m| m.owner),

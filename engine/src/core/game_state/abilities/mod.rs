@@ -694,6 +694,58 @@ impl GameState {
         self.player2_cheer_revealed_cards.retain(|c| *c != card_id);
     }
 
+    /// Is snapshot entry `idx` stale because its card has been re-homed
+    /// into a main deck or a hand since the reveal?
+    ///
+    /// Only limbo-originated kinds (Yell/ReYell/Untracked — cards taken
+    /// off the deck into the resolution limbo, then drained to the
+    /// waitroom) can go stale this way: a deck refresh shuffles the
+    /// drained waitroom copy back into the deck, or another effect moves
+    /// it there (deck_top), while the snapshot entry persists. Offered
+    /// picks must then be excluded — executing them would copy the card
+    /// (arena_failure_g24: refreshed PL!N-PR-009-RM duplicated into
+    /// p1.main_deck + p2.hand; arena_failure_g7: Mia's deck_top move).
+    /// Ability/Cost in-place reveals keep the card legitimately in place
+    /// and are never excluded here. Only the Deck zone triggers this:
+    /// locate-by-id cannot tell aliased sibling copies apart (fixtures
+    /// push one id into stage/hand/deck simultaneously), and other
+    /// re-homes (hand/stage/…) are already covered by
+    /// `purge_revealed_snapshot` at the transfer primitives.
+    pub fn revealed_entry_rehomed(&self, idx: usize) -> bool {
+        use crate::types::{Phase, RevealType, ZoneId};
+        // Staleness is an LVD-window hazard only: during Performance the
+        // limbo pool is legitimately offered (Dia/Mitsuki discard-reveals,
+        // extra-yell picks), and locate-by-id cannot tell aliased sibling
+        // copies apart in synthetic fixtures (one id pushed 60× into a
+        // deck reads as "in deck" for every snapshot entry).
+        if self.current_phase != Phase::LiveVictoryDetermination {
+            return false;
+        }
+        let Some(cid) = self.revealed_cards.get(idx).copied() else {
+            return false;
+        };
+        let Some(meta) = self.revealed_card_meta.get(idx) else {
+            return false;
+        };
+        if !matches!(
+            meta.reveal_type,
+            RevealType::Yell | RevealType::ReYell | RevealType::Untracked
+        ) {
+            return false;
+        }
+        match self.locate_card(cid) {
+            // Deck: refresh / deck_top re-homes (g24, g7). Hand: a
+            // look-and-select pick or tutor already took this copy
+            // (g195: Honoka's dig added it, START!!'s revealed move then
+            // copied it to deck_top). Stage is deliberately excluded:
+            // fixtures alias one id onto stage + snapshot, and stage
+            // re-homes from effects go through the purging transfer
+            // primitives.
+            Some((_, zone)) => zone == ZoneId::Deck || zone == ZoneId::Hand,
+            None => false,
+        }
+    }
+
     /// Which player owns `card_id`, checked across every card-holding zone.
     /// Single source of truth for owner lookups — used by
     /// [`Self::resolve_target_player`] and by the condition layer's

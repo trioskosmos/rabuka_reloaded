@@ -269,7 +269,15 @@ impl AbilityResolver {
         // "found in some zone" cannot distinguish the revealed copy
         // from its siblings. Staleness is prevented at the source by
         // `purge_revealed_snapshot` on every physical transfer.
-        let tgt = gs.active_player().id.clone();
+        // Recipient is the executing ability's owner, not whoever is
+        // "active" during this resolution window: LVD autos resolve in
+        // the opponent's performance window, and active-player placement
+        // handed p1's revealed pick to p2 (arena_failure_g24).
+        let tgt = gs
+            .ability_queue
+            .current_entry()
+            .map(|e| e.player_id.clone())
+            .unwrap_or_else(|| gs.active_player().id.clone());
         let cards: Vec<i16> = cards_with_kind.iter().map(|&(cid, _)| cid).collect();
         for &cid in &cards {
             util::place_card_in_zone_checked(gs, &tgt, cid, dst, None, false, 1);

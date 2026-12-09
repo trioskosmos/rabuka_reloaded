@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "comment": "Generalised ability dials: parametric dose-response sweeps over numeric knobs in parsed ability effects. Runner: tools/dial_run.py. Method doc: docs/ABILITY_DIALS.md. Each dial mutates ONE numeric field by absolute dose value, recompiles baked bytecode, rebuilds the arena in a separate target dir, and measures a bot behaviour rate (take/pay/setup) from audit traces. Theory field states the expected curve shape BEFORE running — flat = evaluator blind to the payoff, saturated = payoff visible but leaf-compressed, crossing offset = mispricing in natural units.",
+  "dials": [
+    {
+      "id": "honoka_dig_look",
+      "card_no": "PL!-bp5-001-P",
+      "ability": 0,
+      "path": ["effect", "look_action", "dynamic_count", "calculation_value"],
+      "doses": [-1, 0, 2, 5, 8],
+      "decks": ["9994C", "1ZTG8G", "10DT92"],
+      "games": 12,
+      "seed": 213,
+      "conditions": {"off": {}, "on": {"V15_LVD_CHAIN": "1"}},
+      "metric": {
+        "phases": ["LiveVictoryDetermination"],
+        "kinds": ["SelectCard"],
+        "zone": "hand",
+        "desc_contains": "waitroom (or skip)",
+        "bucket": "hand_size_11"
+      },
+      "theory": "Printed dose k=2 (look at live-score + k). Discard-1-or-skip at LVD. Cheap fodder (cost<=4 member) was available in ~all baseline prompts, so take-rate should rise with k and approach high at k=8 IF the evaluator sees the payoff. Flat 0% = chain blindness (measured: chain-off flat 0.0% at all doses; chain-on 25.8% at k<=0 rising to ~42% and saturating by k=2 — leaf hand-value compression). Note k=-1 clamps to 0 in the bytecode compiler (u8 cast); hand>=12 buckets are forced by the 12-candidate cap, not choice."
+    },
+    {
+      "id": "pay_energy_blades",
+      "card_no": "PL!-bp4-010-N",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 3, 4],
+      "decks": ["101PNG", "1264QQ", "16PDC0"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["FirstAttackerPerformance", "SecondAttackerPerformance"],
+        "kinds": ["SelectTarget"],
+        "desc_contains": "Pay 1 energy",
+        "bucket": "none"
+      },
+      "theory": "Optional: pay 1 energy (reactivates next Active phase) for +N blades until live end; printed N=2. Pay-rate crossing vs N reveals the bot's implied price of active energy. Theory: energy is ~free inside Performance, so crossing should sit at N=0..1 unless pass is already guaranteed (blades then worth ~0). Reader baseline on ZF7R6-class prompts paid 7/12 condition-met. Dial measures pooled pay-rate; refine with a pass-guaranteed bucket when a state extractor exists."
+    },
+    {
+      "id": "tutor_look_count",
+      "card_no": "PL!HS-bp5-008-P",
+      "ability": 0,
+      "path": ["effect", "look_action", "count"],
+      "doses": [3, 5, 7, 9],
+      "decks": ["10F9QU", "1BU05", "1EB8D"],
+      "games": 12,
+      "seed": 212,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["Main"],
+        "kinds": ["SelectCard"],
+        "zone": "hand",
+        "desc_contains": "Rest this member",
+        "bucket": "turn_le2"
+      },
+      "theory": "On-play: rest this member + discard 1 to look at N, take a cost>=9 Hasunosora member; printed N=5. The look payoff lands behind a follow-up prompt, so 1-step Main-choice pricing may also be blind here. Take-rate should rise with N and be highest at turns<=2 (deck richest in targets, fodder cheapest). Flat/low at N=9 = payoff blindness in Main; early-turn-only refusal = tempo/energy gate artefact."
+    }
+  ]
+}

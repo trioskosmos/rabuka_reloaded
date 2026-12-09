@@ -986,8 +986,13 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
                     .iter()
                     .copied()
                     .enumerate()
-                    .filter(|(_, cid)| {
-                        player.hand.cards.contains(cid)
+                    .filter(|(i, cid)| {
+                        // Mirror the executor's eligibility (source.rs):
+                        // limbo reveals re-homed to deck/hand/stage by a
+                        // refresh or another effect are stale — offering
+                        // them copies the card (arena_failure_g24).
+                        !game_state.revealed_entry_rehomed(*i)
+                            && (player.hand.cards.contains(cid)
                             || player.waitroom.cards.contains(cid)
                             || player.stage.stage.contains(cid)
                             || player.stage.under_cards.iter().any(|v| v.contains(cid))
@@ -997,7 +1002,7 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
                             || player.live_card_zone.cards.contains(cid)
                             || player.success_live_card_zone.cards.contains(cid)
                             || game_state.resolution_zone.cards.contains(cid)
-                            || in_pending_perf_zone(cid)
+                            || in_pending_perf_zone(cid))
                     })
                     .collect();
                 log::debug!(

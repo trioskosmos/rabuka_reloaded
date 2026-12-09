@@ -1,0 +1,92 @@
+# Ability dials — parametric dose-response for bot calibration
+
+## Idea
+
+Reading games finds *that* the bot mispicks; winrate A/Bs measure *whether*
+a fix helps. Dials measure *how much* the bot misprices, in the card's own
+units. For an ability with a numeric knob (payoff amount, cost amount,
+look/draw count, condition threshold, need delta), sweep the knob from
+harmful through neutral to very rewarding, run the bot, and plot whether
+it takes / seeks / avoids the behaviour as a function of dose. Compare
+the bot's indifference point against the theoretical breakeven:
+
+- **Flat curve** → the evaluator is blind to that payoff (looks at 0, or
+  never sees the condition term). Dose magnitudes don't matter until the
+  payoff becomes visible in-sim.
+- **Saturating curve** → payoff is visible but the leaf compresses its
+  value (e.g. hand-value band 0.015–0.06), so behaviour flips on sampled
+  noise instead of magnitude.
+- **Crossing offset** → systematic mispricing with a size: "the bot prices
+  1 active energy above 2 blades" is actionable in a way "bot declined
+  sometimes" is not.
+
+Dose curves are also far lower-variance than winrate A/Bs: ~100 conditioned
+prompts per point from a dozen games beat thousands of games for detecting
+*decision* changes. Winrate still decides promotion — dials decide where
+to aim.
+
+## Registry: `cards/ability_dials.json`
+
+One entry per dial. Fields:
+
+- `id`, `card_no`, `ability` (ab# index used for selector matching),
+  `path` — JSON path into the `unique_abilities` entry's `effect` tree
+  (`["effect","look_action","dynamic_count","calculation_value"]` etc.).
+  Path segments may be dict keys or list indices.
+- `doses` — absolute values to set at `path`, spanning negative→positive
+  where the field type allows (beware u8-backed fields: negative doses may
+  clamp in the bytecode compiler; prefer cost-side knobs for the negative
+  side).
+- `decks`, `games`, `seed` — corpus decks containing the card (verify with
+  `Select-String web_ui/decks/*.txt <CARD>`), mirror audits.
+- `conditions` — env maps run per dose (`{"off": {}, "on": {"V15_X": "1"}}`
+  compares an evaluator arm's curve against baseline).
+- `metric` — prompt matcher over audit decisions: `phases`, `kinds`
+  (pending-choice variant names), optional `zone`, `desc_contains`
+  (substring of `description_en`), and `bucket`:
+  `none` | `hand_size_11` (le11/ge12 — isolates the 12-candidate-cap
+  artifact) | `turn_le2`.
+- `theory` — expected curve shape written BEFORE running. A curve that
+  contradicts theory is the finding; record it, don't retrofit.
+
+Seed dials: `honoka_dig_look` (pilot, measured), `pay_energy_blades`,
+`tutor_look_count`.
+
+## Runner: `tools/dial_run.py`
+
+```
+py -3 tools/dial_run.py                  # all dials
+py -3 tools/dial_run.py honoka_dig_look  # one dial
+```
+
+Per dial×dose: mutate `cards/abilities.json` at `path` → recompile baked
+bytecode (`cards/compile_abilities.py`) → build `bot_arena` in the
+separate `rabuka_dose_target` dir → audit per condition → extract metric.
+All rewritten files are backed up first and restored byte-exact in a
+finally block (hash-verified). The runner **refuses to start if
+`cards/abilities.json` is dirty** (`--force` overrides): a parallel
+session may own that file. Prefer running from a git worktree if a cycle
+session is actively committing `cards/*`.
+
+Outputs land in `%TEMP%/opencode/dials/<dial_id>/` (audits + per-dose
+exes); curve tables print to stdout.
+
+## Pairing with ability-coverage cycles
+
+When a cycle session writes the real-phase walk for an ability, register
+a dial for its knobs in the same commit (theory field first). The walk
+proves the engine implements the printed rule; the dial proves the bot's
+behaviour tracks the rule's strength. Two birds, one fixture family.
+
+## Caveats
+
+- Mutate only fields the parser already emits, within ranges the engine
+  handles; candidate caps and clamps will appear as curve kinks — those
+  are findings, not noise, but note them in `theory` post-hoc explicitly.
+- Metric prompts are matched by description substring; card-specific
+  prompts may share generic descriptions ("Pay 1 energy (or skip)?") —
+  pooled rates mix cards. Prefer decks where the dial card dominates the
+  shape, or narrow by activator lookback in the extractor later.
+- Behaviour ≠ wins. A dial can show perfect calibration while winrate A/B
+  stays neutral (the option's true value may be small), and vice versa.
+  Promote fixes on winrate; aim them with dials.

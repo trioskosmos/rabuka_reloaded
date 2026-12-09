@@ -70,3 +70,62 @@ fn purge_revealed_snapshot_absent_card_is_noop() {
     assert_eq!(game.state.revealed_card_meta.len(), 1);
     assert!(game.state.player1_cheer_revealed_cards.contains(&a));
 }
+
+#[test]
+fn revealed_entry_rehomed_flags_limbo_card_refreshed_into_deck() {
+    // arena_failure_g24: a yell-revealed card drained to the waitroom is
+    // shuffled back into the deck by a refresh while its snapshot entry
+    // persists. The entry must read as re-homed so neither the executor
+    // prompt (source.rs) nor bot action generation (game_setup.rs)
+    // offers it — executing the pick copied the card.
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let in_deck = game.new_id("PL!-sd1-010-SD");
+    let in_waitroom = game.new_id("PL!-sd1-010-SD");
+    let ability_kind = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.main_deck.cards.push(in_deck);
+    game.state.player1.waitroom.cards.push(in_waitroom);
+    game.state.player1.main_deck.cards.push(ability_kind);
+    for (cid, owner, rt) in [
+        (in_deck, 0u8, RevealType::Yell),
+        (in_waitroom, 0u8, RevealType::Yell),
+        (ability_kind, 0u8, RevealType::Ability),
+    ] {
+        game.state.revealed_cards.push(cid);
+        game.state.revealed_card_meta.push(RevealedCardMeta {
+            source: None,
+            is_private: false,
+            owner: Some(owner),
+            reveal_type: rt,
+        });
+    }
+    // Aliased fixture shape (kaguya pin): same id also sitting on stage.
+    // Locate-by-id finds the stage copy first; only Deck counts as
+    // re-homed, so this entry must stay eligible.
+    let on_stage = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.stage.stage[0] = on_stage;
+    game.state.revealed_cards.push(on_stage);
+    game.state.revealed_card_meta.push(meta(0));
+    // Hand re-home (arena_failure_g195): a look-and-select pick already
+    // took this copy into hand; the snapshot entry must not offer it again.
+    let in_hand = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.hand.cards.push(in_hand);
+    game.state.revealed_cards.push(in_hand);
+    game.state.revealed_card_meta.push(meta(0));
+    // Untouched legacy entry: raw push, no meta at all. Must stay the
+    // tail entry — meta slots are prefix-aligned by index.
+    let untracked = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.main_deck.cards.push(untracked);
+    game.state.revealed_cards.push(untracked);
+
+    // Staleness is an LVD-window hazard (post-drain autos); during
+    // Performance the limbo pool stays legitimately offerable.
+    game.state.current_phase = rabuka_engine::game_state::Phase::LiveVictoryDetermination;
+    assert!(game.state.revealed_entry_rehomed(0), "yell kind + in deck = re-homed");
+    assert!(!game.state.revealed_entry_rehomed(1), "yell kind + in waitroom = still live snapshot");
+    assert!(!game.state.revealed_entry_rehomed(2), "Ability in-place reveal in deck is legitimate");
+    assert!(!game.state.revealed_entry_rehomed(3), "stage-aliased limbo entry stays eligible");
+    assert!(game.state.revealed_entry_rehomed(4), "yell kind + in hand = re-homed");
+    assert!(!game.state.revealed_entry_rehomed(5), "missing meta stays eligible (legacy fixtures)");
+    assert!(!game.state.revealed_entry_rehomed(99), "out of bounds is not re-homed");
+}
