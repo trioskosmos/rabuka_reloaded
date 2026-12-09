@@ -968,7 +968,20 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
             let use_gs_revealed = !game_state.revealed_cards.is_empty() || cheer.is_empty();
             if use_gs_revealed {
                 let player = game_state.resolve_target_player(target);
-                game_state
+                // At the Rule 8.3.14 pause the yell cards live in the BOXED
+                // `pending_performance.resolution_zone` (the live zone was
+                // `mem::take`n into it), in no player zone at all. Accept
+                // those too, or every candidate is filtered out and the
+                // prompt can only offer empty-select + skip (measured:
+                // `PL!HS-bp6-027-L` extra-yell discards went 0-for-32 in
+                // arena audits — the bot literally had no pick actions).
+                let in_pending_perf_zone = |cid: &i16| {
+                    game_state
+                        .pending_performance
+                        .as_ref()
+                        .is_some_and(|pp| pp.resolution_zone.cards.contains(cid))
+                };
+                let cands: Vec<(usize, i16)> = game_state
                     .revealed_cards
                     .iter()
                     .copied()
@@ -984,8 +997,16 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
                             || player.live_card_zone.cards.contains(cid)
                             || player.success_live_card_zone.cards.contains(cid)
                             || game_state.resolution_zone.cards.contains(cid)
+                            || in_pending_perf_zone(cid)
                     })
-                    .collect()
+                    .collect();
+                log::debug!(
+                    "[REVEALED_CANDS] revealed={} candidates={} pending_perf={}",
+                    game_state.revealed_cards.len(),
+                    cands.len(),
+                    game_state.pending_performance.is_some()
+                );
+                cands
             } else {
                 cheer.iter().copied().enumerate().collect()
             }
@@ -999,7 +1020,38 @@ fn select_card_candidates(game_state: &GameState, zone: &str, target: &str) -> V
             .into_iter()
             .enumerate()
             .collect(),
-        _ => Vec::new(),
+        // Missing arms here silently reduced the prompt to the empty
+        // fallback action, so the bot could never legally pick from these
+        // zones (measured: `success_live_zone` recover prompts answered
+        // empty 26/26 in arena audits — `PL!-pb2-014-R`'s take leg).
+        Some(Zone::SuccessLiveZone) => player
+            .success_live_card_zone
+            .cards
+            .iter()
+            .copied()
+            .enumerate()
+            .collect(),
+        Some(Zone::LiveCardZone) => player
+            .live_card_zone
+            .cards
+            .iter()
+            .copied()
+            .enumerate()
+            .collect(),
+        // The executor DOES have a Deck arm (`choice/select_card.rs`
+        // `Some(Zone::Deck)` → `execute_selected_cards_from_zone`), so
+        // generation mirrors it here. No corpus ability currently prompts
+        // with zone=deck (tutors route through LookedAt; 0 occurrences in
+        // 231k audited decisions) — latent symmetry, not live behaviour.
+        // DeckTop/DeckBottom/EnergyDeck have NO executor arm, so they stay
+        // unhandled below rather than offering unexecutable picks.
+        Some(Zone::Deck) => player.main_deck.cards.iter().copied().enumerate().collect(),
+        other => {
+            log::debug!(
+                "[SELECT_CANDS_UNHANDLED_ZONE] zone={zone:?} parsed={other:?} target={target:?}"
+            );
+            Vec::new()
+        }
     }
 }
 

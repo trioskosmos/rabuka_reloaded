@@ -25,3 +25,5 @@ pub mod replay_observer_tests;
 pub mod subsystem_alloc_timer_tests;
 pub mod turn_choice_resume_tests;
 pub mod turn_mulligan_tests_mulligan_tests;
+pub mod bot_perf_conversion_choice_tests;
+pub mod revealed_snapshot_purge_tests;

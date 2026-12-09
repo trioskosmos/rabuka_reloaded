@@ -506,12 +506,25 @@ impl BotKind {
 
     /// Turn-order election (`Phase::ChooseFirstAttacker`) after winning RPS.
     ///
-    /// Competitive LoveCa doctrine (S6): the RPS winner takes **Second Attacker**
-    /// so they observe the First Attacker's face-down Live-Set count (Rule 8.2.2)
-    /// before committing. Routing this through the bot registry fixes the
+    /// Solver bots take **First Attacker** (see the A/B note in the body);
+    /// other bots keep the doctrinal **Second Attacker** (S6: observe the
+    /// First Attacker's face-down Live-Set count, Rule 8.2.2, before
+    /// committing). Routing this through the bot registry fixes the
     /// historical `bot_arena` asymmetry where `decision_player` was stuck on P1
     /// (giving P1 Second Attacker 75% of the time and P2 only 25%).
     pub fn choose_first_attacker(self, _gs: &GameState, actions: &[Action]) -> Action {
+        // Solver bots take FIRST attacker by default (shipped 2026-12-10).
+        // The historical Second-Attacker doctrine (observe the First
+        // Attacker's face-down count before committing) was never measured
+        // in this harness; paired A/B `v15 vs v8` (400g/seat × 2 seeds ×
+        // both seats on `ZF7R6`/`D5V7A`/`aqours_cup`, RPS-diluted) pooled
+        // **+479/−412 discordant, p≈0.025** for First (ZF +40 net, D5 +27,
+        // aqours 0) — tempo beats the information edge for the exact
+        // solver, whose opponent model prices the hidden set either way.
+        // `V15_OLD_SECOND_ATTACKER=1` restores the doctrinal Second.
+        static OLD_SECOND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let old_second = *OLD_SECOND
+            .get_or_init(|| crate::bot::solver::variant::env_flag("V15_OLD_SECOND_ATTACKER"));
         let want = match self {
             BotKind::Random => return actions.first().cloned().unwrap_or(Action {
                 description: "choose_second_attacker".into(),
@@ -520,6 +533,9 @@ impl BotKind {
                 parameters: None,
                 selected: None,
             }),
+            BotKind::V14 | BotKind::V15 | BotKind::V18 | BotKind::V19 if !old_second => {
+                ActionType::ChooseFirstAttacker
+            }
             _ => ActionType::ChooseSecondAttacker,
         };
         actions

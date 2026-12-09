@@ -48,8 +48,15 @@ impl super::resolver::AbilityResolver {
         }
     }
 
-    /// LiveCardZone select-action path: take chosen cards out of the zone into
-    /// `selected_cards` without moving them elsewhere.
+    /// LiveCardZone select-action path: record the chosen cards in
+    /// `selected_cards` WITHOUT removing them from the zone (peek semantics,
+    /// matching the Stage/Discard select-action handlers). A downstream
+    /// move step removes the card from its physical zone itself
+    /// (`resolve_from_selected_cards` → `atomic_take_for_transfer`); a
+    /// peek-only consumer (e.g. `PL!N-bp4-010-P`'s LiveStart choose-to-check
+    /// + conditional heart gain) never moves it, so physically removing it
+    /// here destroyed the card — conservation broke with found=0 whenever
+    /// the conditional step declined (measured on 4 arena decks).
     pub(in crate::ability::choice) fn take_live_card_zone_selection(
         &mut self,
         gs: &mut GameState,
@@ -61,19 +68,16 @@ impl super::resolver::AbilityResolver {
             .unwrap_or_else(|| "self".to_string());
         let player = gs.resolve_target_player_mut(&target);
         let mapped_indices = ctx.mfi(&ctx.indices);
-        let mut cards: Vec<i16> = Vec::new();
         for &i in mapped_indices.iter() {
             if i < player.live_card_zone.cards.len() {
                 let cid = player.live_card_zone.cards[i];
                 if !self.selection.cards.contains(&cid) {
                     self.selection.cards.push(cid);
-                    cards.push(cid);
                 }
             }
         }
-        player.live_card_zone.cards.retain(|c| !cards.contains(c));
         log::debug!(
-            "[LIVE_CARD_SELECTION] selected_cards={:?} removed from live_card_zone",
+            "[LIVE_CARD_SELECTION] selected_cards={:?} peeked from live_card_zone (left in place)",
             self.selection.cards
         );
     }

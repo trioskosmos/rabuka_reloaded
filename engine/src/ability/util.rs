@@ -3205,6 +3205,10 @@ pub fn move_cards(
         energy_under.extend(eu);
         if moved {
             count += 1;
+            // Physical transfer done: drop any revealed-snapshot entry
+            // for this card so a later revealed-source effect cannot
+            // copy it a second time (see `purge_revealed_snapshot`).
+            gs.purge_revealed_snapshot(card_id);
         }
     }
     (count, member_under, energy_under)

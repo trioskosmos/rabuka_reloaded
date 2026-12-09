@@ -787,6 +787,19 @@ pub(crate) fn project_live_start_full_cached(
         }
     };
 
+    log::debug!(
+        "proj_live_start t{} me{} sim={} lives={:?} need={:?} board={:?} blades={} p_pass={:.4} need_mods={} cache_valid={}",
+        gs.turn_number,
+        me,
+        sim_owned.is_some(),
+        zone_lives,
+        need,
+        board,
+        blades,
+        p_pass,
+        sim_ref.mods.need_heart_modifiers.len(),
+        cache_valid.is_some()
+    );
     let out = ProjectedCheck {
         p_pass,
         score_dist,

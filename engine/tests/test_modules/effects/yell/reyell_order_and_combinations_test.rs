@@ -511,6 +511,83 @@ fn umi_and_mitsuki_real_performance_both_orders() {
     assert_eq!(disc_umi_first, 3);
 }
 
+/// The bot acts only through `generate_possible_actions`. At Mitsuki's
+/// 8.3.14 pause the revealed cards sit in the boxed `PendingPerformance`
+/// resolution zone (the live `gs.resolution_zone` was `mem::take`n), so the
+/// zone-membership filter in `select_card_candidates` dropped every
+/// candidate and the prompt offered only empty-select + skip — the bot
+/// could never take the extra yells (32/32 empty answers in arena audits).
+/// The generated actions must offer one pick per eligible revealed card.
+#[test]
+fn mitsuki_revealed_prompt_offers_per_card_actions() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let f1 = game.new_id(FILLER_BH);
+    let f2 = game.new_id(FILLER_BH);
+    let f3 = game.new_id(FILLER_BH);
+    let mitsuki = game.new_id(MITSUKI);
+    game.state.player1.stage.stage = [f1, f2, f3];
+    game.state.player1.hand.cards.push(mitsuki);
+
+    // Initial yell (3 blades): 2 eligible 蓮ノ空 bladeless + 1 filler.
+    let mut seq = vec![
+        game.new_id(HASU_NO_BH),
+        game.new_id(HASU_NO_BH),
+        game.new_id(FILLER_BH),
+    ];
+    for _ in 0..4 {
+        seq.push(game.new_id(FILLER_BH));
+    }
+    seed_p1_deck_top_first(&mut game, &seq);
+    fill_p2_deck(&mut game);
+    set_live_and_start_yell(&mut game, mitsuki);
+
+    let filtered = match game.get_pending_choice().clone() {
+        Choice::SelectCard {
+            zone,
+            filtered_indices,
+            ..
+        } => {
+            assert_eq!(zone, "revealed_cards");
+            filtered_indices.expect("eligible revealed indices")
+        }
+        other => panic!("expected Mitsuki revealed SelectCard, got {other:?}"),
+    };
+    assert_eq!(filtered.len(), 2, "two eligible revealed 蓮ノ空 cards");
+
+    let actions = rabuka_engine::game_setup::generate_possible_actions(&game.state);
+    let picks: Vec<_> = actions
+        .iter()
+        .filter(|a| {
+            a.action_type == rabuka_engine::game_setup::ActionType::ChoiceSelect
+                && a.parameters
+                    .as_ref()
+                    .and_then(|p| p.card_indices.as_ref())
+                    .is_some_and(|idx| !idx.is_empty())
+        })
+        .collect();
+    assert_eq!(
+        picks.len(),
+        filtered.len(),
+        "one generated pick action per eligible revealed card; actions: {:?}",
+        actions
+            .iter()
+            .map(|a| (a.action_type, a.parameters.clone()))
+            .collect::<Vec<_>>()
+    );
+    for &fi in &filtered {
+        assert!(
+            picks.iter().any(|a| {
+                a.parameters
+                    .as_ref()
+                    .and_then(|p| p.card_indices.as_ref())
+                    .is_some_and(|idx| idx.contains(&fi))
+            }),
+            "a pick must exist for filtered index {fi}"
+        );
+    }
+}
+
 /// 6. Natsumi (`PL!SP-pb2-020-R`) + MIRAI TICKET (`PL!S-bp6-021-L`) in BOTH orders:
 ///    - Natsumi first: reveals 2 cards (including a cost-10 bladeless Aqours member!),
 ///      then MIRAI TICKET discards it and reveals 10/5 = 2 more cards -> total = blades + 4.

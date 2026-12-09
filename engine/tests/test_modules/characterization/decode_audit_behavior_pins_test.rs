@@ -158,6 +158,49 @@ fn mifune_empty_success_zone_no_heart04() {
     );
 }
 
+/// The choose step is a PEEK: whichever branch the name gate takes, the
+/// selected live card must still be in the live zone afterwards. The
+/// LiveCardZone select-action handler used to physically remove the pick
+/// (arena conservation audit: card found in NO zone), which only the
+/// different-name/empty branches exposed — the gain branch masked it by
+/// granting the heart before anyone checked zone membership.
+#[test]
+fn mifune_peek_leaves_selected_live_in_live_zone_both_branches() {
+    // Branch 1: same-name success card present (gate passes, heart granted).
+    {
+        let db = load_real_database();
+        let mut game = TestGame::new(db);
+        let mifune = game.id("PL!N-bp4-010-R\u{ff0b}");
+        let live = game.id("PL!N-sd1-025-SD");
+        let success = game.new_id("PL!N-sd1-025-SD");
+        game.state.player1.stage.stage[1] = mifune;
+        game.state.player1.live_card_zone.cards.push(live);
+        game.state.player1.success_live_card_zone.cards.push(success);
+        fire_trigger(&mut game, mifune, AbilityTrigger::LiveStart, "ライブ開始時");
+        game.select_indices(&[0]);
+        assert!(
+            game.state.player1.live_card_zone.cards.contains(&live),
+            "gate-pass branch: selected live must remain in the live zone"
+        );
+    }
+    // Branch 2: empty success zone (gate fails, no gain) — the branch that
+    // destroyed the card in arena games.
+    {
+        let db = load_real_database();
+        let mut game = TestGame::new(db);
+        let mifune = game.id("PL!N-bp4-010-R\u{ff0b}");
+        let live = game.id("PL!N-sd1-025-SD");
+        game.state.player1.stage.stage[1] = mifune;
+        game.state.player1.live_card_zone.cards.push(live);
+        fire_trigger(&mut game, mifune, AbilityTrigger::LiveStart, "ライブ開始時");
+        game.select_indices(&[0]);
+        assert!(
+            game.state.player1.live_card_zone.cards.contains(&live),
+            "gate-fail branch: selected live must remain in the live zone"
+        );
+    }
+}
+
 // ====================================================================
 // PL!HS-sd1-018-SD Dream Believers（105期Ver.） — compound gate:
 // 蓮ノ空 members ≥ 3 AND waitroom has live card named *containing*

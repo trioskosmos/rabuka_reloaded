@@ -15,6 +15,61 @@ use crate::game_state::{GameState, Phase};
 
 use super::{belief, live_solver, macro_dp::MacroValueTable, main_dag};
 
+/// Score Performance/LiveStart candidates on the post-choice state BEFORE
+/// `settle_single_player_state` advances the clone through yell →
+/// LiveVictoryDetermination → next-turn Main. The settled clone has every
+/// transient live-end effect (heart conversion / gain, blade gain, need
+/// rewrite, score modifier) erased or replaced by one fair-shuffled realized
+/// yell, so conversion-style choices tie-break to the first candidate
+/// (measured on `PL!HS-bp5-021-L`: both targets scored val=1.0361 and the
+/// bot converted an already-all-pink member, gain 0, over a gain-+2-pink
+/// member; in 100 mirror audits 35% of conversion picks were suboptimal,
+/// 30/161 choosing a zero-gain target).
+///
+/// DEFAULT ON (shipped 2026-12-10): paired A/B `v15 vs v8` pooled
+/// **+91/−53 discordant** across the mira decks (`ZF7R6`, `D5V7A`), core
+/// decks (`aqours_cup`, `hasunosora_cup`, `5CP3Z idou`), holdout seed 23
+/// and a randomly drawn deck (`9Q6T2`), zero speed cost; conversion
+/// suboptimality in traces dropped 56 → 16 of 162. `V15_OLD_PERF_SETTLE=1`
+/// restores the legacy settle-through-everything execution.
+fn perf_no_overshoot() -> bool {
+    !super::variant::env_once!(bool, super::variant::env_flag("V15_OLD_PERF_SETTLE"))
+}
+
+fn proj_need() -> bool {
+    super::variant::env_once!(bool, super::variant::env_flag("V15_PROJ_NEED"))
+}
+
+/// Execute one candidate on a speculative clone. With `no_overshoot`, run the
+/// action and drain queued auto abilities but do NOT advance automatic
+/// phases, so transient LiveStart effects are still on the board when the
+/// evaluator reads it. Without it, the legacy settle-through-everything path.
+fn exec_candidate(
+    sim: &mut GameState,
+    action: &Action,
+    me: u8,
+    no_overshoot: bool,
+) -> Result<(), String> {
+    if !no_overshoot {
+        return crate::bin_common::execute_and_settle(sim, action);
+    }
+    let res = game_setup::execute_action(sim, action);
+    if res.is_ok() {
+        let pid = sim.seat_player(me).id.clone();
+        for _ in 0..4 {
+            if sim.has_pending_choice() {
+                break;
+            }
+            let before = sim.ability_queue.len();
+            sim.process_pending_auto_abilities(&pid);
+            if sim.ability_queue.len() == before {
+                break;
+            }
+        }
+    }
+    res
+}
+
 pub fn is_choice_prompt(gs: &GameState, actions: &[Action]) -> bool {
     if gs.has_pending_choice() {
         return true;
@@ -156,12 +211,6 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
         return -10.0;
     }
 
-    let my_power = v8_model::supply_hearts(sim, me, db) as f64
-        + 0.75 * v8_model::active_blades(sim, me, db) as f64;
-    let opp_power = v8_model::supply_hearts(sim, 1 - me, db) as f64
-        + 0.75 * v8_model::active_blades(sim, 1 - me, db) as f64;
-    let board_adv = ((my_power - opp_power) / 24.0).clamp(-0.20, 0.20);
-    let table = MacroValueTable::for_board_advantage(board_adv);
     let live_ids: Vec<i16> = p
         .live_card_zone
         .cards
@@ -169,6 +218,42 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
         .copied()
         .filter(|&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
         .collect();
+    // `V15_PERF_SAT_CAP=1`: past the point where the stage pool already
+    // covers every set live's summed need, extra supply hearts cannot
+    // change the check outcome, but `board_adv` kept rewarding them — the
+    // bot paid real hand discards for hearts it did not need (perf-lvd
+    // game reads: guaranteed-pass discards 9Q dec46/58/80). Cap each
+    // side's supply at its own summed need before computing advantage.
+    let sat_cap = super::variant::env_once!(bool, super::variant::env_flag("V15_PERF_SAT_CAP"));
+    let capped_supply = |who: u8, ids: &[i16]| -> f64 {
+        let s = v8_model::supply_hearts(sim, who, db) as f64;
+        if sat_cap && !ids.is_empty() {
+            let mut need_tot = 0i32;
+            for &cid in ids {
+                let one = v8_model::life_need(sim, cid);
+                for c in 0..=7usize {
+                    need_tot += i32::from(one[c].max(0));
+                }
+            }
+            if need_tot > 0 {
+                return s.min(need_tot as f64);
+            }
+        }
+        s
+    };
+    let opp_live_ids: Vec<i16> = opp
+        .live_card_zone
+        .cards
+        .iter()
+        .copied()
+        .filter(|&cid| db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live))
+        .collect();
+    let my_power = capped_supply(me, &live_ids)
+        + 0.75 * v8_model::active_blades(sim, me, db) as f64;
+    let opp_power = capped_supply(1 - me, &opp_live_ids)
+        + 0.75 * v8_model::active_blades(sim, 1 - me, db) as f64;
+    let board_adv = ((my_power - opp_power) / 24.0).clamp(-0.20, 0.20);
+    let table = MacroValueTable::for_board_advantage(board_adv);
 
     let live_zone_score = |st: &GameState| -> i32 {
         let mut s_tot = 0i32;
@@ -253,7 +338,23 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
         let score_tiebreak = 0.008 * f64::from(total_score) * p_pass.max(0.05)
             + 0.002 * p_pass
             + 0.0005 * f64::from(blades);
-        base_ev + score_tiebreak
+        // `V15_PERF_COVER_TIE=1`: when p_pass/score/blades saturate equal,
+        // strict-`>` kept the first offered candidate — including
+        // conversion targets that gain zero needed hearts while a
+        // covering target sat later in the list (perf-lvd reads: gain-0
+        // picks with a +2-cover alternative offered). Break ties by
+        // covered need (same quantity the fast-proj path prices).
+        let cover_tiebreak =
+            if super::variant::env_once!(bool, super::variant::env_flag("V15_PERF_COVER_TIE")) {
+                let mut covered = 0i64;
+                for c in 1..=7usize {
+                    covered += i64::from(board[c].max(0)).min(i64::from(need[c].max(0)));
+                }
+                0.0005 * covered as f64
+            } else {
+                0.0
+            };
+        base_ev + score_tiebreak + cover_tiebreak
     };
 
     // A flat per-card value made recovering a 15-cost finisher identical to
@@ -272,7 +373,17 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
             }
         })
         .sum();
-    let energy_val = p.energy_zone.active_count() as f64 * 0.015;
+    // `V15_PERF_ENERGY_FREE=1`: energy paid during Performance/LiveStart
+    // reactivates at the next Active phase, so its opportunity cost inside
+    // Performance choices is ~0; pricing active energy at 0.015/card made
+    // the bot decline free +2-blade payoffs (measured ZF paid 7/12
+    // condition-met prompts, chained/perf game reads).
+    let energy_val = p.energy_zone.active_count() as f64
+        * if super::variant::env_once!(bool, super::variant::env_flag("V15_PERF_ENERGY_FREE")) {
+            0.0
+        } else {
+            0.015
+        };
     let opp_blades_pen = v8_model::active_blades(sim, 1 - me, db) as f64 * 0.015;
     // During LiveVictoryDetermination (choosing which passed Live to lock
     // permanently into `success_live_card_zone` vs send to `waitroom` for
@@ -297,6 +408,77 @@ fn eval_performance_state(sim: &GameState, me: u8, db: &CardDatabase) -> f64 {
 
 pub fn choose_choice_action(gs: &GameState, actions: &[Action], me: u8) -> Action {
     choose_choice_action_inner(gs, actions, me, 0)
+}
+
+/// `V15_PROJ_NEED=1` Stage-target picker for the fast projection chooser:
+/// clone-execute each candidate WITHOUT settling past the live check and
+/// score by post-effect heart coverage of the live zone's summed need
+/// (`Σ min(pool, need)`), then blades. This sees heart-type conversion
+/// (`PL!HS-bp5-021-L` ab#0), where the zero-clone heuristic
+/// (active + blades*20 + total hearts) cannot distinguish a gain-0 target
+/// from a gain-+2-pink target. Returns `None` (caller keeps the heuristic)
+/// unless every candidate targets a member of `me`'s own stage.
+fn proj_stage_need_pick(
+    gs: &GameState,
+    actions: &[Action],
+    me: u8,
+    db: &CardDatabase,
+) -> Option<usize> {
+    let my_stage = &gs.seat_player(me).stage.stage;
+    let mut cand_idx: Vec<usize> = Vec::new();
+    for (i, a) in actions.iter().enumerate() {
+        if a.action_type != ActionType::ChoiceSelect {
+            continue;
+        }
+        let p = a.parameters.as_ref()?;
+        if p.disabled == Some(true) {
+            continue;
+        }
+        let cid = p.card_id?;
+        if !my_stage.contains(&cid) {
+            return None;
+        }
+        cand_idx.push(i);
+    }
+    if cand_idx.len() <= 1 {
+        return None;
+    }
+    let mut need: Acc = [0; 11];
+    for &cid in &gs.seat_player(me).live_card_zone.cards {
+        if db.get_card(cid).is_some_and(|c| c.card_type == CardType::Live) {
+            let one = v8_model::life_need(gs, cid);
+            for (dst, src) in need.iter_mut().zip(one.iter()) {
+                *dst = dst.saturating_add(*src);
+            }
+        }
+    }
+    let _rng = RngGuard::new();
+    let mut best: Option<(usize, f64)> = None;
+    for &i in &cand_idx {
+        let mut sim = main_dag::take_pooled_sim(gs);
+        let ok = exec_candidate(&mut sim, &actions[i], me, true).is_ok();
+        let sc = if ok {
+            let pool = v8_model::board_pool(&sim, me, db);
+            let covered: i32 = (1..=6)
+                .map(|c| pool[c].min(need[c]).max(0) as i32)
+                .sum();
+            let pool_sum: i32 = (1..=6).map(|c| pool[c].max(0) as i32).sum();
+            let blades = v8_model::active_blades(&sim, me, db);
+            covered as f64 * 100.0 + blades as f64 * 20.0 + pool_sum as f64
+        } else {
+            f64::NEG_INFINITY
+        };
+        let cid = actions[i].parameters.as_ref().and_then(|p| p.card_id);
+        log::debug!(
+            "choice_eval proj_stage_need t{} me{} cand_idx={} card_id={:?} exec_ok={} sc={:.1}",
+            gs.turn_number, me, i, cid, ok, sc
+        );
+        main_dag::recycle_sim(sim);
+        if best.is_none_or(|(_, bs)| sc > bs) {
+            best = Some((i, sc));
+        }
+    }
+    best.map(|(i, _)| i)
 }
 
 /// Fast choice evaluator specifically for inner `proj::sim` speculative
@@ -330,6 +512,11 @@ pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8
         use crate::ability::enums::Zone;
         match Zone::from_str(zone) {
             Some(Zone::Stage) => {
+                if proj_need() {
+                    if let Some(i) = proj_stage_need_pick(gs, actions, me, db) {
+                        return actions[i].clone();
+                    }
+                }
                 let mut best_i: Option<usize> = None;
                 let mut best_sc = i32::MIN;
                 for (i, a) in actions.iter().enumerate() {
@@ -458,13 +645,14 @@ pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8
     let mut best_val = f64::NEG_INFINITY;
     for &idx in &candidates {
         let mut sim = main_dag::take_pooled_sim(gs);
-        let _ = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]);
+        let _ = exec_candidate(&mut sim, &actions[idx], me, proj_need());
         let p = sim.seat_player(me);
         let hearts = v8_model::supply_hearts(&sim, me, db) as f64;
         let blades = v8_model::active_blades(&sim, me, db) as f64;
         let opp_blades = v8_model::active_blades(&sim, 1 - me, db) as f64;
         let mut live_score = 0.0f64;
         let mut need_sum = 0.0f64;
+        let mut need_acc: Acc = [0; 11];
         for &cid in &p.live_card_zone.cards {
             if let Some(c) = db.get_card(cid) {
                 if c.card_type == CardType::Live {
@@ -478,13 +666,32 @@ pub fn choose_choice_action_fast_proj(gs: &GameState, actions: &[Action], me: u8
                     live_score += f64::from(s.max(0));
                     let need = v8_model::life_need(&sim, cid);
                     need_sum += need.iter().map(|&x| f64::from(x.max(0))).sum::<f64>();
+                    for (dst, src) in need_acc.iter_mut().zip(need.iter()) {
+                        *dst = dst.saturating_add(*src);
+                    }
                 }
             }
         }
+        // `V15_PROJ_NEED=1`: with the no-overshoot execution the clone still
+        // holds the live zone, so per-colour coverage of the (possibly just
+        // rewritten) need is visible — e.g. Bloom's mono-colour rewrite
+        // (`PL!HS-bp2-019-L`) ties on every total-count term.
+        let covered_bonus = if proj_need() {
+            let pool = v8_model::board_pool(&sim, me, db);
+            let covered: i32 = (1..=6).map(|c| pool[c].min(need_acc[c]).max(0) as i32).sum();
+            log::debug!(
+                "choice_eval proj_modal_need t{} me{} cand_idx={} covered={} need_sum={:.1}",
+                gs.turn_number, me, idx, covered, need_sum
+            );
+            covered as f64 * 1.5
+        } else {
+            0.0
+        };
         let val = hearts
             + 0.72 * blades
             + 2.5 * live_score
             - 0.5 * need_sum
+            + covered_bonus
             + 0.15 * (p.hand.cards.len() as f64)
             + 0.15 * (p.energy_zone.active_count() as f64)
             - 0.5 * opp_blades;
@@ -519,6 +726,23 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
     let db = &gs.card_database;
     let multi_step =
         super::variant::env_once!(bool, super::variant::env_flag("V15_MULTI_PERF_CHOICE"));
+    // `V15_LVD_CHAIN=1`: scoped chaining for skippable SelectCard prompts
+    // in LiveVictoryDetermination (Honoka dig class). 1-step pricing
+    // charges the discard and sees none of the looked-at payoff, so the
+    // dig was taken only when the 12-candidate cap accidentally dropped
+    // ChoiceSkip (chained-cost audit: 0/153 at hand ≤11 vs 23/23 at
+    // hand ≥12). Performance-scoped chaining measured neutral-negative
+    // before; the LVD scope is the untested, mechanism-proven one.
+    let lvd_chain = super::variant::env_once!(bool, super::variant::env_flag("V15_LVD_CHAIN"))
+        && gs.current_phase == Phase::LiveVictoryDetermination
+        && matches!(
+            gs.get_pending_choice(),
+            Some(crate::ability::types::Choice::SelectCard {
+                allow_skip: true,
+                ..
+            })
+        );
+    let do_chain = multi_step || lvd_chain;
     let cand_cap = if depth == 0 { 12 } else { 6 };
 
     // Modal ChoiceOption prompts carry card_id=None, so (type, card_id, area)
@@ -576,7 +800,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         // untouched simulation as if the option had worked, so the bot could
         // pick an option that the real engine then refused. Audit_b12 found
         // exactly that shape (1K9K0Q g1 d71).
-        if let Err(error) = crate::bin_common::execute_and_settle(&mut sim, &actions[idx]) {
+        if let Err(error) = exec_candidate(&mut sim, &actions[idx], me, perf_no_overshoot()) {
             log::debug!(
                 "choice_eval skip unexecutable candidate t{} me{} act={:?} card_id={:?} err={}",
                 gs.turn_number,
@@ -592,7 +816,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
         // scoring so e.g. heart-conversion / blade-boost resolves BEFORE
         // dependent score-check triggers! Capped at `depth == 0` (linear, no
         // exponential blowup inside `proj::sim`).
-        if multi_step && depth == 0 {
+        if do_chain && depth == 0 {
             let mut steps = 0u8;
             while steps < 3
                 && sim.has_pending_choice()
@@ -608,7 +832,7 @@ fn choose_choice_action_inner(gs: &GameState, actions: &[Action], me: u8, depth:
                 } else {
                     choose_choice_action_inner(&sim, &next_acts, me, 1)
                 };
-                if crate::bin_common::execute_and_settle(&mut sim, &next_chosen).is_err() {
+                if exec_candidate(&mut sim, &next_chosen, me, perf_no_overshoot()).is_err() {
                     break;
                 }
                 steps += 1;

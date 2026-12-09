@@ -120,7 +120,12 @@ impl super::resolver::AbilityResolver {
                 characters.as_ref(),
                 target_player_id.as_deref(),
             )?,
-            Some(Zone::Discard) => {
+            Some(Zone::Discard) | Some(Zone::Waitroom) => {
+                // `waitroom` is the same physical zone as `discard` in this
+                // engine; generation already offers both strings, so the
+                // executor must accept both (latent: no current producer
+                // emits "waitroom", but Err-ing on a legal pick would be a
+                // stuck prompt if one ever does).
                 return self.handle_discard_selection(gs, &ctx, &context, &mut validate_card);
             }
             Some(Zone::LookedAt) => {

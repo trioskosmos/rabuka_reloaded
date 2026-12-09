@@ -805,6 +805,20 @@ pub fn evaluate_end_of_main_parts(
         }
     }
 
+    // `V15_HAND_LIVE_SCARCE=1`: a unique live burned as discard fodder was
+    // priced at only ~0.037 over a member above, so the bot paid its only
+    // live for draw-1 effects while cost-2 fodder sat in hand (corpus
+    // mining: 139 unique-live burns / 1,136 mandatory discards, 19 of
+    // them the hand's only live). Extra scarcity value for the first
+    // `live_cap` lives plus a penalty at zero lives in hand.
+    static HAND_LIVE_SCARCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *HAND_LIVE_SCARCE.get_or_init(|| variant::env_flag("V15_HAND_LIVE_SCARCE")) {
+        hand_v += 0.045 * (lives.min(live_cap) as f64);
+        if lives == 0 {
+            hand_v -= 0.045;
+        }
+    }
+
     // Also check own deck's Baton breakpoints so even before drawing the 9/11/13-cost,
     // playing a 4-cost anchor on T1 (unlocking 9-costs in deck) beats a 2-cost (stranding them).
     let mut deck_unlocked_weight = 0.0f64;

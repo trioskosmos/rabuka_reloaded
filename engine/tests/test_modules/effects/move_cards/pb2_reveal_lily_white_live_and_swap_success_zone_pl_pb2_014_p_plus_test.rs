@@ -218,6 +218,71 @@ fn declining_the_optional_reveal_leaves_both_zones_unchanged() {
     );
 }
 
+/// The bot acts only through `generate_possible_actions`. The success-zone
+/// take prompt (`zone = "success_live_zone"`) generated NO per-card actions
+/// (only the empty fallback), because `select_card_candidates` had no
+/// `SuccessLiveZone` arm — arena audits showed the bot answering empty
+/// 26/26 times and never recovering a success-zone live. Drive the whole
+/// swap through GENERATED actions: accept the reveal, then execute the
+/// generated success-zone pick and assert the observable exchange.
+#[test]
+fn generated_actions_offer_the_success_zone_pick_and_the_swap_runs() {
+    use crate::helpers::fire_trigger;
+    use rabuka_engine::core::types::AbilityTrigger;
+
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id("PL!-sd1-010-SD");
+    for _ in 0..12 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    let me = game.id(SHIRO);
+    let revealable = game.new_id(MUS_LIVE);
+    let success = game.new_id("PL!-bp4-025-SRL");
+    // Two success-zone cards so the take is a real prompt (a lone candidate
+    // auto-resolves without one).
+    let success_other = game.new_id("PL!-bp4-025-SRL");
+    game.state.player1.stage.stage[1] = me;
+    game.add_to_hand(revealable);
+    game.state.player1.success_live_card_zone.cards.push(success);
+    game.state.player1.success_live_card_zone.cards.push(success_other);
+
+    fire_trigger(&mut game, me, AbilityTrigger::Debut, "登場");
+    assert!(game.has_pending_choice(), "optional reveal must be offered");
+    // Accept the reveal: the revealable live is the only hand card.
+    game.select_indices(&[0]);
+    game.state.process_pending_auto_abilities("player1");
+
+    // Now the success-zone take prompt must be pending, and the GENERATED
+    // actions must include a real pick for the success-zone card.
+    assert!(game.has_pending_choice(), "success-zone take must be offered");
+    let actions = rabuka_engine::game_setup::generate_possible_actions(&game.state);
+    let pick = actions
+        .iter()
+        .find(|a| {
+            a.action_type == rabuka_engine::game_setup::ActionType::ChoiceSelect
+                && a.parameters.as_ref().and_then(|p| p.card_id) == Some(success)
+        })
+        .cloned()
+        .expect("a generated pick action for the success-zone card");
+    let _ = rabuka_engine::game_setup::execute_action(&mut game.state, &pick);
+    rabuka_engine::game_setup::settle_single_player_state(&mut game.state);
+
+    assert!(
+        game.state.player1.hand.cards.contains(&success),
+        "the success-zone card must reach hand through the generated pick"
+    );
+    assert!(
+        !game.state.player1.success_live_card_zone.cards.contains(&success),
+        "the taken card leaves the success zone"
+    );
+    assert!(
+        game.state.player1.success_live_card_zone.cards.contains(&revealable),
+        "そうしたとき leg: the revealed live is placed into the success zone"
+    );
+}
+
 /// The fixtures the optional cost depends on: a `lily white` live and a μ's member
 /// that is not a live at all.
 #[test]

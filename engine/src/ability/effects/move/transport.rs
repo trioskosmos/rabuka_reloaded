@@ -55,8 +55,13 @@ pub(crate) fn drain_under_cards_to_energy_zone(
 }
 
 /// Remove `card_id` from one of `player`'s movable zones (`hand`, `waitroom`,
-/// `stage`, `energy_zone`). Returns `true` if the card was physically removed,
-/// `false` if it was not present in any of those zones.
+/// `stage`, `energy_zone`, `live_card_zone`).
+/// Returns `true` if the card was physically removed, `false` if it was not
+/// present in any of those zones. The live zone is included because
+/// LiveCardZone select-action prompts now peek (cards stay in zone until a
+/// downstream move step transfers them via `atomic_take_for_transfer`);
+/// without them that transfer was refused as a conservation risk and the
+/// move silently never happened (`PL!S-bp6-004-R` topdeck step).
 pub(crate) fn remove_card_from_any_zone(
     player: &mut Player,
     last_vacated_stage_area: &mut Option<u8>,
@@ -75,6 +80,14 @@ pub(crate) fn remove_card_from_any_zone(
         true
     } else if let Some(pos) = player.energy_zone.cards.iter().position(|&id| id == card_id) {
         player.energy_zone.cards.remove(pos);
+        true
+    } else if let Some(pos) = player
+        .live_card_zone
+        .cards
+        .iter()
+        .position(|&id| id == card_id)
+    {
+        player.live_card_zone.cards.remove(pos);
         true
     } else {
         false
@@ -113,6 +126,10 @@ pub(crate) fn atomic_take_for_transfer(
         gs.last_vacated_stage_area = vacated;
     }
     if removed {
+        // The card has a new home being assigned by the caller; any
+        // revealed-cards snapshot entry for it is now stale (see
+        // `GameState::purge_revealed_snapshot`).
+        gs.purge_revealed_snapshot(card_id);
         return true;
     }
     if let Some((seat, zone)) = gs.locate_card(card_id) {
@@ -247,6 +264,11 @@ impl AbilityResolver {
         // revealed_cards are effect-internal (not user-targeted
         // selections), and would bleed into downstream gain_resource
         // via the "pure sequential select→gain_resource" path.
+        // NOTE: no locate-based stale refusal here — card ids alias
+        // sibling copies in synthetic fixtures (phases.rs:774), so
+        // "found in some zone" cannot distinguish the revealed copy
+        // from its siblings. Staleness is prevented at the source by
+        // `purge_revealed_snapshot` on every physical transfer.
         let tgt = gs.active_player().id.clone();
         let cards: Vec<i16> = cards_with_kind.iter().map(|&(cid, _)| cid).collect();
         for &cid in &cards {

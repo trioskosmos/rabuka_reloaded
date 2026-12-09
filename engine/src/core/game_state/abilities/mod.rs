@@ -675,6 +675,25 @@ impl GameState {
         None
     }
 
+    /// Drop every snapshot entry for `card_id` from the revealed-cards lists.
+    ///
+    /// `revealed_cards` (+ parallel meta, + per-seat cheer buffers) is a
+    /// *visibility record*, not a second home for the card: after a yell
+    /// the same ids legitimately also sit in the waitroom. But once an
+    /// effect physically transfers the card (waitroom → deck_top, hand →
+    /// stage, …) the snapshot entry is stale — a later revealed-source
+    /// effect would copy the card a second time. The arena conservation
+    /// gate caught exactly that: PL!N-bp7-025-L duplicated into
+    /// `main_deck` + `hand` when Mia's deck_top move (bp7-011) was
+    /// followed by Poppin' Up!'s revealed→hand move (bp1-026) in the same
+    /// LiveSuccess auto stack (`arena_failure_g7`). Callers: every
+    /// physical-transfer primitive, right after the take succeeds.
+    pub fn purge_revealed_snapshot(&mut self, card_id: i16) {
+        let _ = self.remove_revealed_card_all(card_id);
+        self.player1_cheer_revealed_cards.retain(|c| *c != card_id);
+        self.player2_cheer_revealed_cards.retain(|c| *c != card_id);
+    }
+
     /// Which player owns `card_id`, checked across every card-holding zone.
     /// Single source of truth for owner lookups — used by
     /// [`Self::resolve_target_player`] and by the condition layer's

@@ -541,6 +541,12 @@ pub fn execute_selected_cards_from_zone(
                         for &cid in &card_ids {
                             log_move_result(player, &card_db, cid, zone, dest);
                         }
+                        // Direct-insert path bypasses `util::move_cards`;
+                        // purge snapshot entries here too (see
+                        // `purge_revealed_snapshot`).
+                        for &cid in &card_ids {
+                            gs.purge_revealed_snapshot(cid);
+                        }
                         moved = card_ids;
                     }
                     _ if dest == "deck_top_or_bottom" => {
