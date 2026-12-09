@@ -155,6 +155,16 @@ pub fn activates_from_discard(ability: &Ability) -> bool {
         })
 }
 
+pub fn activates_from_hand(ability: &Ability) -> bool {
+    ability
+        .effect
+        .as_ref()
+        .and_then(|e| e.activation_condition_parsed_any())
+        .is_some_and(|c| {
+            Zone::from_str(c.get_location().unwrap_or("")) == Some(Zone::Hand)
+        })
+}
+
 /// Effective activation cost (printed, payable): mandatory unpayable costs
 /// are withheld by the caller, optional-payment ones stay offered.
 pub fn ability_effective_cost(

@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T07:44:21.361449+00:00",
+  "generated_at": "2026-12-09T07:58:17.612832+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1195,
-  "n_tests": 5259,
+  "n_files": 1196,
+  "n_tests": 5263,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1663,7 +1663,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5259,
+  "n_test_fns_parsed": 5263,
   "abilities": [
     {
       "idx": 0,
@@ -6897,7 +6897,8 @@
         "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_grant_lifecycle_test.rs",
-        "engine/tests/test_modules/jidou/combination/rurino_stage_to_waitroom_watcher_baseline_test.rs"
+        "engine/tests/test_modules/jidou/combination/rurino_stage_to_waitroom_watcher_baseline_test.rs",
+        "engine/tests/test_modules/rules/legal_action_parity_test.rs"
       ],
       "covering_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
@@ -6931,7 +6932,7 @@
         "cost9_alone_does_not_meet_cost13_condition",
         "cost_four_is_inclusive"
       ],
-      "covering_test_count": 64,
+      "covering_test_count": 68,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "all_areas_hasunosora_with_multiname_gains_score",
@@ -6952,9 +6953,10 @@
         "live_score_no_bonus_when_condition_fails",
         "live_victory_p1_wins_with_global_bonus_p2_without",
         "missing_hasunosora_member_fails_condition",
-        "multiname_card_matches_hasunosora_group"
+        "multiname_card_matches_hasunosora_group",
+        "prohibited_activation_withholds_use_ability_actions"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 21,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -6999,7 +7001,8 @@
         "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs",
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_grant_lifecycle_test.rs",
-        "engine/tests/test_modules/jidou/combination/rurino_stage_to_waitroom_watcher_baseline_test.rs"
+        "engine/tests/test_modules/jidou/combination/rurino_stage_to_waitroom_watcher_baseline_test.rs",
+        "engine/tests/test_modules/rules/legal_action_parity_test.rs"
       ],
       "covering_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
@@ -7033,7 +7036,7 @@
         "cost9_alone_does_not_meet_cost13_condition",
         "cost_four_is_inclusive"
       ],
-      "covering_test_count": 64,
+      "covering_test_count": 68,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "all_areas_hasunosora_with_multiname_gains_score",
@@ -7054,9 +7057,10 @@
         "live_score_no_bonus_when_condition_fails",
         "live_victory_p1_wins_with_global_bonus_p2_without",
         "missing_hasunosora_member_fails_condition",
-        "multiname_card_matches_hasunosora_group"
+        "multiname_card_matches_hasunosora_group",
+        "prohibited_activation_withholds_use_ability_actions"
       ],
-      "direct_test_count": 20,
+      "direct_test_count": 21,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -7839,6 +7843,7 @@
         "engine/tests/test_modules/effects/look_select/per_card/live_success_cost_gated_recovered_member_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs",
+        "engine/tests/test_modules/rules/legal_action_parity_test.rs",
         "engine/tests/unit_tests/phase_boundary_hygiene_tests.rs"
       ],
       "covering_tests": [
@@ -7859,6 +7864,7 @@
         "dream_believers_wrong_name_no_bonus",
         "every_leaked_transient_is_named_by_the_check",
         "fresh_state_passes_the_boundary_check",
+        "hand_only_kido_on_stage_is_not_offered_as_use_ability",
         "hinoshita_multiple_waitroom_matches_prompts_choice",
         "hinoshita_no_live_card_in_hand_fails",
         "hinoshita_no_matching_live_in_discard_fails",
@@ -7870,10 +7876,9 @@
         "hinoshita_use_limit_once_per_turn",
         "hs_bp6_032_live_success_cost_above_four_no_prompt",
         "hs_bp6_032_live_success_cost_four_recovers_revealed_member",
-        "hs_cl1_009_live_success_cost_ten_no_prompt_or_recovery",
-        "hs_cl1_009_live_success_hasunosora_cost_four_recovers_revealed_member"
+        "hs_cl1_009_live_success_cost_ten_no_prompt_or_recovery"
       ],
-      "covering_test_count": 60,
+      "covering_test_count": 64,
       "direct_tests": [
         "butterfly_to_butterfly_wing_matches",
         "butterfly_wing_to_butterfly_no_match",
@@ -7901,12 +7906,12 @@
         "link_to_the_future_to_104_matches",
         "main_phase_reveals_do_not_bleed_into_live_phase",
         "natsumeki_pain_pl_hs_sd1_017_sd_draws_and_discards_with_hasunosora_on_stage",
+        "p2_reveal_cost_offer_checks_p2_hand_not_stale_p1_activating_card",
         "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05",
         "pl_hs_bp2_025_l_two_hasunosora_baton_arrivals_reduce_only_heart01",
-        "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member",
-        "setsuna_pl_n_pr_032_pr_declining_keeps_milled_live_in_waitroom"
+        "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member"
       ],
-      "direct_test_count": 33,
+      "direct_test_count": 34,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -7950,6 +7955,7 @@
         "engine/tests/test_modules/effects/look_select/per_card/live_success_cost_gated_recovered_member_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs",
+        "engine/tests/test_modules/rules/legal_action_parity_test.rs",
         "engine/tests/unit_tests/phase_boundary_hygiene_tests.rs"
       ],
       "covering_tests": [
@@ -7970,6 +7976,7 @@
         "dream_believers_wrong_name_no_bonus",
         "every_leaked_transient_is_named_by_the_check",
         "fresh_state_passes_the_boundary_check",
+        "hand_only_kido_on_stage_is_not_offered_as_use_ability",
         "hinoshita_multiple_waitroom_matches_prompts_choice",
         "hinoshita_no_live_card_in_hand_fails",
         "hinoshita_no_matching_live_in_discard_fails",
@@ -7981,10 +7988,9 @@
         "hinoshita_use_limit_once_per_turn",
         "hs_bp6_032_live_success_cost_above_four_no_prompt",
         "hs_bp6_032_live_success_cost_four_recovers_revealed_member",
-        "hs_cl1_009_live_success_cost_ten_no_prompt_or_recovery",
-        "hs_cl1_009_live_success_hasunosora_cost_four_recovers_revealed_member"
+        "hs_cl1_009_live_success_cost_ten_no_prompt_or_recovery"
       ],
-      "covering_test_count": 60,
+      "covering_test_count": 64,
       "direct_tests": [
         "butterfly_to_butterfly_wing_matches",
         "butterfly_wing_to_butterfly_no_match",
@@ -8012,12 +8018,12 @@
         "link_to_the_future_to_104_matches",
         "main_phase_reveals_do_not_bleed_into_live_phase",
         "natsumeki_pain_pl_hs_sd1_017_sd_draws_and_discards_with_hasunosora_on_stage",
+        "p2_reveal_cost_offer_checks_p2_hand_not_stale_p1_activating_card",
         "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05",
         "pl_hs_bp2_025_l_two_hasunosora_baton_arrivals_reduce_only_heart01",
-        "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member",
-        "setsuna_pl_n_pr_032_pr_declining_keeps_milled_live_in_waitroom"
+        "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member"
       ],
-      "direct_test_count": 33,
+      "direct_test_count": 34,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -20276,6 +20282,7 @@
         "engine/tests/test_modules/rules/conditions/q283_q284_q285_q286_orange_heart_rulings_test.rs",
         "engine/tests/test_modules/rules/conditions/q301_crossroads_reveal_stays_in_hand_test.rs",
         "engine/tests/test_modules/rules/conditions/uncited_card_gameplay_faq_rulings_test.rs",
+        "engine/tests/test_modules/rules/legal_action_parity_test.rs",
         "engine/tests/test_modules/rules/phases/attacker_order_performance_test.rs",
         "engine/tests/test_modules/rules/phases/live_set_and_success_zone_card_types_test.rs",
         "engine/tests/test_modules/rules/phases/live_success_rules_test.rs",
@@ -20315,7 +20322,7 @@
         "audit_rule_log_shows_considered_abilities",
         "audit_set_zero_removes_requirement"
       ],
-      "covering_test_count": 339,
+      "covering_test_count": 343,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_qualifying_card",
         "a_non_mus_card_with_the_score_icon_contributes_no_extra_yell",
@@ -20348,7 +20355,7 @@
         "hinoshita_q236_name_contains_all_matches_for_all_rarities",
         "hinoshita_q237_name_contains_all_no_match"
       ],
-      "direct_test_count": 137,
+      "direct_test_count": 139,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -36130,7 +36137,8 @@
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/constants/constant_ability_edge_cases_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
-        "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
+        "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs",
+        "engine/tests/test_modules/rules/legal_action_parity_test.rs"
       ],
       "covering_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
@@ -36143,23 +36151,28 @@
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "exactly_two_members_grants",
+        "hand_only_kido_on_stage_is_not_offered_as_use_ability",
         "hspb1007_debut_decline_preserves_energy_hand_and_waitroom",
         "hspb1007_debut_only_hasunosora_members_and_lives_are_selectable",
         "hspb1007_debut_pays_two_energy_and_discards_to_recover",
         "hspb1007_debut_wrong_group_only_recovers_nothing_after_paying",
         "member_name_constants_selective_gain",
+        "optional_compound_energy_plus_hand_cost_auto_declines_without_energy",
+        "p2_reveal_cost_offer_checks_p2_hand_not_stale_p1_activating_card",
+        "prohibited_activation_withholds_use_ability_actions",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 20,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "compound_condition_two_self_three_opp",
         "hspb1007_debut_decline_preserves_energy_hand_and_waitroom",
         "hspb1007_debut_only_hasunosora_members_and_lives_are_selectable",
         "hspb1007_debut_pays_two_energy_and_discards_to_recover",
-        "hspb1007_debut_wrong_group_only_recovers_nothing_after_paying"
+        "hspb1007_debut_wrong_group_only_recovers_nothing_after_paying",
+        "optional_compound_energy_plus_hand_cost_auto_declines_without_energy"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -36195,7 +36208,8 @@
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/constants/constant_ability_edge_cases_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
-        "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
+        "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs",
+        "engine/tests/test_modules/rules/legal_action_parity_test.rs"
       ],
       "covering_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
@@ -36208,23 +36222,28 @@
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "exactly_two_members_grants",
+        "hand_only_kido_on_stage_is_not_offered_as_use_ability",
         "hspb1007_debut_decline_preserves_energy_hand_and_waitroom",
         "hspb1007_debut_only_hasunosora_members_and_lives_are_selectable",
         "hspb1007_debut_pays_two_energy_and_discards_to_recover",
         "hspb1007_debut_wrong_group_only_recovers_nothing_after_paying",
         "member_name_constants_selective_gain",
+        "optional_compound_energy_plus_hand_cost_auto_declines_without_energy",
+        "p2_reveal_cost_offer_checks_p2_hand_not_stale_p1_activating_card",
+        "prohibited_activation_withholds_use_ability_actions",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 20,
       "direct_tests": [
         "alternate_spellings_of_a_unit_name_are_folded",
         "compound_condition_two_self_three_opp",
         "hspb1007_debut_decline_preserves_energy_hand_and_waitroom",
         "hspb1007_debut_only_hasunosora_members_and_lives_are_selectable",
         "hspb1007_debut_pays_two_energy_and_discards_to_recover",
-        "hspb1007_debut_wrong_group_only_recovers_nothing_after_paying"
+        "hspb1007_debut_wrong_group_only_recovers_nothing_after_paying",
+        "optional_compound_energy_plus_hand_cost_auto_declines_without_energy"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -61847,10 +61866,12 @@
       "covering_files": [
         "engine/tests/test_modules/effects/choice/per_card/discard_self_from_hand_no_named_blade_target_q258_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
-        "engine/tests/test_modules/rules/conditions/uncited_card_gameplay_faq_rulings_test.rs"
+        "engine/tests/test_modules/rules/conditions/uncited_card_gameplay_faq_rulings_test.rs",
+        "engine/tests/test_modules/rules/legal_action_parity_test.rs"
       ],
       "covering_tests": [
         "discard_self_from_hand_without_named_blade_target_q258",
+        "hand_only_kido_on_stage_is_not_offered_as_use_ability",
         "issue10_dream_with_you_high_blade_plus_1_score",
         "issue10_dream_with_you_no_blade_no_score",
         "issue11_fanfare_15plus_cards_gives_blade",
@@ -61878,17 +61899,17 @@
         "issue7_hajimari_set_required_hearts",
         "issue9_izumi_debut_draw_2_discard_1",
         "issue9_izumi_debut_empty_hand",
-        "q124_bp2_005_look_seven_ignores_blade_hearts_and_checks_base_hearts_only",
-        "q151_granted_total_score_plus_one_vanishes_when_waited_member_leaves_stage"
+        "optional_compound_energy_plus_hand_cost_auto_declines_without_energy"
       ],
-      "covering_test_count": 39,
+      "covering_test_count": 43,
       "direct_tests": [
         "discard_self_from_hand_without_named_blade_target_q258",
+        "hand_only_kido_on_stage_is_not_offered_as_use_ability",
         "issue11_fanfare_15plus_cards_gives_blade",
         "issue11_fanfare_few_cards_no_blade",
         "q258_hime_hand_kido_usable_without_megumi_or_rurino_on_stage_draws_one"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

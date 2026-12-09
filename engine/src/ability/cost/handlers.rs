@@ -54,15 +54,44 @@ fn has_skip_prompt(cost: &AbilityEffect) -> bool {
 /// and the optional-cost auto-decline check. A `self_cost` reveal names the
 /// activating card itself; other reveals filter the source zone by printed
 /// card type / cost values / group names.
+/// Resolve the player referenced by a cost target ("self" / "opponent"),
+/// preferring the owner of `activating_card` when supplied. Offer generation
+/// runs before `gs.activating_card` is updated (so `gs.activating_card` may
+/// still hold the previous turn's player1 card during player2's Main phase).
+fn resolve_cost_player<'a>(
+    gs: &'a GameState,
+    target: &str,
+    activating_card: Option<i16>,
+) -> &'a crate::core::player::Player {
+    if let Some(cid) = activating_card {
+        if let Some((seat, _)) = gs.locate_card(cid) {
+            return match (target, seat) {
+                ("self", 1) | ("opponent", 0) => &gs.player2,
+                ("self", _) | ("opponent", _) => &gs.player1,
+                _ => gs.resolve_target_player(target),
+            };
+        }
+    }
+    gs.resolve_target_player(target)
+}
+
 fn reveal_cost_candidates(gs: &GameState, cost: &AbilityEffect) -> Vec<i16> {
+    reveal_cost_candidates_for(gs, cost, gs.current_ability_source_card_id())
+}
+
+fn reveal_cost_candidates_for(
+    gs: &GameState,
+    cost: &AbilityEffect,
+    activating_card: Option<i16>,
+) -> Vec<i16> {
     let source = cost.source_str().unwrap_or(Zone::Hand.to_str());
     let target = cost.target.as_deref().unwrap_or("self");
     let card_type = cost.card_type_any().map(|s| s.to_string());
     let self_reveal = cost.self_cost_any().unwrap_or(false);
-    let self_card = gs.current_ability_source_card_id();
+    let self_card = activating_card.or_else(|| gs.current_ability_source_card_id());
 
     let mut card_ids: Vec<i16> = {
-        let player = gs.resolve_target_player(target);
+        let player = resolve_cost_player(gs, target, activating_card);
         if self_reveal {
             self_card
                 .filter(|&cid| player.hand.cards.contains(&cid))
@@ -297,7 +326,7 @@ impl AbilityResolver {
                 let count = cost.count.unwrap_or(1) as usize;
                 let source = cost.source_str().unwrap_or("");
                 let target_str = cost.target.as_deref().unwrap_or("self");
-                let player = gs.resolve_target_player(target_str);
+                let player = resolve_cost_player(gs, target_str, activating_card);
                 // `source: "discard"` decodes to Zone::Discard, not
                 // Zone::Waitroom. Both name the 控え室. Leaving Discard out
                 // made every mandatory discard-sourced cost skip the upfront
@@ -349,7 +378,7 @@ impl AbilityResolver {
             }
             ActionType::EnergyCondition => {
                 let count = cost.count.unwrap_or(1) as usize;
-                let player = gs.resolve_target_player("self");
+                let player = resolve_cost_player(gs, "self", activating_card);
                 if player.energy_zone.cards.len() < count {
                     return Err(format!(
                         "Not enough energy cards: need {}, have {}",
@@ -410,7 +439,7 @@ impl AbilityResolver {
                     return Ok(());
                 }
                 let count = cost.count.unwrap() as usize;
-                let available = reveal_cost_candidates(gs, cost).len();
+                let available = reveal_cost_candidates_for(gs, cost, activating_card).len();
                 if available < count {
                     return Err(format!(
                         "Not enough cards in hand matching reveal cost: need {}, have {}",
@@ -1283,6 +1312,29 @@ impl AbilityResolver {
                         let has_choice_ahead =
                             (i + 1..costs.len()).any(|j| !has_skip_prompt(&costs[j]));
                         if is_binary && has_choice_ahead {
+                            // If a deferred optional PayEnergy sub-cost cannot
+                            // be paid (e.g. E2 + discard 1 with <2 active
+                            // energy), auto-decline the whole optional cost now
+                            // instead of opening a doomed hand SelectCard prompt.
+                            if sub_cost.action == ActionType::PayEnergy {
+                                let energy_needed = sub_cost.energy_count_any().unwrap_or(0);
+                                let target = sub_cost.target.as_deref().unwrap_or("self");
+                                let active_energy =
+                                    gs.resolve_target_player(target).energy_zone.active_count();
+                                if energy_needed > 0 && active_energy < energy_needed {
+                                    log::debug!(
+                                        "[COST_AUTO_DECLINE] deferred optional PayEnergy unpayable: need={} have={}",
+                                        energy_needed,
+                                        active_energy
+                                    );
+                                    self.discard_deferred_costs();
+                                    if let Some(entry) = gs.ability_queue.current_entry_mut() {
+                                        entry.mark_cost_paid();
+                                        entry.optional_cost_result = Some(false);
+                                    }
+                                    return Ok(());
+                                }
+                            }
                             let mut auto = sub_cost.clone();
                             auto.set_optional(Some(false));
                             self.awaiting.deferred_costs.push(auto);

@@ -2288,13 +2288,18 @@ stage_area_index: Some(slot.u8_count()),
         }
     }
 
-    // Check stage cards for abilities that can be activated
+    // Check stage cards for abilities that can be activated (skip entirely when
+    // ability activation is prohibited by a restriction effect — mirrors
+    // `handle_use_ability`).
+    let activation_prohibited = game_state.is_action_prohibited("cannot_activate")
+        || game_state.is_action_prohibited("cannot_activate_by_effect");
     let stage_positions = [
         (active_player.stage.stage[0], "left"),
         (active_player.stage.stage[1], "center"),
         (active_player.stage.stage[2], "right"),
     ];
 
+    if !activation_prohibited {
     for (slot, &(card_id, area_name)) in stage_positions.iter().enumerate() {
         if card_id == -1 {
             continue;
@@ -2358,8 +2363,10 @@ stage_area_index: Some(slot.u8_count()),
                     return;
                 }
 
-                // Skip abilities that can only activate from the discard pile
-                if crate::ability::util::activates_from_discard(ability) {
+                // Skip abilities that can only activate from the discard pile or hand
+                if crate::ability::util::activates_from_discard(ability)
+                    || crate::ability::util::activates_from_hand(ability)
+                {
                     return;
                 }
 
@@ -2460,6 +2467,7 @@ let owned;
             }
         }
     }
+    } // end if !activation_prohibited (stage)
 
     // Also check discard pile for cards that activate from discard
     // (activation_condition_parsed with location = discard). The
@@ -2469,6 +2477,7 @@ let owned;
     // waitroom cards carry no discard-activating ability and are
     // skipped on one HashMap lookup, without resolving any
     // ability (see `CardDatabase::discard_ability_indices`).
+    if !activation_prohibited {
     for &card_id in &active_player.waitroom.cards {
         let discard_indices =
             game_state.card_database.discard_ability_indices(card_id);
@@ -2561,6 +2570,7 @@ let owned;
             }
         }
     }
+    } // end if !activation_prohibited (discard)
 
     actions
 }

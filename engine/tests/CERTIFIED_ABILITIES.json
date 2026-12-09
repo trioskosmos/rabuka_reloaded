@@ -144,7 +144,7 @@
       "trigger": "ライブ成功時",
       "ir_hash": "657e2eb0f1923e07a0f96453cbaf938e131f349e9a01eca2100ad0a972a7577b",
       "engine": {
-        "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c",
+        "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3",
         "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989"
       },
       "checks": [
@@ -156,7 +156,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/per_card/bp5_007_ar_heart04_pair_look_reveal_hand_test.rs"
       ],
-      "certified_at": "2026-12-07",
+      "certified_at": "2026-12-09",
       "note": "PL!S-bp5-007-AR: look-4 select member with 2+ heart04, reveal into hand at live success; boundary 1-vs-2 heart04 pinned, in-place reveal not drained (2026-12-07)"
     },
     "679": {
@@ -500,7 +500,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "822007e2836adb18499fe4a7cf176ee21d7cd7e756c2761de9debfffe1eef1b3",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0"
       },
@@ -514,7 +514,7 @@
         "engine/tests/test_modules/effects/gain/hearts/live_start/bp3_008_hanayo_optional_mus_wait_heart03_test.rs",
         "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "ライブ開始時 optional wait of any μ's member -> +2 heart03 until live end; REAL FirstAttackerPerformance walk pins choosing a DIFFERENT μ's member with an Aqours distractor, group filter, and owner-scoped hearts; pay/decline/no-candidate already pinned in card_ability_test.rs; credited via @covers trigger override."
     },
     "32": {
@@ -524,7 +524,7 @@
       "engine": {
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c"
+        "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3"
       },
       "checks": [
         "clause_trace",
@@ -535,7 +535,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/debut_cost_two_member_recovery_bp4_005_rin_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "登場: recover 1 cost<=2 member from waitroom to hand. Real debut (play_to_stage); pins cost-2 bound on the prompt, member_card filter (live excluded), exactly-one selection, and the no-eligible-candidate no-prompt path."
     },
     "33": {
@@ -566,7 +566,7 @@
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/effects/move/placement.rs": "3f38f75467a2655f13e22acc4fedff4d88412555c5b8da878a8b8f27dd7b5af8",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609"
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d"
       },
       "checks": [
         "clause_trace",
@@ -577,7 +577,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/state/per_card/bp8_009_nico_kidou_put_hand_member_under_self_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "起動 E2: put one hand member under self. Real UseAbility activation; pins hand->under_member destination on Nico's own stack, two-energy delta, exactly-one selection from two candidates, and the empty-hand no-prompt path."
     },
     "53": {
@@ -588,7 +588,7 @@
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609"
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d"
       },
       "checks": [
         "clause_trace",
@@ -610,7 +610,7 @@
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609"
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d"
       },
       "checks": [
         "clause_trace",
@@ -632,7 +632,7 @@
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c"
+        "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3"
       },
       "checks": [
         "clause_trace",
@@ -652,7 +652,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "2d81690f7f071657b740c1afacdd6689dc056bb06628324843d943ed81c6b828",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/ability/condition/appearance.rs": "ea1af3859779f11ea5436f177e0967922eae34ac733c8ef13d4d49f50160e6c2",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
@@ -696,7 +696,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "f871a18bc44cb31891176df795cb50e1827989e32536454c0b365d6ce2ca96b2",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
         "engine/src/ability/effects/blade.rs": "519be66519c2b40c0d3dadc022ce4a57043e2f1fe2a3af9443b08d20c8ba7380",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
@@ -719,7 +719,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "03920b88125deff14e06173cfedbd7bffdcc3512384435c6e94283150918e4ed",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
@@ -742,7 +742,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "0b82297ca5d2c8ff10b7988c82e3660d71602a20f25112dbc1ebb03782dccb64",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
         "engine/src/ability/choice/target.rs": "1363a29ebbc2f587ab2a2482c0eedd5915046aa4e2fcaab53c628d7a4240e2bc",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055"
       },
@@ -813,7 +813,7 @@
         "engine/src/ability/condition/card.rs": "d4d6bae3639444df558bed769240dfefcb064c831c55a51740dcb63a6ecfcd27",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
         "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932",
-        "engine/src/ability/util.rs": "6597374b5c27c5b5032f053d8989e818bd0553200adf5a2d910e7c90be5e8f0c"
+        "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3"
       },
       "checks": [
         "clause_trace",
@@ -1072,7 +1072,7 @@
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
         "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
@@ -1095,7 +1095,7 @@
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
         "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
-        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
