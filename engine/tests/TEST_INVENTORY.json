@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T16:18:55.325521+00:00",
+  "generated_at": "2026-12-09T16:26:09.177664+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1207,
-  "n_tests": 5295,
+  "n_tests": 5298,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1021,
+  "trigger_driven_count": 1022,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1021,
+  "behavioural_count": 1022,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -379,9 +379,6 @@
     ],
     "220": [
       "PL!N-bp5-003/起動"
-    ],
-    "247": [
-      "PL!SP-bp2-024/ライブ成功時"
     ],
     "279": [
       "PL!-bp3-025/ライブ成功時"
@@ -1642,7 +1639,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5295,
+  "n_test_fns_parsed": 5298,
   "abilities": [
     {
       "idx": 0,
@@ -23311,10 +23308,12 @@
       "base": "PL!SP-bp2-024",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -23326,6 +23325,9 @@
         "kanon_invalidate_liella_live_start",
         "natsumi_sunshine_pay_any_energy_for_score",
         "natsumi_sunshine_paying_nothing_grants_no_score",
+        "real_live_success_equal_hands_grant_nothing",
+        "real_live_success_fewer_hands_grant_nothing",
+        "real_live_success_more_hand_than_opponent_grants_plus_one",
         "step_zero_to_one_live_start_full_ability",
         "vitamin_hand_less_or_equal_no_score",
         "vitamin_q119_score_locked_after_resolution",
@@ -23336,14 +23338,17 @@
         "vivid_world_live_phase_blade_and_success",
         "vivid_world_missing_heart_color"
       ],
-      "covering_test_count": 12,
+      "covering_test_count": 15,
       "direct_tests": [
+        "real_live_success_equal_hands_grant_nothing",
+        "real_live_success_fewer_hands_grant_nothing",
+        "real_live_success_more_hand_than_opponent_grants_plus_one",
         "vitamin_hand_less_or_equal_no_score",
         "vitamin_q119_score_locked_after_resolution",
         "vitamin_q128_hand_greater_triggers_score",
         "vitamin_summer_live_success_hand_condition"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

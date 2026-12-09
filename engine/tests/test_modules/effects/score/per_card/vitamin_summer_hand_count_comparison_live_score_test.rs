@@ -8,6 +8,9 @@
 /// Q128: Draw icon before LiveSuccess can make hand count exceed and trigger
 /// Q36:  LiveSuccess abilities trigger before winner determination
 use crate::helpers::*;
+use rabuka_engine::card::HeartColor;
+use rabuka_engine::game_state::Phase;
+use rabuka_engine::turn::TurnEngine;
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     assert_eq!(game.state.current_phase.to_string(), "Main");
@@ -169,4 +172,121 @@ fn vitamin_hand_less_or_equal_no_score() {
     let _score_mod = game.state.mods.get_score_modifier(vitamin);
     let score_mod = game.state.mods.get_score_modifier(vitamin);
     assert_eq!(score_mod, 0, "No score bonus when P1 hand <= P2 hand");
+}
+
+// ---------------------------------------------------------------------------
+// Real ライブ成功時 dispatch (trigger-path baseline idx 247)
+// ---------------------------------------------------------------------------
+//
+// The tests above walk a live with blind `pass()` steps and read the FINAL
+// snapshot. That proves the comparison, but never names the phase window that
+// hands ライブ成功時 to the ability, so the trigger-path ratchet still lists
+// idx 247. These tests stop at LiveVictoryDetermination by name and read the
+// score delta frozen by the real dispatch into the performance snapshot.
+
+/// Walk Main → LiveCardSetP1 → LiveVictoryDetermination, then perform the
+/// victory determination with one pass. Hand counts are set at the entry
+/// window so the printed comparison is deterministic and independent of any
+/// earlier draw. The live's heart requirement is satisfied by explicit
+/// modifiers on an ability-free member (colourless heart0 is cancelled).
+fn walk_live_success(p1_hand: usize, p2_hand: usize) -> (TestGame, i16) {
+    let mut game = TestGame::new(load_real_database());
+    let filler = game.new_id("PL!-sd1-010-SD");
+    fill_decks(&mut game, filler);
+
+    let member = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [member, -1, -1];
+    for (color, count) in [
+        (HeartColor::Heart02, 1),
+        (HeartColor::Heart03, 4),
+        (HeartColor::Heart06, 1),
+    ] {
+        game.state.mods.add_heart_modifier(member, color, count);
+    }
+
+    let live = game.id("PL!SP-bp2-024-L");
+    game.assert_card_identity(live, "PL!SP-bp2-024-L");
+    game.state
+        .mods
+        .add_need_heart_modifier(live, HeartColor::Heart00, -6);
+
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.state.player1.hand.cards.push(live);
+    game.set_live_card(live);
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+
+    game.state.player1.hand.cards.clear();
+    for _ in 0..p1_hand {
+        game.state.player1.hand.cards.push(filler);
+    }
+    game.state.player2.hand.cards.clear();
+    for _ in 0..p2_hand {
+        game.state.player2.hand.cards.push(filler);
+    }
+    assert!(
+        game.state.should_trigger_live_success(&game.state.player1),
+        "precondition: the live must succeed or ライブ成功時 never dispatches"
+    );
+
+    // Advance stops at the entry; determination and the ability run on pass.
+    game.pass();
+    assert!(
+        game.state.p1_live_success_this_turn,
+        "precondition: victory determination marked the live a success"
+    );
+    game.drain_choices_strict(&[], &[]);
+    (game, live)
+}
+
+/// Victory determination freezes the score into the snapshot and then calls
+/// `revert_live_success_score_modifiers`, so `get_score_modifier` is 0 again by
+/// the time the pass returns. The frozen delta is the observation to assert.
+fn live_score_delta(game: &TestGame, live: i16) -> i16 {
+    let result = game
+        .state
+        .performance_snapshots
+        .iter()
+        .flat_map(|s| s.lives.iter())
+        .find(|l| l.card_id == live)
+        .unwrap_or_else(|| panic!("no snapshot for live {live}"));
+    i16::from(result.score) - i16::from(result.base_score)
+}
+
+/// More hand cards than the opponent at the real ライブ成功時 window: +1.
+///
+/// @covers PL!SP-bp2-024 trigger = ライブ成功時
+#[test]
+fn real_live_success_more_hand_than_opponent_grants_plus_one() {
+    let (game, live) = walk_live_success(3, 1);
+    assert!(
+        game.state.player1.hand.cards.len() > game.state.player2.hand.cards.len(),
+        "the comparison is still P1 > P2 at the ライブ成功時 window"
+    );
+    assert_eq!(
+        live_score_delta(&game, live),
+        1,
+        "自分の手札の枚数が相手より多い場合 — this live gains +1"
+    );
+}
+
+/// Equal hand counts are NOT 「多い」 — strict inequality.
+#[test]
+fn real_live_success_equal_hands_grant_nothing() {
+    let (game, live) = walk_live_success(2, 2);
+    assert_eq!(
+        live_score_delta(&game, live),
+        0,
+        "equal counts fail the strict > comparison"
+    );
+}
+
+/// Fewer hand cards than the opponent also fail the gate.
+#[test]
+fn real_live_success_fewer_hands_grant_nothing() {
+    let (game, live) = walk_live_success(1, 4);
+    assert_eq!(
+        live_score_delta(&game, live),
+        0,
+        "P1 < P2 fails 自分の手札の枚数が相手より多い場合"
+    );
 }
