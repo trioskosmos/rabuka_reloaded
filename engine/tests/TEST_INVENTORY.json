@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T04:48:06.923925+00:00",
+  "generated_at": "2026-12-09T04:52:50.735127+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1184,
-  "n_tests": 5205,
+  "n_files": 1185,
+  "n_tests": 5209,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 984,
+  "trigger_driven_count": 985,
   "direct_asserted_count": 1097,
-  "behavioural_count": 984,
+  "behavioural_count": 985,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -498,9 +498,6 @@
     ],
     "596": [
       "PL!SP-bp4-021/常時"
-    ],
-    "604": [
-      "PL!SP-bp4-028/ライブ開始時"
     ],
     "605": [
       "PL!SP-bp5-111/起動"
@@ -1295,12 +1292,18 @@
       "rows": []
     },
     "blind_phase_stepping": {
-      "count": 1,
+      "count": 2,
       "rows": [
         {
           "file": "engine/tests/test_modules/characterization/zero_tested_action_types_test.rs",
           "test": "natsumi_sunshine_paying_nothing_grants_no_score",
           "line": 346,
+          "detail": ""
+        },
+        {
+          "file": "engine/tests/test_modules/effects/score/card_score/energy_state_live_start_score_pl_sp_bp4_028_l_real_walk_test.rs",
+          "test": "daisuki_ignores_the_opponents_active_energy",
+          "line": 104,
           "detail": ""
         }
       ]
@@ -1707,7 +1710,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5205,
+  "n_test_fns_parsed": 5209,
   "abilities": [
     {
       "idx": 0,
@@ -48505,17 +48508,24 @@
       "base": "PL!SP-bp4-028",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/score/card_score/energy_state_live_start_score_pl_sp_bp4_028_l_real_walk_test.rs",
         "engine/tests/test_modules/effects/score/per_card/energy_state_condition_active_energy_gate_test.rs"
       ],
       "covering_tests": [
+        "daisuki_grants_nothing_when_every_energy_is_wait",
+        "daisuki_grants_nothing_with_no_energy_at_all",
+        "daisuki_grants_plus_one_score_at_a_real_live_start_when_active_energy_exists",
+        "daisuki_ignores_the_opponents_active_energy",
         "daisuki_opponent_active_does_not_satisfy_self",
         "daisuki_score_not_added_when_no_active_energy",
         "daisuki_score_plus_one_when_active_energy_exists",
@@ -48524,13 +48534,17 @@
         "sumire_toggling_active_recalculates",
         "sumire_with_one_active_energy_gains_two_hearts"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 11,
       "direct_tests": [
+        "daisuki_grants_nothing_when_every_energy_is_wait",
+        "daisuki_grants_nothing_with_no_energy_at_all",
+        "daisuki_grants_plus_one_score_at_a_real_live_start_when_active_energy_exists",
+        "daisuki_ignores_the_opponents_active_energy",
         "daisuki_opponent_active_does_not_satisfy_self",
         "daisuki_score_not_added_when_no_active_energy",
         "daisuki_score_plus_one_when_active_energy_exists"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

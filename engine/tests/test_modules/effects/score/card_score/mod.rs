@@ -3,6 +3,7 @@
 pub mod all_blade_yell_live_success_live_score_q192_test;
 pub mod aqours_heart04_threshold_score_pl_s_pb1_020_l_test;
 pub mod distinct_waitroom_lives_pl_n_bp4_028_l_test;
+pub mod energy_state_live_start_score_pl_sp_bp4_028_l_real_walk_test;
 pub mod energy_threshold_score_pl_sp_sd1_026_sd_srl_test;
 pub mod liella_heart_total_score_test;
 pub mod live_start_center_cost_comparison_live_score_test;

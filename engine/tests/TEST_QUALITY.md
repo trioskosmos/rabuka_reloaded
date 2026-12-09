@@ -152,13 +152,14 @@ _prompts answered by ORDINAL position (if step <= 2 { select 2 cards }) instead 
 
 None.
 
-## blind_phase_stepping (1)
+## blind_phase_stepping (2)
 
 _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or losing a step silently shifts the window the test thinks it is standing in; step to the phase by name instead_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
 | `engine/tests/test_modules/characterization/zero_tested_action_types_test.rs` | `natsumi_sunshine_paying_nothing_grants_no_score` | 346 |  |
+| `engine/tests/test_modules/effects/score/card_score/energy_state_live_start_score_pl_sp_bp4_028_l_real_walk_test.rs` | `daisuki_ignores_the_opponents_active_energy` | 104 |  |
 
 ## similar_cards (58)
 

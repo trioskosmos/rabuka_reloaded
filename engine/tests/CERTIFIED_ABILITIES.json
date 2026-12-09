@@ -1190,6 +1190,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時 optional hand-discard -> choose a heart colour, another 虹ヶ咲 member gains it. Real live-start walk; the CHOSEN colour (heart04 via SelectHeartColor option 3) is the one granted and heart01 stays 0, so the selection is not a default; 「このメンバー以外」 keeps かすみ off her own target list"
+    },
+    "604": {
+      "card_no": "PL!SP-bp4-028-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "1a0555bd4c5d404bc88a57b87885d55a393e14f6a167b7ac988801b67618cc8a",
+      "engine": {
+        "engine/src/ability/condition/state.rs": "ba8f4b117f678b310c97f3916fd94571cc28267f7955a5b5b3b72ab6a840b580",
+        "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/card_score/energy_state_live_start_score_pl_sp_bp4_028_l_real_walk_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 アクティブ状態の自分のエネルギーがある場合 -> this live +1 score. Driven from a real FirstAttackerPerformance pass with the live set via set_live_card; boundaries: all energy WAIT -> 0, no energy -> 0, opponent-only ACTIVE energy -> 0"
     }
   }
 }
