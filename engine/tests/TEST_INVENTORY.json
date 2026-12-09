@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T05:35:18.715408+00:00",
+  "generated_at": "2026-12-09T05:40:31.632094+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1189,
-  "n_tests": 5221,
+  "n_files": 1190,
+  "n_tests": 5226,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 999,
+  "trigger_driven_count": 1000,
   "direct_asserted_count": 1097,
-  "behavioural_count": 999,
+  "behavioural_count": 1000,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -428,9 +428,6 @@
     ],
     "464": [
       "PL!N-bp7-002/登場"
-    ],
-    "466": [
-      "PL!N-bp7-005/登場"
     ],
     "467": [
       "PL!N-bp7-008/登場"
@@ -1679,7 +1676,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5221,
+  "n_test_fns_parsed": 5226,
   "abilities": [
     {
       "idx": 0,
@@ -39157,36 +39154,49 @@
       "base": "PL!N-bp7-005",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/choice/selection_filter/debut_distinct_diverdiva_choice_pl_n_bp7_005_test.rs",
         "engine/tests/test_modules/effects/state/per_card/ai_debut_choice_activate_energy_or_under_member_test.rs"
       ],
       "covering_tests": [
+        "a_non_diverdiva_partner_does_not_open_the_choice",
         "ai_condition_fails_with_duplicate_name",
         "ai_condition_fails_with_one_diverdiva",
         "ai_option_0_activates_two_energy",
         "ai_option_1_places_energy_under_nijigasaki_member",
         "ai_option_1_selects_non_first_nijigasaki_target",
         "ai_option_1_with_no_energy_cards_offers_no_target_resolution",
-        "ai_two_distinct_diverdiva_offers_choice"
+        "ai_two_distinct_diverdiva_offers_choice",
+        "choosing_the_energy_option_activates_exactly_two",
+        "choosing_the_under_member_option_places_energy_under_a_niji_member",
+        "distinct_diverdiva_names_open_the_choice",
+        "two_copies_of_the_same_name_do_not_open_the_choice"
       ],
-      "covering_test_count": 7,
+      "covering_test_count": 12,
       "direct_tests": [
+        "a_non_diverdiva_partner_does_not_open_the_choice",
         "ai_condition_fails_with_duplicate_name",
         "ai_condition_fails_with_one_diverdiva",
         "ai_option_0_activates_two_energy",
         "ai_option_1_places_energy_under_nijigasaki_member",
         "ai_option_1_selects_non_first_nijigasaki_target",
         "ai_option_1_with_no_energy_cards_offers_no_target_resolution",
-        "ai_two_distinct_diverdiva_offers_choice"
+        "ai_two_distinct_diverdiva_offers_choice",
+        "choosing_the_energy_option_activates_exactly_two",
+        "choosing_the_under_member_option_places_energy_under_a_niji_member",
+        "distinct_diverdiva_names_open_the_choice",
+        "two_copies_of_the_same_name_do_not_open_the_choice"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

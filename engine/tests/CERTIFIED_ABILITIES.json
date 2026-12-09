@@ -1290,6 +1290,27 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ成功時: place 2 energy from the energy DECK into the zone in WAIT state (they skip the next Active phase, Q280). Driven as a side effect of the same real live walk; the fixture asserts exactly +2 zone cards, and the empty-deck cases pin that it is a no-op with nothing to place"
+    },
+    "466": {
+      "card_no": "PL!N-bp7-005-P",
+      "trigger": "登場",
+      "ir_hash": "9a8c1091640cf4fc7cccd75c378ca681ca9da80c17c815e2c7083ffa2e9d1dbf",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/effects/choice.rs": "00ecb6fbb97306b67d0a348e325866b0a9a5132724821afa32f45be2fe9a387b",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/choice/selection_filter/debut_distinct_diverdiva_choice_pl_n_bp7_005_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "登場: 2+ distinct-NAME DiverDiva members -> choice of (activate 2 energy | energy from energy deck UNDER a 虹ヶ咲 member). Real play_to_stage dispatch. Distinct-name clause pinned by 愛 + a second 愛 print (one name -> no prompt); unit clause by a μ's partner; option 1 asserted to place UNDER a member and NOT into the energy zone"
     }
   }
 }
