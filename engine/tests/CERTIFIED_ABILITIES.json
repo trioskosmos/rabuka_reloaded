@@ -1331,6 +1331,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "自動 ターン2回: any baton-touch ARRIVAL on my stage (self OR another member) -> draw 1. Real play_to_stage_baton dispatches; both OR arms asserted separately, plain placement into an empty area draws nothing, and the third arrival in the same turn draws nothing (use limit)"
+    },
+    "709": {
+      "card_no": "PL!-bp6-022-L",
+      "trigger": "常時",
+      "ir_hash": "8a0ce6d1c45cb55df71299d58cb29921bc4c4234475117149449ccb97e0900e1",
+      "engine": {
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
+        "engine/src/ability/effects/required_hearts.rs": "dded6ae918e7bef64eab333ec680b8585d6c5012ad8c2852e701d76af083cf58"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/success_zone_mus_score_five_reduces_heart00_pl_bp6_022_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "常時 in MY success live zone: mu's lives with ORIGINAL score >=5 lose 2 heart00 from their required hearts, non-stackable. Score boundary pinned from both sides (score 6 reduced, score 2 untouched), a score-6 NON-mu's live untouched (so the series filter is proven, not vacuous), named colours heart01/heart06 unchanged"
     }
   }
 }

@@ -12,4 +12,5 @@ pub mod modify_required_hearts_exclude_heart_test;
 pub mod modify_required_hearts_global_test;
 pub mod required_hearts_stacking_and_hostile_edges_test;
 pub mod rina_debut_opponent_live_card_heart_increase_test;
+pub mod success_zone_mus_score_five_reduces_heart00_pl_bp6_022_test;
 pub mod wonder_zone_center_heart03_required_hearts_test;

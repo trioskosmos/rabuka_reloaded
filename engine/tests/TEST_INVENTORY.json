@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T05:51:02.529906+00:00",
+  "generated_at": "2026-12-09T05:59:08.670979+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1191,
-  "n_tests": 5230,
+  "n_files": 1192,
+  "n_tests": 5234,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1009,
     "L2": 88
   },
-  "trigger_driven_count": 1001,
+  "trigger_driven_count": 1002,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1001,
+  "behavioural_count": 1002,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -488,9 +488,6 @@
     ],
     "705": [
       "PL!-bp6-019/常時"
-    ],
-    "709": [
-      "PL!-bp6-022/常時"
     ],
     "718": [
       "PL!-bp8-019/ライブ開始時"
@@ -1673,7 +1670,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5230,
+  "n_test_fns_parsed": 5234,
   "abilities": [
     {
       "idx": 0,
@@ -55878,22 +55875,28 @@
       "base": "PL!-bp6-022",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/conditional/zone_source/debut_reveal_success_zone_replacement_q256_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/live_phase_success_zone_replacement_q256_test.rs",
-        "engine/tests/test_modules/effects/cost_mod/required_hearts/modify_required_hearts_13key_test.rs"
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/modify_required_hearts_13key_test.rs",
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/success_zone_mus_score_five_reduces_heart00_pl_bp6_022_test.rs"
       ],
       "covering_tests": [
+        "a_live_with_original_score_below_five_is_not_reduced",
+        "a_non_mus_live_is_not_reduced",
         "activator_not_in_success_zone_does_nothing",
         "as_long_as_expiration_on_zone_exit",
         "debut_reveal_success_zone_replacement_preserves_target_identity_pl_bp6_022_l",
+        "dreamin_in_the_success_zone_reduces_heart00_by_two",
         "high_score_mus_live_gets_heart_reduction",
         "live_phase_declined_replacement_places_original_in_success_zone",
         "live_phase_no_valid_replacement_places_original_in_success_zone",
@@ -55917,15 +55920,16 @@
         "non_mus_high_score_gets_no_reduction",
         "non_stackable_duplicate_cards",
         "p1_activator_does_not_affect_p2",
-        "p2_activator_respects_group_filter",
-        "p2_activator_respects_score_threshold",
-        "p2_activator_targets_p2_not_p1"
+        "p2_activator_respects_group_filter"
       ],
-      "covering_test_count": 29,
+      "covering_test_count": 33,
       "direct_tests": [
+        "a_live_with_original_score_below_five_is_not_reduced",
+        "a_non_mus_live_is_not_reduced",
         "activator_not_in_success_zone_does_nothing",
         "as_long_as_expiration_on_zone_exit",
         "debut_reveal_success_zone_replacement_preserves_target_identity_pl_bp6_022_l",
+        "dreamin_in_the_success_zone_reduces_heart00_by_two",
         "high_score_mus_live_gets_heart_reduction",
         "live_phase_success_zone_replacement_filters_multiple_waitroom_targets",
         "live_phase_success_zone_replacement_preserves_target_identity_pl_bp6_022_l",
@@ -55938,9 +55942,10 @@
         "p1_activator_does_not_affect_p2",
         "p2_activator_respects_group_filter",
         "p2_activator_respects_score_threshold",
-        "p2_activator_targets_p2_not_p1"
+        "p2_activator_targets_p2_not_p1",
+        "two_copies_do_not_stack_the_reduction"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -66905,10 +66910,13 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/success_zone_mus_score_five_reduces_heart00_pl_bp6_022_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/awakening_promise_per_recycled_energy_grants_hearts_pl_n_bp3_025_l_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs"
       ],
       "covering_tests": [
+        "a_live_with_original_score_below_five_is_not_reduced",
+        "a_non_mus_live_is_not_reduced",
         "a_preexisting_energy_deck_card_is_not_counted",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
@@ -66924,6 +66932,7 @@
         "ayumu_bp3n_q157_wait_energy_placed_under",
         "baton_touch_recycles_owner_under_energy",
         "declining_the_step_grants_no_hearts",
+        "dreamin_in_the_success_zone_reduces_heart00_by_two",
         "kasumi_debut_place_two_energy_under",
         "kasumi_debut_skip_optional_no_energy_moved",
         "kasumi_q184_under_energy_not_counted_in_zone",
@@ -66935,13 +66944,11 @@
         "live_start_without_under_energy_grants_no_heart01",
         "member_with_under_energy_moving_to_hand_recycles_energy",
         "recycling_one_energy_grants_heart02_three",
-        "recycling_three_energy_grants_heart02_nine",
-        "recycling_two_energy_grants_heart02_six",
-        "reveal_same_name_under_then_live_start_grants_one_heart05_and_four_cost",
-        "rina_debit_triggers_with_target_in_discard"
+        "recycling_three_energy_grants_heart02_nine"
       ],
-      "covering_test_count": 42,
+      "covering_test_count": 46,
       "direct_tests": [
+        "a_non_mus_live_is_not_reduced",
         "a_preexisting_energy_deck_card_is_not_counted",
         "awakening_move_1_of_2",
         "awakening_move_all_energy",
@@ -66951,7 +66958,7 @@
         "declining_the_step_grants_no_hearts",
         "recycling_two_energy_grants_heart02_six"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
