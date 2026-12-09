@@ -1110,6 +1110,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時 optional discard-1 -> one blade until live end. Real seven-pass live-start walk; pay grants exactly +1, decline keeps 0 and hand intact, same-zone non-holder gains none."
+    },
+    "342": {
+      "card_no": "PL!-pb1-030-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "ecdf62204fc93178d1037513206511a7833cf421b5fea88409e31670bcfaac69",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/live_success_distinct_bibi_names_recover_bibi_member_pl_pb1_030_l_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "LiveSuccess recover: >=2 DISTINCT-name BiBi members on stage -> 1 BiBi member waitroom->hand; positive drives a real live into success_live_card_zone, negatives pin the 2-member threshold, the distinct-name clause (3 copies of 西木野真姫) and the unit clause (3 non-BiBi), plus a non-BiBi waitroom card that must stay put"
     }
   }
 }

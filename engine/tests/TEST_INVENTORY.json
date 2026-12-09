@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T04:27:35.324404+00:00",
+  "generated_at": "2026-12-09T04:34:32.599953+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1181,
-  "n_tests": 5190,
+  "n_files": 1182,
+  "n_tests": 5194,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 980,
+  "trigger_driven_count": 981,
   "direct_asserted_count": 1097,
-  "behavioural_count": 980,
+  "behavioural_count": 981,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -431,9 +431,6 @@
     ],
     "337": [
       "PL!-pb1-017/登場"
-    ],
-    "342": [
-      "PL!-pb1-030/ライブ成功時"
     ],
     "347": [
       "PL!-pb2-003/ライブ開始時"
@@ -1318,7 +1315,7 @@
       ]
     },
     "similar_cards": {
-      "count": 57,
+      "count": 58,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/boundary_batch3_test.rs",
@@ -1433,6 +1430,12 @@
           "test": "<file>",
           "line": 1,
           "detail": "PL!S-bp2-011-N, PL!S-pb1-011-N"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/recover/to_hand/live_success_distinct_bibi_names_recover_bibi_member_pl_pb1_030_l_test.rs",
+          "test": "<file>",
+          "line": 1,
+          "detail": "PL!-bp3-015-N, PL!-bp4-015-N"
         },
         {
           "file": "engine/tests/test_modules/effects/score/card_score/success_count_revealed_score_live_pl_sp_bp5_023_l_test.rs",
@@ -1713,7 +1716,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5190,
+  "n_test_fns_parsed": 5194,
   "abilities": [
     {
       "idx": 0,
@@ -29961,6 +29964,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ成功時",
         "ライブ開始時"
       ],
       "trigger_path_verified": true,
@@ -29971,7 +29975,8 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs",
-        "engine/tests/test_modules/effects/gain/hearts/constants/success_zone_subunit_constant_heart_test.rs"
+        "engine/tests/test_modules/effects/gain/hearts/constants/success_zone_subunit_constant_heart_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/live_success_distinct_bibi_names_recover_bibi_member_pl_pb1_030_l_test.rs"
       ],
       "covering_tests": [
         "cutie_panther_live_start_no_wait_opponent_no_reduction",
@@ -29981,6 +29986,7 @@
         "kanan_live_success_timing",
         "mijuku_dreamer_no_refresh_no_bonus",
         "mijuku_dreamer_refresh_via_mill_gets_bonus",
+        "one_bibi_name_does_not_recover",
         "success_zone_bibi_live_grants_heart06_only_while_present",
         "success_zone_lilywhite_live_grants_heart01_only_while_present",
         "success_zone_printemps_live_grants_heart03_only_while_present",
@@ -29992,14 +29998,21 @@
         "tiny_stars_duplicate_keke_select_second",
         "tiny_stars_kanon_only",
         "tiny_stars_keke_only",
-        "tiny_stars_none"
+        "tiny_stars_none",
+        "two_copies_of_the_same_bibi_name_do_not_recover",
+        "two_distinct_bibi_names_recover_one_bibi_member",
+        "two_non_bibi_names_do_not_recover"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 23,
       "direct_tests": [
         "cutie_panther_live_start_no_wait_opponent_no_reduction",
-        "cutie_panther_live_start_reduce_hearts"
+        "cutie_panther_live_start_reduce_hearts",
+        "one_bibi_name_does_not_recover",
+        "two_copies_of_the_same_bibi_name_do_not_recover",
+        "two_distinct_bibi_names_recover_one_bibi_member",
+        "two_non_bibi_names_do_not_recover"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30023,16 +30036,19 @@
       "base": "PL!-pb1-030",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs",
-        "engine/tests/test_modules/effects/gain/hearts/constants/success_zone_subunit_constant_heart_test.rs"
+        "engine/tests/test_modules/effects/gain/hearts/constants/success_zone_subunit_constant_heart_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/live_success_distinct_bibi_names_recover_bibi_member_pl_pb1_030_l_test.rs"
       ],
       "covering_tests": [
         "cutie_panther_live_start_no_wait_opponent_no_reduction",
@@ -30042,6 +30058,7 @@
         "kanan_live_success_timing",
         "mijuku_dreamer_no_refresh_no_bonus",
         "mijuku_dreamer_refresh_via_mill_gets_bonus",
+        "one_bibi_name_does_not_recover",
         "success_zone_bibi_live_grants_heart06_only_while_present",
         "success_zone_lilywhite_live_grants_heart01_only_while_present",
         "success_zone_printemps_live_grants_heart03_only_while_present",
@@ -30053,14 +30070,21 @@
         "tiny_stars_duplicate_keke_select_second",
         "tiny_stars_kanon_only",
         "tiny_stars_keke_only",
-        "tiny_stars_none"
+        "tiny_stars_none",
+        "two_copies_of_the_same_bibi_name_do_not_recover",
+        "two_distinct_bibi_names_recover_one_bibi_member",
+        "two_non_bibi_names_do_not_recover"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 23,
       "direct_tests": [
         "cutie_panther_live_start_no_wait_opponent_no_reduction",
-        "cutie_panther_live_start_reduce_hearts"
+        "cutie_panther_live_start_reduce_hearts",
+        "one_bibi_name_does_not_recover",
+        "two_copies_of_the_same_bibi_name_do_not_recover",
+        "two_distinct_bibi_names_recover_one_bibi_member",
+        "two_non_bibi_names_do_not_recover"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
