@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T09:59:47.225000+00:00",
+  "generated_at": "2026-12-09T10:03:56.568805+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1198,
-  "n_tests": 5275,
+  "n_files": 1200,
+  "n_tests": 5276,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1010,
     "L2": 87
   },
-  "trigger_driven_count": 1013,
+  "trigger_driven_count": 1014,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1013,
+  "behavioural_count": 1014,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -536,9 +536,6 @@
     ],
     "891": [
       "PL!N-bp7-013/登場"
-    ],
-    "903": [
-      "PL!N-bp7-031/ライブ成功時"
     ],
     "929": [
       "PL!N-sd2-006/ライブ開始時"
@@ -1654,7 +1651,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5275,
+  "n_test_fns_parsed": 5276,
   "abilities": [
     {
       "idx": 0,
@@ -69487,14 +69484,17 @@
       "base": "PL!N-bp7-031",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/per_card/live_success_like_a_treasure_mill_three_real_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_add_one_niji_live_among_cards_moved_to_hand_plus_score_test.rs"
       ],
       "covering_tests": [
@@ -69510,9 +69510,10 @@
         "like_a_treasure_real_mill_decline_nothing",
         "like_a_treasure_real_mill_no_niji_does_not_fire",
         "like_a_treasure_skip_adds_nothing",
-        "like_a_treasure_turn_limit_fires_once"
+        "like_a_treasure_turn_limit_fires_once",
+        "live_success_mills_exactly_the_three_deck_top_cards"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 14,
       "direct_tests": [
         "like_a_treasure_accept_adds_niji_live_and_scores",
         "like_a_treasure_duplicate_niji_copies_add_one",
@@ -69526,9 +69527,10 @@
         "like_a_treasure_real_mill_decline_nothing",
         "like_a_treasure_real_mill_no_niji_does_not_fire",
         "like_a_treasure_skip_adds_nothing",
-        "like_a_treasure_turn_limit_fires_once"
+        "like_a_treasure_turn_limit_fires_once",
+        "live_success_mills_exactly_the_three_deck_top_cards"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -69552,6 +69554,7 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ成功時",
         "自動"
       ],
       "trigger_path_verified": true,
@@ -69561,6 +69564,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/deck_order/per_card/live_success_like_a_treasure_mill_three_real_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_add_one_niji_live_among_cards_moved_to_hand_plus_score_test.rs"
       ],
       "covering_tests": [
@@ -69576,9 +69580,10 @@
         "like_a_treasure_real_mill_decline_nothing",
         "like_a_treasure_real_mill_no_niji_does_not_fire",
         "like_a_treasure_skip_adds_nothing",
-        "like_a_treasure_turn_limit_fires_once"
+        "like_a_treasure_turn_limit_fires_once",
+        "live_success_mills_exactly_the_three_deck_top_cards"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 14,
       "direct_tests": [
         "like_a_treasure_accept_adds_niji_live_and_scores",
         "like_a_treasure_duplicate_niji_copies_add_one",
@@ -69592,9 +69597,10 @@
         "like_a_treasure_real_mill_decline_nothing",
         "like_a_treasure_real_mill_no_niji_does_not_fire",
         "like_a_treasure_skip_adds_nothing",
-        "like_a_treasure_turn_limit_fires_once"
+        "like_a_treasure_turn_limit_fires_once",
+        "live_success_mills_exactly_the_three_deck_top_cards"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
