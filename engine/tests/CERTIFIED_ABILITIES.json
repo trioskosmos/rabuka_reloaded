@@ -1064,6 +1064,52 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時: wait one opponent member cost<=2. Real live-start walk; cost-2 boundary waited, cost-4/5 out-of-range members are the distractors."
+    },
+    "230": {
+      "card_no": "PL!N-sd1-004-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "0e839c9e7dec95824ab534171cfb5837f3e05ff1ca9094fe5ff90d142e847e4f",
+      "engine": {
+        "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
+        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_discard_self_blades_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 optional discard-1 -> two blades until live end. Real seven-pass live-start walk; pay grants exactly +2, decline keeps 0 and hand intact, same-zone non-holder gains none."
+    },
+    "441": {
+      "card_no": "PL!N-bp1-005-P",
+      "trigger": "ライブ開始時",
+      "ir_hash": "4a80d53991f1f9e1e899595c25a362ecfdd9bfa7e789cd9c3996d7b8f716f435",
+      "engine": {
+        "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
+        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/ability/cost/handlers.rs": "f08729f4e4e89721adedcae0b34d5c95cf2faa6981e2dbeea41606bfaa8bf609",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_discard_self_blades_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "ライブ開始時 optional discard-1 -> one blade until live end. Real seven-pass live-start walk; pay grants exactly +1, decline keeps 0 and hand intact, same-zone non-holder gains none."
     }
   }
 }

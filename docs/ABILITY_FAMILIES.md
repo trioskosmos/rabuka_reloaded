@@ -196,15 +196,15 @@ Triggers: ライブ開始時 — 69/69 L0-covered.
 | `PL!SP-bp2-009` | L2+choice | 34 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分の手札2枚につき、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!S-bp5-022` | L2+choice | 34 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる、このターン中にエリアを移動したメンバーは{{icon_blade.png/ブレード}}を得る。 |
 | `LL-bp3-001` | L2+choice | 32 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}{{icon_energy.png/E}}{{icon_energy.png/E}}{{icon_energy.png/E}}{{icon_energy.png/E}} |
+| `PL!N-sd1-004` | L2+choice | 31 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!-bp4-024` | L2+choice | 30 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる『μ's』のメンバー1人は、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!S-PR-013` | L2+choice | 30 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}} |
 | `PL!HS-sd1-020` | L2+choice | 29 | {{live_start.png/ライブ開始時}}手札の『蓮ノ空』のメンバーカードを3枚まで控え室に置いてもよい：ライブ終了時まで、自分のステージのメンバー1人は、これにより控え室に置いたカード1枚につき、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!HS-bp5-006` | L2+choice | 27 | {{live_start.png/ライブ開始時}}手札の同じグループ名を持つカード2枚を控え室に置いてもよい：ライブ終了時まで、{{heart_01.png/heart01}}{{heart_01.png/heart01}}を得る。 |
-| `PL!N-sd1-004` | L2+choice | 27 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
+| `PL!N-bp1-005` | L2+choice | 23 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `LL-bp5-002` | L2+choice | 21 | {{live_start.png/ライブ開始時}}自分のステージにグループ名がそれぞれ異なるメンバーが3人以上いる場合、ライブ終了時まで、自分のセンターエリアにいるメンバーは{{icon_all.png/ハート}}を得る。 |
 | `PL!N-bp7-025` | L2+choice | 20 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる『虹ヶ咲』のメンバー1人は、{{icon_blade.png/ブレード}}を得る。 |
 | `LL-bp6-001` | L2+choice | 20 | {{live_start.png/ライブ開始時}}手札の「南 ことり」と「黒澤ダイヤ」と「徒町小鈴」を、好きな枚数控え室に置いてもよい：ライブ終了時まで、これにより控え室に置いたそれらのカードが持つハートの色1つにつき、その色のハートを1つずつ得る。 |
-| `PL!N-bp1-005` | L2+choice | 19 | {{live_start.png/ライブ開始時}}手札を1枚控え室に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!SP-bp4-024` | L2+choice | 17 | {{live_start.png/ライブ開始時}}自分のステージの左サイドエリアにいる『Liella!』のメンバーが{{heart_02.png/heart02}}を3つ以上持つ場合、そのメンバーは、ライブ終了時まで、{{icon_blade.png/ブレード |
 | `PL!SP-sd2-025` | L2+choice | 17 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる、このターン中にエリアを移動したすべての『Liella!』のメンバーは、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!-pb2-010` | L2+choice | 16 | {{live_start.png/ライブ開始時}}ライブ終了時まで、自分のステージにいる、このターン中に自分の『Printemps』のカードの効果によってウェイト状態からアクティブにしていたメンバー1人につき、{{icon_blade.png/ブレード}}を得 |

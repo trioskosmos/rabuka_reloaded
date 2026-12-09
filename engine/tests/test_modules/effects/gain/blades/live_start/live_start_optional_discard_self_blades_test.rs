@@ -1,3 +1,5 @@
+//! @covers PL!N-sd1-004 trigger = ライブ開始時
+//! @covers PL!N-bp1-005 trigger = ライブ開始時
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
 
@@ -114,4 +116,147 @@ fn pay_optional_discard_stopping_on_empty_hand(game: &mut TestGame) {
             _ => panic!("unreachable: no other prompt kind is expected here"),
         }
     }
+}
+
+/// Walk the same seven real phases into ライブ開始時, but decline the optional
+/// discard. The engine raises `SelectAutoAbility` and then a skippable
+/// `SelectCard` for the hand cost; both must be answered, and an empty
+/// selection on the card prompt is the decline.
+fn drive_live_start_declining_optional(game: &mut TestGame) {
+    for _ in 0..7 {
+        game.pass();
+        let mut guard = 0;
+        while game.has_pending_choice() && guard < 30 {
+            guard += 1;
+            let kind = game.pending_choice_type().unwrap_or_default();
+            assert!(
+                kind == "SelectAutoAbility" || kind == "SelectCard",
+                "unexpected prompt while declining the optional cost: {}",
+                game.pending_choice_summary()
+            );
+            game.select_indices(&[]);
+        }
+        assert!(guard < 30, "the live-start prompt must resolve");
+    }
+}
+
+#[test]
+fn live_start_optional_discard_declined_keeps_zero_blades() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let rin = game.id("PL!N-sd1-004-SD");
+    let fid = game.id_ref("PL!-sd1-010-SD");
+    game.state.player1.stage.stage[1] = rin;
+    fill_both_main_decks(&mut game, fid);
+    let hf = game.new_id("PL!-sd1-010-SD");
+    game.add_to_hand(hf);
+    game.give_energy(10);
+    let waitroom_before = game.state.player1.waitroom.cards.len();
+
+    drive_live_start_declining_optional(&mut game);
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(rin),
+        0,
+        "declining the optional discard must not grant the two blades"
+    );
+    assert_eq!(
+        game.state.player1.waitroom.cards.len(),
+        waitroom_before,
+        "declined cost must not move a hand card"
+    );
+    assert!(
+        game.state.player1.hand.cards.contains(&hf),
+        "the card offered for the optional cost stays in hand"
+    );
+}
+
+#[test]
+fn live_start_optional_discard_only_buffs_the_ability_holder() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let rin = game.id("PL!N-sd1-004-SD");
+    let other = game.id_ref("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [other, rin, -1];
+    fill_both_main_decks(&mut game, other);
+    let hf = game.new_id("PL!-sd1-010-SD");
+    game.add_to_hand(hf);
+    game.give_energy(10);
+
+    for _ in 0..7 {
+        game.pass();
+        pay_optional_discard_stopping_on_empty_hand(&mut game);
+    }
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(rin),
+        2,
+        "the ability holder gains both blades"
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(other),
+        0,
+        "a same-zone member without the ability must not gain a blade"
+    );
+}
+
+#[test]
+fn live_start_one_blade_declined_keeps_zero_blades() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let member = game.id("PL!N-bp1-005-R");
+    let fid = game.id_ref("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [-1, member, -1];
+    fill_both_main_decks(&mut game, fid);
+    let hf = game.new_id("PL!-sd1-010-SD");
+    game.add_to_hand(hf);
+    game.give_energy(15);
+    let waitroom_before = game.state.player1.waitroom.cards.len();
+
+    drive_live_start_declining_optional(&mut game);
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(member),
+        0,
+        "declining the optional discard must not grant the single blade"
+    );
+    assert_eq!(
+        game.state.player1.waitroom.cards.len(),
+        waitroom_before,
+        "declined cost must not move a hand card"
+    );
+    assert!(game.state.player1.hand.cards.contains(&hf));
+}
+
+#[test]
+fn live_start_one_blade_only_buffs_the_ability_holder() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let member = game.id("PL!N-bp1-005-R");
+    let other = game.id_ref("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [other, member, -1];
+    fill_both_main_decks(&mut game, other);
+    let hf = game.new_id("PL!-sd1-010-SD");
+    game.add_to_hand(hf);
+    game.give_energy(15);
+
+    for _ in 0..7 {
+        game.pass();
+        pay_optional_costs_selecting_last_hand_card(&mut game);
+    }
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(member),
+        1,
+        "the ability holder gains the single blade"
+    );
+    assert_eq!(
+        game.state.mods.get_blade_modifier(other),
+        0,
+        "a same-zone member without the ability must not gain a blade"
+    );
 }

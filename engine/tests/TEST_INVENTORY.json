@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T04:20:57.415827+00:00",
+  "generated_at": "2026-12-09T04:27:35.324404+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1181,
-  "n_tests": 5186,
+  "n_tests": 5190,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 978,
+  "trigger_driven_count": 980,
   "direct_asserted_count": 1097,
-  "behavioural_count": 978,
+  "behavioural_count": 980,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -411,9 +411,6 @@
     "220": [
       "PL!N-bp5-003/起動"
     ],
-    "230": [
-      "PL!N-sd1-004/ライブ開始時"
-    ],
     "247": [
       "PL!SP-bp2-024/ライブ成功時"
     ],
@@ -450,9 +447,6 @@
     "427": [
       "PL!HS-pb1-010/ライブ開始時",
       "PL!HS-pb1-010/登場"
-    ],
-    "441": [
-      "PL!N-bp1-005/ライブ開始時"
     ],
     "446": [
       "PL!N-bp3-002/ライブ開始時"
@@ -1719,7 +1713,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5186,
+  "n_test_fns_parsed": 5190,
   "abilities": [
     {
       "idx": 0,
@@ -21865,10 +21859,12 @@
       "base": "PL!N-sd1-004",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -21885,8 +21881,12 @@
         "emma_only_one_member_milled_no_heart04",
         "emma_three_distinct_colors_gains_heart04",
         "emma_two_distinct_colors_gains_heart04",
+        "live_start_one_blade_declined_keeps_zero_blades",
+        "live_start_one_blade_only_buffs_the_ability_holder",
+        "live_start_optional_discard_declined_keeps_zero_blades",
         "live_start_optional_discard_gains_exactly_one_self_blade",
         "live_start_optional_discard_moves_one_hand_card_and_gains_two_self_blades",
+        "live_start_optional_discard_only_buffs_the_ability_holder",
         "q271_ab0_niji_member_gains_blade",
         "q271_ab0_non_niji_member_no_blade",
         "q271_ab1_member_plus_live_no_score",
@@ -21904,16 +21904,17 @@
         "q272_discard_one_grants_blade_to_one",
         "q272_non_niji_member_not_selectable",
         "q272_same_member_not_selectable_twice",
-        "q272_skip_discard_no_blade",
-        "q272_two_distinct_members_each_gain_blade"
+        "q272_skip_discard_no_blade"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 31,
       "direct_tests": [
         "emma_all_one_color_no_heart04",
         "emma_only_one_member_milled_no_heart04",
         "emma_three_distinct_colors_gains_heart04",
         "emma_two_distinct_colors_gains_heart04",
+        "live_start_optional_discard_declined_keeps_zero_blades",
         "live_start_optional_discard_moves_one_hand_card_and_gains_two_self_blades",
+        "live_start_optional_discard_only_buffs_the_ability_holder",
         "q271_ab0_niji_member_gains_blade",
         "q272_discard_one_grants_blade_to_one",
         "q272_non_niji_member_not_selectable",
@@ -21921,7 +21922,7 @@
         "q272_skip_discard_no_blade",
         "q272_two_distinct_members_each_gain_blade"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -37407,10 +37408,12 @@
       "base": "PL!N-bp1-005",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -37423,8 +37426,12 @@
         "debut_both_waitrooms_member_restore_shrinks_own_waitroom",
         "exactly_twenty_restored_members_meet_recovery_and_blade_threshold_q242",
         "kanon_invalidate_liella_live_start",
+        "live_start_one_blade_declined_keeps_zero_blades",
+        "live_start_one_blade_only_buffs_the_ability_holder",
+        "live_start_optional_discard_declined_keeps_zero_blades",
         "live_start_optional_discard_gains_exactly_one_self_blade",
         "live_start_optional_discard_moves_one_hand_card_and_gains_two_self_blades",
+        "live_start_optional_discard_only_buffs_the_ability_holder",
         "natsumi_sunshine_pay_any_energy_for_score",
         "natsumi_sunshine_paying_nothing_grants_no_score",
         "nineteen_restored_members_grant_neither_recovery_nor_blades_q242",
@@ -37440,8 +37447,10 @@
         "vivid_world_live_phase_blade_and_success",
         "vivid_world_missing_heart_color"
       ],
-      "covering_test_count": 19,
+      "covering_test_count": 23,
       "direct_tests": [
+        "live_start_one_blade_declined_keeps_zero_blades",
+        "live_start_one_blade_only_buffs_the_ability_holder",
         "live_start_optional_discard_gains_exactly_one_self_blade",
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
         "vivid_world_all_heart_colors_present",
@@ -37449,7 +37458,7 @@
         "vivid_world_live_phase_blade_and_success",
         "vivid_world_missing_heart_color"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
