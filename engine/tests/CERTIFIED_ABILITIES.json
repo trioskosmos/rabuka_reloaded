@@ -1391,6 +1391,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "Burn!! ライブ成功時: moves ALL energy under one stage member to the zone WAIT; +1 score iff >=1 moved AND my energy >=10. Boundary 9vs10 pinned; no-move and decline negatives; WAIT-arrival pinned pre-Active-phase."
+    },
+    "170": {
+      "card_no": "PL!SP-bp5-001-R＋",
+      "trigger": "ライブ開始時, 登場",
+      "ir_hash": "e26257a165cf6745d7c4d6a24e02901262a5b2a65a8b7c7a06acd232291390dc",
+      "engine": {
+        "engine/src/turn/phases.rs": "6324345d771729b3903d56a91e2cd0d76cbeed7e84e799f468820c5574d8b607",
+        "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/wait_activation/sp_bp5_choice_energy_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "Kanon bp5-001 dual-trigger optional-E two-line choice (wait opp cost<=4 | draw 1). Debut arm pre-existing; the ライブ開始時 window now walked via real passes with the member placed directly (no debut). Lines exclusive; decline pins the optional cost; wait filter pinned by cost-5 control."
     }
   }
 }

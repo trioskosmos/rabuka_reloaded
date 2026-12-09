@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T06:17:50.320600+00:00",
+  "generated_at": "2026-12-09T06:36:49.132033+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1194,
-  "n_tests": 5242,
+  "n_tests": 5245,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1009,
     "L2": 88
   },
-  "trigger_driven_count": 1004,
+  "trigger_driven_count": 1005,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1004,
+  "behavioural_count": 1005,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -376,10 +376,6 @@
     ],
     "165": [
       "PL!SP-bp4-005/常時"
-    ],
-    "170": [
-      "PL!SP-bp5-001/ライブ開始時",
-      "PL!SP-bp5-001/登場"
     ],
     "184": [
       "PL!SP-bp7-006/登場"
@@ -1664,7 +1660,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5242,
+  "n_test_fns_parsed": 5245,
   "abilities": [
     {
       "idx": 0,
@@ -2035,7 +2031,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause"
       ],
-      "covering_test_count": 635,
+      "covering_test_count": 638,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -16831,11 +16827,12 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
+        "ライブ開始時",
         "登場"
       ],
-      "trigger_path_verified": false,
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -16875,10 +16872,13 @@
         "hareruya_q74_multiname_distinct_counting",
         "kanon_activation_choice_condition_discard_flow"
       ],
-      "covering_test_count": 70,
+      "covering_test_count": 73,
       "direct_tests": [
         "kanon_activation_choice_condition_discard_flow",
         "kanon_activation_choice_condition_wait_option",
+        "live_start_decline_cost_no_effect",
+        "live_start_pay_and_draw",
+        "live_start_pay_and_wait_opponent",
         "sp_bp5_choice_energy_decline_cost_no_effect",
         "sp_bp5_choice_energy_decline_payment_has_no_follow_up_effect",
         "sp_bp5_choice_energy_pay_and_choose_draw",
@@ -16886,7 +16886,7 @@
         "sp_bp5_choice_energy_pay_and_wait_opponent",
         "sp_bp5_choice_energy_waits_only_members_at_or_below_cost_four"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16957,10 +16957,13 @@
         "hareruya_q74_multiname_distinct_counting",
         "kanon_activation_choice_condition_discard_flow"
       ],
-      "covering_test_count": 70,
+      "covering_test_count": 73,
       "direct_tests": [
         "kanon_activation_choice_condition_discard_flow",
         "kanon_activation_choice_condition_wait_option",
+        "live_start_decline_cost_no_effect",
+        "live_start_pay_and_draw",
+        "live_start_pay_and_wait_opponent",
         "sp_bp5_choice_energy_decline_cost_no_effect",
         "sp_bp5_choice_energy_decline_payment_has_no_follow_up_effect",
         "sp_bp5_choice_energy_pay_and_choose_draw",
@@ -16968,7 +16971,7 @@
         "sp_bp5_choice_energy_pay_and_wait_opponent",
         "sp_bp5_choice_energy_waits_only_members_at_or_below_cost_four"
       ],
-      "direct_test_count": 8,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

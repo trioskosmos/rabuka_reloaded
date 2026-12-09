@@ -28,6 +28,14 @@ use rabuka_engine::zones::MemberArea;
 
 const KANON: &str = "PL!SP-bp5-001-R＋";
 
+/// Walk Main → LiveCardSetP1 → LiveCardSetP2 → FirstAttackerPerformance with
+/// real passes so the ライブ開始時 window actually opens (the named idiom the
+/// other dual-trigger window tests use).
+fn advance_to_live_start(game: &mut TestGame) {
+    game.pass();
+    game.pass();
+}
+
 /// Pay the optional E and pick `effect_option` (0 = wait an opponent member,
 /// 1 = draw a card), asserting the identity of both prompts on the way.
 fn pay_and_choose(game: &mut TestGame, effect_option: i16) {
@@ -373,4 +381,147 @@ fn sp_bp5_choice_energy_decline_payment_has_no_follow_up_effect() {
         "the deck card is still on the deck, not consumed by the skip"
     );
     assert!(!game.player().hand.cards.contains(&deck_card));
+}
+
+// ── ライブ開始時 window ──────────────────────────────────────────────
+//
+// The card is DUAL trigger (登場 + ライブ開始時, same clause). The tests above
+// only drive the 登場 arm through a real play; the baseline tracks the two
+// triggers separately, so this half is walked through a real live start —
+// Main → LiveCardSetP1 → LiveCardSetP2 → FirstAttackerPerformance — with 花帆
+// placed DIRECTLY into the stage array so the 登場 arm cannot fire first.
+//
+/// Stage 花帆 directly (no debut) and walk to the live-start window of a
+/// filler live. Returns the game, the deck card she would draw, and the
+/// opponent member on stage.
+fn live_start_kanon(opponent_card: Option<&str>) -> (TestGame, i16, Option<i16>) {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let filler = game.id("PL!-sd1-010-SD");
+    for _ in 0..20 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.state.player2.hand.cards.push(filler);
+
+    let kanon = game.new_id(KANON);
+    game.assert_card_identity(kanon, KANON);
+    game.state.player1.stage.stage = [-1, kanon, -1];
+
+    let foe = opponent_card.map(|no| {
+        let foe = game.id(no);
+        game.state.player2.stage.stage = [-1, foe, -1];
+        foe
+    });
+
+    game.give_energy(15);
+    let live = game.id("PL!-sd1-020-SD");
+    game.add_to_hand(live);
+    for _ in 0..5 {
+        game.pass();
+    }
+    game.set_live_card(live);
+    game.state.player1.main_deck.cards.truncate(6);
+    advance_to_live_start(&mut game); // the turn's own Draw consumes truncated fillers
+    // One known card on the deck so "a card was drawn" is observable by identity.
+    // It goes on TOP (index 0 — `draw()` pops the front) only AFTER the walk is
+    // complete and the prompt is already pending: the ability's draw resolves
+    // when the prompt is answered, so no turn-phase draw can race for it.
+    let deck_card = game.id("PL!-sd1-010-SD");
+    game.state.player1.main_deck.cards.insert(0, deck_card);
+
+    let hand_snapshot = game.player().hand.cards.clone();
+    assert!(
+        !hand_snapshot.contains(&deck_card),
+        "fixture: the probe card must still be on the deck when the prompt opens, \
+         got hand={hand_snapshot:?} deck_top={:?}",
+        game.state.player1.main_deck.cards.first()
+    );
+
+    (game, deck_card, foe)
+}
+
+/// The same clause at the live-start window: pay the E, take the draw line.
+/// The opponent stage is EMPTY, so the wait line has no target at all — the
+/// draw is the only selectable line here.
+#[test]
+fn live_start_pay_and_draw() {
+    let (mut game, deck_card, _foe) = live_start_kanon(None);
+
+    pay_and_choose(&mut game, 1);
+
+    assert!(
+        game.player().hand.cards.contains(&deck_card),
+        "ライブ開始時: paying the E and choosing カードを1枚引く must draw the deck card"
+    );
+    assert!(!game.state.player1.main_deck.cards.contains(&deck_card));
+    assert!(
+        !game.has_pending_choice(),
+        "the draw line resolves on its own at the live-start window too"
+    );
+}
+
+/// The same clause at the live-start window: pay the E, take the wait line.
+/// The single cost-4 opponent member is auto-selected (count-1 effect), so the
+/// filter is proved by the OUTCOME — and the two lines stay exclusive, so the
+/// draw must NOT have happened.
+#[test]
+fn live_start_pay_and_wait_opponent() {
+    let (mut game, deck_card, foe) = live_start_kanon(Some("PL!-sd1-010-SD")); // cost 4
+    let foe = foe.expect("fixture put an opponent member on stage");
+
+    pay_and_choose(&mut game, 0);
+
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(foe),
+        Some("wait"),
+        "ライブ開始時: 相手のステージにいるコスト4以下のメンバー1人をウェイトにする"
+    );
+    assert!(
+        !game.player().hand.cards.contains(&deck_card),
+        "the wait line was chosen, so no card was drawn — the two lines are exclusive"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.contains(&deck_card),
+        "the deck card is still on the deck"
+    );
+}
+
+/// Declining the optional E at the live-start window resolves the whole
+/// ability: no draw, no wait, no energy spent.
+#[test]
+fn live_start_decline_cost_no_effect() {
+    use rabuka_engine::ability::types::Choice;
+    let (mut game, deck_card, foe) = live_start_kanon(Some("PL!-sd1-010-SD"));
+    let foe = foe.expect("fixture put an opponent member on stage");
+    let energy_before = game.state.player1.energy_zone.active_count();
+
+    match game.get_pending_choice() {
+        Choice::SelectTarget { target, .. } => {
+            assert_eq!(
+                target, "pay_optional_cost:skip_optional_cost",
+                "the live-start window offers the same pay-or-skip cost gate"
+            );
+        }
+        other => panic!("expected the cost gate, got {other:?}"),
+    }
+    game.select_option(0); // skip
+    game.drain_choices_taking(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
+
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(foe),
+        None,
+        "declining the cost must not wait the opponent member"
+    );
+    assert!(
+        game.state.player1.main_deck.cards.contains(&deck_card)
+            && !game.player().hand.cards.contains(&deck_card),
+        "declining the cost must not draw"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        energy_before,
+        "declining the optional cost must not spend the E"
+    );
 }
