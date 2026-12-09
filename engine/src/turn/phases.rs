@@ -264,6 +264,10 @@ impl super::TurnEngine {
                         == crate::game_state::TurnPhase::FirstAttackerNormal
                     {
                         Self::log_phase(game_state, "phase_active_second");
+                        // Drop momentary P1 Main-phase reveals before P2's turn
+                        // begins so P2's reveal-and-sweep abilities cannot sweep
+                        // P1's hand cards into P2's waitroom (caught by 100-deck sweep).
+                        game_state.clear_revealed_cards();
                         game_state.current_turn_phase =
                             crate::game_state::TurnPhase::SecondAttackerNormal;
                         game_state.current_phase = Phase::Active;

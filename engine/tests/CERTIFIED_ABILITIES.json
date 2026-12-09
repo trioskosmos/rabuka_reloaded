@@ -6,7 +6,7 @@
       "trigger": "登場",
       "ir_hash": "2f389a3afccfe975839cadfb96b0a2ae213983e0fc358b2ed384414036e14714",
       "engine": {
-        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
+        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
         "engine/src/turn/live/scoring.rs": "47001d51c7fae402e6a0e107c916203e88a169c0d6bafdad5d5ecf07f77c1dba"
       },
       "checks": [
@@ -145,7 +145,7 @@
       "ir_hash": "657e2eb0f1923e07a0f96453cbaf938e131f349e9a01eca2100ad0a972a7577b",
       "engine": {
         "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3",
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989"
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d"
       },
       "checks": [
         "clause_trace",
@@ -301,7 +301,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "e87daf22c165327c35e84b4a40862d4c04cab38d65caa2bb54d0e4bd5abda853",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/effects/selection.rs": "589570f77d02ffdc5153a9f39adc08e8b9bc0bac69fc93d679e707f0bcf8494a"
       },
       "checks": [
@@ -313,7 +313,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "LiveStart optional discard-2 cost -> look 3 split 1 hand / 1 deck-top / 1 waitroom; verified decline and full 3-way split with distinct cards on real FirstAttackerPerformance."
     },
     "995": {
@@ -363,7 +363,7 @@
       "trigger": "登場",
       "ir_hash": "180ffaac02a0a95984919e2f3a0aba361f81d7ad7935a49b725852248f00a964",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
       "checks": [
@@ -375,7 +375,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/look_and_filter/mei_debut_optional_cost_look_five_take_one_liella_member_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "登場 optional cost (hand 1 to waitroom) gates look-5; select 1 Liella! member to hand (reveal), rest to waitroom. Driven by the REAL PlayMemberToStage debut. card_type distractor pinned (Liella! live excluded). Also credited 164/516 when the ratchet learned ActionType::PlayMemberToStage."
     },
     "228": {
@@ -383,7 +383,7 @@
       "trigger": "登場",
       "ir_hash": "f9dc2271a542be58e4f28a031b63df604ff70894e94d2cd18731c46c37879c33",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
       "checks": [
@@ -395,7 +395,7 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs"
       ],
-      "certified_at": "2026-12-08",
+      "certified_at": "2026-12-09",
       "note": "登場 look-5, take up to 1 虹ヶ咲 live to hand, rest to waitroom. Driven by the REAL PlayMemberToStage debut. Both filter directions pinned (虹ヶ咲 member excluded by card_type, μ's live excluded by group) plus 「1枚まで」 max boundary with two eligible lives. No engine defect — the gap was missing coverage."
     },
     "671": {
@@ -500,7 +500,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "822007e2836adb18499fe4a7cf176ee21d7cd7e756c2761de9debfffe1eef1b3",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0"
       },
@@ -566,7 +566,7 @@
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/effects/move/placement.rs": "3f38f75467a2655f13e22acc4fedff4d88412555c5b8da878a8b8f27dd7b5af8",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d"
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e"
       },
       "checks": [
         "clause_trace",
@@ -588,7 +588,7 @@
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d"
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e"
       },
       "checks": [
         "clause_trace",
@@ -610,7 +610,7 @@
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d"
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e"
       },
       "checks": [
         "clause_trace",
@@ -652,7 +652,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "2d81690f7f071657b740c1afacdd6689dc056bb06628324843d943ed81c6b828",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/ability/condition/appearance.rs": "ea1af3859779f11ea5436f177e0967922eae34ac733c8ef13d4d49f50160e6c2",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
@@ -696,7 +696,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "f871a18bc44cb31891176df795cb50e1827989e32536454c0b365d6ce2ca96b2",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
         "engine/src/ability/effects/blade.rs": "519be66519c2b40c0d3dadc022ce4a57043e2f1fe2a3af9443b08d20c8ba7380",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
@@ -719,7 +719,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "03920b88125deff14e06173cfedbd7bffdcc3512384435c6e94283150918e4ed",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
@@ -742,7 +742,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "0b82297ca5d2c8ff10b7988c82e3660d71602a20f25112dbc1ebb03782dccb64",
       "engine": {
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/choice/target.rs": "1363a29ebbc2f587ab2a2482c0eedd5915046aa4e2fcaab53c628d7a4240e2bc",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055"
       },
@@ -787,7 +787,7 @@
       "trigger": "登場",
       "ir_hash": "437e86213b236f7b1f88d5c9f558c5ecdd1ee35e65c9f61001fcdc9be9a1c584",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
         "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
@@ -832,7 +832,7 @@
       "trigger": "登場",
       "ir_hash": "a39b992172f52bb6923b8a07117e7724ef13eef1ab1368f6fef24dc53d700583",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
@@ -853,7 +853,7 @@
       "trigger": "登場",
       "ir_hash": "a3ae83d733f1d52ebb86741e04ed2fe9f274b8dfd6aad11f7afdd09ed8472f4c",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
@@ -874,7 +874,7 @@
       "trigger": "登場",
       "ir_hash": "18c86bd53c088e6da67756ce82b7acd72e26dd1c0abd2fff7fb50aa10c5de401",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
@@ -895,7 +895,7 @@
       "trigger": "登場",
       "ir_hash": "cea92e6b9065a7ee4ba7d84f12ac624ff9364e653ad25d7f7ba12d00a1e1d6fa",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
@@ -917,7 +917,7 @@
       "trigger": "登場",
       "ir_hash": "138b5402a1f66a8ddd115ac14ff63a74a90e49840eb6a1b19b3b88039eb99f4c",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
@@ -940,7 +940,7 @@
       "ir_hash": "307f85c872c5d2309337a64094c8564600b572811d84720f7c4f7c48c5ac0a0d",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
+        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
         "engine/src/ability/condition/group.rs": "702a315ebe644d731bd956358b467e70d9ed87ee9ab16199bad5ce8ecca648af",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
       },
@@ -983,7 +983,7 @@
       "trigger": "登場",
       "ir_hash": "47c9a7d3987c4ddaf5efff9e036eddf18bfbb699d2096b459ce1855bf0dd4a17",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
@@ -1005,7 +1005,7 @@
       "trigger": "登場",
       "ir_hash": "68f9963ee88fca30219ebbe5c9c61aa5ae0771d31490209f6c20b4f6adb2a9e5",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
@@ -1027,7 +1027,7 @@
       "trigger": "登場",
       "ir_hash": "9bd0eec88760e324af208e9fdd2655ba8162fb3b4311be623d2f89c1392a7a17",
       "engine": {
-        "engine/src/ability/effects/look.rs": "13254185a4dd0622daec79db1c0b6f37a83235311749174fc0e6ad016663e989",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
         "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
@@ -1050,7 +1050,7 @@
       "ir_hash": "0357ab06dd458aa73776d2844ef0c6c353be11256953f0da61d6d73fd339702c",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
+        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
       },
       "checks": [
@@ -1071,8 +1071,8 @@
       "ir_hash": "0e839c9e7dec95824ab534171cfb5837f3e05ff1ca9094fe5ff90d142e847e4f",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
+        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
@@ -1094,8 +1094,8 @@
       "ir_hash": "4a80d53991f1f9e1e899595c25a362ecfdd9bfa7e789cd9c3996d7b8f716f435",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
-        "engine/src/ability/cost/handlers.rs": "f98f70a85e38979a37943417b113d8d31f982e42c8af91071ddde2060020375d",
+        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
@@ -1397,7 +1397,7 @@
       "trigger": "ライブ開始時, 登場",
       "ir_hash": "e26257a165cf6745d7c4d6a24e02901262a5b2a65a8b7c7a06acd232291390dc",
       "engine": {
-        "engine/src/turn/phases.rs": "cdcb406dc6fa34e99e31bc19d430dff26e2a17f323abd2f2af3477ae614bbe7f",
+        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
         "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
       },
       "checks": [

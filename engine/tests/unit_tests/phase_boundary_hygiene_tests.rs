@@ -162,3 +162,98 @@ fn deck_refresh_prunes_refreshed_yell_cards_from_revealed_cards() {
         "refreshed yell card must be pruned from revealed_cards so LiveSuccess cannot duplicate it"
     );
 }
+
+#[test]
+fn resolve_target_player_honors_explicit_p2_id_and_main_clears_reveals() {
+    let mut game = TestGame::new(load_real_database());
+    // Explicit "p2" / "player2" must resolve to player2, never default to player1
+    // (caught by 100-deck sweep where P2's move_from_revealed gave cards to P1).
+    assert_eq!(game.state.resolve_target_player("p2").id.as_ref(), "p2");
+    assert_eq!(game.state.resolve_target_player_mut("p2").id.as_ref(), "p2");
+    assert_eq!(game.state.resolve_target_player("p1").id.as_ref(), "p1");
+
+    // P1's Main-phase reveals must clear when transitioning to P2's turn.
+    let card = game.new_id("PL!-bp6-003-R＋");
+    game.advance_to_phase(Phase::Main);
+    game.state.push_revealed_card(
+        card,
+        None,
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Ability,
+    );
+    assert_eq!(game.state.revealed_cards.len(), 1);
+    game.pass(); // FirstAttackerNormal Main -> SecondAttackerNormal Active
+    assert!(
+        game.state.revealed_cards.is_empty(),
+        "P1 Main-phase reveals must be cleared when entering SecondAttackerNormal"
+    );
+}
+
+#[test]
+fn deck_reveal_prunes_stale_other_ability_reveals_without_touching_p1_hand() {
+    let mut game = TestGame::new(load_real_database());
+    let maki_p2 = game.new_id("PL!-bp6-006-R＋");
+    let other_src = game.new_id("PL!-PR-014-PR");
+    let p1_hand_card = game.new_id("PL!-sd1-010-SD");
+    let p2_cost_card = game.new_id("PL!-sd1-010-SD");
+    let filler = game.id("PL!-sd1-010-SD");
+    crate::helpers::fill_decks(&mut game, filler);
+
+    game.state.player2.stage.stage = [maki_p2, -1, -1];
+    game.state.player1.hand.cards.clear();
+    game.state.player1.hand.cards.push(p1_hand_card);
+    game.state.player2.hand.cards.clear();
+    game.state.player2.hand.cards.push(p2_cost_card);
+    game.advance_to_phase(Phase::Main);
+    game.set_active_side(crate::helpers::Side::P2);
+
+    // Seed a stale `RevealType::Ability` entry from an earlier ability (e.g. Umi
+    // revealing P1's hand) plus a Yell entry that must survive.
+    let yell_card = game.new_id("PL!-sd1-010-SD");
+    game.state.push_revealed_card(
+        p1_hand_card,
+        Some(other_src),
+        false,
+        Some(0),
+        rabuka_engine::game_state::RevealType::Ability,
+    );
+    game.state.push_revealed_card(
+        yell_card,
+        None,
+        false,
+        Some(1),
+        rabuka_engine::game_state::RevealType::Yell,
+    );
+
+    // Activate Maki's 起動 (discard 1 -> choose color -> reveal 5 from deck_top ->
+    // sweep remaining revealed_cards to P2's waitroom).
+    game.activate_ability_for(crate::helpers::Side::P2, maki_p2)
+        .expect("Maki 起動 must activate");
+    // Discard 1 from P2's hand, then choose a heart color, then finish any select.
+    let mut guard = 0;
+    while let Some(choice) = game.state.get_pending_choice().cloned() {
+        guard += 1;
+        assert!(guard < 10, "runaway choice loop while resolving Maki");
+        match choice {
+            rabuka_engine::ability::types::Choice::SelectCard { .. }
+            | rabuka_engine::ability::types::Choice::SelectHeartColor { .. } => {
+                game.select_generated(0);
+            }
+            other => panic!("unexpected choice while resolving Maki: {:?}", other),
+        }
+    }
+
+    assert!(
+        game.state.player1.hand.cards.contains(&p1_hand_card),
+        "P1's hand card must remain in P1's hand"
+    );
+    assert!(
+        !game.state.player2.waitroom.cards.contains(&p1_hand_card),
+        "stale RevealType::Ability entry from another card must be pruned before Maki's deck reveal so P1's hand card is never duplicated into P2's waitroom"
+    );
+    assert!(
+        !game.state.revealed_cards.contains(&p1_hand_card),
+        "stale RevealType::Ability entry must no longer be in revealed_cards"
+    );
+}

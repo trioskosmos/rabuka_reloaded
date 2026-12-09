@@ -170,7 +170,7 @@ fn get_change_state_candidates(
     state: Option<&str>,
     activating_card: Option<i16>,
 ) -> Vec<i16> {
-    let player = gs.resolve_target_player(target);
+    let player = resolve_cost_player(gs, target, activating_card);
     let card_db = &gs.card_database;
     let activating_id = activating_card;
 

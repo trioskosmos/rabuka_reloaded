@@ -452,6 +452,37 @@ pub fn execute_reveal(
         );
         let reveal_src = gs.current_ability_source_card_id();
         let owner = util::target_player_index(target, gs.ability_master_id());
+        // Before pushing a fresh deck reveal, drop any stale `RevealType::Ability`
+        // entries left behind by a DIFFERENT earlier ability (e.g. Umi's opponent
+        // hand reveal before Maki's deck-top reveal-and-sweep). Keep reveals from
+        // the SAME ability (reveal-until loops) and all Yell/ReYell entries.
+        if matches!(source, "deck_top" | "deck" | "deck_bottom") && !gs.revealed_cards.is_empty() {
+            let mut pruned = 0usize;
+            let mut i = gs.revealed_cards.len();
+            while i > 0 {
+                i -= 1;
+                let stale = gs.revealed_card_meta.get(i).is_some_and(|m| {
+                    matches!(m.reveal_type, crate::game_state::RevealType::Ability)
+                        && m.source != reveal_src
+                });
+                if stale {
+                    gs.revealed_cards.remove(i);
+                    if i < gs.revealed_card_meta.len() {
+                        gs.revealed_card_meta.remove(i);
+                    }
+                    pruned += 1;
+                }
+            }
+            if pruned > 0 {
+                log::debug!(
+                    "[REVEAL_PRUNE_STALE] source={} reveal_src={:?} pruned={} remaining={}",
+                    source,
+                    reveal_src,
+                    pruned,
+                    gs.revealed_cards.len()
+                );
+            }
+        }
         for card_id in &card_ids {
             gs.push_revealed_card(
                 *card_id,

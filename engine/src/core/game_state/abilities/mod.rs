@@ -601,6 +601,8 @@ impl GameState {
     pub fn resolve_target_player_mut(&mut self, target: &str) -> &mut Player {
         let master = self.resolve_master_id();
         match (target, master) {
+            ("p1" | "player1", _) => &mut self.player1,
+            ("p2" | "player2", _) => &mut self.player2,
             ("self", Some("player2") | Some("p2")) => &mut self.player2,
             ("self", _) => &mut self.player1,
             ("opponent", Some("player2") | Some("p2")) => &mut self.player1,
@@ -699,6 +701,8 @@ impl GameState {
     pub fn resolve_target_player(&self, target: &str) -> &Player {
         let master = self.resolve_master_id();
         match (target, master) {
+            ("p1" | "player1", _) => &self.player1,
+            ("p2" | "player2", _) => &self.player2,
             ("self", Some("player2") | Some("p2")) => &self.player2,
             ("self", _) => &self.player1,
             ("opponent", Some("player2") | Some("p2")) => &self.player1,

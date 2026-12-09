@@ -144,3 +144,78 @@ fn optional_compound_energy_plus_hand_cost_auto_declines_without_energy() {
         "auto-declining must not recover from waitroom"
     );
 }
+
+/// Bug 5 (100-deck sweep): `get_change_state_candidates` must resolve the cost
+/// player from `activating_card`, not a stale `gs.activating_card` from P1.
+/// Otherwise P2's waited Honoka (`PL!-bp3-001-P`: 起動 wait self) sees P1's
+/// active stage member and offers an unpayable `UseAbility`.
+#[test]
+fn p2_wait_cost_offer_checks_p2_stage_not_stale_p1_activating_card() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let honoka_p2 = game.new_id("PL!-bp3-001-P");
+    let p1_stage = game.new_id(FILLER);
+    let filler = game.id(FILLER);
+    fill_decks(&mut game, filler);
+
+    game.state.player1.stage.stage = [p1_stage, -1, -1];
+    game.state.player2.stage.stage = [honoka_p2, -1, -1];
+    // Honoka on P2's stage is already WAIT, so her self-wait 起動 is unpayable.
+    game.state
+        .mods
+        .add_orientation_modifier(honoka_p2, "wait");
+    game.advance_to_phase(Phase::Main);
+
+    game.set_active_side(Side::P2);
+    game.state.activating_card = Some(p1_stage);
+
+    let actions = generate_possible_actions(&game.state);
+    assert!(
+        !actions.iter().any(|a| {
+            a.action_type == ActionType::UseAbility
+                && a.parameters.as_ref().and_then(|p| p.card_id) == Some(honoka_p2)
+        }),
+        "P2's self-wait 起動 must not be offered when Honoka is already WAIT (even with P1 active stage)"
+    );
+}
+
+/// Bug 6 (100-deck sweep): mandatory multi-member select shortfall (Q306:
+/// 渡辺曜 `PL!S-bp7-005-R＋` needs 2 stage members) must withhold `UseAbility`
+/// in `generate_possible_actions` rather than offering and failing at execution.
+#[test]
+fn mandatory_multi_select_shortfall_withholds_use_ability_offer() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let you = game.new_id("PL!S-bp7-005-R＋");
+    let other_aqours = game.new_id("PL!S-PR-015-PR");
+    let hand_cost_1 = game.new_id(FILLER);
+    let hand_cost_2 = game.new_id(FILLER);
+    let filler = game.id(FILLER);
+    fill_decks(&mut game, filler);
+
+    game.give_energy(4);
+    game.state.player1.stage.stage = [-1, you, -1];
+    game.state.player1.hand.cards.push(hand_cost_1);
+    game.state.player1.hand.cards.push(hand_cost_2);
+    game.advance_to_phase(Phase::Main);
+
+    let actions_alone = generate_possible_actions(&game.state);
+    assert!(
+        !actions_alone.iter().any(|a| {
+            a.action_type == ActionType::UseAbility
+                && a.parameters.as_ref().and_then(|p| p.card_id) == Some(you)
+        }),
+        "You's 2-member mandatory select 起動 must NOT be offered with only 1 member on stage"
+    );
+
+    // Adding a second Aqours member makes the 2-member select payable -> offered.
+    game.state.player1.stage.stage[MemberArea::RightSide as usize] = other_aqours;
+    let actions_pair = generate_possible_actions(&game.state);
+    assert!(
+        actions_pair.iter().any(|a| {
+            a.action_type == ActionType::UseAbility
+                && a.parameters.as_ref().and_then(|p| p.card_id) == Some(you)
+        }),
+        "You's 起動 must be offered once 2 Aqours members are on stage"
+    );
+}

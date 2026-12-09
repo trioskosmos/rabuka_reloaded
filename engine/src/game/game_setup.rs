@@ -1801,6 +1801,20 @@ fn activation_cost_if_payable(
             return None;
         }
     }
+    if ability
+        .effect
+        .as_ref()
+        .and_then(|e| {
+            crate::turn::TurnEngine::mandatory_multi_select_shortfall(
+                game_state,
+                e,
+                Some(card_id),
+            )
+        })
+        .is_some()
+    {
+        return None;
+    }
     Some((base_cost, effective_cost))
 }
 

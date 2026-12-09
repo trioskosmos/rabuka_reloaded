@@ -48,9 +48,10 @@ impl super::TurnEngine {
     /// validated here: count-1 selects legitimately resolve with an empty pool
     /// in many abilities (「1枚まで」, conditional sequentials), and validating
     /// those broke 26 unrelated tests.
-    fn mandatory_multi_select_shortfall(
+    pub(crate) fn mandatory_multi_select_shortfall(
         gs: &crate::game_state::GameState,
         effect: &crate::card::AbilityEffect,
+        activating_card: Option<i16>,
     ) -> Option<String> {
         use crate::ability::enums::ActionType;
         if effect.action == ActionType::Select
@@ -60,7 +61,16 @@ impl super::TurnEngine {
         {
             let src = effect.source_or("hand");
             let count = effect.count_or(1) as usize;
-            let player = gs.resolve_target_player(&effect.target_name());
+            let target = effect.target_name();
+            let player = if let Some((seat, _)) = activating_card.and_then(|c| gs.locate_card(c)) {
+                match (target, seat) {
+                    ("self", 1) | ("opponent", 0) => &gs.player2,
+                    ("self", _) | ("opponent", _) => &gs.player1,
+                    _ => gs.resolve_target_player(target),
+                }
+            } else {
+                gs.resolve_target_player(target)
+            };
             let db = &gs.card_database;
             let filter = crate::ability::util::CardFilter::from_effect(effect);
             let pool = crate::ability::util::zone_cards(player, src);
@@ -78,8 +88,9 @@ impl super::TurnEngine {
         effect
             .actions()
             .and_then(|acts| {
-                acts.iter()
-                    .find_map(|a| Self::mandatory_multi_select_shortfall(gs, a.as_ref()))
+                acts.iter().find_map(|a| {
+                    Self::mandatory_multi_select_shortfall(gs, a.as_ref(), activating_card)
+                })
             })
     }
 
@@ -519,7 +530,7 @@ impl super::TurnEngine {
         if let Some(shortfall) = ability
             .effect
             .as_ref()
-            .and_then(|e| Self::mandatory_multi_select_shortfall(game_state, e))
+            .and_then(|e| Self::mandatory_multi_select_shortfall(game_state, e, Some(card_id)))
         {
             return Err(shortfall);
         }
@@ -1058,18 +1069,20 @@ impl super::TurnEngine {
             // therefore always failed with "needs more members than were
             // selected" (audit_1D94BE g2 d95-d293). Accumulate like the
             // resolver does and re-arm the prompt for the missing slots.
-            let required = match &choice {
+            let required_this_step = match &choice {
                 crate::ability::types::Choice::SelectCard { count, .. } => *count,
                 _ => 0,
             };
             let mut accumulated = game_state.play_time_cost_selection.take().unwrap_or_default();
+            let before_len = accumulated.len();
             for &idx in &picked {
                 if !accumulated.contains(&idx) {
                     accumulated.push(idx);
                 }
             }
-            if accumulated.len() < required {
-                let remaining = required - accumulated.len();
+            let added_this_step = accumulated.len() - before_len;
+            if added_this_step < required_this_step {
+                let remaining = required_this_step - added_this_step;
                 let mut next_choice = choice.clone();
                 if let crate::ability::types::Choice::SelectCard {
                     count,
