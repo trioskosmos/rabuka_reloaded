@@ -159,6 +159,68 @@ impl<'a> ConditionContext<'a> {
             return false;
         }
 
+        // 「自分のセンターエリアにブレードを9つ以上持つ『μ's』のメンバーがいる場合」
+        // (PL!-bp4-022) / 「…5つ以上持つ…メンバーがいない場合」 (PL!-bp4-005):
+        // these group_conditions carry a `blade_limit` AND set `count` to the
+        // BLADE threshold (9 / 5), not a member count. The generic group count
+        // below counted STAGE MEMBERS against `count`, so a one-member centre
+        // scored 1 against a target of 9 and the clause could never fire. Count
+        // the members whose CURRENT blade satisfies the blade bound instead,
+        // restricted to `position` when printed (centre for bp4-022).
+        // Both printed clauses are existence tests (「…がいる/いない場合」), so
+        // the compared member count is 0/1; top-level negation handles 「いない」.
+        if let Some(blade_bound) = condition.get_blade_limit() {
+            let card_db = &self.game_state.card_database;
+            let groups = condition.get_group_names().unwrap_or(&[]);
+            let ct = condition.get_card_type().map(|c| c.as_str());
+            let pos = condition.get_position().and_then(|p| p.get_position());
+            let blade_op = condition
+                .get_blade_limit_operator()
+                .map(|o| o.as_str())
+                .or(Some(">="));
+            let matching = g_player
+                .stage
+                .stage
+                .iter()
+                .copied()
+                .filter(|&cid| {
+                    if cid == -1 {
+                        return false;
+                    }
+                    if let Some(p) = pos {
+                        if util::card_at_position(g_player, p) != Some(cid) {
+                            return false;
+                        }
+                    }
+                    if !groups.is_empty()
+                        && !groups.iter().any(|g| {
+                            util::card_matches_group_str(card_db, cid, Some(g))
+                        })
+                    {
+                        return false;
+                    }
+                    if ct.is_some_and(|t| !util::card_matches_type(card_db, cid, Some(t))) {
+                        return false;
+                    }
+                    let entry = self
+                        .game_state
+                        .mods
+                        .blade_modifiers
+                        .get(&cid)
+                        .copied()
+                        .unwrap_or_default();
+                    let blade = crate::core::stats_pipeline::effective_blade(card_db, cid, entry);
+                    compare_counts(blade_op, blade, blade_bound)
+                })
+                .count();
+            let verdict = matching >= 1;
+            log::debug!(
+                "[GROUP_BLADE_LIMIT] target={} pos={:?} groups={:?} blade_bound={} op={:?} matching={} verdict={}",
+                g_target, pos, groups, blade_bound, blade_op, matching, verdict
+            );
+            return verdict;
+        }
+
         let mut count = self.get_group_card_count(condition);
         if condition.get_exclude_self().unwrap_or(false) {
             if let Some(aid) = self.activating_card_id {

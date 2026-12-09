@@ -941,7 +941,7 @@
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
         "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
-        "engine/src/ability/condition/group.rs": "702a315ebe644d731bd956358b467e70d9ed87ee9ab16199bad5ce8ecca648af",
+        "engine/src/ability/condition/group.rs": "f8bed349574235a51b919437d8557dec191987930e3ff1860d5874ee708743f2",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
       },
       "checks": [
@@ -953,8 +953,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_opponent_low_blade_mus_only_pl_pb2_029_n_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "Dual 登場/ライブ開始時 wait: new file drives BOTH arms through real play_to_stage and set_live_card phase walks; pins μ's-only gate, printed-blade 2/3 boundary, group negative."
+      "certified_at": "2026-12-10",
+      "note": "Re-reviewed after the group.rs blade_limit branch: this ability's <=2 blade_limit is on the effect, not the group_condition (all_members path), so its dispatch arm is unchanged."
     },
     "771": {
       "card_no": "PL!HS-bp2-021-L",

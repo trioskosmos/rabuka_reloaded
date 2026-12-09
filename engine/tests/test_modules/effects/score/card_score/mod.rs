@@ -7,6 +7,7 @@ pub mod energy_state_live_start_score_pl_sp_bp4_028_l_real_walk_test;
 pub mod energy_threshold_score_pl_sp_sd1_026_sd_srl_test;
 pub mod liella_heart_total_score_test;
 pub mod live_start_center_cost_comparison_live_score_test;
+pub mod live_start_center_mus_nine_blade_score_bp4_022_real_walk_test;
 pub mod live_start_distinct_group_member_score_test;
 pub mod live_start_distinct_member_name_and_cost_score_test;
 pub mod live_start_empty_zone_all_lily_white_pl_pb1_029_srl_test;

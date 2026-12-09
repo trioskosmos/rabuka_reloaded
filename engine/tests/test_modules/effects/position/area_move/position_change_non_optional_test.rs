@@ -18,6 +18,7 @@
 ///   → position_change with exclude_position=center AND exclude_self=true
 ///   → formation change (multiple_targets) — NOT affected by exclude_self
 use crate::helpers::*;
+use rabuka_engine::ability::types::Choice;
 
 /// 桜小路きな子 PL!SP-bp5-006-R. Pinned because PL!SP-pb1-006-R and
 /// PL!SP-pb2-006-R are two MORE printings of the same character (costs 9 and 2).
@@ -389,6 +390,88 @@ fn exclude_position_and_exclude_self_combine_correctly() {
         positions.contains(&"right".to_string()),
         "Only right should be offered, got {:?}",
         positions
+    );
+}
+
+/// Companion to the `PL!-bp4-022` blade-threshold fix: ab#2's 「いない場合」
+/// must go FALSE when ANY μ's member on stage has 5+ blade. 凛 herself has
+/// blade 4, so without a qualifying member the negation is true and she moves
+/// (pinned by the two tests above); with one, the position change must not
+/// happen at all.
+///
+/// This used to be unreachable: the generic group-count path compared the
+/// number of μ's members (2) against `count = 5` — a BLADE threshold — so the
+/// negation stayed true regardless of blades.
+///
+/// @covers PL!-bp4-005 trigger = ライブ開始時
+#[test]
+fn exclude_position_blade_threshold_suppresses_position_change() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let rin = game.id("PL!-bp4-005-R＋");
+    let high = game.new_id("PL!-bp6-018-N"); // 矢澤にこ: μ's, ability-free, base blade 4
+
+    let filler = game.id("PL!-sd1-010-SD");
+    for _ in 0..20 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.give_energy(10);
+
+    // 4 + 1 = 5: the inclusive blade threshold is met BEFORE the live walk.
+    game.state.mods.add_blade_modifier(high, 1);
+    game.assert_card_in_group(high, "μ's", "fixture: the high-blade member is μ's");
+    // 凛 (blade 4) in center; the 5-blade μ's member in left; right empty.
+    game.state.player1.stage.stage = [high, rin, -1];
+    game.add_to_hand(rin);
+
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(rin);
+    game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
+
+    // Drain named prompts; a position destination is the failure we are
+    // looking for, not a prompt to answer.
+    let mut offered: Option<Vec<String>> = None;
+    let mut guard = 0;
+    while game.has_pending_choice() {
+        guard += 1;
+        assert!(
+            guard < 20,
+            "choice drain did not terminate:\n{}",
+            game.pending_choice_summary()
+        );
+        match game.state.get_pending_choice().cloned() {
+            Some(Choice::SelectTarget { target, .. }) if target == "position|destination" => {
+                offered = Some(
+                    game.generated_actions()
+                        .iter()
+                        .filter_map(|a| {
+                            a.parameters
+                                .as_ref()
+                                .and_then(|p| p.stage_area.as_deref().map(str::to_string))
+                        })
+                        .collect(),
+                );
+                break;
+            }
+            Some(Choice::SelectAutoAbility { .. }) => game.select_indices(&[0]),
+            other => panic!(
+                "unexpected prompt while checking that 凛 stays put: {other:?}\n{}",
+                game.pending_choice_summary()
+            ),
+        }
+    }
+
+    assert!(
+        offered.is_none(),
+        "『μ's』 member with 5+ blade on stage negates the clause — \
+         no position destination should be offered, got {offered:?}"
+    );
+    assert_eq!(
+        game.state.player1.stage.stage,
+        [high, rin, -1],
+        "凛 must stay in center when the blade-threshold condition is met"
     );
 }
 
