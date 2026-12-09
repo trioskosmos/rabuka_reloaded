@@ -310,3 +310,6 @@ platforms/jaguar/c/output/
 platforms/jaguar/c/obj/
 turn_tree.html
 
+
+# Transient deck scratch files produced by the fan-out deck tooling.
+web_ui/decks/_tmp_fan_*.txt
