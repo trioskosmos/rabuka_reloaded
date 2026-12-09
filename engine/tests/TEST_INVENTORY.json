@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T14:51:26.778754+00:00",
+  "generated_at": "2026-12-09T15:52:41.934544+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1204,
-  "n_tests": 5286,
+  "n_files": 1205,
+  "n_tests": 5288,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1018,
+  "trigger_driven_count": 1019,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1018,
+  "behavioural_count": 1019,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -352,9 +352,6 @@
     ],
     "76": [
       "PL!HS-bp6-006/ライブ成功時"
-    ],
-    "123": [
-      "PL!N-bp8-005/起動"
     ],
     "132": [
       "PL!S-bp3-003/登場"
@@ -716,7 +713,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 78,
+      "count": 79,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
@@ -997,6 +994,12 @@
         {
           "file": "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
           "test": "PL!-sd1-004-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/recover/to_hand/kidou_bp8_005_miyashita_ai_energy_under_recover_niji_real_activation_test.rs",
+          "test": "PL!N-PR-008-PR",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -1645,7 +1648,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5286,
+  "n_test_fns_parsed": 5288,
   "abilities": [
     {
       "idx": 0,
@@ -1753,6 +1756,7 @@
         "engine/tests/test_modules/effects/recover/per_card/live_start_success_zone_plus_three_distinct_names_score_plus_one_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/distinct_trio_reveals_pl_sp_bp2_025_l_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp8_005_miyashita_ai_energy_under_recover_niji_real_activation_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/kidou_self_to_waitroom_live_recovery_not_softlocked_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/recovers_two_cost_two_members_to_hand_pl_hs_bp2_002_r_plus_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_live_q79_q123_test.rs",
@@ -1786,6 +1790,7 @@
         "a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group",
         "a_waitroom_without_a_niji_live_offers_nothing",
         "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
+        "activation_is_once_per_turn",
         "activation_once_per_turn_blocks_second_under_energy_payment_and_live_recovery",
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
         "activation_reveals_same_name_hand_member_and_moves_it_under_self",
@@ -1805,15 +1810,15 @@
         "awakening_move_1_of_2",
         "awakening_move_all_energy",
         "awakening_no_energy_nothing_happens",
-        "awakening_skip_all",
-        "awakening_targets_energy_owner_member_only"
+        "awakening_skip_all"
       ],
-      "covering_test_count": 502,
+      "covering_test_count": 504,
       "direct_tests": [
         "a_bibi_heart_member_in_the_waitroom_offers_nothing",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "a_waitroom_without_a_niji_live_offers_nothing",
         "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
+        "activation_is_once_per_turn",
         "all_members_excluded_no_reduction",
         "an_effect_that_moves_another_member_does_not_fire_it",
         "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
@@ -1838,10 +1843,9 @@
         "discard_self_same_area_group_deploy_q63_ability_debut_no_cost_payment",
         "discard_self_same_area_group_deploy_q80_debut_to_vacated_area_same_turn",
         "discard_two_debut_retrigger_activates_both_chosen_debut_abilities",
-        "discarding_one_card_buys_only_one_blade",
-        "discarding_one_member_gives_exactly_one_blade"
+        "discarding_one_card_buys_only_one_blade"
       ],
-      "direct_test_count": 179,
+      "direct_test_count": 181,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12820,7 +12824,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "常時"
+        "常時",
+        "起動"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,
@@ -12829,12 +12834,14 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp8_005_miyashita_ai_energy_under_recover_niji_real_activation_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "a_live_of_another_group_grants_no_blade",
         "a_waited_member_with_another_name_is_not_activated",
+        "activation_is_once_per_turn",
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_non_rennosora_members_do_not_count_toward_the_total",
         "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
@@ -12860,16 +12867,17 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 152,
       "direct_tests": [
+        "activation_is_once_per_turn",
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
-        "hand_cost_adds_one_per_energy_deck_card"
+        "hand_cost_adds_one_per_energy_deck_card",
+        "real_activation_places_energy_under_ai_and_recovers_one_niji_member"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12896,7 +12904,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "常時"
+        "常時",
+        "起動"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,
@@ -12905,12 +12914,14 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp8_005_miyashita_ai_energy_under_recover_niji_real_activation_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "a_live_of_another_group_grants_no_blade",
         "a_waited_member_with_another_name_is_not_activated",
+        "activation_is_once_per_turn",
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_non_rennosora_members_do_not_count_toward_the_total",
         "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
@@ -12936,16 +12947,17 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 152,
       "direct_tests": [
+        "activation_is_once_per_turn",
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
-        "hand_cost_adds_one_per_energy_deck_card"
+        "hand_cost_adds_one_per_energy_deck_card",
+        "real_activation_places_energy_under_ai_and_recovers_one_niji_member"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -12971,20 +12983,24 @@
       "base": "PL!N-bp8-005",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "起動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp8_005_miyashita_ai_energy_under_recover_niji_real_activation_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
         "a_dollchestra_live_in_the_live_zone_grants_three_blades",
         "a_live_of_another_group_grants_no_blade",
         "a_waited_member_with_another_name_is_not_activated",
+        "activation_is_once_per_turn",
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_non_rennosora_members_do_not_count_toward_the_total",
         "aiishi_offers_only_dollchestra_members_for_the_cost_boost",
@@ -13010,16 +13026,17 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "debut_moves_every_discard_member_card_to_the_deck_bottom",
-        "debut_places_one_energy_under_this_member_and_one_under_another",
-        "edel_adds_three_hearts_of_each_printed_colour_per_card"
+        "debut_places_one_energy_under_this_member_and_one_under_another"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 152,
       "direct_tests": [
+        "activation_is_once_per_turn",
         "energy_deck_cost_add_is_per_player",
         "energy_deck_cost_add_stays_in_hand_only",
-        "hand_cost_adds_one_per_energy_deck_card"
+        "hand_cost_adds_one_per_energy_deck_card",
+        "real_activation_places_energy_under_ai_and_recovers_one_niji_member"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -20996,6 +21013,7 @@
         "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_waitroom_shuffle_gate_niji_heart_pl_n_bp7_028_l_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/card_property_negation_quantifier_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp8_005_miyashita_ai_energy_under_recover_niji_real_activation_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs",
         "engine/tests/test_modules/integration/per_card/live_end_expiry_rollover_and_dual_trigger_window_gates_test.rs",
@@ -21026,6 +21044,7 @@
         "ab1_rescan_after_flags_cleared_does_not_double_grant",
         "ab1_two_niji_members_only_one_gets_blade",
         "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
+        "activation_is_once_per_turn",
         "active_phase_stands_only_the_turn_players_cards",
         "ayumu_sd1_debut_declining_select_discards_all_five",
         "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
@@ -21038,10 +21057,9 @@
         "both_in_live_zone_check_success_zone_condition",
         "both_in_success_does_not_trigger",
         "both_retrieval_arms_own_dive_not_opponents",
-        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives",
-        "bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two"
+        "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives"
       ],
-      "covering_test_count": 98,
+      "covering_test_count": 100,
       "direct_tests": [
         "a_waitroom_without_a_niji_live_offers_nothing",
         "ab0_declined_ab1_not_fired",
@@ -21055,6 +21073,7 @@
         "ab1_rescan_after_flags_cleared_does_not_double_grant",
         "ab1_two_niji_members_only_one_gets_blade",
         "accepting_shuffles_the_waitroom_and_grants_heart01_to_niji_members",
+        "activation_is_once_per_turn",
         "active_phase_stands_only_the_turn_players_cards",
         "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
         "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
@@ -21071,10 +21090,9 @@
         "exist_no_blade_heart_rejects_a_cost_below_the_bound",
         "full_chain_setsuna_debut_retrieval",
         "hanabiko_baton_touch_replaced_triggers",
-        "hanabiko_replaced_by_new_card_on_same_position_triggers",
-        "hanabiko_stage_to_discard_triggers_ability"
+        "hanabiko_replaced_by_new_card_on_same_position_triggers"
       ],
-      "direct_test_count": 44,
+      "direct_test_count": 46,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
