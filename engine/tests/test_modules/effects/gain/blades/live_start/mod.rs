@@ -21,6 +21,7 @@ pub mod live_start_optional_energy_self_blades_test;
 pub mod live_start_other_group_blade_excludes_self_test;
 pub mod live_start_paid_self_wait_center_member_blades_test;
 pub mod live_start_plain_live_card_blade_edge_test;
+pub mod mirai_no_oto_live_start_optional_deck_bottom_blades_real_live_test;
 pub mod mirai_no_oto_live_start_optional_deck_bottom_blades_test;
 pub mod moved_right_side_pl_sp_bp4_020_n_test;
 pub mod mymai_tonight_test;

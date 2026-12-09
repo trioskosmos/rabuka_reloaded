@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T14:28:30.381288+00:00",
+  "generated_at": "2026-12-09T14:34:30.684997+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1201,
-  "n_tests": 5279,
+  "n_files": 1202,
+  "n_tests": 5282,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1010,
     "L2": 87
   },
-  "trigger_driven_count": 1015,
+  "trigger_driven_count": 1016,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1015,
+  "behavioural_count": 1016,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -581,9 +581,6 @@
     ],
     "1044": [
       "PL!SP-bp7-014/自動"
-    ],
-    "1056": [
-      "PL!SP-bp7-028/ライブ開始時"
     ],
     "1065": [
       "PL!SP-pb2-028/自動"
@@ -1654,7 +1651,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5279,
+  "n_test_fns_parsed": 5282,
   "abilities": [
     {
       "idx": 0,
@@ -79090,14 +79087,17 @@
       "base": "PL!SP-bp7-028",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/mirai_no_oto_live_start_optional_deck_bottom_blades_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/mirai_no_oto_live_start_optional_deck_bottom_blades_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -79112,6 +79112,9 @@
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
+        "live_start_accept_moves_nine_liella_and_grants_blade_to_all",
+        "live_start_blade_expires_when_the_live_ends",
+        "live_start_declining_moves_nothing_and_grants_no_blade",
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
         "mirai_accept_with_more_than_nine_moves_exactly_nine",
@@ -79128,13 +79131,13 @@
         "pb2_006_activation_waits_an_opponent_member_with_one_printed_heart",
         "pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps",
         "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe",
-        "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
-        "pr012_activation_waits_discards_one_and_draws_one",
-        "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score",
-        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live"
+        "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts"
       ],
-      "covering_test_count": 37,
+      "covering_test_count": 40,
       "direct_tests": [
+        "live_start_accept_moves_nine_liella_and_grants_blade_to_all",
+        "live_start_blade_expires_when_the_live_ends",
+        "live_start_declining_moves_nothing_and_grants_no_blade",
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
         "mirai_accept_with_more_than_nine_moves_exactly_nine",
@@ -79143,7 +79146,7 @@
         "mirai_skip_leaves_discard_and_no_blade",
         "sp_bp7_028_live_success_scores_with_a_liella_reveal"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -79167,7 +79170,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "ライブ成功時"
+        "ライブ成功時",
+        "ライブ開始時"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,
@@ -79176,6 +79180,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/mirai_no_oto_live_start_optional_deck_bottom_blades_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/mirai_no_oto_live_start_optional_deck_bottom_blades_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -79190,6 +79195,9 @@
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
+        "live_start_accept_moves_nine_liella_and_grants_blade_to_all",
+        "live_start_blade_expires_when_the_live_ends",
+        "live_start_declining_moves_nothing_and_grants_no_blade",
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
         "mirai_accept_with_more_than_nine_moves_exactly_nine",
@@ -79206,13 +79214,13 @@
         "pb2_006_activation_waits_an_opponent_member_with_one_printed_heart",
         "pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps",
         "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe",
-        "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts",
-        "pr012_activation_waits_discards_one_and_draws_one",
-        "s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score",
-        "s_sd1_005_activation_discards_one_and_recovers_an_aqours_live"
+        "pb2_033_live_start_waits_a_foe_with_at_most_three_printed_hearts"
       ],
-      "covering_test_count": 37,
+      "covering_test_count": 40,
       "direct_tests": [
+        "live_start_accept_moves_nine_liella_and_grants_blade_to_all",
+        "live_start_blade_expires_when_the_live_ends",
+        "live_start_declining_moves_nothing_and_grants_no_blade",
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
         "mirai_accept_moves_available_when_fewer_than_9",
         "mirai_accept_with_more_than_nine_moves_exactly_nine",
@@ -79221,7 +79229,7 @@
         "mirai_skip_leaves_discard_and_no_blade",
         "sp_bp7_028_live_success_scores_with_a_liella_reveal"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -80791,6 +80799,7 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_bottom_mill_named_recovery_source_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_bottom_one_mill_live_heart_source_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/hanamaru_live_start_blade_per_card_this_step_placed_pl_s_bp7_007_p_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/live_start/mirai_no_oto_live_start_optional_deck_bottom_blades_real_live_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/mirai_no_oto_live_start_optional_deck_bottom_blades_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/bp7_under_member_per_unit_blade_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/under_liella_member_constant_host_blade_test.rs",
@@ -80832,7 +80841,7 @@
         "distortion_q103_two_triggers_only_one_plus_1",
         "distortion_q96_score_permanent_after_energy_used"
       ],
-      "covering_test_count": 127,
+      "covering_test_count": 130,
       "direct_tests": [
         "baton_displaced_self_baton_touch_places_under_arriver",
         "baton_displaced_self_placed_under_liella_arriver_grants_host_blade",
@@ -80847,7 +80856,10 @@
         "distortion_q103_two_triggers_only_one_plus_1",
         "distortion_two_same_one_diff_catchu_condition_met",
         "hazuki_ren_bp5_005_mill_liella_blade_2_liella_among_3_discarded_grants_2_blade",
+        "live_start_accept_moves_nine_liella_and_grants_blade_to_all",
+        "live_start_blade_expires_when_the_live_ends",
         "live_start_bottom_three_mills_deck_bottom_three",
+        "live_start_declining_moves_nothing_and_grants_no_blade",
         "live_start_mills_bottom_one_preserving_hand",
         "live_start_optional_bottom_mill_removes_bottom_card_from_deck",
         "mirai_accept_moves_9_to_deck_bottom_and_grants_blade",
@@ -80860,12 +80872,9 @@
         "sd1_catchu_prints_count_like_pb2_prints",
         "shizuku_live_start_blade_counts_only_under",
         "shizuku_live_start_blade_dedups_same_name",
-        "shizuku_live_start_blade_per_distinct_under",
-        "the_placed_cards_go_under_the_deck_in_the_chosen_order",
-        "two_under_member_sources_grant_two_blades_to_one_liella_host",
-        "under_liella_host_blade_absent_grants_no_blade"
+        "shizuku_live_start_blade_per_distinct_under"
       ],
-      "direct_test_count": 37,
+      "direct_test_count": 40,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
