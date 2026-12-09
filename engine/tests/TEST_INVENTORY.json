@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T05:12:47.512413+00:00",
+  "generated_at": "2026-12-09T05:27:00.579493+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1186,
-  "n_tests": 5212,
+  "n_files": 1187,
+  "n_tests": 5217,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1008,
     "L2": 89
   },
-  "trigger_driven_count": 996,
+  "trigger_driven_count": 997,
   "direct_asserted_count": 1097,
-  "behavioural_count": 996,
+  "behavioural_count": 997,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -428,10 +428,6 @@
     ],
     "347": [
       "PL!-pb2-003/ライブ開始時"
-    ],
-    "427": [
-      "PL!HS-pb1-010/ライブ開始時",
-      "PL!HS-pb1-010/登場"
     ],
     "462": [
       "PL!N-bp5-014/起動"
@@ -1259,7 +1255,7 @@
       "rows": []
     },
     "blind_phase_stepping": {
-      "count": 2,
+      "count": 4,
       "rows": [
         {
           "file": "engine/tests/test_modules/characterization/zero_tested_action_types_test.rs",
@@ -1271,6 +1267,18 @@
           "file": "engine/tests/test_modules/effects/score/card_score/energy_state_live_start_score_pl_sp_bp4_028_l_real_walk_test.rs",
           "test": "daisuki_ignores_the_opponents_active_energy",
           "line": 104,
+          "detail": ""
+        },
+        {
+          "file": "engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs",
+          "test": "live_start_does_not_wait_an_opponent_member_above_cost_four",
+          "line": 149,
+          "detail": ""
+        },
+        {
+          "file": "engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs",
+          "test": "live_start_waits_the_opponents_cost_four_member_on_the_same_clause",
+          "line": 106,
           "detail": ""
         }
       ]
@@ -1677,7 +1685,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5212,
+  "n_test_fns_parsed": 5217,
   "abilities": [
     {
       "idx": 0,
@@ -36430,30 +36438,44 @@
       "base": "PL!HS-pb1-010",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時",
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/cost_and_blade_filtered_opponent_wait_test.rs",
         "engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs"
       ],
       "covering_tests": [
+        "debut_does_not_wait_an_opponent_member_above_cost_four",
+        "debut_waits_the_opponents_cost_four_member_when_a_cost_ten_member_is_present",
+        "debut_without_a_cost_ten_member_leaves_the_opponent_active",
+        "live_start_does_not_wait_an_opponent_member_above_cost_four",
+        "live_start_waits_the_opponents_cost_four_member_on_the_same_clause",
         "natsumi_sp_bp7_009_live_start_in_center_waits_only_low_original_blade_opponent_not_from_side",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_excludes_cost_five_opponent",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_waits_cost_four_opponent",
         "sayaka_hs_pb1_010_debut_without_cost_ten_member_leaves_opponent_active"
       ],
-      "covering_test_count": 4,
+      "covering_test_count": 9,
       "direct_tests": [
+        "debut_does_not_wait_an_opponent_member_above_cost_four",
+        "debut_waits_the_opponents_cost_four_member_when_a_cost_ten_member_is_present",
+        "debut_without_a_cost_ten_member_leaves_the_opponent_active",
+        "live_start_does_not_wait_an_opponent_member_above_cost_four",
+        "live_start_waits_the_opponents_cost_four_member_on_the_same_clause",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_excludes_cost_five_opponent",
         "sayaka_hs_pb1_010_debut_with_cost_ten_member_waits_cost_four_opponent",
         "sayaka_hs_pb1_010_debut_without_cost_ten_member_leaves_opponent_active"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

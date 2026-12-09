@@ -1230,6 +1230,26 @@
       ],
       "certified_at": "2026-12-09",
       "note": "ライブ開始時 手札を2枚まで discard -> pick that many 虹ヶ咲 stage members, each +1 blade. Real live-start walk; dynamic count follows the cards ACTUALLY discarded (1 -> one pick/one blade, 2 -> two picks), μ's member on the same stage gains nothing, decline buys nothing"
+    },
+    "427": {
+      "card_no": "PL!HS-pb1-010-P＋",
+      "trigger": "ライブ開始時, 登場",
+      "ir_hash": "a41fd36b307e7d423fa03362d4b1aa9b014d4b66c686202523672399c0f0040d",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs"
+      ],
+      "certified_at": "2026-12-09",
+      "note": "DUAL trigger 登場/ライブ開始時, same clause: cost-10+ member on MY stage -> wait one opponent cost<=4 member. Both windows walked for real (play_to_stage for 登場, FirstAttackerPerformance for ライブ開始時); both gates pinned separately (no cost-10 member -> nothing; cost-7 opponent -> nothing)"
     }
   }
 }
