@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T08:22:01.431748+00:00",
+  "generated_at": "2026-12-09T09:47:42.193710+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1196,
-  "n_tests": 5267,
+  "n_files": 1197,
+  "n_tests": 5271,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1010,
     "L2": 87
   },
-  "trigger_driven_count": 1010,
+  "trigger_driven_count": 1011,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1010,
+  "behavioural_count": 1011,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -521,9 +521,6 @@
     ],
     "793": [
       "PL!HS-bp6-019/自動"
-    ],
-    "794": [
-      "PL!HS-bp6-025/ライブ開始時"
     ],
     "808": [
       "PL!HS-bp8-014/自動"
@@ -1663,7 +1660,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5267,
+  "n_test_fns_parsed": 5271,
   "abilities": [
     {
       "idx": 0,
@@ -62245,14 +62242,17 @@
       "base": "PL!HS-bp6-025",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_hand_discard_hs_group_heart05_pl_hs_bp6_025_l_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/q257_wait_self_then_score_four_live_from_waitroom_to_hand_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -62263,6 +62263,8 @@
         "bp3_024_live_start_scores_when_two_success_lives_are_present",
         "bp4_023_live_success_draws_when_surplus_heart01_exists",
         "bp5_020_live_start_reduces_required_hearts_from_center_heart03",
+        "declining_the_optional_discard_grants_nothing",
+        "granted_heart05_expires_when_the_live_ends",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
@@ -62280,22 +62282,24 @@
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
         "n_sd2_001_activation_recovers_a_nijigaku_live_with_two_energy",
         "n_sd2_013_live_start_waits_a_low_blade_foe_when_stage_is_nijigaku_only",
+        "no_hasunosora_member_on_stage_grants_no_heart",
+        "paying_grants_heart05_to_one_selected_hasunosora_member",
         "pb1_002_debut_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
         "pb1_002_live_start_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
-        "pb1_015_debut_at_center_waits_an_opponent_active_member_after_waiting_a_bibi",
-        "pb1_015_live_start_at_center_waits_an_opponent_active_member",
-        "pb2_006_activation_waits_an_opponent_member_with_one_printed_heart",
-        "pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps",
-        "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe"
+        "pb1_015_debut_at_center_waits_an_opponent_active_member_after_waiting_a_bibi"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 45,
       "direct_tests": [
+        "declining_the_optional_discard_grants_nothing",
+        "granted_heart05_expires_when_the_live_ends",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
         "izumi_bp6_q257_debut_fires_after_baton_touch",
         "izumi_bp6_q257_multiple_matches_use_filtered_waitroom_indices",
-        "izumi_bp6_q257_p2_uses_only_p2_waitroom"
+        "izumi_bp6_q257_p2_uses_only_p2_waitroom",
+        "no_hasunosora_member_on_stage_grants_no_heart",
+        "paying_grants_heart05_to_one_selected_hasunosora_member"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -62319,7 +62323,8 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "ライブ成功時"
+        "ライブ成功時",
+        "ライブ開始時"
       ],
       "trigger_path_verified": true,
       "direct_asserted": true,
@@ -62328,6 +62333,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_hand_discard_hs_group_heart05_pl_hs_bp6_025_l_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/q257_wait_self_then_score_four_live_from_waitroom_to_hand_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
       ],
@@ -62338,6 +62344,8 @@
         "bp3_024_live_start_scores_when_two_success_lives_are_present",
         "bp4_023_live_success_draws_when_surplus_heart01_exists",
         "bp5_020_live_start_reduces_required_hearts_from_center_heart03",
+        "declining_the_optional_discard_grants_nothing",
+        "granted_heart05_expires_when_the_live_ends",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top",
         "hs_bp6_011_activation_waits_draws_then_discards_one",
@@ -62355,22 +62363,24 @@
         "n_bp7_011_live_success_pins_a_nijigaku_card_to_deck_top",
         "n_sd2_001_activation_recovers_a_nijigaku_live_with_two_energy",
         "n_sd2_013_live_start_waits_a_low_blade_foe_when_stage_is_nijigaku_only",
+        "no_hasunosora_member_on_stage_grants_no_heart",
+        "paying_grants_heart05_to_one_selected_hasunosora_member",
         "pb1_002_debut_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
         "pb1_002_live_start_waits_a_low_blade_opponent_member_when_stage_is_bibi_only",
-        "pb1_015_debut_at_center_waits_an_opponent_active_member_after_waiting_a_bibi",
-        "pb1_015_live_start_at_center_waits_an_opponent_active_member",
-        "pb2_006_activation_waits_an_opponent_member_with_one_printed_heart",
-        "pb2_017_live_start_moves_an_under_card_out_and_waits_a_printemps",
-        "pb2_018_live_start_discards_three_distinct_bibi_names_and_waits_a_foe"
+        "pb1_015_debut_at_center_waits_an_opponent_active_member_after_waiting_a_bibi"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 45,
       "direct_tests": [
+        "declining_the_optional_discard_grants_nothing",
+        "granted_heart05_expires_when_the_live_ends",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members",
         "izumi_bp6_q257_debut_fires_after_baton_touch",
         "izumi_bp6_q257_multiple_matches_use_filtered_waitroom_indices",
-        "izumi_bp6_q257_p2_uses_only_p2_waitroom"
+        "izumi_bp6_q257_p2_uses_only_p2_waitroom",
+        "no_hasunosora_member_on_stage_grants_no_heart",
+        "paying_grants_heart05_to_one_selected_hasunosora_member"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
