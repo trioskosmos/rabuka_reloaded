@@ -1,10 +1,9 @@
 /// Tests for MY舞☆TONIGHT (PL!S-bp2-023-L) ab#0 — LiveStart: give blade to ALL stage members.
 use crate::helpers::*;
+use rabuka_engine::game_state::Phase;
 
 fn advance_to_live_set(game: &mut TestGame) {
-    for _ in 0..5 {
-        game.pass();
-    }
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
 }
 
 fn setup_mymai_only(game: &mut TestGame) -> (i16, i16) {
@@ -27,8 +26,9 @@ fn setup_mymai_only(game: &mut TestGame) -> (i16, i16) {
 }
 
 fn advance_to_performance(game: &mut TestGame) {
-    game.pass(); // LiveCardSetFirstAttacker → LiveCardSetSecondAttacker
-    game.pass(); // LiveCardSetSecondAttacker → FirstAttackerPerformance → LiveStart
+    // Name the window where MY舞☆TONIGHT's ライブ開始時 is scanned. The old
+    // two-pass helper walked the same phases but left the real driver anonymous.
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.

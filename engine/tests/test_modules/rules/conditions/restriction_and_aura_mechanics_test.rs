@@ -7,7 +7,9 @@
 ///   - PL!HS-pb1-014-R 常時: front opponent cost > own → heart01
 ///   - PL!S-bp2-022-L ライブ成功時: deck refreshed this turn → score +2
 use crate::helpers::*;
+use rabuka_engine::card::HeartColor;
 use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::game_state::Phase;
 use rabuka_engine::zones::MemberArea;
 
 const FILLER: &str = "PL!-sd1-010-SD"; // cost 4, blade 1
@@ -253,6 +255,91 @@ fn mijuku_dreamer_refresh_condition_scores() {
         game.state.mods.get_score_modifier(live),
         2,
         "リフレッシュしていた場合 → スコア+2"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Real ライブ成功時 dispatch (trigger-path baseline idx 945)
+// ---------------------------------------------------------------------------
+//
+// The synthetic tests above call `trigger_auto_ability` directly; the tests
+// below walk a real live and name the LiveVictoryDetermination window that
+// dispatches ライブ成功時. The printed refresh flag is pinned at phase entry,
+// and the frozen performance-snapshot delta is the observation: transient
+// score modifiers are reverted after victory determination.
+
+fn walk_mijuku_live_success(refresh: bool) -> (TestGame, i16) {
+    let mut game = TestGame::new(load_real_database());
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+
+    // One ability-free member supplies exactly the printed need_heart:
+    // heart02:2 / heart04:2 / heart05:2, with heart00 cancelled.
+    let member = game.new_id(FILLER);
+    game.state.player1.stage.stage = [member, -1, -1];
+    for (color, count) in [
+        (HeartColor::Heart02, 2),
+        (HeartColor::Heart04, 2),
+        (HeartColor::Heart05, 2),
+    ] {
+        game.state.mods.add_heart_modifier(member, color, count);
+    }
+
+    let live = game.id("PL!S-bp2-022-L");
+    game.assert_card_identity(live, "PL!S-bp2-022-L");
+    game.state
+        .mods
+        .add_need_heart_modifier(live, HeartColor::Heart00, -8);
+
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.state.player1.hand.cards.push(live);
+    game.set_live_card(live);
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+
+    game.state.player1.deck_refreshed_this_turn = refresh;
+    assert!(
+        game.state.should_trigger_live_success(&game.state.player1),
+        "precondition: the live must succeed or ライブ成功時 never dispatches"
+    );
+
+    // Advance stops at entry; determination and the ability run on pass.
+    game.pass();
+    assert!(
+        game.state.p1_live_success_this_turn,
+        "precondition: victory determination marked the live a success"
+    );
+    game.drain_choices_strict(&[], &[]);
+    (game, live)
+}
+
+fn live_score_delta(game: &TestGame, live: i16) -> i16 {
+    let result = game
+        .state
+        .performance_snapshots
+        .iter()
+        .flat_map(|s| s.lives.iter())
+        .find(|l| l.card_id == live)
+        .unwrap_or_else(|| panic!("no snapshot for live {live}"));
+    i16::from(result.score) - i16::from(result.base_score)
+}
+
+#[test]
+fn real_live_success_refresh_grants_plus_two() {
+    let (game, live) = walk_mijuku_live_success(true);
+    assert_eq!(
+        live_score_delta(&game, live),
+        2,
+        "このターン、自分のデッキがリフレッシュしていた場合 — this live gains +2"
+    );
+}
+
+#[test]
+fn real_live_success_no_refresh_grants_nothing() {
+    let (game, live) = walk_mijuku_live_success(false);
+    assert_eq!(
+        live_score_delta(&game, live),
+        0,
+        "no refresh this turn fails the printed condition"
     );
 }
 

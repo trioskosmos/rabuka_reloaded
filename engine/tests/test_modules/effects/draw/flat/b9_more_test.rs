@@ -262,6 +262,8 @@ fn trigger_live_start(game: &mut TestGame, card_id: i16) {
 /// No choices needed; verify both characters get correct blade+heart.
 #[test]
 fn tiny_stars_basic() {
+    use rabuka_engine::game_state::Phase;
+
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let tiny_stars = game.id("PL!SP-bp1-024-L");
@@ -273,7 +275,14 @@ fn tiny_stars_basic() {
     fill_decks(&mut game, filler);
     game.give_energy(5);
 
-    trigger_live_start(&mut game, tiny_stars);
+    // Drive the printed ライブ開始時 through a real live instead of the local
+    // `trigger_live_start` helper. The LiveSuccess override at the top of this
+    // file covers idx 578; this named FirstAttackerPerformance window covers
+    // the LiveStart half (idx 577) of the same card.
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.state.player1.hand.cards.push(tiny_stars);
+    game.set_live_card(tiny_stars);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 
     assert!(
         !game.has_pending_choice(),

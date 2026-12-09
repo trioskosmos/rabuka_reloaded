@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T17:02:40.271175+00:00",
+  "generated_at": "2026-12-09T17:09:51.152697+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1208,
-  "n_tests": 5306,
+  "n_tests": 5308,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1030,
+  "trigger_driven_count": 1033,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1030,
+  "behavioural_count": 1033,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -413,17 +413,11 @@
     "522": [
       "PL!N-sd2-025/ライブ開始時"
     ],
-    "532": [
-      "PL!S-bp2-023/ライブ開始時"
-    ],
     "533": [
       "PL!S-bp2-024/常時"
     ],
     "573": [
       "PL!SP-bp1-008/登場"
-    ],
-    "577": [
-      "PL!SP-bp1-024/ライブ開始時"
     ],
     "593": [
       "PL!SP-bp4-007/自動"
@@ -503,9 +497,6 @@
     ],
     "939": [
       "PL!S-PR-041/登場"
-    ],
-    "945": [
-      "PL!S-bp2-022/ライブ成功時"
     ],
     "946": [
       "PL!S-bp2-025/ライブ開始時"
@@ -1615,7 +1606,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5306,
+  "n_test_fns_parsed": 5308,
   "abilities": [
     {
       "idx": 0,
@@ -2298,7 +2289,7 @@
         "condition_passes_with_bp5_osawa",
         "condition_passes_with_kodomo"
       ],
-      "covering_test_count": 178,
+      "covering_test_count": 180,
       "direct_tests": [
         "ability_filter_live_with_livestart_no_gain",
         "ability_filter_mixed_one_null_one_livestart_gains",
@@ -2777,7 +2768,7 @@
         "fullwidth_ampersand_duo_is_excluded_by_canonical_full_name",
         "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name"
       ],
-      "covering_test_count": 111,
+      "covering_test_count": 113,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_double_baton_debut_draws_one_per_member_it_displaced",
@@ -2897,7 +2888,7 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
       ],
-      "covering_test_count": 217,
+      "covering_test_count": 219,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
@@ -8826,13 +8817,15 @@
         "no_unit_members_leaves_play_cost_unchanged",
         "one_unit_member_reduces_play_cost_by_two",
         "p_variant_receives_mirakura_cost_reduction_q249",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "repeated_delayed_cannot_active_does_not_extend_owner_ticks",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost",
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 16,
       "direct_tests": [
         "delayed_cannot_active_expires_after_one_owner_tick",
         "himena_bp6006_baton_only_with_murasakipark",
@@ -8892,13 +8885,15 @@
         "no_unit_members_leaves_play_cost_unchanged",
         "one_unit_member_reduces_play_cost_by_two",
         "p_variant_receives_mirakura_cost_reduction_q249",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "repeated_delayed_cannot_active_does_not_extend_owner_ticks",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost",
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 16,
       "direct_tests": [
         "delayed_cannot_active_expires_after_one_owner_tick",
         "himena_bp6006_baton_only_with_murasakipark",
@@ -8958,13 +8953,15 @@
         "no_unit_members_leaves_play_cost_unchanged",
         "one_unit_member_reduces_play_cost_by_two",
         "p_variant_receives_mirakura_cost_reduction_q249",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "repeated_delayed_cannot_active_does_not_extend_owner_ticks",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost",
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 16,
       "direct_tests": [
         "delayed_cannot_active_expires_after_one_owner_tick",
         "himena_bp6006_baton_only_with_murasakipark",
@@ -9657,9 +9654,9 @@
         "p_plus_twenty_restored_members_gain_two_blades_without_recoverable_live_q242",
         "q242_real_debut_moves_each_players_members_to_their_own_deck_bottom",
         "q77_self_appearance_activates_energy",
-        "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost"
+        "real_live_success_no_refresh_grants_nothing"
       ],
-      "covering_test_count": 39,
+      "covering_test_count": 41,
       "direct_tests": [
         "different_niji_member_on_turn2_activates",
         "kanata_does_not_block_manual_ability_activation",
@@ -16428,7 +16425,7 @@
         "nonfiction_cost_p2_equal_costs_no_score",
         "nonfiction_cost_p2_high_vs_p1_empty_scores"
       ],
-      "covering_test_count": 58,
+      "covering_test_count": 60,
       "direct_tests": [
         "a_different_group_still_does_not_match",
         "a_longer_group_is_not_collapsed_onto_a_shorter_one",
@@ -22571,7 +22568,7 @@
         "distortion_q97_all_active_no_catchu_score_plus_1",
         "distortion_same_name_catchu_all_active_score_plus_1"
       ],
-      "covering_test_count": 106,
+      "covering_test_count": 108,
       "direct_tests": [
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "honoka_bp4_001_live_start_cheaper_stage_total_draws_one_otherwise_skips",
@@ -25259,12 +25256,14 @@
         "ll_bp2001_cannot_be_baton_touched_out",
         "mijuku_dreamer_refresh_condition_scores",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost",
         "the_activation_history_is_a_set_not_a_tally",
         "unequal_side_costs_do_not_wait_anyone"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 18,
       "direct_tests": [
         "bp3_005_debut_activates_all_waited_members",
         "combo_bp3_005_mass_activate_readies_self_waited_ability_member",
@@ -29100,10 +29099,12 @@
         "nico_blocks_kotori_activation",
         "nico_p1_active_phase_still_activates",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 20,
       "direct_tests": [
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
@@ -29170,10 +29171,12 @@
         "nico_blocks_kotori_activation",
         "nico_p1_active_phase_still_activates",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 20,
       "direct_tests": [
         "maki_ab0_plus_ab1_end_to_end",
         "maki_ab1_draws_on_cost4_or_less_opponent_waited",
@@ -36901,7 +36904,7 @@
         "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active",
         "own_position_change_rests_on_stage_low_blade_opponent"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 38,
       "direct_tests": [
         "dream_with_you_blade_exactly_ten_scores_plus_one",
         "himeko_debut_repositions_opponent_member_and_koko_responds",
@@ -36997,7 +37000,7 @@
         "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active",
         "own_position_change_rests_on_stage_low_blade_opponent"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 38,
       "direct_tests": [
         "dream_with_you_blade_exactly_ten_scores_plus_one",
         "himeko_debut_repositions_opponent_member_and_koko_responds",
@@ -43915,10 +43918,12 @@
       "base": "PL!S-bp2-023",
       "covered": true,
       "depth": "L2",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": false,
       "has_negative": true,
@@ -45545,6 +45550,8 @@
         "mijuku_dreamer_refresh_condition_scores",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
         "opponent_member_moves_out_of_front_recovers_blade",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
         "ruby_center_does_not_affect_side_slots",
         "ruby_facing_ruby_both_debuffed",
@@ -45556,7 +45563,7 @@
         "ruby_zero_blade_member_stays_zero",
         "sumire_bpb4004_double_baton_removes_both_and_clamps_cost"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 19,
       "direct_tests": [
         "empty_front_slot_no_crash",
         "opponent_member_moves_out_of_front_recovers_blade",
@@ -46945,11 +46952,12 @@
       "covered": true,
       "depth": "L2+choice",
       "driven_triggers": [
-        "ライブ成功時"
+        "ライブ成功時",
+        "ライブ開始時"
       ],
-      "trigger_path_verified": false,
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -52981,7 +52989,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 173,
+      "covering_test_count": 175,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -53098,7 +53106,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 173,
+      "covering_test_count": 175,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -53215,7 +53223,7 @@
         "chisato_cost_hits_threshold_condition_passes",
         "chisato_cost_misses_threshold_condition_fails"
       ],
-      "covering_test_count": 173,
+      "covering_test_count": 175,
       "direct_tests": [
         "ab1_multiname_discard_blocked_when_group_matches_stage",
         "ab1_multiname_discard_selectable_when_groups_differ",
@@ -72399,10 +72407,12 @@
       "base": "PL!S-bp2-022",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -72429,6 +72439,8 @@
         "mijuku_dreamer_refresh_condition_scores",
         "mijuku_dreamer_refresh_via_mill_gets_bonus",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "rejects_bad_version_and_counts",
         "rejects_oversize_fields_loudly",
         "rejects_truncation_and_corruption",
@@ -72440,21 +72452,21 @@
         "tiny_stars_duplicate_kanon",
         "tiny_stars_duplicate_kanon_select_second",
         "tiny_stars_duplicate_kanon_with_keke_select_second",
-        "tiny_stars_duplicate_keke",
-        "tiny_stars_duplicate_keke_select_second",
-        "tiny_stars_kanon_only"
+        "tiny_stars_duplicate_keke"
       ],
-      "covering_test_count": 32,
+      "covering_test_count": 34,
       "direct_tests": [
         "mijuku_dreamer_no_refresh_no_bonus",
         "mijuku_dreamer_refresh_condition_scores",
         "mijuku_dreamer_refresh_via_mill_gets_bonus",
+        "real_live_success_no_refresh_grants_nothing",
+        "real_live_success_refresh_grants_plus_two",
         "rejects_bad_version_and_counts",
         "rejects_truncation_and_corruption",
         "roundtrip_preserves_names_and_cards",
         "setup_codec_roundtrip"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
