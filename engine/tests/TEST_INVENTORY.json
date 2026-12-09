@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T16:26:09.177664+00:00",
+  "generated_at": "2026-12-09T16:32:14.026682+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1207,
-  "n_tests": 5298,
+  "n_tests": 5300,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1022,
+  "trigger_driven_count": 1023,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1022,
+  "behavioural_count": 1023,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -379,9 +379,6 @@
     ],
     "220": [
       "PL!N-bp5-003/起動"
-    ],
-    "279": [
-      "PL!-bp3-025/ライブ成功時"
     ],
     "309": [
       "PL!-bp8-002/自動"
@@ -1639,7 +1636,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5298,
+  "n_test_fns_parsed": 5300,
   "abilities": [
     {
       "idx": 0,
@@ -25738,10 +25735,12 @@
       "base": "PL!-bp3-025",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -25770,6 +25769,8 @@
         "mirakura_discard_then_draws_count_plus_one",
         "q244_mirakura_no_discard_draws_one",
         "q244_mirakura_p_plus_no_discard_draws_one",
+        "real_live_success_no_excess_heart_grants_plus_one",
+        "real_live_success_with_excess_heart_grants_nothing",
         "rurino_bp1_discard_0_draw_0",
         "rurino_bp1_discard_2_draw_2",
         "rurino_bp1_discard_3_draw_3",
@@ -25778,21 +25779,21 @@
         "rurino_ozora_different_stage_positions",
         "rurino_ozora_empty_discard",
         "rurino_ozora_multiple_copies_on_stage",
-        "rurino_ozora_no_trigger_when_alone_on_stage",
-        "rurino_ozora_only_selects_mirakura_cards",
-        "rurino_ozora_optional_cost_no_payment"
+        "rurino_ozora_no_trigger_when_alone_on_stage"
       ],
-      "covering_test_count": 44,
+      "covering_test_count": 46,
       "direct_tests": [
         "mia_bp5_different_groups_4_cards_2_groups_no_effect",
         "mia_bp5_different_groups_all_same_group_no_effect",
+        "real_live_success_no_excess_heart_grants_plus_one",
+        "real_live_success_with_excess_heart_grants_nothing",
         "success_score_gated_recovery_source_deployment_offers_no_choice",
         "success_score_six_discard_two_recovery_reprompts_single_discard",
         "success_score_six_discard_two_recovery_sequential_discard_two",
         "takaramono_excess_heart_no_score",
         "takaramono_no_excess_heart_score_plus_1"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -58574,7 +58575,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 576,
+      "covering_test_count": 578,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -58607,7 +58608,7 @@
         "cutie_panther_live_start_reduce_hearts",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "direct_test_count": 210,
+      "direct_test_count": 212,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -58758,7 +58759,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 576,
+      "covering_test_count": 578,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -58791,7 +58792,7 @@
         "cutie_panther_live_start_reduce_hearts",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "direct_test_count": 210,
+      "direct_test_count": 212,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

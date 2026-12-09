@@ -6,6 +6,8 @@
 /// Q142: Definition of surplus heart (data-level, not engine behavior)
 /// Q36:  LiveSuccess timing definition.
 use crate::helpers::*;
+use rabuka_engine::game_state::Phase;
+use rabuka_engine::turn::TurnEngine;
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     for _ in 0..5 {
@@ -91,4 +93,86 @@ fn takaramono_excess_heart_no_score() {
 
     let score_mod = game.state.mods.get_score_modifier(takaramono);
     assert_eq!(score_mod, 0, "Excess heart → no score boost");
+}
+
+// ---------------------------------------------------------------------------
+// Real ライブ成功時 dispatch (trigger-path baseline idx 279)
+// ---------------------------------------------------------------------------
+//
+// The tests above use blind `pass()` walks. They prove the resolver, but the
+// trigger-path ratchet needs a NAMED LiveVictoryDetermination window showing
+// that ライブ成功時 hands this ability over from a real victory determination.
+
+/// Walk to the victory-determination entry by name, set the no-surplus flag
+/// at that window (the engine recomputes it only after ライブ成功時 resolves),
+/// then perform the determination with one pass.
+fn walk_live_success(no_excess: bool) -> (TestGame, i16) {
+    let mut game = TestGame::new(load_real_database());
+    let filler = game.id("PL!-sd1-010-SD");
+    fill_decks(&mut game, filler);
+
+    let member = game.id("PL!-sd1-001-SD"); // heart01 1 / heart03 2 / heart06 1
+    game.state.player1.stage.stage = [
+        member,
+        game.new_id("PL!-sd1-001-SD"),
+        game.new_id("PL!-sd1-001-SD"),
+    ];
+
+    let live = game.id("PL!-bp3-025-L");
+    game.assert_card_identity(live, "PL!-bp3-025-L");
+    game.state.player1.hand.cards.push(live);
+
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(live);
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+    game.state.self_no_excess_heart_this_turn = no_excess;
+    assert!(
+        game.state.should_trigger_live_success(&game.state.player1),
+        "precondition: the live must succeed or ライブ成功時 never dispatches"
+    );
+
+    game.pass();
+    assert!(
+        game.state.p1_live_success_this_turn,
+        "precondition: victory determination marked the live a success"
+    );
+    game.drain_choices_strict(&[], &[]);
+    (game, live)
+}
+
+/// Victory determination freezes the score into the snapshot and then reverts
+/// the transient score modifier, so the snapshot delta is the observation.
+fn live_score_delta(game: &TestGame, live: i16) -> i16 {
+    let result = game
+        .state
+        .performance_snapshots
+        .iter()
+        .flat_map(|s| s.lives.iter())
+        .find(|l| l.card_id == live)
+        .unwrap_or_else(|| panic!("no snapshot for live {live}"));
+    i16::from(result.score) - i16::from(result.base_score)
+}
+
+/// No surplus heart at the real ライブ成功時 window: +1 to THIS live.
+///
+/// @covers PL!-bp3-025 trigger = ライブ成功時
+#[test]
+fn real_live_success_no_excess_heart_grants_plus_one() {
+    let (game, live) = walk_live_success(true);
+    assert_eq!(
+        live_score_delta(&game, live),
+        1,
+        "このターン、自分が余剰ハートを持たない場合 — this live gains +1"
+    );
+}
+
+/// Surplus heart present: the live still succeeds, but the gate is closed.
+#[test]
+fn real_live_success_with_excess_heart_grants_nothing() {
+    let (game, live) = walk_live_success(false);
+    assert_eq!(
+        live_score_delta(&game, live),
+        0,
+        "余剰ハートを持つ場合 the +1 gate must stay closed"
+    );
 }
