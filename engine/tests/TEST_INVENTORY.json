@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T09:47:42.193710+00:00",
+  "generated_at": "2026-12-09T09:59:47.225000+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1197,
-  "n_tests": 5271,
+  "n_files": 1198,
+  "n_tests": 5275,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1010,
     "L2": 87
   },
-  "trigger_driven_count": 1011,
+  "trigger_driven_count": 1013,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1011,
+  "behavioural_count": 1013,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -524,12 +524,6 @@
     ],
     "808": [
       "PL!HS-bp8-014/自動"
-    ],
-    "832": [
-      "PL!HS-pb1-025/ライブ開始時"
-    ],
-    "833": [
-      "PL!HS-pb1-025/ライブ成功時"
     ],
     "843": [
       "PL!HS-sd1-004/常時"
@@ -1660,7 +1654,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5271,
+  "n_test_fns_parsed": 5275,
   "abilities": [
     {
       "idx": 0,
@@ -2140,6 +2134,7 @@
         "engine/tests/test_modules/effects/gain/blades/under_member/shizuku_under_member_heart_copy_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/center_highest_cost_constant_heart03_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_pb1_025_live_start_and_success_real_walk_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/sumire_highest_center_cost_gains_heart03_test.rs",
         "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
@@ -2204,7 +2199,7 @@
         "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "an_opponent_effect_really_cannot_wait_the_protected_member"
       ],
-      "covering_test_count": 552,
+      "covering_test_count": 556,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
@@ -2237,7 +2232,7 @@
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom"
       ],
-      "direct_test_count": 126,
+      "direct_test_count": 130,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19975,6 +19970,7 @@
         "engine/tests/test_modules/effects/cost_mod/activation_discount/per_unit_member_cost_reduction_q249_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/center_highest_cost_constant_heart03_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_pb1_025_live_start_and_success_real_walk_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/sumire_highest_center_cost_gains_heart03_test.rs",
         "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
@@ -20017,7 +20013,7 @@
         "center_highest_among_three_different_costs",
         "center_highest_between_two_members_grants_heart03"
       ],
-      "covering_test_count": 244,
+      "covering_test_count": 248,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
@@ -20042,15 +20038,15 @@
         "library_leaves_a_cost_ten_member_behind",
         "live_start_cost_total_25_gains_live_total_score_until_live_end",
         "live_start_declined_optional_keeps_waitroom_and_grants_nothing",
+        "live_start_nine_waitroom_members_grants_nothing",
+        "live_start_ten_waitroom_members_grant_heart04_to_one_chosen_member",
+        "live_success_with_seven_card_hand_recovers_nothing",
+        "live_success_with_small_hand_recovers_one_member_from_waitroom",
         "no_blade_heart_free_mus_member_takes_nothing",
         "only_blade_heart_free_mus_members_are_selectable",
-        "paying_the_mandatory_cost_opens_the_look_prompt",
-        "q290_a_met_condition_activates_energy_and_takes_the_live_card",
-        "q290_each_of_the_three_named_characters_meets_the_condition",
-        "q290_fixtures_are_three_distinct_names_of_one_group",
-        "q290_tutor_resolves_with_every_energy_already_active"
+        "paying_the_mandatory_cost_opens_the_look_prompt"
       ],
-      "direct_test_count": 39,
+      "direct_test_count": 43,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -64670,22 +64666,30 @@
       "base": "PL!HS-pb1-025",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時",
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/live_start/mymai_tonight_test.rs",
-        "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs"
+        "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_pb1_025_live_start_and_success_real_walk_test.rs"
       ],
       "covering_tests": [
         "hasunosora_pb1_condition_met_gains_heart04",
         "hasunosora_pb1_condition_not_met_no_effect",
         "hasunosora_pb1_non_hasu_not_targeted",
         "hasunosora_pb1_only_one_gets_heart04",
+        "live_start_nine_waitroom_members_grants_nothing",
+        "live_start_ten_waitroom_members_grant_heart04_to_one_chosen_member",
+        "live_success_with_seven_card_hand_recovers_nothing",
+        "live_success_with_small_hand_recovers_one_member_from_waitroom",
         "mymai_q121_all_stage_members_gain_blade",
         "mymai_tonight_alone_no_blade",
         "mymai_tonight_blade_disappears_after_live_end",
@@ -64696,15 +64700,19 @@
         "mymai_two_copies_plus_aqours_live_both_fire",
         "mymai_with_aqours_and_non_aqours_live_gains_blade"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 17,
       "direct_tests": [
         "hasunosora_pb1_condition_met_gains_heart04",
         "hasunosora_pb1_condition_not_met_no_effect",
         "hasunosora_pb1_non_hasu_not_targeted",
         "hasunosora_pb1_only_one_gets_heart04",
+        "live_start_nine_waitroom_members_grants_nothing",
+        "live_start_ten_waitroom_members_grant_heart04_to_one_chosen_member",
+        "live_success_with_seven_card_hand_recovers_nothing",
+        "live_success_with_small_hand_recovers_one_member_from_waitroom",
         "mymai_with_aqours_and_non_aqours_live_gains_blade"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -64727,22 +64735,30 @@
       "base": "PL!HS-pb1-025",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時",
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/blades/live_start/mymai_tonight_test.rs",
-        "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs"
+        "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_pb1_025_live_start_and_success_real_walk_test.rs"
       ],
       "covering_tests": [
         "hasunosora_pb1_condition_met_gains_heart04",
         "hasunosora_pb1_condition_not_met_no_effect",
         "hasunosora_pb1_non_hasu_not_targeted",
         "hasunosora_pb1_only_one_gets_heart04",
+        "live_start_nine_waitroom_members_grants_nothing",
+        "live_start_ten_waitroom_members_grant_heart04_to_one_chosen_member",
+        "live_success_with_seven_card_hand_recovers_nothing",
+        "live_success_with_small_hand_recovers_one_member_from_waitroom",
         "mymai_q121_all_stage_members_gain_blade",
         "mymai_tonight_alone_no_blade",
         "mymai_tonight_blade_disappears_after_live_end",
@@ -64753,15 +64769,19 @@
         "mymai_two_copies_plus_aqours_live_both_fire",
         "mymai_with_aqours_and_non_aqours_live_gains_blade"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 17,
       "direct_tests": [
         "hasunosora_pb1_condition_met_gains_heart04",
         "hasunosora_pb1_condition_not_met_no_effect",
         "hasunosora_pb1_non_hasu_not_targeted",
         "hasunosora_pb1_only_one_gets_heart04",
+        "live_start_nine_waitroom_members_grants_nothing",
+        "live_start_ten_waitroom_members_grant_heart04_to_one_chosen_member",
+        "live_success_with_seven_card_hand_recovers_nothing",
+        "live_success_with_small_hand_recovers_one_member_from_waitroom",
         "mymai_with_aqours_and_non_aqours_live_gains_blade"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
