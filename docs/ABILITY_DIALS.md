@@ -79,6 +79,16 @@ Honoka's chain blindness but in the live-set evaluator. (Runner's
 built-in pending-choice metric reads empty for set decisions; the
 extractor pattern lives in the dial output dir.)
 
+### Measured: `dia_bp6004_topdeck_heart_count` (2026-12-10) — saturates at printed dose
+
+Pooled FirstAttackerPerformance live-zone SelectCard take-rate by heart
+dose: **28.6% (d0, n=14) → 84.4% (d2) → 88.2% (d4) → 78.8% (d6)**.
+Dose-0 takes are 4/14 concentrated in two decks (0/10 elsewhere) — the
+evaluator prices the sacrificed live at zero compensation in most
+contexts, accepts once hearts compensate at the printed dose, and buys
+nothing measurable beyond dose 2 (leaf compression / composition;
+per-deck flat-to-noisy 2→6). Pre-registered saturation branch confirmed.
+
 ### Measured: `kanan_bp3_003_debut_live_discard_draw` (2026-12-10) — calibrated decline; 2 decks exposed an engine bug
 
 Attributed first-step take-rate per Kanan debut (coverage 100% at

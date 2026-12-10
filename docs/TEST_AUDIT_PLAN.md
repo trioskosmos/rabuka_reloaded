@@ -696,6 +696,14 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 68 result (2026-12-10):** idx 151 (`PL!S-bp7-007` 花丸 登場)
+closed by converting synthetic dispatch tests to real debuts
+(`play_to_stage` per body): single-match auto-deploy, multi-match
+selection, non-matching character, full-stage, over-cost pool,
+both-matching pick, left-slot deploy — all seven branch assertions
+preserved. Baseline **47 → 46**. Dial pairing:
+`hanamaru_bp7007_recover_cost_limit` registered.
+
 **Cycle 67 result (2026-12-10):** idx 142 (`PL!S-bp6-004` ダイヤ
 ライブ開始時 topdeck+hearts) closed. Prior coverage was synthetic
 dispatch + a bare-pass walk asserting only the condition-fail branch;

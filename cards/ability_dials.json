@@ -179,6 +179,21 @@
       "theory": "GOAL (session directive, cycle idx 142): taking costs a set live this performance and pays +N hearts (printed 2 = heart02+heart04) until live end. At dose 0 (pure sacrifice) take-rate should sit near 0% if the evaluator prices the lost live; rising through dose 2 only where hearts are live-relevant; flat across 0->6 = blind to compensation or sacrifice; saturation by dose 2 = leaf compression of heart value."
     },
     {
+      "id": "hanamaru_bp7007_recover_cost_limit",
+      "card_no": "PL!S-bp7-007-P",
+      "ability": 0,
+      "path": ["effect", "primary_effect", "cost_limit"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["102YZ2", "10DT92", "10E4GG", "11D3WU", "11Q3ZW", "11ZAQL"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary readout needs activator-attributed extraction (first SelectCard after a PL!S-BP7-007 PlayMemberToStage): take = recover pick made. Stock pooled Main discard SelectCard metric is secondary (mixes other recoveries)."
+      },
+      "theory": "GOAL (session directive, cycle idx 151): the debut recovers a cost<=N member (printed 2); the named-character followup (Yoshiko/Ruby auto-deploy) is preserved at every dose since those targets cost 2. Widening N enlarges the recover pool. Theory (pre-run): Hanamaru play incidence and recover-take rate should be flat-to-rising 0->2 (printed pool), then saturate — the pool beyond cost 2 adds generic bodies the evaluator may or may not value over the waitroom card. Flat at dose 0 = followup-blind (named deploy is the payoff); rise 2->4/6 = pool-valued."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
