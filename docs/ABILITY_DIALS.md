@@ -279,6 +279,16 @@ the qualifying split and scale with dose (14→17→20 sets; none ≥2 at
 dose 0). The success-conditional team blade is credited by the
 setter.
 
+### Measured: `ruby_pr041_debut_draw_count` (2026-12-10) — credited (dose-0 sentinel caveat)
+
+Ruby plays/game by draw dose: **0.389 → 0.542 → 0.806** over
+effective doses 1/2/4 (control flat ~15.5–16.2; per-deck broad-based).
+Nominal dose 0 is degenerate: engine `count == Some(0)` falls back to
+the preceding step's moved-card count, so d0 ≡ d1 byte-for-byte
+(draws 1 either way) — hand delta equals dose in 126/126 completed
+bottomings at doses 1/2/4. The choose-player bottom+draw line is
+credited, not modal-invisible.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
