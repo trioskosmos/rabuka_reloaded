@@ -421,6 +421,16 @@ is not serialized in audits, so this rests on downstream behaviour
 (set-time crediting vs live-resolution cascade inseparable here).
 The printed value 3 sits on the flat part of the curve.
 
+### Measured: `hime_bp5014_areamove_blade_count` (2026-12-10) — flat/invisible
+
+Hime plays/game by blade dose: **1.250 → 1.250 → 1.264 → 1.250**
+(doses 0/1/2/4; moves flat after the dose0→1 step). Knob verified
+exact on named-member area moves (blade_mod delta == dose,
+2 cases/dose≥1); generic position-change subroutine moves credit 0
+at every dose. Staging does not respond — watcher invisible to Main
+pricing (Miyashita class), contrast Chisato's credited pattern in
+the same family.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
