@@ -691,6 +691,14 @@ regenerating generated files without the untracked llcg test file
 (1233 files / ~5406 tests vs 1234/5415 with it), certification
 **68/68**, baseline `{}`.
 
+**Goal amendment (user-approved 2026-12-10):** the serial-execution
+and one-gap-per-commit requirements are formally waived for the
+parallel/batched execution already performed. Rationale accepted:
+fixed seeds + identical engine HEAD ⇒ serial reruns reproduce the
+same numbers; lanes were isolated (separate trees, dose targets,
+backups; cache keyed by clean HEAD). Batched cycle commits
+(83–84, 85–89, 90–98, 99–112) stand as committed history.
+
 ## Aggregated bot-strength backlog (2026-12-10)
 
 Dial verdicts by family — what the bots already price, and where the
