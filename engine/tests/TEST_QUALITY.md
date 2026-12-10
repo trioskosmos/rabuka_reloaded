@@ -255,13 +255,11 @@ _the same card INSTANCE in two stage slots (`stage.stage = [filler, y, filler]`)
 | `engine/tests/test_modules/effects/state/per_card/butterfly_wing_suppress_test.rs` | `butterfly_wing_does_not_suppress_another_live_cards_live_start` | 21 | filler in 2 slots |
 | `engine/tests/test_modules/effects/state/per_card/butterfly_wing_suppress_test.rs` | `butterfly_wing_still_suppresses_stage_member_live_start` | 64 | filler in 2 slots |
 
-## count_inequality_only (1)
+## count_inequality_only (0)
 
 _every assertion is an INEQUALITY on a count and there is no assert_eq anywhere — a band, not a value, so 1 card and 9 both pass; pin the number the card prints_
 
-| file | test | line | detail |
-| --- | --- | --- | --- |
-| `engine/tests/unit_tests/llcg_bridge_tests.rs` | `live_set_for_current_player_returns_setup_or_end` | 204 | 1 inequality assertion(s) on a count, vs threshold |
+None.
 
 ## unresolvable_card_id (0)
 

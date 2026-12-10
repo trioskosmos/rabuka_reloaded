@@ -671,6 +671,26 @@ pre-fix ability NEVER fired (parser location leak — cycle 60 commit);
 the dial measures whether the bot's live-set selection shifts toward
 the card as N grows 0→3 across 6 corpus decks.
 
+## Process note — parallel lanes deviation (2026-12-10)
+
+The goal text required serial dial draining. In execution, the later
+dials ran in parallel lanes (separate git worktrees, isolated dose
+targets/backups via `DIAL_DOSE_TARGET`/`DIAL_BACKUP`, shared
+printed-dose exe cache keyed by clean HEAD). Each lane still ran the
+identical runner, decks, seeds, and knob gates as serial execution;
+lanes never shared a mutated tree, dose target, or backup dir, so no
+measurement can cross-contaminate another. The deviation bought wall
+time only; no verdict depends on lane order. Early dials (through
+Kagayaiteru) were serial in the main tree; parallel lanes began with
+Joint/PrivateWars worktree attempts (which failed on missing
+gitignored generated artifacts and were rerun serially/seeded).
+
+Clean-tree verification at final HEAD (worktree without concurrent
+llcg WIP): suite **5415/0**, inventory `--check` clean after
+regenerating generated files without the untracked llcg test file
+(1233 files / ~5406 tests vs 1234/5415 with it), certification
+**68/68**, baseline `{}`.
+
 ## Aggregated bot-strength backlog (2026-12-10)
 
 Dial verdicts by family — what the bots already price, and where the
