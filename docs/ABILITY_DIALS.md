@@ -226,6 +226,17 @@ available-action pricing (never-positive deltas; −dose where the
 `PL!-bp6-006-P` present plays. The zone-conditional constant discount
 is credited in Main pricing.
 
+### Measured: `umi_bp6013_success_score_threshold` (2026-12-10) — flat/invisible (knob live at resolution)
+
+Umi plays/game is flat in every success-score band across threshold
+doses 9/6/3/0 (≤0.06/game drift; total 1.847–1.875, control flat).
+The knob demonstrably works at resolution: on engine-effective
+totals (including Angelic Angel's self +5 while in zone) recoveries
+follow the dose exactly (21/21 at ≥9 for dose 9; 54 recoveries at
+dose 0). The qualifying-band rise is purely mechanical widening —
+the bot does not credit the conditional debut recover in Main
+pricing (Kasumi-4702 class, opposite sign of outcome).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
