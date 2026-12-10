@@ -507,6 +507,15 @@ dose 6) and every play is baton-touch — the discount+baton channel.
 Effective cost is visible to play selection; printed value 2 is not
 flat/invisible.
 
+### Measured: `himeno_bp6006_set_share_proxy` (2026-12-10) — baseline only (boolean arm)
+
+Baseline presence rates at printed strength (72 games, ab#2 boolean
+`delayed` arm — no dose sweep by design): Himeno **0.875 plays/game,
+1.819 lives set/game, 7.8% set-share** pooled (per-deck plays
+0.333–1.583, sets 0.833–2.583, share 3.5%–11.4%). Establishes the
+reference rates for future set-share comparisons on the same
+6 decks/seed as the Mirakura discount dial (credited, above).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
