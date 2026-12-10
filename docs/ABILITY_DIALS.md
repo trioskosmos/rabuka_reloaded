@@ -149,6 +149,18 @@ higher dose while ahead). Crediting is threshold/compressed — the
 0→1 step is flat (+1 play) — via Main pricing; live-success outcomes
 in staged-ahead episodes show no dose scaling (bonus rarely binding).
 
+### Measured: `kagayaiteru_bp2024_cannot_place_toggle` (2026-12-10) — sign-reversed vs placement credit
+
+Binary toggle (restriction ON = printed `success_live_zone`; OFF =
+`hand`, gate passes). Knob verified: **0 vs 108** success placements
+over 72 games/dose. Set incidence is *higher* with the restriction ON:
+**3.764 vs 2.250/game** (271 vs 162 sets; per-offering 20.0% vs
+15.4%, same direction in all 6 decks). The setter does not credit
+eventual success placement — if anything it sets the unplaceable copy
+more (partly mechanical: unplaceable copies keep cycling and ON games
+run longer, but per-offering rates keep the sign). Falsifies both the
+higher-when-OFF crediting branch and flat/invisible.
+
 ### Measured: `shiki_bp1008_mei_bonus_draw_count` (2026-12-10) — conditional draw invisible
 
 Mei-present Shiki plays/game by bonus-draw dose: **0.236 → 0.264 →

@@ -696,6 +696,21 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 113 result (2026-12-10):** idx 1019 (`PL!SP-PR-024` 平安名
+すみれ 自動 yell watcher heart06) closed with a new real-yell test
+(Q112 idiom: Liella! score-live reveal grants heart06 during the
+live; non-Liella pool grants nothing). Baseline **1 → 0** — the
+trigger-path ratchet is now empty. Full suite **5422/0** at the
+pre-fix run plus this test (5424/0 final); inventory clean;
+certification **68/68**. Dial pairing:
+`sumire_pr024_yell_heart06_count` registered. Note: the Kagayaiteru
+dial's dose compiles left `cards/build/abilities_strings.bin`
+mutated (not in the runner's restore list), producing 8 silent
+decode fallbacks and 140 failures on the next suite run; regenerated
+bytecode from the clean abilities.json (manifest reverted) and
+cleared the gate target's engine build cache — green again. Kagayaiteru
+dial measured: sign-reversed (sets higher with restriction ON).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

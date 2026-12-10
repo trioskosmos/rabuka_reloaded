@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T05:37:50.623527+00:00",
+  "generated_at": "2026-12-10T05:56:18.791306+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1233,
-  "n_tests": 5413,
+  "n_files": 1234,
+  "n_tests": 5415,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,14 +340,10 @@
     "L2+choice": 1012,
     "L2": 85
   },
-  "trigger_driven_count": 1096,
+  "trigger_driven_count": 1097,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1096,
-  "trigger_path_gaps": {
-    "1019": [
-      "PL!SP-PR-024/自動"
-    ]
-  },
+  "behavioural_count": 1097,
+  "trigger_path_gaps": {},
   "qa_rulings": {
     "covered": 343,
     "total": 347,
@@ -1436,7 +1432,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5413,
+  "n_test_fns_parsed": 5415,
   "abilities": [
     {
       "idx": 0,
@@ -47040,6 +47036,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/unit_group_recovery_excludes_same_series_test.rs",
         "engine/tests/test_modules/effects/score/card_score/success_count_revealed_score_live_pl_sp_bp5_023_l_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/self_stage_to_waitroom_recovery_and_group_baton_replacement_test.rs",
+        "engine/tests/test_modules/jidou/yell/sumire_pr024_yell_liella_live_heart06_test.rs",
         "engine/tests/test_modules/support/baton_swap_auto_helpers.rs"
       ],
       "covering_tests": [
@@ -47074,7 +47071,7 @@
         "self_stage_to_waitroom_draws_then_discards_the_exact_two_cards",
         "self_stage_to_waitroom_look_five_adds_live_to_hand"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 43,
       "direct_tests": [
         "a_qualifying_total_off_centre_grants_nothing",
         "a_total_of_exactly_eight_grants_the_bonus",
@@ -47099,11 +47096,12 @@
         "series_level_and_unit_level_groups_resolve_by_different_routes",
         "sp_bp4_006_live_success_with_three_distinct_liella_revealed_retrieves_liella_live_to_hand",
         "start_true_dreams_q66_opponent_no_card_score_higher",
+        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06",
         "three_distinct_liella_names_plus_a_liella_live_retrieves_exactly_that_live",
         "three_names_that_are_not_liella_retrieve_nothing",
         "two_distinct_names_retrieve_nothing_however_many_copies_are_revealed"
       ],
-      "direct_test_count": 26,
+      "direct_test_count": 27,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -73078,7 +73076,8 @@
         "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/dia_daisuki_both_activate_order_from_mixed_deck_test.rs",
-        "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_heart06_member_as_live_q112_q113_test.rs"
+        "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_heart06_member_as_live_q112_q113_test.rs",
+        "engine/tests/test_modules/jidou/yell/sumire_pr024_yell_liella_live_heart06_test.rs"
       ],
       "covering_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
@@ -73107,12 +73106,12 @@
         "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "no_yell_no_heart_for_both_watchers",
         "once_per_turn_does_not_trigger_again_same_turn",
+        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06",
+        "sumire_pr024_real_yell_without_liella_live_grants_nothing",
         "sumire_real_yell_grants_exactly_one_heart06",
-        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live",
-        "two_copies_of_natsumi_both_accept_reveals_four_extra_cards",
-        "two_copies_of_umi_exact_additional_cards_and_additive_notes"
+        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live"
       ],
-      "covering_test_count": 39,
+      "covering_test_count": 41,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "blade_heart_0_triggers_discard",
@@ -73132,6 +73131,8 @@
         "mixed_deck_daisuki_first_then_dia",
         "mixed_deck_dia_first_then_daisuki",
         "once_per_turn_does_not_trigger_again_same_turn",
+        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06",
+        "sumire_pr024_real_yell_without_liella_live_grants_nothing",
         "sumire_real_yell_grants_exactly_one_heart06",
         "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live",
         "wien_real_yell_grants_exactly_one_heart03",
@@ -73141,7 +73142,7 @@
         "yell_q112_real_yell_no_blade_heart_grants_heart06",
         "yell_q112_real_yell_with_blade_heart_does_not_grant_heart06"
       ],
-      "direct_test_count": 26,
+      "direct_test_count": 28,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -76680,6 +76681,7 @@
         "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_heart06_member_as_live_q112_q113_test.rs",
         "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_two_watchers_modifier_bounds_test.rs",
         "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/wien_yell_no_blade_heart_gain_heart03_until_live_end_test.rs",
+        "engine/tests/test_modules/jidou/yell/sumire_pr024_yell_liella_live_heart06_test.rs",
         "engine/tests/test_modules/rules/phases/live_set_and_success_zone_card_types_test.rs",
         "engine/tests/test_modules/rules/phases/live_success_rules_test.rs"
       ],
@@ -76715,7 +76717,7 @@
         "kanan_live_success_timing",
         "kanon_real_yell_with_live_card_grants_heart04"
       ],
-      "covering_test_count": 134,
+      "covering_test_count": 136,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "any_card_fails_hearts_all_fail",
@@ -76748,7 +76750,7 @@
         "setsuna_pl_n_pr_032_pr_waitroom_at_threshold_mills_nothing",
         "setsuna_pl_n_pr_032_pr_waitroom_seven_mills_one_and_recovers_live"
       ],
-      "direct_test_count": 52,
+      "direct_test_count": 54,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -77461,15 +77463,18 @@
       "base": "PL!SP-PR-024",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/energy/under_member/energy_under_original_blade_limit_opponent_wait_test.rs"
+        "engine/tests/test_modules/effects/energy/under_member/energy_under_original_blade_limit_opponent_wait_test.rs",
+        "engine/tests/test_modules/jidou/yell/sumire_pr024_yell_liella_live_heart06_test.rs"
       ],
       "covering_tests": [
         "energy_under_original_blade_limit_boundary_exact_blade_waited",
@@ -77481,17 +77486,21 @@
         "energy_under_original_blade_limit_opponent_over_limit_not_waited",
         "energy_under_original_blade_limit_single_candidate_auto_waited",
         "energy_under_original_blade_limit_threshold_scales_with_energy_under",
-        "energy_under_original_blade_limit_uses_original_blade_not_current"
+        "energy_under_original_blade_limit_uses_original_blade_not_current",
+        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06",
+        "sumire_pr024_real_yell_without_liella_live_grants_nothing"
       ],
-      "covering_test_count": 10,
+      "covering_test_count": 12,
       "direct_tests": [
         "energy_under_original_blade_limit_multiple_candidates_selects_one",
         "energy_under_original_blade_limit_negative_modifier_does_not_make_printed_blade_eligible",
         "energy_under_original_blade_limit_no_eligible_opponent_no_effect",
         "energy_under_original_blade_limit_opponent_over_limit_not_waited",
-        "energy_under_original_blade_limit_threshold_scales_with_energy_under"
+        "energy_under_original_blade_limit_threshold_scales_with_energy_under",
+        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06",
+        "sumire_pr024_real_yell_without_liella_live_grants_nothing"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

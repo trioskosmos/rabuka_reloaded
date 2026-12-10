@@ -858,6 +858,21 @@
       "theory": "GOAL (session directive, cycle idx 1065): does Kinako staging/move incidence rise as the area-move energy activation grows 0->6 (printed 2)? Theory (pre-run): incidence rises if tempo refund is credited in Main pricing; flat = watcher invisible despite direct resource value."
     },
     {
+      "id": "sumire_pr024_yell_heart06_count",
+      "card_no": "PL!SP-PR-024-PR",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["128YX", "173BTJ", "1892B", "18QAJL", "1DAJGQ", "1FT4WC"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Sumire plays/game (chosen PlayMemberToStage PL!SP-PR-024-*) per dose. Secondary: heart06 grants per yell (revealed set contains a Liella! score live) if extractable from audit mods; control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 1019): does Sumire staging rise as the yell-triggered heart06 grant grows 0->4 (printed 1)? Theory (pre-run): incidence rises if the conditional heart06 (revealed Liella! score live) is credited in Main pricing; flat = yell watcher invisible to staging (Miyashita class)."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
