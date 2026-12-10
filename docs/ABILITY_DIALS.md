@@ -202,6 +202,19 @@ exactly 2 (20/20, 16/16, 21/21, 23/23 prompts). Incidence does not
 rise with pool size — the bot prices the joint card's body/hearts,
 not its dig (dododo class). Small counts; per-deck mixed/flat.
 
+### Measured: `privatewars_bp5024_blade_count` (2026-12-10) — credited (attempt 2, main tree)
+
+Private Wars incidence rises monotonically with the option-0 blade
+dose under every counting rule (chosen selects 2.01→3.11/game,
+confirmed sets 1.97→2.67/game, LiveStart prompts 117→211; doses
+0/1/2/4), while total live confirms stay flat. The bot's own
+LiveStart option-0 choice rate climbs 0.650→0.957, and the rise is
+concentrated in A-RISE-staged sets (+57%) — exactly where the ability
+can fire. Knob verified (prompt text = dose 100%; blade_mod deltas
+= dose 132/133). The modal-LiveStart-invisible theory is refuted for
+this card. (Attempt 1 was killed by a server restart at dose 2;
+worktree attempts died on missing generated artifacts.)
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
