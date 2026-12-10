@@ -318,6 +318,21 @@
       "theory": "GOAL (session directive, cycle idx 337): does the bot pay Hanayo's self-wait cost, and does take-rate rise as draws-per-pay grows 0->4? Printed 1 (net-zero without baton: draw1+discard1; net+1 with Printemps baton). Theory (pre-run): take should be low at dose 0 (wait yourself for nothing; conditional discard still owed) and rise with N if the draw followup is priced; flat take across doses = consequence-blind clicking on the offer."
     },
     {
+      "id": "kasumi_bp5014_energy_cost",
+      "card_no": "PL!N-bp5-014-N",
+      "ability": 0,
+      "path": ["cost", "actions", 0, "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["105F20", "10ZP0C", "1108JQ", "116MY4", "11JSNY", "11PBCY"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: activator-attributed activation incidence — UseAbility decisions whose resolved/chosen card is PL!N-BP5-014 (any print incl. sd1-009 sibling entry shares idx462? verify base-number match) per game; recovery requires the mandatory discard cost prompt to complete. Secondary: pooled runner metric."
+      },
+      "theory": "GOAL (session directive, cycle idx 462): does activation incidence fall as the energy leg of Kasumi's cost rises 0->6 (printed 2, plus mandatory 1-card discard)? Theory (pre-run): incidence falls monotonically if the evaluator prices total cost (energy+discard) against the recovered Niji live; flat = cost-blind activation (always fire when a target exists); near-zero at printed dose = payoff invisible behind the mandatory cost prompt."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

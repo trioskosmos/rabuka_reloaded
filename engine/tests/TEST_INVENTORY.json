@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T03:21:12.851131+00:00",
+  "generated_at": "2026-12-10T03:28:38.485842+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1222,
-  "n_tests": 5374,
+  "n_files": 1223,
+  "n_tests": 5378,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1060,
+  "trigger_driven_count": 1061,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1060,
+  "behavioural_count": 1061,
   "trigger_path_gaps": {
-    "462": [
-      "PL!N-bp5-014/起動"
-    ],
     "464": [
       "PL!N-bp7-002/登場"
     ],
@@ -1524,7 +1521,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5374,
+  "n_test_fns_parsed": 5378,
   "abilities": [
     {
       "idx": 0,
@@ -19894,6 +19891,7 @@
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/discard_two_recover_heart06_threshold_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kasumi_pay2_discard_recover_niji_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/kidou_bp5_111_sunny_energy_to_deck_recover_live_real_activation_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_partial_resolution_of_revealed_live_q93_test.rs",
@@ -19987,7 +19985,7 @@
         "audit_additive_modifier_can_cause_failure",
         "audit_additive_modifier_stacks_on_base"
       ],
-      "covering_test_count": 1053,
+      "covering_test_count": 1057,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -20020,7 +20018,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 493,
+      "direct_test_count": 494,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -38030,6 +38028,7 @@
         "engine/tests/test_modules/effects/gain/blades/live_start/honoka_live_start_mus_live_grants_blade_to_all_mus_members_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_shuffle_group_members_heart01_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kasumi_pay2_discard_recover_niji_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_add_one_niji_live_among_cards_moved_to_hand_plus_score_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/live_success_draws_four_and_picks_one_niji_reveal_q66_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/optional_discard_cost11_peer_recovers_nijigasaki_live_test.rs",
@@ -38072,7 +38071,7 @@
         "cooking_only_member_without_blade_no_offer",
         "debut_cost10_peer_does_not_unlock_recovery"
       ],
-      "covering_test_count": 170,
+      "covering_test_count": 174,
       "direct_tests": [
         "a_low_score_live_from_another_group_is_not_recovered",
         "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
@@ -38096,16 +38095,16 @@
         "kanata_option_activate_two_energy",
         "kanata_preexisting_live_in_discard_does_not_count",
         "kanata_use_limit_twice_per_turn",
+        "kasumi_multi_live_pool_recovers_only_the_chosen_one",
+        "kasumi_pay_two_energy_and_discard_recovers_niji_live",
         "like_a_treasure_accept_adds_niji_live_and_scores",
         "like_a_treasure_duplicate_niji_copies_add_one",
         "like_a_treasure_multiple_niji_live_adds_one",
         "like_a_treasure_no_movement_does_not_fire",
         "like_a_treasure_opponent_live_success_does_not_fire",
-        "like_a_treasure_preexisting_waitroom_niji_not_added",
-        "like_a_treasure_real_mill_accept_adds_niji_and_scores",
-        "like_a_treasure_real_mill_decline_nothing"
+        "like_a_treasure_preexisting_waitroom_niji_not_added"
       ],
-      "direct_test_count": 54,
+      "direct_test_count": 56,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39153,15 +39152,18 @@
       "base": "PL!N-bp5-014",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "起動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/recover/to_hand/discard_cost_group_live_recovery_q209_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kasumi_pay2_discard_recover_niji_live_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/turn_limited_activation_offered_once_test.rs"
       ],
       "covering_tests": [
@@ -39174,25 +39176,33 @@
         "debut_discard_two_recovers_same_edelnote_live_q209",
         "debut_discard_two_selects_one_of_multiple_edelnote_lives_q209",
         "debut_discard_two_without_edelnote_live_recovers_nothing_q209",
+        "kasumi_empty_pool_recovers_nothing",
         "kasumi_exact_energy_is_sufficient",
         "kasumi_limit_is_per_instance",
+        "kasumi_multi_live_pool_recovers_only_the_chosen_one",
         "kasumi_no_valid_target_terminates",
+        "kasumi_pay_two_energy_and_discard_recovers_niji_live",
         "kasumi_turn1_ability_available_again_next_turn",
-        "kasumi_turn1_ability_offered_only_once_per_turn"
+        "kasumi_turn1_ability_offered_only_once_per_turn",
+        "kasumi_wrong_group_pool_recovers_nothing"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 18,
       "direct_tests": [
         "activation_energy_and_discard_recovers_preexisting_nijigasaki_live_q209",
         "activation_energy_and_discard_recovers_same_nijigasaki_live_q209",
         "activation_energy_and_discard_without_nijigasaki_live_recovers_nothing_q209",
         "activation_live_recovery_once_per_turn_blocks_second_use_q209",
+        "kasumi_empty_pool_recovers_nothing",
         "kasumi_exact_energy_is_sufficient",
         "kasumi_limit_is_per_instance",
+        "kasumi_multi_live_pool_recovers_only_the_chosen_one",
         "kasumi_no_valid_target_terminates",
+        "kasumi_pay_two_energy_and_discard_recovers_niji_live",
         "kasumi_turn1_ability_available_again_next_turn",
-        "kasumi_turn1_ability_offered_only_once_per_turn"
+        "kasumi_turn1_ability_offered_only_once_per_turn",
+        "kasumi_wrong_group_pool_recovers_nothing"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

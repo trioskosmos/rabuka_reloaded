@@ -91,6 +91,15 @@ all-dials run and briefly mutated `cards/abilities.json`; it restored
 byte-exact itself and the real run overlapped nothing. The Ceras dial
 launched during that window refused cleanly on the dirty guard.)
 
+### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
+
+Activator-attributed self-wait take-rate by draw dose:
+**0.0% → 7.8% → 24.0% → 51.3%** (doses 0/1/2/4; debuts 111/103/104/119).
+Dose 0 collapses to exactly zero pays (wait yourself for nothing is
+always declined); at printed dose 1 pays are baton-only (8/86 baton,
+0/17 non-baton — net +1 priced, net-zero refused). Not blind; still
+rising at dose 4, no saturation.
+
 ### Measured: `rin_pb1014_self_discount_value` (2026-12-10) — credited, still climbing at dose 6
 
 Rin plays/game with a lily-white success card present by discount

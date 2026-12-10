@@ -696,6 +696,13 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 77 result (2026-12-10):** idx 462 (`PL!N-bp5-014` かすみ 起動
+pay2+discard -> recover Niji live) closed with real `activate_ability`
+branches: pay path (exact -2 energy), multi-live pick, wrong-group pool,
+empty pool. (The turn-limit contract was already pinned by
+`turn_limited_activation_offered_once_test.rs`.) Baseline **37 → 36**
+(pending gate run). Dial pairing: `kasumi_bp5014_energy_cost` registered.
+
 **Cycle 76 result (2026-12-10):** idx 337 (`PL!-pb1-017` 花陽 登場
 self-wait draw/discard) closed by converting synthetic
 `trigger_auto_ability` dispatch to real debuts (plain + Printemps
