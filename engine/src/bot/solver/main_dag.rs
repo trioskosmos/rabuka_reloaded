@@ -1446,6 +1446,20 @@ pub(crate) fn choose_fast_in_dag_choice(sim: &GameState, acts: &[Action], me: u8
     }
 }
 
+/// Search clone: display/debug logs dominate clone cost at depth
+/// (hundreds of strings copied per node) and no evaluator reads them.
+/// Clearing them on the clone keeps every gameplay field identical
+/// while descendants inherit the empty logs. Loop-detection history
+/// (`game_state_history`) and `action_history` are deliberately kept:
+/// execution semantics and observation features read them.
+fn clone_for_search(gs: &GameState) -> GameState {
+    let mut c = gs.clone();
+    c.rule_log.clear();
+    c.structured_log.clear();
+    c.debug_trace.clear();
+    c
+}
+
 /// Always-fast O(1) choice settlement for inner `v17` rollout steps.
 pub(crate) fn settle_main_clone_fast(sim: &mut GameState, me: u8) {
     for _ in 0..8 {
@@ -1598,7 +1612,7 @@ fn dag_empty_slot_dedup() -> bool {
 /// become legal Baton targets, reactivates stage + energy, adds +1 energy, and
 /// refreshes Constant abilities.
 fn advance_to_next_turn_main(sim: &GameState, me: u8) -> GameState {
-    let mut next = sim.clone();
+    let mut next = clone_for_search(sim);
     next.turn_number = next.turn_number.saturating_add(1);
     next.reset_keyword_tracking();
     // reset_keyword_tracking no longer clears baton history (it runs twice
@@ -1846,7 +1860,7 @@ fn simulate_next_turn_value(
         let mut step_best_state: Option<GameState> = None;
         let mut step_best_score = best_score;
         for (a_idx, _) in ranked {
-            let mut child = cur.clone();
+            let mut child = clone_for_search(&cur);
             if crate::bin_common::execute_and_settle(&mut child, &acts[a_idx]).is_err() {
                 continue;
             }
@@ -1898,7 +1912,7 @@ fn simulate_next_turn_policy_value(state: &GameState, me: u8, db: &CardDatabase)
             // Never score an unexecutable T+1 action on the untouched board:
             // that was exactly how an illegal 渡辺曜 起動 won a root vote and
             // then failed in the arena (audit_1SMJT2 g3 d42).
-            let mut next = cur.clone();
+            let mut next = clone_for_search(&cur);
             if crate::bin_common::execute_and_settle(&mut next, &acts[idx]).is_err() {
                 return score(&cur);
             }
@@ -2090,7 +2104,7 @@ fn run_dag_world_inner(
     // `v15` skips this completely, saving dozens of `GameState::clone()`s per turn.
     let mut root_best: Vec<(usize, f64, GameState)> = if track_root_states {
         let mut rb = Vec::with_capacity(root_keep.len() + 1);
-        rb.push((best_root_idx, best_root_val, fair_root.clone()));
+        rb.push((best_root_idx, best_root_val, clone_for_search(&fair_root)));
         rb
     } else {
         Vec::new()
@@ -2102,10 +2116,10 @@ fn run_dag_world_inner(
         if let Some(entry) = rb.iter_mut().find(|(idx, _, _)| *idx == r) {
             if v > entry.1 {
                 entry.1 = v;
-                entry.2 = s.clone();
+                entry.2 = clone_for_search(s);
             }
         } else {
-            rb.push((r, v, s.clone()));
+            rb.push((r, v, clone_for_search(s)));
         }
     };
 
@@ -2126,7 +2140,7 @@ fn run_dag_world_inner(
 
         let mut base_child = {
             let _t = crate::timer::Timer::start("dag::p1_clone");
-            fair_root.clone()
+            clone_for_search(&fair_root)
         };
         {
             let _t = crate::timer::Timer::start("dag::p1_exec");
@@ -2275,7 +2289,7 @@ fn run_dag_world_inner(
         scored_next.truncate(max_followups);
 
         for (n_idx, _) in scored_next {
-            let mut next_state = node.clone();
+            let mut next_state = clone_for_search(&node);
             if crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]).is_err() {
                 continue;
             }
@@ -2323,7 +2337,7 @@ fn run_dag_world_inner(
         scored_next.truncate(max_depth3_followups);
 
         for (n_idx, _) in scored_next {
-            let mut next_state = node.clone();
+            let mut next_state = clone_for_search(&node);
             if crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]).is_err() {
                 continue;
             }
@@ -2762,7 +2776,7 @@ pub fn top_root_candidates(
     let root_pass_val = evaluate_end_of_main(&fair_root, Some(&root_deck), root_refreshed, me, db);
 
     let mut root_best: Vec<(usize, f64, GameState)> = Vec::with_capacity(root_keep.len() + 1);
-    root_best.push((root_pass_idx, root_pass_val, fair_root.clone()));
+    root_best.push((root_pass_idx, root_pass_val, clone_for_search(&fair_root)));
 
     let mut visited: HashSet<MainStateKey> = HashSet::with_capacity(64);
     visited.insert(state_key(&fair_root, me, db));
@@ -2772,7 +2786,7 @@ pub fn top_root_candidates(
         if actions[r_idx].action_type == ActionType::Pass {
             continue;
         }
-        let mut child = fair_root.clone();
+        let mut child = clone_for_search(&fair_root);
         if crate::bin_common::execute_and_settle(&mut child, &actions[r_idx]).is_err() {
             continue;
         }
@@ -2780,7 +2794,7 @@ pub fn top_root_candidates(
         let c_key = state_key(&child, me, db);
         let val = evaluate_end_of_main_rooted(&mut child, &root_deck, root_refreshed, me, db);
         let is_new = visited.insert(c_key);
-        root_best.push((r_idx, val, child.clone()));
+        root_best.push((r_idx, val, clone_for_search(&child)));
         if is_new && child.current_phase == Phase::Main && !child.has_pending_choice() {
             root_children.push((r_idx, val, child));
         }
@@ -2835,7 +2849,7 @@ pub fn top_root_candidates(
         scored_next.sort_unstable_by(|a, b| b.1.cmp(&a.1));
         scored_next.truncate(4);
         for (n_idx, _) in scored_next {
-            let mut next_state = node.clone();
+            let mut next_state = clone_for_search(&node);
             if crate::bin_common::execute_and_settle(&mut next_state, &next_acts[n_idx]).is_err() {
                 continue;
             }
