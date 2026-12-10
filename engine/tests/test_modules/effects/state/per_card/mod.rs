@@ -12,6 +12,7 @@ pub mod debut_optional_single_member_activation_test;
 pub mod discard_activate_opponent_recover_live_test;
 pub mod either_or_state_change_test;
 pub mod emma_place_energy_under_self_then_activate_two_test;
+pub mod eri_leaves_stage_optional_deck_bottom_wait_test;
 pub mod joint_eli_kanon_kaho_reveal_cost_wait_test;
 pub mod kanata_nijigasaki_appeared_activate_two_energy_test;
 pub mod konata_ability_order_draw_and_activate_energy_test;

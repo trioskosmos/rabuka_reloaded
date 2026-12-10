@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T02:46:52.998286+00:00",
+  "generated_at": "2026-12-10T02:57:36.740254+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1220,
-  "n_tests": 5366,
+  "n_files": 1221,
+  "n_tests": 5369,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1056,
+  "trigger_driven_count": 1057,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1056,
+  "behavioural_count": 1057,
   "trigger_path_gaps": {
-    "309": [
-      "PL!-bp8-002/自動"
-    ],
     "321": [
       "PL!-pb1-003/登場"
     ],
@@ -1536,7 +1533,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5366,
+  "n_test_fns_parsed": 5369,
   "abilities": [
     {
       "idx": 0,
@@ -1849,6 +1846,7 @@
         "engine/tests/test_modules/effects/score/card_score/live_start_total_blade_threshold_live_score_q116_test.rs",
         "engine/tests/test_modules/effects/score/per_card/solitude_rain_unique_heart_color_score_q67_test.rs",
         "engine/tests/test_modules/effects/state/per_card/bp8_009_nico_kidou_put_hand_member_under_self_test.rs",
+        "engine/tests/test_modules/effects/state/per_card/eri_leaves_stage_optional_deck_bottom_wait_test.rs",
         "engine/tests/test_modules/effects/state/per_card/sd2_nijigasaki_abilities_gap_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/hanayo_self_wait_cost_activates_other_member_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_filters_pl_n_bp5_004_r_pl_sp_pr_021_pr_test.rs",
@@ -1908,7 +1906,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause"
       ],
-      "covering_test_count": 640,
+      "covering_test_count": 643,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1941,7 +1939,7 @@
         "debut_takes_up_to_two_cost_two_members_and_leaves_pricey_and_live",
         "declining_draws_nothing_and_leaves_the_opponent_waited"
       ],
-      "direct_test_count": 185,
+      "direct_test_count": 188,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -27909,14 +27907,17 @@
       "base": "PL!-bp8-002",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/state/per_card/eri_leaves_stage_optional_deck_bottom_wait_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -27951,13 +27952,16 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 150,
+      "covering_test_count": 153,
       "direct_tests": [
         "eri_bp8_002_declining_the_offer_waits_nobody",
         "eri_bp8_002_five_printed_hearts_is_not_waited",
-        "eri_bp8_002_pays_deck_bottom_then_waits_a_four_heart_member"
+        "eri_bp8_002_pays_deck_bottom_then_waits_a_four_heart_member",
+        "eri_declining_offer_waits_nobody",
+        "eri_five_printed_hearts_victim_is_not_waited",
+        "eri_paying_deck_bottom_waits_boundary_four_heart_victim"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

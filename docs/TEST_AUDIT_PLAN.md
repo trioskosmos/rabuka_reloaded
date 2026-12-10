@@ -696,6 +696,14 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 73 result (2026-12-10):** idx 309 (`PL!-bp8-002` 絵里 自動
+leaves-stage deck-bottom offer -> wait <=4-original-hearts opponent)
+closed with a real baton-departure walk (pay boundary-4 / decline /
+5-hearts no-target); the ver109 section already pinned identical
+behaviour synthetically but lacked the 自動 scanner token in Eri's
+bodies. Baseline **41 → 40** (pending gate run). Dial pairing:
+`eri_bp8002_heart_limit` registered.
+
 **Cycle 72 result (2026-12-10):** idx 216 (`PL!HS-bp5-007` セラス 常時
 +2 blades with another Edel Note staged) closed with token-inline
 constant branches: peer present, self-excluded alone, non-Edel-Note
