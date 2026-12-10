@@ -516,6 +516,20 @@ Baseline presence rates at printed strength (72 games, ab#2 boolean
 reference rates for future set-share comparisons on the same
 6 decks/seed as the Mirakura discount dial (credited, above).
 
+### Measured: `yoshiko_sd1006_deploy_count` (2026-12-10) — knob inert at resolution (blocked)
+
+Gate failed honestly: deployed-from-waitroom count per Yoshiko debut
+does **not** follow dose — dose 0 deploys 1 in 17/21 debuts
+(byte-identical conditional rate to printed dose 1), and doses 2/3
+never place more than 1 even though prompt counts and bot selections
+follow the dose. The engine places the first/only selection
+regardless of `effect.count` (printed text is exactly 1, so printed
+behaviour is correct; the count field is not a real variable here).
+Incidence (21/21/18/14 per 72 games) is reported without a
+credited/flat verdict: the experiment as registered cannot price the
+deploy line. (Sample caveat: pre-debut occupancy was never 0, so
+multi-placement was physically unreachable regardless.)
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
