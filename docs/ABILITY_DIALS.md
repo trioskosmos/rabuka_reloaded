@@ -392,6 +392,24 @@ by exactly `1+dose` in 7/18 paired wins at every dose. The setter
 does not credit the conditional LiveSuccess draw at set time —
 flat/invisible (dododo class) despite a live, dose-scaling payoff.
 
+### Measured: `ginko_pr035_opponent_bottom_count` (2026-12-10) — binary-credited, count-insensitive
+
+Ginko plays/game by bottom-count dose: **0.694 → 1.014 → 0.917 →
+0.944** (doses 0/1/3/5; non-Ginko control flat ~14.7–14.9). Knob
+verified live (prompt count == dose 204/204; takes/debut scale
+0.97→1.92→2.62). Main credits having the debut disruption at all
+(step 0→≥1) but not how many opponent-waitroom members get
+bottomed — graded value 1→5 is invisible.
+
+### Measured: `fujishima_bp2015_leaves_draw_count` (2026-12-10) — flat/invisible
+
+Fujishima leavings/game by draw dose: **1.264 → 1.278 → 1.194 →
+1.181** (doses 0/2/4/6; 91/92/86/85 total, no deck rises). Knob
+verified dose-exact at event level (modal hand delta = dose−2,
+deck delta = −dose across 354 baton-displacement leavings). The bot
+does not credit the leaves payoff in baton/development pricing —
+she leaves only when displaced, at the same rate at every dose.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
