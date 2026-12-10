@@ -79,6 +79,17 @@ Honoka's chain blindness but in the live-set evaluator. (Runner's
 built-in pending-choice metric reads empty for set decisions; the
 extractor pattern lives in the dial output dir.)
 
+### Measured: `kanan_bp3_003_debut_live_discard_draw` (2026-12-10) — calibrated decline; 2 decks exposed an engine bug
+
+Attributed first-step take-rate per Kanan debut (coverage 100% at
+doses 0–1; dose ≥2 affordability-censored): **100% → 81.2% → 51.7% →
+26.3%** — monotone decline crossing ~50% between doses 2 and 3, the
+pre-registered calibrated shape (one live ≈ 2–3 draws). Caveat: decks
+1FX70/2V22R crashed at every dose with a conservation failure —
+chained re-yell limbo loss, fixed in cycle 66 (`materialize_limbo_revealed`
+at re-yell entry + snapshot-clear sites; both recipes replay clean,
+both decks run 24 games clean). Effective sample was 4/6 decks.
+
 ### Measured: `ayumu_pb1_001_debut_discard_cost` (2026-12-10) — calibrated decline
 
 Cost-side sweep (discard count 0→3), 6 corpus decks, seed 211.

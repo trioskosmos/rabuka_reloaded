@@ -6,7 +6,7 @@
       "trigger": "登場",
       "ir_hash": "2f389a3afccfe975839cadfb96b0a2ae213983e0fc358b2ed384414036e14714",
       "engine": {
-        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992",
         "engine/src/turn/live/scoring.rs": "47001d51c7fae402e6a0e107c916203e88a169c0d6bafdad5d5ecf07f77c1dba"
       },
       "checks": [
@@ -18,8 +18,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/per_card/live_reveal_into_hand_not_drained_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "in-place reveals (RevealType Ability/Cost) must not drain to the waitroom; found by the conservation gate; guard: yelled cards still drain. Re-reviewed after the phase-boundary hygiene diagnostic was added to the rollover arm (log-only, no dispatch change)."
+      "certified_at": "2026-12-10",
+      "note": "in-place reveals (RevealType Ability/Cost) must not drain to the waitroom; found by the conservation gate; guard: yelled cards still drain. Re-reviewed after the phase-boundary hygiene diagnostic was added to the rollover arm (log-only, no dispatch change). Recertified 2026-12-10: limbo-materialize deltas re-reviewed; true-limbo only (located/in-place kinds untouched), this pin semantics unchanged."
     },
     "915": {
       "card_no": "PL!N-bp8-030-L",
@@ -105,7 +105,7 @@
       "trigger": "自動",
       "ir_hash": "048818a21aa8b262fb17314f5c7eebcf676f6dd29d9c79525871af27195b671a",
       "engine": {
-        "engine/src/ability/effects/reyell.rs": "46a7a17eb1945c0ed8c4c2e6d128687fefc1ac0070467e0ec5e9e70d6b2723b3"
+        "engine/src/ability/effects/reyell.rs": "faa74d37ba9f7ca16444c043571bea218a1bfe2df7b04c1cb6c59d5f8822f216"
       },
       "checks": [
         "clause_trace",
@@ -116,8 +116,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/per_card/live_success_revealed_cards_extra_yells_test.rs"
       ],
-      "certified_at": "2026-12-07",
-      "note": "MIRAI TICKET: revealed-cards selection and additional-yell tallies; skip leaves cards in revealed"
+      "certified_at": "2026-12-10",
+      "note": "MIRAI TICKET: revealed-cards selection and additional-yell tallies; skip leaves cards in revealed Recertified 2026-12-10: limbo-materialize deltas re-reviewed; true-limbo only (located/in-place kinds untouched), this pin semantics unchanged."
     },
     "453": {
       "card_no": "PL!N-bp3-028-L",
@@ -403,7 +403,7 @@
       "trigger": "ライブ成功時",
       "ir_hash": "77df070418fd73184966bd345923b10f7bab58000d68e7d27edb92779e0d86e7",
       "engine": {
-        "engine/src/turn/live/resolution.rs": "5f2450c072d439b8d13b2d579c6c26168cd5d25c9f56774157b7b1ab04697793",
+        "engine/src/turn/live/resolution.rs": "6dac4d76a96fb73de3879d7b50b86e848a50197daee7db5fc76eaf2cdc201657",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
         "engine/src/ability/condition/state.rs": "ba8f4b117f678b310c97f3916fd94571cc28267f7955a5b5b3b72ab6a840b580"
       },
@@ -416,8 +416,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/score/per_card/ll_bp5_001_live_with_a_smile_three_branch_or_score_test.rs"
       ],
-      "certified_at": "2026-12-08",
-      "note": "LiveSuccess OR-of-three: >=2 lives revealed / 5 distinct heart types on stage / member area move this turn. Driven by the REAL live walk with the live card itself performing; branches A and B isolated against each other (member-card reveals distract branch A, 3-type board distracts branch B). The +1 lands in the snapshot total (via pre-game extras) and is then deliberately reverted from mods — pinned as characterization. Branch C (has_moved) untested: evaluate_has_moved scopes to the activating card, which for a live's own ability can never have moved — follow-up lead."
+      "certified_at": "2026-12-10",
+      "note": "LiveSuccess OR-of-three: >=2 lives revealed / 5 distinct heart types on stage / member area move this turn. Driven by the REAL live walk with the live card itself performing; branches A and B isolated against each other (member-card reveals distract branch A, 3-type board distracts branch B). The +1 lands in the snapshot total (via pre-game extras) and is then deliberately reverted from mods — pinned as characterization. Branch C (has_moved) untested: evaluate_has_moved scopes to the activating card, which for a live's own ability can never have moved — follow-up lead. Recertified 2026-12-10: limbo-materialize deltas re-reviewed; true-limbo only (located/in-place kinds untouched), this pin semantics unchanged."
     },
     "314": {
       "card_no": "PL!-bp8-021-L",
@@ -544,7 +544,7 @@
       "ir_hash": "569104459f4ce9f620d1849700ba6b35b1382cf036614369457a5361b7a080b9",
       "engine": {
         "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932",
-        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+        "engine/src/core/game_state/modifiers.rs": "1ab9d5cef8601aca4638c7c13896593dff9ba391963b6100a8f39f66b76a8186"
       },
       "checks": [
         "clause_trace",
@@ -555,8 +555,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/score/live_total/bp4_005_rin_center_live_total_score_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "常時 center: +1 live total, per player. recalculate_constants pins centre slot (index 1), both side negatives, enter/leave/restore dynamics, and opponent-centre isolation."
+      "certified_at": "2026-12-10",
+      "note": "常時 center: +1 live total, per player. recalculate_constants pins centre slot (index 1), both side negatives, enter/leave/restore dynamics, and opponent-centre isolation. Recertified 2026-12-10: modifiers.rs ability_filter gate (no_ability eligibility) + revealed-limbo materialize re-reviewed; this pin does not dispatch the changed arms, semantics unchanged."
     },
     "51": {
       "card_no": "PL!-bp8-009-P",
@@ -655,7 +655,7 @@
         "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
         "engine/src/ability/condition/appearance.rs": "ea1af3859779f11ea5436f177e0967922eae34ac733c8ef13d4d49f50160e6c2",
-        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+        "engine/src/core/game_state/modifiers.rs": "1ab9d5cef8601aca4638c7c13896593dff9ba391963b6100a8f39f66b76a8186"
       },
       "checks": [
         "clause_trace",
@@ -666,8 +666,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/gain/blades/live_start/bp2_005_rurino_all_areas_optional_blade_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時 optional E1: if all stage areas occupied, +2 blade until live end. fire_live_start pins pay/decline/one-empty-area, owner-scoped blade modifier, energy delta."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時 optional E1: if all stage areas occupied, +2 blade until live end. fire_live_start pins pay/decline/one-empty-area, owner-scoped blade modifier, energy delta. Recertified 2026-12-10: modifiers.rs ability_filter gate (no_ability eligibility) + revealed-limbo materialize re-reviewed; this pin does not dispatch the changed arms, semantics unchanged."
     },
     "61": {
       "card_no": "PL!HS-bp2-007-P",
@@ -700,7 +700,7 @@
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
         "engine/src/ability/effects/blade.rs": "519be66519c2b40c0d3dadc022ce4a57043e2f1fe2a3af9443b08d20c8ba7380",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
-        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+        "engine/src/core/game_state/modifiers.rs": "1ab9d5cef8601aca4638c7c13896593dff9ba391963b6100a8f39f66b76a8186"
       },
       "checks": [
         "clause_trace",
@@ -711,8 +711,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/compound/cost_and_effect/nahone_live_start_same_name_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時 optional hand-to-waitroom cost; if the discarded card is a member, one same-name member gains heart04+blade until live end. 21 real FirstAttackerPerformance tests pin pay/skip/non-member/empty-hand, same-name only-one and opponent isolation, all four prints, colour isolation, temporary duration; credited via narrow @covers trigger override."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時 optional hand-to-waitroom cost; if the discarded card is a member, one same-name member gains heart04+blade until live end. 21 real FirstAttackerPerformance tests pin pay/skip/non-member/empty-hand, same-name only-one and opponent isolation, all four prints, colour isolation, temporary duration; credited via narrow @covers trigger override. Recertified 2026-12-10: modifiers.rs ability_filter gate (no_ability eligibility) + revealed-limbo materialize re-reviewed; this pin does not dispatch the changed arms, semantics unchanged."
     },
     "90": {
       "card_no": "PL!N-bp3-008-P",
@@ -767,7 +767,7 @@
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
         "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
-        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+        "engine/src/core/game_state/modifiers.rs": "1ab9d5cef8601aca4638c7c13896593dff9ba391963b6100a8f39f66b76a8186"
       },
       "checks": [
         "clause_trace",
@@ -780,7 +780,7 @@
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs"
       ],
       "certified_at": "2026-12-10",
-      "note": "ライブ開始時 three independent success-zone icon gates. NEW real-live test settles the previously recorded open question: score icon grants the +1 live-total constant after a real FirstAttackerPerformance walk; all-blade grants ALL heart only; draw recovers one μ's card; icon-free card fires nothing. Older synthetic file pins the other boundaries. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged. Recertified 2026-12-10: ability_ops delta is confined to execute_invalidate_ability target-prompt eligibility (printed any-member targeting, Q316); this pin does not dispatch invalidate, semantics unchanged."
+      "note": "ライブ開始時 three independent success-zone icon gates. NEW real-live test settles the previously recorded open question: score icon grants the +1 live-total constant after a real FirstAttackerPerformance walk; all-blade grants ALL heart only; draw recovers one μ's card; icon-free card fires nothing. Older synthetic file pins the other boundaries. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged. Recertified 2026-12-10: ability_ops delta is confined to execute_invalidate_ability target-prompt eligibility (printed any-member targeting, Q316); this pin does not dispatch invalidate, semantics unchanged. Recertified 2026-12-10: modifiers.rs ability_filter gate (no_ability eligibility) + revealed-limbo materialize re-reviewed; this pin does not dispatch the changed arms, semantics unchanged."
     },
     "361": {
       "card_no": "PL!-pb2-013-P＋",
@@ -940,7 +940,7 @@
       "ir_hash": "307f85c872c5d2309337a64094c8564600b572811d84720f7c4f7c48c5ac0a0d",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992",
         "engine/src/ability/condition/group.rs": "f8bed349574235a51b919437d8557dec191987930e3ff1860d5874ee708743f2",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
       },
@@ -954,7 +954,7 @@
         "engine/tests/test_modules/effects/state/wait_activation/live_start_wait_opponent_low_blade_mus_only_pl_pb2_029_n_test.rs"
       ],
       "certified_at": "2026-12-10",
-      "note": "Re-reviewed after the group.rs blade_limit branch: this ability's <=2 blade_limit is on the effect, not the group_condition (all_members path), so its dispatch arm is unchanged."
+      "note": "Re-reviewed after the group.rs blade_limit branch: this ability's <=2 blade_limit is on the effect, not the group_condition (all_members path), so its dispatch arm is unchanged. Recertified 2026-12-10: limbo-materialize deltas re-reviewed; true-limbo only (located/in-place kinds untouched), this pin semantics unchanged."
     },
     "771": {
       "card_no": "PL!HS-bp2-021-L",
@@ -964,7 +964,7 @@
         "engine/src/ability/effects/required_hearts.rs": "dded6ae918e7bef64eab333ec680b8585d6c5012ad8c2852e701d76af083cf58",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
         "engine/src/core/game_state/tracking.rs": "8e55b9c11c8639058bfedc7e4fc0c5403946996e35ebbfc37e74918b24106819",
-        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+        "engine/src/core/game_state/modifiers.rs": "1ab9d5cef8601aca4638c7c13896593dff9ba391963b6100a8f39f66b76a8186"
       },
       "checks": [
         "clause_trace",
@@ -975,8 +975,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/cost_mod/required_hearts/live_start_two_baton_touch_hasunosora_bp2_021_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時: two same-turn 蓮ノ空 baton arrivals -> heart04 requirement -1. Real play_to_stage_baton swaps and real set_live_card/FirstAttackerPerformance walk; one-touch threshold negative, non-蓮ノ空 arrivals negative. Fix: turn-scoped baton history now clears at turn rollover, not the second Active."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時: two same-turn 蓮ノ空 baton arrivals -> heart04 requirement -1. Real play_to_stage_baton swaps and real set_live_card/FirstAttackerPerformance walk; one-touch threshold negative, non-蓮ノ空 arrivals negative. Fix: turn-scoped baton history now clears at turn rollover, not the second Active. Recertified 2026-12-10: modifiers.rs ability_filter gate (no_ability eligibility) + revealed-limbo materialize re-reviewed; this pin does not dispatch the changed arms, semantics unchanged."
     },
     "827": {
       "card_no": "PL!HS-pb1-018-N",
@@ -1050,7 +1050,7 @@
       "ir_hash": "0357ab06dd458aa73776d2844ef0c6c353be11256953f0da61d6d73fd339702c",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
       },
       "checks": [
@@ -1062,8 +1062,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/state/per_card/sd2_nijigasaki_abilities_gap_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時: wait one opponent member cost<=2. Real live-start walk; cost-2 boundary waited, cost-4/5 out-of-range members are the distractors."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時: wait one opponent member cost<=2. Real live-start walk; cost-2 boundary waited, cost-4/5 out-of-range members are the distractors. Recertified 2026-12-10: limbo-materialize deltas re-reviewed; true-limbo only (located/in-place kinds untouched), this pin semantics unchanged."
     },
     "230": {
       "card_no": "PL!N-sd1-004-P",
@@ -1071,10 +1071,10 @@
       "ir_hash": "0e839c9e7dec95824ab534171cfb5837f3e05ff1ca9094fe5ff90d142e847e4f",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992",
         "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
-        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+        "engine/src/core/game_state/modifiers.rs": "1ab9d5cef8601aca4638c7c13896593dff9ba391963b6100a8f39f66b76a8186"
       },
       "checks": [
         "clause_trace",
@@ -1085,8 +1085,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_discard_self_blades_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時 optional discard-1 -> two blades until live end. Real seven-pass live-start walk; pay grants exactly +2, decline keeps 0 and hand intact, same-zone non-holder gains none."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時 optional discard-1 -> two blades until live end. Real seven-pass live-start walk; pay grants exactly +2, decline keeps 0 and hand intact, same-zone non-holder gains none. Recertified 2026-12-10: modifiers.rs ability_filter gate (no_ability eligibility) + revealed-limbo materialize re-reviewed; this pin does not dispatch the changed arms, semantics unchanged."
     },
     "441": {
       "card_no": "PL!N-bp1-005-P",
@@ -1094,10 +1094,10 @@
       "ir_hash": "4a80d53991f1f9e1e899595c25a362ecfdd9bfa7e789cd9c3996d7b8f716f435",
       "engine": {
         "engine/src/turn/trigger_scan.rs": "a99e9171d91479468537b5aabd025c22bdeadb2cf26471f755f67690041d8e9d",
-        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992",
         "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
-        "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
+        "engine/src/core/game_state/modifiers.rs": "1ab9d5cef8601aca4638c7c13896593dff9ba391963b6100a8f39f66b76a8186"
       },
       "checks": [
         "clause_trace",
@@ -1108,8 +1108,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_discard_self_blades_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時 optional discard-1 -> one blade until live end. Real seven-pass live-start walk; pay grants exactly +1, decline keeps 0 and hand intact, same-zone non-holder gains none."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時 optional discard-1 -> one blade until live end. Real seven-pass live-start walk; pay grants exactly +1, decline keeps 0 and hand intact, same-zone non-holder gains none. Recertified 2026-12-10: modifiers.rs ability_filter gate (no_ability eligibility) + revealed-limbo materialize re-reviewed; this pin does not dispatch the changed arms, semantics unchanged."
     },
     "342": {
       "card_no": "PL!-pb1-030-L",
@@ -1397,7 +1397,7 @@
       "trigger": "ライブ開始時, 登場",
       "ir_hash": "e26257a165cf6745d7c4d6a24e02901262a5b2a65a8b7c7a06acd232291390dc",
       "engine": {
-        "engine/src/turn/phases.rs": "4b6200d2d8fdcca882b8cd6b072d2f96f29f4300bb3c0ff8ad8578ee4818f3ec",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992",
         "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
       },
       "checks": [
@@ -1409,8 +1409,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/state/wait_activation/sp_bp5_choice_energy_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "Kanon bp5-001 dual-trigger optional-E two-line choice (wait opp cost<=4 | draw 1). Debut arm pre-existing; the ライブ開始時 window now walked via real passes with the member placed directly (no debut). Lines exclusive; decline pins the optional cost; wait filter pinned by cost-5 control."
+      "certified_at": "2026-12-10",
+      "note": "Kanon bp5-001 dual-trigger optional-E two-line choice (wait opp cost<=4 | draw 1). Debut arm pre-existing; the ライブ開始時 window now walked via real passes with the member placed directly (no debut). Lines exclusive; decline pins the optional cost; wait filter pinned by cost-5 control. Recertified 2026-12-10: limbo-materialize deltas re-reviewed; true-limbo only (located/in-place kinds untouched), this pin semantics unchanged."
     }
   }
 }

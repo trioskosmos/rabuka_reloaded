@@ -267,6 +267,9 @@ impl super::TurnEngine {
                         // Drop momentary P1 Main-phase reveals before P2's turn
                         // begins so P2's reveal-and-sweep abilities cannot sweep
                         // P1's hand cards into P2's waitroom (caught by 100-deck sweep).
+                        // Materialize true-limbo first: a chained re-yell's
+                        // replaced batch can still be snapshot-only here.
+                        game_state.materialize_limbo_revealed();
                         game_state.clear_revealed_cards();
                         game_state.current_turn_phase =
                             crate::game_state::TurnPhase::SecondAttackerNormal;
@@ -277,6 +280,7 @@ impl super::TurnEngine {
                         // reveal-into-hand) before entering the Live phase so
                         // they cannot bleed into LiveStart/LiveSuccess reveal
                         // pools (caught by 30-deck arena sweep).
+                        game_state.materialize_limbo_revealed();
                         game_state.clear_revealed_cards();
                         game_state.current_turn_phase = crate::game_state::TurnPhase::Live;
                         game_state.current_phase = Phase::LiveCardSetFirstAttacker;

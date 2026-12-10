@@ -54,6 +54,56 @@ fn purge_revealed_snapshot_removes_all_occurrences_and_keeps_meta_aligned() {
 }
 
 #[test]
+fn materialize_limbo_revealed_drains_only_unlocated_limbo_kinds() {
+    // Chained re-yell conservation loss (1FX70/2V22R): replaced yell cards
+    // sit snapshot-only (in NO physical zone) when a boundary clear fires.
+    // Materialize must send exactly those to the owner's waitroom, and
+    // must NOT touch located cards or in-place (Ability/Cost) reveals.
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let limbo = game.new_id("PL!-sd1-010-SD");
+    let located = game.new_id("PL!-sd1-010-SD");
+    let in_place = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.waitroom.cards.push(located);
+    game.state.player1.hand.cards.push(in_place);
+    for (cid, rt) in [
+        (limbo, RevealType::Yell),
+        (located, RevealType::Yell),
+        (in_place, RevealType::Ability),
+    ] {
+        game.state.revealed_cards.push(cid);
+        game.state.revealed_card_meta.push(RevealedCardMeta {
+            source: None,
+            is_private: false,
+            owner: Some(0),
+            reveal_type: rt,
+        });
+    }
+
+    game.state.materialize_limbo_revealed();
+
+    assert!(
+        game.state.player1.waitroom.cards.contains(&limbo),
+        "true-limbo card materialized to owner waitroom"
+    );
+    assert_eq!(
+        game.state
+            .player1
+            .waitroom
+            .cards
+            .iter()
+            .filter(|&&c| c == located)
+            .count(),
+        1,
+        "located card not drained a second time"
+    );
+    assert!(
+        !game.state.player1.waitroom.cards.contains(&in_place),
+        "in-place reveal stays where it lives (hand)"
+    );
+}
+
+#[test]
 fn purge_revealed_snapshot_absent_card_is_noop() {
     let db = load_real_database();
     let mut game = TestGame::new(db);

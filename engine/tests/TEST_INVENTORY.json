@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T01:27:28.968122+00:00",
+  "generated_at": "2026-12-10T01:52:29.605564+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1216,
-  "n_tests": 5346,
+  "n_tests": 5351,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1048,
+  "trigger_driven_count": 1049,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1048,
+  "behavioural_count": 1049,
   "trigger_path_gaps": {
-    "136": [
-      "PL!S-bp5-001/常時"
-    ],
     "142": [
       "PL!S-bp6-004/ライブ開始時"
     ],
@@ -1560,7 +1557,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5346,
+  "n_test_fns_parsed": 5351,
   "abilities": [
     {
       "idx": 0,
@@ -14009,6 +14006,10 @@
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
+        "chika_constant_discount_fires_on_no_ability_hand_member",
+        "chika_constant_discount_requires_chika_on_stage",
+        "chika_constant_discount_revokes_when_chika_leaves_stage",
+        "chika_constant_discount_skips_members_with_abilities",
         "chika_q218_no_ability_cost_reduced",
         "daisuki_and_umi_both_orders_compose_exactly",
         "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
@@ -14021,13 +14022,9 @@
         "eternalize_two_same_one_different_triggers",
         "live_start_modify_yell_count_plus_ten_works_in_real_performance",
         "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
-        "mirai_ticket_cost10_two_extra_yells",
-        "mirai_ticket_cost20_capped_at_four",
-        "mirai_ticket_cost4_zero_extra_yells",
-        "mirai_ticket_cost5_one_extra_yell",
-        "mirai_ticket_cost9_one_extra_yell"
+        "mirai_ticket_cost10_two_extra_yells"
       ],
-      "covering_test_count": 46,
+      "covering_test_count": 50,
       "direct_tests": [
         "abilityless_member_play_cost_four_pays_three_energy",
         "abilityless_member_play_cost_reduction_applies_to_no_ability_member",
@@ -14037,13 +14034,17 @@
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
+        "chika_constant_discount_fires_on_no_ability_hand_member",
+        "chika_constant_discount_requires_chika_on_stage",
+        "chika_constant_discount_revokes_when_chika_leaves_stage",
+        "chika_constant_discount_skips_members_with_abilities",
         "chika_q218_no_ability_cost_reduced",
         "mirai_ticket_cost10_two_extra_yells",
         "pl_n_bp5_028_l_live_start_heart02_member_grants_score_and_heart02_requirement",
         "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member",
         "pl_sp_bp5_024_l_opponent_movement_does_not_qualify"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -14069,10 +14070,12 @@
       "base": "PL!S-bp5-001",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -14099,6 +14102,10 @@
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
+        "chika_constant_discount_fires_on_no_ability_hand_member",
+        "chika_constant_discount_requires_chika_on_stage",
+        "chika_constant_discount_revokes_when_chika_leaves_stage",
+        "chika_constant_discount_skips_members_with_abilities",
         "chika_q218_no_ability_cost_reduced",
         "daisuki_and_umi_both_orders_compose_exactly",
         "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
@@ -14111,13 +14118,9 @@
         "eternalize_two_same_one_different_triggers",
         "live_start_modify_yell_count_plus_ten_works_in_real_performance",
         "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
-        "mirai_ticket_cost10_two_extra_yells",
-        "mirai_ticket_cost20_capped_at_four",
-        "mirai_ticket_cost4_zero_extra_yells",
-        "mirai_ticket_cost5_one_extra_yell",
-        "mirai_ticket_cost9_one_extra_yell"
+        "mirai_ticket_cost10_two_extra_yells"
       ],
-      "covering_test_count": 46,
+      "covering_test_count": 50,
       "direct_tests": [
         "abilityless_member_play_cost_four_pays_three_energy",
         "abilityless_member_play_cost_reduction_applies_to_no_ability_member",
@@ -14127,13 +14130,17 @@
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
+        "chika_constant_discount_fires_on_no_ability_hand_member",
+        "chika_constant_discount_requires_chika_on_stage",
+        "chika_constant_discount_revokes_when_chika_leaves_stage",
+        "chika_constant_discount_skips_members_with_abilities",
         "chika_q218_no_ability_cost_reduced",
         "mirai_ticket_cost10_two_extra_yells",
         "pl_n_bp5_028_l_live_start_heart02_member_grants_score_and_heart02_requirement",
         "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member",
         "pl_sp_bp5_024_l_opponent_movement_does_not_qualify"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -22848,6 +22855,10 @@
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
+        "chika_constant_discount_fires_on_no_ability_hand_member",
+        "chika_constant_discount_requires_chika_on_stage",
+        "chika_constant_discount_revokes_when_chika_leaves_stage",
+        "chika_constant_discount_skips_members_with_abilities",
         "ginko_accept_places_then_rests_blade_gate_member",
         "ginko_decline_moves_and_rests_nothing",
         "hot_passion_empty_energy_deck_no_prompt_no_draw",
@@ -22863,17 +22874,14 @@
         "jellyfish_three_members_all_qualify_reduce_by_3",
         "jellyfish_two_members_appeared_reduce_by_2",
         "kanon_cost_above_4_rejected",
-        "kanon_max_1_enforced",
-        "kanon_no_matching_cards_discard_all",
-        "kanon_non_liella_cost4_rejected",
-        "kanon_select_liella_cost4_keep_in_hand",
-        "kanon_select_liella_debut_to_stage"
+        "kanon_max_1_enforced"
       ],
-      "covering_test_count": 76,
+      "covering_test_count": 80,
       "direct_tests": [
         "a_double_baton_debut_draws_one_per_member_it_displaced",
         "abilityless_member_play_no_reduction_for_member_with_ability",
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
+        "chika_constant_discount_skips_members_with_abilities",
         "jellyfish_three_members_all_qualify_reduce_by_3",
         "kanon_max_1_enforced",
         "kanon_select_liella_cost4_keep_in_hand",
@@ -22901,7 +22909,7 @@
         "welcome_to_bokura_no_sekai_sp_pb2_047_live_start_with_all_liella_and_discard_waits_cost_two_enemy",
         "welcome_to_bokura_no_sekai_sp_pb2_047_live_start_with_non_liella_and_discard_does_not_wait_enemy"
       ],
-      "direct_test_count": 29,
+      "direct_test_count": 30,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39794,6 +39802,7 @@
       ],
       "covering_tests": [
         "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction",
+        "materialize_limbo_revealed_drains_only_unlocated_limbo_kinds",
         "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
         "n_sd2_026_blade_four_member_gains_two_heart02",
         "one_non_blade_member_among_reveals_no_score",
@@ -39817,7 +39826,7 @@
         "two_distinct_heart_colors_among_reveals_no_score",
         "two_non_blade_members_among_reveals_score_plus1"
       ],
-      "covering_test_count": 23,
+      "covering_test_count": 24,
       "direct_tests": [
         "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
         "q271_ab0_niji_member_gains_blade",
@@ -39873,6 +39882,7 @@
       ],
       "covering_tests": [
         "hs_bp8_002_cost_five_per_four_blades_and_cost_reduction",
+        "materialize_limbo_revealed_drains_only_unlocated_limbo_kinds",
         "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
         "n_sd2_026_blade_four_member_gains_two_heart02",
         "one_non_blade_member_among_reveals_no_score",
@@ -39896,7 +39906,7 @@
         "two_distinct_heart_colors_among_reveals_no_score",
         "two_non_blade_members_among_reveals_score_plus1"
       ],
-      "covering_test_count": 23,
+      "covering_test_count": 24,
       "direct_tests": [
         "n_bp7_025_live_start_grants_one_blade_to_one_niji_member",
         "q271_ab0_niji_member_gains_blade",

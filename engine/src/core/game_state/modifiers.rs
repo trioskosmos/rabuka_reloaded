@@ -2242,6 +2242,26 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                         continue;
                     }
                 }
+                // Eligibility gate for aura-shaped discounts: Chika's
+                // 「能力を持たないメンバーカードを…登場させるためのコストは1減る」
+                // targets OTHER hand cards; the payment path re-derives the
+                // aura from the staged source, but the constant map below
+                // keys on the OWNER — without this gate Chika herself
+                // carried −1 (display/baton-replace cost 9) while the real
+                // targets carried nothing. `no_ability` = the owner card
+                // must have no abilities at all (its own aura card always
+                // has this ability, so it can never self-discount here).
+                if effect.ability_filter_any()
+                    == Some(crate::card::AbilityFilter::NoAbility)
+                {
+                    let eligible = self
+                        .card_database
+                        .get_card(cid)
+                        .is_some_and(|c| c.abilities.is_empty());
+                    if !eligible {
+                        continue;
+                    }
+                }
                 let mut ctx =
                     crate::ability::condition::ConditionContext::new_with_self(self, self_player);
                 ctx.skip_phase_gate = true;
@@ -3079,6 +3099,48 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         log::debug!("[CLEAR_REVEALED] n={}", self.revealed_cards.len());
         self.revealed_cards.clear();
         self.revealed_card_meta.clear();
+    }
+
+    /// Materialize TRUE-limbo snapshot cards to their owner's waitroom
+    /// before a snapshot clear: limbo kinds (Yell/ReYell/Untracked),
+    /// located in no physical zone. In-place reveals (Ability/Cost)
+    /// already live in a real zone and are skipped; cards another effect
+    /// already re-homed are located and skipped. Must run BEFORE any
+    /// `clear_revealed_cards` that can fire while limbo cards exist
+    /// (re-yell entry, LiveCardSet boundary clears) — the snapshot is
+    /// their only record, and clearing it strands them in no zone
+    /// (arena conservation gate, 1FX70/2V22R chained-re-yell decks).
+    pub fn materialize_limbo_revealed(&mut self) {
+        let mut limbo: Vec<(u8, i16)> = Vec::new();
+        for (idx, &cid) in self.revealed_cards.iter().enumerate() {
+            let meta = self.revealed_card_meta.get(idx);
+            let in_place = meta.is_some_and(|m| {
+                matches!(
+                    m.reveal_type,
+                    crate::game_state::RevealType::Ability
+                        | crate::game_state::RevealType::Cost
+                )
+            });
+            if in_place || self.locate_card(cid).is_some() {
+                continue;
+            }
+            let seat = meta.and_then(|m| m.owner).unwrap_or(0);
+            limbo.push((seat, cid));
+        }
+        if !limbo.is_empty() {
+            log::debug!(
+                "[MATERIALIZE_LIMBO] draining {} limbo snapshot cards: {:?}",
+                limbo.len(),
+                limbo
+            );
+            for (seat, cid) in limbo {
+                if seat == 0 {
+                    self.player1.waitroom.add_card(cid);
+                } else {
+                    self.player2.waitroom.add_card(cid);
+                }
+            }
+        }
     }
 
     pub fn remove_from_source_hands(&mut self, card_ids: &[i16]) {

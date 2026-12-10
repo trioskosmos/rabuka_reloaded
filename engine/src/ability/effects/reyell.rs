@@ -41,6 +41,14 @@ impl AbilityResolver {
         // Clear the old yell cards so perform_yell's new cards replace them.
         // initial_yell_revealed_cards was already saved in the phase code before
         // auto abilities fired, so it still contains the initial yell list.
+        //
+        // MATERIALIZE FIRST: limbo-originated entries (Yell/ReYell/Untracked)
+        // still physically sit in the resolution limbo — the snapshot is
+        // their only record. Clearing it here made the phases.rs
+        // reconciliation find nothing to drain, so replaced originals
+        // vanished (conservation gate: 1FX70/2V22R dial decks, cards
+        // `found 0`). Shared helper: true-limbo only, owner-scoped.
+        gs.materialize_limbo_revealed();
         gs.clear_revealed_cards();
         gs.cheer_revealed_cards_mut(&performer_id).clear();
         let prev_note_icons = gs.cheer_count_by_id(&performer_id);

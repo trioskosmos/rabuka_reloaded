@@ -1553,6 +1553,10 @@ impl TurnEngine {
         let res_before = game_state.resolution_zone.cards.len();
         let rev_before = game_state.revealed_cards.len();
         Self::check_invalid_resolution_zone(game_state);
+        // Materialize any TRUE-limbo snapshot cards before clearing
+        // (chained re-yells leave replaced yell cards that were revealed
+        // but never entered the resolution zone).
+        game_state.materialize_limbo_revealed();
         game_state.clear_revealed_cards();
         let event_enqueued = game_state.flush_events();
         log::debug!(

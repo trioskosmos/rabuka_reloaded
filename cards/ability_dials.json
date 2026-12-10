@@ -145,6 +145,21 @@
       "theory": "GOAL (session directive, cycle idx 132): does the bot pay a LIVE discard for draw-3, and how does take-rate move as the live price rises 0..3? Two-sided price (live = future score) so variance should exist at printed dose. Flat ~100% = cost unpriced/draw unweighed; saturating decline (e.g. 100->60->55->55%) = payoff visible, leaf compresses live value; monotone crossing mid-sweep (Ayumu shape) = calibrated, crossing at dose ~2-3 prices one live above ~2-3 draws; flat ~0% = draw follow-up invisible to 1-step pricing."
     },
     {
+      "id": "chika_bp5_001_no_ability_hand_cost_discount",
+      "card_no": "PL!S-bp5-001-P",
+      "ability": 1,
+      "path": ["effect", "value"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["13G0W", "1BR1D", "1A839", "1EDS08", "105W9N", "136Y3"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "STOCK RUNNER METRIC BLIND (pending-choice only; this constant raises no prompt). Required action-based extractor: count PlayMemberToStage plays of no-ability members (e.g. PL!-sd1-010-SD, DB abilities empty) while a PL!S-BP5-001-* print is on the same player's stage (view own stage), per game per dose; secondary: Chika plays/game (control — her own cost is dose-invariant)."
+      },
+      "theory": "GOAL (session directive, cycle idx 136): does discounted-play incidence rise with the aura value? Generation already reads the discount (compute_play_cost feeds action generation), so affordability flips at dose>=1 (cost4->3 at 3 energy). Theory (pre-run): incidence rises 0->2 and saturates at 4 if saved energy/body value is credited; flat incidence with moving generated-action counts = generation-visible but leaf-blind; fully flat = printed-cost pricing elsewhere. Chika's own incidence is the flat control."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

@@ -696,6 +696,20 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 66 result (2026-12-10):** idx 136 (`PL!S-bp5-001` 千歌 常時
+no-ability hand-cost discount) closed. Behaviour was already pinned by
+real payment walks; the scanner missed the lexical `recalculate_constants`
+token inside cross-module helpers. Four token-inline branches added
+(fire+compute probe, ability-target no-fire, source-not-staged,
+revocation). The probe CONFIRMED a real engine wart: the constant pass
+keyed Chika's −1 onto Chika herself (display/baton-replace cost 9)
+because it never checked `ability_filter` — fixed with a `no_ability`
+eligibility gate in `recalculate_constant_cost_modifiers_with_ids`
+(targets discounted at payment were always correct; the map was not).
+Baseline **49 → 48**. Dial pairing:
+`chika_bp5_001_no_ability_hand_cost_discount` registered (action-based
+extractor required).
+
 **Cycle 65 result (2026-12-10):** idx 132 (`PL!S-bp3-003` 果南 登場)
 closed as a no-real-debut fodder artifact. New real-debut file pins
 pay (exact 3 seeded draws, live-only offer), decline, no-live
