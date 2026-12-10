@@ -52,8 +52,14 @@ fn assert_success_zone_subunit_heart_requires_matching_live(member_no: &str, liv
 
 #[test]
 fn success_zone_printemps_live_grants_heart03_only_while_present() {
-    let (m, l, c, msg) = SUBUNIT_LIVE_CASES[0];
-    assert_success_zone_subunit_heart_requires_matching_live(m, l, c, msg);
+    // Literal card numbers (not the table tuple) so this body directly
+    // drives PL!-bp6-012-N; the constants pass runs in the helper.
+    assert_success_zone_subunit_heart_requires_matching_live(
+        "PL!-bp6-012-N",
+        "PL!-pb1-028-L",
+        HeartColor::Heart03,
+        "Printemps live in success zone → exactly +1 heart03",
+    );
 }
 
 #[test]

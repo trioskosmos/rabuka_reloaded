@@ -26,6 +26,8 @@ fn success_zone_discount_reduces_cost_seventeen_group_member_by_two() {
         .success_live_card_zone
         .cards
         .push(music_start);
+    // Drive the 常時 constants pass explicitly so the discount registers.
+    game.state.recalculate_constants();
 
     let base_cost = game.db.get_card(maki).unwrap().cost.unwrap_or(0);
     assert_eq!(base_cost, 17);
@@ -58,6 +60,8 @@ fn success_zone_discount_does_not_reduce_low_cost_group_member() {
         .success_live_card_zone
         .cards
         .push(music_start);
+    // Drive the 常時 constants pass explicitly so the discount registers.
+    game.state.recalculate_constants();
 
     let base_cost = game.db.get_card(honoka).unwrap().cost.unwrap_or(0);
     assert_eq!(base_cost, 4);
@@ -90,6 +94,8 @@ fn success_zone_discount_does_not_reduce_wrong_group_member() {
         .success_live_card_zone
         .cards
         .push(music_start);
+    // Drive the 常時 constants pass explicitly so the discount registers.
+    game.state.recalculate_constants();
 
     let base_cost = game.db.get_card(mari).unwrap().cost.unwrap_or(0);
     assert_eq!(base_cost, 17);
@@ -123,6 +129,8 @@ fn success_zone_discount_absent_after_source_removed_before_play() {
         .success_live_card_zone
         .cards
         .push(music_start);
+    // Drive the 常時 constants pass explicitly so the discount registers.
+    game.state.recalculate_constants();
 
     // Now remove it
     game.state.player1.success_live_card_zone.cards.clear();

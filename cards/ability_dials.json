@@ -438,6 +438,81 @@
       "theory": "GOAL (session directive, cycle idx 596): does Wien play incidence while ahead in energy rise as the conditional heart06 count grows 0->4 (printed 1)? Theory (pre-run): ahead-incidence rises with dose if the conditional heart is credited in Main pricing; flat ahead-incidence = conditional constant invisible to search (Miyashita class); behind-incidence must stay flat at every dose."
     },
     {
+      "id": "joint_bp6001_debut_look_count",
+      "card_no": "LL-bp6-001-R＋",
+      "ability": 0,
+      "path": ["effect", "look_action", "count"],
+      "doses": [2, 6, 10, 14],
+      "decks": ["129PKN", "131RB", "13A9K", "152ZD", "15QGYL", "16M3B"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: joint-card plays/game (chosen PlayMemberToStage LL-BP6-001-*) per dose (72 games/dose). Secondary: debut look-prompt completions (SelectCard from looked window answered with 2 picks) per debut; control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 674): does joint-card play incidence rise as the debut look count grows 2->14 (printed 6)? Theory (pre-run): incidence rises with dose if the dig is credited in Main pricing (tutor/dig class); flat = look invisible, body/hearts only; take-count fixed at 2, so dose response isolates pool size value."
+    },
+    {
+      "id": "privatewars_bp5024_blade_count",
+      "card_no": "PL!-bp5-024-L",
+      "ability": 0,
+      "path": ["effect", "options", 0, "actions", 1, "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["12VFQ", "13D3CY", "14E8A", "16MQH", "18MMG", "198U5"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Private Wars live sets/game (chosen SetLiveCard PL!-BP5-024-*) per dose (72 games/dose), split by A-RISE member staged at set time if extractable. Secondary: option-0 chosen rate at its LiveStart prompt; control all live sets/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 698): does Private Wars set incidence rise as the option-0 blade grant grows 0->4 (printed 1)? Theory (pre-run): incidence rises with dose if the activate+blade payoff is credited in live-set evaluation; flat = LiveStart modal payoff invisible to the setter (dododo class)."
+    },
+    {
+      "id": "kotori_bp6012_success_printemps_heart_count",
+      "card_no": "PL!-bp6-012-N",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["10DVPE", "11GTSC", "131RB", "136EXN", "13F6B", "13WVDW"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Required action-based extractor: Kotori plays/game split by Printemps card present in own success zone at decision time, per dose; absent-split is the dose-invariant control; all-member plays/game secondary."
+      },
+      "theory": "GOAL (session directive, cycle idx 700): does Kotori play incidence with a Printemps success card present rise as the conditional heart03 count grows 0->4 (printed 1)? Theory (pre-run): present-split incidence rises with dose if the conditional constant is credited in Main pricing; flat = success-zone-conditional heart invisible to search."
+    },
+    {
+      "id": "umi_bp6013_success_score_threshold",
+      "card_no": "PL!-bp6-013-N",
+      "ability": 0,
+      "path": ["effect", "condition", "count"],
+      "doses": [0, 3, 6, 9],
+      "decks": ["109NFN", "13F6B", "13VFV6", "14TBUY", "14VTQ0", "153PRN"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Required action-based extractor: Umi plays/game split by own success-zone total score at decision time (bands <3, 3-5, 6-8, >=9), per dose; recoveries (μ's live waitroom->hand on her debut) per debut as secondary; control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 701): does Umi play incidence in the qualifying success-score band rise as the threshold falls 9->6->3->0 (printed >=6)? Theory (pre-run): incidence in-band rises as threshold drops if the conditional recover is credited; flat in-band = conditional payoff invisible (Kasumi4702 class); band-population differences across doses are the mechanical component to separate."
+    },
+    {
+      "id": "musicstart_bp6019_deploy_discount",
+      "card_no": "PL!-bp6-019-L",
+      "ability": 0,
+      "path": ["effect", "value"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["109NFN", "10DVPE", "10YL0G", "11898L", "119YUG", "11GTSC"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Required action-based extractor: plays/game of μ's members with printed cost>=17 (deploy-cost discount targets) split by Music S.T.A.R.T!! present in own success zone, per dose; Music Start sets/game secondary; control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 705): does deployment of cost>=17 μ's members rise as the success-zone deploy discount grows 0->6 (printed 2)? Theory (pre-run): discounted-deploy incidence rises with dose while Music Start sits in the success zone if the constant discount is credited in Main pricing; flat = zone-conditional discount invisible to search."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

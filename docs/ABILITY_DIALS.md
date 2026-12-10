@@ -117,6 +117,16 @@ throughout). (Attempt 1 lost doses 7/12 to a concurrent `llcg.rs`
 rewrite breaking the dose-7 build; attempt 2 completed clean,
 `RESTORED byte-exact: True`.)
 
+### Measured: `mei_bp4007_score_bound_recover` (2026-12-10) — widening saturates at printed bound
+
+Recoveries/game by score-bound dose: **0.000 → 0.153 → 0.167 →
+0.167** (doses 0/3/6/12; knob verified — dose0 zero prompts, dose3
+picks all printed score ≤3). Candidate pools widen at dose 6
+(score 4–6 lives offered) but the bot never chooses a printed-score
+>3 card at any dose, and no deck carries a >6 live (6≡12). Mei
+plays/game steps only 0→3 (0.569→0.653) then flat — small downstream
+state benefit, beyond-printed bound invisible to choice.
+
 ### Measured: `miyashita_pb1005_cost_limit_draw` (2026-12-10) — watcher fires, staging blind
 
 Semantics correction first: appearance `cost_limit` is **exact-match**
@@ -236,6 +246,35 @@ ahead on total score with a 蓮ノ空 member staged (printed N=1). The
 pre-fix ability NEVER fired (parser location leak — cycle 60 commit);
 the dial measures whether the bot's live-set selection shifts toward
 the card as N grows 0→3 across 6 corpus decks.
+
+## Aggregated bot-strength backlog (2026-12-10)
+
+Dial verdicts by family — what the bots already price, and where the
+measured blindness actually is. No heuristic arm ships from this list
+without a paired both-seats corpus A/B on a fresh base (pooled
+decision, rejected arms stay OFF); the standing next lever remains
+regret mining + a baked learned leaf (`pair_residual_v2` shipped
++0.93 pp; `V18_FAST_RESIDUAL` measured neutral, stays OFF), plus the
+still-owed fresh-base reruns of `V15_PERF_ENERGY_FREE` /
+`V15_PERF_SAT_CAP` / `V15_PERF_COVER_TIE` and the crashed `V15_LVD_CHAIN`
+configs.
+
+- **Credited — no action:** constants/discounts (Ren threshold, Ceras
+  peer blades, Rin self-discount still climbing at dose 6, Chika
+  discount saturating), Dia topdeck hearts (saturates at printed),
+  Hanamaru recover pool (valued to cost ≤4).
+- **Calibrated pricing — no action:** mandatory-cost families price
+  total cost against payoff (Ayumu, Kanan, Nico, Kasumi bp5-014
+  energy+discard monotone 1.028→0.083/game, Hanayo self-wait
+  0.0%→51.3% by draw dose with baton-only pays at printed dose).
+- **Blind — backlog candidates (measure first, arm second):**
+  Miyashita watcher staging (fires 6/7 at printed dose, staging flat);
+  Honoka LVD dig without chaining (taken only at hand ≥12; the
+  chain-cost arms measured neutral-to-negative and stay OFF);
+  dododo/Honoka-activate set credit (set incidence flat vs dose);
+  Eri limit-0 residue (43% pays with no legal victim);
+  Rina mill own-cost (incidence steps 0→3 then plateaus — opponent
+  benefit partially credited, own deck-thinning invisible).
 
 ## Runner: `tools/dial_run.py`
 

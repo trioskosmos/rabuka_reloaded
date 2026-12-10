@@ -696,6 +696,42 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 89 result (2026-12-10):** idx 705 (`PL!-bp6-019` Music
+S.T.A.R.T!! success-zone deploy discount) closed by adding the
+`recalculate_constants` token after each success-zone seeding in the
+existing real-deploy tests. Dial pairing:
+`musicstart_bp6019_deploy_discount` registered.
+
+**Cycle 88 result (2026-12-10):** idx 701 (`PL!-bp6-013` 園田海未
+登場 recover μ's live at success score ≥6) closed by converting
+synthetic debut dispatch to real `play_to_stage` debuts: score 9
+recovers, exactly 6 recovers, 5 and empty do not. Dial pairing:
+`umi_bp6013_success_score_threshold` registered.
+
+**Cycle 87 result (2026-12-10):** idx 700 (`PL!-bp6-012` 南ことり
+常時 heart03 with Printemps success card) closed by making the
+table-driven case0 test pass literal card numbers (direct body now
+drives the card; constants pass runs in the helper). Dial pairing:
+`kotori_bp6012_success_printemps_heart_count` registered.
+
+**Cycle 86 result (2026-12-10):** idx 698 (`PL!-bp5-024` Private
+Wars ライブ開始時 choose activate+blade / wait 3+ blades) closed by
+converting synthetic LiveStart dispatch to a real live walk
+(phase advance → set live → LiveStart prompt; assertions at prompt
+resolution). Dial pairing: `privatewars_bp5024_blade_count`
+registered.
+
+**Cycle 85 result (2026-12-10):** idx 674 (`LL-bp6-001` joint card
+登場 look 6 take 2, rest waitroom) closed with a new real-debut test
+file: seeded deck-top pool, identity-resolved picks (2nd/5th into
+hand, other 4 to waitroom) plus a short-deck branch (3 looked, 2
+taken). Baseline **29 → 24 batched across cycles 85–89** (all five
+token/test edits were in-tree when the inventory ratchet ran; one
+commit, one suite run covering all five test files). Full suite
+**5404/0**; inventory clean; certification **68/68**. Dial pairing:
+`joint_bp6001_debut_look_count` registered. Mei dial measured:
+recoveries saturate at the printed bound, >3 picks never chosen.
+
 **Cycle 84 result (2026-12-10):** idx 596 (`PL!SP-bp4-021` ウィーン・
 マルガレーテ 常時 heart06 while ahead in energy) closed by adding the
 `recalculate_constants` token to the existing real-debut setup helper

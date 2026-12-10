@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T04:42:52.617779+00:00",
+  "generated_at": "2026-12-10T04:54:04.378977+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1225,
-  "n_tests": 5391,
+  "n_files": 1226,
+  "n_tests": 5395,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,25 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1068,
+  "trigger_driven_count": 1073,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1068,
+  "behavioural_count": 1073,
   "trigger_path_gaps": {
-    "674": [
-      "LL-bp6-001/登場"
-    ],
-    "698": [
-      "PL!-bp5-024/ライブ開始時"
-    ],
-    "700": [
-      "PL!-bp6-012/常時"
-    ],
-    "701": [
-      "PL!-bp6-013/登場"
-    ],
-    "705": [
-      "PL!-bp6-019/常時"
-    ],
     "739": [
       "PL!-pb2-040/ライブ開始時"
     ],
@@ -1507,7 +1492,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5391,
+  "n_test_fns_parsed": 5395,
   "abilities": [
     {
       "idx": 0,
@@ -30050,11 +30035,12 @@
         "score_sum_ten_grants_two_blades",
         "score_sum_twelve_grants_two_blades",
         "score_sum_zero_grants_no_blade",
+        "success_zone_printemps_live_grants_heart03_only_while_present",
         "wao_wao_q178_activate_3_printemps_score_plus_1",
         "wao_wao_q178_already_active_no_change",
         "wao_wao_q179_only_2_wait_to_active_no_score"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -54020,19 +54006,24 @@
       "base": "LL-bp6-001",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_distinct_heart_colors_q246_test.rs",
+        "engine/tests/test_modules/effects/look_select/joint_bp6_001_debut_look_six_take_two_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs"
       ],
       "covering_tests": [
         "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name",
+        "joint_debut_looks_six_takes_chosen_two_rests_to_waitroom",
+        "joint_debut_with_short_deck_looks_at_what_remains",
         "live_start_discard_overlapping_heart_colors_gains_each_color_once_q246",
         "live_start_discard_single_member_gains_its_three_heart_colors_q246",
         "live_start_discard_subset_excludes_unselected_heart_colors_q246",
@@ -54053,8 +54044,10 @@
         "test_joint_card_has_all_three_name_identities",
         "test_multi_name_card_matches_any_constituent_in_characters_filter"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 22,
       "direct_tests": [
+        "joint_debut_looks_six_takes_chosen_two_rests_to_waitroom",
+        "joint_debut_with_short_deck_looks_at_what_remains",
         "live_start_discard_overlapping_heart_colors_gains_each_color_once_q246",
         "live_start_discard_single_member_gains_its_three_heart_colors_q246",
         "live_start_discard_subset_excludes_unselected_heart_colors_q246",
@@ -54062,7 +54055,7 @@
         "test_bp6_live_start_skip_gains_no_heart",
         "test_bp6_live_start_two_distinct_colors_gain_two_hearts"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -54096,10 +54089,13 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discard_distinct_heart_colors_q246_test.rs",
+        "engine/tests/test_modules/effects/look_select/joint_bp6_001_debut_look_six_take_two_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs"
       ],
       "covering_tests": [
         "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name",
+        "joint_debut_looks_six_takes_chosen_two_rests_to_waitroom",
+        "joint_debut_with_short_deck_looks_at_what_remains",
         "live_start_discard_overlapping_heart_colors_gains_each_color_once_q246",
         "live_start_discard_single_member_gains_its_three_heart_colors_q246",
         "live_start_discard_subset_excludes_unselected_heart_colors_q246",
@@ -54120,8 +54116,10 @@
         "test_joint_card_has_all_three_name_identities",
         "test_multi_name_card_matches_any_constituent_in_characters_filter"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 22,
       "direct_tests": [
+        "joint_debut_looks_six_takes_chosen_two_rests_to_waitroom",
+        "joint_debut_with_short_deck_looks_at_what_remains",
         "live_start_discard_overlapping_heart_colors_gains_each_color_once_q246",
         "live_start_discard_single_member_gains_its_three_heart_colors_q246",
         "live_start_discard_subset_excludes_unselected_heart_colors_q246",
@@ -54129,7 +54127,7 @@
         "test_bp6_live_start_skip_gains_no_heart",
         "test_bp6_live_start_two_distinct_colors_gain_two_hearts"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -55721,28 +55719,36 @@
       "base": "PL!-bp5-024",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/choice/per_card/arise_gated_activate_blade_or_wait_private_wars_test.rs"
+        "engine/tests/test_modules/effects/choice/per_card/arise_gated_activate_blade_or_wait_private_wars_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/success_score_live_pl_bp6_013_n_test.rs"
       ],
       "covering_tests": [
+        "pl_bp6_013_n_empty_success_zone_does_not_recover_live",
+        "pl_bp6_013_n_success_score_exactly_six_recovers_mus_live_to_hand",
+        "pl_bp6_013_n_success_score_five_does_not_recover_live",
+        "pl_bp6_013_n_success_score_nine_recovers_mus_live_to_hand",
         "private_wars_activates_waited_member_and_grants_only_that_member_one_blade",
         "private_wars_waits_original_three_blades_but_not_four",
         "private_wars_without_arise_does_not_activate_or_grant_blades"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 7,
       "direct_tests": [
+        "pl_bp6_013_n_success_score_five_does_not_recover_live",
         "private_wars_activates_waited_member_and_grants_only_that_member_one_blade",
         "private_wars_waits_original_three_blades_but_not_four",
         "private_wars_without_arise_does_not_activate_or_grant_blades"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -55840,10 +55846,12 @@
       "base": "PL!-bp6-012",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -55867,9 +55875,10 @@
       "covering_test_count": 11,
       "direct_tests": [
         "ayase_accepts_jyouji_rejects_debut",
-        "ayase_both_match_only_one_selectable"
+        "ayase_both_match_only_one_selectable",
+        "success_zone_printemps_live_grants_heart03_only_while_present"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -55892,10 +55901,12 @@
       "base": "PL!-bp6-013",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -55904,14 +55915,18 @@
       ],
       "covering_tests": [
         "pl_bp6_013_n_empty_success_zone_does_not_recover_live",
+        "pl_bp6_013_n_success_score_exactly_six_recovers_mus_live_to_hand",
+        "pl_bp6_013_n_success_score_five_does_not_recover_live",
         "pl_bp6_013_n_success_score_nine_recovers_mus_live_to_hand"
       ],
-      "covering_test_count": 2,
+      "covering_test_count": 4,
       "direct_tests": [
         "pl_bp6_013_n_empty_success_zone_does_not_recover_live",
+        "pl_bp6_013_n_success_score_exactly_six_recovers_mus_live_to_hand",
+        "pl_bp6_013_n_success_score_five_does_not_recover_live",
         "pl_bp6_013_n_success_score_nine_recovers_mus_live_to_hand"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -56107,10 +56122,12 @@
       "base": "PL!-bp6-019",
       "covered": true,
       "depth": "L2",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": false,
       "has_negative": true,
