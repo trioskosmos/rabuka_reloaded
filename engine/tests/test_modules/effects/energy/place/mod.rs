@@ -5,6 +5,7 @@ pub mod group_only_stage_energy_count_wait_energy_test;
 pub mod live_start_optional_payment_wait_energy_test;
 pub mod live_start_optional_two_energy_waited_placement_cost_test;
 pub mod live_success_opponent_waited_energy_resolution_test;
+pub mod live_success_score_lead_hasunosora_wait_energy_test;
 pub mod live_success_waited_pl_sp_bp7_027_l_test;
 pub mod pr_energy_place_cost_test;
 pub mod revealed_live_wait_energy_test;

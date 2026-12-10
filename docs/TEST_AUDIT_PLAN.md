@@ -696,6 +696,14 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 67 result (2026-12-10):** idx 142 (`PL!S-bp6-004` ダイヤ
+ライブ開始時 topdeck+hearts) closed. Prior coverage was synthetic
+dispatch + a bare-pass walk asserting only the condition-fail branch;
+the heart grant was never asserted anywhere. New real walk pins select
+(topdeck + BOTH heart modifiers), skip, <2-lives no-prompt, and the
+Aqours group filter. Baseline **48 → 47**. Dial pairing:
+`dia_bp6004_topdeck_heart_count` registered (even-dose heart sweep).
+
 **Cycle 66 result (2026-12-10):** idx 136 (`PL!S-bp5-001` 千歌 常時
 no-ability hand-cost discount) closed. Behaviour was already pinned by
 real payment walks; the scanner missed the lexical `recalculate_constants`

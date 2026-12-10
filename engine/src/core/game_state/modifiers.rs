@@ -2242,25 +2242,18 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
                         continue;
                     }
                 }
-                // Eligibility gate for aura-shaped discounts: Chika's
-                // 「能力を持たないメンバーカードを…登場させるためのコストは1減る」
-                // targets OTHER hand cards; the payment path re-derives the
-                // aura from the staged source, but the constant map below
-                // keys on the OWNER — without this gate Chika herself
-                // carried −1 (display/baton-replace cost 9) while the real
-                // targets carried nothing. `no_ability` = the owner card
-                // must have no abilities at all (its own aura card always
-                // has this ability, so it can never self-discount here).
-                if effect.ability_filter_any()
-                    == Some(crate::card::AbilityFilter::NoAbility)
-                {
-                    let eligible = self
-                        .card_database
-                        .get_card(cid)
-                        .is_some_and(|c| c.abilities.is_empty());
-                    if !eligible {
-                        continue;
-                    }
+                // Aura-shaped discounts (Chika's 「能力を持たないメンバー
+                // カードを…登場させるためのコストは1減る」) are re-derived at
+                // payment by `calculate_play_cost_reduction` (§2 stage scan,
+                // eligibility-checked there) and must NOT also land in the
+                // constant map: the map keys on the ability OWNER, so the
+                // discount is written onto the aura source (Chika carrying
+                // −1) while payment already prices it — and routing it to
+                // the targets instead would double-count at payment.
+                // Aura discounts belong to the payment path only; the
+                // constant map carries self-costs. Skip them here.
+                if effect.ability_filter_any().is_some() {
+                    continue;
                 }
                 let mut ctx =
                     crate::ability::condition::ConditionContext::new_with_self(self, self_player);

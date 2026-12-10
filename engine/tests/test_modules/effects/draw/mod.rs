@@ -2,5 +2,6 @@
 // Regenerated from the directory listing at compile time.
 pub mod chains;
 pub mod conditional;
+pub mod debut_live_discard_draw_three_test;
 pub mod flat;
 pub mod until_count;

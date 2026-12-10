@@ -160,6 +160,25 @@
       "theory": "GOAL (session directive, cycle idx 136): does discounted-play incidence rise with the aura value? Generation already reads the discount (compute_play_cost feeds action generation), so affordability flips at dose>=1 (cost4->3 at 3 energy). Theory (pre-run): incidence rises 0->2 and saturates at 4 if saved energy/body value is credited; flat incidence with moving generated-action counts = generation-visible but leaf-blind; fully flat = printed-cost pricing elsewhere. Chika's own incidence is the flat control."
     },
     {
+      "id": "dia_bp6004_topdeck_heart_count",
+      "card_no": "PL!S-bp6-004-P",
+      "ability": 0,
+      "path": ["effect", "actions", 2, "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["1ZFMX", "2J4X9", "4GM77", "6AP8K", "FKW2L", "V3AU8"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["FirstAttackerPerformance"],
+        "kinds": ["SelectCard"],
+        "zone": "live_card_zone",
+        "bucket": "none",
+        "note": "Pooled metric; other live-zone SelectCards pollute — dose delta is the signal (only Dia's heart count mutates). Even doses only: 1 hits single-color fallback, 3 floors to the dose-2 grant."
+      },
+      "theory": "GOAL (session directive, cycle idx 142): taking costs a set live this performance and pays +N hearts (printed 2 = heart02+heart04) until live end. At dose 0 (pure sacrifice) take-rate should sit near 0% if the evaluator prices the lost live; rising through dose 2 only where hearts are live-relevant; flat across 0->6 = blind to compensation or sacrifice; saturation by dose 2 = leaf compression of heart value."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

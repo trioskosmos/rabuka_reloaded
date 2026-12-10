@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T01:52:29.605564+00:00",
+  "generated_at": "2026-12-10T02:03:21.887553+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1216,
-  "n_tests": 5351,
+  "n_files": 1217,
+  "n_tests": 5355,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1049,
+  "trigger_driven_count": 1050,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1049,
+  "behavioural_count": 1050,
   "trigger_path_gaps": {
-    "142": [
-      "PL!S-bp6-004/ライブ開始時"
-    ],
     "151": [
       "PL!S-bp7-007/登場"
     ],
@@ -1557,7 +1554,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5351,
+  "n_test_fns_parsed": 5355,
   "abilities": [
     {
       "idx": 0,
@@ -14656,17 +14653,20 @@
       "base": "PL!S-bp6-004",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/characterization/performance_snapshot_audit_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_select_success_zone_live_and_gain_hearts_pl_s_bp6_004_r_test.rs",
-        "engine/tests/test_modules/effects/deck_order/restore/live_start_two_cards_optional_group_live_topdeck_gain_hearts_test.rs"
+        "engine/tests/test_modules/effects/deck_order/restore/live_start_two_cards_optional_group_live_topdeck_gain_hearts_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/live_start_topdeck_hearts_real_walk_test.rs"
       ],
       "covering_tests": [
         "audit_additive_modifier_can_cause_failure",
@@ -14685,32 +14685,40 @@
         "audit_two_cards_second_fails",
         "audit_zero_stage_live_card_must_fail",
         "live_start_card_excluded",
+        "live_start_group_filter_topdecks_only_the_aqours_live",
         "live_start_optional_group_live_topdeck_choice_can_be_answered",
         "live_start_optional_group_live_topdeck_lt2_cards_no_trigger",
         "live_start_optional_group_live_topdeck_offered_with_mixed_ability_cards",
         "live_start_optional_group_live_topdeck_offered_with_two_cards",
         "live_start_optional_group_live_topdeck_zero_cards_no_trigger",
+        "live_start_select_topdecks_aqours_live_and_grants_both_hearts",
+        "live_start_single_live_set_never_prompts",
+        "live_start_skip_topdeck_grants_no_hearts",
         "one_card_no_choice",
         "select_card_gains_hearts",
         "skip_no_hearts",
         "two_cards_choice_appears"
       ],
-      "covering_test_count": 25,
+      "covering_test_count": 29,
       "direct_tests": [
         "audit_perf_review_shows_considered_abilities",
         "audit_rule_log_shows_considered_abilities",
         "live_start_card_excluded",
+        "live_start_group_filter_topdecks_only_the_aqours_live",
         "live_start_optional_group_live_topdeck_choice_can_be_answered",
         "live_start_optional_group_live_topdeck_lt2_cards_no_trigger",
         "live_start_optional_group_live_topdeck_offered_with_mixed_ability_cards",
         "live_start_optional_group_live_topdeck_offered_with_two_cards",
         "live_start_optional_group_live_topdeck_zero_cards_no_trigger",
+        "live_start_select_topdecks_aqours_live_and_grants_both_hearts",
+        "live_start_single_live_set_never_prompts",
+        "live_start_skip_topdeck_grants_no_hearts",
         "one_card_no_choice",
         "select_card_gains_hearts",
         "skip_no_hearts",
         "two_cards_choice_appears"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
