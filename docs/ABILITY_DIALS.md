@@ -289,6 +289,16 @@ the preceding step's moved-card count, so d0 ≡ d1 byte-for-byte
 bottomings at doses 1/2/4. The choose-player bottom+draw line is
 credited, not modal-invisible.
 
+### Measured: `dia_bp6013_debut_blade_count` (2026-12-10) — step-credited, saturates at printed
+
+Dia plays/game by debut-blade dose: **1.792 → 2.194 → 2.361 → 2.264**
+(doses 0/2/4/6; control flat ~14). Knob verified exactly
+(blade_mod == dose in 100% of attributable snapshots). The bot
+credits the unconditional debut blade as a step at dose ≥2
+(games-with-Dia plateau 68/72 for all non-zero doses) — binary
+credit, not dose-proportional beyond printed: no evidence blade 4/6
+is priced above blade 2.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
