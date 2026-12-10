@@ -23,7 +23,7 @@ fn one_unit_member_reduces_play_cost_by_two() {
     reset_both_main_decks_to_ten_fillers(&mut game, filler);
 
     // Verify GameModifiers cost modifier
-    game.state.recalculate_constant_cost_modifiers();
+    game.state.recalculate_constants();
     let cost_mod = game.state.mods.get_cost_modifier(himeno);
     assert_eq!(cost_mod, -2, "1 Mirakura member on stage → cost -2");
 
@@ -49,7 +49,7 @@ fn no_unit_members_leaves_play_cost_unchanged() {
     reset_both_main_decks_to_ten_fillers(&mut game, filler);
 
     // Verify GameModifiers cost modifier
-    game.state.recalculate_constant_cost_modifiers();
+    game.state.recalculate_constants();
     let cost_mod = game.state.mods.get_cost_modifier(himeno);
     assert_eq!(cost_mod, 0, "0 Mirakura members on stage → cost unchanged");
 
@@ -77,7 +77,7 @@ fn two_unit_members_reduce_play_cost_by_four() {
     reset_both_main_decks_to_ten_fillers(&mut game, filler);
 
     // Verify GameModifiers cost modifier
-    game.state.recalculate_constant_cost_modifiers();
+    game.state.recalculate_constants();
     let cost_mod = game.state.mods.get_cost_modifier(himeno);
     assert_eq!(cost_mod, -4, "2 Mirakura members → cost -4");
 
@@ -107,7 +107,7 @@ fn three_unit_members_reduce_cost_before_baton_touch_q249() {
     reset_both_main_decks_to_ten_fillers(&mut game, filler);
 
     // Verify GameModifiers cost modifier
-    game.state.recalculate_constant_cost_modifiers();
+    game.state.recalculate_constants();
     let cost_mod = game.state.mods.get_cost_modifier(himeno);
     assert_eq!(cost_mod, -6, "3 Mirakura members on stage → cost -6");
 
@@ -146,7 +146,7 @@ fn p_variant_receives_mirakura_cost_reduction_q249() {
     game.state.player1.hand.cards.push(himeno);
     game.state.player1.stage.stage = [mirakura, -1, -1];
     reset_both_main_decks_to_ten_fillers(&mut game, filler);
-    game.state.recalculate_constant_cost_modifiers();
+    game.state.recalculate_constants();
     assert_eq!(game.state.mods.get_cost_modifier(himeno), -2);
 
     game.give_energy(18);

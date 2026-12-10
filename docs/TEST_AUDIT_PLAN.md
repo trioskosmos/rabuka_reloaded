@@ -696,6 +696,19 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 63 result (2026-12-10):** idx 74 + idx 75 (`PL!HS-bp6-006`
+姫芽 常時 discount + baton protection) closed together. The Q249 tests
+were real behaviour behind a lexical near-miss: they called
+`recalculate_constant_cost_modifiers()` while the scanner's 常時 regex
+needs `recalculate_constants` — swapping to the full constants
+recalculation (which ends in the cost-modifier pass) credits both
+abilities with zero behaviour change; all five tests pass unchanged.
+Baseline **53 → 51**. Dial pairing: `himeno_mirakura_hand_cost_discount`
+registered (value sweep 0/1/2/4/6; needs an action-based extractor —
+pending-choice metrics cannot see cost modification). idx 76 (LiveSuccess
+self-wait + delayed cannot-activate) remains: synthetic-only coverage
+plus a flagged already-waited victim-recording suspicion.
+
 **Cycle 62 result (2026-12-10):** idx 488 (`PL!N-pb1-001` 上原歩夢 登場)
 closed as a no-real-debut fodder artifact: all prior coverage staged her
 by direct assignment. New real-debut file pins seven branches — mixed-pool

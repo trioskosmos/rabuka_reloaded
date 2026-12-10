@@ -25,9 +25,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; the tr
 - **Distinct cards (base identity):** 904
 - **Cards referenced in tests (L0):** 904 / 904  (904/904)
 - **Abilities on a referenced card (legacy L0):** 1097 / 1097
-- **Abilities whose own trigger is driven by a direct test:** 1044 / 1097  (1044/1097)
+- **Abilities whose own trigger is driven by a direct test:** 1046 / 1097  (1046/1097)
 - **Abilities asserted in a DIRECT test:** 1097 / 1097  (1097/1097)
-- **Behaviourally covered (driven + asserted + referenced):** 1044 / 1097  (1044/1097)
+- **Behaviourally covered (driven + asserted + referenced):** 1046 / 1097  (1046/1097)
 - **Depth (inferred, file-level — legacy):** L2: 86, L2+choice: 1011
 
 The legacy depth ladder credits an `assert` anywhere in a covering FILE, so a card used only as fodder can still read `L2+choice`. Use the per-ability trigger-driven / behavioural numbers above when judging whether a card's own printed behaviour is tested.
@@ -146,12 +146,10 @@ _None — every ability's card is referenced by at least one test._
 
 ## Trigger-path gap (referenced but never dispatched)
 
-53 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
+51 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
 
 | Ability | Condition | Depth | Tests | Text |
 |---|---|---|---|---|
-| `PL!HS-bp6-006` | location_condition | L2+choice | 10/18 | {{jyouji.png/常時}}手札にあるこのメンバーカードのコストは、自分のステージにいる『みらくらぱーく！』のメンバー1人につき、2少なくなる。 |
-| `PL!HS-bp6-006` | none | L2+choice | 10/18 | {{jyouji.png/常時}}このメンバーは『みらくらぱーく！』以外のメンバーカードとのバトンタッチで控え室に置けない。 |
 | `PL!HS-bp6-006` | none | L2+choice | 10/18 | {{live_success.png/ライブ成功時}}このメンバーをウェイトにし、次のターンのアクティブフェイズにアクティブしない。 |
 | `PL!S-bp3-003` | none | L2+choice | 3/8 | {{toujyou.png/登場}}手札のライブカードを1枚控え室に置いてもよい：カードを3枚引く。 |
 | `PL!S-bp5-001` | none | L2+choice | 13/46 | {{jyouji.png/常時}}能力を持たないメンバーカードを自分の手札から登場させるためのコストは1減る。 |

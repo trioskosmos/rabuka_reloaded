@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T00:50:40.465943+00:00",
+  "generated_at": "2026-12-10T01:00:39.855265+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -340,16 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1044,
+  "trigger_driven_count": 1046,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1044,
+  "behavioural_count": 1046,
   "trigger_path_gaps": {
-    "74": [
-      "PL!HS-bp6-006/常時"
-    ],
-    "75": [
-      "PL!HS-bp6-006/常時"
-    ],
     "76": [
       "PL!HS-bp6-006/ライブ成功時"
     ],
@@ -8765,10 +8759,12 @@
       "base": "PL!HS-bp6-006",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -8837,10 +8833,12 @@
       "base": "PL!HS-bp6-006",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,

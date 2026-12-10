@@ -93,6 +93,24 @@
       "theory": "GOAL (session directive, cycle idx 488): does the bot pay Ayumu's optional hand-discard cost to recover a Niji live, and how does take-rate move as the discard price rises 0..3? Cost-side knob (avoids the cycle-606 flat-100% payoff ceiling). Pooled Main hand-SelectCard take-rate mixes other cards' optional discards, but only this count mutates per dose, so the delta is the signal. Calibrated = monotone decline with mid-range crossing; flat ~0% = conditional payoff invisible to 1-step Main pricing; flat ~100% through dose 3 = cost unpriced. Engine side pinned by optional_discard_cost11_peer_recovers_nijigasaki_live_test.rs (7 branches incl. exact-cost `=` boundaries)."
     },
     {
+      "id": "himeno_mirakura_hand_cost_discount",
+      "card_no": "PL!HS-bp6-006-R＋",
+      "ability": 0,
+      "path": ["effect", "value"],
+      "doses": [0, 1, 2, 4, 6],
+      "decks": ["103F1", "105E9J", "1092N4", "10HHFE", "10LXV", "10TMA0"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["Main"],
+        "kinds": ["-"],
+        "bucket": "none",
+        "note": "STOCK RUNNER METRIC IS WRONG FOR THIS DIAL: cost modification is not a pending choice, so extract_metric (pending-choice only) reads flat-by-construction. Required extractor: from audit decisions, count PlayMemberToStage actions whose chosen/resolved card is PL!HS-bp6-006 (any print), per game and vs staged MiraKura count. Runner registration kept for dose/build plumbing; measurement needs the action-based pass (see docs/ABILITY_DIALS.md)."
+      },
+      "theory": "GOAL (session directive, cycle idx 74/75): does the bot play Himeno more readily as the per-MiraKura hand-cost discount grows? Printed value=2 per staged MiraKura member. Theory (pre-run): Himeno play incidence per game should rise with dose (0/1/2/4/6) and steepen with staged-MiraKura count IF the Main evaluator credits effective cost; flat incidence = discount invisible to play selection (leaf reads printed cost). Also watch baton-in plays (Q249: discount+baton makes her playable at 14 with 3 staged)."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
