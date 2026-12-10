@@ -193,6 +193,15 @@ present-side; per-copy supply not serialized in audits). Attempts
 gaps, cp932 decode crash in the runner — all fixed/recorded);
 attempt 4 completed clean in the main tree.
 
+### Measured: `joint_bp6001_debut_look_count` (2026-12-10) — flat, look invisible
+
+Joint plays/game by look dose: **0.278 → 0.222 → 0.292 → 0.319**
+(doses 2/6/10/14; 72 games/dose, control flat ~15.0–15.4). Knob
+verified: every debut examines exactly `dose` cards and takes
+exactly 2 (20/20, 16/16, 21/21, 23/23 prompts). Incidence does not
+rise with pool size — the bot prices the joint card's body/hearts,
+not its dig (dododo class). Small counts; per-deck mixed/flat.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
