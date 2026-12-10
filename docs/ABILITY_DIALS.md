@@ -260,6 +260,16 @@ serialized in audits, so scaling rests on divergence + differential
 response. (Attempt 1 died on the llcg WIP compile break in the main
 tree; attempt 2 completed clean in a seeded worktree.)
 
+### Measured: `kanata_sd2006_live_start_blade_count` (2026-12-10) — flat/invisible
+
+Kanata plays/game by LiveStart blade dose: **0.250 → 0.278 → 0.278 →
+0.264** (doses 0/2/4/6; 18/20/20/19 per 72 games, control flat).
+Knob verified exactly (blade_mod jumps +dose 9×/dose>0 on Kanata
+card_ids; pay-gate follow-ups resolve ±dose). The payoff is rare
+(~1 live in 8 games) behind an optional wait cost — staging does not
+respond at any dose: cost-dominated/invisible to the staging
+heuristic (Miyashita class).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
