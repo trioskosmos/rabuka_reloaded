@@ -332,6 +332,17 @@ same-phase cases). Option-0 choice rate shows no dose trend
 not prompt behaviour. Weak/small and saturating between doses 4–6 —
 visible to the setter, noise-limited at 72 games/dose.
 
+### Measured: `bouken_bp6020_option1_heart02_count` (2026-12-10) — flat at set time, credited at choice time
+
+Bouken sets/game by option-1 heart02 dose: **2.514 → 2.514 → 2.528 →
+2.736** (doses 0/1/2/4; d4 +16 sets within noise, z≈0.8, control
+flat). The knob is live: option-1 pick rate rises steeply and
+monotonically (1.1% → 23.2% → 32.4% → 42.1%) and traces differ at
+every dose. Net: the baton-heart payoff is credited at LiveStart
+choice time but invisible to the set decision — the setter does not
+buy more Boukens as option-1 strengthens. (Heart-mod deltas are not
+serialized in audits; gate rests on the pick-rate behaviour.)
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
