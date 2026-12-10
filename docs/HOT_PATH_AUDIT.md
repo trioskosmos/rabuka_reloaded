@@ -1,0 +1,151 @@
+# Hot-path audit — where the time goes, and whole-system rewrite options
+
+Measured 2026-12-11 on clean HEAD (`fe8ce9b2` + clone experiment) in a clean
+worktree. Methods: `sim_bench` (canonical throughput, `--release`, jobs=1,
+200 games, `aqours_cup`, seed 1), in-engine `timer` instrumentation
+(`--features profiling`, inclusive stacks), `profile_target` (5000 random
+games). No code was changed by the measurements except the one shipped
+experiment at the end.
+
+## Throughput ladder (jobs=1, aqours_cup, 200 games)
+
+| policy | gps | s/game | note |
+|---|---:|---:|---|
+| random | 1365.6 | 0.0007 | pure engine execution |
+| v8 | 23.1 | 0.043 | neural eval + clone-eval choices |
+| v15 | 1.70 | 0.59 | solver DAG + choice eval |
+| v18 | ~0.1 | ~10 | warmup pass: 4 games in 41.6 s |
+
+**The engine is not the bottleneck.** Random play executes ~118 actions/game
+at ~6 µs/action. v15 spends 99.88% of its time in search: ~390k clone-executions
+per 20 games (≈165 search executions per real action).
+
+## v15 profile (20 games, profiling build, jobs=1)
+
+Depth-1 inclusive shares: `main::dag` 59.1% (605 calls, 7614 ms),
+`main::choice` 36.8% (161 calls, 4733 ms). Everything else is noise.
+
+Call volume inside search (per 20 games):
+
+- `execute_main_phase_action` via DAG: **212,376** calls (1471 ms inclusive)
+- `execute_main_phase_action` via choice: **178,104** calls (1238 ms)
+- `proj::sim → execute_and_settle` chains: ~168k executions
+  (60k dag-leaf + 44k choice + 37k proj1 + 27k p1_leaf)
+- `recalculate_constants`: **247,290 calls** (131,986 dag + 115,304 choice),
+  564 ms inclusive — called during most executions
+- `dag::leaf`/`leaf::live` evaluations: 6,856 + 3,709(p1) ≈ 10.5k leaves
+  → ~37 executions per leaf evaluation
+
+Audit serialization overhead (same binary, 20 games): 20.2 s with `--audit`
+vs 19.2 s without ≈ **5%**. Not a hot path; do not optimize it.
+
+## Engine-only profile (5000 random games, 3.38M actions, depth-1 = 21.6 s)
+
+| path | share | notes |
+|---|---:|---|
+| `generate_possible_actions` | 40.5% | 3.38M calls, 2.6 µs avg; `gen::cost_reduction` 9.5M calls/647 ms, `gen::area_candidates` 9.5M/476 ms |
+| `execute_main_phase_action` | 34.5% | play_member_to_stage 1.57M calls is the biggest sub-path |
+| `advance_phase` | 25.0% | live_card_set 1578 ms, first/second performance ~1.2 s each, live_victory 1084 ms; `check_timing` (auto scan) inside most steps |
+
+## Structural findings (code-read)
+
+1. **Clone-per-node search.** `GameState` is a ~200-field struct (players,
+   ability queue, mods hashmaps, ~80 SmallVec histories, snapshots vector).
+   `main_dag.rs` clones it at every expansion (`node.clone()`,
+   `fair_root.clone()`, `cur.clone()` — 29 clone sites in the file; more in
+   `choice_eval.rs`/`live_solver.rs`). There is no undo path.
+2. **Full constants recompute per execution.** `recalculate_constants`
+   rebuilds exp_* accumulators (scratch buffers already avoid reallocation,
+   but the scan itself is O(stage × abilities) every call) and runs
+   ~12k times per real game in search.
+3. **Settle machinery per projection.** `proj::sim` goes through
+   `execute_and_settle` (full phase settlement) ~168k times per 20 games.
+   The PERF fix already specialised one consumer to execute-only; live
+   projection still settles.
+4. **Action generation per node.** `generate_possible_actions` is called by
+   settle loops (up to 8× per node) and per DAG expansion; identical states
+   reached via different paths regenerate instead of hitting the visited set
+   (dedup happens post-execution via `state_key`).
+5. **v18 rollouts multiply everything**: determinizations × rollout steps ×
+   (clone + settle + policy) per mirror step — hence ~0.1 gps.
+
+## Shipped experiment: `clone_for_search` (+5.5%, bit-identical)
+
+Clearing display/debug logs (`rule_log`, `structured_log`, `debug_trace`)
+on search clones in `main_dag.rs`:
+- sim_bench v15 aqours_cup 200g jobs=1: **117.8 s → 111.6 s** (1.698 → 1.792 gps)
+- Outcomes **bit-identical** (113/87 at seed 1); full suite green in both the
+  experiment worktree (5415/0) and main tree (5453/0).
+- Logs are *not* the dominant clone payload — gameplay fields are. Hence
+  only +5.5%: the remaining clone cost is players/mods/queue/snapshots.
+
+## Whole-system rewrite options, ranked
+
+### 1. Undo-journal search state (highest impact, highest risk)
+Replace clone-per-node with execute/undo on a single `GameState`: every
+mutation site (zone moves, mods writes, queue pushes, RNG, counters, logs)
+records an inverse. Estimated 3–10× on v15 search (clone+alloc eliminated),
+similar factor on v18 rollouts. Risk: any un-journaled mutation corrupts
+search silently. Mitigation: journal by zone/field groups incrementally
+(start: zone moves + mods + queue), with a debug mode asserting
+undo-to-root equality (hash state before/after a search). This is the one
+rewrite that changes the complexity class of search cost.
+
+### 2. Incremental `recalculate_constants`
+Dirty-flag by seat/zone touched since last pass; recompute only affected
+accumulators. Constants are the most-called engine function in search
+(247k/20 games) and several constant families are already incremental
+(scratch buffers). Estimated 1.5–3× on the constants share (~4% of v15
+wall directly, more via cache pressure). Medium risk: stale-modifier bugs
+are exactly the class this codebase has repeatedly pinned with tests —
+gate behind the full suite + dial spot-checks.
+
+### 3. Structural sharing for clone (COW zones/mods)
+`Arc`-wrap `Player` zones and `GameModifiers` maps with copy-on-write on
+first write in a clone. Cheaper than (1), less invasive: clones become
+refcount bumps until divergence. Estimated 2–4× clone cost reduction.
+Risk: interior-mutability leaks (any `&mut` path must go through COW);
+serde/clone semantics for tests.
+
+### 4. Generation memoization by state key
+Cache `generate_possible_actions` results keyed by `MainStateKey` +
+pending-choice signature inside one search (visited set already computes
+the key post-execution). Saves repeated generation for transposed states
+and settle-loop regeneration. Low risk, moderate gain where transpositions
+are common (BP08-style lines). Measure transposition rate first.
+
+### 5. Projection-specialised settle
+Extend the PERF execute-only discipline: `proj::sim` should project
+yell/performance outcomes without full `execute_and_settle` phase
+machinery (168k settles/20 games). Medium gain, contained scope,
+bit-identical requirement via snapshot comparisons.
+
+### 6. Extend `clone_for_search` everywhere + strip snapshots/scratch
+Apply the shipped pattern to `choice_eval.rs`/`live_solver.rs` clone sites
+and clear `performance_snapshots`/scratch buffers (not gameplay fields)
+in search clones. Small gains each, near-zero risk if snapshots are
+write-only within search (verify per consumer). Also: `fair_root` logs can
+be cleared once at search-root creation so per-child clones never copy them.
+
+### 7. v18 rollout diet
+With (1) or (3), v18's ~0.1 gps becomes ~0.3–1 gps — still slow. The
+measured-neutral `V18_FAST_RESIDUAL` stays off; a distilled rollout
+policy (pair_residual-style) remains the literature-backed option.
+Re-measure v18 gps after (6) before investing in (1) for v18's sake.
+
+### Explicit non-targets
+- Rules execution (1365 gps random): correct and fast enough; rewrites
+  here risk correctness for <0.2% of bot wall time.
+- Audit serialization (~5%): leave it.
+- Parser/bytecode decode: one-time startup (~0.14 s setup in sim_bench),
+  irrelevant at runtime.
+
+## Method notes / caveats
+
+- Profiling build (`--features profiling`) perturbs timing (timer overhead);
+  use it for *shares*, `sim_bench` (non-profiling release) for absolutes.
+- All v15 numbers are jobs=1; jobs=8 audit runs scale sublinearly on shared
+  cores (arena gps ~1.0 at jobs=8 profiling vs 1.7 jobs=1 non-profiling is
+  not comparable across builds — compare like with like).
+- Random-play profile overweights timeouts (random games loop to 2000
+  iterations); engine shares are still representative per-action.
