@@ -362,6 +362,17 @@ heart mods/bottom identity are not serialized in audits, so credit
 rests on dose-scaled debut behaviour. Response saturates 4→6 after
 the large 0→2 step.
 
+### Measured: `kinako_pb2028_areamove_energy_count` (2026-12-10) — flat/invisible
+
+Kinako plays/game **1.569 → 1.472 → 1.542 → 1.556** and own-Main
+area-move events/game **0.542 → 0.292 → 0.500 → 0.542** by energy
+dose (0/2/4/6; control flat ~14.7–15.0). Knob verified live:
+displaced-event active-energy delta modal == dose at 2/4/6
+(13×+2, 16×+4, 11×+6); first trace divergences land on Kinako
+records. The tempo refund is real energy delivered exactly, but the
+bot does not stage or move her more as it grows — watcher invisible
+to Main pricing (Miyashita/Kanata class).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
