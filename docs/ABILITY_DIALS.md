@@ -65,6 +65,14 @@ is cost-side (energy paid) or a skip-forcing state, not payoff-side.
 Lesson recorded for future dials: verify the behaviour has variance at
 the printed dose before sweeping.
 
+### Registered for cycle 60: `dododo_place_count` (idx 762)
+
+ド！ド！ド！ (PL!HS-bp1-023-L) ライブ成功時: place N wait energy when
+ahead on total score with a 蓮ノ空 member staged (printed N=1). The
+pre-fix ability NEVER fired (parser location leak — cycle 60 commit);
+the dial measures whether the bot's live-set selection shifts toward
+the card as N grows 0→3 across 6 corpus decks.
+
 ## Runner: `tools/dial_run.py`
 
 ```

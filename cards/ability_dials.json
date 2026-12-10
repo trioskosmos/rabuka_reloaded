@@ -58,6 +58,23 @@
       "theory": "GOAL (session directive, cycle idx 606): does the bot manipulate its play toward/away from this ability as its strength changes? Ability: pay 1 energy at ライブ開始時 -> place N energy from your energy deck in wait (printed N=1). Placing energy grows the zone total (next-turn budget via baton anchors) but the paid card rests, so active-neutral; the real cost is opportunity against the exactly-8 constant in ab#0 (the payment itself can break/enter the 8-zone window). Sweeping N 0..3: pay-rate should be ~low at 0, rising with N if the Main leaf credits zone-total growth, FLAT if the leaf ignores the placement (invisible-payoff class). Cross-deck spread (5 corpus decks) shows whether the answer is deck-dependent. Baseline entry removed (57->56) by the real-walk test in effects/energy/place/live_start_optional_payment_wait_energy_test.rs."
     },
     {
+      "id": "dododo_place_count",
+      "card_no": "PL!HS-bp1-023-L",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 3],
+      "decks": ["10VTTE", "157Z2", "17FECU", "1A82N", "1LC5N", "1YVPX"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["LiveCardSetFirstAttacker", "LiveCardSetSecondAttacker"],
+        "kinds": ["SelectLiveCard"],
+        "bucket": "none"
+      },
+      "theory": "GOAL (session directive, cycle idx 762): does the bot manipulate its live-set choice toward/away from ド！ド！ド！ as its LiveSuccess payoff (place N wait energy when ahead + 蓮ノ空 staged) changes? The relevant bot decision is the live SET (which lives to set), not a prompt-time choice — the LiveSuccess is automatic. Metric: share of set lives that are bp1-023 (requires re-extract with deck-relative counting; runner metric here proxies set events). Theory: at N=0 the card is a plain score-2 live; rising N should raise its set share IF the live-set evaluator credits the conditional energy (it reads total-score lead + staged group). FLAT = the conditional payoff is invisible to set selection (same blindness class as Honoka, different phase). NOTE: pre-fix the ability NEVER fired at any dose (parser location leak — see cycle 60); dose builds inherit the fixed parser."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

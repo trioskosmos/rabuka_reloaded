@@ -14996,6 +14996,16 @@ def _propagate_compound_branch_context(effect):
             for child in children:
                 if child.get(key):
                     continue
+                # A score comparison is never zone-scoped: 「ライブの合計
+                # スコアが相手より高く、かつ自分のステージに『蓮ノ空』の
+                # メンバーがいる場合」 (PL!HS-bp1-023-L) — the score leg
+                # names no zone (success-zone totals, engine default) and
+                # must not inherit the group leg's `stage`, which made the
+                # engine sum STAGE scores (0 > 0 false) and the printed
+                # ライブ成功時 never fired. Same exclusion as
+                # `_propagate_compound_locations`.
+                if key == "location" and child.get("comparison_type") == "score":
+                    continue
                 own = child.get("text") or ""
                 # Do not overwrite a child that names a different zone.
                 if key == "location" and any(

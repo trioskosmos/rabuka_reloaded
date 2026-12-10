@@ -248,6 +248,30 @@ def _lint_live_end(ability: dict, nodes: list[dict]) -> list[dict]:
     ]
 
 
+def _lint_score_comparison_location(ability: dict, nodes: list[dict]) -> list[dict]:
+    # PL!HS-bp1-023-L ド！ド！ド！: 「ライブの合計スコアが相手より高く、かつ
+    # 自分のステージに『蓮ノ空』のメンバーがいる場合」. The compound's group
+    # leg donated `location: stage` to the score leg via sibling-context
+    # propagation, so the engine summed STAGE scores (0 > 0 false) and the
+    # printed ライブ成功時 never fired. A score total is a success-zone
+    # aggregate, never a stage read: the one corpus-wide `location: stage`
+    # score node was this card.
+    issues = []
+    for condition in _conditions(nodes):
+        if (
+            condition.get("comparison_type") == "score"
+            and condition.get("location") == "stage"
+        ):
+            issues.append(
+                _issue(
+                    "score_comparison_must_not_carry_stage_location",
+                    ability,
+                    "comparison_type=score carries location=stage (score totals are success-zone aggregates); compound sibling propagation leaked the zone",
+                )
+            )
+    return issues
+
+
 RULES = (
     _lint_zone_change,
     _lint_self_heart_total,
@@ -257,6 +281,7 @@ RULES = (
     _lint_up_to,
     _lint_other_than_self,
     _lint_live_end,
+    _lint_score_comparison_location,
 )
 
 

@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-09T02:51:21.869259",
+  "generated_at": "2026-12-10T11:22:13.268070",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "e60058be",
+  "engine_commit": "5c842d37",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -12049,7 +12049,6 @@
               "cost_limit_operator": "<=",
               "type": "comparison_condition",
               "count": 1,
-              "location": "success_live_card_zone",
               "target": "self"
             }
           ],
@@ -31894,7 +31893,6 @@
               "comparison_type": "score",
               "aggregate": "total",
               "type": "comparison_condition",
-              "location": "stage",
               "card_type": "member_card"
             },
             {

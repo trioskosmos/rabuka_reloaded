@@ -696,6 +696,22 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 60 result (2026-12-10):** idx 762 (`PL!HS-bp1-023-L` ド！ド！ド！
+ライブ成功時) closed — and the ability was **dead in the engine**.
+Parser gap: the compound's score leg inherited `location: stage` from
+the group leg via `_propagate_compound_branch_context`, so the engine
+summed stage scores (0 > 0 false) and the printed place-1-wait-energy
+never fired. (The synthetic condition tests hand-built the condition
+without the leaked field, so they passed while the real parse was
+broken.) Fix end-to-end: score-comparison children never inherit a
+location in branch-context propagation (parser.py); linter rule
+`score_comparison_must_not_carry_stage_location`; regen changed exactly
+two IR entries (bp1-023 + PL!-bp4-007-P, whose score leg had inherited
+`success_live_card_zone` — same leak, semantics-preserving removal).
+Real-walk tests pin ahead/tied/no-group/failure branches. Baseline
+**56 → 55**; full suite **5338/0**; inventory + certification gates
+green (68/68).
+
 **Cycle 59 result (2026-12-10):** idx 606 (`PL!SP-bp5-222` ライブ開始時)
 closed: the synthetic `trigger_auto_ability` test was replaced by a real
 set-live walk per branch (skip / pay / empty energy deck), asserting zone

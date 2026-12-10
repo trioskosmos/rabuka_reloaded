@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T00:04:06.341191+00:00",
+  "generated_at": "2026-12-10T00:26:53.262353+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1212,
-  "n_tests": 5325,
+  "n_files": 1213,
+  "n_tests": 5329,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1041,
+  "trigger_driven_count": 1042,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1041,
+  "behavioural_count": 1042,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -445,9 +445,6 @@
     ],
     "756": [
       "PL!HS-PR-035/登場"
-    ],
-    "762": [
-      "PL!HS-bp1-023/ライブ成功時"
     ],
     "766": [
       "PL!HS-bp2-015/自動"
@@ -1581,7 +1578,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5325,
+  "n_test_fns_parsed": 5329,
   "abilities": [
     {
       "idx": 0,
@@ -2463,6 +2460,7 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_success_success_count_scales_cost_and_lilywhite_live_retrieval_pl_pb1_007_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/q257_wait_self_then_score_four_live_from_waitroom_to_hand_test.rs",
         "engine/tests/test_modules/effects/conditional/zone_source/under_card_and_success_live_conditions_test.rs",
+        "engine/tests/test_modules/effects/energy/place/live_success_score_lead_hasunosora_wait_energy_test.rs",
         "engine/tests/test_modules/effects/energy/place/score_condition_integration_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_live_zone_heart05_threshold_gain_test.rs",
@@ -2517,7 +2515,7 @@
         "both_players_live_score_compared",
         "bp2024_cannot_place_blocks_both_live_zones"
       ],
-      "covering_test_count": 199,
+      "covering_test_count": 203,
       "direct_tests": [
         "ability_filter_mixed_one_null_one_livestart_gains",
         "ability_filter_no_ability_live_gains",
@@ -2541,16 +2539,16 @@
         "hs_bp8_016_live_success_recovers_score_three_or_less_hasunosora_live",
         "izumi_bp6_live_start_activates_at_score_two_for_both_rarities",
         "izumi_bp6_live_start_ignores_opponents_score_two",
+        "live_failure_with_hasunosora_member_places_nothing",
+        "live_success_ahead_with_hasunosora_member_places_one_wait_energy",
+        "live_success_ahead_without_hasunosora_member_places_nothing",
+        "live_success_tied_score_with_hasunosora_member_places_nothing",
         "n_bp3_004_activation_rest_and_discard_recovers_niji_live",
         "no_hs_live_means_no_prompt_and_no_recovery",
         "opponent_surplus_exactly_one_grants_no_live_total_bonus_pl_s_bp5_008_r",
-        "optional_discard_look_five_selects_unit_live_q82_pr_012",
-        "options_not_yet_taken_remain_available",
-        "pb1_007_cost_0_with_3_success",
-        "pb1_007_cost_1_with_2_success",
-        "pb1_007_cost_2_with_1_success"
+        "optional_discard_look_five_selects_unit_live_q82_pr_012"
       ],
-      "direct_test_count": 68,
+      "direct_test_count": 72,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -60287,15 +60285,18 @@
       "base": "PL!HS-bp1-023",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/draw/flat/success_zone_group_live_success_draw_test.rs",
+        "engine/tests/test_modules/effects/energy/place/live_success_score_lead_hasunosora_wait_energy_test.rs",
         "engine/tests/test_modules/effects/energy/place/score_condition_integration_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/optional_discard_look_five_take_unit_live_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
@@ -60312,6 +60313,10 @@
         "hasunosora_group_member_present_passes",
         "hasunosora_group_mixed_stage_passes",
         "hasunosora_group_no_member_fails",
+        "live_failure_with_hasunosora_member_places_nothing",
+        "live_success_ahead_with_hasunosora_member_places_one_wait_energy",
+        "live_success_ahead_without_hasunosora_member_places_nothing",
+        "live_success_tied_score_with_hasunosora_member_places_nothing",
         "optional_discard_look_five_no_unit_match_skips_selection",
         "optional_discard_look_five_selects_unit_live_q82_bp1_023",
         "optional_discard_look_five_selects_unit_live_q82_pr_012",
@@ -60328,19 +60333,23 @@
         "success_zone_group_draw_live_ignores_an_empty_success_zone",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 30,
       "direct_tests": [
         "a_muren_card_matches_hasunosora_but_not_mus",
         "compound_dododo_hasunosora_on_stage_passes",
         "compound_dododo_no_hasunosora_fails",
         "compound_dododo_tied_score_with_hasunosora_fails",
+        "live_failure_with_hasunosora_member_places_nothing",
+        "live_success_ahead_with_hasunosora_member_places_one_wait_energy",
+        "live_success_ahead_without_hasunosora_member_places_nothing",
+        "live_success_tied_score_with_hasunosora_member_places_nothing",
         "optional_discard_look_five_selects_unit_live_q82_bp1_023",
         "score_gt_opponent_equal_fails",
         "score_gt_opponent_p1_higher_passes",
         "score_gt_opponent_p1_lower_fails",
         "success_zone_group_draw_live_ignores_a_hasunosora_live_card"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
