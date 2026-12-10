@@ -130,6 +130,18 @@ def main():
         src = os.path.join(ROOT, rel)
         shutil.copy2(src, os.path.join(BACKUP, os.path.basename(rel)))
         orig[rel] = sha(src)
+    # Printed-dose exe cache: the unmutated-dose binary is identical for
+    # every dial at the same clean HEAD, and its build is ~1/4 of a dial's
+    # wall time. Only used when engine/src + cards are porcelain-clean
+    # (uncommitted WIP would silently change the binary).
+    def _git_out(args):
+        r = subprocess.run(['git'] + args, cwd=ROOT, capture_output=True, text=True,
+                           encoding='utf-8', errors='replace')
+        return (r.stdout or '').strip()
+    _head = _git_out(['rev-parse', '--short=12', 'HEAD'])
+    _src_clean = (_git_out(['status', '--porcelain', '--', 'engine/src', 'cards/abilities.json']) == '')
+    CACHE_EXE = os.path.join(OUTROOT, '_exe_cache', _head or 'unknown', 'bot_arena.exe')
+    CACHE_OK = bool(_head) and _src_clean
     env = dict(os.environ); env['CARGO_TARGET_DIR'] = DOSE_TARGET; env['PYTHONIOENCODING'] = 'utf-8'
     py = sys.executable
     results = {}
@@ -140,7 +152,8 @@ def main():
             probe = json.loads(json.dumps(base_json))
             hits = find_entry(probe, dial)
             assert len(hits) == 1, f"{dial['id']}: selector matched {len(hits)} entries"
-            print(f"\n=== DIAL {dial['id']} card={dial['card_no']} path={'.'.join(map(str, dial['path']))} printed={get_path(hits[0], dial['path'])} ===", flush=True)
+            printed_val = get_path(hits[0], dial['path'])
+            print(f"\n=== DIAL {dial['id']} card={dial['card_no']} path={'.'.join(map(str, dial['path']))} printed={printed_val} ===", flush=True)
             print(f"    theory: {dial.get('theory', '')[:220]}", flush=True)
             results[dial['id']] = {}
             for dose in dial['doses']:
@@ -149,12 +162,20 @@ def main():
                 set_path(entry, dial['path'], dose)
                 with open(os.path.join(ROOT, 'cards/abilities.json'), 'w', encoding='utf-8') as fh:
                     json.dump(data, fh, ensure_ascii=False)
-                run([py, 'cards/compile_abilities.py'], ROOT, env, f"compile {dial['id']} dose={dose}")
-                run(['cargo', 'run', '--profile', 'arena', '--bin', 'bot_arena', '--',
-                     'v15', 'v15', '1', dial['decks'][0], '--games', '1', '--seed', str(dial['seed']), '--jobs', '1'],
-                    ENGINE, env, f"build {dial['id']} dose={dose}")
                 exe = os.path.join(outdir, f"bot_arena_{dial['id']}_d{dose}.exe".replace('-', 'm'))
-                shutil.copy2(os.path.join(DOSE_TARGET.replace('/', '\\'), 'arena', 'bot_arena.exe'), exe)
+                if dose == printed_val and CACHE_OK and os.path.exists(CACHE_EXE):
+                    print(f"[cache] printed-dose exe reused ({CACHE_EXE})", flush=True)
+                    shutil.copy2(CACHE_EXE, exe)
+                else:
+                    run([py, 'cards/compile_abilities.py'], ROOT, env, f"compile {dial['id']} dose={dose}")
+                    run(['cargo', 'run', '--profile', 'arena', '--bin', 'bot_arena', '--',
+                         'v15', 'v15', '1', dial['decks'][0], '--games', '1', '--seed', str(dial['seed']), '--jobs', '1'],
+                        ENGINE, env, f"build {dial['id']} dose={dose}")
+                    shutil.copy2(os.path.join(DOSE_TARGET.replace('/', '\\'), 'arena', 'bot_arena.exe'), exe)
+                    if dose == printed_val and CACHE_OK and not os.path.exists(CACHE_EXE):
+                        os.makedirs(os.path.dirname(CACHE_EXE), exist_ok=True)
+                        shutil.copy2(exe, CACHE_EXE)
+                        print(f"[cache] printed-dose exe stored ({CACHE_EXE})", flush=True)
                 for cond, cenv in dial.get('conditions', {'base': {}}).items():
                     paths = []
                     for deck in dial['decks']:
