@@ -215,6 +215,17 @@ can fire. Knob verified (prompt text = dose 100%; blade_mod deltas
 this card. (Attempt 1 was killed by a server restart at dose 2;
 worktree attempts died on missing generated artifacts.)
 
+### Measured: `musicstart_bp6019_deploy_discount` (2026-12-10) — credited
+
+Discounted-deploy plays/game (μ's cost≥17 targets while Music S.T.A.R.T!!
+in success) by discount dose: **0.500 → 0.722 → 0.931 → 1.056**
+(doses 0/2/4/6); absent split flat (0.403→0.389), all-member control
+and Music sets/game flat (~1.07–1.11). Knob verified by paired
+available-action pricing (never-positive deltas; −dose where the
+0-floor allows; absent never moves). Growth concentrated in
+`PL!-bp6-006-P` present plays. The zone-conditional constant discount
+is credited in Main pricing.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
