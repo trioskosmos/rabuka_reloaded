@@ -383,6 +383,15 @@ yell receipts exist, so qualifying grants cannot be counted;
 downstream live success is flat. Yell watcher invisible to staging
 (Miyashita class).
 
+### Measured: `echoes_pr028_live_success_draw_count` (2026-12-10) — flat (knob live on wins)
+
+Echoes sets/game by draw dose: **1.597 → 1.611 → 1.611 → 1.611**
+(doses 0/1/2/4; 115/116/116/116 sets, 18 wins/dose identical,
+control flat). Knob verified on condition-holding wins: hand grows
+by exactly `1+dose` in 7/18 paired wins at every dose. The setter
+does not credit the conditional LiveSuccess draw at set time —
+flat/invisible (dododo class) despite a live, dose-scaling payoff.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
