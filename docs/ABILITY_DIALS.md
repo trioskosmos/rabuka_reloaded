@@ -310,6 +310,17 @@ stay flat. Knob verified downstream (audits serialize only
 base_score, no effective-score field). The pick-a-big-blade score
 line is credited bot-side.
 
+### Measured: `landing_bp5020_surplus_score_value` (2026-12-10) — flat incidence, live downstream
+
+Landing sets/game by surplus-score dose: **2.486 → 2.472 → 2.347 →
+2.403** (doses 0/1/2/4; flat-to-slightly-down, control flat). The knob
+is live downstream — identical seeds diverge only after live
+resolution and resolved Landing win% rises monotonically
+60.7%→71.0%, consistent with the bonus flipping marginal lives —
+but the setter does not credit it: surplus-conditional LiveSuccess
+score is invisible to set incidence. (No effective-score/surplus
+field is serialized in audits; bonus-taken rate is a lower bound.)
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
