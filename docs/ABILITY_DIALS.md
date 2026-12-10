@@ -352,6 +352,16 @@ blade_mod delta == dose (15/15, 21/21, 27/28; sole exception is the
 turn-1 limit on a second same-turn move). The bot stages and moves
 her more as the grant grows — not the flat watcher class.
 
+### Measured: `mari_bp7017_bottom_heart_count` (2026-12-10) — credited
+
+Mari plays/game by heart-grant dose: **0.292 → 0.861 → 1.167 →
+1.250** (doses 0/2/4/6; control flat ~15.3–15.8, broad across all
+six decks). Knob verified via dose-invariant bottom move (257/257
+debuts, deck −1) against dose-invariant ~28% qualifying exposure;
+heart mods/bottom identity are not serialized in audits, so credit
+rests on dose-scaled debut behaviour. Response saturates 4→6 after
+the large 0→2 step.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
