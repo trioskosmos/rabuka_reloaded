@@ -696,6 +696,12 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 69 result (2026-12-10):** idx 165 (`PL!SP-bp4-005` 恋 常時
++3 blades at >=10 energy) closed with token-inline constant branches:
+grant at 10, boundary 9, revocation below threshold, off-stage.
+Baseline **46 → 45**. Dial pairing: `ren_bp4005_energy_threshold_blades`
+registered (threshold-side sweep; action-based extractor required).
+
 **Cycle 68 result (2026-12-10):** idx 151 (`PL!S-bp7-007` 花丸 登場)
 closed by converting synthetic dispatch tests to real debuts
 (`play_to_stage` per body): single-match auto-deploy, multi-match

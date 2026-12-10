@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T02:08:51.067945+00:00",
+  "generated_at": "2026-12-10T02:16:01.261680+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1217,
-  "n_tests": 5355,
+  "n_files": 1218,
+  "n_tests": 5359,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1051,
+  "trigger_driven_count": 1052,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1051,
+  "behavioural_count": 1052,
   "trigger_path_gaps": {
-    "165": [
-      "PL!SP-bp4-005/常時"
-    ],
     "192": [
       "PL!-bp3-001/ライブ開始時"
     ],
@@ -1551,7 +1548,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5355,
+  "n_test_fns_parsed": 5359,
   "abilities": [
     {
       "idx": 0,
@@ -16530,20 +16527,29 @@
       "has_choice": false,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs"
+        "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/per_card/ren_constant_three_blades_at_ten_energy_test.rs"
       ],
       "covering_tests": [
         "ren_baton_touch_from_liella_places_energy",
         "ren_baton_touch_from_non_liella_no_energy",
-        "ren_baton_touch_liella_insufficient_energy_no_effect"
+        "ren_baton_touch_liella_insufficient_energy_no_effect",
+        "ren_blades_revoke_when_energy_drops_below_ten",
+        "ren_grants_no_blades_at_nine_energy",
+        "ren_grants_three_blades_at_ten_energy",
+        "ren_off_stage_grants_no_blades"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 7,
       "direct_tests": [
         "ren_baton_touch_from_liella_places_energy",
         "ren_baton_touch_from_non_liella_no_energy",
-        "ren_baton_touch_liella_insufficient_energy_no_effect"
+        "ren_baton_touch_liella_insufficient_energy_no_effect",
+        "ren_blades_revoke_when_energy_drops_below_ten",
+        "ren_grants_no_blades_at_nine_energy",
+        "ren_grants_three_blades_at_ten_energy",
+        "ren_off_stage_grants_no_blades"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -16569,28 +16575,39 @@
       "base": "PL!SP-bp4-005",
       "covered": true,
       "depth": "L2",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": false,
       "has_negative": true,
       "covering_files": [
-        "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs"
+        "engine/tests/test_modules/effects/gain/blades/per_card/ren_baton_touch_group_check_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/per_card/ren_constant_three_blades_at_ten_energy_test.rs"
       ],
       "covering_tests": [
         "ren_baton_touch_from_liella_places_energy",
         "ren_baton_touch_from_non_liella_no_energy",
-        "ren_baton_touch_liella_insufficient_energy_no_effect"
+        "ren_baton_touch_liella_insufficient_energy_no_effect",
+        "ren_blades_revoke_when_energy_drops_below_ten",
+        "ren_grants_no_blades_at_nine_energy",
+        "ren_grants_three_blades_at_ten_energy",
+        "ren_off_stage_grants_no_blades"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 7,
       "direct_tests": [
         "ren_baton_touch_from_liella_places_energy",
         "ren_baton_touch_from_non_liella_no_energy",
-        "ren_baton_touch_liella_insufficient_energy_no_effect"
+        "ren_baton_touch_liella_insufficient_energy_no_effect",
+        "ren_blades_revoke_when_energy_drops_below_ten",
+        "ren_grants_no_blades_at_nine_energy",
+        "ren_grants_three_blades_at_ten_energy",
+        "ren_off_stage_grants_no_blades"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

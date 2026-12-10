@@ -569,8 +569,8 @@ Triggers: 常時 — 52/52 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
+| `PL!SP-bp4-005` | L2 | 7 | {{jyouji.png/常時}}自分のエネルギーが10枚以上あるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!SP-bp5-016` | L2 | 4 | {{jyouji.png/常時}}自分のエネルギーが10枚以上あるかぎり、{{heart_06.png/heart06}}{{heart_06.png/heart06}}を得る。 |
-| `PL!SP-bp4-005` | L2 | 3 | {{jyouji.png/常時}}自分のエネルギーが10枚以上あるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 
 ### variant: {'type': 'card_count_condition', 'count': 15, 'operator': '>=', 'text': '自分と相手のエネルギーの合計が15枚以上あるかぎり', 'target': 'both', 'location': 'energy_zone', 'aggregate': 'total', 'scope': 'both'} — 1 abilities
 

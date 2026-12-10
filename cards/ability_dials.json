@@ -194,6 +194,21 @@
       "theory": "GOAL (session directive, cycle idx 151): the debut recovers a cost<=N member (printed 2); the named-character followup (Yoshiko/Ruby auto-deploy) is preserved at every dose since those targets cost 2. Widening N enlarges the recover pool. Theory (pre-run): Hanamaru play incidence and recover-take rate should be flat-to-rising 0->2 (printed pool), then saturate — the pool beyond cost 2 adds generic bodies the evaluator may or may not value over the waitroom card. Flat at dose 0 = followup-blind (named deploy is the payoff); rise 2->4/6 = pool-valued."
     },
     {
+      "id": "ren_bp4005_energy_threshold_blades",
+      "card_no": "PL!SP-bp4-005-P",
+      "ability": 1,
+      "path": ["effect", "condition", "count"],
+      "doses": [6, 8, 10, 12],
+      "decks": ["103XT", "10DT92", "10E4GG", "10F7X2", "10M4Y", "10ZBE8"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "STOCK RUNNER METRIC BLIND (constant raises no prompt). Required action-based extractor: audit decisions where Ren is on own stage — read her effective blades from view if present, else proxy: Ren staged-deck live-set attempt rate and Ren play incidence per game by dose. Primary: Ren plays/game + share of Ren's lives set while energy_zone_count>=threshold (view totals)."
+      },
+      "theory": "GOAL (session directive, cycle idx 165): lowering the energy threshold (12->6) makes the +3 blades live in more states; if the evaluator credits constant blades, Ren play/set incidence should rise as threshold falls (dose 6 highest). Flat = constant blades invisible to Main/live-set pricing (same blindness class as dododo). Printed threshold 10 is the reference point. Ren play incidence is also the control for her debut energy-placement value (dose-invariant)."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
