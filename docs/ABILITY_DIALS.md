@@ -299,6 +299,17 @@ credits the unconditional debut blade as a step at dose ≥2
 credit, not dose-proportional beyond printed: no evidence blade 4/6
 is priced above blade 2.
 
+### Measured: `suki_bp3025_chosen_blade_score` (2026-12-10) — credited
+
+SUKI sets/game by conditional score dose: **1.97 → 2.11 → 2.29 →
+2.39** (doses 0/1/2/3; non-decreasing in every deck, control flat).
+The bot also shifts its LiveStart pick to a blade≥6 member as dose
+grows (21.3% → 51.7% → 54.5% → 56.7%), and ≥6-picked SUKI copies enter
+the success zone increasingly often (20.7%→34.4%) while <6 windows
+stay flat. Knob verified downstream (audits serialize only
+base_score, no effective-score field). The pick-a-big-blade score
+line is credited bot-side.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
