@@ -373,6 +373,16 @@ records. The tempo refund is real energy delivered exactly, but the
 bot does not stage or move her more as it grows — watcher invisible
 to Main pricing (Miyashita/Kanata class).
 
+### Measured: `sumire_pr024_yell_heart06_count` (2026-12-10) — flat/invisible
+
+Sumire plays/game by heart06 dose: **1.417 → 1.403 → 1.403 → 1.361**
+(doses 0/1/2/4; control drifts down in parallel, no deck rises).
+Knob fires internally (fixed-seed trace divergence in 5/6 decks) but
+the heart06 delta is never serialized for Sumire in audits and no
+yell receipts exist, so qualifying grants cannot be counted;
+downstream live success is flat. Yell watcher invisible to staging
+(Miyashita class).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
