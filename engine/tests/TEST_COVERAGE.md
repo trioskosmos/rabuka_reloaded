@@ -25,9 +25,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; the tr
 - **Distinct cards (base identity):** 904
 - **Cards referenced in tests (L0):** 904 / 904  (904/904)
 - **Abilities on a referenced card (legacy L0):** 1097 / 1097
-- **Abilities whose own trigger is driven by a direct test:** 1053 / 1097  (1053/1097)
+- **Abilities whose own trigger is driven by a direct test:** 1054 / 1097  (1054/1097)
 - **Abilities asserted in a DIRECT test:** 1097 / 1097  (1097/1097)
-- **Behaviourally covered (driven + asserted + referenced):** 1053 / 1097  (1053/1097)
+- **Behaviourally covered (driven + asserted + referenced):** 1054 / 1097  (1054/1097)
 - **Depth (inferred, file-level — legacy):** L2: 86, L2+choice: 1011
 
 The legacy depth ladder credits an `assert` anywhere in a covering FILE, so a card used only as fodder can still read `L2+choice`. Use the per-ability trigger-driven / behavioural numbers above when judging whether a card's own printed behaviour is tested.
@@ -146,11 +146,10 @@ _None — every ability's card is referenced by at least one test._
 
 ## Trigger-path gap (referenced but never dispatched)
 
-44 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
+43 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
 
 | Ability | Condition | Depth | Tests | Text |
 |---|---|---|---|---|
-| `PL!-bp5-009` | none | L2+choice | 5/5 | {{kidou.png/起動}}{{turn1.png/ターン1回}}手札を2枚控え室に置く：自分の控え室から必要ハートに{{heart_06.png/heart06}}を3以上含むライブカードを1枚手札に加える。 |
 | `PL!HS-bp5-007` | group_condition | L2+choice | 10/16 | {{jyouji.png/常時}}自分のステージにこのメンバー以外の『Edel Note』のメンバーがいるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `PL!N-bp5-003` | none | L2+choice | 3/3 | {{kidou.png/起動}}{{turn1.png/ターン1回}}手札を1枚控え室に置く：自分の控え室にあるライブカードを1枚選び、そのカードのスコアに等しい数の{{icon_energy.png/E}}を支払っても |
 | `PL!-bp8-002` | card_count_condition | L2+choice | 3/150 | {{jidou.png/自動}}このメンバーがステージから控え室に置かれたとき、このカードをデッキの一番下に置いてもよい。そうしたとき、相手のステージにいる元々持つハートの数が4つ以下のメンバー1人をウェイトにする。 |

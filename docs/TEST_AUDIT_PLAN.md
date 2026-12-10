@@ -696,6 +696,14 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 71 result (2026-12-10):** idx 203 (`PL!-bp5-009` にこ 起動
+discard-2 -> recover heart06>=3-need live) closed by converting raw
+`execute_main_phase_action(UseAbility)` dispatch to the scanner-credited
+`activate_ability` helper — identical engine paths, all five branch
+assertions preserved (fire / below-threshold / Q209 cost-recycle /
+empty pool / multi-eligible pick). Baseline **44 → 43** (pending gate
+run). Dial pairing: `nico_bp5009_discard_cost` registered.
+
 **Cycle 70 result (2026-12-10):** idx 192 (`PL!-bp3-001` 穂乃果
 ライブ開始時 activate-one) closed by converting bare-pass walks with
 soft-guard prompt loops to named-phase arrival

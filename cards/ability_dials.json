@@ -228,6 +228,21 @@
       "theory": "GOAL (session directive, cycle idx 192): activating a waited member at LiveStart (printed count=1, 'up to 1') restores a blade/heart contributor for this live and re-enables its blades. Theory (pre-run): take-rate should be high at printed dose when a waited member exists (free value), and incidence of Honoka lives set should rise with count IF the live-set evaluator credits the activation; flat take/incidence across 0..3 = activation invisible to set/performance pricing (dododo class). Note the prompt only exists when a waited member is staged, so denominators stay small."
     },
     {
+      "id": "nico_bp5009_discard_cost",
+      "card_no": "PL!-bp5-009-P",
+      "ability": 0,
+      "path": ["cost", "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["12YFHA", "14QNUQ", "18QDT", "19WYE4", "1CAACC", "1CGWE8"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: activator-attributed episodes — UseAbility of a PL!-BP5-009 print followed by its mandatory hand-discard cost prompt (take = episode completes with a recover pick; the cost itself is mandatory, so the response variable is activation INCIDENCE per game: bot chooses to activate Nico at all). Secondary: pooled Main hand SelectCard take-rate."
+      },
+      "theory": "GOAL (session directive, cycle idx 203): does activation incidence fall as the discard price rises 0->6 cards? Printed cost 2. Theory (pre-run): incidence should fall monotonically 0->6 if the evaluator prices the discard against the recovered heart06>=3 live (calibrated); flat incidence = cost unpriced (always activate); flat-zero-ish at printed dose with recovery available = payoff invisible to 1-step pricing (followup behind mandatory cost prompt). Dose 0 is mechanical free recovery — incidence ceiling reference, not discrimination."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

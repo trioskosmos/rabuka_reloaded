@@ -79,6 +79,18 @@ Honoka's chain blindness but in the live-set evaluator. (Runner's
 built-in pending-choice metric reads empty for set decisions; the
 extractor pattern lives in the dial output dir.)
 
+### Measured: `honoka_bp3001_activate_count` (2026-12-10) — flat ceiling, incidence carries the signal
+
+Stage-SelectCard take-rate in Performance is 100% at every dose
+(0/1/2/3) — activating a waited member is a free click, so take-rate
+carries no dose information (cycle-606 lesson). The discriminating
+margin, Honoka live-set incidence, is perfectly flat and bit-identical
+across doses (112/1852 picks, 6.0%; 105/699 set episodes, 15.0%):
+the live-set evaluator does not credit the LiveStart activation at
+any dose — dododo-class set-pricing blindness. (Dose-1 prompt count
+anomaly: 8 vs 16 episodes at other doses, cause undetermined; does
+not move either flat line.)
+
 ### Measured: `ren_bp4005_energy_threshold_blades` (2026-12-10) — constant blades credited
 
 Threshold sweep 6/8/10/12 (printed 10), action-based extraction:

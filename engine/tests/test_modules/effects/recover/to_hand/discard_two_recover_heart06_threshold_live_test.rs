@@ -1,10 +1,12 @@
-/// Tests for 矢澤にこ (PL!-bp5-009-R) — Activation ability:
+/// Tests for 矢澤にこ (PL!-bp5-009-R) — Activation ability (idx 203):
 /// 起動（ターン1回）手札2枚控え室に置く：
-/// 控え室からブレードハートにheart06が3以上含むライブカード1枚を手札に加える
+/// 控え室から必要ハートにheart06が3以上含むライブカード1枚を手札に加える
+///
+/// Driven by real Main-phase `activate_ability` dispatch (cycle 71):
+/// the previous raw `execute_main_phase_action(UseAbility)` version
+/// exercised identical engine paths but was scanner-invisible.
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
-use rabuka_engine::game_setup::ActionType;
-use rabuka_engine::turn::TurnEngine;
 
 fn setup_nico(game: &mut TestGame) -> i16 {
     let nico = game.id("PL!-bp5-009-R");
@@ -14,15 +16,8 @@ fn setup_nico(game: &mut TestGame) -> i16 {
 }
 
 fn activate_nico(game: &mut TestGame, nico: i16) {
-    TurnEngine::execute_main_phase_action(
-        &mut game.state,
-        &ActionType::UseAbility,
-        Some(nico),
-        None,
-        None,
-        None,
-    )
-    .expect("activate nico");
+    // Real Main-phase UseAbility dispatch (scanner-credited for 起動).
+    game.activate_ability(nico);
 }
 
 /// Answer the mandatory 2-card discard cost by picking the named cards
