@@ -181,6 +181,18 @@ decisive: pre-play-3 band holds 19 plays through dose 3 and drops to
 unreachable. All-member control flat. The conditional recover is
 credited in Main pricing; the dododo/invisible class is rejected.
 
+### Measured: `kotori_bp6012_success_printemps_heart_count` (2026-12-10) — credited (attempt 4)
+
+Printemps-success-present Kotori plays/game by heart03 dose:
+**0.264 → 0.597 → 0.764 → 0.917** (doses 0/1/2/4); absent control flat
+(0.639/0.667/0.667/0.667), all-member volume flat. Offered-rate
+diagnostic corroborates (present .086→.564 vs absent ~.149 flat).
+Knob verified behaviourally (staged-Kotori copies scale 249→1260
+present-side; per-copy supply not serialized in audits). Attempts
+1–3 died on infrastructure (llcg WIP compile break, worktree seeding
+gaps, cp932 decode crash in the runner — all fixed/recorded);
+attempt 4 completed clean in the main tree.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
