@@ -237,6 +237,16 @@ dose 0). The qualifying-band rise is purely mechanical widening —
 the bot does not credit the conditional debut recover in Main
 pricing (Kasumi-4702 class, opposite sign of outcome).
 
+### Measured: `ayumu_bp7013_azuna_draw_count` (2026-12-10) — credited
+
+Qualifying Ayumu plays/game by draw dose: **0.681 → 0.597 → 0.833 →
+1.042** (doses 0/1/2/4; dose-1 dip is small-count noise — the clean
+pre-play-2 subset is monotonic 28/32/36/45), sub-3 control flat
+0.542–0.583. Knob verified exactly at doses 1/2/4 (pre=2 gross =
+dose in 113/113; sub-3 gross 0 in 162/162; engine counts Ayumu
+herself toward the 3). The group-conditional debut draw is credited
+by Main pricing — not the Shiki invisible class.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
