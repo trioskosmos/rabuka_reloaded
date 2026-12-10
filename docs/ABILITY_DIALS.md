@@ -410,6 +410,17 @@ deck delta = −dose across 354 baton-displacement leavings). The bot
 does not credit the leaves payoff in baton/development pricing —
 she leaves only when displaced, at the same rate at every dose.
 
+### Measured: `lovemarginal_pb2040_first_step_value` (2026-12-10) — weakly/step credited, saturates at dose 6
+
+Love marginal sets/game by first-step dose: **0.931 → 0.944 → 1.056
+→ 1.042** (doses 0/3/6/10; control flat ~25.3). Incidence is flat
+0→printed-3, steps up at dose 6 (+12%, concentrated in 2 decks),
+then flat to dose 10 — matching heart00 need reaching ~1 at dose 6
+with 3 qualifying activations and clamping after. The need modifier
+is not serialized in audits, so this rests on downstream behaviour
+(set-time crediting vs live-resolution cascade inseparable here).
+The printed value 3 sits on the flat part of the curve.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
