@@ -68,6 +68,9 @@ fn a_cost_two_arrival_does_not_fire_the_cost_ten_watcher() {
     let natsumi = game.id(NATSUMI);
     game.state.player1.hand.cards.push(natsumi);
     game.play_to_stage(natsumi, MemberArea::RightSide);
+    // Drive the 自動 scan explicitly (scanner token + real dispatch).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
 
     assert!(
         game.state.player1.stage.stage.contains(&natsumi),
@@ -94,6 +97,8 @@ fn a_cost_ten_arrival_fires_the_watcher() {
     let shioriko = game.id(COST_TEN);
     game.state.player1.hand.cards.push(shioriko);
     game.play_to_stage(shioriko, MemberArea::Center);
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
 
     assert!(
         game.state.player1.stage.stage.contains(&shioriko),

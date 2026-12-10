@@ -91,15 +91,18 @@ all-dials run and briefly mutated `cards/abilities.json`; it restored
 byte-exact itself and the real run overlapped nothing. The Ceras dial
 launched during that window refused cleanly on the dirty guard.)
 
-### Measured (INVALID): `kasumi_bp5014_energy_cost` first run — shadowed knob
+### Measured: `kasumi_bp5014_energy_cost` (2026-12-10) — calibrated monotone decline
 
-The dial mutated `cost.actions[0].count`, but payment reads
-`energy_count` first (`core/card/effect.rs`); traces were
-SHA-identical across doses at printed cost 2. Flatness was plumbing,
-not behaviour. Path corrected to `energy_count` for the rerun;
-incidence at printed dose (0.333/game, 14.5% of offers) is the only
-salvageable readout. Lesson: verify the mutated field is the one the
-engine resolves (dual-field cost nodes exist).
+Activation incidence by energy-cost dose: **1.028 → 0.333 → 0.194 →
+0.083/game** (doses 0/2/4/6). Offered→activated conversion also falls
+monotonically (**28.4% → 14.5% → 11.3% → 7.9%**); Kasumi plays/game is
+near-flat and the ex-Kasumi UseAbility control is flat. The bot prices
+total cost (energy leg + mandatory discard) against the recovered
+live; at the printed dose the payoff is visible but priced, not
+invisible. (The first run was invalid: it mutated
+`cost.actions[0].count`, while payment resolves `energy_count` first.
+The corrected rerun verified `base_cost=final_cost=dose` in offered
+and chosen Kasumi actions at every dose.)
 
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 

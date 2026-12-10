@@ -363,6 +363,21 @@
       "theory": "GOAL (session directive, cycle idx 468): does Rina play incidence fall as mutual mill grows 0->12 (printed 7)? Milling yourself is a cost (deck thinning toward refresh) and milling the opponent is a benefit; net sign is deck-dependent. Theory (pre-run): incidence declines with dose if own-mill cost dominates pricing; flat = mill invisible to Main pricing (leaf reads neither deck size nor waitroom composition change); rise = opponent-mill benefit dominates."
     },
     {
+      "id": "miyashita_pb1005_cost_limit_draw",
+      "card_no": "PL!N-pb1-005-R",
+      "ability": 0,
+      "path": ["effect", "condition", "cost_limit"],
+      "doses": [0, 5, 10, 15],
+      "decks": ["11PL40", "12L9U4", "12RG6", "146EJ", "15CNLQ", "16B1V"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "STOCK RUNNER METRIC BLIND (watcher draw raises no prompt). Required action-based extractor: hand-size deltas on cost-N arrivals while Miyashita staged (draw incidence per cost-N arrival), per dose; control = Miyashita plays/game (dose-invariant)."
+      },
+      "theory": "GOAL (session directive, cycle idx 495): does the watcher draw fire rate (and Miyashita staging incidence) respond as the arrival cost_limit widens 0->15? Printed 10. Theory (pre-run): draw incidence per arrival follows arrival-cost distribution widening with the limit IF the watcher is credited in Main pricing (staging Miyashita enables future draws); flat draw-incidence = watcher invisible to search (engine fires regardless — the question is whether the BOT stages her for it). Miyashita play incidence is the response variable."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

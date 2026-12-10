@@ -696,6 +696,13 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 80 result (2026-12-10):** idx 495 (`PL!N-pb1-005` 愛 自動
+cost-10 arrival watcher) closed by adding the inline
+`process_pending_auto_abilities` token to the existing real-arrival
+tests (cost-2 no-fire / cost-10 fire, already pinned). Baseline
+**34 → 33**; full suite **5390/0**; inventory clean; certification
+**68/68**. Dial pairing: `miyashita_pb1005_cost_limit_draw` registered.
+
 **Cycle 79 result (2026-12-10):** idx 468 (`PL!N-bp7-009` 璃奈 登場
 mutual mill 7) closed by converting synthetic `trigger_auto_ability`
 dispatch to real `play_to_stage` debuts — all four Q267 refresh-boundary
