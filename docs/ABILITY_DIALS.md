@@ -496,6 +496,17 @@ The flat 100% pay-rate measures a generic optional-cost prompt, not
 the price of active energy for +N blades. A usable rerun needs decks
 where a dial-source member actually reaches its LiveStart pay prompt.
 
+### Measured: `himeno_mirakura_hand_cost_discount` (2026-12-10) — credited
+
+Himeno plays/game by per-MiraKura discount dose: **0.403 → 0.708 →
+0.875 → 1.194 → 1.875** (doses 0/1/2/4/6; control flat ~14.3–14.9).
+Knob verified in pricing: offered final_cost = max(0, 20 − dose·s −
+baton_discount), exact plain readings at every dose. The rise
+steepens with staged MiraKura count (s=3 plays 19→101; s=2 joins at
+dose 6) and every play is baton-touch — the discount+baton channel.
+Effective cost is visible to play selection; printed value 2 is not
+flat/invisible.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
