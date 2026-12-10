@@ -343,6 +343,15 @@ choice time but invisible to the set decision — the setter does not
 buy more Boukens as option-1 strengthens. (Heart-mod deltas are not
 serialized in audits; gate rests on the pick-rate behaviour.)
 
+### Measured: `chisato_bp7014_areamove_blade_count` (2026-12-10) — credited pattern
+
+Chisato plays/game **0.556 → 0.653 → 0.708 → 0.750** and area-move
+incidence **0.069 → 0.306 → 0.403 → 0.500** by blade dose
+(0/2/4/6), control flat ~15.2–15.6. Knob verified: main-phase
+blade_mod delta == dose (15/15, 21/21, 27/28; sole exception is the
+turn-1 limit on a second same-turn move). The bot stages and moves
+her more as the grant grows — not the flat watcher class.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
