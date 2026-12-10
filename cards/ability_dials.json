@@ -40,6 +40,24 @@
       "theory": "Optional: pay 1 energy (reactivates next Active phase) for +N blades until live end; printed N=2. Pay-rate crossing vs N reveals the bot's implied price of active energy. Theory: energy is ~free inside Performance, so crossing should sit at N=0..1 unless pass is already guaranteed (blades then worth ~0). Reader baseline on ZF7R6-class prompts paid 7/12 condition-met. Dial measures pooled pay-rate; refine with a pass-guaranteed bucket when a state extractor exists."
     },
     {
+      "id": "yuna_energy_place_count",
+      "card_no": "PL!SP-bp5-222-R",
+      "ability": 1,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 3],
+      "decks": ["1227SY", "12H6WC", "132TK", "1393S0", "152EPW", "15ZQTJ"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["FirstAttackerPerformance", "SecondAttackerPerformance"],
+        "kinds": ["SelectTarget"],
+        "desc_contains": "Pay 1 energy",
+        "bucket": "none"
+      },
+      "theory": "GOAL (session directive, cycle idx 606): does the bot manipulate its play toward/away from this ability as its strength changes? Ability: pay 1 energy at ライブ開始時 -> place N energy from your energy deck in wait (printed N=1). Placing energy grows the zone total (next-turn budget via baton anchors) but the paid card rests, so active-neutral; the real cost is opportunity against the exactly-8 constant in ab#0 (the payment itself can break/enter the 8-zone window). Sweeping N 0..3: pay-rate should be ~low at 0, rising with N if the Main leaf credits zone-total growth, FLAT if the leaf ignores the placement (invisible-payoff class). Cross-deck spread (5 corpus decks) shows whether the answer is deck-dependent. Baseline entry removed (57->56) by the real-walk test in effects/energy/place/live_start_optional_payment_wait_energy_test.rs."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

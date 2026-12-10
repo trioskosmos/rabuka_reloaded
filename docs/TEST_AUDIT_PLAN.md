@@ -695,3 +695,16 @@ Important variation: this optional-payment LiveSuccess keeps its score
 modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
+
+**Cycle 59 result (2026-12-10):** idx 606 (`PL!SP-bp5-222` ライブ開始時)
+closed: the synthetic `trigger_auto_ability` test was replaced by a real
+set-live walk per branch (skip / pay / empty energy deck), asserting zone
+totals, active count, and deck depletion. Baseline **57 → 56**; full suite
+**5334/0**; inventory `--check` clean after `--update-trigger-baseline`.
+Certification: 29 entries invalidated by the session's engine edits were
+re-reviewed (all STILL-VALID — hunks are snapshot purges, LVD-window stale
+exclusions, owner-seat recipient, waitroom alias) and recertified; gate
+**68/68** again. Dial pairing: `yuna_energy_place_count` measured flat
+100% pay at every dose and 0/82 skips overall — the bot never declines
+Performance energy payments, so payoff-side knobs can't discriminate this
+family (see `docs/ABILITY_DIALS.md`).

@@ -144,7 +144,7 @@
       "trigger": "ライブ成功時",
       "ir_hash": "657e2eb0f1923e07a0f96453cbaf938e131f349e9a01eca2100ad0a972a7577b",
       "engine": {
-        "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3",
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80",
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d"
       },
       "checks": [
@@ -156,16 +156,16 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/per_card/bp5_007_ar_heart04_pair_look_reveal_hand_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "PL!S-bp5-007-AR: look-4 select member with 2+ heart04, reveal into hand at live success; boundary 1-vs-2 heart04 pinned, in-place reveal not drained (2026-12-07)"
+      "certified_at": "2026-12-10",
+      "note": "PL!S-bp5-007-AR: look-4 select member with 2+ heart04, reveal into hand at live success; boundary 1-vs-2 heart04 pinned, in-place reveal not drained (2026-12-07) Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "679": {
       "card_no": "LL-bp8-001-R＋",
       "trigger": "ライブ成功時, 登場",
       "ir_hash": "27cf2f6bb513e7eeabbe1234378e16c4adcf3d709df8b6291c62464af92ca225",
       "engine": {
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/choice/stage_discard.rs": "ef77355d0b6fae984061d3ca8806e03c321ccc1a957ede160537b60e66c72ac9",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
+        "engine/src/ability/choice/stage_discard.rs": "86a3fd1aa63fcf31e1fc403be845e3d726b720cf3291068cdc53883b288ed51b",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
       "checks": [
@@ -177,8 +177,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/per_card/ll_bp8_001_ab0_look_reveal_under_member_test.rs"
       ],
-      "certified_at": "2026-12-08",
-      "note": "LL-bp8-001-R+ ab#0: look-6 reveal member UNDER the card (登場 + ライブ成功時 arms). Re-reviewed after the UnderMemberMove budget change in stage_discard: the look-reveal arm does not drain under-cards to the energy zone; pinned tests pass (5118/0)."
+      "certified_at": "2026-12-10",
+      "note": "LL-bp8-001-R+ ab#0: look-6 reveal member UNDER the card (登場 + ライブ成功時 arms). Re-reviewed after the UnderMemberMove budget change in stage_discard: the look-reveal arm does not drain under-cards to the energy zone; pinned tests pass (5118/0). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "316": {
       "card_no": "PL!-bp8-023-L",
@@ -244,7 +244,7 @@
       "trigger": "ライブ成功時",
       "ir_hash": "f32fe803efeece7a458318e891880a6782e02929aa1205925f505b08e02f6920",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d"
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0"
       },
       "checks": [
         "clause_trace",
@@ -255,15 +255,15 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs"
       ],
-      "certified_at": "2026-12-08",
-      "note": "LiveSuccess take 1 DOLLCHESTRA member from yell-revealed to hand; pinned on real LiveVictoryDetermination with non-DOLLCHESTRA member and DOLLCHESTRA live distractors. Re-reviewed after the under_member drain-limit change: reveal-to-hand path does not route through resolve_from_under_member; pinned tests pass (5118/0)."
+      "certified_at": "2026-12-10",
+      "note": "LiveSuccess take 1 DOLLCHESTRA member from yell-revealed to hand; pinned on real LiveVictoryDetermination with non-DOLLCHESTRA member and DOLLCHESTRA live distractors. Re-reviewed after the under_member drain-limit change: reveal-to-hand path does not route through resolve_from_under_member; pinned tests pass (5118/0). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "505": {
       "card_no": "PL!N-pb1-012-P＋",
       "trigger": "ライブ成功時",
       "ir_hash": "c03aad5b68cd176b7d09513cf9b2c0662e1bcf7d5a3a452092284afee226af3c",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d"
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0"
       },
       "checks": [
         "clause_trace",
@@ -274,15 +274,15 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/per_card/pb1_012_lanzhu_live_success_revealed_nijigasaki_to_hand_test.rs"
       ],
-      "certified_at": "2026-12-08",
-      "note": "LiveSuccess take 1 Nijigasaki member from yell-revealed to hand; real LiveVictoryDetermination with a Nijigasaki live distractor. Re-reviewed after the under_member drain-limit change: no routing through resolve_from_under_member; pinned tests pass (5118/0)."
+      "certified_at": "2026-12-10",
+      "note": "LiveSuccess take 1 Nijigasaki member from yell-revealed to hand; real LiveVictoryDetermination with a Nijigasaki live distractor. Re-reviewed after the under_member drain-limit change: no routing through resolve_from_under_member; pinned tests pass (5118/0). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "988": {
       "card_no": "PL!S-cl1-002-CL",
       "trigger": "ライブ成功時",
       "ir_hash": "9a9a5cde9b56082558221dca91264eea76c1b01e7f246ca8c4762d8328d18168",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d"
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0"
       },
       "checks": [
         "clause_trace",
@@ -293,8 +293,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/per_card/s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test.rs"
       ],
-      "certified_at": "2026-12-08",
-      "note": "LiveSuccess put up to 3 Aqours yell-revealed cards to deck bottom in chosen order. Re-reviewed after the under_member drain-limit change: deck-bottom ordering path untouched; pinned tests pass (5118/0)."
+      "certified_at": "2026-12-10",
+      "note": "LiveSuccess put up to 3 Aqours yell-revealed cards to deck bottom in chosen order. Re-reviewed after the under_member drain-limit change: deck-bottom ordering path untouched; pinned tests pass (5118/0). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "274": {
       "card_no": "PL!-bp3-007-P",
@@ -321,7 +321,7 @@
       "trigger": "ライブ成功時",
       "ir_hash": "e140a8ee6fa9c2144de14c255ff4a71f795960ec6a4e0fd96563c66125845bc1",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
         "engine/src/ability/condition/mod.rs": "e5b46a88c45e86c733ac0a027c95b89e1fc8c3cefe8d5b12aa7bb2e84d622f29"
       },
       "checks": [
@@ -333,17 +333,17 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs"
       ],
-      "certified_at": "2026-12-08",
-      "note": "LiveSuccess compound gate (3+ Aqours sharing a heart colour) -> take matching-colour cards to hand. Re-reviewed after the under_member drain-limit change: condition/mod.rs untouched by it; pinned tests pass (5118/0)."
+      "certified_at": "2026-12-10",
+      "note": "LiveSuccess compound gate (3+ Aqours sharing a heart colour) -> take matching-colour cards to hand. Re-reviewed after the under_member drain-limit change: condition/mod.rs untouched by it; pinned tests pass (5118/0). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "118": {
       "card_no": "PL!N-bp8-001-P",
       "trigger": "ライブ成功時",
       "ir_hash": "af6b8dbc3e4fc93562bd0a6d7ec09737341fd2404380a35f073eb20a28a663b3",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
-        "engine/src/ability/choice/stage_discard.rs": "ef77355d0b6fae984061d3ca8806e03c321ccc1a957ede160537b60e66c72ac9",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/effects/move/transport.rs": "ea886f2f0ee80651ae6182156c75ce24d6ec4ba8380153755a2e05802842a583",
+        "engine/src/ability/choice/stage_discard.rs": "86a3fd1aa63fcf31e1fc403be845e3d726b720cf3291068cdc53883b288ed51b",
         "engine/src/ability/effects/energy.rs": "01cd904cc4769831b14f82cce85034dfedaffbb0546a773a6b38711f130e2ec7"
       },
       "checks": [
@@ -355,8 +355,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/move_cards/under_member/pb8_001_ayumu_live_success_under_energy_to_zone_draw_discard_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "LiveSuccess: under-member energy 1枚 to energy zone in WAIT state; そうしたとき gates draw+discard (skip path verified); count=1 caps the drain — the surplus energy stays under its member (previously swept ALL). Re-reviewed after the stage_select_drain_limit stash + budgeted resume in stage_discard."
+      "certified_at": "2026-12-10",
+      "note": "LiveSuccess: under-member energy 1枚 to energy zone in WAIT state; そうしたとき gates draw+discard (skip path verified); count=1 caps the drain — the surplus energy stays under its member (previously swept ALL). Re-reviewed after the stage_select_drain_limit stash + budgeted resume in stage_discard. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "159": {
       "card_no": "PL!SP-bp2-007-P",
@@ -481,7 +481,7 @@
       "trigger": "登場",
       "ir_hash": "f7034d3d2519e341006ed24e675ae326c2a8889f6824333b7be1063f1bcfae8e",
       "engine": {
-        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1"
+        "engine/src/ability/effects/move/transport.rs": "ea886f2f0ee80651ae6182156c75ce24d6ec4ba8380153755a2e05802842a583"
       },
       "checks": [
         "clause_trace",
@@ -492,8 +492,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/draw/flat/debut_draw_two_discard_two_pl_n_pr_005_shizuku_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場: draw 2, then discard 2 from hand to waitroom (mandatory). Real debut (play_to_stage) walk. Pins: draw takes deck TOP (two known seeded cards land in hand, deck 32->30); discard prompt is SelectCard zone=hand count=2 allow_skip=false; discard pool is the POST-DRAW hand (just-drawn cards are legal fodder, pinned by selecting them); print parity on S-bp2-010-N (Chika). 5-print family (N-PR-005/007/011, N-bp3-024, S-bp2-010)."
+      "certified_at": "2026-12-10",
+      "note": "登場: draw 2, then discard 2 from hand to waitroom (mandatory). Real debut (play_to_stage) walk. Pins: draw takes deck TOP (two known seeded cards land in hand, deck 32->30); discard prompt is SelectCard zone=hand count=2 allow_skip=false; discard pool is the POST-DRAW hand (just-drawn cards are legal fodder, pinned by selecting them); print parity on S-bp2-010-N (Chika). 5-print family (N-PR-005/007/011, N-bp3-024, S-bp2-010). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "27": {
       "card_no": "PL!-bp3-008-P",
@@ -522,9 +522,9 @@
       "trigger": "登場",
       "ir_hash": "82e740f78e858f0763d7b9793bf658caa6278aa5afe3e0fd3dd9ce98a1a1155f",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3"
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80"
       },
       "checks": [
         "clause_trace",
@@ -535,8 +535,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/debut_cost_two_member_recovery_bp4_005_rin_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場: recover 1 cost<=2 member from waitroom to hand. Real debut (play_to_stage); pins cost-2 bound on the prompt, member_card filter (live excluded), exactly-one selection, and the no-eligible-candidate no-prompt path."
+      "certified_at": "2026-12-10",
+      "note": "登場: recover 1 cost<=2 member from waitroom to hand. Real debut (play_to_stage); pins cost-2 bound on the prompt, member_card filter (live excluded), exactly-one selection, and the no-eligible-candidate no-prompt path. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "33": {
       "card_no": "PL!-bp4-005-P",
@@ -563,9 +563,9 @@
       "trigger": "起動",
       "ir_hash": "9f52c1ef2995b77831c38b2321117456c3fd827b4f7b2c2e3790a5b0c07598f1",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
         "engine/src/ability/effects/move/placement.rs": "3f38f75467a2655f13e22acc4fedff4d88412555c5b8da878a8b8f27dd7b5af8",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e"
       },
       "checks": [
@@ -577,17 +577,17 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/state/per_card/bp8_009_nico_kidou_put_hand_member_under_self_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "起動 E2: put one hand member under self. Real UseAbility activation; pins hand->under_member destination on Nico's own stack, two-energy delta, exactly-one selection from two candidates, and the empty-hand no-prompt path."
+      "certified_at": "2026-12-10",
+      "note": "起動 E2: put one hand member under self. Real UseAbility activation; pins hand->under_member destination on Nico's own stack, two-energy delta, exactly-one selection from two candidates, and the empty-hand no-prompt path. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "53": {
       "card_no": "PL!HS-bp1-003-P",
       "trigger": "起動",
       "ir_hash": "1cf1c633238ec714f9da6ae6adcf97714f8b86e0d4717b93f8a5765fa3b282d7",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/effects/move/transport.rs": "ea886f2f0ee80651ae6182156c75ce24d6ec4ba8380153755a2e05802842a583",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e"
       },
       "checks": [
@@ -599,17 +599,17 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "起動 E1: recover one cost<=4 蓮ノ空 member from waitroom. Real UseAbility; pins inclusive cost-4 bound, 蓮ノ空 group filter behaviourally (μ's cost-4 seeded ahead), exactly-one take, E delta, and no-prompt ineligible-only pool."
+      "certified_at": "2026-12-10",
+      "note": "起動 E1: recover one cost<=4 蓮ノ空 member from waitroom. Real UseAbility; pins inclusive cost-4 bound, 蓮ノ空 group filter behaviourally (μ's cost-4 seeded ahead), exactly-one take, E delta, and no-prompt ineligible-only pool. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "54": {
       "card_no": "PL!HS-bp1-004-P",
       "trigger": "起動",
       "ir_hash": "7db05818d0936d7d54cc03e1a385c5c910919091121776a9cd9da2a0ecb25c88",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/effects/move/transport.rs": "ea886f2f0ee80651ae6182156c75ce24d6ec4ba8380153755a2e05802842a583",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e"
       },
       "checks": [
@@ -621,18 +621,18 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_004_tsuregi_hs_live_recovery_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "起動 E3: recover one 蓮ノ空 live from waitroom. Real UseAbility; pins live_card type gate, group filter (μ's live ahead of two HS lives), exactly-one take, three-energy delta, and no-prompt when no HS live exists."
+      "certified_at": "2026-12-10",
+      "note": "起動 E3: recover one 蓮ノ空 live from waitroom. Real UseAbility; pins live_card type gate, group filter (μ's live ahead of two HS lives), exactly-one take, three-energy delta, and no-prompt when no HS live exists. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "57": {
       "card_no": "PL!HS-bp2-002-P",
       "trigger": "登場",
       "ir_hash": "4f881a3a63bfabd526bffdd7f26d87db06d3c0a638813963ccaa0f4cd28954cd",
       "engine": {
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
-        "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3"
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/effects/move/transport.rs": "ea886f2f0ee80651ae6182156c75ce24d6ec4ba8380153755a2e05802842a583",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80"
       },
       "checks": [
         "clause_trace",
@@ -644,8 +644,8 @@
         "engine/tests/test_modules/effects/recover/to_hand/debut_recovers_up_to_two_cost_two_members_hs_bp2_002_sayaka_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/recovers_two_cost_two_members_to_hand_pl_hs_bp2_002_r_plus_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場: recover up to two cost<=2 members from waitroom. NEW real play_to_stage test pins '2枚まで' (allow_skip, one-or-two takes), cost-2 bound, member_card filter, pricey/live distractors, no-eligible no-prompt; older test pins per-player separation."
+      "certified_at": "2026-12-10",
+      "note": "登場: recover up to two cost<=2 members from waitroom. NEW real play_to_stage test pins '2枚まで' (allow_skip, one-or-two takes), cost-2 bound, member_card filter, pricey/live distractors, no-eligible no-prompt; older test pins per-player separation. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "60": {
       "card_no": "PL!HS-bp2-005-P",
@@ -675,9 +675,9 @@
       "ir_hash": "c58d24e01cf35740086a29d9702425697e9bba18f3ba72080fc5eacd1c1a2d7d",
       "engine": {
         "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f",
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/effects/move/transport.rs": "ea886f2f0ee80651ae6182156c75ce24d6ec4ba8380153755a2e05802842a583",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef"
       },
       "checks": [
         "clause_trace",
@@ -688,8 +688,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 baton touch from cheaper スリーズブーケ member: recover one 蓮ノ空 live. Existing real play_to_stage_baton tests pin cost/group of the SOURCE and group filter of the recovered live; credited via narrow @covers trigger=登場 (helper-hidden dispatch); ライブ開始時 sibling not credited."
+      "certified_at": "2026-12-10",
+      "note": "登場 baton touch from cheaper スリーズブーケ member: recover one 蓮ノ空 live. Existing real play_to_stage_baton tests pin cost/group of the SOURCE and group filter of the recovered live; credited via narrow @covers trigger=登場 (helper-hidden dispatch); ライブ開始時 sibling not credited. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "62": {
       "card_no": "PL!HS-bp2-007-P",
@@ -722,7 +722,7 @@
         "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
         "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef"
       },
       "checks": [
         "clause_trace",
@@ -734,8 +734,8 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/n_bp3_008_emma_live_start_discard_two_reactivate_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_discard_reactivate_other_member_both_heart04_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時 optional discard-2 then activate one other waiting stage member; both gain heart04 until live end. NEW real phase-walk test pins the hand cost, two-candidate stage selection, active/wait outcome, and the no-wait-member conditional; older synthetic tests cover additional boundaries; credited via narrow @covers."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時 optional discard-2 then activate one other waiting stage member; both gain heart04 until live end. NEW real phase-walk test pins the hand cost, two-candidate stage selection, active/wait outcome, and the no-wait-member conditional; older synthetic tests cover additional boundaries; credited via narrow @covers. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "99": {
       "card_no": "PL!N-bp4-011-P",
@@ -765,7 +765,7 @@
       "engine": {
         "engine/src/ability/effects/ability_ops.rs": "801f29cbf85ef0efd9ebd3980425aecbee71ed3f43e61564c241267e02c25149",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
         "engine/src/core/game_state/modifiers.rs": "6e79f0acb83c08d310f40b8d4585bba0bb795e5488b084a1ca1b1322095e911e"
       },
@@ -779,8 +779,8 @@
         "engine/tests/test_modules/effects/score/live_total/pb2_001_honoka_real_live_icon_gates_test.rs",
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時 three independent success-zone icon gates. NEW real-live test settles the previously recorded open question: score icon grants the +1 live-total constant after a real FirstAttackerPerformance walk; all-blade grants ALL heart only; draw recovers one μ's card; icon-free card fires nothing. Older synthetic file pins the other boundaries."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時 three independent success-zone icon gates. NEW real-live test settles the previously recorded open question: score icon grants the +1 live-total constant after a real FirstAttackerPerformance walk; all-blade grants ALL heart only; draw recovers one μ's card; icon-free card fires nothing. Older synthetic file pins the other boundaries. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "361": {
       "card_no": "PL!-pb2-013-P＋",
@@ -788,10 +788,10 @@
       "ir_hash": "437e86213b236f7b1f88d5c9f558c5ecdd1ee35e65c9f61001fcdc9be9a1c584",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d",
-        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/effects/move/transport.rs": "ea886f2f0ee80651ae6182156c75ce24d6ec4ba8380153755a2e05802842a583",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331"
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef"
       },
       "checks": [
         "clause_trace",
@@ -802,8 +802,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/reveal/debut_reveal_four_all_lily_white_pb2_013_umi_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 reveal four; if all lily white take one lily-white live to hand and sweep the rest. Real play_to_stage test exposed a REAL parser defect: the all-four gate kept count=1/source=preceding_moved and both follow-up moves read discard/hand, so the payoff never fired. Fixed narrowly in parser.py (reveal-pool binding, source, trailing-gate dedup) — only idx 361 IR changed; test now pins take and sweep plus the mixed-reveal negative."
+      "certified_at": "2026-12-10",
+      "note": "登場 reveal four; if all lily white take one lily-white live to hand and sweep the rest. Real play_to_stage test exposed a REAL parser defect: the all-four gate kept count=1/source=preceding_moved and both follow-up moves read discard/hand, so the payoff never fired. Fixed narrowly in parser.py (reveal-pool binding, source, trailing-gate dedup) — only idx 361 IR changed; test now pins take and sweep plus the mixed-reveal negative. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "387": {
       "card_no": "PL!HS-bp2-022-L",
@@ -813,7 +813,7 @@
         "engine/src/ability/condition/card.rs": "d4d6bae3639444df558bed769240dfefcb064c831c55a51740dcb63a6ecfcd27",
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
         "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932",
-        "engine/src/ability/util.rs": "e3fe58fccda8ee76aaadec3c1f8597ba5fa343e4db15f28cac2671e6f74664f3"
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80"
       },
       "checks": [
         "clause_trace",
@@ -824,8 +824,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/score/per_card/aurora_flower_set_card_identity_group_match_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時: >=3 スリーズブーケ lives in discard -> this card's score +1. Three real live-start tests pin the threshold, group filter (set_card_identity AURORA counts as third), and negative; credited via narrow @covers trigger override."
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時: >=3 スリーズブーケ lives in discard -> this card's score +1. Three real live-start tests pin the threshold, group filter (set_card_identity AURORA counts as third), and negative; credited via narrow @covers trigger override. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "509": {
       "card_no": "PL!N-pb1-016-R",
@@ -833,7 +833,7 @@
       "ir_hash": "a39b992172f52bb6923b8a07117e7724ef13eef1ab1368f6fef24dc53d700583",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
       "checks": [
@@ -845,8 +845,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 look-2 take one 朝香果林 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary (third card stays in deck)."
+      "certified_at": "2026-12-10",
+      "note": "登場 look-2 take one 朝香果林 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary (third card stays in deck). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "514": {
       "card_no": "PL!N-pb1-021-R",
@@ -854,7 +854,7 @@
       "ir_hash": "a3ae83d733f1d52ebb86741e04ed2fe9f274b8dfd6aad11f7afdd09ed8472f4c",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
       "checks": [
@@ -866,8 +866,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 look-2 take one 天王寺璃奈 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary."
+      "certified_at": "2026-12-10",
+      "note": "登場 look-2 take one 天王寺璃奈 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "517": {
       "card_no": "PL!N-pb1-024-R",
@@ -875,7 +875,7 @@
       "ir_hash": "18c86bd53c088e6da67756ce82b7acd72e26dd1c0abd2fff7fb50aa10c5de401",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f"
       },
       "checks": [
@@ -887,8 +887,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/search_deck/debut_look_two_named_member_real_debut_pb1_016_021_024_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 look-2 take one 鐘 嵐珠 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary."
+      "certified_at": "2026-12-10",
+      "note": "登場 look-2 take one 鐘 嵐珠 member to hand, sweep rest. Real play_to_stage debut; named-member positive, wrong-character negative, and look-window boundary. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "535": {
       "card_no": "PL!S-bp3-004-R",
@@ -896,7 +896,7 @@
       "ir_hash": "cea92e6b9065a7ee4ba7d84f12ac624ff9364e653ad25d7f7ba12d00a1e1d6fa",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
       },
@@ -909,8 +909,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 optional hand-discard cost gates look-4 take-one-member + sweep. Real play_to_stage debut pins cost, member/live filter, and look-window boundary (fifth card stays in deck)."
+      "certified_at": "2026-12-10",
+      "note": "登場 optional hand-discard cost gates look-4 take-one-member + sweep. Real play_to_stage debut pins cost, member/live filter, and look-window boundary (fifth card stays in deck). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "539": {
       "card_no": "PL!S-bp3-009-R",
@@ -918,7 +918,7 @@
       "ir_hash": "138b5402a1f66a8ddd115ac14ff63a74a90e49840eb6a1b19b3b88039eb99f4c",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
       },
@@ -931,8 +931,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/search_deck/debut_look_four_six_optional_discard_bp3_004_009_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 optional hand-discard cost gates look-6 take-one-Aqours-member + sweep. Real play_to_stage debut pins cost, group filter, and look-window boundary (seventh card stays in deck)."
+      "certified_at": "2026-12-10",
+      "note": "登場 optional hand-discard cost gates look-6 take-one-Aqours-member + sweep. Real play_to_stage debut pins cost, group filter, and look-window boundary (seventh card stays in deck). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "730": {
       "card_no": "PL!-pb2-029-N",
@@ -984,7 +984,7 @@
       "ir_hash": "47c9a7d3987c4ddaf5efff9e036eddf18bfbb699d2096b459ce1855bf0dd4a17",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
       },
@@ -997,8 +997,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 optional hand-discard gates look-5 take one DOLLCHESTRA card + sweep. Real play_to_stage debut; paid/declined cost, no-DOLLCHESTRA negative, sixth-card look-window boundary."
+      "certified_at": "2026-12-10",
+      "note": "登場 optional hand-discard gates look-5 take one DOLLCHESTRA card + sweep. Real play_to_stage debut; paid/declined cost, no-DOLLCHESTRA negative, sixth-card look-window boundary. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "894": {
       "card_no": "PL!N-bp7-018-N",
@@ -1006,7 +1006,7 @@
       "ir_hash": "68f9963ee88fca30219ebbe5c9c61aa5ae0771d31490209f6c20b4f6adb2a9e5",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
       },
@@ -1019,8 +1019,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 optional hand-discard gates look-5 take one 虹ヶ咲 member WITHOUT a blade heart + sweep. Real play_to_stage debut; blade-heart member rejected, sixth-card look-window boundary."
+      "certified_at": "2026-12-10",
+      "note": "登場 optional hand-discard gates look-5 take one 虹ヶ咲 member WITHOUT a blade heart + sweep. Real play_to_stage debut; blade-heart member rejected, sixth-card look-window boundary. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "1060": {
       "card_no": "PL!SP-pb1-017-N",
@@ -1028,7 +1028,7 @@
       "ir_hash": "9bd0eec88760e324af208e9fdd2655ba8162fb3b4311be623d2f89c1392a7a17",
       "engine": {
         "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
-        "engine/src/ability/choice/select_card.rs": "a6ea192addf6c70cb70c5558bbbc5b4e6bcbe94b29cd9d0405e2decce5feb331",
+        "engine/src/ability/choice/select_card.rs": "9ffecc1dc6ebb4b2ded556548f7284e963a82b2b19452a449c0f8a9a374b0eef",
         "engine/src/ability/choice/mod.rs": "742341e7ac6187f04477ed8ffdb73e5fe700238129a7545e8c2db7cd708fef9f",
         "engine/src/ability/effects/move/selection.rs": "6ac2331d481e117d0229f4c550736ee51cb32fa890fa7a0e74e78ffc58401bdf"
       },
@@ -1041,8 +1041,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "登場 optional hand-discard gates look-5 take one 5yncri5e! card + sweep. Real play_to_stage debut; no-5yncri5e negative, sixth-card look-window boundary."
+      "certified_at": "2026-12-10",
+      "note": "登場 optional hand-discard gates look-5 take one 5yncri5e! card + sweep. Real play_to_stage debut; no-5yncri5e negative, sixth-card look-window boundary. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "937": {
       "card_no": "PL!N-sd2-019-SD2",
@@ -1117,7 +1117,7 @@
       "ir_hash": "ecdf62204fc93178d1037513206511a7833cf421b5fea88409e31670bcfaac69",
       "engine": {
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
-        "engine/src/ability/effects/move/source.rs": "e00fcae7012c8fad12b8a3cdba8d438fb0eeceec79e3d69baccf5e223df6a54d"
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0"
       },
       "checks": [
         "clause_trace",
@@ -1128,8 +1128,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/recover/to_hand/live_success_distinct_bibi_names_recover_bibi_member_pl_pb1_030_l_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "LiveSuccess recover: >=2 DISTINCT-name BiBi members on stage -> 1 BiBi member waitroom->hand; positive drives a real live into success_live_card_zone, negatives pin the 2-member threshold, the distinct-name clause (3 copies of 西木野真姫) and the unit clause (3 non-BiBi), plus a non-BiBi waitroom card that must stay put"
+      "certified_at": "2026-12-10",
+      "note": "LiveSuccess recover: >=2 DISTINCT-name BiBi members on stage -> 1 BiBi member waitroom->hand; positive drives a real live into success_live_card_zone, negatives pin the 2-member threshold, the distinct-name clause (3 copies of 西木野真姫) and the unit clause (3 non-BiBi), plus a non-BiBi waitroom card that must stay put Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "364": {
       "card_no": "PL!-pb2-016-P＋",
@@ -1358,7 +1358,7 @@
       "ir_hash": "bb66d8eb71eefe2c5eb6406631d51fec49bebb7879889c7d73abd52e6ea79858",
       "engine": {
         "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
-        "engine/src/ability/effects/move/handlers.rs": "d102b374f3b5bcbed931c415c723133ceba34672fc1b242386c88b908577a8f0"
+        "engine/src/ability/effects/move/handlers.rs": "87d3def46472139f1d0e2d10efcd2ccf4be047f31634e5e13e2bf0025b05f5ed"
       },
       "checks": [
         "clause_trace",
@@ -1369,15 +1369,15 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/compound/condition_and_effect/live_start_waitroom_shuffle_gate_niji_heart_pl_n_bp7_028_l_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "ライブ開始時 on this live: waitroom has (a 虹ヶ咲 live) AND (a 虹ヶ咲 member WITHOUT a blade heart) -> optional shuffle ALL waitroom to deck bottom; そうしたとき every 虹ヶ咲 stage member gains heart01. Real live-start walk; each gate half has its own negative; decline proves そうしたとき gates the grant"
+      "certified_at": "2026-12-10",
+      "note": "ライブ開始時 on this live: waitroom has (a 虹ヶ咲 live) AND (a 虹ヶ咲 member WITHOUT a blade heart) -> optional shuffle ALL waitroom to deck bottom; そうしたとき every 虹ヶ咲 stage member gains heart01. Real live-start walk; each gate half has its own negative; decline proves そうしたとき gates the grant Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "901": {
       "card_no": "PL!N-bp7-029-L",
       "trigger": "ライブ成功時",
       "ir_hash": "563f23330093c05134287edce4d80a94b7a2fc07826faa7dd4654b05e74f1c7d",
       "engine": {
-        "engine/src/ability/effects/move/transport.rs": "db28d9298914b4e11845ac4ef766141946a5bbad293058a93d0d353a28a15da1",
+        "engine/src/ability/effects/move/transport.rs": "ea886f2f0ee80651ae6182156c75ce24d6ec4ba8380153755a2e05802842a583",
         "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f"
       },
       "checks": [
@@ -1389,8 +1389,8 @@
       "pinned_by": [
         "engine/tests/test_modules/effects/score/card_score/live_success_energy_under_member_to_zone_pl_n_bp7_029_l_test.rs"
       ],
-      "certified_at": "2026-12-09",
-      "note": "Burn!! ライブ成功時: moves ALL energy under one stage member to the zone WAIT; +1 score iff >=1 moved AND my energy >=10. Boundary 9vs10 pinned; no-move and decline negatives; WAIT-arrival pinned pre-Active-phase."
+      "certified_at": "2026-12-10",
+      "note": "Burn!! ライブ成功時: moves ALL energy under one stage member to the zone WAIT; +1 score iff >=1 moved AND my energy >=10. Boundary 9vs10 pinned; no-move and decline negatives; WAIT-arrival pinned pre-Active-phase. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "170": {
       "card_no": "PL!SP-bp5-001-R＋",

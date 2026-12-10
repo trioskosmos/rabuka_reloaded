@@ -50,7 +50,20 @@ One entry per dial. Fields:
   contradicts theory is the finding; record it, don't retrofit.
 
 Seed dials: `honoka_dig_look` (pilot, measured), `pay_energy_blades`,
-`tutor_look_count`.
+`tutor_look_count`, `yuna_energy_place_count` (cycle idx 606).
+
+### Measured: `yuna_energy_place_count` (2026-12-10)
+
+Dose sweep N ∈ {0,1,2,3} on the place-count knob, 6 corpus decks
+(1227SY/12H6WC/132TK/1393S0/152EPW/15ZQTJ), 12 games each, seed 211:
+pay-rate of "Pay 1 energy" prompts flat 100% at every dose — and across
+all phases in the audits the bot skipped pay-energy **0/82** times. The
+placement-count knob therefore cannot discriminate pricing: paying is
+(near-)unconditionally dominant inside Performance (paid energy
+reactivates next Active phase), so the interesting dial for this family
+is cost-side (energy paid) or a skip-forcing state, not payoff-side.
+Lesson recorded for future dials: verify the behaviour has variance at
+the printed dose before sweeping.
 
 ## Runner: `tools/dial_run.py`
 

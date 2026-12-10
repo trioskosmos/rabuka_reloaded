@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-09T23:56:21.996903+00:00",
+  "generated_at": "2026-12-10T00:04:06.341191+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1212,
-  "n_tests": 5323,
+  "n_tests": 5325,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1040,
+  "trigger_driven_count": 1041,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1040,
+  "behavioural_count": 1041,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -421,9 +421,6 @@
     ],
     "596": [
       "PL!SP-bp4-021/常時"
-    ],
-    "606": [
-      "PL!SP-bp5-222/ライブ開始時"
     ],
     "674": [
       "LL-bp6-001/登場"
@@ -1584,7 +1581,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5323,
+  "n_test_fns_parsed": 5325,
   "abilities": [
     {
       "idx": 0,
@@ -17607,11 +17604,14 @@
         "kanon_unless_pay_pay_avoids_discard",
         "kanon_unless_pay_skip_triggers_discard"
       ],
-      "covering_test_count": 95,
+      "covering_test_count": 97,
       "direct_tests": [
         "center_not_highest_right_is",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "keke_look_select_sunny_passion_member",
+        "live_start_optional_payment_places_one_wait_energy_from_deck_when_paid",
+        "live_start_optional_payment_skip_leaves_both_energy_zones_untouched",
+        "live_start_optional_payment_with_empty_energy_deck_places_nothing",
         "pl_pr_021_pr_exact_seven_energy_blades_refresh_after_pl_sp_bp5_222_r_energy_gain",
         "pr045_cost8_no_draw",
         "real_activation_is_once_per_turn",
@@ -17619,10 +17619,9 @@
         "strict_pr045_cost8_should_not_draw",
         "sunny_passion_resolves_through_the_unit_field",
         "three_distinct_costs_center_highest",
-        "yuna_sp_bp5_222_constant_exactly_eight_energy_grants_one_total_score",
-        "yuna_sp_bp5_222_live_start_optional_payment_places_wait_energy_only_when_paid"
+        "yuna_sp_bp5_222_constant_exactly_eight_energy_grants_one_total_score"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -48914,10 +48913,12 @@
       "base": "PL!SP-bp5-222",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -48927,17 +48928,21 @@
         "engine/tests/test_modules/effects/score/live_total/exact_energy_count_constant_score_test.rs"
       ],
       "covering_tests": [
+        "live_start_optional_payment_places_one_wait_energy_from_deck_when_paid",
+        "live_start_optional_payment_skip_leaves_both_energy_zones_untouched",
+        "live_start_optional_payment_with_empty_energy_deck_places_nothing",
         "pl_pr_021_pr_exact_seven_energy_blades_refresh_after_pl_sp_bp5_222_r_energy_gain",
-        "yuna_sp_bp5_222_constant_exactly_eight_energy_grants_one_total_score",
-        "yuna_sp_bp5_222_live_start_optional_payment_places_wait_energy_only_when_paid"
+        "yuna_sp_bp5_222_constant_exactly_eight_energy_grants_one_total_score"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 5,
       "direct_tests": [
+        "live_start_optional_payment_places_one_wait_energy_from_deck_when_paid",
+        "live_start_optional_payment_skip_leaves_both_energy_zones_untouched",
+        "live_start_optional_payment_with_empty_energy_deck_places_nothing",
         "pl_pr_021_pr_exact_seven_energy_blades_refresh_after_pl_sp_bp5_222_r_energy_gain",
-        "yuna_sp_bp5_222_constant_exactly_eight_energy_grants_one_total_score",
-        "yuna_sp_bp5_222_live_start_optional_payment_places_wait_energy_only_when_paid"
+        "yuna_sp_bp5_222_constant_exactly_eight_energy_grants_one_total_score"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
