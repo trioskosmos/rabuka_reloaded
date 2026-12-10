@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T04:21:15.009248+00:00",
+  "generated_at": "2026-12-10T04:42:52.617779+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -340,16 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1066,
+  "trigger_driven_count": 1068,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1066,
+  "behavioural_count": 1068,
   "trigger_path_gaps": {
-    "593": [
-      "PL!SP-bp4-007/自動"
-    ],
-    "596": [
-      "PL!SP-bp4-021/常時"
-    ],
     "674": [
       "LL-bp6-001/登場"
     ],
@@ -1503,7 +1497,7 @@
         {
           "file": "engine/tests/unit_tests/llcg_bridge_tests.rs",
           "test": "live_set_for_current_player_returns_setup_or_end",
-          "line": 201,
+          "line": 204,
           "detail": "1 inequality assertion(s) on a count, vs threshold"
         }
       ]
@@ -21893,7 +21887,7 @@
         "mymai_two_copies_plus_aqours_live_both_fire",
         "mymai_with_aqours_and_non_aqours_live_gains_blade",
         "pl_hs_bp2_003_r_live_start_skip_reorder_sends_all_three_to_waitroom",
-        "prompt_discard_pays_cheapest_from_hand"
+        "prompt_discard_pays_lowest_value_from_hand"
       ],
       "direct_test_count": 41,
       "is_null": false,
@@ -22013,7 +22007,7 @@
         "mymai_two_copies_plus_aqours_live_both_fire",
         "mymai_with_aqours_and_non_aqours_live_gains_blade",
         "pl_hs_bp2_003_r_live_start_skip_reorder_sends_all_three_to_waitroom",
-        "prompt_discard_pays_cheapest_from_hand"
+        "prompt_discard_pays_lowest_value_from_hand"
       ],
       "direct_test_count": 41,
       "is_null": false,
@@ -22074,7 +22068,7 @@
         "live_start_optional_discard_only_buffs_the_ability_holder",
         "main_phase_returns_php_action_for_active_seat",
         "main_phase_waits_when_not_active",
-        "prompt_discard_pays_cheapest_from_hand",
+        "prompt_discard_pays_lowest_value_from_hand",
         "prompt_pick_returns_candidate_instance",
         "prompt_yes_no_optional",
         "q271_ab0_niji_member_gains_blade",
@@ -48299,10 +48293,12 @@
       "base": "PL!SP-bp4-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -48457,10 +48453,12 @@
       "base": "PL!SP-bp4-021",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,

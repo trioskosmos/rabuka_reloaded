@@ -408,6 +408,36 @@
       "theory": "GOAL (session directive, cycle idx 573): does Shiki play incidence with 米女メイ staged rise as the bonus draw count grows 0->4 (printed 1)? Theory (pre-run): Mei-present incidence rises with dose if the conditional second draw is credited in Main pricing; flat = conditional followup invisible to search (dododo/Honoka class); Mei-absent incidence is the dose-invariant control."
     },
     {
+      "id": "mei_bp4007_score_bound_recover",
+      "card_no": "PL!SP-bp4-007-R",
+      "ability": 0,
+      "path": ["effect", "cost_limit"],
+      "doses": [0, 3, 6, 12],
+      "decks": ["10316", "10QLEU", "10ZAW", "11720L", "11GPA", "11MLZ"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Required action-based extractor: Mei area-move recoveries per game (Liella! live moved waitroom->hand attributed to her 自動 after own-area-move events) and Mei plays/game per dose; control = all member plays/game. Dose 0 = bound admits no score (watcher dead); printed 3."
+      },
+      "theory": "GOAL (session directive, cycle idx 593): does recovery incidence (and Mei staging) rise as the score bound widens 0->12 (printed <=3)? Theory (pre-run): recoveries widen mechanically with the bound; Mei plays/game rising with dose = recover pool credited in search; flat plays = watcher payoff invisible (staging driven by her other lines). Note most Liella! lives score <=3, so the 3->12 arm may saturate mechanically — the 0->3 step is the discriminating one."
+    },
+    {
+      "id": "wien_bp4021_ahead_heart_count",
+      "card_no": "PL!SP-bp4-021-N",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["1162X2", "11GPA", "11TTW", "1275P", "12RG6", "12W6S"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Required action-based extractor: Wien plays/game split by own-energy-total > opponent-energy-total at decision time (audit view energy zones), per dose; behind/equal incidence is the dose-invariant control; all-member plays/game secondary."
+      },
+      "theory": "GOAL (session directive, cycle idx 596): does Wien play incidence while ahead in energy rise as the conditional heart06 count grows 0->4 (printed 1)? Theory (pre-run): ahead-incidence rises with dose if the conditional heart is credited in Main pricing; flat ahead-incidence = conditional constant invisible to search (Miyashita class); behind-incidence must stay flat at every dose."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

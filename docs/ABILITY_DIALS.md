@@ -117,6 +117,18 @@ throughout). (Attempt 1 lost doses 7/12 to a concurrent `llcg.rs`
 rewrite breaking the dose-7 build; attempt 2 completed clean,
 `RESTORED byte-exact: True`.)
 
+### Measured: `miyashita_pb1005_cost_limit_draw` (2026-12-10) — watcher fires, staging blind
+
+Semantics correction first: appearance `cost_limit` is **exact-match**
+(engine defaults operator `"="`), not a widening ceiling — dose selects
+which single cost triggers. Knob verified live: at printed dose 10,
+worst-case staged arrivals of exact cost-10 fire **6/7** (dose-specific
+spike; 0/5 at every other dose). But Miyashita plays/game is flat
+across doses (**0.611 → 0.639 → 0.681 → 0.681**, doses 0/5/10/15;
+49 plays at dose10 = 49 at dose15 whose watcher never fired in
+sample). The bot does not stage her for the watcher draw — watcher
+invisible to staging search (dododo class).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:

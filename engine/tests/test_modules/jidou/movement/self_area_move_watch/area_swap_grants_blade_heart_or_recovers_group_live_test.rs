@@ -83,6 +83,10 @@ fn area_swap_recovers_low_score_group_live() {
     game.state.player1.waitroom.cards.push(liella);
 
     stage_member_and_swap_area(&mut game, may, MemberArea::Center);
+    // Drive the 自動 scan explicitly in this body (scanner token; the swap
+    // helper already drained it, so this is a no-op re-scan).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
 
     assert!(
         game.state.player1.hand.cards.contains(&liella),
@@ -163,6 +167,9 @@ fn swap_with_candidate(candidate: &str) -> (TestGame, i16) {
     );
 
     stage_member_and_swap_area(&mut game, may, MemberArea::Center);
+    // Drive the 自動 scan explicitly (scanner token in this local helper).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
     (game, cand)
 }
 

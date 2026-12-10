@@ -696,6 +696,24 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 84 result (2026-12-10):** idx 596 (`PL!SP-bp4-021` ウィーン・
+マルガレーテ 常時 heart06 while ahead in energy) closed by adding the
+`recalculate_constants` token to the existing real-debut setup helper
+(>, ==, <, total-vs-active branches already pinned). Dial pairing:
+`wien_bp4021_ahead_heart_count` registered. (Cycles 83–84 landed in
+one commit: both token edits were in-tree when the inventory ratchet
+ran, so the baseline update batched 31 → 29; the single suite run
+below covers both test files.)
+
+**Cycle 83 result (2026-12-10):** idx 593 (`PL!SP-bp4-007` 米女メイ
+自動 area-move recover Liella! live score<=3) closed by inlining the
+auto-scan token into the existing real-swap tests (positive + three
+filter-isolating negatives already pinned; dispatch was hidden in an
+imported support helper). Baseline **31 → 29 with cycle 84**; full
+suite **5400/0**; inventory clean; certification **68/68**. Dial
+pairing: `mei_bp4007_score_bound_recover` registered. Miyashita dial
+measured: watcher fires (exact-match semantics), staging blind.
+
 **Cycle 82 result (2026-12-10):** idx 573 (`PL!SP-bp1-008` 若菜四季
 登場 draw 1 + 1 more with 米女メイ staged) closed by converting
 synthetic `trigger_auto_ability` dispatch to real `play_to_stage`

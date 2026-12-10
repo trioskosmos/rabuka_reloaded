@@ -258,7 +258,7 @@ _every assertion is an INEQUALITY on a count and there is no assert_eq anywhere 
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
-| `engine/tests/unit_tests/llcg_bridge_tests.rs` | `live_set_for_current_player_returns_setup_or_end` | 201 | 1 inequality assertion(s) on a count, vs threshold |
+| `engine/tests/unit_tests/llcg_bridge_tests.rs` | `live_set_for_current_player_returns_setup_or_end` | 204 | 1 inequality assertion(s) on a count, vs threshold |
 
 ## unresolvable_card_id (0)
 

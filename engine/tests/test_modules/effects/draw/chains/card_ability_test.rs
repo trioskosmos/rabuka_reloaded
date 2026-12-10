@@ -989,6 +989,9 @@ fn setup_wien(game: &mut TestGame, p1_rem: usize, _p1_active: usize, p2_total: u
         .energy_zone
         .set_active_count(p2_total as u8);
     game.play_to_stage(wien_id, rabuka_engine::zones::MemberArea::Center);
+    // Drive the 常時 constants pass explicitly (heart modifiers are
+    // computed there; the comparison condition re-evaluates per recalc).
+    game.state.recalculate_constants();
     wien_id
 }
 
