@@ -5,6 +5,7 @@
 ///
 /// Q125: The constant restriction prevents placement even via other effects.
 /// Q36:  LiveSuccess timing (general)
+/// @covers PL!S-bp2-024-L trigger = 常時
 use crate::helpers::*;
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
@@ -136,5 +137,13 @@ fn kagayaiteru_q125_cannot_place_in_success_zone() {
     assert!(
         game.state.player1.waitroom.cards.contains(&card),
         "Q125: Card should be in waitroom (cannot be placed in success zone)"
+    );
+    assert!(
+        !game.state.player1.success_live_card_zone.cards.contains(&card),
+        "Q125: restricted card must never enter the success live zone"
+    );
+    assert!(
+        game.state.player1.live_card_zone.cards.is_empty(),
+        "Q125: live card zone cleared after victory determination"
     );
 }

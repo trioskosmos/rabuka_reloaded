@@ -696,6 +696,14 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 81 result (2026-12-10):** idx 533 (`PL!S-bp2-024` 常時
+cannot_place in success live zone) closed via the existing real-live
+Q125 walk (placement-time enforcement in `can_place_card_in_zone`),
+pinned with `@covers … trigger=常時` and a success-zone negative
+assertion. Baseline **33 → 32**; full suite **5390/0**; inventory
+clean; certification **68/68**. Dial pairing:
+`kagayaiteru_bp2024_cannot_place_toggle` registered.
+
 **Cycle 80 result (2026-12-10):** idx 495 (`PL!N-pb1-005` 愛 自動
 cost-10 arrival watcher) closed by adding the inline
 `process_pending_auto_abilities` token to the existing real-arrival

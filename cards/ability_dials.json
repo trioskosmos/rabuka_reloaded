@@ -378,6 +378,21 @@
       "theory": "GOAL (session directive, cycle idx 495): does the watcher draw fire rate (and Miyashita staging incidence) respond as the arrival cost_limit widens 0->15? Printed 10. Theory (pre-run): draw incidence per arrival follows arrival-cost distribution widening with the limit IF the watcher is credited in Main pricing (staging Miyashita enables future draws); flat draw-incidence = watcher invisible to search (engine fires regardless — the question is whether the BOT stages her for it). Miyashita play incidence is the response variable."
     },
     {
+      "id": "kagayaiteru_bp2024_cannot_place_toggle",
+      "card_no": "PL!S-bp2-024-L",
+      "ability": 0,
+      "path": ["effect", "destination"],
+      "doses": ["success_live_zone", "hand"],
+      "decks": ["103QTJ", "106M3", "1097NQ", "109JR6", "10BEX", "10ECC4"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "STOCK RUNNER METRIC BLIND (placement restriction raises no prompt). Required action-based extractor: PL!S-BP2-024 live-set incidence per game (chosen SetLiveCard of PL!S-BP2-024-*) and resulting success-zone placements, per dose; control = all live sets/game. Dose success_live_zone = printed restriction ON (cannot enter success zone); dose hand = restriction OFF (gate passes, card placeable)."
+      },
+      "theory": "GOAL (session directive, cycle idx 533): does live-set incidence of 君のこころは輝いてるかい？ change when its cannot_place-in-success-zone restriction is toggled off? Printed ON. Theory (pre-run): set incidence higher with restriction OFF if the evaluator credits eventual success-zone placement/score; flat incidence = restriction invisible to live-set evaluation (bot sets it as if it will score); lower when ON would indicate a sign error in demand pricing."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
