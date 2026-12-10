@@ -171,6 +171,16 @@ Mei-absent control flat (35/35/32 of 72). Knob verified at doses
 (12/12, 13/13, 16/16). Flat incidence despite proven delivery → the
 conditional second draw is invisible to Main pricing (dododo class).
 
+### Measured: `kasumi_bp7002_qu4rtz_threshold` (2026-12-10) — credited, threshold confirmed
+
+Kasumi plays/game by QU4RTZ-threshold dose: **0.597 → 0.764 → 0.958**
+(doses 5/3/1; dose 0 ≡ 1 mechanically — post-play count includes
+herself, operator `>=`, verified 236/236 plays). Band pattern is
+decisive: pre-play-3 band holds 19 plays through dose 3 and drops to
+11 only at dose 5 where the recover dies; pre-1 band drops 23→11 once
+unreachable. All-member control flat. The conditional recover is
+credited in Main pricing; the dododo/invisible class is rejected.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
