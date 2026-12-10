@@ -348,6 +348,21 @@
       "theory": "GOAL (session directive, cycle idx 464): does Kasumi play incidence rise as the QU4RTZ threshold falls 5->3->1->0? Printed 3 (incl. herself). Theory (pre-run): incidence rises as threshold drops toward 1/0 if the conditional recover is credited in Main pricing; flat = printed-cost/timing pricing ignores the conditional payoff (dododo class). Note at threshold 0/1 the recover is near-unconditional, so incidence there is the ceiling reference."
     },
     {
+      "id": "rina_bp7009_mutual_mill_count",
+      "card_no": "PL!N-bp7-009-R",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 3, 7, 12],
+      "decks": ["106RRN", "10CLZE", "10JTFJ", "10JVYU", "10X16C", "10XTDJ"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Rina plays/game (PlayMemberToStage of PL!N-BP7-009-*) per dose — incidence is the response (mill is automatic, no prompt). Secondary: Main-phase pass rate as deck-thinning proxy if extractable."
+      },
+      "theory": "GOAL (session directive, cycle idx 468): does Rina play incidence fall as mutual mill grows 0->12 (printed 7)? Milling yourself is a cost (deck thinning toward refresh) and milling the opponent is a benefit; net sign is deck-dependent. Theory (pre-run): incidence declines with dose if own-mill cost dominates pricing; flat = mill invisible to Main pricing (leaf reads neither deck size nor waitroom composition change); rise = opponent-mill benefit dominates."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

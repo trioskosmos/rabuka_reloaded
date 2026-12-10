@@ -25,9 +25,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; the tr
 - **Distinct cards (base identity):** 904
 - **Cards referenced in tests (L0):** 904 / 904  (904/904)
 - **Abilities on a referenced card (legacy L0):** 1097 / 1097
-- **Abilities whose own trigger is driven by a direct test:** 1062 / 1097  (1062/1097)
+- **Abilities whose own trigger is driven by a direct test:** 1063 / 1097  (1063/1097)
 - **Abilities asserted in a DIRECT test:** 1097 / 1097  (1097/1097)
-- **Behaviourally covered (driven + asserted + referenced):** 1062 / 1097  (1062/1097)
+- **Behaviourally covered (driven + asserted + referenced):** 1063 / 1097  (1063/1097)
 - **Depth (inferred, file-level — legacy):** L2: 86, L2+choice: 1011
 
 The legacy depth ladder credits an `assert` anywhere in a covering FILE, so a card used only as fodder can still read `L2+choice`. Use the per-ability trigger-driven / behavioural numbers above when judging whether a card's own printed behaviour is tested.
@@ -146,11 +146,10 @@ _None — every ability's card is referenced by at least one test._
 
 ## Trigger-path gap (referenced but never dispatched)
 
-35 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
+34 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
 
 | Ability | Condition | Depth | Tests | Text |
 |---|---|---|---|---|
-| `PL!N-bp7-009` | none | L2+choice | 6/17 | {{toujyou.png/登場}}自分と相手はそれぞれ、自身のデッキの上からカードを7枚控え室に置く。 |
 | `PL!N-pb1-005` | appearance_condition | L2+choice | 12/17 | {{jidou.png/自動}}{{turn1.png/ターン1回}}自分のステージにコスト10のメンバーが登場したとき、カードを1枚引く。 |
 | `PL!S-bp2-024` | none | L2+choice | 17/130 | {{jyouji.png/常時}}このカードは成功ライブカード置き場に置くことができない。 |
 | `PL!SP-bp1-008` | none | L2 | 3/5 | {{toujyou.png/登場}}カードを1枚引く。自分のステージに「米女メイ」がいる場合、さらにカードを1枚引く。 |

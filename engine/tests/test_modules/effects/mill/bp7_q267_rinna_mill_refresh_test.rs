@@ -1,51 +1,28 @@
-/// Q267 — 天王寺璃奈 PL!N-bp7-009-R ab#0 (登場).
-///
-/// 登場：自分と相手はそれぞれ、自身のデッキの上からカードを7枚控え室に置く。
-///
-/// Official QA Q267: when the main deck hits exactly 0 DURING the mill, the
-/// processing is interrupted and a refresh happens immediately; the interrupted
-/// mill then resumes from the refreshed deck. Because the refresh happens
-/// mid-effect, the cards already milled leave the waitroom (shuffled back into
-/// the deck) before the rest of the mill is taken.
-///
-/// We drive the real engine rule end-to-end through the card's 登場 ability
-/// (target "both" → self then opponent each mill their own deck), varying deck
-/// sizes to pin down the refresh boundary:
-///   deck=3 + waitroom → deck hits 0 mid-mill → refresh → mill completes to 7
-///   deck=7 exactly   → no overdraw → NO refresh, even with waitroom material
-///   deck=5           → refresh → mill still reaches 7 total (5 + 2)
-///   both decks small → each player's deck refreshes on its own 0
+//! Q267 — 天王寺璃奈 PL!N-bp7-009-R ab#0 (登場, idx 468).
+//!
+//! 登場：自分と相手はそれぞれ、自身のデッキの上からカードを7枚控え室に置く。
+//!
+//! Official QA Q267: when the main deck hits exactly 0 DURING the mill, the
+//! processing is interrupted and a refresh happens immediately; the interrupted
+//! mill then resumes from the refreshed deck. Because the refresh happens
+//! mid-effect, the cards already milled leave the waitroom (shuffled back into
+//! the deck) before the rest of the mill is taken.
+//!
+//! Driven by REAL debuts (`play_to_stage`, cycle 79) — the previous version
+//! dispatched synthetically via `trigger_auto_ability`. Deck sizes vary to
+//! pin down the refresh boundary:
+//!   deck=3 + waitroom → deck hits 0 mid-mill → refresh → mill completes to 7
+//!   deck=7 exactly   → no overdraw → NO refresh, even with waitroom material
+//!   deck=5           → refresh → mill still reaches 7 total (5 + 2)
+//!   both decks small → each player's deck refreshes on its own 0
 use crate::helpers::*;
-use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::zones::MemberArea;
 
 const RINA: &str = "PL!N-bp7-009-R"; // 天王寺璃奈, ab#0 登場 (mill 7 both players)
 const FILLER: &str = "PL!-sd1-010-SD"; // ability-free deck/waitroom card
 
-/// Trigger 天王寺璃奈's 登場 auto-ability. The effect targets "both", so the
-/// engine resolves it for self (p1) then opponent (p2); each mill has no
-/// choices, so no further prompts remain.
-fn trigger_debut(game: &mut TestGame, rina: i16) {
-    let card = game.db.get_card(rina).unwrap();
-    let ab = card
-        .resolved_abilities()
-        .find(|a| a.triggers.as_deref() == Some("登場"))
-        .expect("card should have a 登場 ability");
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(
-        format!("{}_{}", card.card_no, ab.full_text),
-        AbilityTrigger::Debut,
-        pid.clone(),
-        Some(card.card_no.to_string()),
-        Some(rina),
-        None,
-        None,
-    );
-    game.state.activating_card = Some(rina);
-    game.state.process_pending_auto_abilities(&pid);
-    game.drain_auto_ability_choices();
-}
-
-/// Place 天王寺璃奈 on p1 center, seed each player's deck/waitroom, trigger debut.
+/// Place 天王寺璃奈 in hand, seed each player's deck/waitroom, play her to
+/// Center through the real Main pipeline (debut mills both decks).
 fn setup_and_trigger(
     game: &mut TestGame,
     p1_deck: usize,
@@ -54,27 +31,30 @@ fn setup_and_trigger(
     p2_waitroom: usize,
 ) {
     let rina = game.id(RINA);
-    game.state.player1.stage.stage[1] = rina;
+    game.assert_card_identity(rina, RINA);
+    game.add_to_hand(rina);
+    game.give_energy(20);
 
     game.state.player1.main_deck.cards.clear();
     for _ in 0..p1_deck {
-        game.state.player1.main_deck.cards.push(game.id(FILLER));
+        game.state.player1.main_deck.cards.push(game.new_id(FILLER));
     }
     game.state.player1.waitroom.cards.clear();
     for _ in 0..p1_waitroom {
-        game.state.player1.waitroom.cards.push(game.id(FILLER));
+        game.state.player1.waitroom.cards.push(game.new_id(FILLER));
     }
 
     game.state.player2.main_deck.cards.clear();
     for _ in 0..p2_deck {
-        game.state.player2.main_deck.cards.push(game.id(FILLER));
+        game.state.player2.main_deck.cards.push(game.new_id(FILLER));
     }
     game.state.player2.waitroom.cards.clear();
     for _ in 0..p2_waitroom {
-        game.state.player2.waitroom.cards.push(game.id(FILLER));
+        game.state.player2.waitroom.cards.push(game.new_id(FILLER));
     }
 
-    trigger_debut(game, rina);
+    game.play_to_stage(rina, MemberArea::Center);
+    game.drain_choices_strict(&[], &[]);
 }
 
 // ====================================================================

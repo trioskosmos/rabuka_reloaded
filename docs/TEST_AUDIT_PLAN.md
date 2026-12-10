@@ -696,6 +696,12 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 79 result (2026-12-10):** idx 468 (`PL!N-bp7-009` 璃奈 登場
+mutual mill 7) closed by converting synthetic `trigger_auto_ability`
+dispatch to real `play_to_stage` debuts — all four Q267 refresh-boundary
+assertions preserved verbatim. Baseline **35 → 34** (pending gate run).
+Dial pairing: `rina_bp7009_mutual_mill_count` registered.
+
 **Cycle 78 result (2026-12-10):** idx 464 (`PL!N-bp7-002` かすみ 登場
 recover with >=3 QU4RTZ staged) closed with real-debut branches: 2 peers
 + self = 3 fires (self counts), 1 peer + self = 2 no-fire, non-QU4RTZ
