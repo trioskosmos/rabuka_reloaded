@@ -696,6 +696,19 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 82 result (2026-12-10):** idx 573 (`PL!SP-bp1-008` 若菜四季
+登場 draw 1 + 1 more with 米女メイ staged) closed by converting
+synthetic `trigger_auto_ability` dispatch to real `play_to_stage`
+debuts: no-Mei (single draw), own-Mei (double), opponent-Mei (single).
+Baseline **32 → 31**; inventory clean; certification **68/68**. Suite
+in the working tree: **5399 passed, 1 failed** — the failure is the
+concurrent session's uncommitted `llcg_bridge` WIP unit test
+(`prompt_discard_pays_cheapest_from_hand`, left `"h1"` vs right
+`"h2"`); its files are untracked/unstaged and not part of this
+commit, and all idx573 tests pass. Dial pairing:
+`shiki_bp1008_mei_bonus_draw_count` registered. Rina mill dial
+(attempt 2) measured: step 0→3 then plateau, decline falsified.
+
 **Cycle 81 result (2026-12-10):** idx 533 (`PL!S-bp2-024` 常時
 cannot_place in success live zone) closed via the existing real-live
 Q125 walk (placement-time enforcement in `can_place_card_in_zone`),

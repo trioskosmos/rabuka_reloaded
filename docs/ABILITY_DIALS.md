@@ -104,17 +104,18 @@ invisible. (The first run was invalid: it mutated
 The corrected rerun verified `base_cost=final_cost=dose` in offered
 and chosen Kasumi actions at every dose.)
 
-### Measured (PARTIAL): `rina_bp7009_mutual_mill_count` (2026-12-10) — 0→3 rise; 7/12 not run
+### Measured: `rina_bp7009_mutual_mill_count` (2026-12-10) — step 0→3, then saturates; decline falsified
 
-Knob verified at doses 0 vs 3: debut mill deltas `(0,0)` vs `(−3,−3)`
-on all 99 measured debuts, traces differ per dose. Rina plays/game
-**0.611 → 0.764** (0→3; 5/6 decks up, control flat 13.14→13.28) —
-directionally against own-mill-cost decline, toward opponent-mill
-benefit. Doses 7 (printed) and 12 never ran: the dose-7 build failed
-(rc=101) when a concurrent session rewrote `engine/src/game/llcg.rs`
-mid-run; the runner restored `cards/` byte-exact. Clean relaunch owed
-once the tree is source-stable, verifying `(−7,−7)`/`(−12,−12)`
-deltas before reading incidence.
+Rina plays/game by mutual-mill dose: **0.611 → 0.764 → 0.750 →
+0.778** (doses 0/3/7/12; control flat 13.14→13.49). Knob verified at
+every dose: debut mill deltas `(0,0)`/`(−3,−3)`/`(−7,−7)`/`(−12,−12)`
+(refresh variants aside), traces distinct per dose. Own-mill-cost
+decline is falsified — no dose-proportional fall to 12; instead a
+step up to dose ≥3 then a plateau at the printed dose (per-deck
+heterogeneity: 10JVYU drives the dose-12 peak, 10XTDJ declines
+throughout). (Attempt 1 lost doses 7/12 to a concurrent `llcg.rs`
+rewrite breaking the dose-7 build; attempt 2 completed clean,
+`RESTORED byte-exact: True`.)
 
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 

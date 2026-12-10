@@ -1,5 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::zones::MemberArea;
 
 const FILLER: &str = "PL!-sd1-010-SD";
 const CLEAN_KOTORI: &str = "PL!-pb1-021-PR";
@@ -24,10 +25,29 @@ fn trigger_auto(game: &mut TestGame, cid: i16, trigger: AbilityTrigger, trigger_
     game.state.process_pending_auto_abilities(&pid);
 }
 
-fn wakashi_sp1008_setup(game: &mut TestGame) -> i16 {
-    let wakashi = game.id("PL!SP-bp1-008-R"); // cost 13 — also nico bp3-009's condition card
-    game.state.player1.stage.stage[1] = wakashi;
-    fill_decks(game, game.id(FILLER));
+/// PL!SP-bp1-008 若菜四季 登場 (idx 573): draw 1; if 米女メイ is on your
+/// stage, draw 1 more. Driven by real `play_to_stage` debuts (cycle 82);
+/// hand accounting: the played card leaves hand, then draws land.
+fn wakashi_sp1008_debut_setup(game: &mut TestGame, mei_owner: Option<u8>) -> i16 {
+    fill_decks_default(game);
+    let wakashi = game.id("PL!SP-bp1-008-R"); // cost 13
+    game.assert_card_identity(wakashi, "PL!SP-bp1-008-R");
+    assert_eq!(
+        game.db.get_card(wakashi).and_then(|c| c.cost),
+        Some(13),
+        "fixture: Shiki printed cost 13"
+    );
+    game.add_to_hand(wakashi);
+    game.give_energy(20);
+    if let Some(owner) = mei_owner {
+        let mei = game.id("PL!SP-pb1-007-R"); // 米女メイ
+        game.assert_card_identity(mei, "PL!SP-pb1-007-R");
+        if owner == 1 {
+            game.add_to_stage(MemberArea::LeftSide, mei);
+        } else {
+            game.state.player2.stage.stage[MemberArea::LeftSide as usize] = mei;
+        }
+    }
     wakashi
 }
 
@@ -35,15 +55,21 @@ fn wakashi_sp1008_setup(game: &mut TestGame) -> i16 {
 fn shiki_sp_bp1_008_debut_without_mei_draws_one() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakashi = wakashi_sp1008_setup(&mut game);
+    let wakashi = wakashi_sp1008_debut_setup(&mut game, None);
     let hand_before = game.state.player1.hand.cards.len();
 
-    trigger_auto(&mut game, wakashi, AbilityTrigger::Debut, "登場");
+    game.play_to_stage(wakashi, MemberArea::Center);
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
+        game.state.player1.stage.stage[MemberArea::Center as usize],
+        wakashi,
+        "precondition: Shiki really debuted at Center"
+    );
+    assert_eq!(
         game.state.player1.hand.cards.len(),
-        hand_before + 1,
-        "no 米女メイ on stage → single draw"
+        hand_before,
+        "no 米女メイ on stage → played card replaced by the single draw"
     );
 }
 
@@ -51,17 +77,38 @@ fn shiki_sp_bp1_008_debut_without_mei_draws_one() {
 fn shiki_sp_bp1_008_debut_with_mei_draws_two() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    let wakashi = wakashi_sp1008_setup(&mut game);
-    let mei = game.id("PL!SP-pb1-007-R"); // 米女メイ
-    game.state.player1.stage.stage[0] = mei;
+    let wakashi = wakashi_sp1008_debut_setup(&mut game, Some(1));
     let hand_before = game.state.player1.hand.cards.len();
 
-    trigger_auto(&mut game, wakashi, AbilityTrigger::Debut, "登場");
+    game.play_to_stage(wakashi, MemberArea::Center);
+    game.drain_choices_strict(&[], &[]);
+
+    assert_eq!(
+        game.state.player1.stage.stage[MemberArea::Center as usize],
+        wakashi,
+        "precondition: Shiki really debuted at Center"
+    );
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        hand_before + 1,
+        "米女メイ on stage → played card replaced by two draws"
+    );
+}
+
+#[test]
+fn shiki_sp_bp1_008_debut_with_opponent_mei_draws_one() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let wakashi = wakashi_sp1008_debut_setup(&mut game, Some(2));
+    let hand_before = game.state.player1.hand.cards.len();
+
+    game.play_to_stage(wakashi, MemberArea::Center);
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
-        hand_before + 2,
-        "米女メイ on stage → additional draw"
+        hand_before,
+        "opponent's 米女メイ does not count → single draw"
     );
 }
 

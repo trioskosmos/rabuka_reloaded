@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T04:02:39.062126+00:00",
+  "generated_at": "2026-12-10T04:21:15.009248+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1225,
-  "n_tests": 5390,
+  "n_tests": 5391,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1065,
+  "trigger_driven_count": 1066,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1065,
+  "behavioural_count": 1066,
   "trigger_path_gaps": {
-    "573": [
-      "PL!SP-bp1-008/登場"
-    ],
     "593": [
       "PL!SP-bp4-007/自動"
     ],
@@ -1516,7 +1513,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5390,
+  "n_test_fns_parsed": 5391,
   "abilities": [
     {
       "idx": 0,
@@ -4765,7 +4762,7 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 175,
+      "covering_test_count": 176,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -4861,7 +4858,7 @@
         "circle_of_love_scores_before_losing_all_surplus_hearts",
         "circle_of_love_scores_nothing_without_surplus"
       ],
-      "covering_test_count": 175,
+      "covering_test_count": 176,
       "direct_tests": [
         "a_non_mus_ally_blocks_the_effect",
         "an_empty_ally_slot_still_satisfies_exclusivity",
@@ -22646,7 +22643,7 @@
         "distortion_q97_all_active_no_catchu_score_plus_1",
         "distortion_same_name_catchu_all_active_score_plus_1"
       ],
-      "covering_test_count": 109,
+      "covering_test_count": 110,
       "direct_tests": [
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "honoka_bp4_001_live_start_cheaper_stage_total_draws_one_otherwise_skips",
@@ -25900,9 +25897,10 @@
         "nico_bp3_009_debut_no_cost_thirteen_member_skips_draw",
         "revealed_card_cost_and_original_blades_both_gate_the_wait",
         "shiki_sp_bp1_008_debut_with_mei_draws_two",
+        "shiki_sp_bp1_008_debut_with_opponent_mei_draws_one",
         "shiki_sp_bp1_008_debut_without_mei_draws_one"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 7,
       "direct_tests": [
         "honoka_bp4_001_live_start_cheaper_stage_total_draws_one_otherwise_skips",
         "revealed_card_cost_and_original_blades_both_gate_the_wait"
@@ -46919,10 +46917,12 @@
       "base": "PL!SP-bp1-008",
       "covered": true,
       "depth": "L2",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": false,
       "has_negative": true,
@@ -46934,15 +46934,17 @@
         "nico_bp3_009_debut_cost_thirteen_member_present_draws_one",
         "nico_bp3_009_debut_no_cost_thirteen_member_skips_draw",
         "shiki_sp_bp1_008_debut_with_mei_draws_two",
+        "shiki_sp_bp1_008_debut_with_opponent_mei_draws_one",
         "shiki_sp_bp1_008_debut_without_mei_draws_one"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 6,
       "direct_tests": [
         "nico_bp3_009_debut_cost_thirteen_member_present_draws_one",
         "shiki_sp_bp1_008_debut_with_mei_draws_two",
+        "shiki_sp_bp1_008_debut_with_opponent_mei_draws_one",
         "shiki_sp_bp1_008_debut_without_mei_draws_one"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -50397,9 +50399,10 @@
         "nico_bp3_009_debut_cost_thirteen_member_present_draws_one",
         "nico_bp3_009_debut_no_cost_thirteen_member_skips_draw",
         "shiki_sp_bp1_008_debut_with_mei_draws_two",
+        "shiki_sp_bp1_008_debut_with_opponent_mei_draws_one",
         "shiki_sp_bp1_008_debut_without_mei_draws_one"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 19,
       "direct_tests": [
         "butterfly_suppresses_only_the_owners_live_start_members",
         "butterfly_suppresses_own_live_start_but_still_scores_on_live_success",
@@ -50410,9 +50413,11 @@
         "kanon_invalidation_does_not_touch_the_opponents_copy",
         "kanon_invalidation_silences_the_live_start_then_restores_it_next_live",
         "mei_live_start_activates_two_energy_when_not_invalidated",
-        "shiki_sp_bp1_008_debut_with_mei_draws_two"
+        "shiki_sp_bp1_008_debut_with_mei_draws_two",
+        "shiki_sp_bp1_008_debut_with_opponent_mei_draws_one",
+        "shiki_sp_bp1_008_debut_without_mei_draws_one"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

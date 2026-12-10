@@ -393,6 +393,21 @@
       "theory": "GOAL (session directive, cycle idx 533): does live-set incidence of 君のこころは輝いてるかい？ change when its cannot_place-in-success-zone restriction is toggled off? Printed ON. Theory (pre-run): set incidence higher with restriction OFF if the evaluator credits eventual success-zone placement/score; flat incidence = restriction invisible to live-set evaluation (bot sets it as if it will score); lower when ON would indicate a sign error in demand pricing."
     },
     {
+      "id": "shiki_bp1008_mei_bonus_draw_count",
+      "card_no": "PL!SP-bp1-008-R",
+      "ability": 0,
+      "path": ["effect", "actions", 1, "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["101TJ", "10DTM", "10U38", "10WLN", "10Z59", "1145A"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "STOCK RUNNER METRIC BLIND (debut draws raise no prompt). Required action-based extractor: Shiki plays/game split by 米女メイ presence on own stage at decision time (join cards.json name), per dose; control = Shiki plays with Mei absent (dose-invariant) and all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 573): does Shiki play incidence with 米女メイ staged rise as the bonus draw count grows 0->4 (printed 1)? Theory (pre-run): Mei-present incidence rises with dose if the conditional second draw is credited in Main pricing; flat = conditional followup invisible to search (dododo/Honoka class); Mei-absent incidence is the dose-invariant control."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
