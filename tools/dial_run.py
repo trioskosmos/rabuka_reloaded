@@ -101,9 +101,12 @@ def extract_metric(paths, spec):
 
 def run(cmd, cwd, env, tag):
     print(f'[run] {tag}', flush=True)
-    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
+    # errors='replace': cargo/rustc emit Japanese (cp932) on this machine;
+    # locale decoding kills the reader thread and masks the real failure.
+    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True,
+                       encoding='utf-8', errors='replace')
     if r.returncode != 0:
-        print(f'[FAIL] {tag} rc={r.returncode}\n{r.stdout[-1200:]}\n{r.stderr[-1200:]}', flush=True)
+        print(f"[FAIL] {tag} rc={r.returncode}\n{(r.stdout or '')[-1200:]}\n{(r.stderr or '')[-1200:]}", flush=True)
         raise SystemExit(1)
     return r
 
@@ -116,7 +119,8 @@ def main():
         print('no dials matched:', args); return
     if not force:
         st = subprocess.run(['git', 'status', '--porcelain', '--', 'cards/abilities.json'],
-                            cwd=ROOT, capture_output=True, text=True)
+                            cwd=ROOT, capture_output=True, text=True,
+                            encoding='utf-8', errors='replace')
         if st.stdout.strip():
             print('REFUSING: cards/abilities.json is dirty (concurrent session may own it). Commit/stash it or pass --force.')
             return
@@ -161,7 +165,8 @@ def main():
                         for k, v in cenv.items():
                             cmd += ['--env', f'{k}={v}']
                         cmd += ['--audit', audit, '--outcomes', os.path.join(outdir, tag + '.csv')]
-                        r = subprocess.run(cmd, cwd=ENGINE, capture_output=True, text=True)
+                        r = subprocess.run(cmd, cwd=ENGINE, capture_output=True, text=True,
+                                           encoding='utf-8', errors='replace')
                         print(f"  [{'OK' if r.returncode == 0 else 'FAIL'}] {tag} rc={r.returncode}", flush=True)
                         paths.append(audit)
                     results[dial['id']][(dose, cond)] = extract_metric(paths, dial['metric'])
