@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T02:32:48.984992+00:00",
+  "generated_at": "2026-12-10T02:38:23.737594+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1218,
-  "n_tests": 5359,
+  "n_files": 1219,
+  "n_tests": 5363,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1054,
+  "trigger_driven_count": 1055,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1054,
+  "behavioural_count": 1055,
   "trigger_path_gaps": {
-    "216": [
-      "PL!HS-bp5-007/常時"
-    ],
     "220": [
       "PL!N-bp5-003/起動"
     ],
@@ -1542,7 +1539,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5359,
+  "n_test_fns_parsed": 5363,
   "abilities": [
     {
       "idx": 0,
@@ -2181,6 +2178,7 @@
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_two_different_named_edelnote_members_gain_blades_and_heart06_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_energy_self_blades_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/per_card/ceras_constant_blades_with_edelnote_peer_test.rs",
         "engine/tests/test_modules/effects/position/area_move/himeno_debut_opponent_member_moved_to_own_front_area_test.rs",
         "engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs",
@@ -2217,15 +2215,15 @@
         "butterfly_suppresses_only_the_owners_live_start_members",
         "butterfly_suppresses_own_live_start_but_still_scores_on_live_success",
         "card_count_condition_baton_touch_filter",
+        "ceras_alone_grants_no_blades_self_excluded",
+        "ceras_blades_revoke_when_peer_leaves_stage",
+        "ceras_grants_two_blades_with_edelnote_peer_staged",
+        "ceras_non_edelnote_peer_grants_no_blades",
         "chance_day_formation_change_can_be_declined",
         "choice_metadata_preserves_offered_and_chosen",
-        "choice_resolved_metadata_is_trimmed_and_captures_chosen",
-        "condition_fails_with_no_match",
-        "condition_passes_with_bp1_osawa",
-        "condition_passes_with_bp5_osawa",
-        "condition_passes_with_kodomo"
+        "choice_resolved_metadata_is_trimmed_and_captures_chosen"
       ],
-      "covering_test_count": 180,
+      "covering_test_count": 184,
       "direct_tests": [
         "ability_filter_live_with_livestart_no_gain",
         "ability_filter_mixed_one_null_one_livestart_gains",
@@ -2237,6 +2235,9 @@
         "both_effects_execute",
         "bp4_010_paying_the_optional_energy_grants_exactly_two_blades",
         "card_count_condition_baton_touch_filter",
+        "ceras_blades_revoke_when_peer_leaves_stage",
+        "ceras_grants_two_blades_with_edelnote_peer_staged",
+        "ceras_non_edelnote_peer_grants_no_blades",
         "choice_resolved_metadata_is_trimmed_and_captures_chosen",
         "condition_fails_with_no_match",
         "condition_passes_with_bp1_osawa",
@@ -2253,12 +2254,9 @@
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
-        "genki_5_heart02_keeps_live_success_and_it_resolves",
-        "genki_exactly_6_heart02_across_two_members_invalidates_live_success",
-        "genki_zenkai_invalidates_own_live_success",
-        "genki_zenkai_live_success_fires_when_condition_not_met"
+        "genki_5_heart02_keeps_live_success_and_it_resolves"
       ],
-      "direct_test_count": 69,
+      "direct_test_count": 72,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20947,6 +20945,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/choice/selection_filter/optional_energy_edelnote_deploy_or_requirement_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/per_card/ceras_constant_blades_with_edelnote_peer_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/discard_cost_group_live_recovery_q209_test.rs"
       ],
       "covering_tests": [
@@ -20954,6 +20953,10 @@
         "activation_energy_and_discard_recovers_same_nijigasaki_live_q209",
         "activation_energy_and_discard_without_nijigasaki_live_recovers_nothing_q209",
         "activation_live_recovery_once_per_turn_blocks_second_use_q209",
+        "ceras_alone_grants_no_blades_self_excluded",
+        "ceras_blades_revoke_when_peer_leaves_stage",
+        "ceras_grants_two_blades_with_edelnote_peer_staged",
+        "ceras_non_edelnote_peer_grants_no_blades",
         "debut_declined_discard_two_preserves_hand_count_q209",
         "debut_discard_two_recovers_preexisting_edelnote_live_q209",
         "debut_discard_two_recovers_same_edelnote_live_q209",
@@ -20967,8 +20970,12 @@
         "paid_energy_choice_deploys_cost_four_edelnote_into_empty_area_743",
         "paid_energy_choice_reduces_only_own_heart06_requirement_743"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 20,
       "direct_tests": [
+        "ceras_alone_grants_no_blades_self_excluded",
+        "ceras_blades_revoke_when_peer_leaves_stage",
+        "ceras_grants_two_blades_with_edelnote_peer_staged",
+        "ceras_non_edelnote_peer_grants_no_blades",
         "debut_declined_discard_two_preserves_hand_count_q209",
         "debut_discard_two_recovers_preexisting_edelnote_live_q209",
         "debut_discard_two_recovers_same_edelnote_live_q209",
@@ -20980,7 +20987,7 @@
         "paid_energy_choice_deploys_cost_four_edelnote_into_empty_area_743",
         "paid_energy_choice_reduces_only_own_heart06_requirement_743"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21005,15 +21012,18 @@
       "base": "PL!HS-bp5-007",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/choice/selection_filter/optional_energy_edelnote_deploy_or_requirement_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/per_card/ceras_constant_blades_with_edelnote_peer_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/discard_cost_group_live_recovery_q209_test.rs"
       ],
       "covering_tests": [
@@ -21021,6 +21031,10 @@
         "activation_energy_and_discard_recovers_same_nijigasaki_live_q209",
         "activation_energy_and_discard_without_nijigasaki_live_recovers_nothing_q209",
         "activation_live_recovery_once_per_turn_blocks_second_use_q209",
+        "ceras_alone_grants_no_blades_self_excluded",
+        "ceras_blades_revoke_when_peer_leaves_stage",
+        "ceras_grants_two_blades_with_edelnote_peer_staged",
+        "ceras_non_edelnote_peer_grants_no_blades",
         "debut_declined_discard_two_preserves_hand_count_q209",
         "debut_discard_two_recovers_preexisting_edelnote_live_q209",
         "debut_discard_two_recovers_same_edelnote_live_q209",
@@ -21034,8 +21048,12 @@
         "paid_energy_choice_deploys_cost_four_edelnote_into_empty_area_743",
         "paid_energy_choice_reduces_only_own_heart06_requirement_743"
       ],
-      "covering_test_count": 16,
+      "covering_test_count": 20,
       "direct_tests": [
+        "ceras_alone_grants_no_blades_self_excluded",
+        "ceras_blades_revoke_when_peer_leaves_stage",
+        "ceras_grants_two_blades_with_edelnote_peer_staged",
+        "ceras_non_edelnote_peer_grants_no_blades",
         "debut_declined_discard_two_preserves_hand_count_q209",
         "debut_discard_two_recovers_preexisting_edelnote_live_q209",
         "debut_discard_two_recovers_same_edelnote_live_q209",
@@ -21047,7 +21065,7 @@
         "paid_energy_choice_deploys_cost_four_edelnote_into_empty_area_743",
         "paid_energy_choice_reduces_only_own_heart06_requirement_743"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

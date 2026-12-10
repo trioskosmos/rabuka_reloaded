@@ -696,6 +696,13 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 72 result (2026-12-10):** idx 216 (`PL!HS-bp5-007` セラス 常時
++2 blades with another Edel Note staged) closed with token-inline
+constant branches: peer present, self-excluded alone, non-Edel-Note
+peer, revocation on peer leaving. Prior coverage pinned only her
+登場 recovery. Baseline **43 → 42** (pending gate run). Dial pairing:
+`ceras_bp5007_peer_blade_count` registered.
+
 **Cycle 71 result (2026-12-10):** idx 203 (`PL!-bp5-009` にこ 起動
 discard-2 -> recover heart06>=3-need live) closed by converting raw
 `execute_main_phase_action(UseAbility)` dispatch to the scanner-credited

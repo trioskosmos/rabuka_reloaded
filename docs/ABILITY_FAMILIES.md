@@ -173,7 +173,7 @@ Triggers: ライブ開始時 — 69/69 L0-covered.
 |---|---|---|---|
 | `PL!HS-PR-001` | L2+choice | 248 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}を得る。 |
 | `PL!-bp6-001` | L2+choice | 218 | {{live_start.png/ライブ開始時}}{{center.png/センター}}自分のライブカード置き場に『μ's』のカードがある場合、ライブ終了時まで、自分のステージにいるすべての『μ's』のメンバーは{{icon_blade.png/ブレード}}を |
-| `PL!-bp4-010` | L2+choice | 180 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
+| `PL!-bp4-010` | L2+choice | 184 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 | `LL-bp2-001` | L2+choice | 175 | {{live_start.png/ライブ開始時}}手札の「渡辺 曜」と「鬼塚夏美」と「大沢瑠璃乃」を、好きな枚数控え室に置いてもよい：ライブ終了時まで、これによって控え室に置いた枚数1枚につき、{{icon_blade.png/ブレード}}を得る。 （手札のこ |
 | `PL!N-sd1-010` | L2+choice | 155 | {{live_start.png/ライブ開始時}}{{icon_energy.png/E}}{{icon_energy.png/E}}支払ってもよい：ライブ終了時まで、{{heart_04.png/heart04}}を得る。 |
 | `PL!N-bp8-014` | L2+choice | 154 | {{live_start.png/ライブ開始時}}控え室にあるブレードハートを持たないメンバーカードを1枚デッキの一番下に置いてもよい：ライブ終了時まで、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
@@ -348,11 +348,11 @@ Triggers: 登場 — 59/59 L0-covered.
 | `PL!HS-sd1-004` | L2+choice | 26 | {{toujyou.png/登場}}手札の『蓮ノ空』のカードを1枚控え室に置いてもよい：自分の控え室からメンバーカードを1枚手札に加える。 |
 | `PL!SP-PR-004` | L2+choice | 22 | {{toujyou.png/登場}}手札を1枚控え室に置いてもよい：自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。 |
 | `PL!HS-pb1-007` | L2+choice | 22 | {{toujyou.png/登場}}{{icon_energy.png/E}}{{icon_energy.png/E}}手札を1枚控え室に置いてもよい：自分の控え室から『蓮ノ空』のカードを1枚手札に加える。 |
+| `PL!HS-bp5-007` | L2+choice | 20 | {{toujyou.png/登場}}手札を2枚控え室に置いてもよい：自分の控え室から『Edel Note』のライブカードを1枚手札に加える。 |
 | `PL!HS-sd1-014` | L2+choice | 20 | {{toujyou.png/登場}}手札を1枚控え室に置いてもよい：自分の控え室から『蓮ノ空』のカードを1枚手札に加える。 |
 | `PL!-PR-018` | L2+choice | 17 | {{toujyou.png/登場}}自分の控え室から、スコア6以上のライブカードを1枚手札に加える。 |
 | `PL!N-bp7-009` | L2+choice | 17 | {{toujyou.png/登場}}自分と相手はそれぞれ、自身のデッキの上からカードを7枚控え室に置く。 |
 | `PL!-bp4-005` | L2+choice | 16 | {{toujyou.png/登場}}自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。 |
-| `PL!HS-bp5-007` | L2+choice | 16 | {{toujyou.png/登場}}手札を2枚控え室に置いてもよい：自分の控え室から『Edel Note』のライブカードを1枚手札に加える。 |
 | `PL!N-bp7-002` | L2+choice | 14 | {{toujyou.png/登場}}自分のステージに『QU4RTZ』のメンバーが3人以上いる場合、自分の控え室からカードを1枚手札に加える。 |
 | `PL!S-pb1-001` | L2+choice | 14 | {{toujyou.png/登場}}相手の手札の枚数が自分より2枚以上多い場合、自分の控え室からライブカードを1枚手札に加える。 |
 | `PL!S-bp5-003` | L2+choice | 12 | {{toujyou.png/登場}}手札のブレードハートを持たないメンバーカードを2枚まで控え室に置いてもよい：自分の控え室から、これにより控え室に置いたカードと同じ枚数の『Aqours』のライブカードを手札に加える。 |
@@ -484,7 +484,7 @@ Triggers: 常時 — 52/52 L0-covered.
 
 | Card | Depth | Tests | Text |
 |---|---|---|---|
-| `PL!HS-bp5-007` | L2+choice | 16 | {{jyouji.png/常時}}自分のステージにこのメンバー以外の『Edel Note』のメンバーがいるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
+| `PL!HS-bp5-007` | L2+choice | 20 | {{jyouji.png/常時}}自分のステージにこのメンバー以外の『Edel Note』のメンバーがいるかぎり、{{icon_blade.png/ブレード}}{{icon_blade.png/ブレード}}を得る。 |
 
 ### variant: {'text': '自分のステージにほかのメンバーがいないかぎり', 'target': 'self', 'location': 'stage', 'card_type': 'member_card', 'negation': True, 'exclude_self': True, 'type': 'location_condition'} — 2 abilities
 

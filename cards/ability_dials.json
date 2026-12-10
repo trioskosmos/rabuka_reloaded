@@ -243,6 +243,21 @@
       "theory": "GOAL (session directive, cycle idx 203): does activation incidence fall as the discard price rises 0->6 cards? Printed cost 2. Theory (pre-run): incidence should fall monotonically 0->6 if the evaluator prices the discard against the recovered heart06>=3 live (calibrated); flat incidence = cost unpriced (always activate); flat-zero-ish at printed dose with recovery available = payoff invisible to 1-step pricing (followup behind mandatory cost prompt). Dose 0 is mechanical free recovery — incidence ceiling reference, not discrimination."
     },
     {
+      "id": "ceras_bp5007_peer_blade_count",
+      "card_no": "PL!HS-bp5-007-P",
+      "ability": 1,
+      "path": ["effect", "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["10F9QU", "10XCX", "114LB", "119RDJ", "11TDT", "12E392"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "STOCK RUNNER METRIC BLIND (constant raises no prompt). Required action-based extractor: audit decisions with Ceras on own stage — read her blade_mod in view (grant-live share) + Ceras plays/game and Ceras-staged live-set episodes/game per dose."
+      },
+      "theory": "GOAL (session directive, cycle idx 216): does Ceras play/set incidence rise as the peer-conditional blade grant grows 0->6? Printed 2. Theory (pre-run): incidence rises 0->2 and saturates if constant blades are credited in Main/live-set pricing (Ren precedent: credited); flat = peer-conditional constant invisible (dododo class). Ceras debut recovery value is dose-invariant (control)."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
