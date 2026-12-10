@@ -79,6 +79,18 @@ Honoka's chain blindness but in the live-set evaluator. (Runner's
 built-in pending-choice metric reads empty for set decisions; the
 extractor pattern lives in the dial output dir.)
 
+### Measured: `nico_bp5009_discard_cost` (2026-12-10) — discard priced, incidence falls monotonically
+
+Activation incidence per game by discard dose: **0.500 → 0.472 → 0.361
+→ 0.153** (doses 0/2/4/6; printed 2 sits at the free-dose ceiling, the
+decline concentrates at 4→6 for a crossing near ~5 discards). Non-Nico
+UseAbility control flat. The evaluator prices the mandatory discard
+against the recovered live — neither flat-unpriced nor payoff-blind.
+(Note: the subagent's first `--help` probe accidentally launched an
+all-dials run and briefly mutated `cards/abilities.json`; it restored
+byte-exact itself and the real run overlapped nothing. The Ceras dial
+launched during that window refused cleanly on the dirty guard.)
+
 ### Measured: `honoka_bp3001_activate_count` (2026-12-10) — flat ceiling, incidence carries the signal
 
 Stage-SelectCard take-rate in Performance is 100% at every dose

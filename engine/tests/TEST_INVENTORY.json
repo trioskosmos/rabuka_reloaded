@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T02:38:23.737594+00:00",
+  "generated_at": "2026-12-10T02:46:52.998286+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1219,
-  "n_tests": 5363,
+  "n_files": 1220,
+  "n_tests": 5366,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1055,
+  "trigger_driven_count": 1056,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1055,
+  "behavioural_count": 1056,
   "trigger_path_gaps": {
-    "220": [
-      "PL!N-bp5-003/起動"
-    ],
     "309": [
       "PL!-bp8-002/自動"
     ],
@@ -1539,7 +1536,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5363,
+  "n_test_fns_parsed": 5366,
   "abilities": [
     {
       "idx": 0,
@@ -19918,6 +19915,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_live_q79_q123_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_member_own_card_is_candidate_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/shizuku_discard_pay_score_recover_live_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/success_zone_revealed_members_pl_s_bp5_019_l_test.rs",
         "engine/tests/test_modules/effects/restriction/himeno_live_success_self_wait_delayed_test.rs",
         "engine/tests/test_modules/effects/restriction/live_success_wait_next_active_phase_blocked_pl_hs_pr_038_pr_test.rs",
@@ -20000,7 +19998,7 @@
         "audit_additive_modifier_can_cause_failure",
         "audit_additive_modifier_stacks_on_base"
       ],
-      "covering_test_count": 1050,
+      "covering_test_count": 1053,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -20033,7 +20031,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 492,
+      "direct_test_count": 493,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21324,29 +21322,38 @@
       "base": "PL!N-bp5-003",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "起動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_live_recovery_score_energy_cost_q214_test.rs",
-        "engine/tests/test_modules/effects/compound/cost_and_effect/discard_score_energy_live_recovery_edges_test.rs"
+        "engine/tests/test_modules/effects/compound/cost_and_effect/discard_score_energy_live_recovery_edges_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/shizuku_discard_pay_score_recover_live_test.rs"
       ],
       "covering_tests": [
         "discard_score_energy_live_recovery_no_live_in_discard_no_selection",
         "discard_score_energy_live_recovery_turn_limit_blocks_second_activation",
-        "discard_then_live_recovery_pays_score_energy_or_declines_q214"
+        "discard_then_live_recovery_pays_score_energy_or_declines_q214",
+        "shizuku_declining_payment_leaves_live_in_waitroom",
+        "shizuku_pay_score_energy_recovers_chosen_live",
+        "shizuku_turn_limit_blocks_second_activation_same_turn"
       ],
-      "covering_test_count": 3,
+      "covering_test_count": 6,
       "direct_tests": [
         "discard_score_energy_live_recovery_no_live_in_discard_no_selection",
         "discard_score_energy_live_recovery_turn_limit_blocks_second_activation",
-        "discard_then_live_recovery_pays_score_energy_or_declines_q214"
+        "discard_then_live_recovery_pays_score_energy_or_declines_q214",
+        "shizuku_declining_payment_leaves_live_in_waitroom",
+        "shizuku_pay_score_energy_recovers_chosen_live",
+        "shizuku_turn_limit_blocks_second_activation_same_turn"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -60475,6 +60482,7 @@
         "engine/tests/test_modules/effects/energy/place/live_success_score_lead_hasunosora_wait_energy_test.rs",
         "engine/tests/test_modules/effects/energy/place/score_condition_integration_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/optional_discard_look_five_take_unit_live_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/shizuku_discard_pay_score_recover_live_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
       "covering_tests": [
@@ -60503,13 +60511,13 @@
         "score_gt_opponent_equal_fails",
         "score_gt_opponent_p1_higher_passes",
         "score_gt_opponent_p1_lower_fails",
+        "shizuku_declining_payment_leaves_live_in_waitroom",
+        "shizuku_pay_score_energy_recovers_chosen_live",
+        "shizuku_turn_limit_blocks_second_activation_same_turn",
         "success_zone_group_draw_live_draws_one_for_a_mu_live_card",
-        "success_zone_group_draw_live_ignores_a_hasunosora_live_card",
-        "success_zone_group_draw_live_ignores_a_mu_member_card",
-        "success_zone_group_draw_live_ignores_an_empty_success_zone",
-        "sunny_passion_resolves_through_the_unit_field"
+        "success_zone_group_draw_live_ignores_a_hasunosora_live_card"
       ],
-      "covering_test_count": 30,
+      "covering_test_count": 33,
       "direct_tests": [
         "a_muren_card_matches_hasunosora_but_not_mus",
         "compound_dododo_hasunosora_on_stage_passes",
@@ -60523,9 +60531,12 @@
         "score_gt_opponent_equal_fails",
         "score_gt_opponent_p1_higher_passes",
         "score_gt_opponent_p1_lower_fails",
+        "shizuku_declining_payment_leaves_live_in_waitroom",
+        "shizuku_pay_score_energy_recovers_chosen_live",
+        "shizuku_turn_limit_blocks_second_activation_same_turn",
         "success_zone_group_draw_live_ignores_a_hasunosora_live_card"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

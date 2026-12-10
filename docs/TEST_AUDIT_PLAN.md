@@ -708,8 +708,10 @@ discard-2 -> recover heart06>=3-need live) closed by converting raw
 `execute_main_phase_action(UseAbility)` dispatch to the scanner-credited
 `activate_ability` helper — identical engine paths, all five branch
 assertions preserved (fire / below-threshold / Q209 cost-recycle /
-empty pool / multi-eligible pick). Baseline **44 → 43** (pending gate
-run). Dial pairing: `nico_bp5009_discard_cost` registered.
+empty pool / multi-eligible pick). Baseline **44 → 43**. Dial pairing:
+`nico_bp5009_discard_cost` measured priced incidence decline
+(0.500→0.472→0.361→0.153/game across doses 0/2/4/6; see
+`docs/ABILITY_DIALS.md`).
 
 **Cycle 70 result (2026-12-10):** idx 192 (`PL!-bp3-001` 穂乃果
 ライブ開始時 activate-one) closed by converting bare-pass walks with

@@ -48,6 +48,7 @@ pub mod self_to_waitroom_recover_live_q79_q123_test;
 pub mod self_to_waitroom_recover_member_own_card_is_candidate_test;
 pub mod self_to_waitroom_recover_member_q79_test;
 pub mod self_wait_discard_niji_live_recovery_test;
+pub mod shizuku_discard_pay_score_recover_live_test;
 pub mod success_score_live_pl_bp6_013_n_test;
 pub mod success_zone_revealed_members_pl_s_bp5_019_l_test;
 pub mod three_5yncri5e_live_pl_sp_bp7_019_n_test;
