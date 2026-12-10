@@ -7,6 +7,8 @@
 use crate::helpers::*;
 use rabuka_engine::ability::condition::ConditionContext;
 use rabuka_engine::ability::resolver::AbilityResolver;
+use rabuka_engine::game_state::Phase;
+use rabuka_engine::zones::MemberArea;
 fn advance_to_live_set(game: &mut TestGame) {
     for _ in 0..5 {
         game.pass();
@@ -337,4 +339,76 @@ fn landing_action_yeah_surplus_heart_applies_score_bonus() {
         1,
         "surplus heart >= 3 should apply +1 score to Landing action Yeah!!"
     );
+}
+
+// ====================================================================
+// Real winning-live walks (cycle 103): the surplus>=3 LiveSuccess
+// fires through performance + victory determination, not direct
+// resolver execution.
+// ====================================================================
+
+fn landing_walk(game: &mut TestGame, live: i16) -> i16 {
+    advance_to_live_set(game);
+    game.set_live_card(live);
+    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
+    game.pass();
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+    game.pass();
+    game.drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[0]);
+    // The LiveSuccess score bonus is transient in mods (cleared at live
+    // end) but durable in the performance snapshot: score - base_score.
+    for snap in &game.state.performance_snapshots {
+        for result in &snap.lives {
+            if result.card_id == live {
+                return i16::from(result.score) - i16::from(result.base_score);
+            }
+        }
+    }
+    0
+}
+
+#[test]
+fn landing_action_yeah_real_walk_surplus_three_grants_score() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    fill_decks_default(&mut game);
+    let live = game.id("PL!S-bp5-020-L");
+    game.assert_card_identity(live, "PL!S-bp5-020-L");
+    game.add_to_hand(live);
+    // Three heart-rich providers (02:3/04:2/05:2 each): supply 21 vs
+    // need 3 (04:1 + heart00:2) -> surplus far above 3.
+    for area in [MemberArea::LeftSide, MemberArea::Center, MemberArea::RightSide] {
+        let p = game.id("PL!S-sd1-001-SD");
+        game.add_to_stage(area, p);
+    }
+
+    let score_mod = landing_walk(&mut game, live);
+
+    assert_eq!(score_mod, 1, "surplus >= 3 on a real win -> +1 score");
+}
+
+#[test]
+fn landing_action_yeah_real_walk_surplus_below_three_no_score() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    fill_decks_default(&mut game);
+    let live = game.id("PL!S-bp5-020-L");
+    game.assert_card_identity(live, "PL!S-bp5-020-L");
+    game.add_to_hand(live);
+    // Blade-0 filler deck: yell reveals add no hearts, so surplus is
+    // purely supply-minus-need.
+    game.state.player1.main_deck.cards.clear();
+    let inert = game.id("PL!-bp6-001-P");
+    for _ in 0..20 {
+        game.state.player1.main_deck.cards.push(inert);
+    }
+    // One lean provider (01:1/04:1/05:2 = 4 hearts): performance passes
+    // (04:1 + heart00 flex 2), surplus = 4 - 3 = 1 < 3.
+    let p = game.id("PL!HS-PR-002-PR");
+    game.add_to_stage(MemberArea::Center, p);
+
+    let score_mod = landing_walk(&mut game, live);
+
+    assert_eq!(score_mod, 0, "surplus 1 < 3 -> no score bonus");
 }

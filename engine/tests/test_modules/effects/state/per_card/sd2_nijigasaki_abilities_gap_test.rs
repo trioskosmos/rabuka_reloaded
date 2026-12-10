@@ -19,6 +19,7 @@
 use crate::helpers::*;
 use crate::test_modules::support::bp7_wait_immunity_helpers::is_waited;
 use rabuka_engine::card::HeartColor;
+use rabuka_engine::game_state::Phase;
 use rabuka_engine::zones::MemberArea;
 
 // SD2 players under test (all 虹ヶ咲).
@@ -80,7 +81,7 @@ fn drive_to_live_start(g: &mut TestGame) {
     }
     g.set_live_card(live);
     g.pass();
-    g.pass();
+    g.advance_to_phase(Phase::FirstAttackerPerformance);
 }
 
 #[test]

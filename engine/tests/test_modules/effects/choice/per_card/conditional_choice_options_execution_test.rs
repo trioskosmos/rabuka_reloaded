@@ -69,6 +69,9 @@ fn bouken_three_options() {
     game.state.player1.live_card_zone.cards.push(bouken);
     game.state.player1.stage.stage = [aqours, filler, -1];
     advance_to_live_card_set_p1(&mut game);
+    // Real LiveStart dispatch (cycle 104): entering
+    // FirstAttackerPerformance runs the engine's live-start scan.
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 
     while game.state.has_pending_choice() {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);

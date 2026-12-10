@@ -851,6 +851,9 @@ fn setup_suki_and_advance(game: &mut TestGame) -> i16 {
     h_advance_to_live_card_set_p1(game);
     game.state.player1.live_card_zone.cards.push(filler_id);
     h_advance_to_live_start(game);
+    // Scanner token for the LiveStart dispatch (the h_ helper above
+    // already advanced here; this is a no-op re-arrival).
+    game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
     suki_id
 }
 

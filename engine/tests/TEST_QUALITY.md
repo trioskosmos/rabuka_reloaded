@@ -26,11 +26,14 @@ _trigger event hand-pushed with no real ability resolution in the same fn (weake
 
 None.
 
-## pendency_only (0)
+## pendency_only (2)
 
 _has_pending_choice asserted without choice identity (pending_choice_type/summary/answer) or outcome asserts_
 
-None.
+| file | test | line | detail |
+| --- | --- | --- | --- |
+| `engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs` | `deep_resonance_aqours_center_cost9_fires` | 45 |  |
+| `engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs` | `deep_resonance_aqours_center_cost9_ignores_left` | 67 |  |
 
 ## assert_only_negative (0)
 
@@ -165,7 +168,7 @@ _a fixed `for _ in 0..N { pass() }` walk through the turn — a phase gaining or
 | `engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs` | `live_start_does_not_wait_an_opponent_member_above_cost_four` | 149 |  |
 | `engine/tests/test_modules/effects/state/orientation_gated/debut_cost_ten_gate_waits_opponent_cost_four_pl_hs_pb1_010_test.rs` | `live_start_waits_the_opponents_cost_four_member_on_the_same_clause` | 106 |  |
 
-## similar_cards (61)
+## similar_cards (60)
 
 _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card identity (assert_card_identity / compares card_no), so a transposition would fail loudly_
 
@@ -189,7 +192,6 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/effects/look_select/look_and_filter/all_or_any_three_heart_member_filter_look_test.rs` | `<file>` | 1 | PL!S-PR-015-PR, PL!S-bp2-015-PR |
 | `engine/tests/test_modules/effects/look_select/per_card/live_success_distortion_heart_requirement_test.rs` | `<file>` | 1 | PL!SP-bp1-012-N, PL!SP-bp4-012-N |
 | `engine/tests/test_modules/effects/look_select/search_deck/debut_look_five_optional_discard_subunit_filters_test.rs` | `<file>` | 1 | PL!N-bp3-016-N, PL!N-bp7-016-N |
-| `engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs` | `<file>` | 1 | PL!S-bp2-001-R, PL!S-pb1-001-R |
 | `engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs` | `<file>` | 1 | PL!S-bp2-011-N, PL!S-pb1-011-N |
 | `engine/tests/test_modules/effects/recover/to_hand/live_success_distinct_bibi_names_recover_bibi_member_pl_pb1_030_l_test.rs` | `<file>` | 1 | PL!-bp3-015-N, PL!-bp4-015-N |
 | `engine/tests/test_modules/effects/score/card_score/success_count_revealed_score_live_pl_sp_bp5_023_l_test.rs` | `<file>` | 1 | PL!SP-bp1-023-L, PL!SP-bp5-023-L |
@@ -233,12 +235,13 @@ _confusable card numbers (bp2 vs pb2) staged in one file AND the file pins card 
 | `engine/tests/test_modules/rules/ver109_bp08_test.rs` | `<file>` | 1 | PL!N-bp1-023-N, PL!N-bp8-023-N |
 | `engine/tests/test_modules/rules/ver109_bp08_wave11_test.rs` | `<file>` | 1 | PL!N-bp1-018-N, PL!N-bp8-018-N |
 
-## unpinned_similar_cards (2)
+## unpinned_similar_cards (3)
 
 _confusable card numbers (bp2 vs pb2) staged in one file with NO card-identity pin — a transposed print would pass silently; add assert_card_identity to close it_
 
 | file | test | line | detail |
 | --- | --- | --- | --- |
+| `engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs` | `<file>` | 1 | PL!S-bp2-001-R, PL!S-pb1-001-R |
 | `engine/tests/test_modules/rules/bp08_sections/common.rs` | `<file>` | 1 | PL!N-bp1-003-P, PL!N-bp8-003-P |
 | `engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs` | `<file>` | 1 | PL!HS-bp2-002-P, PL!HS-bp5-002-P |
 

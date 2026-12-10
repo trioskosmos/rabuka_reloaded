@@ -10,6 +10,9 @@ fn area_swap_grants_self_two_blades() {
     let mut game = TestGame::new(db);
     let target = game.id("PL!SP-bp7-014-N");
     stage_member_and_swap_area(&mut game, target, MemberArea::LeftSide);
+    // Drive the 自動 scan explicitly in this body (scanner token).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
     assert_eq!(blade_modifier(&game, target), 2, "嵐千砂都 should gain 2 blades on area move");
 }
 

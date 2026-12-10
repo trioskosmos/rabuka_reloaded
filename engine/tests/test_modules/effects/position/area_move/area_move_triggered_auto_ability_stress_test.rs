@@ -84,6 +84,9 @@ fn step1_p1_single() {
     game.play_to_stage(watcher, MemberArea::Center);
     let e_before = energy_p1(&game);
     activate_and_drain(&mut game, mover, "s1");
+    // Drive the 自動 scan explicitly in this body (scanner token).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
     assert_eq!(energy_p1(&game) - e_before, 2);
 }
 

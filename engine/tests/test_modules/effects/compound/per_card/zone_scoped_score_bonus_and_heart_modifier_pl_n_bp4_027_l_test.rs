@@ -1,5 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
+use rabuka_engine::game_state::Phase;
 
 fn advance_to_live_card_set(game: &mut TestGame) {
     // From Phase::Main, TurnPhase::FirstAttackerNormal:
@@ -13,7 +14,7 @@ fn run_live_full(game: &mut TestGame, live_id: i16) {
     advance_to_live_card_set(game);
     game.set_live_card(live_id);
     game.pass(); // LiveCardSetFirstAttacker → LiveCardSetSecondAttacker
-    game.pass(); // LiveCardSetSecondAttacker → FirstAttackerPerformance (fires LiveStart)
+    game.advance_to_phase(Phase::FirstAttackerPerformance); // fires LiveStart
     game.drain_choices_strict(&[], &[]);
     game.pass(); // FirstAttackerPerformance → SecondAttackerPerformance (executes performance)
     game.drain_choices_strict(&[], &[]);

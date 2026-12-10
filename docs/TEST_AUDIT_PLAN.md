@@ -696,6 +696,23 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycles 99–112 result (2026-12-10):** batched close of idx 876
+(EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
+LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,
+new walk test), 951 (Deep Resonance synthetic→real walk), 952 (SUKI
+token in setup), 960 (Landing real walks added; snapshot score
+observable, inert-yell deck for the below-threshold case), 966 (Dia
+debut, new test), 969 (Bouken token), 981 (Mari debut, new test),
+1010 (Yoshiko debut, new test; optional-cost fodder), 1044 (Chisato
+token), 1065 (Kinako token). Baseline **15 → 1** (only idx1019
+Sumire yell watcher remains); suite **5422/0**; inventory clean;
+certification **68/68**. Fourteen dials registered (selectors
+verified unique, printed values match theory). Shiki dial measured:
+conditional draw invisible (flat Mei-present 17→19→21 over clean
+doses 1/2/4). Failures fixed en route were test bugs (group-string
+codepoint, deck arithmetic, prompt-chain handling, transient-modifier
+capture), classified in-file.
+
 **Cycle 98 result (2026-12-10):** idx 843 (`PL!HS-sd1-004` 百生吟子
 ab#1 常時 heart04 with a named character staged) closed with a new
 direct constant test (each named character positive, alone/unrelated

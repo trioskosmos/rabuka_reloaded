@@ -149,6 +149,16 @@ higher dose while ahead). Crediting is threshold/compressed — the
 0→1 step is flat (+1 play) — via Main pricing; live-success outcomes
 in staged-ahead episodes show no dose scaling (bonus rarely binding).
 
+### Measured: `shiki_bp1008_mei_bonus_draw_count` (2026-12-10) — conditional draw invisible
+
+Mei-present Shiki plays/game by bonus-draw dose: **0.236 → 0.264 →
+0.292** (doses 1/2/4; dose 0 anomalous — Mei-still debuts drew 2–7
+cards instead of 1, so only the 1→2→4 contrast is interpretable).
+Mei-absent control flat (35/35/32 of 72). Knob verified at doses
+1/2/4: Mei-present still-staged debuts net exactly `dose` cards
+(12/12, 13/13, 16/16). Flat incidence despite proven delivery → the
+conditional second draw is invisible to Main pricing (dododo class).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:

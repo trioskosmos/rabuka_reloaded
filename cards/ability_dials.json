@@ -648,6 +648,216 @@
       "theory": "GOAL (session directive, cycle idx 843): does named-present play incidence rise as the conditional heart04 count grows 0->4 (printed 1)? Theory (pre-run): present-split incidence rises if the conditional constant is credited; flat = character-conditional heart invisible (Wien-ahead class but name-gated)."
     },
     {
+      "id": "emotion_bp4027_score_per_success",
+      "card_no": "PL!N-bp4-027-L",
+      "ability": 0,
+      "path": ["effect", "actions", 0, "value"],
+      "doses": [0, 2, 4, 8],
+      "decks": ["101PNG", "108AM", "10CLZE", "10RYHJ", "10UDV", "116MY4"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: EMOTION sets/game (chosen SetLiveCard PL!N-BP4-027-*) per dose, split by EMOTION copies in success zone at set time if extractable (need +3/copy held). Control all live sets/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 876): does EMOTION set incidence with EMOTION copies already in success rise as per-copy score grows 0->8 (printed 2)? Theory (pre-run): incidence rises in the success-present split if the escalating score (net of +3 need/copy) is credited by the setter; flat = success-conditional score invisible."
+    },
+    {
+      "id": "ayumu_bp7013_azuna_draw_count",
+      "card_no": "PL!N-bp7-013-N",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["1082S4", "1QHJAY", "1UNDU4", "280TQ4", "39GJB", "3V6JX"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Required action-based extractor: Ayumu plays/game split by A·ZU·NA members staged at decision time (join cards.json unit), per dose; below-3 split is the dose-invariant control."
+      },
+      "theory": "GOAL (session directive, cycle idx 891): does Ayumu incidence with 3+ A·ZU·NA staged rise as the conditional draw grows 0->4 (printed 1)? Theory (pre-run): qualifying-split incidence rises if the conditional draw is credited; flat = group-conditional debut invisible (Shiki class)."
+    },
+    {
+      "id": "kanata_sd2006_live_start_blade_count",
+      "card_no": "PL!N-sd2-006-SD2",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["10UGP2", "10Y0CU", "11XX3W", "130ZJG", "14Q6DW", "16UP20"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Kanata plays/game (chosen PlayMemberToStage PL!N-SD2-006-*) per dose (optional self-wait cost held). Secondary: LiveStart pay rate when offered."
+      },
+      "theory": "GOAL (session directive, cycle idx 929): does Kanata staging rise as the LiveStart blade grant grows 0->6 (printed 2)? Theory (pre-run): incidence rises if the conditional blade (behind optional wait cost) is credited; flat = payoff invisible or cost-dominated at every dose."
+    },
+    {
+      "id": "ruby_pr041_debut_draw_count",
+      "card_no": "PL!S-PR-041-PR",
+      "ability": 0,
+      "path": ["effect", "effect_steps", 0, "actions", 1, "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["14HCS4", "18YPC8", "197GH", "19P5TS", "1ADS6L", "1G0EM"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Ruby plays/game (chosen PlayMemberToStage PL!S-PR-041-*) per dose, split by a live card present in either waitroom at debut if extractable. Control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 939): does Ruby play incidence rise as the debut draw grows 0->4 (printed 1, bottoming held)? Theory (pre-run): incidence rises if the choose-player bottom+draw line is credited; flat = modal debut invisible."
+    },
+    {
+      "id": "aozora_bp2025_live_start_blade_count",
+      "card_no": "PL!S-bp2-025-L",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["102AD", "11F2T", "11MUK", "12BTU", "12Y51", "12YNZ"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Aozora sets/game (chosen SetLiveCard PL!S-BP2-025-*) split by success-zone count >=2 at set time, per dose; below-2 split is the control."
+      },
+      "theory": "GOAL (session directive, cycle idx 946): does set incidence with 2+ success cards rise as the all-staged blade grant grows 0->6 (printed 2)? Theory (pre-run): qualifying-split incidence rises if the success-conditional team blade is credited; flat = zone-conditional LiveStart invisible."
+    },
+    {
+      "id": "deepresonance_bp3024_option0_blade_count",
+      "card_no": "PL!S-bp3-024-L",
+      "ability": 0,
+      "path": ["effect", "options", 0, "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["10ECC4", "10Q8RS", "10R9H", "10SFK", "10U8WC", "10V2JL"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Deep Resonance sets/game (chosen SetLiveCard PL!S-BP3-024-*) per dose. Secondary: option-0 chosen rate at its LiveStart prompt when center Aqours cost>=9 staged."
+      },
+      "theory": "GOAL (session directive, cycle idx 951): does set incidence rise as option-0's blade grant grows 0->6 (printed 2)? Theory (pre-run): incidence rises if the modal LiveStart payoff is credited by the setter; flat = modal LiveStart invisible."
+    },
+    {
+      "id": "suki_bp3025_chosen_blade_score",
+      "card_no": "PL!S-bp3-025-L",
+      "ability": 0,
+      "path": ["effect", "actions", 1, "value"],
+      "doses": [0, 1, 2, 3],
+      "decks": ["102AD", "106HV", "10BEX", "116U00", "1177B", "117AV"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: SUKI sets/game (chosen SetLiveCard PL!S-BP3-025-*) per dose. Secondary: score bonus taken rate (chosen member blade>=6) at its LiveStart pick."
+      },
+      "theory": "GOAL (session directive, cycle idx 952): does set incidence rise as the conditional score value grows 0->3 (printed 1)? Theory (pre-run): incidence rises if the pick-a-big-blade score line is credited; flat = conditional LiveStart score invisible."
+    },
+    {
+      "id": "landing_bp5020_surplus_score_value",
+      "card_no": "PL!S-bp5-020-L",
+      "ability": 0,
+      "path": ["effect", "actions", 1, "value"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["1035SG", "105MMJ", "108AM", "10N3CL", "10QDPE", "10SFK"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Landing sets/game (chosen SetLiveCard PL!S-BP5-020-*) per dose. Secondary: LiveSuccess bonus taken rate on wins (surplus>=3)."
+      },
+      "theory": "GOAL (session directive, cycle idx 960): does set incidence rise as the surplus-gated score value grows 0->4 (printed 1)? Theory (pre-run): incidence rises if surplus-conversion scoring is credited by the setter; flat = surplus-conditional LiveSuccess invisible."
+    },
+    {
+      "id": "dia_bp6013_debut_blade_count",
+      "card_no": "PL!S-bp6-013-N",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["105MMJ", "10NEYQ", "10Q7V", "11E3J0", "11GE3N", "11J82L"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Dia plays/game (chosen PlayMemberToStage PL!S-BP6-013-*) per dose. Control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 966): does Dia play incidence rise as the debut blade grant grows 0->6 (printed 2)? Theory (pre-run): incidence rises if the unconditional debut blade is credited; flat = debut blade invisible (printed-cost pricing only)."
+    },
+    {
+      "id": "bouken_bp6020_option1_heart02_count",
+      "card_no": "PL!S-bp6-020-L",
+      "ability": 0,
+      "path": ["effect", "options", 1, "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["10ECC4", "10XPXW", "116U00", "117D32", "1276V6", "12L9X2"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Bouken sets/game (chosen SetLiveCard PL!S-BP6-020-*) per dose. Secondary: option-1 chosen rate at its LiveStart choice."
+      },
+      "theory": "GOAL (session directive, cycle idx 969): does set incidence rise as option-1's baton-arrival heart02 grows 0->4 (printed 1)? Theory (pre-run): incidence rises if the modal baton-heart payoff is credited; flat = modal LiveStart invisible (951/952 class)."
+    },
+    {
+      "id": "mari_bp7017_bottom_heart_count",
+      "card_no": "PL!S-bp7-017-N",
+      "ability": 0,
+      "path": ["effect", "actions", 1, "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["11VVJ4", "13ATEU", "16TC0L", "16URX2", "17HVQ8", "18RPGQ"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Mari plays/game (chosen PlayMemberToStage PL!S-BP7-017-*) per dose. Secondary: bottom-card cost>=10 rate at her debuts (deck-bottom composition is dose-invariant)."
+      },
+      "theory": "GOAL (session directive, cycle idx 981): does Mari incidence rise as the conditional heart grant grows 0->6 (printed 2 across heart02+05)? Theory (pre-run): incidence rises if the bottom-revealed heart payoff is credited; flat = deck-order-conditional debut invisible."
+    },
+    {
+      "id": "yoshiko_sd1006_deploy_count",
+      "card_no": "PL!S-sd1-006-SD",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 3],
+      "decks": ["10R9H", "10V2JL", "11VGH", "12E8N", "12GNRN", "12R1G"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Yoshiko plays/game (chosen PlayMemberToStage PL!S-SD1-006-*) per dose (optional discard cost held). Secondary: waitroom-deploy completions per debut."
+      },
+      "theory": "GOAL (session directive, cycle idx 1010): does Yoshiko incidence rise as the free-deploy count grows 0->3 (printed 1)? Theory (pre-run): incidence rises if the waitroom-deploy line is credited net of its optional discard cost; flat = deploy invisible or cost-dominated."
+    },
+    {
+      "id": "chisato_bp7014_areamove_blade_count",
+      "card_no": "PL!SP-bp7-014-N",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["1FNFEL", "1P0KMJ", "1QHW5W", "1RB2XS", "1SQCWU", "1TVGFW"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Chisato plays/game and her area-move events/game per dose. Control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 1044): does Chisato staging/move incidence rise as the area-move blade grant grows 0->6 (printed 2)? Theory (pre-run): incidence rises if the move-triggered blade is credited; flat = watcher invisible (775 class, same family)."
+    },
+    {
+      "id": "kinako_pb2028_areamove_energy_count",
+      "card_no": "PL!SP-pb2-028-N",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["109B4C", "11JTZ2", "12WHA8", "15R1V", "15W98C", "1AU4J4"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Kinako plays/game and own-Main-phase area-move events/game per dose (tempo value = energy activated). Control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 1065): does Kinako staging/move incidence rise as the area-move energy activation grows 0->6 (printed 2)? Theory (pre-run): incidence rises if tempo refund is credited in Main pricing; flat = watcher invisible despite direct resource value."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
