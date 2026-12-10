@@ -1,5 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
+use rabuka_engine::game_state::Phase;
 use rabuka_engine::zones::MemberArea;
 
 fn fill_decks(game: &mut TestGame, filler: i16) {
@@ -148,38 +149,36 @@ fn bp3_001_live_start_activates_one_chosen_member() {
     game.drain_choices();
 
     game.state.player1.hand.cards.push(live_card);
-    advance_to_live_card_set(&mut game);
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
-
-    // Two passes out of LiveCardSet: P1 refills +1 (the set live), then
-    // ライブ開始時 fires. Activate-one draws nothing.
     let hand_before = game.state.player1.hand.cards.len();
     let p1_zone = game.state.player1.live_card_zone.cards.len();
-    game.pass();
-    game.pass();
+    // ライブ開始時 is scanned on entry to FirstAttackerPerformance; the
+    // arrival prompt is handed to the caller. The activate-one prompt
+    // draws nothing beyond the live-zone refill.
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 
-    // The live-start fires via the auto queue: accept the ability, then
-    // choose WHICH member to activate ("1人まで" → SelectCard, skippable).
-    let mut safety = 0;
-    while game.has_pending_choice() && safety < 30 {
-        safety += 1;
-        match game.pending_choice_type().as_deref() {
-            Some("SelectAutoAbility") => game.select_indices(&[0]),
-            Some("SelectCard") => {
-                assert!(
-                    matches!(
-                        game.get_pending_choice(),
-                        Choice::SelectCard { ref zone, allow_skip, .. }
-                            if zone == "stage" && *allow_skip,
-                    ),
-                    "expected skippable stage SelectCard, got {}",
-                    game.pending_choice_summary()
-                );
-                game.select_indices(&[0]);
-            }
-            _ => panic!("unreachable: no other prompt kind is expected here"),
-        }
+    // Accept the auto ability if ordering is offered, then choose WHICH
+    // member to activate ("1人まで" → SelectCard, skippable).
+    if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
+        game.select_indices(&[0]);
     }
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "expected the activate-one stage SelectCard on arrival"
+    );
+    assert!(
+        matches!(
+            game.get_pending_choice(),
+            Choice::SelectCard { ref zone, allow_skip, .. }
+                if zone == "stage" && *allow_skip,
+        ),
+        "expected skippable stage SelectCard, got {}",
+        game.pending_choice_summary()
+    );
+    game.select_indices(&[0]);
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(sleeper),
@@ -217,21 +216,22 @@ fn bp3_001_live_start_can_skip_activation() {
     game.drain_choices();
 
     game.state.player1.hand.cards.push(live_card);
-    advance_to_live_card_set(&mut game);
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
-    game.pass();
-    game.pass();
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
 
-    // Decline every optional prompt ("1人まで" = may choose zero).
-    let mut safety = 0;
-    while game.has_pending_choice() && safety < 30 {
-        safety += 1;
-        if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
-            game.select_indices(&[0]);
-        } else {
-            game.select_indices(&[]);
-        }
+    // Accept the auto ability if ordering is offered, then decline the
+    // activation pick ("1人まで" = may choose zero).
+    if game.pending_choice_type().as_deref() == Some("SelectAutoAbility") {
+        game.select_indices(&[0]);
     }
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "expected the activate-one stage SelectCard on arrival"
+    );
+    game.select_indices(&[]);
+    game.drain_choices_strict(&[], &[]);
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(sleeper),

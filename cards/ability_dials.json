@@ -209,6 +209,25 @@
       "theory": "GOAL (session directive, cycle idx 165): lowering the energy threshold (12->6) makes the +3 blades live in more states; if the evaluator credits constant blades, Ren play/set incidence should rise as threshold falls (dose 6 highest). Flat = constant blades invisible to Main/live-set pricing (same blindness class as dododo). Printed threshold 10 is the reference point. Ren play incidence is also the control for her debut energy-placement value (dose-invariant)."
     },
     {
+      "id": "honoka_bp3001_activate_count",
+      "card_no": "PL!-bp3-001-P",
+      "ability": 1,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 3],
+      "decks": ["107T6", "10LM8", "10SYM", "110MY", "112LJ", "113XV"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["FirstAttackerPerformance", "SecondAttackerPerformance"],
+        "kinds": ["SelectCard"],
+        "zone": "stage",
+        "bucket": "none",
+        "note": "Pooled metric; dose delta is the signal (only Honoka's activate count mutates). Count>1 prompts multi-pick (continuation prompts inflate takes) — report episode-level via first-prompt-per-live-start if possible."
+      },
+      "theory": "GOAL (session directive, cycle idx 192): activating a waited member at LiveStart (printed count=1, 'up to 1') restores a blade/heart contributor for this live and re-enables its blades. Theory (pre-run): take-rate should be high at printed dose when a waited member exists (free value), and incidence of Honoka lives set should rise with count IF the live-set evaluator credits the activation; flat take/incidence across 0..3 = activation invisible to set/performance pricing (dododo class). Note the prompt only exists when a waited member is staged, so denominators stay small."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

@@ -696,6 +696,16 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 70 result (2026-12-10):** idx 192 (`PL!-bp3-001` 穂乃果
+ライブ開始時 activate-one) closed by converting bare-pass walks with
+soft-guard prompt loops to named-phase arrival
+(`FirstAttackerPerformance`) with explicit kind assertions — fire and
+skip branches preserved, assertions strengthened (hand-delta pin).
+Baseline **45 → 44** (pending gate run). Dial pairing:
+`honoka_bp3001_activate_count` registered. Hanamaru dial measured:
+pool valued at printed dose, widened to ≤4 still valued, saturated
+by ≤6 (see `docs/ABILITY_DIALS.md`).
+
 **Cycle 69 result (2026-12-10):** idx 165 (`PL!SP-bp4-005` 恋 常時
 +3 blades at >=10 energy) closed with token-inline constant branches:
 grant at 10, boundary 9, revocation below threshold, off-stage.

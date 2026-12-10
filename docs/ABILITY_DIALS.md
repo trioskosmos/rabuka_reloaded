@@ -79,6 +79,26 @@ Honoka's chain blindness but in the live-set evaluator. (Runner's
 built-in pending-choice metric reads empty for set decisions; the
 extractor pattern lives in the dial output dir.)
 
+### Measured: `ren_bp4005_energy_threshold_blades` (2026-12-10) — constant blades credited
+
+Threshold sweep 6/8/10/12 (printed 10), action-based extraction:
+Ren plays/game 1.04 → 1.00 → 0.86 → 0.82 and chosen-share of
+offered-as-playable decisions 65.2% → 58.1% → 50.0% → 48.4% — monotone
+in threshold in every deck, control flat (~14.7 plays/game), `blade_mod`
+verified =3 exactly when energy ≥ dose (2,399/2,402 observations).
+The evaluator credits constant blades; NOT dododo-blind.
+
+### Measured: `hanamaru_bp7007_recover_cost_limit` (2026-12-10) — pool valued, saturates at 4
+
+Activator-attributed recover episodes: dose 0 emits no prompt
+(mechanical); take-rate is 100% at every dose ≥2 (`allow_skip=false` —
+non-informative). The signal is incidence/coverage/composition:
+coverage 87.7% → 98.4% → 98.4%, mean candidate pool 5.76 → 11.38 →
+11.65, picks at dose 4 majority cost-4 (37 vs 24 cost-2), zero cost-5/6
+picks at dose 6, plays/game 0.69 → 0.79 → 0.86 → 0.88. Pool valued at
+the printed dose, still valued widened to ≤4, saturated by ≤6 — not
+followup-blind (named-character deploy carries the early rise).
+
 ### Measured: `dia_bp6004_topdeck_heart_count` (2026-12-10) — saturates at printed dose
 
 Pooled FirstAttackerPerformance live-zone SelectCard take-rate by heart
