@@ -26,7 +26,9 @@ OUTROOT = r'C:\Users\trios\AppData\Local\Temp\opencode\dials'
 BACKUP = r'C:\Users\trios\AppData\Local\Temp\opencode\dials_backup'
 DOSE_TARGET = 'C:/Users/trios/AppData/Local/Temp/rabuka_dose_target'
 FILES = ['cards/abilities.json', 'cards/build/abilities.bin.z', 'cards/build/abilities.bin',
-         'cards/build/abilities_gen.rs', 'cards/build/generation_manifest.json']
+         'cards/build/abilities_gen.rs', 'cards/build/abilities_strings.bin',
+         'cards/build/bytecode_data.c', 'engine/src/ability/abilities_gen.rs',
+         'platforms/snes/bytecode_data.c', 'cards/build/generation_manifest.json']
 
 def sha(p):
     return hashlib.sha256(open(p, 'rb').read()).hexdigest()[:16]
