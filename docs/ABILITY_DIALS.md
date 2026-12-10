@@ -247,6 +247,19 @@ dose in 113/113; sub-3 gross 0 in 162/162; engine counts Ayumu
 herself toward the 3). The group-conditional debut draw is credited
 by Main pricing — not the Shiki invisible class.
 
+### Measured: `emotion_bp4027_score_per_success` (2026-12-10) — credited pattern (attempt 2, worktree)
+
+EMOTION episodes/game by per-copy score dose: **2.472 → 2.875 →
+3.042 → 3.264** (doses 0/2/4/8). The success-conditional pattern
+holds: at exactly 1 EMOTION copy in success, incidence climbs
+.3212→.5563, far outpacing the bucket-0 control (.2703→.3171);
+b1 take-rate .638→.913. Bucket-2 is 1 episode/dose (unreadable).
+Knob live at decision level (24/24 distinct traces; first divergence
+is a chosen-only diff); per-copy snapshot adjustments are not
+serialized in audits, so scaling rests on divergence + differential
+response. (Attempt 1 died on the llcg WIP compile break in the main
+tree; attempt 2 completed clean in a seeded worktree.)
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
