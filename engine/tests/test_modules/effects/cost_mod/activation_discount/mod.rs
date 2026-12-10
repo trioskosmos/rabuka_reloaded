@@ -7,6 +7,7 @@ pub mod hand_card_count_play_cost_reduction_test;
 pub mod hand_size_play_cost_reduction_zero_floor_test;
 pub mod per_unit_member_cost_reduction_q249_test;
 pub mod play_time_three_named_member_discard_cost_ten_test;
+pub mod rin_self_cost_discount_lily_white_success_test;
 pub mod shuffle_waitroom_members_optional_play_discount_test;
 pub mod success_zone_group_member_play_discount_test;
 pub mod success_zone_high_cost_group_deploy_discount_test;

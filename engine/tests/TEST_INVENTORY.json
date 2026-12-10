@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T03:06:59.659233+00:00",
+  "generated_at": "2026-12-10T03:13:18.147511+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1221,
-  "n_tests": 5369,
+  "n_files": 1222,
+  "n_tests": 5374,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1058,
+  "trigger_driven_count": 1059,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1058,
+  "behavioural_count": 1059,
   "trigger_path_gaps": {
-    "333": [
-      "PL!-pb1-014/常時"
-    ],
     "337": [
       "PL!-pb1-017/登場"
     ],
@@ -1530,7 +1527,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5369,
+  "n_test_fns_parsed": 5374,
   "abilities": [
     {
       "idx": 0,
@@ -29541,15 +29538,18 @@
       "base": "PL!-pb1-014",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/conditional_self_reduction_payment_test.rs",
+        "engine/tests/test_modules/effects/cost_mod/activation_discount/rin_self_cost_discount_lily_white_success_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/integration/multi_card/sumire_wien_yell_no_blade_gain_through_real_live_test.rs",
         "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_gain_heart06_or_heart03_test.rs",
@@ -29589,12 +29589,17 @@
         "energy_zone_capacity_handled",
         "hanamaru_score_icon_filter"
       ],
-      "covering_test_count": 101,
+      "covering_test_count": 106,
       "direct_tests": [
         "lovepeace_q150_self_hearts_greater_than_opponent_score_plus_1",
         "performance_pipeline_blade_yell_heart_score",
+        "rin_discount_revokes_when_success_card_removed",
+        "rin_no_discount_with_non_lily_white_success_card",
+        "rin_no_discount_without_success_zone_card",
         "rin_play_pays_full_cost_without_lilywhite_in_success_zone",
         "rin_play_pays_minus_two_with_lilywhite_live_in_success_zone",
+        "rin_self_discount_live_with_lily_white_in_success_zone",
+        "rin_staged_copy_carries_no_hand_discount",
         "rin_staged_copy_does_not_stack_with_hand_copy_reduction",
         "the_blade_heart_fixtures_are_what_the_clause_assumes",
         "yell_blade_blocks_both_watchers_and_no_blade_grants_each_individually",
@@ -29604,7 +29609,7 @@
         "yell_three_members_with_blade_hearts_does_not_gain_all_heart_modifier",
         "yell_with_blade_heart_grants_neither_heart06_nor_heart03"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -60481,6 +60486,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/cost_mod/activation_discount/rin_self_cost_discount_lily_white_success_test.rs",
         "engine/tests/test_modules/effects/draw/flat/success_zone_group_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/energy/place/live_success_score_lead_hasunosora_wait_energy_test.rs",
         "engine/tests/test_modules/effects/energy/place/score_condition_integration_test.rs",
@@ -60507,20 +60513,20 @@
         "optional_discard_look_five_no_unit_match_skips_selection",
         "optional_discard_look_five_selects_unit_live_q82_bp1_023",
         "optional_discard_look_five_selects_unit_live_q82_pr_012",
+        "rin_discount_revokes_when_success_card_removed",
+        "rin_no_discount_with_non_lily_white_success_card",
+        "rin_no_discount_without_success_zone_card",
         "rin_score_condition_at_exactly_6",
         "rin_score_condition_below_then_above",
         "rin_score_condition_no_cards",
+        "rin_self_discount_live_with_lily_white_in_success_zone",
+        "rin_staged_copy_carries_no_hand_discount",
         "score_comparison_without_operator_always_passes",
         "score_gt_opponent_equal_fails",
         "score_gt_opponent_p1_higher_passes",
-        "score_gt_opponent_p1_lower_fails",
-        "shizuku_declining_payment_leaves_live_in_waitroom",
-        "shizuku_pay_score_energy_recovers_chosen_live",
-        "shizuku_turn_limit_blocks_second_activation_same_turn",
-        "success_zone_group_draw_live_draws_one_for_a_mu_live_card",
-        "success_zone_group_draw_live_ignores_a_hasunosora_live_card"
+        "score_gt_opponent_p1_lower_fails"
       ],
-      "covering_test_count": 33,
+      "covering_test_count": 38,
       "direct_tests": [
         "a_muren_card_matches_hasunosora_but_not_mus",
         "compound_dododo_hasunosora_on_stage_passes",
@@ -60531,6 +60537,7 @@
         "live_success_ahead_without_hasunosora_member_places_nothing",
         "live_success_tied_score_with_hasunosora_member_places_nothing",
         "optional_discard_look_five_selects_unit_live_q82_bp1_023",
+        "rin_no_discount_with_non_lily_white_success_card",
         "score_gt_opponent_equal_fails",
         "score_gt_opponent_p1_higher_passes",
         "score_gt_opponent_p1_lower_fails",
@@ -60539,7 +60546,7 @@
         "shizuku_turn_limit_blocks_second_activation_same_turn",
         "success_zone_group_draw_live_ignores_a_hasunosora_live_card"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 17,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

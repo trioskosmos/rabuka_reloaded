@@ -696,6 +696,13 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 75 result (2026-12-10):** idx 333 (`PL!-pb1-014` 凛 常時
+self-cost -2 with lily-white in success zone) closed with token-inline
+constant branches: condition met (-2 + compute 13), empty success zone,
+non-lily-white success card, revocation, staged-copy owner-zone gate.
+Baseline **39 → 38** (pending gate run). Dial pairing:
+`rin_pb1014_self_discount_value` registered.
+
 **Cycle 74 result (2026-12-10):** idx 321 (`PL!-pb1-003` ことり 登場
 self-wait -> energy per Printemps) closed by converting synthetic
 `trigger_auto_ability` dispatch to real `play_to_stage` debuts: decline,

@@ -288,6 +288,21 @@
       "theory": "GOAL (session directive, cycle idx 321): does the bot pay Kotori's self-wait cost, and does take-rate rise as energy-per-Printemps grows 0->4? Printed 1. Theory (pre-run): at dose 0 paying waits Kotori for nothing, so take should collapse toward decline if the evaluator prices the followup; at printed 1 take should be high when Printemps are staged; widening saturates once energy stops binding. Flat take across doses = consequence-blind clicking (pay always/never regardless of payoff)."
     },
     {
+      "id": "rin_pb1014_self_discount_value",
+      "card_no": "PL!-pb1-014-R",
+      "ability": 0,
+      "path": ["effect", "value"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["127FBE", "13PNF", "14R0J", "167VC", "16S7Q", "1794J"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "STOCK RUNNER METRIC BLIND (constant raises no prompt). Required action-based extractor: Rin plays/game (PlayMemberToStage of PL!-PB1-014-*) split by whether own success zone holds a lily-white card at decision time (view.own.success), per dose; control = all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 333): does Rin play incidence in lily-white-success states rise as the self-discount grows 0->6? Printed 2 (cost 15->13). Theory (pre-run): incidence rises 0->2 and saturates if effective cost is credited by Main pricing (Himeno/Chika precedent: self-cost discounts ARE priced via compute_play_cost); flat = printed-cost pricing. Split by success-zone state isolates the conditional part."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
