@@ -485,6 +485,17 @@ k=2 then saturates (leaf hand-value compression). The chain arm
 itself measured neutral-to-negative in paired A/B and stays OFF —
 this dial explains why it was needed, not that it should ship.
 
+### Measured: `pay_energy_blades` (2026-12-10) — inert in sampled decks (blocked)
+
+Rerun verdict: **no crossing readable**. Traces and CSVs are
+byte-identical across doses 0–4 in all 3 decks (exe hashes differ,
+behaviour does not; blade_mod delta = 0 on every paid offer), and
+none of the 6 pooled "Pay 1 energy" prompts is attributable to the
+dial's 18-card shared ability (0/6 with a dial-source member staged).
+The flat 100% pay-rate measures a generic optional-cost prompt, not
+the price of active energy for +N blades. A usable rerun needs decks
+where a dial-source member actually reaches its LiveStart pay prompt.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
