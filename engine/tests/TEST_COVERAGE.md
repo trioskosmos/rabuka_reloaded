@@ -25,9 +25,9 @@ A card with multiple abilities counts as **covered** if *any* is touched; the tr
 - **Distinct cards (base identity):** 904
 - **Cards referenced in tests (L0):** 904 / 904  (904/904)
 - **Abilities on a referenced card (legacy L0):** 1097 / 1097
-- **Abilities whose own trigger is driven by a direct test:** 1057 / 1097  (1057/1097)
+- **Abilities whose own trigger is driven by a direct test:** 1058 / 1097  (1058/1097)
 - **Abilities asserted in a DIRECT test:** 1097 / 1097  (1097/1097)
-- **Behaviourally covered (driven + asserted + referenced):** 1057 / 1097  (1057/1097)
+- **Behaviourally covered (driven + asserted + referenced):** 1058 / 1097  (1058/1097)
 - **Depth (inferred, file-level — legacy):** L2: 86, L2+choice: 1011
 
 The legacy depth ladder credits an `assert` anywhere in a covering FILE, so a card used only as fodder can still read `L2+choice`. Use the per-ability trigger-driven / behavioural numbers above when judging whether a card's own printed behaviour is tested.
@@ -146,11 +146,10 @@ _None — every ability's card is referenced by at least one test._
 
 ## Trigger-path gap (referenced but never dispatched)
 
-40 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
+39 abilities have a card that appears in a test file but no direct test that dispatches their printed trigger — they are typically stage/hand/discard fodder for another card's test. This list is a ratchet (`engine/tests/TRIGGER_PATH_BASELINE.json`); it may only shrink.
 
 | Ability | Condition | Depth | Tests | Text |
 |---|---|---|---|---|
-| `PL!-pb1-003` | none | L2+choice | 3/3 | {{toujyou.png/登場}}このメンバーをウェイトにしてもよい：自分のステージにいる『Printemps』のメンバー1人につき、エネルギーを1枚アクティブにする。 |
 | `PL!-pb1-014` | group_condition | L2+choice | 12/101 | {{jyouji.png/常時}}自分の成功ライブカード置き場に『lily white』のカードがある場合、手札にあるこのメンバーカードのコストは2減る。 |
 | `PL!-pb1-017` | none | L2+choice | 2/2 | {{toujyou.png/登場}}このメンバーをウェイトにしてもよい：カードを1枚引く。その後、このメンバーが『Printemps』のメンバーからバトンタッチして登場していないかぎり、手札を1枚控え室に置く。 |
 | `PL!N-bp5-014` | none | L2+choice | 9/14 | {{kidou.png/起動}}{{turn1.png/ターン1回}}{{icon_energy.png/E}}{{icon_energy.png/E}}手札を1枚控え室に置く：自分の控え室から『虹ヶ咲』のライブカードを |

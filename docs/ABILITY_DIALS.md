@@ -91,6 +91,23 @@ all-dials run and briefly mutated `cards/abilities.json`; it restored
 byte-exact itself and the real run overlapped nothing. The Ceras dial
 launched during that window refused cleanly on the dirty guard.)
 
+### Measured: `eri_bp8002_heart_limit` (2026-12-10) — direction confirmed, partial blindness residue
+
+Pay-rate by heart-limit dose: **43% → 89% → 97% → 97%** (doses
+0/4/8/12; refined attribution agrees). The evaluator prices legal-
+victim availability and saturates once all staged opponents qualify —
+but at limit 0 (no legal victim exists) it still pays 43–46% of
+offers: a consequence-blind residue remains. Only 2 of 6 decks
+contain Eri; denominators thin (26–39 offers/dose).
+
+### Measured: `ceras_bp5007_peer_blade_count` (2026-12-10) — credited, no saturation at printed dose
+
+Ceras plays/game by blade dose: **0.57 → 0.78 → 0.85 → 1.00**
+(doses 0/2/4/6), grant-live share 86.7% → 95.9%, control flat
+(~15.8). `blade_mod` verified = dose with peer / 0 without.
+Peer-conditional constant is credited (Ren precedent), largest step
+at the printed 0→2, still rising past it — not dododo-blind.
+
 ### Measured: `honoka_bp3001_activate_count` (2026-12-10) — flat ceiling, incidence carries the signal
 
 Stage-SelectCard take-rate in Performance is 100% at every dose

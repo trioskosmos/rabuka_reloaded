@@ -273,6 +273,21 @@
       "theory": "GOAL (session directive, cycle idx 309): does the bot pay the deck-bottom offer, and does the victim pool widening (heart limit 0/4/8/12) change take/incidence? Printed limit 4. Theory (pre-run): at limit 0 no legal victim exists (payoff empty) so take should collapse toward decline if the evaluator prices the consequence; at printed 4 take should be common when a <=4-heart opponent is staged; widening to 8/12 saturates once all staged opponents qualify. Flat take across limits = consequence-blind clicking (pay always/never regardless of whether a legal wait exists)."
     },
     {
+      "id": "kotori_pb1003_self_wait_energy_per_printemps",
+      "card_no": "PL!-pb1-003-R",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["104A6", "107KKS", "10WV6", "131RB", "13F0WG", "1426R"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary readout needs activator attribution: SelectTarget conditional_optional offers immediately following a PL!-PB1-003 PlayMemberToStage (pay=yes action index 1 in options [Skip, Pay] per generated actions), take-rate per Kotori debut. Stock pooled metric secondary."
+      },
+      "theory": "GOAL (session directive, cycle idx 321): does the bot pay Kotori's self-wait cost, and does take-rate rise as energy-per-Printemps grows 0->4? Printed 1. Theory (pre-run): at dose 0 paying waits Kotori for nothing, so take should collapse toward decline if the evaluator prices the followup; at printed 1 take should be high when Printemps are staged; widening saturates once energy stops binding. Flat take across doses = consequence-blind clicking (pay always/never regardless of payoff)."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T02:57:36.740254+00:00",
+  "generated_at": "2026-12-10T03:06:59.659233+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1057,
+  "trigger_driven_count": 1058,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1057,
+  "behavioural_count": 1058,
   "trigger_path_gaps": {
-    "321": [
-      "PL!-pb1-003/登場"
-    ],
     "333": [
       "PL!-pb1-014/常時"
     ],
@@ -28829,10 +28826,12 @@
       "base": "PL!-pb1-003",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,

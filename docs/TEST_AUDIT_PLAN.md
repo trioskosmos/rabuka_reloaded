@@ -696,6 +696,17 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 74 result (2026-12-10):** idx 321 (`PL!-pb1-003` ことり 登場
+self-wait -> energy per Printemps) closed by converting synthetic
+`trigger_auto_ability` dispatch to real `play_to_stage` debuts: decline,
+pay (+3 with filler+peer+self all Printemps-unit), duplicate-instance
+counting. Note the offer's generated actions are pay-first — numeric
+`select_option(1)` silently declines this gate class. Baseline
+**40 → 39** (pending gate run). Dial pairing:
+`kotori_pb1003_self_wait_energy_per_printemps` registered. Eri dial
+measured: pay-rate 43%→89%→97%→97% by heart-limit dose (partial
+consequence-blind residue at limit 0).
+
 **Cycle 73 result (2026-12-10):** idx 309 (`PL!-bp8-002` 絵里 自動
 leaves-stage deck-bottom offer -> wait <=4-original-hearts opponent)
 closed with a real baton-departure walk (pay boundary-4 / decline /
