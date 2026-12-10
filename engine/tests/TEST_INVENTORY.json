@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T01:11:57.983505+00:00",
+  "generated_at": "2026-12-10T01:27:28.968122+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1215,
-  "n_tests": 5341,
+  "n_files": 1216,
+  "n_tests": 5346,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1047,
+  "trigger_driven_count": 1048,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1047,
+  "behavioural_count": 1048,
   "trigger_path_gaps": {
-    "132": [
-      "PL!S-bp3-003/登場"
-    ],
     "136": [
       "PL!S-bp5-001/常時"
     ],
@@ -1563,7 +1560,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5341,
+  "n_test_fns_parsed": 5346,
   "abilities": [
     {
       "idx": 0,
@@ -13744,18 +13741,25 @@
       "base": "PL!S-bp3-003",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/characterization/bp7_character_name_condition_test.rs",
+        "engine/tests/test_modules/effects/draw/debut_live_discard_draw_three_test.rs",
         "engine/tests/test_modules/jidou/yell/live_success_from_yell_reveal/live_success_no_blade_heart_or_two_excess_hearts_scores_four_test.rs"
       ],
       "covering_tests": [
+        "debut_declining_live_discard_draws_nothing",
+        "debut_multi_live_filtered_indices_include_only_lives",
+        "debut_paying_live_discard_draws_three_seeded_cards",
+        "debut_with_no_live_in_hand_offeres_no_prompt",
         "mari_bottom_dia_added_to_hand",
         "mari_bottom_kanan_added_to_hand",
         "mari_bottom_suimire_stays_in_waitroom",
@@ -13763,15 +13767,21 @@
         "mari_skip_optional_discard_moves_nothing",
         "miracle_wave_q182_excess_heart_score_4",
         "miracle_wave_when_both_conditions_are_false_the_printed_score_stands",
-        "miracle_wave_zero_revealed_cards_satisfies_the_no_blade_heart_condition_q182"
+        "miracle_wave_zero_revealed_cards_satisfies_the_no_blade_heart_condition_q182",
+        "staged_without_debut_draws_nothing"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 13,
       "direct_tests": [
+        "debut_declining_live_discard_draws_nothing",
+        "debut_multi_live_filtered_indices_include_only_lives",
+        "debut_paying_live_discard_draws_three_seeded_cards",
+        "debut_with_no_live_in_hand_offeres_no_prompt",
         "mari_does_not_grab_other_discard_match",
         "miracle_wave_when_both_conditions_are_false_the_printed_score_stands",
-        "miracle_wave_zero_revealed_cards_satisfies_the_no_blade_heart_condition_q182"
+        "miracle_wave_zero_revealed_cards_satisfies_the_no_blade_heart_condition_q182",
+        "staged_without_debut_draws_nothing"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -13808,9 +13818,14 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/characterization/bp7_character_name_condition_test.rs",
+        "engine/tests/test_modules/effects/draw/debut_live_discard_draw_three_test.rs",
         "engine/tests/test_modules/jidou/yell/live_success_from_yell_reveal/live_success_no_blade_heart_or_two_excess_hearts_scores_four_test.rs"
       ],
       "covering_tests": [
+        "debut_declining_live_discard_draws_nothing",
+        "debut_multi_live_filtered_indices_include_only_lives",
+        "debut_paying_live_discard_draws_three_seeded_cards",
+        "debut_with_no_live_in_hand_offeres_no_prompt",
         "mari_bottom_dia_added_to_hand",
         "mari_bottom_kanan_added_to_hand",
         "mari_bottom_suimire_stays_in_waitroom",
@@ -13818,15 +13833,21 @@
         "mari_skip_optional_discard_moves_nothing",
         "miracle_wave_q182_excess_heart_score_4",
         "miracle_wave_when_both_conditions_are_false_the_printed_score_stands",
-        "miracle_wave_zero_revealed_cards_satisfies_the_no_blade_heart_condition_q182"
+        "miracle_wave_zero_revealed_cards_satisfies_the_no_blade_heart_condition_q182",
+        "staged_without_debut_draws_nothing"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 13,
       "direct_tests": [
+        "debut_declining_live_discard_draws_nothing",
+        "debut_multi_live_filtered_indices_include_only_lives",
+        "debut_paying_live_discard_draws_three_seeded_cards",
+        "debut_with_no_live_in_hand_offeres_no_prompt",
         "mari_does_not_grab_other_discard_match",
         "miracle_wave_when_both_conditions_are_false_the_printed_score_stands",
-        "miracle_wave_zero_revealed_cards_satisfies_the_no_blade_heart_condition_q182"
+        "miracle_wave_zero_revealed_cards_satisfies_the_no_blade_heart_condition_q182",
+        "staged_without_debut_draws_nothing"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 8,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19806,6 +19827,7 @@
         "engine/tests/test_modules/effects/deck_order/restore/s_bp2_021_live_success_test.rs",
         "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs",
         "engine/tests/test_modules/effects/draw/conditional/score_or_revealed_live_pl_sp_pb2_004_r_test.rs",
+        "engine/tests/test_modules/effects/draw/debut_live_discard_draw_three_test.rs",
         "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/draw/flat/debut_draw_two_discard_two_pl_n_pr_005_shizuku_test.rs",
         "engine/tests/test_modules/effects/draw/flat/live_success_compare_revealed_draw_behaviour_test.rs",
@@ -19951,7 +19973,7 @@
         "audit_additive_modifier_can_cause_failure",
         "audit_additive_modifier_stacks_on_base"
       ],
-      "covering_test_count": 1045,
+      "covering_test_count": 1050,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19984,7 +20006,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 491,
+      "direct_test_count": 492,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

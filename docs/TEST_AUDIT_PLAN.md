@@ -696,6 +696,15 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 65 result (2026-12-10):** idx 132 (`PL!S-bp3-003` 果南 登場)
+closed as a no-real-debut fodder artifact. New real-debut file pins
+pay (exact 3 seeded draws, live-only offer), decline, no-live
+colon-gate (no prompt), multi-live offer set, staged-without-debut
+control. Generated hand actions carry compacted selectable indices —
+picks resolve by card_id. Baseline **50 → 49**. Dial pairing:
+`kanan_bp3_003_debut_live_discard_draw` registered (cost-side sweep,
+attributed extractor required).
+
 **Cycle 64 result (2026-12-10):** idx 76 (`PL!HS-bp6-006` ライブ成功時
 self-wait + delayed cannot-activate) closed with a real LVD walk
 (fire / already-waited boundary / failure / owner-tick expiry). The

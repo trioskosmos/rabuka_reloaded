@@ -126,6 +126,25 @@
       "theory": "Baseline-only measurement. If a future knob is introduced for ab#2 (e.g. printed multi-turn delay), set-share of Himeno lives is the response variable. For now: record plays/game and lives-set/game at printed strength."
     },
     {
+      "id": "kanan_bp3_003_debut_live_discard_draw",
+      "card_no": "PL!S-bp3-003-P",
+      "ability": 0,
+      "path": ["cost", "count"],
+      "doses": [0, 1, 2, 3],
+      "decks": ["1B78R", "20FCV", "24YFZ", "1FX70", "2UGAR", "2V22R"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["Main"],
+        "kinds": ["SelectCard"],
+        "zone": "hand",
+        "bucket": "none",
+        "note": "Pooled runner metric mixes other cards' hand discards; primary readout needs activator-attributed extraction (first prompt after a PL!S-bp3-003 PlayMemberToStage action), per Ayumu lesson. Dose 0 is mechanical free take (count-0 cost)."
+      },
+      "theory": "GOAL (session directive, cycle idx 132): does the bot pay a LIVE discard for draw-3, and how does take-rate move as the live price rises 0..3? Two-sided price (live = future score) so variance should exist at printed dose. Flat ~100% = cost unpriced/draw unweighed; saturating decline (e.g. 100->60->55->55%) = payoff visible, leaf compresses live value; monotone crossing mid-sweep (Ayumu shape) = calibrated, crossing at dose ~2-3 prices one live above ~2-3 draws; flat ~0% = draw follow-up invisible to 1-step pricing."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
