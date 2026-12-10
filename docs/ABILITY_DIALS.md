@@ -452,6 +452,17 @@ usually collects nothing. Incidence tracks realized collected cost
 (dip at 4, rebound at 6), not nominal dose: the printed leaves price
 is not credited at the development/baton decision point.
 
+### Measured: `rurino_bp6019_leaves_draw_count` (2026-12-10) — credited (moderate), dose-0 sentinel caveat
+
+Rurino leavings/game by draw dose: **1.208 → 1.333 → 1.389** over
+literal doses 2/4/6 (+15%; per-play rate 0.664→0.741, control flat).
+Knob verified (deck delta −dose in 273/283 clean cases; exit hand
+delta −2). Nominal dose 0 is corrupted by the engine `count==0`
+sentinel (draws the moved-card count, mean ≈2.3 — same defect as
+Ruby d0), yet even that inflated arm has the lowest incidence
+(1.111), so the verdict does not rest on it. Unlike Fujishima's flat
+line, the bot chases the leaves payoff as net hand value grows.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
