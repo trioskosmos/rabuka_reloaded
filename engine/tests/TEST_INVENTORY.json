@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T00:26:53.262353+00:00",
+  "generated_at": "2026-12-10T00:40:41.852461+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
@@ -8,7 +8,7 @@
     "unique_abilities": 1097
   },
   "n_files": 1213,
-  "n_tests": 5329,
+  "n_tests": 5330,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,9 +340,9 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1042,
+  "trigger_driven_count": 1043,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1042,
+  "behavioural_count": 1043,
   "trigger_path_gaps": {
     "74": [
       "PL!HS-bp6-006/常時"
@@ -391,9 +391,6 @@
     ],
     "337": [
       "PL!-pb1-017/登場"
-    ],
-    "347": [
-      "PL!-pb2-003/ライブ開始時"
     ],
     "462": [
       "PL!N-bp5-014/起動"
@@ -1578,7 +1575,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5329,
+  "n_test_fns_parsed": 5330,
   "abilities": [
     {
       "idx": 0,
@@ -5750,7 +5747,6 @@
         "a_live_of_another_group_grants_no_blade",
         "a_revealed_member_with_a_blade_heart_grants_nothing",
         "a_revealed_member_without_a_blade_heart_grants_one_live_total_score",
-        "a_target_with_no_live_success_ability_gains_nothing",
         "a_waited_member_with_another_name_is_not_activated",
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_non_rennosora_members_do_not_count_toward_the_total",
@@ -5775,9 +5771,10 @@
         "audit_set_zero_removes_requirement",
         "audit_sufficient_hearts_passes",
         "audit_two_cards_second_fails",
-        "audit_zero_stage_live_card_must_fail"
+        "audit_zero_stage_live_card_must_fail",
+        "baton_touch_with_another_character_draws_only_the_base_card"
       ],
-      "covering_test_count": 217,
+      "covering_test_count": 218,
       "direct_tests": [
         "a_revealed_member_without_a_blade_heart_grants_one_live_total_score",
         "audit_perf_review_dump",
@@ -5810,7 +5807,7 @@
         "live_success_resolution_score_q255_moved_before_resolution_scores",
         "live_success_resolution_score_unmoved_resolver_scores_nothing"
       ],
-      "direct_test_count": 42,
+      "direct_test_count": 43,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5865,7 +5862,6 @@
         "a_live_of_another_group_grants_no_blade",
         "a_revealed_member_with_a_blade_heart_grants_nothing",
         "a_revealed_member_without_a_blade_heart_grants_one_live_total_score",
-        "a_target_with_no_live_success_ability_gains_nothing",
         "a_waited_member_with_another_name_is_not_activated",
         "aiishi_declining_the_wait_cost_changes_nothing",
         "aiishi_non_rennosora_members_do_not_count_toward_the_total",
@@ -5890,9 +5886,10 @@
         "audit_set_zero_removes_requirement",
         "audit_sufficient_hearts_passes",
         "audit_two_cards_second_fails",
-        "audit_zero_stage_live_card_must_fail"
+        "audit_zero_stage_live_card_must_fail",
+        "baton_touch_with_another_character_draws_only_the_base_card"
       ],
-      "covering_test_count": 217,
+      "covering_test_count": 218,
       "direct_tests": [
         "a_revealed_member_without_a_blade_heart_grants_one_live_total_score",
         "audit_perf_review_dump",
@@ -5925,7 +5922,7 @@
         "live_success_resolution_score_q255_moved_before_resolution_scores",
         "live_success_resolution_score_unmoved_resolver_scores_nothing"
       ],
-      "direct_test_count": 42,
+      "direct_test_count": 43,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19818,6 +19815,7 @@
         "engine/tests/test_modules/effects/gain/hearts/constants/success_score_sum_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/ten_energy_constant_heart06_threshold_boundary_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
+        "engine/tests/test_modules/effects/invalidate/live_success/pb2_invalidate_live_success_gains_heart03_pl_pb2_003_pp_test.rs",
         "engine/tests/test_modules/effects/live_start/dazzling_game_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/ayumu_sd1_debut_look5_niji_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/look_count_from_total_live_score_test.rs",
@@ -19930,7 +19928,7 @@
         "audit_additive_modifier_can_cause_failure",
         "audit_additive_modifier_stacks_on_base"
       ],
-      "covering_test_count": 1029,
+      "covering_test_count": 1034,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19963,7 +19961,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 481,
+      "direct_test_count": 485,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -30569,10 +30567,12 @@
       "base": "PL!-pb2-003",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -30592,10 +30592,10 @@
         "a_hand_without_bibi_produces_no_wait",
         "a_non_bibi_ally_blocks_the_wait",
         "a_non_mus_member_produces_no_bonus",
-        "a_target_with_no_live_success_ability_gains_nothing",
         "an_all_blade_card_in_the_zone_grants_one_all_heart",
         "an_empty_pool_scores_nothing",
         "an_empty_success_zone_fires_nothing",
+        "choosing_a_member_with_no_live_success_ability_gains_nothing",
         "declining_the_optional_reveal_leaves_both_zones_unchanged",
         "fixture_live_success_abilities_differ",
         "fixtures_cover_the_reveal_filter",
@@ -30609,28 +30609,29 @@
         "our_own_live_success_abilities_are_not_invalidated",
         "q296_energy_phase_placement_does_not_fire_the_energy_watcher",
         "q316_negating_an_already_negated_ability_gains_no_second_heart",
+        "q316_second_copy_choosing_same_member_gains_no_second_heart",
         "real_live_all_blade_icon_grants_all_heart_only",
         "real_live_draw_icon_recovers_one_mus_card_and_nothing_else",
         "real_live_icon_free_card_fires_no_clause",
         "real_live_score_icon_grants_the_live_total_constant",
         "skipping_the_optional_cost_means_no_wait",
         "stage_and_revealed_members_count_together_by_distinct_name",
-        "the_cost_clause_is_an_optional_reveal_of_a_lily_white_live_from_hand",
-        "the_cost_requires_three_distinct_names"
+        "the_cost_clause_is_an_optional_reveal_of_a_lily_white_live_from_hand"
       ],
-      "covering_test_count": 38,
+      "covering_test_count": 39,
       "direct_tests": [
         "a_card_with_none_of_the_icons_fires_nothing",
         "a_draw_card_in_the_zone_recovers_one_mus_card_to_hand",
         "a_hand_without_bibi_produces_no_wait",
         "a_non_bibi_ally_blocks_the_wait",
-        "a_target_with_no_live_success_ability_gains_nothing",
         "an_empty_success_zone_fires_nothing",
+        "choosing_a_member_with_no_live_success_ability_gains_nothing",
         "fixtures_cover_the_reveal_filter",
         "fixtures_span_distinct_mus_names_across_units",
         "invalidating_a_live_success_ability_gains_heart03",
         "our_own_live_success_abilities_are_not_invalidated",
         "q316_negating_an_already_negated_ability_gains_no_second_heart",
+        "q316_second_copy_choosing_same_member_gains_no_second_heart",
         "real_live_draw_icon_recovers_one_mus_card_and_nothing_else",
         "real_live_icon_free_card_fires_no_clause",
         "skipping_the_optional_cost_means_no_wait",
@@ -30639,7 +30640,7 @@
         "the_optional_cost_moves_three_distinct_bibi_to_the_waitroom",
         "the_positive_case_fires"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

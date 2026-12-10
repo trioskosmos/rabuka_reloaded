@@ -696,6 +696,20 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 61 result (2026-12-10):** idx 347 (`PL!-pb2-003` 南ことり
+ライブ開始時 invalidate) closed. Engine semantics corrected to the
+print + Q316: `execute_invalidate_ability` now prompts over ANY matching
+opponent member (previously only not-yet-invalidated carriers, which
+also removed the choice entirely on plain-member stages); success still
+requires a newly invalidated ライブ成功時 ability, so the conditional
+heart03 behaves exactly as Q316 rules. Subject tests rewritten as real
+walks (staged Kotori → set live → `FirstAttackerPerformance`): carrier
+fire, plain-target choice with no heart, own-only negative, Q316
+two-copy. Baseline **55 → 54**. Dial pairing:
+`kotori_invalidate_heart03` registered (theory: flat — leaf nets
+invalidate −1 / gain +1 count-blind). `dododo_place_count` measured
+flat (see `docs/ABILITY_DIALS.md`).
+
 **Cycle 60 result (2026-12-10):** idx 762 (`PL!HS-bp1-023-L` ド！ド！ド！
 ライブ成功時) closed — and the ability was **dead in the engine**.
 Parser gap: the compound's score leg inherited `location: stage` from

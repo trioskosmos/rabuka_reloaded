@@ -4,22 +4,24 @@
 //! ライブ終了時まで、無効にする。これにより無効にした場合、ライブ終了時まで、
 //! {{heart_03.png|heart03}}を得る。
 //!
-//! The heart is CONDITIONAL on the invalidation having actually done something:
-//! 「これにより無効にした場合」. So a target with no ライブ成功時 ability must grant
-//! nothing, which is the case most likely to be missed.
+//! Driven through a real live (cycle 61): Kotori is staged, a real live is
+//! set, and the walk steps into `FirstAttackerPerformance`, where the
+//! ライブ開始時 scan raises the invalidate-target prompt. Targeting is ANY
+//! matching opponent member (Q316: a second copy may still choose the
+//! already-invalidated member); the heart is conditional on the pick
+//! actually newly invalidating a ライブ成功時 ability.
 
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
-use rabuka_engine::core::types::AbilityTrigger;
 use rabuka_engine::game_state::Phase;
-use rabuka_engine::zones::MemberArea;
 
-const NICO: &str = "PL!-pb2-003-PP";
+const KOTORI: &str = "PL!-pb2-003-PP";
 /// An opponent member that HAS a ライブ成功時 ability.
 const OPP_LIVE_SUCCESS: &str = "PL!-bp6-001-P"; // 高坂穂乃果, Printemps
 /// An opponent member with no ライブ成功時 ability.
 const OPP_PLAIN: &str = "PL!-bp6-017-N"; // 小泉花陽, Printemps
 const FILLER: &str = "PL!-sd1-010-SD";
+const L_CARD: &str = "PL!-sd1-019-SD"; // START:DASH!! live, score 1
 
 fn fill_decks(game: &mut TestGame) {
     let f = game.id(FILLER);
@@ -29,54 +31,40 @@ fn fill_decks(game: &mut TestGame) {
     }
 }
 
-/// Stand the opponent member in their centre, fire ライブ開始時, answer the target
-/// prompt with the first option, and return (game, nico).
-fn fired_against(opponent: &str) -> (TestGame, i16) {
-    let db = load_real_database();
-    let mut game = TestGame::new(db);
-    fill_decks(&mut game);
-    let opp = game.id(opponent);
-    game.state.player2.stage.stage[MemberArea::Center as usize] = opp;
-
-    let nico = game.id(NICO);
-    game.assert_card_identity(nico, NICO);
-    game.state.player1.hand.cards.push(nico);
+/// Stage `kotori_copies` Kotori copies on P1 and the given opponent centre,
+/// set a real live, and step into FirstAttackerPerformance. Returns the
+/// first Kotori copy id (the heart is read on the activating copy).
+fn walk_to_invalidate_prompt(
+    game: &mut TestGame,
+    kotori_copies: usize,
+    opponent: Option<&str>,
+) -> Vec<i16> {
+    fill_decks(game);
+    let mut kotories = Vec::new();
+    for _ in 0..kotori_copies {
+        let k = game.new_id(KOTORI);
+        kotories.push(k);
+    }
+    game.assert_card_identity(kotories[0], KOTORI);
+    for (slot, &k) in kotories.iter().enumerate() {
+        game.state.player1.stage.stage[slot] = k;
+    }
+    if let Some(opp_card) = opponent {
+        let opp = game.id(opp_card);
+        game.state.player2.stage.stage[1] = opp;
+    }
     game.give_energy(20);
-    // Step to the live-set window by name: a blind pass count works only while
-    // the phase sequence is frozen, and this is the window `set_live_card`
-    // belongs to.
-    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
-    game.set_live_card(nico);
 
-    let ability_id = {
-        let card = game.db.get_card(nico).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap();
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(nico).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.activating_card = Some(nico);
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(nico),
-        None,
-        None,
-    );
-    game.state.process_pending_auto_abilities(&pid);
-    // The prompt here is the invalidate TARGET, not the heart: 「相手のステージに
-    // いるメンバー1人のライブ成功時能力を無効にし、こうなった場合」 chooses an
-    // opponent member whether or not it actually carries that ability, so both
-    // tests reach this prompt. The old `if has_pending_choice()` guard made a
-    // missing prompt invisible, which is the failure that mattered here — a
-    // target that never got selected cannot invalidate anything.
-    game.drain_choices_strict(&["SelectCard"], &[0]);
-    (game, nico)
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    let live = game.id(L_CARD);
+    game.state.player1.hand.cards.push(live);
+    game.set_live_card(live);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
+    kotories
+}
+
+fn heart03(game: &TestGame, kotori: i16) -> i16 {
+    game.state.mods.get_heart_modifier(kotori, HeartColor::Heart03)
 }
 
 /// Pin the fixture difference the whole test rests on: one target HAS a
@@ -114,20 +102,35 @@ fn fixture_live_success_abilities_differ() {
 
 #[test]
 fn invalidating_a_live_success_ability_gains_heart03() {
-    let (game, nico) = fired_against(OPP_LIVE_SUCCESS);
+    let mut game = TestGame::new(load_real_database());
+    let kotories = walk_to_invalidate_prompt(&mut game, 1, Some(OPP_LIVE_SUCCESS));
+
+    // The prompt is the invalidate TARGET. One opponent member → index 0.
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
     assert_eq!(
-        game.state.mods.get_heart_modifier(nico, HeartColor::Heart03),
+        heart03(&game, kotories[0]),
         1,
-        "これにより無効にした場合 — a target that HAS a ライブ成功時 ability is \
+        "これにより無効にした場合 — a target that HAS a ライブ成功時 ability was \
          invalidated, so the conditional heart is granted"
     );
 }
 
 #[test]
-fn a_target_with_no_live_success_ability_gains_nothing() {
-    let (game, nico) = fired_against(OPP_PLAIN);
+fn choosing_a_member_with_no_live_success_ability_gains_nothing() {
+    let mut game = TestGame::new(load_real_database());
+    let kotories = walk_to_invalidate_prompt(&mut game, 1, Some(OPP_PLAIN));
+
+    // Q316 printed targeting: ANY opponent member may be chosen; the pick
+    // simply fails to invalidate anything, so no heart.
+    assert!(
+        game.has_pending_choice(),
+        "the target prompt must be offered for any opponent member (Q316)"
+    );
+    game.drain_choices_strict(&["SelectCard"], &[0]);
+
     assert_eq!(
-        game.state.mods.get_heart_modifier(nico, HeartColor::Heart03),
+        heart03(&game, kotories[0]),
         0,
         "これにより無効にした場合 — nothing was invalidated, so the conditional \
          heart must NOT be granted. This is the case the card text singles out."
@@ -137,49 +140,46 @@ fn a_target_with_no_live_success_ability_gains_nothing() {
 /// 相手のステージ — our own ライブ成功時 abilities are not targets.
 #[test]
 fn our_own_live_success_abilities_are_not_invalidated() {
-    let db = load_real_database();
-    let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    let mut game = TestGame::new(load_real_database());
+    // walk helper stages Kotori in slot 0; seat the ally carrier in slot 2
+    // BEFORE advancing (the ライブ開始時 scan fires on phase entry).
     let ally = game.id(OPP_LIVE_SUCCESS);
-    game.state.player1.stage.stage[MemberArea::Center as usize] = ally;
-
-    let nico = game.id(NICO);
-    game.state.player1.hand.cards.push(nico);
-    game.give_energy(20);
-    // Named phase, same window as `fired_against` — the two must stand in the
-    // same window or the negative compares nothing with the positive.
-    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
-    game.set_live_card(nico);
-
-    let ability_id = {
-        let card = game.db.get_card(nico).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap();
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(nico).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.activating_card = Some(nico);
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(nico),
-        None,
-        None,
+    game.state.player1.stage.stage[2] = ally;
+    let kotories = walk_to_invalidate_prompt(&mut game, 1, None);
+    assert_eq!(
+        game.state.player1.stage.stage[2], ally,
+        "fixture: ally carrier must be staged before the scan"
     );
-    game.state.process_pending_auto_abilities(&pid);
-    // With no opponent member there is nothing to target, so no prompt and no
-    // heart. An empty `allowed` list makes any prompt a failure, which is the
-    // assertion this negative was missing: it only checked the heart.
+
+    // No opponent member → nothing to target, no prompt, no heart.
     game.drain_choices_strict(&[], &[]);
     assert_eq!(
-        game.state.mods.get_heart_modifier(nico, HeartColor::Heart03),
+        heart03(&game, kotories[0]),
         0,
         "相手のステージにいるメンバー1人 — with no opponent member there is nothing to \
          invalidate, so the conditional heart is not granted"
+    );
+}
+
+/// Q316: two Kotori copies; the second choosing the same (already
+/// invalidated) member gains no second heart.
+#[test]
+fn q316_second_copy_choosing_same_member_gains_no_second_heart() {
+    let mut game = TestGame::new(load_real_database());
+    let kotories = walk_to_invalidate_prompt(&mut game, 2, Some(OPP_LIVE_SUCCESS));
+
+    // Two ライブ開始時 scans enqueue two target prompts (possibly behind a
+    // SelectAutoAbility ordering prompt first).
+    game.drain_choices_strict(&["SelectAutoAbility", "SelectCard"], &[0, 0]);
+
+    assert_eq!(
+        heart03(&game, kotories[0]),
+        1,
+        "Q316: first copy invalidates and gains heart03"
+    );
+    assert_eq!(
+        heart03(&game, kotories[1]),
+        0,
+        "Q316: 無効である能力がさらに無効になることはない — second copy gains nothing"
     );
 }

@@ -763,7 +763,7 @@
       "trigger": "ライブ開始時",
       "ir_hash": "0dc2881ebf980942ddfcabcb9c26f7b02e08733d2369425972f678ce2049fe78",
       "engine": {
-        "engine/src/ability/effects/ability_ops.rs": "801f29cbf85ef0efd9ebd3980425aecbee71ed3f43e61564c241267e02c25149",
+        "engine/src/ability/effects/ability_ops.rs": "7392f5db11126e5c70c0ca379921445fe2db9a1134b084d589c1dc33b0ff445f",
         "engine/src/ability/effects/heart.rs": "db15d6c677119d693cb56570e85ea2b98eb9f57f514e47893057979ae2952055",
         "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
@@ -780,7 +780,7 @@
         "engine/tests/test_modules/effects/score/live_total/pl_pb2_001_pp_icon_gated_live_start_test.rs"
       ],
       "certified_at": "2026-12-10",
-      "note": "ライブ開始時 three independent success-zone icon gates. NEW real-live test settles the previously recorded open question: score icon grants the +1 live-total constant after a real FirstAttackerPerformance walk; all-blade grants ALL heart only; draw recovers one μ's card; icon-free card fires nothing. Older synthetic file pins the other boundaries. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
+      "note": "ライブ開始時 three independent success-zone icon gates. NEW real-live test settles the previously recorded open question: score icon grants the +1 live-total constant after a real FirstAttackerPerformance walk; all-blade grants ALL heart only; draw recovers one μ's card; icon-free card fires nothing. Older synthetic file pins the other boundaries. Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged. Recertified 2026-12-10: ability_ops delta is confined to execute_invalidate_ability target-prompt eligibility (printed any-member targeting, Q316); this pin does not dispatch invalidate, semantics unchanged."
     },
     "361": {
       "card_no": "PL!-pb2-013-P＋",

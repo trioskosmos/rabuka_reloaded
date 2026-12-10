@@ -98,6 +98,15 @@ fn kanon_q106_cannot_invalidate_same_live_start_twice() {
 
     game.play_to_stage(second_kanon, MemberArea::RightSide);
 
+    // Q106 printed targeting: the prompt is still offered over matching
+    // members; choosing the already-nullified one simply fails to
+    // invalidate anything new, so no recovery follows.
+    assert!(
+        game.has_pending_choice(),
+        "Q106: the optional invalidation prompt is offered even when the only \
+         matching member is already nullified"
+    );
+    game.drain_choices_strict(&["SelectCard"], &[0]);
     assert!(!game.has_pending_choice());
     assert_eq!(
         game.state

@@ -65,6 +65,20 @@ is cost-side (energy paid) or a skip-forcing state, not payoff-side.
 Lesson recorded for future dials: verify the behaviour has variance at
 the printed dose before sweeping.
 
+### Measured: `dododo_place_count` (2026-12-10) — flat
+
+Doses N ∈ {0,1,2,3} on the place count, 6 corpus decks, 12 games each,
+seed 211. Custom extraction (live-set decisions carry
+`pending_choice=false`; grouped `SelectLiveCard` clicks per
+game/turn/seat): sets containing ド！ド！ド！ 30.8% / 30.9% / 30.6% /
+31.6% of episodes; pick share 12.4% / 12.3% / 12.1% / 12.6%. No deck
+shows a monotone rise. Verdict: the live-set evaluator values the card
+as a plain score-2 live and does not credit the conditional LiveSuccess
+energy placement at any dose — set-selection blindness, same class as
+Honoka's chain blindness but in the live-set evaluator. (Runner's
+built-in pending-choice metric reads empty for set decisions; the
+extractor pattern lives in the dial output dir.)
+
 ### Registered for cycle 60: `dododo_place_count` (idx 762)
 
 ド！ド！ド！ (PL!HS-bp1-023-L) ライブ成功時: place N wait energy when

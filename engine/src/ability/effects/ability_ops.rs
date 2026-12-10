@@ -677,6 +677,14 @@ impl AbilityResolver {
             .collect();
         let filter = super::util::CardFilter::from_effect(effect);
         let matching = super::util::matching_ids(&stage_ids, &gs.card_database, &filter, true);
+        // Printed targeting is ANY matching member (「相手のステージにいる
+        // メンバー1人の…能力を無効にする」); whether the pick actually
+        // invalidates something is the RESULT, gated downstream by
+        // 「これにより無効にした場合」. Q316 rules the second-Kotori case
+        // explicitly: the player may still choose the already-invalidated
+        // member, and simply gains no heart. Filtering the prompt to
+        // not-yet-invalidated carriers removed that choice (and auto-
+        // skipped plain-member stages with no prompt at all).
         let valid: Vec<i16> = matching
             .iter()
             .copied()
@@ -696,7 +704,7 @@ impl AbilityResolver {
             valid
         );
 
-        if valid.is_empty() {
+        if matching.is_empty() {
             self.carried.last_action_result = Some((effect.action, false));
             return Ok(());
         }
@@ -707,7 +715,7 @@ impl AbilityResolver {
                 .stage
                 .iter()
                 .enumerate()
-                .filter_map(|(index, &card_id)| valid.contains(&card_id).then_some(index))
+                .filter_map(|(index, &card_id)| matching.contains(&card_id).then_some(index))
                 .collect();
             self.awaiting.choice = Some(
                 crate::ability::types::Choice::select_cards(

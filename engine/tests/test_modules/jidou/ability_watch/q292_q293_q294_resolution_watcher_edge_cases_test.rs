@@ -232,14 +232,42 @@ fn q293_negated_live_start_does_not_arm_watcher() {
     // かのん debuts and negates 千砂都's ライブ開始時 abilities.
     game.add_to_hand(kanon);
     game.play_to_stage(kanon, MemberArea::LeftSide);
-    // The optional invalidation is offered as a SelectCard over the own
-    // 『Liella!』 members: picking one IS accepting it.
+    // The optional invalidation is offered as a SelectCard over ALL own
+    // 『Liella!』 members (printed targeting, Q106/Q316 class): picking
+    // 千砂都 specifically IS accepting it. Resolve her filtered index
+    // from the pending detail instead of assuming position 0 — かのん
+    // herself is also a matching member now.
     assert_eq!(
         game.pending_choice_type().as_deref(),
         Some("SelectCard"),
         "Q293: かのん's debut must offer the optional negation as a stage selection"
     );
-    game.select_indices(&[0]);
+    let chisato_slot = game
+        .state
+        .player1
+        .stage
+        .stage
+        .iter()
+        .position(|&id| id == chisato)
+        .expect("fixture: chisato staged");
+    // Generated ChoiceSelect actions carry positions WITHIN
+    // filtered_indices (game_setup.rs), so resolve hers explicitly.
+    let filtered_indices = match game.get_pending_choice().clone() {
+        rabuka_engine::ability::types::Choice::SelectCard {
+            filtered_indices: Some(fi),
+            ..
+        } => fi,
+        other => panic!("Q293: expected SelectCard with filtered_indices, got {other:?}"),
+    };
+    let chisato_pick = filtered_indices
+        .iter()
+        .position(|&slot| slot == chisato_slot)
+        .unwrap_or_else(|| {
+            panic!(
+                "Q293: chisato slot {chisato_slot} not offered in {filtered_indices:?}"
+            )
+        });
+    game.select_indices(&[chisato_pick]);
     game.drain_choices_taking(&["SelectCard"]);
 
     assert!(
