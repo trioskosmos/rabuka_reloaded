@@ -431,6 +431,16 @@ at every dose. Staging does not respond — watcher invisible to Main
 pricing (Miyashita class), contrast Chisato's credited pattern in
 the same family.
 
+### Measured: `sayaka_bp6018_leaves_blade_count` (2026-12-10) — credited-directional
+
+Sayaka leavings/game by blade dose: **0.778 → 0.819 → 0.889 →
+0.944** (doses 0/1/2/4, +21%; control +3.5%, plays flat). Knob
+verified (blade_mod delta == dose in 180/185 accepted cases;
+dose-stamped buff prompt). Both the displacement choice and the
+optional-discard pay choice move with dose (skips 5→0) — the bot
+credits the conditional leaves buff when choosing baton
+replacements. Small counts (56–68/dose): directional, not decisive.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
