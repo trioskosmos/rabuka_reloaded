@@ -441,6 +441,17 @@ optional-discard pay choice move with dose (skips 5→0) — the bot
 credits the conditional leaves buff when choosing baton
 replacements. Small counts (56–68/dose): directional, not decisive.
 
+### Measured: `hime_bp8014_leaves_discard_count` (2026-12-10) — nominal fall not supported (realized-cost tracking)
+
+Himeme leavings/game by discard dose: **0.708 → 0.639 → 0.528 →
+0.639** (doses 0/2/4/6; plays and control flat). Knob verified live
+(fired prompts demand exactly dose; chain-window hand delta −dose:
+−2.000/−4.000/−6.000) — but the leaves discard fizzles whenever
+resolution-time hand < dose (firing 98%→91%→58%→17%), so dose 6
+usually collects nothing. Incidence tracks realized collected cost
+(dip at 4, rebound at 6), not nominal dose: the printed leaves price
+is not credited at the development/baton decision point.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
