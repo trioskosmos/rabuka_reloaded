@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T01:00:39.855265+00:00",
+  "generated_at": "2026-12-10T01:11:57.983505+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1214,
-  "n_tests": 5337,
+  "n_files": 1215,
+  "n_tests": 5341,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1046,
+  "trigger_driven_count": 1047,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1046,
+  "behavioural_count": 1047,
   "trigger_path_gaps": {
-    "76": [
-      "PL!HS-bp6-006/ライブ成功時"
-    ],
     "132": [
       "PL!S-bp3-003/登場"
     ],
@@ -1566,7 +1563,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5337,
+  "n_test_fns_parsed": 5341,
   "abilities": [
     {
       "idx": 0,
@@ -8771,15 +8768,20 @@
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/per_unit_member_cost_reduction_q249_test.rs",
         "engine/tests/test_modules/effects/restriction/delayed_cannot_active_owner_tick_test.rs",
+        "engine/tests/test_modules/effects/restriction/himeno_live_success_self_wait_delayed_test.rs",
         "engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs",
         "engine/tests/unit_tests/bot_perf_conversion_choice_tests.rs"
       ],
       "covering_tests": [
         "bot_converts_member_with_most_non_pink_hearts_under_josho",
         "delayed_cannot_active_expires_after_one_owner_tick",
+        "delayed_flag_expires_at_owner_next_active_and_himeno_activates_after",
         "himena_bp6006_baton_only_with_murasakipark",
         "himena_bp6006_murasakipark_partner_baton_succeeds",
         "leaf_prices_two_baton_discount_for_kokon",
+        "live_failure_neither_waits_nor_flags_himeno",
+        "live_success_already_waited_himeno_still_gets_delayed_flag",
+        "live_success_waits_himeno_and_flags_delayed_only_on_her",
         "ll_bp2001_cannot_be_baton_touched_out",
         "mijuku_dreamer_refresh_condition_scores",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
@@ -8794,12 +8796,16 @@
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 22,
       "direct_tests": [
         "bot_converts_member_with_most_non_pink_hearts_under_josho",
         "delayed_cannot_active_expires_after_one_owner_tick",
+        "delayed_flag_expires_at_owner_next_active_and_himeno_activates_after",
         "himena_bp6006_baton_only_with_murasakipark",
         "himena_bp6006_murasakipark_partner_baton_succeeds",
+        "live_failure_neither_waits_nor_flags_himeno",
+        "live_success_already_waited_himeno_still_gets_delayed_flag",
+        "live_success_waits_himeno_and_flags_delayed_only_on_her",
         "no_unit_members_leaves_play_cost_unchanged",
         "one_unit_member_reduces_play_cost_by_two",
         "p_variant_receives_mirakura_cost_reduction_q249",
@@ -8807,7 +8813,7 @@
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -8845,15 +8851,20 @@
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/per_unit_member_cost_reduction_q249_test.rs",
         "engine/tests/test_modules/effects/restriction/delayed_cannot_active_owner_tick_test.rs",
+        "engine/tests/test_modules/effects/restriction/himeno_live_success_self_wait_delayed_test.rs",
         "engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs",
         "engine/tests/unit_tests/bot_perf_conversion_choice_tests.rs"
       ],
       "covering_tests": [
         "bot_converts_member_with_most_non_pink_hearts_under_josho",
         "delayed_cannot_active_expires_after_one_owner_tick",
+        "delayed_flag_expires_at_owner_next_active_and_himeno_activates_after",
         "himena_bp6006_baton_only_with_murasakipark",
         "himena_bp6006_murasakipark_partner_baton_succeeds",
         "leaf_prices_two_baton_discount_for_kokon",
+        "live_failure_neither_waits_nor_flags_himeno",
+        "live_success_already_waited_himeno_still_gets_delayed_flag",
+        "live_success_waits_himeno_and_flags_delayed_only_on_her",
         "ll_bp2001_cannot_be_baton_touched_out",
         "mijuku_dreamer_refresh_condition_scores",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
@@ -8868,12 +8879,16 @@
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 22,
       "direct_tests": [
         "bot_converts_member_with_most_non_pink_hearts_under_josho",
         "delayed_cannot_active_expires_after_one_owner_tick",
+        "delayed_flag_expires_at_owner_next_active_and_himeno_activates_after",
         "himena_bp6006_baton_only_with_murasakipark",
         "himena_bp6006_murasakipark_partner_baton_succeeds",
+        "live_failure_neither_waits_nor_flags_himeno",
+        "live_success_already_waited_himeno_still_gets_delayed_flag",
+        "live_success_waits_himeno_and_flags_delayed_only_on_her",
         "no_unit_members_leaves_play_cost_unchanged",
         "one_unit_member_reduces_play_cost_by_two",
         "p_variant_receives_mirakura_cost_reduction_q249",
@@ -8881,7 +8896,7 @@
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -8907,25 +8922,32 @@
       "base": "PL!HS-bp6-006",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/per_unit_member_cost_reduction_q249_test.rs",
         "engine/tests/test_modules/effects/restriction/delayed_cannot_active_owner_tick_test.rs",
+        "engine/tests/test_modules/effects/restriction/himeno_live_success_self_wait_delayed_test.rs",
         "engine/tests/test_modules/rules/conditions/restriction_and_aura_mechanics_test.rs",
         "engine/tests/unit_tests/bot_perf_conversion_choice_tests.rs"
       ],
       "covering_tests": [
         "bot_converts_member_with_most_non_pink_hearts_under_josho",
         "delayed_cannot_active_expires_after_one_owner_tick",
+        "delayed_flag_expires_at_owner_next_active_and_himeno_activates_after",
         "himena_bp6006_baton_only_with_murasakipark",
         "himena_bp6006_murasakipark_partner_baton_succeeds",
         "leaf_prices_two_baton_discount_for_kokon",
+        "live_failure_neither_waits_nor_flags_himeno",
+        "live_success_already_waited_himeno_still_gets_delayed_flag",
+        "live_success_waits_himeno_and_flags_delayed_only_on_her",
         "ll_bp2001_cannot_be_baton_touched_out",
         "mijuku_dreamer_refresh_condition_scores",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
@@ -8940,12 +8962,16 @@
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 22,
       "direct_tests": [
         "bot_converts_member_with_most_non_pink_hearts_under_josho",
         "delayed_cannot_active_expires_after_one_owner_tick",
+        "delayed_flag_expires_at_owner_next_active_and_himeno_activates_after",
         "himena_bp6006_baton_only_with_murasakipark",
         "himena_bp6006_murasakipark_partner_baton_succeeds",
+        "live_failure_neither_waits_nor_flags_himeno",
+        "live_success_already_waited_himeno_still_gets_delayed_flag",
+        "live_success_waits_himeno_and_flags_delayed_only_on_her",
         "no_unit_members_leaves_play_cost_unchanged",
         "one_unit_member_reduces_play_cost_by_two",
         "p_variant_receives_mirakura_cost_reduction_q249",
@@ -8953,7 +8979,7 @@
         "three_unit_members_reduce_cost_before_baton_touch_q249",
         "two_unit_members_reduce_play_cost_by_four"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19844,6 +19870,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_live_q79_q123_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/self_to_waitroom_recover_member_own_card_is_candidate_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/success_zone_revealed_members_pl_s_bp5_019_l_test.rs",
+        "engine/tests/test_modules/effects/restriction/himeno_live_success_self_wait_delayed_test.rs",
         "engine/tests/test_modules/effects/restriction/live_success_wait_next_active_phase_blocked_pl_hs_pr_038_pr_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_empty_zone_all_lily_white_pl_pb1_029_srl_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_reciprocal_live_heart01_threshold_live_score_test.rs",
@@ -19924,7 +19951,7 @@
         "audit_additive_modifier_can_cause_failure",
         "audit_additive_modifier_stacks_on_base"
       ],
-      "covering_test_count": 1041,
+      "covering_test_count": 1045,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19957,7 +19984,7 @@
         "both_success_zones_occupied_grant_no_blades",
         "bp3_004_live_start_discards_one_hand_and_recovers_a_mus_live"
       ],
-      "direct_test_count": 487,
+      "direct_test_count": 491,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

@@ -696,6 +696,17 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 64 result (2026-12-10):** idx 76 (`PL!HS-bp6-006` ライブ成功時
+self-wait + delayed cannot-activate) closed with a real LVD walk
+(fire / already-waited boundary / failure / owner-tick expiry). The
+flagged already-waited suspicion (§6-A) is REFUTED by trace + test: the
+restriction leg keys on Himeno via `changed_state_members`/fallback even
+when leg 1 no-ops — printed semantics hold in every branch. Baseline
+**51 → 50**. Dial pairing: `himeno_bp6006_set_share_proxy` registered
+(boolean ability — baseline presence measurement, no dose sweep).
+`ayumu_pb1_001_debut_discard_cost` measured calibrated decline
+(see `docs/ABILITY_DIALS.md`).
+
 **Cycle 63 result (2026-12-10):** idx 74 + idx 75 (`PL!HS-bp6-006`
 姫芽 常時 discount + baton protection) closed together. The Q249 tests
 were real behaviour behind a lexical near-miss: they called

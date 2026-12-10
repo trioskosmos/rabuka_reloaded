@@ -79,6 +79,19 @@ Honoka's chain blindness but in the live-set evaluator. (Runner's
 built-in pending-choice metric reads empty for set decisions; the
 extractor pattern lives in the dial output dir.)
 
+### Measured: `ayumu_pb1_001_debut_discard_cost` (2026-12-10) — calibrated decline
+
+Cost-side sweep (discard count 0→3), 6 corpus decks, seed 211.
+Activator-attributed first-step take-rate per Ayumu play (coverage
+56/56, 56/56, 55/55, 57/57): **100% → 62.5% → 60.0% → 50.9%** —
+strictly monotone, reaching but not crossing 50% at dose 3. Closest to
+the pre-registered calibrated shape of any dial so far: payoff visible
+(not flat-0), cost priced (not flat-100). Pooled runner metric is
+non-monotone (83.0→70.9→75.7→75.9%) due to other cards' discards and
+multi-card cost continuations — attributed extraction is required for
+this family; per-deck immediate rates diverge (107YTS near-flat-high,
+1082S4 flat-zero at dose ≥1, small n).
+
 ### Registered for cycle 60: `dododo_place_count` (idx 762)
 
 ド！ド！ド！ (PL!HS-bp1-023-L) ライブ成功時: place N wait energy when
