@@ -321,6 +321,17 @@ but the setter does not credit it: surplus-conditional LiveSuccess
 score is invisible to set incidence. (No effective-score/surplus
 field is serialized in audits; bonus-taken rate is a lower bound.)
 
+### Measured: `deepresonance_bp3024_option0_blade_count` (2026-12-10) — weakly credited
+
+Deep Resonance sets/game by option-0 blade dose: **2.306 → 2.361 →
+2.486 → 2.472** (doses 0/2/4/6; target share monotonic
+8.47%→9.28%, all-live control drifts down). Knob verified exactly
+(prompt text = dose; blade_mod delta = dose in 50/50 non-zero
+same-phase cases). Option-0 choice rate shows no dose trend
+(79/78/87/80%), so the gain sits in the setter's simulated payoff,
+not prompt behaviour. Weak/small and saturating between doses 4–6 —
+visible to the setter, noise-limited at 72 games/dose.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
