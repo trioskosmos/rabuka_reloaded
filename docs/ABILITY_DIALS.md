@@ -530,6 +530,16 @@ credited/flat verdict: the experiment as registered cannot price the
 deploy line. (Sample caveat: pre-debut occupancy was never 0, so
 multi-placement was physically unreachable regardless.)
 
+### Measured: `chika_bp5_001_no_ability_hand_cost_discount` (2026-12-10) — credited
+
+Discounted no-ability plays/game (Chika staged) by aura dose:
+**0.542 → 0.972 → 1.375 → 1.583** (doses 0/1/2/4, saturating toward
+4; Chika control flat ~1.35–1.42). Knob verified in generation
+(final_cost ceiling falls by dose: base-4 max 4→3→2→0) and the bot
+converts it into plays in step with generation counts (gen actions
+12.9→18.4/game). Saved energy is credited — not leaf-blind
+generation or printed-cost pricing.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
