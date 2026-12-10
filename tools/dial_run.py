@@ -22,9 +22,9 @@ import json, os, shutil, subprocess, sys, hashlib, collections
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENGINE = os.path.join(ROOT, 'engine')
-OUTROOT = r'C:\Users\trios\AppData\Local\Temp\opencode\dials'
-BACKUP = r'C:\Users\trios\AppData\Local\Temp\opencode\dials_backup'
-DOSE_TARGET = 'C:/Users/trios/AppData/Local/Temp/rabuka_dose_target'
+OUTROOT = os.environ.get('DIAL_OUTROOT', r'C:\Users\trios\AppData\Local\Temp\opencode\dials')
+BACKUP = os.environ.get('DIAL_BACKUP', r'C:\Users\trios\AppData\Local\Temp\opencode\dials_backup')
+DOSE_TARGET = os.environ.get('DIAL_DOSE_TARGET', 'C:/Users/trios/AppData/Local/Temp/rabuka_dose_target')
 FILES = ['cards/abilities.json', 'cards/build/abilities.bin.z', 'cards/build/abilities.bin',
          'cards/build/abilities_gen.rs', 'cards/build/abilities_strings.bin',
          'cards/build/bytecode_data.c', 'engine/src/ability/abilities_gen.rs',
