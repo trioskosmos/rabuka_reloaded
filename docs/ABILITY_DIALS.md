@@ -540,6 +540,29 @@ converts it into plays in step with generation counts (gen actions
 12.9→18.4/game). Saved energy is credited — not leaf-blind
 generation or printed-cost pricing.
 
+### Measured: `tutor_look_count` (2026-12-10) — late-game credited, early tempo-gated
+
+Take-rate by look dose (36 games/dose): turn>2 pays rise
+**17.4% → 22.7% → 30.8% → 36.0%** (doses 3/5/7/9; takes/debut
+0.073→0.209, control flat) — the bot credits the look payoff at the
+rest+discard cost step; selection after payment is 100% at every
+dose (the gate is payment, never selection). At turns ≤2 the cost is
+refused 0/18 at every dose including N=9: a tempo gate, inverting
+the pre-registered early-turn prediction. Absolute uptake stays low
+(0.25 takes/game at N=9); small denominators (18–26/bucket).
+
+### Measured: `kotori_pb1003_self_wait_energy_per_printemps` (2026-12-10) — prices the self-wait
+
+Activator-attributed take-rate per Kotori debut by dose:
+**6.5% → 6.5% → 19.4% → 28.6%** (doses 0/1/2/4; 31–35 debuts/dose).
+Dose 0 ≡ dose 1 byte-identical: the engine clamps `count` via
+`count.max(1)` (`change_state.rs:95`), so the dose-0 theory branch
+(wait for nothing) is untestable as designed. Paid energy matches
+`dose × Printemps` (wait-capped) in 20/20 paid cases. The bot
+declines 93.5% at the printed payoff — it prices the self-wait
+against its energy return rather than clicking blind; small
+denominators, P-split non-monotone (do not over-read).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
@@ -675,7 +698,31 @@ configs.
   dododo/Honoka-activate set credit (set incidence flat vs dose);
   Eri limit-0 residue (43% pays with no legal victim);
   Rina mill own-cost (incidence steps 0→3 then plateaus — opponent
-  benefit partially credited, own deck-thinning invisible).
+  benefit partially credited, own deck-thinning invisible);
+  leaves-stage watchers (Fujishima flat, Kanata flat, Kinako flat —
+  payoff verified dose-exact, displacement incidence unmoved);
+  Echoes conditional LiveSuccess draw (flat sets despite exact
+  scaling on wins); Umi success-score recover (flat in every band);
+  set-time invisibility of choice-time-credited payoffs (Bouken
+  option-1 pick rate rises, sets flat; Landing bonus flips wins
+  downstream, sets flat); Hime-bp5014 area-move blade (flat, vs
+  credited Chisato in the same sensor family); Sumire yell watcher
+  (flat staging, grant unserialized).
+- **Credited additions (2026-12-10 drain):** Chisato area-move blade,
+  Ginko-sd1004 name-gated heart04, Himeno-Mirakura hand-cost aura
+  (steepens with staged count), Chika-bp5-001 no-ability aura,
+  Sayaka leaves buff (directional), DeepRes modal blade (weak),
+  Lovemarginal first-step (step at dose 6), Tutor look (late-game
+  only; turn≤2 tempo-refused), Aozora success≥2 blades, Ruby
+  bottom+draw, Dia debut blade (binary step), SUKI chosen-blade
+  score, MusicStart deploy discount, Emotion per-copy score,
+  PrivateWars modal blade, Ayumu group draw, Kasumi QU4RTZ recover,
+  Kotori-bp6-012 heart03, Ginko-PR035 disruption (binary step).
+- **Priced/refused at printed:** Kotori-pb1-003 (6.5% take at
+  printed 1, rising to 28.6% at dose 4 — self-wait priced, not blind).
+- **Blocked/inert knobs (no verdict drawable):** pay_energy_blades
+  (0 attributable offers in sampled decks); Yoshiko sd1-006 deploy
+  count (resolution places first pick regardless of count).
 
 ## Runner: `tools/dial_run.py`
 
