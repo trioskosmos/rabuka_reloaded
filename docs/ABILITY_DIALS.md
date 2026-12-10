@@ -472,6 +472,19 @@ Named-present Ginko plays/game by heart04 dose: **0.417 → 0.611 →
 18.4%→31.1% vs flat controls). The character-conditional constant
 heart is credited by name-gated staging.
 
+### Measured: `honoka_dig_look` (2026-12-10) — pilot confirmed: chain-blind without LVD chain
+
+Rerun (attempt 2, seeded decks) reproduces the pilot almost exactly.
+Hand≤11 take-rate: chain OFF **0.0% at every dose** (−1/0/2/5/8;
+−1 clamps to 0); chain ON (`V15_LVD_CHAIN=1`) 24.7% at k≤0 → 42.5%
+at k=2 → 43.3%/44.1% at k=5/8 (saturating). Hand≥12 is a forced-100%
+12-candidate-cap artifact. Knob verified (looked_n follows k where
+observable; 0 unattributed looks). The bot is blind to the dig
+payoff without the chain evaluator; with it, credit steps once at
+k=2 then saturates (leaf hand-value compression). The chain arm
+itself measured neutral-to-negative in paired A/B and stays OFF —
+this dial explains why it was needed, not that it should ship.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
