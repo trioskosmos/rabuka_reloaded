@@ -270,6 +270,15 @@ card_ids; pay-gate follow-ups resolve ±dose). The payoff is rare
 respond at any dose: cost-dominated/invisible to the staging
 heuristic (Miyashita class).
 
+### Measured: `aozora_bp2025_live_start_blade_count` (2026-12-10) — credited
+
+Success≥2 Aozora sets/game by blade dose: **0.375 → 0.458 → 0.611 →
+0.639** (doses 0/2/4/6); below-2 control flat (1.722–1.736), all-live
+rate flat. Knob verified: dose-equal blade_mod deltas concentrate in
+the qualifying split and scale with dose (14→17→20 sets; none ≥2 at
+dose 0). The success-conditional team blade is credited by the
+setter.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
