@@ -463,6 +463,15 @@ Ruby d0), yet even that inflated arm has the lowest incidence
 (1.111), so the verdict does not rest on it. Unlike Fujishima's flat
 line, the bot chases the leaves payoff as net hand value grows.
 
+### Measured: `ginko_sd1004_named_heart04_count` (2026-12-10) — credited
+
+Named-present Ginko plays/game by heart04 dose: **0.417 → 0.611 →
+0.722 → 0.944** (doses 0/1/2/4; absent control flat-to-down
+0.153→0.097, monotone in every deck). Knob verified downstream
+(heart mods unserialized; staged-Ginko+named live success scales
+18.4%→31.1% vs flat controls). The character-conditional constant
+heart is credited by name-gated staging.
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:
