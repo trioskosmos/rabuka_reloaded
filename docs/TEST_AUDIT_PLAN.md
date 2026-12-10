@@ -696,6 +696,12 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 78 result (2026-12-10):** idx 464 (`PL!N-bp7-002` かすみ 登場
+recover with >=3 QU4RTZ staged) closed with real-debut branches: 2 peers
++ self = 3 fires (self counts), 1 peer + self = 2 no-fire, non-QU4RTZ
+peers don't count. Baseline **36 → 35** (pending gate run). Dial pairing:
+`kasumi_bp7002_qu4rtz_threshold` registered.
+
 **Cycle 77 result (2026-12-10):** idx 462 (`PL!N-bp5-014` かすみ 起動
 pay2+discard -> recover Niji live) closed with real `activate_ability`
 branches: pay path (exact -2 energy), multi-live pick, wrong-group pool,

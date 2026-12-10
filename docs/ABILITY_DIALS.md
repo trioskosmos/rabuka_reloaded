@@ -91,6 +91,16 @@ all-dials run and briefly mutated `cards/abilities.json`; it restored
 byte-exact itself and the real run overlapped nothing. The Ceras dial
 launched during that window refused cleanly on the dirty guard.)
 
+### Measured (INVALID): `kasumi_bp5014_energy_cost` first run — shadowed knob
+
+The dial mutated `cost.actions[0].count`, but payment reads
+`energy_count` first (`core/card/effect.rs`); traces were
+SHA-identical across doses at printed cost 2. Flatness was plumbing,
+not behaviour. Path corrected to `energy_count` for the rerun;
+incidence at printed dose (0.333/game, 14.5% of offers) is the only
+salvageable readout. Lesson: verify the mutated field is the one the
+engine resolves (dual-field cost nodes exist).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:

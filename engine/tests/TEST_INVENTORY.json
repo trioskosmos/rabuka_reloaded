@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T03:28:38.485842+00:00",
+  "generated_at": "2026-12-10T03:38:20.539854+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1223,
-  "n_tests": 5378,
+  "n_files": 1224,
+  "n_tests": 5381,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,13 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1061,
+  "trigger_driven_count": 1062,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1061,
+  "behavioural_count": 1062,
   "trigger_path_gaps": {
-    "464": [
-      "PL!N-bp7-002/登場"
-    ],
     "468": [
       "PL!N-bp7-009/登場"
     ],
@@ -1521,7 +1518,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5378,
+  "n_test_fns_parsed": 5381,
   "abilities": [
     {
       "idx": 0,
@@ -2020,6 +2017,7 @@
         "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/hs_bp6_005_kosuzu_live_success_revealed_dollchestra_to_hand_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/debut_mill_top_three_distinct_blade_heart_colors_gain_heart04_pl_n_bp7_020_n_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kasumi_debut_three_qu4rtz_recover_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/kidou_hs_bp1_003_kozue_cost_four_member_recovery_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_score_per_waited_member_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/center_optional_unit_wait_opponent_wait_immunity_test.rs",
@@ -2068,7 +2066,7 @@
         "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "an_opponent_effect_really_cannot_wait_the_protected_member"
       ],
-      "covering_test_count": 556,
+      "covering_test_count": 559,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
@@ -2101,7 +2099,7 @@
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom"
       ],
-      "direct_test_count": 130,
+      "direct_test_count": 132,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -39290,16 +39288,19 @@
       "base": "PL!N-bp7-002",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/draw/chains/full_group_cost_twenty_draw_three_topdeck_three_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_other_group_member_heart03_cost_fifteen_bonus_pl_n_pr_036_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/kasumi_debut_three_qu4rtz_recover_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs"
       ],
       "covering_tests": [
@@ -39308,6 +39309,9 @@
         "alternate_spellings_of_a_unit_name_are_folded",
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
+        "kasumi_debut_non_qu4rtz_peers_do_not_count",
+        "kasumi_debut_with_three_qu4rtz_total_recovers_waitroom_card",
+        "kasumi_debut_with_two_qu4rtz_total_recovers_nothing",
         "neo_sky_live_start_does_not_fire_at_total_cost_nineteen",
         "neo_sky_live_start_draws_three_and_places_them_in_chosen_order",
         "neo_sky_live_start_requires_every_area_to_be_nijigasaki",
@@ -39318,13 +39322,16 @@
         "sunny_passion_resolves_through_the_unit_field",
         "the_bonus_lands_on_the_chosen_member_not_the_source"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 17,
       "direct_tests": [
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
+        "kasumi_debut_non_qu4rtz_peers_do_not_count",
+        "kasumi_debut_with_three_qu4rtz_total_recovers_waitroom_card",
+        "kasumi_debut_with_two_qu4rtz_total_recovers_nothing",
         "neo_sky_live_start_does_not_fire_at_total_cost_nineteen",
         "other_group_member_below_cost_fifteen_gains_one_heart03"
       ],
-      "direct_test_count": 3,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

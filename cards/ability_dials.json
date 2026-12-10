@@ -321,7 +321,7 @@
       "id": "kasumi_bp5014_energy_cost",
       "card_no": "PL!N-bp5-014-N",
       "ability": 0,
-      "path": ["cost", "actions", 0, "count"],
+      "path": ["cost", "actions", 0, "energy_count"],
       "doses": [0, 2, 4, 6],
       "decks": ["105F20", "10ZP0C", "1108JQ", "116MY4", "11JSNY", "11PBCY"],
       "games": 12,
@@ -331,6 +331,21 @@
         "note": "Primary: activator-attributed activation incidence — UseAbility decisions whose resolved/chosen card is PL!N-BP5-014 (any print incl. sd1-009 sibling entry shares idx462? verify base-number match) per game; recovery requires the mandatory discard cost prompt to complete. Secondary: pooled runner metric."
       },
       "theory": "GOAL (session directive, cycle idx 462): does activation incidence fall as the energy leg of Kasumi's cost rises 0->6 (printed 2, plus mandatory 1-card discard)? Theory (pre-run): incidence falls monotonically if the evaluator prices total cost (energy+discard) against the recovered Niji live; flat = cost-blind activation (always fire when a target exists); near-zero at printed dose = payoff invisible behind the mandatory cost prompt."
+    },
+    {
+      "id": "kasumi_bp7002_qu4rtz_threshold",
+      "card_no": "PL!N-bp7-002-P",
+      "ability": 0,
+      "path": ["effect", "condition", "count"],
+      "doses": [0, 1, 3, 5],
+      "decks": ["11JFVA", "12GY0C", "12LT7A", "13010L", "13S8K", "15YPW8"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "STOCK RUNNER METRIC BLIND-ish (recover prompt only when condition met). Required action-based extractor: Kasumi plays/game split by staged QU4RTZ count at decision time (join cards.json unit), per dose; control = all plays/game. Threshold 0 = unconditional recover."
+      },
+      "theory": "GOAL (session directive, cycle idx 464): does Kasumi play incidence rise as the QU4RTZ threshold falls 5->3->1->0? Printed 3 (incl. herself). Theory (pre-run): incidence rises as threshold drops toward 1/0 if the conditional recover is credited in Main pricing; flat = printed-cost/timing pricing ignores the conditional payoff (dododo class). Note at threshold 0/1 the recover is near-unconditional, so incidence there is the ceiling reference."
     },
     {
       "id": "tutor_look_count",
