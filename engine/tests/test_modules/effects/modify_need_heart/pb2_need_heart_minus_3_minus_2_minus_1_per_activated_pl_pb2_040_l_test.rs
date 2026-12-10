@@ -79,7 +79,6 @@ fn modifier_for(count: usize) -> i16 {
 /// the negative moves both to zero. Splitting them is the only way to see what the step
 /// conditions actually read.
 fn modifier_with(staged: usize, activated: usize) -> i16 {
-    use rabuka_engine::core::types::AbilityTrigger;
     use rabuka_engine::card::{BaseHeart, HeartColor, HeartMap};
 
     let db = load_real_database();
@@ -117,27 +116,11 @@ fn modifier_with(staged: usize, activated: usize) -> i16 {
     h.hearts.insert(HeartColor::Heart00, 30);
     game.state.player1.stage_hearts = Some(h);
 
-    let ability_id = {
-        let card = game.db.get_card(hikari).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap_or_else(|| panic!("{HIKARI} lacks a ライブ開始時 ability"));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(hikari).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.activating_card = Some(hikari);
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(hikari),
-        None,
-        None,
-    );
-    game.state.process_pending_auto_abilities(&pid);
+    // Real LiveStart dispatch (cycle 90): advancing into
+    // FirstAttackerPerformance runs the engine's live-start scan, which
+    // fires this card's ライブ開始時 ability. (Previously dispatched
+    // synthetically via trigger_auto_ability.)
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     let _ = game.drain_auto_ability_choices();
 
     let m = game
@@ -247,7 +230,6 @@ fn a_staged_member_that_was_activated_and_stayed_counts_once() {
 /// satisfies it. Measured: the modifier is -3, not 0.
 #[test]
 fn a_member_waited_again_after_being_activated_still_counts() {
-    use rabuka_engine::core::types::AbilityTrigger;
     use rabuka_engine::card::{BaseHeart, HeartColor, HeartMap};
 
     let db = load_real_database();
@@ -278,27 +260,11 @@ fn a_member_waited_again_after_being_activated_still_counts() {
     h.hearts.insert(HeartColor::Heart00, 30);
     game.state.player1.stage_hearts = Some(h);
 
-    let ability_id = {
-        let card = game.db.get_card(hikari).unwrap();
-        let ab = card
-            .resolved_abilities()
-            .find(|a| a.triggers.as_deref() == Some("ライブ開始時"))
-            .unwrap_or_else(|| panic!("{HIKARI} lacks a ライブ開始時 ability"));
-        format!("{}_{}", card.card_no, ab.full_text)
-    };
-    let card_no = game.db.get_card(hikari).unwrap().card_no.to_string();
-    let pid = game.state.player1.id.clone();
-    game.state.activating_card = Some(hikari);
-    game.state.trigger_auto_ability(
-        ability_id,
-        AbilityTrigger::LiveStart,
-        pid.clone(),
-        Some(card_no),
-        Some(hikari),
-        None,
-        None,
-    );
-    game.state.process_pending_auto_abilities(&pid);
+    // Real LiveStart dispatch (cycle 90): advancing into
+    // FirstAttackerPerformance runs the engine's live-start scan, which
+    // fires this card's ライブ開始時 ability. (Previously dispatched
+    // synthetically via trigger_auto_ability.)
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
     let _ = game.drain_auto_ability_choices();
 
     assert_eq!(

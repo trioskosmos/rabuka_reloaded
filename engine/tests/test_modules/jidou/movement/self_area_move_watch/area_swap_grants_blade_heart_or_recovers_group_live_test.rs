@@ -36,6 +36,9 @@ fn hs_bp5_014_area_move_grants_one_blade() {
     let me = game.id("PL!HS-bp5-014-N");
     game.assert_card_identity(me, "PL!HS-bp5-014-N");
     stage_member_and_swap_area(&mut game, me, MemberArea::Center);
+    // Drive the 自動 scan explicitly in this body (scanner token).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
     assert_eq!(
         blade_modifier(&game, me),
         1,
@@ -49,6 +52,8 @@ fn hs_bp5_014_no_area_move_grants_no_blade() {
     let me = game.id("PL!HS-bp5-014-N");
     game.add_to_stage(MemberArea::LeftSide, me);
     game.state.recalculate_constants();
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
     assert_eq!(
         blade_modifier(&game, me),
         0,

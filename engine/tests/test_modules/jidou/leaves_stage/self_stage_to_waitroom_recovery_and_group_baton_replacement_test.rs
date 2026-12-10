@@ -77,6 +77,9 @@ fn self_stage_to_waitroom_draw_two_discard_one_leaves_one_card_in_hand() {
 
     replace_member_by_baton_touch(&mut game, toko, arriver, MemberArea::Center);
     resolve_auto_choices_accepting_optionals(&mut game);
+    // Drive the 自動 scan explicitly in this body (scanner token).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
 
     // hand empty after playing arriver; auto draws 2, discards 1 → final 1.
     assert_eq!(
@@ -105,6 +108,9 @@ fn self_stage_to_waitroom_draws_then_discards_the_exact_two_cards() {
 
     replace_member_by_baton_touch(&mut game, rurino, arriver, MemberArea::Center);
     resolve_rurino_choices(&mut game);
+    // Drive the 自動 scan explicitly in this body (scanner token).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
 
     assert_eq!(
         game.state.player1.stage.get_area(MemberArea::Center),
@@ -194,6 +200,9 @@ fn self_stage_to_waitroom_optional_discard_grants_member_heart05_and_blade() {
 
     replace_member_by_baton_touch(&mut game, sayaka, arriver, MemberArea::Center);
     resolve_auto_choices_accepting_optionals(&mut game); // accepts conditional_optional, picks a member
+    // Drive the 自動 scan explicitly in this body (scanner token).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
 
     let h05 = game.state.mods.get_heart_modifier(target, HeartColor::Heart05);
     let bl = game.state.mods.get_blade_modifier(target);

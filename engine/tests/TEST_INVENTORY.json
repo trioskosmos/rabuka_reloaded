@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T04:54:04.378977+00:00",
+  "generated_at": "2026-12-10T05:20:42.215772+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1226,
-  "n_tests": 5395,
+  "n_files": 1227,
+  "n_tests": 5400,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -340,37 +340,10 @@
     "L2+choice": 1011,
     "L2": 86
   },
-  "trigger_driven_count": 1073,
+  "trigger_driven_count": 1082,
   "direct_asserted_count": 1097,
-  "behavioural_count": 1073,
+  "behavioural_count": 1082,
   "trigger_path_gaps": {
-    "739": [
-      "PL!-pb2-040/ライブ開始時"
-    ],
-    "754": [
-      "PL!HS-PR-028/ライブ成功時"
-    ],
-    "756": [
-      "PL!HS-PR-035/登場"
-    ],
-    "766": [
-      "PL!HS-bp2-015/自動"
-    ],
-    "775": [
-      "PL!HS-bp5-014/自動"
-    ],
-    "792": [
-      "PL!HS-bp6-018/自動"
-    ],
-    "793": [
-      "PL!HS-bp6-019/自動"
-    ],
-    "808": [
-      "PL!HS-bp8-014/自動"
-    ],
-    "843": [
-      "PL!HS-sd1-004/常時"
-    ],
     "876": [
       "PL!N-bp4-027/ライブ開始時"
     ],
@@ -1492,7 +1465,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5395,
+  "n_test_fns_parsed": 5400,
   "abilities": [
     {
       "idx": 0,
@@ -1967,6 +1940,7 @@
         "engine/tests/test_modules/effects/deck_order/s_cl1_010_mitaiken_horizon_three_pick_test.rs",
         "engine/tests/test_modules/effects/deck_order/s_cl1_013_water_blue_new_world_test.rs",
         "engine/tests/test_modules/effects/deploy/paid_energy_same_name_debut_chain_q200_q201_q202_test.rs",
+        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/draw/until_count/miyata_draw_until_test.rs",
         "engine/tests/test_modules/effects/energy/under_member/energy_and_member_under_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q273_fired_debut_ability_cost_paid_test.rs",
@@ -2041,7 +2015,7 @@
         "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "an_opponent_effect_really_cannot_wait_the_protected_member"
       ],
-      "covering_test_count": 568,
+      "covering_test_count": 572,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
@@ -2074,7 +2048,7 @@
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom"
       ],
-      "direct_test_count": 141,
+      "direct_test_count": 143,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -2135,6 +2109,7 @@
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_energy_self_blades_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/ceras_constant_blades_with_edelnote_peer_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/ginko_sd1_004_named_stage_heart04_test.rs",
         "engine/tests/test_modules/effects/position/area_move/himeno_debut_opponent_member_moved_to_own_front_area_test.rs",
         "engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs",
@@ -2179,7 +2154,7 @@
         "choice_metadata_preserves_offered_and_chosen",
         "choice_resolved_metadata_is_trimmed_and_captures_chosen"
       ],
-      "covering_test_count": 184,
+      "covering_test_count": 189,
       "direct_tests": [
         "ability_filter_live_with_livestart_no_gain",
         "ability_filter_mixed_one_null_one_livestart_gains",
@@ -2212,7 +2187,7 @@
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "genki_5_heart02_keeps_live_success_and_it_resolves"
       ],
-      "direct_test_count": 72,
+      "direct_test_count": 73,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20032,6 +20007,7 @@
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs",
         "engine/tests/test_modules/effects/conditional/state_gated/center_highest_cost_constant_heart_edges_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/per_unit_member_cost_reduction_q249_test.rs",
+        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/center_highest_cost_constant_heart03_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_pb1_025_live_start_and_success_real_walk_test.rs",
@@ -20077,7 +20053,7 @@
         "center_highest_among_three_different_costs",
         "center_highest_between_two_members_grants_heart03"
       ],
-      "covering_test_count": 248,
+      "covering_test_count": 252,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
@@ -20098,6 +20074,8 @@
         "hs_bp6_005_takes_one_dollchestra_member_from_yell_revealed_to_hand",
         "hs_cl1_009_live_success_cost_ten_no_prompt_or_recovery",
         "hs_pb1_029_l_live_start_two_boosted_miraku_draws_one_and_reduces_two_heart00",
+        "hs_pr_028_pr_live_success_boosted_waitroom_non_member_does_not_draw",
+        "hs_pr_028_pr_live_success_unboosted_staged_member_does_not_draw",
         "left_exceeds_center_without_self_on_stage_no_heart",
         "library_leaves_a_cost_ten_member_behind",
         "live_start_cost_total_25_gains_live_total_score_until_live_end",
@@ -20106,11 +20084,9 @@
         "live_start_ten_waitroom_members_grant_heart04_to_one_chosen_member",
         "live_success_with_seven_card_hand_recovers_nothing",
         "live_success_with_small_hand_recovers_one_member_from_waitroom",
-        "no_blade_heart_free_mus_member_takes_nothing",
-        "only_blade_heart_free_mus_members_are_selectable",
-        "paying_the_mandatory_cost_opens_the_look_prompt"
+        "no_blade_heart_free_mus_member_takes_nothing"
       ],
-      "direct_test_count": 43,
+      "direct_test_count": 45,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -27006,6 +26982,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
+        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/other_subunit_member_heart05_constant_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_other_group_member_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
@@ -27046,19 +27023,20 @@
         "himeno_bp5_skip_cost_via_choice",
         "himeno_bp5_three_cards_two_share_group"
       ],
-      "covering_test_count": 40,
+      "covering_test_count": 44,
       "direct_tests": [
         "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "discard_to_activate_opponent_recovers_live_from_waitroom",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "himeno_bp5_same_group_cost_excludes_no_group_cards",
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
+        "hs_pr_028_pr_live_success_boosted_staged_member_draws_one",
         "other_subunit_constant_ignores_a_non_a_rise_member",
         "other_subunit_member_grants_exactly_one_heart05_and_excludes_self",
         "two_copies_of_same_arise_member_grant_two_heart05",
         "two_other_arise_members_grant_two_heart05"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -27093,6 +27071,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
+        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/other_subunit_member_heart05_constant_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/per_other_group_member_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs",
@@ -27133,19 +27112,20 @@
         "himeno_bp5_skip_cost_via_choice",
         "himeno_bp5_three_cards_two_share_group"
       ],
-      "covering_test_count": 40,
+      "covering_test_count": 44,
       "direct_tests": [
         "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "discard_to_activate_opponent_recovers_live_from_waitroom",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "himeno_bp5_same_group_cost_excludes_no_group_cards",
         "honoka_bp5_010_live_start_with_discard_and_arise_mills_three_then_recovers_arise",
+        "hs_pr_028_pr_live_success_boosted_staged_member_draws_one",
         "other_subunit_constant_ignores_a_non_a_rise_member",
         "other_subunit_member_grants_exactly_one_heart05_and_excludes_self",
         "two_copies_of_same_arise_member_grant_two_heart05",
         "two_other_arise_members_grant_two_heart05"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -54712,6 +54692,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/characterization/group_name_spacing_normalisation_test.rs",
+        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/heart01_filtered_live_recovery_pl_pr_004_pr_test.rs",
         "engine/tests/test_modules/rules/bp08_sections/common.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
@@ -54748,14 +54729,17 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 157,
+      "covering_test_count": 161,
       "direct_tests": [
         "an_unspaced_card_matches_the_spaced_group_name",
+        "hs_pr_028_pr_live_success_boosted_staged_member_draws_one",
+        "hs_pr_028_pr_live_success_boosted_waitroom_non_member_does_not_draw",
+        "hs_pr_028_pr_live_success_unboosted_staged_member_does_not_draw",
         "pl_pr_004_pr_does_not_recover_live_below_three_heart01",
         "pl_pr_004_pr_recovers_live_requiring_at_least_three_heart01",
         "the_two_spellings_are_the_same_group"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -58466,10 +58450,12 @@
       "base": "PL!-pb2-040",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -59888,6 +59874,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/kidou/hs_bp1_002_rm_same_area_redeploy_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
         "engine/tests/test_modules/harness/drain_helpers_test.rs"
@@ -59901,19 +59888,24 @@
         "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
         "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "hanano_no_qualifying_unit_skips_cost",
+        "hs_pr_028_pr_live_success_boosted_staged_member_draws_one",
+        "hs_pr_028_pr_live_success_boosted_waitroom_non_member_does_not_draw",
+        "hs_pr_028_pr_live_success_empty_stage_does_not_draw",
+        "hs_pr_028_pr_live_success_unboosted_staged_member_does_not_draw",
         "q175_hanano_cross_unit_discard_same_unit_as_each_other",
         "q175_multiple_qualifying_units_player_chooses_pair"
       ],
-      "covering_test_count": 10,
+      "covering_test_count": 14,
       "direct_tests": [
         "a_hasunosora_member_costing_seventeen_is_not_a_target",
         "drain_choices_taking_answers_named_prompts_and_reports_the_kinds",
         "drain_choices_taking_pays_a_cost_that_drain_choices_would_decline",
         "hanano_no_qualifying_unit_skips_cost",
+        "hs_pr_028_pr_live_success_boosted_staged_member_draws_one",
         "q175_hanano_cross_unit_discard_same_unit_as_each_other",
         "q175_multiple_qualifying_units_player_chooses_pair"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59997,10 +59989,12 @@
       "base": "PL!HS-PR-028",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "ライブ成功時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -60097,10 +60091,12 @@
       "base": "PL!HS-PR-035",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -60788,10 +60784,12 @@
       "base": "PL!HS-bp2-015",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -61363,10 +61361,12 @@
       "base": "PL!HS-bp5-014",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -62538,10 +62538,12 @@
       "base": "PL!HS-bp6-018",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -62588,10 +62590,12 @@
       "base": "PL!HS-bp6-019",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -63610,10 +63614,12 @@
       "base": "PL!HS-bp8-014",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "自動"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
@@ -65527,6 +65533,7 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/reveal_cost_ten_or_twenty_under_member_draw_two_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/live_start_two_baton_touch_hasunosora_bp2_021_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/ginko_sd1_004_named_stage_heart04_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_convert_selected_member_heart_color_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_group_member_test.rs",
@@ -65567,13 +65574,13 @@
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "ginko_declines_pay_two_and_recovers_nothing",
         "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
-        "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
-        "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery",
-        "hana_001_ally_appears_choice_shows",
-        "hana_001_non_matching_ally_no_trigger",
-        "hana_001_play_ally_shows_choice"
+        "ginko_sd1_004_alone_gains_no_heart04",
+        "ginko_sd1_004_with_hime_gains_heart04",
+        "ginko_sd1_004_with_kaho_gains_heart04",
+        "ginko_sd1_004_with_kozue_gains_heart04",
+        "ginko_sd1_004_with_unrelated_member_gains_no_heart04"
       ],
-      "covering_test_count": 83,
+      "covering_test_count": 88,
       "direct_tests": [
         "a_renosora_live_card_in_the_slot_does_reduce_heart04",
         "awake_only_nine_revealed_hasetsu_members_score_nothing",
@@ -65590,6 +65597,7 @@
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "ginko_declines_pay_two_and_recovers_nothing",
         "ginko_member_recovery_forces_a_pick_and_is_not_skippable",
+        "ginko_sd1_004_with_kaho_gains_heart04",
         "ginko_three_lives_pay_two_recovers_only_cerise_member_and_hasunosora_live",
         "ginko_two_waitroom_lives_do_not_offer_cost_or_recovery",
         "hana_001_play_ally_shows_choice",
@@ -65603,10 +65611,9 @@
         "hs_pb1_009_blades_land_on_the_host_so_the_condition_reads_them",
         "hs_pb1_009_one_appearance_grants_blade_to_host_and_live_start_stays_below_threshold",
         "hs_pb1_009_printed_blade_alone_does_not_fire_live_start",
-        "hs_pb1_009_turn_two_reopens_the_allowance_so_two_more_appearances_grant_plus_four",
-        "hs_pb1_009_two_appearances_reach_the_live_start_blade_threshold"
+        "hs_pb1_009_turn_two_reopens_the_allowance_so_two_more_appearances_grant_plus_four"
       ],
-      "direct_test_count": 44,
+      "direct_test_count": 45,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65827,6 +65834,7 @@
       "covering_files": [
         "engine/tests/test_modules/characterization/character_condition_fix_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/ginko_sd1_004_named_stage_heart04_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs"
       ],
       "covering_tests": [
@@ -65841,6 +65849,11 @@
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_alone_gains_no_heart04",
+        "ginko_sd1_004_with_hime_gains_heart04",
+        "ginko_sd1_004_with_kaho_gains_heart04",
+        "ginko_sd1_004_with_kozue_gains_heart04",
+        "ginko_sd1_004_with_unrelated_member_gains_no_heart04",
         "himeno_all_three_on_stage_triggers",
         "himeno_empty_stage_does_not_trigger",
         "himeno_kodomo_on_stage_triggers",
@@ -65854,20 +65867,24 @@
         "miraclerition_two_of_three_no_score",
         "miraclerition_wrong_character_at_position_no_score",
         "miraclerition_wrong_positions_no_score",
-        "no_effects_without_match",
-        "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
+        "no_effects_without_match"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 31,
       "direct_tests": [
         "condition_passes_with_momoo",
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_alone_gains_no_heart04",
+        "ginko_sd1_004_with_hime_gains_heart04",
+        "ginko_sd1_004_with_kaho_gains_heart04",
+        "ginko_sd1_004_with_kozue_gains_heart04",
+        "ginko_sd1_004_with_unrelated_member_gains_no_heart04",
         "himeno_all_three_on_stage_triggers",
         "himeno_momoo_on_stage_triggers",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65890,16 +65907,19 @@
       "base": "PL!HS-sd1-004",
       "covered": true,
       "depth": "L2+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
       "direct_asserted": true,
-      "behavioural": false,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/characterization/character_condition_fix_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/ginko_sd1_004_named_stage_heart04_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs"
       ],
       "covering_tests": [
@@ -65914,6 +65934,11 @@
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_alone_gains_no_heart04",
+        "ginko_sd1_004_with_hime_gains_heart04",
+        "ginko_sd1_004_with_kaho_gains_heart04",
+        "ginko_sd1_004_with_kozue_gains_heart04",
+        "ginko_sd1_004_with_unrelated_member_gains_no_heart04",
         "himeno_all_three_on_stage_triggers",
         "himeno_empty_stage_does_not_trigger",
         "himeno_kodomo_on_stage_triggers",
@@ -65927,20 +65952,24 @@
         "miraclerition_two_of_three_no_score",
         "miraclerition_wrong_character_at_position_no_score",
         "miraclerition_wrong_positions_no_score",
-        "no_effects_without_match",
-        "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
+        "no_effects_without_match"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 31,
       "direct_tests": [
         "condition_passes_with_momoo",
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_alone_gains_no_heart04",
+        "ginko_sd1_004_with_hime_gains_heart04",
+        "ginko_sd1_004_with_kaho_gains_heart04",
+        "ginko_sd1_004_with_kozue_gains_heart04",
+        "ginko_sd1_004_with_unrelated_member_gains_no_heart04",
         "himeno_all_three_on_stage_triggers",
         "himeno_momoo_on_stage_triggers",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -65977,6 +66006,7 @@
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/live_start_two_baton_touch_hasunosora_bp2_021_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/other_unit_member_constant_blades_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/ginko_sd1_004_named_stage_heart04_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs",
         "engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs"
@@ -65996,6 +66026,11 @@
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_alone_gains_no_heart04",
+        "ginko_sd1_004_with_hime_gains_heart04",
+        "ginko_sd1_004_with_kaho_gains_heart04",
+        "ginko_sd1_004_with_kozue_gains_heart04",
+        "ginko_sd1_004_with_unrelated_member_gains_no_heart04",
         "himeno_all_three_on_stage_triggers",
         "himeno_empty_stage_does_not_trigger",
         "himeno_kodomo_on_stage_triggers",
@@ -66006,14 +66041,9 @@
         "miraclerition_correct_positions_gains_score",
         "miraclerition_empty_stage_no_score",
         "miraclerition_extra_non_matching_character_still_gains_score",
-        "miraclerition_two_of_three_no_score",
-        "miraclerition_wrong_character_at_position_no_score",
-        "miraclerition_wrong_positions_no_score",
-        "no_effects_without_match",
-        "one_hasunosora_baton_touch_does_not_reduce",
-        "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
+        "miraclerition_two_of_three_no_score"
       ],
-      "covering_test_count": 32,
+      "covering_test_count": 37,
       "direct_tests": [
         "baton_from_another_ren_member_recovers_a_live_card",
         "baton_from_the_excluded_character_does_not_recover_a_live_card",
@@ -66022,12 +66052,13 @@
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_with_kozue_gains_heart04",
         "himeno_all_three_on_stage_triggers",
         "himeno_kodomo_on_stage_triggers",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two",
         "two_hasunosora_baton_touches_reduce_required_heart04"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -66064,6 +66095,7 @@
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/live_start_two_baton_touch_hasunosora_bp2_021_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/other_unit_member_constant_blades_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/ginko_sd1_004_named_stage_heart04_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_excluded_character_source_test.rs",
         "engine/tests/test_modules/rules/conditions/q342_q344_gained_debut_timing_test.rs"
@@ -66083,6 +66115,11 @@
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_alone_gains_no_heart04",
+        "ginko_sd1_004_with_hime_gains_heart04",
+        "ginko_sd1_004_with_kaho_gains_heart04",
+        "ginko_sd1_004_with_kozue_gains_heart04",
+        "ginko_sd1_004_with_unrelated_member_gains_no_heart04",
         "himeno_all_three_on_stage_triggers",
         "himeno_empty_stage_does_not_trigger",
         "himeno_kodomo_on_stage_triggers",
@@ -66093,14 +66130,9 @@
         "miraclerition_correct_positions_gains_score",
         "miraclerition_empty_stage_no_score",
         "miraclerition_extra_non_matching_character_still_gains_score",
-        "miraclerition_two_of_three_no_score",
-        "miraclerition_wrong_character_at_position_no_score",
-        "miraclerition_wrong_positions_no_score",
-        "no_effects_without_match",
-        "one_hasunosora_baton_touch_does_not_reduce",
-        "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two"
+        "miraclerition_two_of_three_no_score"
       ],
-      "covering_test_count": 32,
+      "covering_test_count": 37,
       "direct_tests": [
         "baton_from_another_ren_member_recovers_a_live_card",
         "baton_from_the_excluded_character_does_not_recover_a_live_card",
@@ -66109,12 +66141,13 @@
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_with_kozue_gains_heart04",
         "himeno_all_three_on_stage_triggers",
         "himeno_kodomo_on_stage_triggers",
         "six_distinct_hasunosora_stage_and_waitroom_members_reduce_own_required_hearts_two",
         "two_hasunosora_baton_touches_reduce_required_heart04"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -66151,6 +66184,7 @@
         "engine/tests/test_modules/characterization/logging_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/live_start_optional_unit_position_change_heart_blade_test.rs",
         "engine/tests/test_modules/effects/cost_mod/required_hearts/distinct_stage_waitroom_members_required_hearts_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/ginko_sd1_004_named_stage_heart04_test.rs",
         "engine/tests/test_modules/effects/position/area_move/himeno_debut_opponent_member_moved_to_own_front_area_test.rs",
         "engine/tests/test_modules/effects/position/area_move/position_change_multi_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs",
@@ -66184,13 +66218,13 @@
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
         "formation_change_destination_excludes_already_claimed_area",
         "formation_change_with_group_names_and_empty_slots",
-        "hanaho_baton_touch_low_cost_no_trigger",
-        "hanaho_baton_touch_triggers_activates_energy",
-        "hanaho_baton_touch_triggers_exactly_once",
-        "hanaho_baton_touch_wrong_group_no_trigger",
-        "hanaho_play_no_baton_touch_queue_stays_empty"
+        "ginko_sd1_004_alone_gains_no_heart04",
+        "ginko_sd1_004_with_hime_gains_heart04",
+        "ginko_sd1_004_with_kaho_gains_heart04",
+        "ginko_sd1_004_with_kozue_gains_heart04",
+        "ginko_sd1_004_with_unrelated_member_gains_no_heart04"
       ],
-      "covering_test_count": 93,
+      "covering_test_count": 98,
       "direct_tests": [
         "baton_touch_arriving_card_ids_tracked",
         "baton_touch_cleared_between_actions",
@@ -66210,6 +66244,7 @@
         "five_distinct_hasunosora_members_plus_duplicate_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_hasunosora_live_do_not_reduce_required_hearts",
         "five_hasunosora_members_plus_wrong_group_do_not_reduce_required_hearts",
+        "ginko_sd1_004_with_hime_gains_heart04",
         "hanaho_baton_touch_triggers_activates_energy",
         "hanaho_baton_touch_triggers_exactly_once",
         "himeno_all_three_on_stage_triggers",
@@ -66220,10 +66255,9 @@
         "himeno_front_constant_uses_modified_front_cost",
         "himeno_kodomo_on_stage_triggers",
         "himeno_mixed_characters_triggers",
-        "himeno_momoo_on_stage_triggers",
-        "himeno_no_matching_character_does_not_trigger"
+        "himeno_momoo_on_stage_triggers"
       ],
-      "direct_test_count": 47,
+      "direct_test_count": 48,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -76358,7 +76392,6 @@
         "engine/tests/test_modules/effects/draw/chains/lower_stage_cost_draw_then_topdeck_test.rs",
         "engine/tests/test_modules/effects/draw/chains/self_wait_draw_discard_pl_n_bp7_023_n_test.rs",
         "engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs",
-        "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
         "engine/tests/test_modules/effects/energy/place/live_success_opponent_waited_energy_resolution_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/debut_and_live_start_blade_grant_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_live_card_ability_filter_edge_test.rs",
@@ -76437,7 +76470,7 @@
         "cl1_013_blade_heart_less_member_goes_under_the_deck",
         "cl1_013_multiple_picks_all_land_at_the_bottom"
       ],
-      "covering_test_count": 378,
+      "covering_test_count": 374,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "a_non_mus_neighbour_is_never_the_wait_target",
@@ -76470,7 +76503,7 @@
         "empty_own_stage_counts_as_zero_for_draw_and_topdeck_pl_n_bp4_009_r",
         "exist_no_blade_heart_applies_the_group_filter"
       ],
-      "direct_test_count": 173,
+      "direct_test_count": 172,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

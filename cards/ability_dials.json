@@ -513,6 +513,141 @@
       "theory": "GOAL (session directive, cycle idx 705): does deployment of cost>=17 μ's members rise as the success-zone deploy discount grows 0->6 (printed 2)? Theory (pre-run): discounted-deploy incidence rises with dose while Music Start sits in the success zone if the constant discount is credited in Main pricing; flat = zone-conditional discount invisible to search."
     },
     {
+      "id": "lovemarginal_pb2040_first_step_value",
+      "card_no": "PL!-pb2-040-L",
+      "ability": 0,
+      "path": ["effect", "actions", 0, "value"],
+      "doses": [0, 3, 6, 10],
+      "decks": ["10HLDE", "136EXN", "138BUL", "13PU2C", "13WVDW", "176YZW"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Love marginal sets/game (chosen SetLiveCard PL!-PB2-040-*) per dose; split by count of Printemps members activated this turn at set time if extractable. Secondary: steps 2/3 held at printed values throughout."
+      },
+      "theory": "GOAL (session directive, cycle idx 739): does set incidence rise as the first-step heart00 reduction grows 0->10 (printed 3)? Theory (pre-run): incidence rises with dose if the escalating need reduction is credited in live-set evaluation; flat = need-rewrite invisible to the setter."
+    },
+    {
+      "id": "echoes_pr028_live_success_draw_count",
+      "card_no": "PL!HS-PR-028-PR",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["10Z2P", "1BNM5", "1F87QY", "2CVCW", "33D0X", "46QP1"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Echoes Beyond sets/game (chosen SetLiveCard PL!HS-PR-028-*) per dose (72 games/dose). Secondary: LiveSuccess draws taken per win; control all live sets/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 754): does set incidence rise as the conditional LiveSuccess draw count grows 0->4 (printed 1)? Theory (pre-run): incidence rises if the conditional draw (granted-heart staged member) is credited by the setter; flat = conditional LiveSuccess invisible (dododo class)."
+    },
+    {
+      "id": "ginko_pr035_opponent_bottom_count",
+      "card_no": "PL!HS-PR-035-PR",
+      "ability": 0,
+      "path": ["effect", "actions", 0, "count"],
+      "doses": [0, 1, 3, 5],
+      "decks": ["10TNE8", "19CLPJ", "1BCUZN", "1G21F", "1N42A4", "1TUPH6"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Ginko plays/game (chosen PlayMemberToStage PL!HS-PR-035-*) per dose. Secondary: debut accept rate (opponent-discard members actually bottomed per debut); control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 756): does Ginko play incidence rise as the opponent-bottom selection count grows 0->5 (printed 3)? Theory (pre-run): incidence rises if the disruption (deck-bottoming + conditional wait) is credited; flat = debut disruption invisible to Main pricing."
+    },
+    {
+      "id": "fujishima_bp2015_leaves_draw_count",
+      "card_no": "PL!HS-bp2-015-N",
+      "ability": 0,
+      "path": ["effect", "actions", 0, "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["103F1", "10Y188", "11921", "11P9U", "11R4RA", "11T85"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Fujishima stage-leavings/game (baton replacements displacing her + other stage->waitroom moves attributed to her) per dose; plays/game secondary. Control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 766): does Fujishima leaving incidence rise as the leaves-stage draw grows 0->6 (printed 2, discard 1 held)? Theory (pre-run): incidence rises if the leaves payoff is credited in baton/development pricing; flat = leaves watcher invisible to search."
+    },
+    {
+      "id": "hime_bp5014_areamove_blade_count",
+      "card_no": "PL!HS-bp5-014-N",
+      "ability": 0,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["10HHFE", "10R0D", "10TMA0", "10VTTE", "10W18", "11ZFGC"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Himeme plays/game and her area-move events/game (position-change decisions moving her) per dose; control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 775): does Himeme staging/move incidence rise as the area-move blade grant grows 0->4 (printed 1)? Theory (pre-run): incidence rises if the move-triggered blade is credited; flat = watcher invisible (Miyashita class)."
+    },
+    {
+      "id": "sayaka_bp6018_leaves_blade_count",
+      "card_no": "PL!HS-bp6-018-N",
+      "ability": 0,
+      "path": ["effect", "actions", 1, "actions", 0, "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["134GR", "13673", "1890MJ", "1BW91", "1BZQVS", "1JCNV"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Sayaka stage-leavings/game per dose (optional discard held); plays/game secondary. Control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 792): does Sayaka leaving incidence rise as the leaves-granted blade count grows 0->4 (printed 1, heart05 held)? Theory (pre-run): incidence rises if the conditional team buff is credited; flat = conditional followup invisible."
+    },
+    {
+      "id": "rurino_bp6019_leaves_draw_count",
+      "card_no": "PL!HS-bp6-019-N",
+      "ability": 0,
+      "path": ["effect", "actions", 0, "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["10Y188", "10ZYP", "12HHSY", "178PT", "1CN31", "1D527"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Rurino stage-leavings/game per dose (draw N, discard 2 held); plays/game secondary. Control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 793): does Rurino leaving incidence respond as the leaves draw grows 0->6 (printed 2)? Theory (pre-run): net-hand value rises with dose (draw N - discard 2); incidence rising = leaves payoff credited; flat = invisible. Dose 0-1 arms are net-negative by construction and should collapse if priced."
+    },
+    {
+      "id": "hime_bp8014_leaves_discard_count",
+      "card_no": "PL!HS-bp8-014-N",
+      "ability": 1,
+      "path": ["effect", "count"],
+      "doses": [0, 2, 4, 6],
+      "decks": ["11ZGBS", "14Z560", "1506QG", "1EX34C", "1L6MSY", "1PUJXS"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Himeme stage-leavings/game per dose (discard N on leaving, no draw held); plays/game secondary. Control all member plays/game."
+      },
+      "theory": "GOAL (session directive, cycle idx 808): does Himeme leaving incidence FALL as the leaves discard cost grows 0->6 (printed 2)? Theory (pre-run): incidence falls if the mandatory discard is priced into development/baton decisions; flat = leaves cost invisible (cost-blind displacement)."
+    },
+    {
+      "id": "ginko_sd1004_named_heart04_count",
+      "card_no": "PL!HS-sd1-004-SD",
+      "ability": 1,
+      "path": ["effect", "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["1006AC", "10MSKW", "10P3S8", "10RMVS", "10T6B", "10TNE8"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: Ginko (sd1-004) plays/game split by a named character (日野下花帆/徒町小鈴/安養寺姫芽) staged at decision time, per dose; unnamed split is the dose-invariant control; all-member plays/game secondary."
+      },
+      "theory": "GOAL (session directive, cycle idx 843): does named-present play incidence rise as the conditional heart04 count grows 0->4 (printed 1)? Theory (pre-run): present-split incidence rises if the conditional constant is credited; flat = character-conditional heart invisible (Wien-ahead class but name-gated)."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

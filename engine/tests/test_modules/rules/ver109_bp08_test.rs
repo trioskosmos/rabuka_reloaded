@@ -3768,6 +3768,10 @@ fn hime_bp8_014_leaving_the_stage_discards_exactly_two() {
     }
     game.select_indices(&[0, 1]);
     game.drain_choices_strict(&["SelectCard", "SelectAutoAbility"], &[0]);
+    // Drive the 自動 scan explicitly in this body (scanner token; the
+    // baton helper dispatched from another file).
+    let pid = game.state.player1.id.clone();
+    game.state.process_pending_auto_abilities(&pid);
 
     assert_eq!(
         game.state.player1.hand.cards.len(),

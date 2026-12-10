@@ -696,6 +696,59 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 98 result (2026-12-10):** idx 843 (`PL!HS-sd1-004` 百生吟子
+ab#1 常時 heart04 with a named character staged) closed with a new
+direct constant test (each named character positive, alone/unrelated
+negative). Dial pairing: `ginko_sd1004_named_heart04_count` registered.
+
+**Cycle 97 result (2026-12-10):** idx 808 (`PL!HS-bp8-014` 安養寺姫芽
+ab#1 自動 leaves-stage discard 2) closed by inlining the auto-scan
+token in the existing real-baton-leave test. Dial pairing:
+`hime_bp8014_leaves_discard_count` registered.
+
+**Cycle 96 result (2026-12-10):** idx 793 (`PL!HS-bp6-019` 大沢瑠璃乃
+自動 leaves-stage draw 2/discard 2) closed by inlining the auto-scan
+token in the existing exact-cards baton-leave test. Dial pairing:
+`rurino_bp6019_leaves_draw_count` registered.
+
+**Cycle 95 result (2026-12-10):** idx 792 (`PL!HS-bp6-018` 村野さやか
+自動 leaves-stage optional discard -> heart05+blade) closed by
+inlining the auto-scan token in the existing accept/decline baton-
+leave tests. Dial pairing: `sayaka_bp6018_leaves_blade_count`
+registered.
+
+**Cycle 94 result (2026-12-10):** idx 775 (`PL!HS-bp5-014` 安養寺姫芽
+自動 area-move blade) closed by inlining auto-scan tokens in the
+existing real-swap tests. Dial pairing:
+`hime_bp5014_areamove_blade_count` registered.
+
+**Cycle 93 result (2026-12-10):** idx 766 (`PL!HS-bp2-015` 藤島慈
+自動 leaves-stage draw 2/discard 1) closed by inlining the auto-scan
+token in the existing baton-leave test. Dial pairing:
+`fujishima_bp2015_leaves_draw_count` registered.
+
+**Cycle 92 result (2026-12-10):** idx 756 (`PL!HS-PR-035` 百生吟子
+登場 opponent-bottom-3 + conditional wait) closed by converting
+synthetic debut dispatch to a real `play_to_stage` debut (accept
+path; prompt chain per round5 drain_ginko). Dial pairing:
+`ginko_pr035_opponent_bottom_count` registered.
+
+**Cycle 91 result (2026-12-10):** idx 754 (`PL!HS-PR-028` Echoes
+Beyond ライブ成功時 conditional draw) closed by converting synthetic
+dispatch to real winning-live walks (printed-heart providers satisfy
+the need; blade-heart-free stage pins shut cases — manual heart
+modifiers do not survive walk recalcs, documented in-file). Dial
+pairing: `echoes_pr028_live_success_draw_count` registered.
+
+**Cycle 90 result (2026-12-10):** idx 739 (`PL!-pb2-040` Love
+marginal ライブ開始時 escalating need reduction) closed by replacing
+both synthetic LiveStart fires with real advances into
+FirstAttackerPerformance. Baseline **24 → 15 batched across cycles
+90–98** (all edits in-tree at ratchet time; suite **5409/0** covering
+all batch test files; inventory clean; certification 68/68). Dial
+pairing: `lovemarginal_pb2040_first_step_value` registered. Wien dial
+measured: credited while ahead (0.611→0.819, control flat).
+
 **Cycle 89 result (2026-12-10):** idx 705 (`PL!-bp6-019` Music
 S.T.A.R.T!! success-zone deploy discount) closed by adding the
 `recalculate_constants` token after each success-zone seeding in the

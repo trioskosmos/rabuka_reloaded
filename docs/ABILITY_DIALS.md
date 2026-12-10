@@ -139,6 +139,16 @@ across doses (**0.611 → 0.639 → 0.681 → 0.681**, doses 0/5/10/15;
 sample). The bot does not stage her for the watcher draw — watcher
 invisible to staging search (dododo class).
 
+### Measured: `wien_bp4021_ahead_heart_count` (2026-12-10) — credited while ahead (compressed)
+
+Wien plays/game while ahead in energy by heart06 dose: **0.611 →
+0.625 → 0.722 → 0.819** (doses 0/1/2/4); behind+equal flat
+(27/29/26/27 plays), all-member plays flat. Knob verified (distinct
+exe/traces; paired-seed divergences flip Main choices onto Wien at
+higher dose while ahead). Crediting is threshold/compressed — the
+0→1 step is flat (+1 play) — via Main pricing; live-success outcomes
+in staged-ahead episodes show no dose scaling (bonus rarely binding).
+
 ### Measured: `hanayo_pb1017_self_wait_draw_count` (2026-12-10) — consequence-priced, still rising at dose 4
 
 Activator-attributed self-wait take-rate by draw dose:

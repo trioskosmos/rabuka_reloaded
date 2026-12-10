@@ -8,33 +8,12 @@
 /// the OPPONENT's deck in any order. If you do, wait 1 member on the opponent's
 /// stage whose ORIGINAL blade count is <= 3.
 use crate::helpers::*;
-use rabuka_engine::core::types::AbilityTrigger;
+use rabuka_engine::zones::MemberArea;
 
 const GINKO: &str = "PL!HS-PR-035-PR";
 const M1: &str = "PL!-sd1-001-SD";
 const M2: &str = "PL!-sd1-003-SD";
 const M3: &str = "PL!-sd1-004-SD";
-
-fn trigger_debut(game: &mut TestGame, card_id: i16) {
-    let card = game.db.get_card(card_id).unwrap();
-    let ab = card
-        .resolved_abilities()
-        .find(|a| a.triggers.as_deref() == Some("登場"))
-        .expect("card should have a 登場 ability");
-    let pid = game.state.player1.id.clone();
-    game.state.trigger_auto_ability(
-        format!("{}_{}", card.card_no, ab.full_text),
-        AbilityTrigger::Debut,
-        pid.clone(),
-        Some(card.card_no.to_string()),
-        Some(card_id),
-        None,
-        None,
-    );
-    game.state.activating_card = Some(card_id);
-    game.state.process_pending_auto_abilities(&pid);
-    game.drain_auto_ability_choices();
-}
 
 /// Seed the opponent's deck so its bottom 3 are identifiable, then verify the
 /// 3 chosen opponent-discard cards land on the opponent's deck bottom.
@@ -58,23 +37,38 @@ fn gin_ko_places_opponent_discard_under_opponent_deck() {
     }
     let p2_deck_before = game.state.player2.main_deck.cards.len();
 
-    // 百生吟子 on P1's stage.
+    // 百生吟子 debuts for real (cycle 91; previously synthetic dispatch).
     let gin = game.id(GINKO);
-    game.state.player1.stage.stage[1] = gin;
-    trigger_debut(&mut game, gin);
+    game.assert_card_identity(gin, GINKO);
+    assert_eq!(
+        game.db.get_card(gin).and_then(|c| c.cost),
+        Some(11),
+        "fixture: Ginko printed cost 11"
+    );
+    game.add_to_hand(gin);
+    game.give_energy(20);
+    game.play_to_stage(gin, MemberArea::Center);
+    game.drain_auto_ability_choices();
 
-    // Accept the optional "置いてもよい" and select the 3 opponent-discard cards.
+    // Accept the optional "置いてもよい" (the SelectCard's allow_skip):
+    // select all 3 opponent-discard slots, then answer the deck-order
+    // choice. (Prompt chain per round5 drain_ginko.)
     let mut guard = 0;
     while game.has_pending_choice() && guard < 12 {
         guard += 1;
         match game.get_pending_choice() {
+            rabuka_engine::ability::types::Choice::SelectCard { count, .. } => {
+                let n = (*count).max(1);
+                let idxs: Vec<usize> = (0..n).collect();
+                game.select_indices(&idxs);
+            }
+            rabuka_engine::ability::types::Choice::SelectTarget { target, .. }
+                if target == "order" =>
+            {
+                game.select_option(0);
+            }
             rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
                 game.select_choice_option(1); // Pay / accept
-            }
-            rabuka_engine::ability::types::Choice::SelectCard { .. } => {
-                let cnt = game.pending_choice_count();
-                let idxs: Vec<usize> = (0..cnt).collect();
-                game.select_indices(&idxs);
             }
             _ => panic!("unreachable: no other prompt kind is expected here")
         }
