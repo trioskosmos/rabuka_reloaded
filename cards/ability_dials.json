@@ -75,6 +75,24 @@
       "theory": "GOAL (session directive, cycle idx 762): does the bot manipulate its live-set choice toward/away from ド！ド！ド！ as its LiveSuccess payoff (place N wait energy when ahead + 蓮ノ空 staged) changes? The relevant bot decision is the live SET (which lives to set), not a prompt-time choice — the LiveSuccess is automatic. Metric: share of set lives that are bp1-023 (requires re-extract with deck-relative counting; runner metric here proxies set events). Theory: at N=0 the card is a plain score-2 live; rising N should raise its set share IF the live-set evaluator credits the conditional energy (it reads total-score lead + staged group). FLAT = the conditional payoff is invisible to set selection (same blindness class as Honoka, different phase). NOTE: pre-fix the ability NEVER fired at any dose (parser location leak — see cycle 60); dose builds inherit the fixed parser."
     },
     {
+      "id": "ayumu_pb1_001_debut_discard_cost",
+      "card_no": "PL!N-pb1-001-R",
+      "ability": 0,
+      "path": ["cost", "count"],
+      "doses": [0, 1, 2, 3],
+      "decks": ["10003", "107YTS", "1082S4", "109B4C", "10WZ0", "10Z5M"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "phases": ["Main"],
+        "kinds": ["SelectCard"],
+        "zone": "hand",
+        "bucket": "none"
+      },
+      "theory": "GOAL (session directive, cycle idx 488): does the bot pay Ayumu's optional hand-discard cost to recover a Niji live, and how does take-rate move as the discard price rises 0..3? Cost-side knob (avoids the cycle-606 flat-100% payoff ceiling). Pooled Main hand-SelectCard take-rate mixes other cards' optional discards, but only this count mutates per dose, so the delta is the signal. Calibrated = monotone decline with mid-range crossing; flat ~0% = conditional payoff invisible to 1-step Main pricing; flat ~100% through dose 3 = cost unpriced. Engine side pinned by optional_discard_cost11_peer_recovers_nijigasaki_live_test.rs (7 branches incl. exact-cost `=` boundaries)."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,

@@ -696,6 +696,18 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 62 result (2026-12-10):** idx 488 (`PL!N-pb1-001` 上原歩夢 登場)
+closed as a no-real-debut fodder artifact: all prior coverage staged her
+by direct assignment. New real-debut file pins seven branches — mixed-pool
+recovery with filtered-indices, decline, self-only exclude_self (cost
+offered and paid, condition still gates), second-copy peer (instance
+semantics), exact-cost `=` boundaries at 10 and 13, wrong-pool. The
+cost-11 peer's own 自動 debut watcher queues a SelectAutoAbility ordering
+prompt before the cost prompt; the drive helper resolves Ayumu first.
+No engine/parser defect found (series-based live matching works in the
+debut path). Baseline **54 → 53**. Dial pairing:
+`ayumu_pb1_001_debut_discard_cost` registered (cost-side sweep).
+
 **Cycle 61 result (2026-12-10):** idx 347 (`PL!-pb2-003` 南ことり
 ライブ開始時 invalidate) closed. Engine semantics corrected to the
 print + Q316: `execute_invalidate_ability` now prompts over ANY matching
