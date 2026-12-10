@@ -696,6 +696,13 @@ modifier after resolution, so the observable is `get_score_modifier(live)`,
 not the frozen snapshot delta. Baseline **60 → 57**; full suite **5324/0**;
 inventory and certification gates green (68/68).
 
+**Cycle 76 result (2026-12-10):** idx 337 (`PL!-pb1-017` 花陽 登場
+self-wait draw/discard) closed by converting synthetic
+`trigger_auto_ability` dispatch to real debuts (plain + Printemps
+baton-touch via `play_to_stage_baton`): net-zero vs net+1 hand deltas
+pinned. Baseline **38 → 37** (pending gate run). Dial pairing:
+`hanayo_pb1017_self_wait_draw_count` registered.
+
 **Cycle 75 result (2026-12-10):** idx 333 (`PL!-pb1-014` 凛 常時
 self-cost -2 with lily-white in success zone) closed with token-inline
 constant branches: condition met (-2 + compute 13), empty success zone,

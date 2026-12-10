@@ -91,6 +91,14 @@ all-dials run and briefly mutated `cards/abilities.json`; it restored
 byte-exact itself and the real run overlapped nothing. The Ceras dial
 launched during that window refused cleanly on the dirty guard.)
 
+### Measured: `rin_pb1014_self_discount_value` (2026-12-10) — credited, still climbing at dose 6
+
+Rin plays/game with a lily-white success card present by discount
+dose: **0.264 → 0.472 → 0.611 → 0.708** (doses 0/2/4/6); lily-absent
+plays exactly flat (0.139/game) and overall volume flat. Effective
+self-cost is credited by Main pricing; increments shrink
+(+15/+10/+7 plays) but no plateau by dose 6 — credited-but-compressed.
+
 ### Measured: `eri_bp8002_heart_limit` (2026-12-10) — direction confirmed, partial blindness residue
 
 Pay-rate by heart-limit dose: **43% → 89% → 97% → 97%** (doses

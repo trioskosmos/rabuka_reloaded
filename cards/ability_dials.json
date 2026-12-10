@@ -303,6 +303,21 @@
       "theory": "GOAL (session directive, cycle idx 333): does Rin play incidence in lily-white-success states rise as the self-discount grows 0->6? Printed 2 (cost 15->13). Theory (pre-run): incidence rises 0->2 and saturates if effective cost is credited by Main pricing (Himeno/Chika precedent: self-cost discounts ARE priced via compute_play_cost); flat = printed-cost pricing. Split by success-zone state isolates the conditional part."
     },
     {
+      "id": "hanayo_pb1017_self_wait_draw_count",
+      "card_no": "PL!-pb1-017-R",
+      "ability": 0,
+      "path": ["effect", "actions", 0, "count"],
+      "doses": [0, 1, 2, 4],
+      "decks": ["104A6", "13PRP", "158QE", "15VR5", "16PEJ", "17EEUL"],
+      "games": 12,
+      "seed": 211,
+      "conditions": {"base": {}},
+      "metric": {
+        "note": "Primary: activator-attributed episodes — PL!-PB1-017 PlayMemberToStage followed by its SelectTarget self-wait offer: take = answered with generated Pay action. Secondary: Hanayo plays/game control (dose-invariant debut). Note baton-touch plays skip the conditional discard leg at every dose."
+      },
+      "theory": "GOAL (session directive, cycle idx 337): does the bot pay Hanayo's self-wait cost, and does take-rate rise as draws-per-pay grows 0->4? Printed 1 (net-zero without baton: draw1+discard1; net+1 with Printemps baton). Theory (pre-run): take should be low at dose 0 (wait yourself for nothing; conditional discard still owed) and rise with N if the draw followup is priced; flat take across doses = consequence-blind clicking on the offer."
+    },
+    {
       "id": "tutor_look_count",
       "card_no": "PL!HS-bp5-008-P",
       "ability": 0,
