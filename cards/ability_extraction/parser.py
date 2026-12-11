@@ -7803,6 +7803,34 @@ def _try_per_unit(text):
             return make_sequential({"text": text}, steps)
 
     action = parse_action(action_text)
+    # Per-unit look-and-select (「…1人につき、デッキの上からN枚見る。
+    # その中から1枚を手札に加える。残りを控え室に置く。」
+    # PL!S-pb2-015-P＋): the generic move_cards reading drops the look
+    # entirely (and never executes). Rebuild the look_and_select node
+    # and carry the per-unit fields onto both legs.
+    if (
+        action.get("action") == "move_cards"
+        and action.get("source") == "deck_top"
+        and "その中から" in action_text
+        and "見る" in action_text
+    ):
+        look_sel = _try_look_and_select(action_text)
+        if look_sel and look_sel.get("action") == "look_and_select":
+            look_action = look_sel.get("look_action") or {}
+            for k in (
+                "per_unit",
+                "per_unit_count",
+                "per_unit_type",
+                "per_unit_aggregate",
+                "distinct",
+                "state",
+                "location",
+                "group_names",
+                "exclude_self",
+            ):
+                if k in result:
+                    look_action[k] = result[k]
+            action = look_sel
     _propagate(result, action)
     # Propagate resource_icon_count from the parsed action back to result,
     # so it reaches sub-actions via the sequential propagation below.
@@ -14034,6 +14062,38 @@ def _mark_success_pile_difference(node):
             dc["reference"] = "success_pile_count_difference"
 
 
+def _split_gain_ability_heart(node):
+    """「{{heart_05}}と、「【自動】…」を得る」is TWO grants (heart + ability).
+
+    _fill_defaults stamps the outer clause's heart_colors onto the
+    gain_ability node, where the engine ignores them — the heart leg
+    silently vanished (PL!S-pb2-017-P＋). Split heart-bearing
+    gain_ability nodes into sequential [gain_resource heart,
+    gain_ability] keeping every other field on the ability leg.
+    """
+    for current in list(iter_dict_nodes(node)):
+        if current.get("action") != "gain_ability" or not current.get("heart_colors"):
+            continue
+        heart_leg = {
+            "action": "gain_resource",
+            "resource": "heart",
+            "heart_colors": current["heart_colors"],
+            "count": current.get("count", len(current["heart_colors"])),
+            "target": "self",
+            "text": current.get("text", ""),
+        }
+        if current.get("duration"):
+            heart_leg["duration"] = current["duration"]
+        ability_leg = dict(current)
+        ability_leg.pop("heart_colors", None)
+        ability_leg.pop("count", None)
+        text = current.get("text", "")
+        current.clear()
+        current.update(
+            {"action": "sequential", "actions": [heart_leg, ability_leg], "text": text}
+        )
+
+
 def _canonicalize_dynamic_counts(node):
     """Replace raw dynamic_count references with engine-dispatchable tokens."""
     for current in iter_dict_nodes(node):
@@ -14643,6 +14703,7 @@ def _normalize_parsed_effect(effect, original_text=None):
     _mark_live_total_score(effect)
     _mark_live_total_clamp(effect, original_text or effect.get("text", "") or "")
     _mark_success_pile_difference(effect)
+    _split_gain_ability_heart(effect)
     _canonicalize_dynamic_counts(effect)
     effect = _walk_split_mixed(effect)
     effect = _walk_split_look(effect)

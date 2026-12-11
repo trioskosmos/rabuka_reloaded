@@ -981,6 +981,34 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 134 result (2026-12-12):** PBLS02 QA batch idx604-610 certified
+(PBLS02 ingestion range complete: 587-610). Parser gaps fixed
+end-to-end (semantic regen diff limited to 607/609): idx607 per-unit
+look clause rebuilt as look_and_select (generic move_cards reading
+never executed; per-unit fields incl. distinct/aggregate/state
+copied onto look_action); idx609 heart+ability merged node split by
+_split_gain_ability_heart into [gain_resource heart, gain_ability]
+(the heart05 leg was silently dropped). Engine: resolve_per_unit_count
+stage arm honours the host card for the exclude_self sentinel
+(「ほかの…」counts; inert for None-host callers), resolve_look_count
+passes the activating card as host, and the sequential pipeline
+scales the SelectCards step of single-node per-unit LookAndSelect
+(same units as the look; two-step idx462 shape untouched — pool
+semantics recorded as the standing precedent). Behavioural tests:
+Dia hand-cost constant (exact 5, 4-below, non-AZALEA decoy, on-stage
+negative); Dia debut recover at heart04>=10 (member/mus decoys,
+two-lives exactly-one); You both-place wait energy (alone/mus/
+hand-held negatives); Yoshiko per-GK look 2N/take N/discard rest
+(0-other and mus-decoy negatives); Hanamaru heart04>=5 wait energy
+(4-below, non-AZALEA decoy); Mari choice draw vs heart05+gained-auto
+(both branches + alone/mus negatives; gained surplus-loss firing
+itself rides the shared surplus mechanics — registration pinned
+here); Ruby recover-up-to-2 then opponent-up-to-2 (picker routing,
+3-candidate cap, member/type decoys, decline independence). Suite
+5779/0; inventory regenerated; registry entries 604-610 [OK]
+(--check mass invalidation pre-existing). Remaining PBLS02 queue:
+idx988, 1034-1053.
+
 **Cycle 133 result (2026-12-12):** PBLS02 QA batch idx598-603 certified.
 Parser gap fixed end-to-end (idx601 only in semantic regen diff):
 targeted 「ライブカード置き場にあるカードがすべて『G』」 all_members clause,

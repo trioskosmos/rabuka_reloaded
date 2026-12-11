@@ -3729,6 +3729,15 @@ pub fn resolve_per_unit_count(
                     )
                 });
             }
+            // CardFilter::from_effect encodes exclude_self as the -1
+            // sentinel ("the activating card"), which matches() can
+            // never resolve — the host id passed by the caller is the
+            // concrete card to drop from a stage count (「ほかの…」).
+            if filter.exclude_self == Some(-1) {
+                if let Some(host) = host_card_id {
+                    cards.retain(|&cid| cid != host);
+                }
+            }
         }
         count_filtered(&cards, card_db, filter, heart_colors, is_stage)
     }

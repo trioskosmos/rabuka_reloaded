@@ -154,6 +154,17 @@ impl AbilityResolver {
         select_action: &AbilityEffect,
     ) -> Result<(), String> {
         let any_number = select_action.any_number_any().unwrap_or(false);
+        log::debug!(
+            "[LOOK_SELECT] offer per_unit={:?} has_look_action={} select_count={:?} any_number={}",
+            effect.per_unit_any(),
+            effect.look_action().is_some(),
+            select_action.count,
+            any_number
+        );
+        // NOTE: per-unit select scaling for single-node LookAndSelect
+        // lives in the sequential pipeline (compound/sequential.rs),
+        // which is where every look_and_select with steps routes;
+        // this direct path only runs with empty normalized steps.
         let count = select_action.count.unwrap_or(1);
         let optional = select_action.optional.unwrap_or(false);
         // Fresh pool, fresh cap: the cumulative "how many has this look already
@@ -1262,7 +1273,8 @@ pub fn execute_reveal(
             effect.heart_colors_any(),
             None,
             &crate::HashMap::default(),
-            None,
+            // Host for 「ほかの…」 exclude_self stage counts.
+            gs.activating_card,
         );
         base_count * per_mult
     }

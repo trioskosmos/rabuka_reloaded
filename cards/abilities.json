@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-12T10:05:17.571374",
+  "generated_at": "2026-12-12T10:40:06.322144",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "f08d95f5",
+  "engine_commit": "267465ab",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -25794,12 +25794,29 @@
       "cost": null,
       "effect": {
         "text": "自分のステージにいるほかの『Guilty Kiss』のメンバー1人につき、自分のデッキの上からカードを2枚見る。その中から1枚を手札に加える。残りを控え室に置く",
-        "source": "deck_top",
-        "count": 2,
-        "destination": "hand",
-        "target": "self",
-        "action": "move_cards",
-        "card_type": "card",
+        "action": "look_and_select",
+        "look_action": {
+          "text": "自分のデッキの上からカードを2枚見る。",
+          "source": "deck_top",
+          "count": 2,
+          "target": "self",
+          "action": "look_at",
+          "per_unit": true,
+          "per_unit_count": 1,
+          "per_unit_type": "member",
+          "location": "stage",
+          "group_names": [
+            "Guilty Kiss"
+          ],
+          "exclude_self": true
+        },
+        "select_action": {
+          "action": "select_cards",
+          "discard_remaining": true,
+          "text": "1枚を手札に加える。残りを控え室に置く",
+          "destination": "hand",
+          "count": 1
+        },
         "per_unit": true,
         "per_unit_count": 1,
         "per_unit_type": "member",
@@ -25807,6 +25824,7 @@
           "Guilty Kiss"
         ],
         "location": "stage",
+        "target": "self",
         "exclude_self": true
       }
     },
@@ -25887,25 +25905,39 @@
             "destination": "hand"
           },
           {
-            "text": "ライブ終了時まで、{{heart_05.png|heart05}}と、",
-            "duration": "live_end",
-            "target": "opponent",
-            "action": "gain_ability",
-            "ability_gain_trigger": "自動",
-            "ability_gain": "【自動】相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う。",
-            "heart_colors": [
-              "heart05"
+            "action": "sequential",
+            "actions": [
+              {
+                "action": "gain_resource",
+                "resource": "heart",
+                "heart_colors": [
+                  "heart05"
+                ],
+                "count": 1,
+                "target": "self",
+                "text": "ライブ終了時まで、{{heart_05.png|heart05}}と、",
+                "duration": "live_end"
+              },
+              {
+                "text": "ライブ終了時まで、{{heart_05.png|heart05}}と、",
+                "duration": "live_end",
+                "target": "opponent",
+                "action": "gain_ability",
+                "ability_gain_trigger": "自動",
+                "ability_gain": "【自動】相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う。",
+                "all": true,
+                "gained_effect": {
+                  "text": "相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う",
+                  "target": "opponent",
+                  "action": "gain_resource",
+                  "resource": "surplus_heart",
+                  "all": true,
+                  "sign": "negative"
+                }
+              }
             ],
-            "count": 1,
-            "all": true,
-            "gained_effect": {
-              "text": "相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う",
-              "target": "opponent",
-              "action": "gain_resource",
-              "resource": "surplus_heart",
-              "all": true,
-              "sign": "negative"
-            }
+            "text": "ライブ終了時まで、{{heart_05.png|heart05}}と、",
+            "duration": "live_end"
           }
         ],
         "count": 1,

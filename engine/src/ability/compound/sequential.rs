@@ -384,6 +384,42 @@ pub(crate) fn execute_sequential_effect(
                     PreparedStep::Borrowed(a) => a,
                     PreparedStep::Owned(a) => a,
                 };
+                // Single-node per-unit LookAndSelect (「1人につき…2枚見る。
+                // その中から1枚を手札に」PL!S-pb2-015-P＋): the look count
+                // already scaled in the LookAt step (resolve_look_count);
+                // the SelectCards step's take count must scale by the
+                // same units. Scoped to LookAndSelect parents carrying a
+                // look_action — the two-step shape (idx462) is untouched.
+                let mut scaled_holder: Option<AbilityEffect> = None;
+                if effect.action == ActionType::LookAndSelect
+                    && effect.per_unit_any().unwrap_or(false)
+                    && effect.look_action().is_some()
+                    && action_to_execute.action == ActionType::SelectCards
+                {
+                    let player = gs.resolve_target_player(effect.target_name());
+                    let filter = crate::ability::util::CardFilter::from_effect(effect);
+                    let units = crate::ability::util::resolve_per_unit_count(
+                        true,
+                        effect.per_unit_type_any(),
+                        player,
+                        &gs.card_database,
+                        &filter,
+                        effect.heart_colors_any(),
+                        None,
+                        &crate::HashMap::default(),
+                        gs.activating_card,
+                    );
+                    let mut clone = action_to_execute.clone();
+                    clone.count = Some(action_to_execute.count.unwrap_or(1) * units);
+                    log::debug!(
+                        "[LOOK_SELECT] per-unit select scaling units={} count={:?}",
+                        units,
+                        clone.count
+                    );
+                    scaled_holder = Some(clone);
+                }
+                let action_to_execute: &AbilityEffect =
+                    scaled_holder.as_ref().unwrap_or(action_to_execute);
 
                 if action.action == ActionType::OpponentAction
                     || action.action_by() == Some("opponent")
