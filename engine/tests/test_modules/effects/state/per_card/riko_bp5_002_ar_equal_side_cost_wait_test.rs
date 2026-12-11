@@ -101,3 +101,104 @@ fn unequal_side_costs_do_not_wait_anyone() {
         "右サイドと左サイドのコストが同じ場合 — unequal costs must not fire"
     );
 }
+
+/// Exact bound: printed blade EXACTLY 3 is inside 「3つ以下」.
+#[test]
+fn printed_blade_exactly_three_waits() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let riko = game.id(RIKO);
+    let left = game.id(RIKO);
+    let right = game.id(RIKO);
+    game.state.player1.stage.stage = [left, riko, right];
+
+    let exact = game.id("PL!-bp4-008-R");
+    game.assert_card_identity(exact, "PL!-bp4-008-R");
+    assert_eq!(
+        game.db.get_card(exact).unwrap().blade,
+        3,
+        "fixture: opponent member prints exactly 3 blades — the bound itself"
+    );
+    game.state.player2.stage.stage = [exact, -1, -1];
+
+    fire_live_start(&mut game);
+
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(exact),
+        Some("wait"),
+        "元々持つブレードが3つ以下 includes exactly 3"
+    );
+}
+
+/// 【センター】 gate: Riko on a SIDE breaks the activation even when
+/// the side costs are equal.
+#[test]
+fn off_center_riko_does_not_wait_anyone() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let riko = game.id(RIKO);
+    // Equal-cost NON-Riko mates with no LiveStart ability of their own
+    // (bp3-003 Kotori: debut-only; a second Riko copy at center would
+    // legitimately fire from center and mask the gate under test).
+    let center_mate = game.id("PL!-bp3-003-R");
+    let right = game.id("PL!-bp3-003-R");
+    game.assert_card_identity(right, "PL!-bp3-003-R");
+    assert_eq!(
+        game.db.get_card(right).and_then(|c| c.cost),
+        Some(11),
+        "fixture: right mate costs 11, matching Riko's left-side cost"
+    );
+    assert_ne!(center_mate, right, "distinct mate instances");
+    assert_eq!(
+        game.db.get_card(center_mate).and_then(|c| c.cost),
+        game.db.get_card(right).and_then(|c| c.cost),
+        "fixture: center and right costs equal (the side-cost condition would pass)"
+    );
+    // Riko at LEFT — the 【センター】 activation position fails.
+    game.state.player1.stage.stage = [riko, center_mate, right];
+
+    let low = game.id(LOW_BLADE);
+    game.state.player2.stage.stage = [low, -1, -1];
+
+    fire_live_start(&mut game);
+
+    assert_ne!(
+        game.state.mods.get_orientation_modifier(low),
+        Some("wait"),
+        "【センター】: a side-position Riko must not fire"
+    );
+}
+
+/// Original-value leg: the bound reads PRINTED blades — an opponent
+/// member at printed 2 with +2 granted blades (effective 4) still waits.
+#[test]
+fn modified_blade_opponent_still_waits_on_printed_count() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let riko = game.id(RIKO);
+    let left = game.id(RIKO);
+    let right = game.id(RIKO);
+    game.state.player1.stage.stage = [left, riko, right];
+
+    let low = game.id(LOW_BLADE); // printed blade 2
+    assert_eq!(game.db.get_card(low).unwrap().blade, 2, "fixture: printed 2");
+    game.state.player2.stage.stage = [low, -1, -1];
+    game.state.mods.add_blade_modifier(low, 2);
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.get_blade_modifier(low),
+        2,
+        "precondition: effective blade is now 4 (printed 2 + granted 2)"
+    );
+
+    fire_live_start(&mut game);
+
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(low),
+        Some("wait"),
+        "元々持つブレード — printed 2 <= 3 waits despite the +2 modifier"
+    );
+}

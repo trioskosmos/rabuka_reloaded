@@ -1789,6 +1789,108 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: score>opp places under+1 WAIT energy from deck (scaling 0/3/5, accumulate), tied and less-than negatives, empty-deck, direct WAIT-pool assertion."
+    },
+    "135": {
+      "card_no": "PL!S-bp5-001-R＋",
+      "trigger": "登場",
+      "ir_hash": "590e3ddcbf5276b142596d8ee65278e061398d556e1b27f6257758556cee5e22",
+      "engine": {
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f",
+        "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/rules/baton/no_ability_baton_touch_draws_one_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real baton debuts draw only when replaced member is no-ability; from-ability and normal-debut negatives; empty-deck refresh draw."
+    },
+    "137": {
+      "card_no": "PL!S-bp5-002-R＋",
+      "trigger": "ライブ開始時",
+      "ir_hash": "c8e284e9fd7bd6a5e533455c072e6dd533c5c6a1f48a1b09954bc35ee23880e4",
+      "engine": {
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/per_card/riko_bp5_002_ar_equal_side_cost_wait_test.rs",
+        "engine/tests/test_modules/effects/state/wait_activation/riko_center_gated_live_start_low_blade_opponent_wait_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: equal side costs (printed) wait opp original blade<=3 incl exact-3 and modified-blade-still-waits; unequal/empty-side/off-center negatives."
+    },
+    "136": {
+      "card_no": "PL!S-bp5-001-R＋",
+      "trigger": "常時",
+      "ir_hash": "dd0e04e0f753f0458bad829ef39569c3a1c654aed8bded985d6a87ec61871f00",
+      "engine": {
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80",
+        "engine/src/core/player.rs": "236d4e3e4152eed9a456adef9d42acf690bb1b985810dacfa6a26e0da857046d"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs",
+        "engine/tests/test_modules/effects/cost_mod/activation_discount/abilityless_member_play_cost_reduction_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: no-ability hand member discounted 1 (normal and baton net), ability member pays full, sibling file pins in-hand-only and revocation. Cost-1 floor unreachable in corpus."
+    },
+    "138": {
+      "card_no": "PL!S-bp5-005-R＋",
+      "trigger": "ライブ開始時",
+      "ir_hash": "f974a1af673402011074bcf6b4dffb45a9a1334f28f616fd0f2508ad562d564d",
+      "engine": {
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/ability/effects/selection.rs": "589570f77d02ffdc5153a9f39adc08e8b9bc0bac69fc93d679e707f0bcf8494a"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real LiveStart walk, debuted-this-turn non-Aqours gain chosen heart (03/04 mapping, multi-recipient), Aqours/old/SaintSnow excluded, decline grants nothing."
+    },
+    "139": {
+      "card_no": "PL!S-bp5-111-P＋",
+      "trigger": "起動",
+      "ir_hash": "d28deaf01c4f5ecbbeb8793659d21374d57fe9d396a56db38b9bfa077b45f17d",
+      "engine": {
+        "engine/src/game/game_setup.rs": "4a8bf31a8ba13d98664c79b968c2166df6c4c71f197badfa420a5e1988fcdb43",
+        "engine/src/ability/effects/position.rs": "390fb3f1a0fa04fb957c7cad93e96473be56be6d38d443645713921549c55d38"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/rules/trigger_paths/sibling_abilities_on_one_card_interact_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: Aqours and Saint Snow destination swaps; generation gate withholds self-move-to-group-area offers with no eligible destination (runtime hit is this card only)."
     }
   }
 }

@@ -543,3 +543,84 @@ fn chika_q218_no_ability_cost_reduced() {
         "Q218: Chika at Center"
     );
 }
+
+/// idx 136 negative (Anniversary2026 QA): the −1 applies ONLY to
+/// no-ability members. An ability-bearing member played alongside
+/// Chika pays its full printed cost.
+#[test]
+fn chika_q218_ability_member_pays_full_cost() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chika = game.id("PL!S-bp5-001-R\u{ff0b}");
+    // A member WITH abilities (its debut may prompt; drained below).
+    let able = game.id("PL!SP-PR-003-PR");
+    let able_cost = game.db.get_card(able).unwrap().cost.unwrap_or(0) as i32;
+    assert!(able_cost > 1, "precondition: ability member cost {} > 1", able_cost);
+    assert!(
+        game.db.get_card(able).unwrap().resolved_abilities().count() > 0,
+        "precondition: fixture really carries abilities"
+    );
+
+    game.state.player1.hand.cards.push(chika);
+    game.give_energy(40);
+    game.play_to_stage(chika, rabuka_engine::zones::MemberArea::Center);
+    drain_ruling_prompts(&mut game);
+
+    let energy_before = game.state.player1.energy_zone.active_count() as i32;
+    game.state.player1.hand.cards.push(able);
+    game.play_to_stage(able, rabuka_engine::zones::MemberArea::LeftSide);
+    drain_ruling_prompts(&mut game);
+
+    let actual_consumed = energy_before - game.state.player1.energy_zone.active_count() as i32;
+    assert_eq!(
+        actual_consumed, able_cost,
+        "ability-bearing member gets NO discount from Chika's permanent"
+    );
+    assert_eq!(game.state.player1.stage.stage[0], able, "ability member debuted at Left");
+}
+
+/// idx 136 baton arm (Anniversary2026 QA): the −1 also applies when
+/// the no-ability member is played via baton touch. Baton net =
+/// (discounted cost 4−1) − (sent member cost 2) = 1 energy.
+#[test]
+fn chika_q218_baton_play_of_no_ability_member_is_discounted() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chika = game.id("PL!S-bp5-001-R\u{ff0b}");
+    let sent = game.id("PL!-sd1-002-SD"); // no abilities, cost 2
+    let filler = game.id("PL!-sd1-010-SD"); // no abilities, cost 4
+    assert_eq!(
+        game.db.get_card(sent).unwrap().cost,
+        Some(2),
+        "precondition: sent member cost 2"
+    );
+    assert_eq!(
+        game.db.get_card(filler).unwrap().cost,
+        Some(4),
+        "precondition: played member cost 4"
+    );
+
+    game.state.player1.stage.stage = [chika, sent, -1];
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(20);
+
+    let energy_before = game.state.player1.energy_zone.active_count() as i32;
+    game.play_to_stage_baton(filler, rabuka_engine::zones::MemberArea::Center);
+    drain_ruling_prompts(&mut game);
+
+    let actual_consumed = energy_before - game.state.player1.energy_zone.active_count() as i32;
+    assert_eq!(
+        actual_consumed, 1,
+        "baton net with discount: (4-1) - 2 = 1 (without Chika it would be 2)"
+    );
+    assert_eq!(
+        game.state.player1.stage.stage[1], filler,
+        "no-ability member baton-debuted at Center"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&sent),
+        "the sent cost-2 member went to the waitroom"
+    );
+}

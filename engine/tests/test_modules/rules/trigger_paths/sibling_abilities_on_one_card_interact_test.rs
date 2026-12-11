@@ -362,3 +362,74 @@ fn n_bp3_005_two_debuts_auto_silent_but_constant_grants() {
         "LiveStart constant still grants at 2 own debuts"
     );
 }
+
+// ====================================================================
+// PL!S-bp5-111-P＋ ab#0 (idx 139, Anniversary2026 QA): E1 position-
+// change THIS member into an area holding Aqours or Saint Snow.
+// The chain tests above pin the Aqours destination; these pin the
+// Saint Snow destination and the no-eligible-area generation gate.
+// ====================================================================
+
+#[test]
+fn bp5_111_activation_moves_to_saint_snow_area() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let seira = game.id("PL!S-bp5-111-P\u{ff0b}");
+    game.assert_card_identity(seira, "PL!S-bp5-111-P\u{ff0b}");
+    let ria = game.id("PL!S-bp5-222-R"); // 鹿角理亜, Saint Snow
+    game.assert_card_identity(ria, "PL!S-bp5-222-R");
+
+    game.state.player1.stage.stage = [ria, seira, -1];
+    game.give_energy(1);
+
+    game.activate_ability(seira);
+    assert!(
+        game.has_pending_choice(),
+        "position-change destination prompt expected"
+    );
+    game.select_generated(0);
+    scan_autos_both(&mut game);
+
+    assert_eq!(
+        game.state.player1.stage.stage[0], seira,
+        "Seira moved into the Saint Snow area (left)"
+    );
+    assert_eq!(
+        game.state.player1.stage.stage[1], ria,
+        "the Saint Snow occupant swapped to center"
+    );
+}
+
+#[test]
+fn bp5_111_no_eligible_destination_area_not_offered() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let seira = game.id("PL!S-bp5-111-P\u{ff0b}");
+    game.assert_card_identity(seira, "PL!S-bp5-111-P\u{ff0b}");
+    let muse = game.id("PL!-sd1-004-SD"); // μ's — neither Aqours nor Saint Snow
+
+    game.state.player1.stage.stage = [muse, seira, -1];
+    game.give_energy(5);
+
+    // No other area holds an Aqours/Saint Snow member (left is μ's,
+    // right is empty): the mandatory destination cannot be satisfied,
+    // so the activation must not be offered (generation parity).
+    let offers = rabuka_engine::game_setup::generate_possible_actions(&game.state)
+        .iter()
+        .filter(|a| {
+            a.action_type == rabuka_engine::game_setup::ActionType::UseAbility
+                && a.parameters.as_ref().and_then(|p| p.card_id) == Some(seira)
+        })
+        .count();
+    assert_eq!(
+        offers, 0,
+        "no Aqours/Saint Snow destination area: activation must not be offered"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        5,
+        "nothing charged"
+    );
+}

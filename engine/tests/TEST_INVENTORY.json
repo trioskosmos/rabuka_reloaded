@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-11T13:42:13.976469+00:00",
+  "generated_at": "2026-12-11T13:58:01.479399+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1242,
-  "n_tests": 5449,
+  "n_files": 1243,
+  "n_tests": 5460,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -497,7 +497,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 82,
+      "count": 83,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
@@ -574,6 +574,12 @@
         {
           "file": "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_same_group_pair_cost_heart01_test.rs",
           "test": "PL!N-sd1-001-SD",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
+          "test": "PL!-sd1-004-SD",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -1463,7 +1469,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 5449,
+  "n_test_fns_parsed": 5460,
   "abilities": [
     {
       "idx": 0,
@@ -1797,6 +1803,7 @@
         "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs",
         "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
+        "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs",
         "engine/tests/test_modules/jidou/combination/rurino_stage_to_waitroom_watcher_baseline_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/baton_touch_arrival_self_or_other_draws_one_twice_per_turn_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/other_member_baton_arrival_draws_one_test.rs",
@@ -1848,7 +1855,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause"
       ],
-      "covering_test_count": 676,
+      "covering_test_count": 691,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1876,12 +1883,12 @@
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
         "chika_bp5_001_baton_touch_from_no_ability_draw",
         "chika_bp5_001_normal_debut_no_draw",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "compound_condition_two_self_three_opp",
         "cost_four_is_inclusive",
-        "debut_optional_energy_without_active_energy_is_clean_noop",
-        "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live"
+        "debut_optional_energy_without_active_energy_is_clean_noop"
       ],
-      "direct_test_count": 201,
+      "direct_test_count": 202,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -3196,7 +3203,7 @@
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing"
       ],
-      "covering_test_count": 216,
+      "covering_test_count": 218,
       "direct_tests": [
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "emma_print_debut_leaves_exactly_two_active_energies",
@@ -3749,7 +3756,7 @@
         "four_printed_hearts_is_never_offered",
         "izumi_judges_the_printed_blade_count_not_a_modified_one"
       ],
-      "covering_test_count": 78,
+      "covering_test_count": 81,
       "direct_tests": [
         "a_member_entering_a_side_slot_is_unaffected",
         "a_member_that_appeared_before_the_rule_is_unaffected",
@@ -3773,16 +3780,16 @@
         "live_start_grants_all_heart",
         "live_success_each_time_draws_card",
         "member_without_live_start_no_trigger",
+        "modified_blade_opponent_still_waits_on_printed_count",
         "no_live_success_no_trigger",
         "non_member_on_stage_no_trigger",
+        "off_center_riko_does_not_wait_anyone",
         "only_the_qualifying_member_is_affected",
         "our_own_low_heart_member_is_not_a_target",
         "pl_bp3_012_pr_chosen_heart_color_scales_with_success_zone_count",
-        "pl_hs_bp2_002_r_plus_recovers_two_cost_two_members_not_pricey_members_or_lives",
-        "repeated_sayaka_copies_keep_fetch_choices_and_constants_separate_per_player",
-        "test_each_time_drains_between_live_starts_no_mix"
+        "pl_hs_bp2_002_r_plus_recovers_two_cost_two_members_not_pricey_members_or_lives"
       ],
-      "direct_test_count": 38,
+      "direct_test_count": 40,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -9907,7 +9914,9 @@
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause",
         "an_empty_area_fails_the_printed_clause",
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
         "count_zero_of_no_blade_heart_holds_when_nothing_is_revealed",
@@ -9924,11 +9933,9 @@
         "hs_pb1_003_no_discard_no_auto_gain",
         "koto_grant_does_not_outlive_the_host_leaving_the_stage",
         "koto_grant_is_withdrawn_when_one_area_empties_and_returns_when_refilled",
-        "koto_grant_requires_distinct_names_not_just_area_coverage",
-        "miracle_wave_condition_carries_both_the_property_and_the_clause_negation",
-        "miyashita_ai_only_two_debuts_no_draw"
+        "koto_grant_requires_distinct_names_not_just_area_coverage"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 50,
       "direct_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
         "ai_bp3_draw_from_empty_hand",
@@ -10005,7 +10012,9 @@
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause",
         "an_empty_area_fails_the_printed_clause",
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "count_zero_of_no_blade_heart_fails_when_one_lacks_it",
         "count_zero_of_no_blade_heart_holds_when_all_carry_one",
         "count_zero_of_no_blade_heart_holds_when_nothing_is_revealed",
@@ -10022,11 +10031,9 @@
         "hs_pb1_003_no_discard_no_auto_gain",
         "koto_grant_does_not_outlive_the_host_leaving_the_stage",
         "koto_grant_is_withdrawn_when_one_area_empties_and_returns_when_refilled",
-        "koto_grant_requires_distinct_names_not_just_area_coverage",
-        "miracle_wave_condition_carries_both_the_property_and_the_clause_negation",
-        "miyashita_ai_only_two_debuts_no_draw"
+        "koto_grant_requires_distinct_names_not_just_area_coverage"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 50,
       "direct_tests": [
         "a_non_nijigasaki_member_in_one_area_fails_the_clause",
         "ai_bp3_draw_from_empty_hand",
@@ -14062,6 +14069,8 @@
         "chika_constant_discount_requires_chika_on_stage",
         "chika_constant_discount_revokes_when_chika_leaves_stage",
         "chika_constant_discount_skips_members_with_abilities",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "daisuki_and_umi_both_orders_compose_exactly",
         "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
@@ -14072,11 +14081,9 @@
         "eternalize_same_name_two_niji_identical",
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers",
-        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
-        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
-        "mirai_ticket_cost10_two_extra_yells"
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance"
       ],
-      "covering_test_count": 50,
+      "covering_test_count": 52,
       "direct_tests": [
         "abilityless_member_play_cost_four_pays_three_energy",
         "abilityless_member_play_cost_reduction_applies_to_no_ability_member",
@@ -14090,13 +14097,15 @@
         "chika_constant_discount_requires_chika_on_stage",
         "chika_constant_discount_revokes_when_chika_leaves_stage",
         "chika_constant_discount_skips_members_with_abilities",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "mirai_ticket_cost10_two_extra_yells",
         "pl_n_bp5_028_l_live_start_heart02_member_grants_score_and_heart02_requirement",
         "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member",
         "pl_sp_bp5_024_l_opponent_movement_does_not_qualify"
       ],
-      "direct_test_count": 17,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -14158,6 +14167,8 @@
         "chika_constant_discount_requires_chika_on_stage",
         "chika_constant_discount_revokes_when_chika_leaves_stage",
         "chika_constant_discount_skips_members_with_abilities",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "daisuki_and_umi_both_orders_compose_exactly",
         "dia_re_yell_saves_failed_live_and_preserves_stage_modifiers",
@@ -14168,11 +14179,9 @@
         "eternalize_same_name_two_niji_identical",
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers",
-        "live_start_modify_yell_count_plus_ten_works_in_real_performance",
-        "live_start_modify_yell_count_wien_minus_eight_works_in_real_performance",
-        "mirai_ticket_cost10_two_extra_yells"
+        "live_start_modify_yell_count_plus_ten_works_in_real_performance"
       ],
-      "covering_test_count": 50,
+      "covering_test_count": 52,
       "direct_tests": [
         "abilityless_member_play_cost_four_pays_three_energy",
         "abilityless_member_play_cost_reduction_applies_to_no_ability_member",
@@ -14186,13 +14195,15 @@
         "chika_constant_discount_requires_chika_on_stage",
         "chika_constant_discount_revokes_when_chika_leaves_stage",
         "chika_constant_discount_skips_members_with_abilities",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "mirai_ticket_cost10_two_extra_yells",
         "pl_n_bp5_028_l_live_start_heart02_member_grants_score_and_heart02_requirement",
         "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member",
         "pl_sp_bp5_024_l_opponent_movement_does_not_qualify"
       ],
-      "direct_test_count": 17,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -14247,8 +14258,11 @@
         "kotori_bp8_018_live_start_reveals_a_cost_11_bladeless_member_and_waits",
         "mia_bp8_011_live_success_may_mill_five_from_the_deck_top",
         "mia_bp8_011_refresh_draws_two_and_discards_one",
+        "modified_blade_opponent_still_waits_on_printed_count",
+        "off_center_riko_does_not_wait_anyone",
         "pl_hs_cl1_004_cl_mill_option_removes_three_deck_cards",
         "pl_hs_cl1_004_cl_wait_option_waits_cost_two_opponent_member",
+        "printed_blade_exactly_three_waits",
         "q332_refresh_during_live_start_cost_skips_the_waitroom_leg",
         "riko_both_empty_no_trigger",
         "riko_different_costs_no_trigger",
@@ -14260,16 +14274,16 @@
         "rina_bp8_009_live_start_does_nothing_when_the_milled_card_is_not_a_live",
         "rina_bp8_009_live_start_moves_the_live_card_then_a_discard_live",
         "rina_bp8_021_does_not_recover_when_a_live_is_already_present",
-        "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit",
-        "ruiriko_bp8_003_debut_trims_both_hands_to_six",
-        "ruiriko_bp8_003_gains_four_blades_at_three_cards_in_hand",
-        "ruiriko_bp8_003_gains_nothing_at_seven_or_more_cards"
+        "rina_bp8_021_start_recovers_a_nijigasaki_live_and_cuts_the_next_set_limit"
       ],
-      "covering_test_count": 35,
+      "covering_test_count": 38,
       "direct_tests": [
         "emma_bp8_008_does_not_wait_a_cost_eleven_opponent_member",
         "equal_side_costs_wait_every_opponent_member_at_or_below_three_printed_blades",
+        "modified_blade_opponent_still_waits_on_printed_count",
+        "off_center_riko_does_not_wait_anyone",
         "pl_hs_cl1_004_cl_wait_option_waits_cost_two_opponent_member",
+        "printed_blade_exactly_three_waits",
         "riko_both_empty_no_trigger",
         "riko_different_costs_no_trigger",
         "riko_equal_cost_both_occupied_triggers",
@@ -14279,7 +14293,7 @@
         "riko_same_cost_different_cards_triggers",
         "unequal_side_costs_do_not_wait_anyone"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -14315,6 +14329,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_debut_wait_opponent_up_to_three_printed_hearts_pl_pb2_033_n_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part3_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs"
@@ -14351,15 +14366,19 @@
         "issue6_natsumi_low_energy_no_blade",
         "issue6_natsumi_self_and_other_blade"
       ],
-      "covering_test_count": 58,
+      "covering_test_count": 62,
       "direct_tests": [
         "issue4_you_exclude_aqours_live_start",
         "issue6_you_timed_heart_zero_for_setup_members",
         "one_of_several_eligible_is_chosen",
         "only_the_qualifying_member_is_affected",
-        "three_printed_hearts_is_waited"
+        "three_printed_hearts_is_waited",
+        "you_live_start_debuted_saint_snow_member_gains_nothing",
+        "you_live_start_decline_grants_nothing",
+        "you_live_start_pay_grants_chosen_heart_to_debuted_non_aqours_only",
+        "you_live_start_pay_grants_heart04_to_every_debuted_non_aqours"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -14397,6 +14416,7 @@
       "covering_files": [
         "engine/tests/test_modules/characterization/logging_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
         "engine/tests/test_modules/effects/position/area_move/group_only_debut_formation_move_subunit_gain_blades_test.rs",
         "engine/tests/test_modules/effects/position/area_move/self_control_position_change_test.rs",
         "engine/tests/test_modules/jidou/movement/live_start_waitroom_to_deck_top/live_start_stage_cost_ten_places_waitroom_lives_on_deck_top_test.rs",
@@ -14413,7 +14433,9 @@
         "bouken_gain_ability_no_draw_on_failed_live",
         "bouken_three_options",
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "buffers_are_bounded",
         "can_select_2_of_4_available",
         "choice_metadata_preserves_offered_and_chosen",
@@ -14433,14 +14455,14 @@
         "group_gated_formation_no_move_no_blade",
         "happy_path_moves_up_to_4_cards",
         "hs_pb1_003_debut_discards_feed_auto_gain",
-        "hs_pb1_003_no_discard_no_auto_gain",
-        "kotori_discard_muse_look_and_select",
-        "kotori_discard_non_muse_retrieve_live"
+        "hs_pb1_003_no_discard_no_auto_gain"
       ],
-      "covering_test_count": 54,
+      "covering_test_count": 60,
       "direct_tests": [
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "can_select_2_of_4_available",
         "cost_at_least_20_fires",
         "cost_below_20_does_not_fire",
@@ -14462,9 +14484,10 @@
         "position_change_triggered_grant_blade_to_moved_members",
         "q139_under_energy_moves_with_member",
         "real_choice_flow_emits_offered_and_resolved",
-        "seira_area_move_wait_blocked_by_immunity"
+        "seira_area_move_wait_blocked_by_immunity",
+        "you_live_start_debuted_saint_snow_member_gains_nothing"
       ],
-      "direct_test_count": 24,
+      "direct_test_count": 27,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -18019,7 +18042,9 @@
         "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "debut_energy_watcher_remains_on_center",
         "debut_or_own_energy_return_appearance_triggers_energy_place",
         "debut_or_own_energy_return_empty_energy_deck_places_nothing",
@@ -18041,11 +18066,9 @@
         "jidou_both_on_same_card_coexist_and_fire_separately",
         "jidou_distinct_from_constant_and_activation",
         "jidou_effect_cause_both_sides",
-        "jidou_paired_with_other_ability_both_fire",
-        "jidou_watching_live_start_resolve_triggers",
-        "n_bp3_005_constant_grant_and_counting_auto_combo"
+        "jidou_paired_with_other_ability_both_fire"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 50,
       "direct_tests": [
         "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "debut_energy_watcher_remains_on_center",
@@ -18130,7 +18153,9 @@
         "an_effect_that_moves_the_watcher_fires_its_area_move_watcher",
         "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "debut_energy_watcher_remains_on_center",
         "debut_or_own_energy_return_appearance_triggers_energy_place",
         "debut_or_own_energy_return_empty_energy_deck_places_nothing",
@@ -18152,11 +18177,9 @@
         "jidou_both_on_same_card_coexist_and_fire_separately",
         "jidou_distinct_from_constant_and_activation",
         "jidou_effect_cause_both_sides",
-        "jidou_paired_with_other_ability_both_fire",
-        "jidou_watching_live_start_resolve_triggers",
-        "n_bp3_005_constant_grant_and_counting_auto_combo"
+        "jidou_paired_with_other_ability_both_fire"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 50,
       "direct_tests": [
         "an_opponent_effect_energy_placement_only_fires_the_cross_player_watcher",
         "debut_energy_watcher_remains_on_center",
@@ -20375,7 +20398,9 @@
         "baad_cage_three_members_score_still_one",
         "both_effects_execute",
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "condition_fails_with_no_match",
         "condition_passes_with_bp1_osawa",
         "condition_passes_with_bp5_osawa",
@@ -20391,11 +20416,9 @@
         "dream_believers_q212_multiname_no_match",
         "each_registration_applies_at_most_once",
         "filtered_draw_stops_after_scanning_nonmatching_deck",
-        "fu_pb1_debut_heart06_member_auto_gains_heart06",
-        "fu_pb1_debut_no_heart06_member_no_effect",
-        "fu_pb1_debut_two_heart06_members_prompts_choice"
+        "fu_pb1_debut_heart06_member_auto_gains_heart06"
       ],
-      "covering_test_count": 142,
+      "covering_test_count": 144,
       "direct_tests": [
         "accepted_optional_replacement_executes_alternate_and_suppresses_original",
         "baad_cage_cost_limit_one_below_threshold_no_score",
@@ -22981,6 +23004,7 @@
         "engine/tests/test_modules/effects/state/wait_activation/debut_low_cost_opponent_wait_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/pb2_double_baton_touch_liella_blades_pl_sp_pb2_000_duo_test.rs",
         "engine/tests/test_modules/integration/multi_card/round5_seat_relative_live_success_and_live_start_cross_player_test.rs",
+        "engine/tests/test_modules/integration/per_card/q203_q204_q218_eternalize_cara_chika_rulings_test.rs",
         "engine/tests/test_modules/rules/baton/no_ability_baton_touch_draws_one_test.rs"
       ],
       "covering_tests": [
@@ -22990,6 +23014,11 @@
         "abilityless_member_play_cost_reduction_applies_to_no_ability_member",
         "abilityless_member_play_cost_reduction_stacks",
         "abilityless_member_play_no_reduction_for_member_with_ability",
+        "cara_q203_energy_and_member_gives_plus2",
+        "cara_q203_member_only_activation_gives_nothing",
+        "cara_q203_nijigasaki_energy_activation_gives_plus1",
+        "cara_q203_no_nijigasaki_activation_no_bonus",
+        "cara_q203_non_nijigasaki_activation_gives_nothing",
         "chika_bp5_001_baton_touch_draw_triggers_refresh",
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
         "chika_bp5_001_baton_touch_from_no_ability_draw",
@@ -22998,29 +23027,25 @@
         "chika_constant_discount_requires_chika_on_stage",
         "chika_constant_discount_revokes_when_chika_leaves_stage",
         "chika_constant_discount_skips_members_with_abilities",
-        "ginko_accept_places_then_rests_blade_gate_member",
-        "ginko_decline_moves_and_rests_nothing",
-        "hot_passion_empty_energy_deck_no_prompt_no_draw",
-        "hot_passion_waited_energy_flips_opponent_score_comparison",
-        "jellyfish_member_moved_by_position_change_without_appearing_this_turn_counts",
-        "jellyfish_member_neither_appeared_nor_moved_does_not_count",
-        "jellyfish_mixed_qualifying_and_non_qualifying",
-        "jellyfish_no_qualifying_members_no_reduction",
-        "jellyfish_position_change_swap_creates_countable_movement",
-        "jellyfish_q98_member_appeared_then_left_not_counted",
-        "jellyfish_q98_one_left_one_stays",
-        "jellyfish_q99_one_member_both_flags_counts_once",
-        "jellyfish_three_members_all_qualify_reduce_by_3",
-        "jellyfish_two_members_appeared_reduce_by_2",
-        "kanon_cost_above_4_rejected",
-        "kanon_max_1_enforced"
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
+        "chika_q218_no_ability_cost_reduced",
+        "eternalize_different_names_no_reduction",
+        "eternalize_one_niji_one_other_triggers_zero",
+        "eternalize_q204_two_niko_hearts_reduced",
+        "eternalize_q204_zero_niko_hearts_unchanged",
+        "eternalize_same_name_two_niji_identical",
+        "eternalize_three_all_different_no_trigger",
+        "eternalize_two_same_one_different_triggers",
+        "ginko_accept_places_then_rests_blade_gate_member"
       ],
-      "covering_test_count": 80,
+      "covering_test_count": 95,
       "direct_tests": [
         "a_double_baton_debut_draws_one_per_member_it_displaced",
         "abilityless_member_play_no_reduction_for_member_with_ability",
         "chika_bp5_001_baton_touch_from_ability_member_no_draw",
         "chika_constant_discount_skips_members_with_abilities",
+        "chika_q218_ability_member_pays_full_cost",
         "jellyfish_three_members_all_qualify_reduce_by_3",
         "kanon_max_1_enforced",
         "kanon_select_liella_cost4_keep_in_hand",
@@ -23045,10 +23070,9 @@
         "tang_keke_use_limit_blocks_second_activation",
         "the_blade_half_also_reads_the_displaced_members",
         "the_parse_is_a_look_select_with_an_optional_stage_followup",
-        "welcome_to_bokura_no_sekai_sp_pb2_047_live_start_with_all_liella_and_discard_waits_cost_two_enemy",
-        "welcome_to_bokura_no_sekai_sp_pb2_047_live_start_with_non_liella_and_discard_does_not_wait_enemy"
+        "welcome_to_bokura_no_sekai_sp_pb2_047_live_start_with_all_liella_and_discard_waits_cost_two_enemy"
       ],
-      "direct_test_count": 30,
+      "direct_test_count": 31,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -25357,12 +25381,12 @@
         "live_start_discard_overlapping_heart_colors_gains_each_color_once_q246",
         "live_start_discard_single_member_gains_its_three_heart_colors_q246",
         "live_start_discard_subset_excludes_unselected_heart_colors_q246",
+        "modified_blade_opponent_still_waits_on_printed_count",
         "multi_name_card_single_slot_one_group_not_three",
-        "q145_empty_waitroom_still_allows_optional_self_wait",
-        "q225_joint_card_counts_as_one_member",
-        "q225_joint_cards_can_supply_distinct_groups"
+        "off_center_riko_does_not_wait_anyone",
+        "printed_blade_exactly_three_waits"
       ],
-      "covering_test_count": 50,
+      "covering_test_count": 53,
       "direct_tests": [
         "ab1_different_group_moved_to_hand",
         "ab1_empty_discard_nothing_happens",
@@ -25379,6 +25403,7 @@
         "all_same_group_no_effect",
         "equal_side_costs_wait_every_opponent_member_at_or_below_three_printed_blades",
         "live_start_discard_subset_excludes_unselected_heart_colors_q246",
+        "off_center_riko_does_not_wait_anyone",
         "q145_empty_waitroom_still_allows_optional_self_wait",
         "q225_joint_cards_can_supply_distinct_groups",
         "test_bp6_live_start_same_color_deduplicates",
@@ -25387,7 +25412,7 @@
         "three_distinct_groups_center_gets_all_hearts",
         "two_distinct_groups_no_effect"
       ],
-      "direct_test_count": 22,
+      "direct_test_count": 23,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -25438,7 +25463,10 @@
         "himena_bp6006_murasakipark_partner_baton_succeeds",
         "ll_bp2001_cannot_be_baton_touched_out",
         "mijuku_dreamer_refresh_condition_scores",
+        "modified_blade_opponent_still_waits_on_printed_count",
         "niko_pb1009_suppresses_effect_activations_for_the_turn",
+        "off_center_riko_does_not_wait_anyone",
+        "printed_blade_exactly_three_waits",
         "real_live_success_no_refresh_grants_nothing",
         "real_live_success_refresh_grants_plus_two",
         "ruby_bpb7009_front_blade_loss_respects_mirror_and_cost",
@@ -25446,7 +25474,7 @@
         "the_activation_history_is_a_set_not_a_tally",
         "unequal_side_costs_do_not_wait_anyone"
       ],
-      "covering_test_count": 18,
+      "covering_test_count": 21,
       "direct_tests": [
         "bp3_005_debut_activates_all_waited_members",
         "combo_bp3_005_mass_activate_readies_self_waited_ability_member",
@@ -26194,6 +26222,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/per_card/success_zone_score_six_stage_cost_three_bonus_test.rs",
+        "engine/tests/test_modules/effects/state/per_card/riko_bp5_002_ar_equal_side_cost_wait_test.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
       ],
       "covering_tests": [
@@ -26228,8 +26257,9 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 162,
+      "covering_test_count": 167,
       "direct_tests": [
+        "printed_blade_exactly_three_waits",
         "success_zone_reference_bonus_changes_a_real_score_threshold",
         "success_zone_score_six_stage_cost_above_threshold_has_cost_mod",
         "success_zone_score_six_stage_cost_at_threshold_has_cost_mod",
@@ -26244,7 +26274,7 @@
         "success_zone_score_six_stage_cost_removed_from_stage_clears_mod",
         "success_zone_score_six_stage_cost_two_copies_each_gets_mod"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -36057,7 +36087,9 @@
       ],
       "covering_tests": [
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "card_id_exact_and_equivalent_prints_are_not_shadowed",
         "card_id_unknown_rarity_fallback_is_deterministic",
         "debut_unit_discard_two_draw_three_moves_the_exact_cards",
@@ -36083,11 +36115,9 @@
         "mia_bp5_different_groups_3_distinct_groups_returns_2",
         "mia_bp5_different_groups_4_cards_2_groups_no_effect",
         "mia_bp5_different_groups_5_cards_3_groups_returns_2",
-        "mia_bp5_different_groups_all_same_group_no_effect",
-        "mia_bp5_distinct_names_2_cards_no_effect",
-        "mia_bp5_distinct_names_2_names_no_effect"
+        "mia_bp5_different_groups_all_same_group_no_effect"
       ],
-      "covering_test_count": 75,
+      "covering_test_count": 77,
       "direct_tests": [
         "card_id_exact_and_equivalent_prints_are_not_shadowed",
         "debut_unit_discard_two_draw_three_moves_the_exact_cards",
@@ -36163,7 +36193,9 @@
       ],
       "covering_tests": [
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "card_id_exact_and_equivalent_prints_are_not_shadowed",
         "card_id_unknown_rarity_fallback_is_deterministic",
         "debut_unit_discard_two_draw_three_moves_the_exact_cards",
@@ -36189,11 +36221,9 @@
         "mia_bp5_different_groups_3_distinct_groups_returns_2",
         "mia_bp5_different_groups_4_cards_2_groups_no_effect",
         "mia_bp5_different_groups_5_cards_3_groups_returns_2",
-        "mia_bp5_different_groups_all_same_group_no_effect",
-        "mia_bp5_distinct_names_2_cards_no_effect",
-        "mia_bp5_distinct_names_2_names_no_effect"
+        "mia_bp5_different_groups_all_same_group_no_effect"
       ],
-      "covering_test_count": 75,
+      "covering_test_count": 77,
       "direct_tests": [
         "card_id_exact_and_equivalent_prints_are_not_shadowed",
         "debut_unit_discard_two_draw_three_moves_the_exact_cards",
@@ -38471,6 +38501,8 @@
         "cheap_opponent_wait_draw_cause_player_decides",
         "cheap_opponent_wait_draw_opponent_caused_wait_no_draw",
         "cheap_opponent_wait_draw_own_effect_wait_draws",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "chisato_bp5003_live_start_activates_all_members_and_energy",
         "declined_unit_wait_cost_leaves_expensive_opponent_active_and_no_draw",
@@ -38482,11 +38514,9 @@
         "eternalize_different_names_no_reduction",
         "eternalize_one_niji_one_other_triggers_zero",
         "eternalize_q204_two_niko_hearts_reduced",
-        "eternalize_q204_zero_niko_hearts_unchanged",
-        "eternalize_same_name_two_niji_identical",
-        "eternalize_three_all_different_no_trigger"
+        "eternalize_q204_zero_niko_hearts_unchanged"
       ],
-      "covering_test_count": 60,
+      "covering_test_count": 62,
       "direct_tests": [
         "a_baton_touch_debut_belongs_to_the_arriving_copy",
         "a_cost_free_self_wait_debut_repeats_on_the_first_copy",
@@ -39117,6 +39147,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "chisato_bp5003_live_start_activates_all_members_and_energy",
         "emma_bp4008_energy_side_leaves_member_waited",
@@ -39130,7 +39162,7 @@
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 19,
       "direct_tests": [
         "cara_q203_energy_and_member_gives_plus2",
         "cara_q203_member_only_activation_gives_nothing",
@@ -41229,17 +41261,17 @@
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "center_empty_no_effect",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "cost_per_card_is_independent_of_hand_size",
         "debut_cost10_peer_does_not_unlock_recovery",
         "debut_cost11_peer_recovers_nijigasaki_live_from_mixed_pool",
         "debut_cost13_peer_does_not_unlock_recovery",
         "debut_declining_optional_discard_recovers_nothing",
-        "debut_second_ayumu_copy_counts_as_cost11_peer",
-        "debut_without_cost11_peer_does_not_recover",
-        "debut_wrong_pool_recovers_nothing"
+        "debut_second_ayumu_copy_counts_as_cost11_peer"
       ],
-      "covering_test_count": 60,
+      "covering_test_count": 62,
       "direct_tests": [
         "ab1_multiname_discard_blocked_by_one_matching_group",
         "ab1_two_multiname_stage_blocks_more_groups",
@@ -41333,17 +41365,17 @@
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
         "center_empty_no_effect",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "cost_per_card_is_independent_of_hand_size",
         "debut_cost10_peer_does_not_unlock_recovery",
         "debut_cost11_peer_recovers_nijigasaki_live_from_mixed_pool",
         "debut_cost13_peer_does_not_unlock_recovery",
         "debut_declining_optional_discard_recovers_nothing",
-        "debut_second_ayumu_copy_counts_as_cost11_peer",
-        "debut_without_cost11_peer_does_not_recover",
-        "debut_wrong_pool_recovers_nothing"
+        "debut_second_ayumu_copy_counts_as_cost11_peer"
       ],
-      "covering_test_count": 60,
+      "covering_test_count": 62,
       "direct_tests": [
         "ab1_multiname_discard_blocked_by_one_matching_group",
         "ab1_two_multiname_stage_blocks_more_groups",
@@ -41436,6 +41468,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "debut_cost10_peer_does_not_unlock_recovery",
         "debut_cost11_peer_recovers_nijigasaki_live_from_mixed_pool",
@@ -41444,11 +41478,9 @@
         "debut_second_ayumu_copy_counts_as_cost11_peer",
         "debut_without_cost11_peer_does_not_recover",
         "debut_wrong_pool_recovers_nothing",
-        "declining_the_step_grants_no_hearts",
-        "eternalize_different_names_no_reduction",
-        "eternalize_one_niji_one_other_triggers_zero"
+        "declining_the_step_grants_no_hearts"
       ],
-      "covering_test_count": 75,
+      "covering_test_count": 77,
       "direct_tests": [
         "a_preexisting_energy_deck_card_is_not_counted",
         "debut_cost10_peer_does_not_unlock_recovery",
@@ -41537,6 +41569,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "debut_cost10_peer_does_not_unlock_recovery",
         "debut_cost11_peer_recovers_nijigasaki_live_from_mixed_pool",
@@ -41545,11 +41579,9 @@
         "debut_second_ayumu_copy_counts_as_cost11_peer",
         "debut_without_cost11_peer_does_not_recover",
         "debut_wrong_pool_recovers_nothing",
-        "declining_the_step_grants_no_hearts",
-        "eternalize_different_names_no_reduction",
-        "eternalize_one_niji_one_other_triggers_zero"
+        "declining_the_step_grants_no_hearts"
       ],
-      "covering_test_count": 75,
+      "covering_test_count": 77,
       "direct_tests": [
         "a_preexisting_energy_deck_card_is_not_counted",
         "debut_cost10_peer_does_not_unlock_recovery",
@@ -41674,6 +41706,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "chisato_003_rotation_condition_fails_with_non_5yncri5e",
         "chisato_003_rotation_full_stage",
@@ -41696,11 +41730,9 @@
         "karin_reveal_condition_met_cheap_member_not_in_discard",
         "karin_reveal_condition_met_deck_top_becomes_filler",
         "karin_reveal_condition_met_hand_count_increases",
-        "karin_reveal_condition_met_position_changes",
-        "karin_reveal_condition_not_met_position_unchanged",
-        "karin_reveal_expensive_member_goes_to_discard"
+        "karin_reveal_condition_met_position_changes"
       ],
-      "covering_test_count": 62,
+      "covering_test_count": 64,
       "direct_tests": [
         "eternalize_three_all_different_no_trigger",
         "karin_position_change_removes_not_moved_blade",
@@ -41762,6 +41794,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "chisato_003_rotation_condition_fails_with_non_5yncri5e",
         "chisato_003_rotation_full_stage",
@@ -41784,11 +41818,9 @@
         "karin_reveal_condition_met_cheap_member_not_in_discard",
         "karin_reveal_condition_met_deck_top_becomes_filler",
         "karin_reveal_condition_met_hand_count_increases",
-        "karin_reveal_condition_met_position_changes",
-        "karin_reveal_condition_not_met_position_unchanged",
-        "karin_reveal_expensive_member_goes_to_discard"
+        "karin_reveal_condition_met_position_changes"
       ],
-      "covering_test_count": 62,
+      "covering_test_count": 64,
       "direct_tests": [
         "eternalize_three_all_different_no_trigger",
         "karin_position_change_removes_not_moved_blade",
@@ -42059,6 +42091,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "chisato_bp5003_live_start_activates_all_members_and_energy",
         "choice_condition_shows_proper_labels_in_actions",
@@ -42067,11 +42101,9 @@
         "distortion_basic_energy_refresh_with_catchu",
         "distortion_exact_max_boundary_6_wait_all_refreshed",
         "distortion_max_cap_8_wait_refresh_6_only",
-        "distortion_no_refresh_when_no_wait_energy",
-        "distortion_q103_two_triggers_only_one_plus_1",
-        "distortion_q96_score_permanent_after_energy_used"
+        "distortion_no_refresh_when_no_wait_energy"
       ],
-      "covering_test_count": 118,
+      "covering_test_count": 120,
       "direct_tests": [
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q173_single_life_places_single_waited_energy",
@@ -42145,6 +42177,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "chisato_bp5003_live_start_activates_all_members_and_energy",
         "choice_condition_shows_proper_labels_in_actions",
@@ -42153,11 +42187,9 @@
         "distortion_basic_energy_refresh_with_catchu",
         "distortion_exact_max_boundary_6_wait_all_refreshed",
         "distortion_max_cap_8_wait_refresh_6_only",
-        "distortion_no_refresh_when_no_wait_energy",
-        "distortion_q103_two_triggers_only_one_plus_1",
-        "distortion_q96_score_permanent_after_energy_used"
+        "distortion_no_refresh_when_no_wait_energy"
       ],
-      "covering_test_count": 118,
+      "covering_test_count": 120,
       "direct_tests": [
         "bella_positive_surplus_heart04_ability_fires",
         "bella_q173_single_life_places_single_waited_energy",
@@ -42498,6 +42530,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
         "cost10_debut_with_watcher_draws_to_replace_played_card_q197",
@@ -42522,7 +42556,7 @@
         "pb1_012_no_nijigasaki_member_among_revealed_moves_nothing",
         "pb1_012_takes_one_nijigasaki_member_from_yell_revealed_to_hand"
       ],
-      "covering_test_count": 28,
+      "covering_test_count": 30,
       "direct_tests": [
         "cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198",
         "cost11_debut_with_watcher_retains_nonempty_energy_zone_q198",
@@ -42585,6 +42619,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
         "cost10_debut_with_watcher_draws_to_replace_played_card_q197",
@@ -42609,7 +42645,7 @@
         "pb1_012_no_nijigasaki_member_among_revealed_moves_nothing",
         "pb1_012_takes_one_nijigasaki_member_from_yell_revealed_to_hand"
       ],
-      "covering_test_count": 28,
+      "covering_test_count": 30,
       "direct_tests": [
         "cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198",
         "cost11_debut_with_watcher_retains_nonempty_energy_zone_q198",
@@ -44890,7 +44926,9 @@
         "a_muren_card_matches_hasunosora_but_not_mus",
         "alternate_spellings_of_a_unit_name_are_folded",
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "can_select_2_of_4_available",
         "cost_at_least_20_fires",
         "cost_below_20_does_not_fire",
@@ -44913,14 +44951,14 @@
         "opponent_drag_without_parenthetical_keeps_on_stage_low_blade_target_active",
         "optional_can_skip",
         "own_position_change_rests_on_stage_low_blade_opponent",
-        "position_change_triggered_grant_blade_to_moved_members",
-        "q138_under_energy_cannot_pay_costs",
-        "q139_under_energy_moves_with_member"
+        "position_change_triggered_grant_blade_to_moved_members"
       ],
-      "covering_test_count": 38,
+      "covering_test_count": 40,
       "direct_tests": [
         "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
         "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "cost_at_least_20_fires",
         "cost_below_20_does_not_fire",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
@@ -44934,7 +44972,7 @@
         "q139_under_energy_moves_with_member",
         "seira_area_move_wait_blocked_by_immunity"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -44972,12 +45010,18 @@
       "covering_files": [
         "engine/tests/test_modules/characterization/logging_test.rs",
         "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs",
-        "engine/tests/test_modules/jidou/movement/live_start_waitroom_to_deck_top/live_start_stage_cost_ten_places_waitroom_lives_on_deck_top_test.rs"
+        "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
+        "engine/tests/test_modules/jidou/movement/live_start_waitroom_to_deck_top/live_start_stage_cost_ten_places_waitroom_lives_on_deck_top_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/sibling_abilities_on_one_card_interact_test.rs"
       ],
       "covering_tests": [
         "bouken_gain_ability_draws_on_live_success",
         "bouken_gain_ability_no_draw_on_failed_live",
         "bouken_three_options",
+        "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
+        "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "buffers_are_bounded",
         "can_select_2_of_4_available",
         "choice_metadata_preserves_offered_and_chosen",
@@ -44990,20 +45034,21 @@
         "dia_position_change_two_saintsnow_both_selectable",
         "fewer_than_4_available",
         "happy_path_moves_up_to_4_cards",
+        "hs_pb1_003_debut_discards_feed_auto_gain",
+        "hs_pb1_003_no_discard_no_auto_gain",
         "kotori_discard_muse_look_and_select",
         "kotori_discard_non_muse_retrieve_live",
+        "n_bp3_005_constant_grant_and_counting_auto_combo",
+        "n_bp3_005_two_debuts_auto_silent_but_constant_grants",
         "no_aqours_does_not_fire",
         "no_matching_live_in_discard_skips",
         "no_saint_snow_does_not_fire",
         "only_selects_matching_live_cards",
-        "optional_can_skip",
-        "real_choice_flow_emits_offered_and_resolved",
-        "resolved_ability_leaves_no_pending",
-        "self_or_opponent_counts_two_options_not_label_lines",
-        "shared_log_never_leaks_private_zone_card_names"
+        "optional_can_skip"
       ],
-      "covering_test_count": 26,
+      "covering_test_count": 39,
       "direct_tests": [
+        "bp5_111_activation_moves_to_saint_snow_area",
         "can_select_2_of_4_available",
         "dia_position_change_saintsnow_source_any_destination",
         "dia_position_change_two_saintsnow_both_selectable",
@@ -45013,9 +45058,10 @@
         "no_matching_live_in_discard_skips",
         "only_selects_matching_live_cards",
         "optional_can_skip",
-        "real_choice_flow_emits_offered_and_resolved"
+        "real_choice_flow_emits_offered_and_resolved",
+        "you_live_start_debuted_saint_snow_member_gains_nothing"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 12,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -58963,6 +59009,7 @@
         "engine/tests/test_modules/effects/gain/hearts/constants/per_waited_opponent_member_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/three_distinct_stage_names_constant_heart03_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
@@ -59040,7 +59087,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 606,
+      "covering_test_count": 610,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59073,7 +59120,7 @@
         "cutie_panther_live_start_reduce_hearts",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "direct_test_count": 222,
+      "direct_test_count": 225,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59151,6 +59198,7 @@
         "engine/tests/test_modules/effects/gain/hearts/constants/per_waited_opponent_member_constant_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/three_distinct_stage_names_constant_heart03_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
@@ -59228,7 +59276,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 606,
+      "covering_test_count": 610,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59261,7 +59309,7 @@
         "cutie_panther_live_start_reduce_hearts",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "direct_test_count": 222,
+      "direct_test_count": 225,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59547,6 +59595,7 @@
         "engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/constant_ability_edge_cases_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/kotori_distinct_name_constant_heart03_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
@@ -59559,13 +59608,18 @@
         "engine/tests/test_modules/jidou/ability_watch/success_zone_conditions_drive_effects_test.rs",
         "engine/tests/test_modules/jidou/combination/look_zero_match_discard_arms_waitroom_watcher_test.rs",
         "engine/tests/test_modules/jidou/combination/reveal_until_live_remaining_discard_arms_waitroom_watcher_test.rs",
-        "engine/tests/test_modules/jidou/leaves_stage/rurino_bp5_003_baton_position_change_real_test.rs"
+        "engine/tests/test_modules/jidou/leaves_stage/rurino_bp5_003_baton_position_change_real_test.rs",
+        "engine/tests/test_modules/rules/trigger_paths/sibling_abilities_on_one_card_interact_test.rs"
       ],
       "covering_tests": [
         "a_group_filter_takes_exactly_the_matching_card",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "ai_grant_expires_through_the_real_live_end_rollover",
         "ai_grant_is_a_flat_bonus_past_its_two_debut_threshold",
+        "bp5_111_activation_chain_waits_low_blade_opponent",
+        "bp5_111_activation_moves_to_saint_snow_area",
+        "bp5_111_chain_neg_empty_opponent_stage",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "compound_condition_two_self_three_opp",
         "dia_keeps_one_on_bottom_rest_to_waitroom",
         "exactly_two_members_grants",
@@ -59580,22 +59634,19 @@
         "honoka_live_success_score_two_looks_four",
         "hot_passion_empty_energy_deck_no_prompt_no_draw",
         "hot_passion_waited_energy_flips_opponent_score_comparison",
+        "hs_pb1_003_debut_discards_feed_auto_gain",
+        "hs_pb1_003_no_discard_no_auto_gain",
         "izumi_debut_below_cost_nine_hasunosora_is_not_selectable",
         "izumi_debut_decline_skips_wait_discard_and_look",
         "izumi_debut_pay_looks_five_takes_cost15_hasunosora_revealed",
         "kaho_debut_mill_four_with_a_live_grants_two_blades",
         "kaho_debut_mill_four_without_a_live_grants_no_blades",
-        "koto_grant_does_not_outlive_the_host_leaving_the_stage",
-        "koto_grant_is_withdrawn_when_one_area_empties_and_returns_when_refilled",
-        "koto_grant_requires_distinct_names_not_just_area_coverage",
-        "kotori_constant_revokes_when_distinct_names_drop_below_three",
-        "kotori_gains_heart03_with_three_distinct_names_on_stage",
-        "kotori_no_heart03_below_three_members",
-        "kotori_no_heart03_from_opponent_stage_distinct_names"
+        "koto_grant_does_not_outlive_the_host_leaving_the_stage"
       ],
-      "covering_test_count": 64,
+      "covering_test_count": 77,
       "direct_tests": [
         "a_group_filter_takes_exactly_the_matching_card",
+        "bp5_111_no_eligible_destination_area_not_offered",
         "compound_condition_two_self_three_opp",
         "dia_keeps_one_on_bottom_rest_to_waitroom",
         "gin_ko_places_opponent_discard_under_opponent_deck",
@@ -59622,9 +59673,10 @@
         "reveal_until_live_remaining_discard_banks_each_filler_once",
         "rin_grants_heart01_while_a_lilywhite_live_is_there_and_not_for_a_member",
         "rurino_baton_to_waitroom_fires_optional_position_change",
-        "zero_match_look_discard_arms_the_any_zone_waitroom_watcher"
+        "you_live_start_debuted_saint_snow_member_gains_nothing",
+        "you_live_start_decline_grants_nothing"
       ],
-      "direct_test_count": 28,
+      "direct_test_count": 33,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -71295,6 +71347,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "eternalize_different_names_no_reduction",
         "eternalize_one_niji_one_other_triggers_zero",
@@ -71304,7 +71358,7 @@
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers"
       ],
-      "covering_test_count": 13,
+      "covering_test_count": 15,
       "direct_tests": [
         "cara_q203_energy_and_member_gives_plus2",
         "cara_q203_member_only_activation_gives_nothing",
@@ -71474,6 +71528,8 @@
         "cara_q203_nijigasaki_energy_activation_gives_plus1",
         "cara_q203_no_nijigasaki_activation_no_bonus",
         "cara_q203_non_nijigasaki_activation_gives_nothing",
+        "chika_q218_ability_member_pays_full_cost",
+        "chika_q218_baton_play_of_no_ability_member_is_discounted",
         "chika_q218_no_ability_cost_reduced",
         "eternalize_different_names_no_reduction",
         "eternalize_love_full_live_flow_heart00_reduction",
@@ -71485,7 +71541,7 @@
         "eternalize_three_all_different_no_trigger",
         "eternalize_two_same_one_different_triggers"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 17,
       "direct_tests": [
         "eternalize_different_names_no_reduction",
         "eternalize_love_full_live_flow_heart00_reduction",

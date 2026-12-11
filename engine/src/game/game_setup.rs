@@ -2514,6 +2514,45 @@ stage_area_index: Some(slot.u8_count()),
                             return;
                         }
                     }
+                    // Self-move-to-group-area activations (idx 139 Seira
+                    // bp5-111: 「『Aqours』か『Saint Snow』のメンバーが
+                    // いるエリアにポジションチェンジする」): the effect
+                    // needs ANOTHER area whose occupant matches the
+                    // group filter. Without one the offer charges the
+                    // cost and fizzles — same parity rule as above.
+                    // Narrow to the self-move shape (exclude_self, no
+                    // target_member): move-a-selected-member abilities
+                    // (target_member="select") read their groups as a
+                    // SOURCE filter instead and are not gated here.
+                    if eff.action == crate::ability::enums::ActionType::PositionChange
+                        && eff.exclude_self_any().unwrap_or(false)
+                        && eff.target_member_any().is_none()
+                        && eff
+                            .group_names_any()
+                            .is_some_and(|gs| !gs.is_empty())
+                    {
+                        let groups = eff.group_names_any().expect("checked non-empty");
+                        let own_slot = card_position as usize;
+                        let has_destination = active_player
+                            .stage
+                            .stage
+                            .iter()
+                            .enumerate()
+                            .any(|(slot, &cid)| {
+                                slot != own_slot
+                                    && cid != crate::constants::EMPTY_SLOT
+                                    && groups.iter().any(|g| {
+                                        crate::ability::util::card_matches_group_str(
+                                            &game_state.card_database,
+                                            cid,
+                                            Some(g.as_str()),
+                                        )
+                                    })
+                            });
+                        if !has_destination {
+                            return;
+                        }
+                    }
                 }
                 let mut ua = make_action_params(
                     ActionType::UseAbility,

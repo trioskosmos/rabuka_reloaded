@@ -786,6 +786,22 @@ added after read-only batch review; reviewer-flagged residuals
 accepted: idx101 opponent-reveal scope + expiry via generic
 paths, idx102 P2-side watcher scoping).
 
+**Cycle 118 result (2026-12-12):** Anniversary2026 idx 135–139
+(Chika bp5-001 ab#0/#1, Riko bp5-002, You bp5-005, Seira bp5-111).
+New tests: Chika ability-member-pays-full + discounted baton net;
+Riko blade==3 / off-center (center-mate fixture must not be a
+second Riko copy) / modified-blade-waits-on-printed; You REAL
+LiveStart walk (debuted-this-turn x multi-recipient x heart04
+mapping, Saint-Snow exclusion pinned to Q303 series membership,
+decline). ENGINE FIX (generation parity #2): self-move
+position-change offers to group-filtered areas were charged and
+fizzled with no eligible destination — game_setup gate (runtime
+hit: idx139 only; target_member=select shapes excluded).
+Suite 5508/0; inventory llcg-WIP-free; certification 91/1097
+(135–139 after read-only batch review; accepted residuals:
+idx136 cost-1 floor unreachable in corpus, idx138 live_end expiry
+via generic path).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,
