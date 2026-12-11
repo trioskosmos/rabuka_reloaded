@@ -969,6 +969,18 @@ and must not be used to settle a positive auto. Suite 5620/0;
 inventory llcg-WIP-free; certification 147/1097 (390/391/462/541 on
 existing thorough files, 542 new).
 
+**Cycle 129 result (2026-12-12):** Anniversary2026 idx 605, 606,
+672, 673 (Mao activation, Yuna optional payment, Bring the LOVE!
+ab#0/#1). Test-hardening only (existing dedicated files): Mao
+chosen-card identity (option-0 = first candidate) + insufficient
+energy (<2 zone cards) refusal; Yuna identity pin + active-0
+gate-not-offered branch; BTL ab#0 side-member exclusivity on the
+centre grant; BTL ab#1 gained a REAL winning-live walk (synthetic
+force_live_success section retained for filter breadth) — sole
+eligible candidate auto-recovers without a prompt, traced
+CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
+certification 151/1097, pack 87/135.
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

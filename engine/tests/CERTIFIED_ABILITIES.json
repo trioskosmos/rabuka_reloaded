@@ -3021,6 +3021,86 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: own area-move auto activates 2 energy via Dia debut swap of Ria (blade-branch no-move negative). ENGINE FIX: apply_selected_position_change now records PositionChangeEvents + movement events so moved-by-choice watchers fire."
+    },
+    "605": {
+      "card_no": "PL!SP-bp5-111-P＋",
+      "trigger": "起動",
+      "ir_hash": "aa1da357fd338dc0166aeb8804f8af8a06694e9e87d351b3662c3626969836c9",
+      "engine": {
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/kidou_bp5_111_sunny_energy_to_deck_recover_live_real_activation_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real activation pays 2 energy zone->deck and recovers chosen-first live (member excluded), once-per-turn, insufficient-energy refusal pinned."
+    },
+    "606": {
+      "card_no": "PL!SP-bp5-222-P＋",
+      "trigger": "ライブ開始時",
+      "ir_hash": "220d24a36168893ec2d4af46e9292d9ea21124b0982bdc60e9cbd854b4ed94a9",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/energy/place/live_start_optional_payment_wait_energy_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: optional E1 LiveStart places WAIT energy from deck (skip/pay/empty-deck/active-0-not-offered branches, identity-pinned staging)."
+    },
+    "672": {
+      "card_no": "LL-bp5-002-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "508ea6a8cb178ae7a90057eaee28f242312f07e64964193228182fb9e157ccd1",
+      "engine": {
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: >=3 distinct-group members grants centre ALL heart (2-group/same-group/centre-empty negatives, side-member exclusivity, Q225 joint cases). Live-end expiry via generic temporary-effect path."
+    },
+    "673": {
+      "card_no": "LL-bp5-002-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "76f3932bcf7e56deda1d610a6628cfa4033b4a24d22e44b3562df99f15239df6",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/live_success_recover_different_group_name_to_hand_ll_bp5_002_l_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: different-group recovery filter (synthetic dispatch section) plus NEW real winning-live walk proving production reachability (sole eligible auto-recovers, same-group decoy excluded)."
     }
   }
 }

@@ -115,9 +115,9 @@ fn real_activation_pays_two_energy_to_deck_and_recovers_one_live() {
         "exactly one live card is recovered to hand"
     );
     let recovered = f.game.state.player1.hand.cards[hand_before];
-    assert!(
-        recovered == f.live_a || recovered == f.live_b,
-        "the recovered card is one of the two waitroom live cards"
+    assert_eq!(
+        recovered, f.live_a,
+        "resolve_chain picks option 0 — the FIRST candidate (live_a, earliest in waitroom order)"
     );
     assert_eq!(
         f.game.state.player1.waitroom.cards.len(),
@@ -141,5 +141,44 @@ fn real_activation_is_once_per_turn() {
         !f.game.has_pending_choice(),
         "a refused activation raises no prompt:\n{}",
         f.game.pending_choice_summary()
+    );
+}
+
+/// Insufficient energy (idx 605): with only 1 energy card in the
+/// zone the mandatory move-2 cost cannot be paid — activation is
+/// refused and nothing moves.
+#[test]
+fn real_activation_refused_with_fewer_than_two_energy_in_zone() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let sunny = game.id(SUNNY);
+    game.assert_card_identity(sunny, SUNNY);
+    game.state.player1.stage.stage = [sunny, -1, -1];
+    fill_energy_deck(&mut game, 0, 3);
+    game.give_energy(1);
+    let live = game.id(LIVE_A);
+    game.state.player1.waitroom.cards.push(live);
+
+    let zone_before = game.state.player1.energy_zone.cards.len();
+    let deck_before = game.state.player1.energy_deck.cards.len();
+
+    let result = game.try_activate_ability(sunny);
+    assert!(
+        result.is_err(),
+        "move-2 cost with 1 zone card: activation refused, got {result:?}"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        zone_before,
+        "zone untouched on refusal"
+    );
+    assert_eq!(
+        game.state.player1.energy_deck.cards.len(),
+        deck_before,
+        "energy deck untouched on refusal"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&live),
+        "nothing recovered on refusal"
     );
 }

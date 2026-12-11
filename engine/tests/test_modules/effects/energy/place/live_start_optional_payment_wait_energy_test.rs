@@ -15,6 +15,7 @@ use rabuka_engine::zones::MemberArea;
 
 fn setup_yuna_staged(game: &mut TestGame, active_energy: usize, deck_energy: usize) -> (i16, i16) {
     let yuna = game.id("PL!SP-bp5-222-R");
+    game.assert_card_identity(yuna, "PL!SP-bp5-222-R");
     let live = game.id("PL!-sd1-020-SD");
     game.give_energy(active_energy);
     fill_energy_deck(game, 0, deck_energy);
@@ -127,5 +128,42 @@ fn live_start_optional_payment_with_empty_energy_deck_places_nothing() {
         game.state.player1.energy_zone.active_count(),
         active_before - 1,
         "only the paid card left the zone"
+    );
+}
+
+/// No active energy (idx 606): the optional payment cannot be made,
+/// so the gate is never offered and nothing is placed.
+#[test]
+fn live_start_optional_payment_not_offered_without_active_energy() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    // 8 given − 8 play cost = 0 active left.
+    let (_yuna, live) = setup_yuna_staged(&mut game, 8, 5);
+    let zone_before = game.state.player1.energy_zone.cards.len();
+    let deck_before = game.state.player1.energy_deck.cards.len();
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        0,
+        "precondition: no active energy to pay"
+    );
+
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(live);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
+
+    assert!(
+        !game.has_pending_choice(),
+        "unpayable optional cost must not be offered: {:?}",
+        game.get_pending_choice()
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        zone_before,
+        "nothing placed without payment"
+    );
+    assert_eq!(
+        game.state.player1.energy_deck.cards.len(),
+        deck_before,
+        "energy deck untouched"
     );
 }

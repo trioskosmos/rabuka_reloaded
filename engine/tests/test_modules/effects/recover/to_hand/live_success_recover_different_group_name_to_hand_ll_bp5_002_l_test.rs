@@ -112,6 +112,15 @@ fn three_distinct_groups_center_gets_all_hearts() {
         assert!(all_entry.is_some(), "Should have All heart modifier");
         assert_eq!(all_entry.unwrap().total(), 1, "Should have +1 All heart");
     }
+    // Exclusivity (idx 672): the grant is CENTER-only — both side
+    // members gain no All heart.
+    for side in [muse, nijigasaki] {
+        assert_eq!(
+            game.state.mods.get_heart_modifier(side, HeartColor::All),
+            0,
+            "side member must not gain the All heart (centre-only grant)"
+        );
+    }
 }
 
 /// 2 members from 2 different groups → not enough for condition.
@@ -752,5 +761,132 @@ fn ab1_two_multiname_discards_moves_one() {
             .count(),
         1,
         "The second multi-name card remains in the waitroom"
+    );
+}
+
+// ═══ ab#1 REAL walk (idx 673): the synthetic force_live_success
+// section above pins the filter; this drives a genuine winning live
+// through performance + determination so the LiveSuccess recovery is
+// proven reachable through the production entry, not just dispatch.
+// Stage groups are {μ's, Aqours}: the eligible waitroom card must
+// carry a FOURTH group (Liella! here); a μ's decoy sharing the stage
+// μ's group must stay behind.
+#[test]
+fn ab1_real_winning_live_recovers_different_group_card() {
+    use rabuka_engine::ability::types::Choice;
+    use rabuka_engine::zones::MemberArea;
+
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    fill_decks_default(&mut game);
+
+    let live = game.id("LL-bp5-002-L");
+    game.assert_card_identity(live, "LL-bp5-002-L");
+    let umi = game.id("PL!-sd1-004-SD"); // μ's: h01x2 h03x1 h06x1, blades 3
+    game.assert_card_identity(umi, "PL!-sd1-004-SD");
+    let chika = game.id("PL!S-sd1-001-SD"); // Aqours: h02x3 h04x2 h05x2, blades 6
+    game.assert_card_identity(chika, "PL!S-sd1-001-SD");
+    let kotori = game.id("PL!-bp5-003-R\u{ff0b}"); // μ's: h03x3 h05x1, blades 4
+    game.assert_card_identity(kotori, "PL!-bp5-003-R\u{ff0b}");
+    game.add_to_stage(MemberArea::LeftSide, umi);
+    game.add_to_stage(MemberArea::Center, chika);
+    game.add_to_stage(MemberArea::RightSide, kotori);
+
+    // Waitroom: eligible Liella! member + same-group (μ's) decoy.
+    let eligible = game.id("PL!SP-bp2-006-R\u{ff0b}"); // Kanon, Liella!
+    game.assert_card_identity(eligible, "PL!SP-bp2-006-R\u{ff0b}");
+    let decoy = game.id("PL!-sd1-001-SD"); // Honoka, μ's — matches stage μ's
+    game.assert_card_identity(decoy, "PL!-sd1-001-SD");
+    game.state.player1.waitroom.cards.push(decoy);
+    game.state.player1.waitroom.cards.push(eligible);
+
+    // Yell seeds: 13 blades total, all heartless lives.
+    let seeds: Vec<i16> = (0..13).map(|_| game.id("PL!-sd1-019-SD")).collect();
+    for &id in &seeds {
+        assert!(
+            !game.db.get_card(id).unwrap().has_blade_heart_strict(),
+            "precondition: yell seed adds no hearts"
+        );
+    }
+    let filler = game.id("PL!-sd1-013-SD");
+    game.state.player1.main_deck.cards.clear();
+    for id in &seeds {
+        game.state.player1.main_deck.cards.push(*id);
+    }
+    for _ in 0..30 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+
+    game.add_to_hand(live);
+    game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(live);
+    game.advance_to_phase(Phase::FirstAttackerPerformance);
+    // Traversal drew the deck top; re-seat seeds before the yell pass.
+    {
+        let p1 = &mut game.state.player1;
+        p1.hand.cards.retain(|c| !seeds.contains(c));
+        p1.main_deck.cards.retain(|c| !seeds.contains(c));
+        for (i, id) in seeds.iter().enumerate() {
+            p1.main_deck.cards.insert(i, *id);
+        }
+    }
+    game.pass();
+    game.advance_to_phase(Phase::LiveVictoryDetermination);
+    game.pass();
+    assert!(
+        game.state.p1_live_success_this_turn,
+        "precondition: the real live succeeded (pool meets need h01x2 h02x2 h03x1 h0x5)"
+    );
+
+    // Answer the LiveSuccess recovery by identity IF prompted. With a
+    // sole eligible candidate the engine auto-recovers without a
+    // prompt (traced: CardMoved Discard→Hand straight after the
+    // LiveSuccess resolve line) — the zone asserts below are the pin.
+    let mut guard = 0;
+    while game.has_pending_choice() {
+        guard += 1;
+        assert!(guard <= 12, "LiveSuccess chain did not terminate");
+        match game.get_pending_choice().clone() {
+            Choice::SelectCard {
+                zone,
+                filtered_indices,
+                ..
+            } if zone == "waitroom" || zone == "discard" => {
+                assert_eq!(
+                    game.pending_choice_option_count(),
+                    Some(1),
+                    "only the different-group card may be offered (μ's decoy excluded)"
+                );
+                let pos = match &filtered_indices {
+                    Some(fi) => fi
+                        .iter()
+                        .position(|&wi| {
+                            game.state.player1.waitroom.cards.get(wi) == Some(&eligible)
+                        })
+                        .expect("eligible card must be among offered options"),
+                    None => game
+                        .state
+                        .player1
+                        .waitroom
+                        .cards
+                        .iter()
+                        .position(|&c| c == eligible)
+                        .expect("eligible card in waitroom"),
+                };
+                game.select_indices(&[pos]);
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected prompt in real-walk chain: {other:?}"),
+        }
+    }
+    game.drain_choices_strict(&[], &[]);
+
+    assert!(
+        game.state.player1.hand.cards.contains(&eligible),
+        "different-group card recovered through the REAL live walk (sole eligible auto-resolves, no prompt needed)"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&decoy),
+        "same-group decoy stays in the waitroom"
     );
 }
