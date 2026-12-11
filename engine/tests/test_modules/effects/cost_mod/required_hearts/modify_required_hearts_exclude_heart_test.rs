@@ -197,3 +197,68 @@ fn member_with_both_excluded_and_non_excluded_colors_counts() {
         "Member with heart01+03+06 counts (has heart03) → heart00 should be -1, got {mod_val}"
     );
 }
+
+// ─────────────────────────────────────────────────────────────
+// Test 5 (idx 296, Anniversary2026 QA): THREE eligible members →
+// heart00 -= 3, exactly cancelling this live's printed heart0 x3
+// need. Pins the top of the per-unit scale (tests above stop at -2)
+// and shows the effective heart00 requirement floors at 0 rather
+// than going negative when every stage member qualifies.
+// Members:
+//   PL!-sd1-001-SD (heart01+03+06) → counts
+//   PL!-sd1-010-SD (heart01+03)    → counts
+//   PL!-sd1-003-SD (heart01+03+06) → counts
+// ─────────────────────────────────────────────────────────────
+#[test]
+fn three_eligible_members_reduce_heart00_by_three_to_zero_need() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let card = game.id("PL!-bp5-023-L");
+    game.assert_card_identity(card, "PL!-bp5-023-L");
+    assert_eq!(
+        game.db
+            .get_card(card)
+            .and_then(|c| c.need_heart.as_ref())
+            .and_then(|n| n.hearts.get(&HeartColor::Heart00))
+            .copied(),
+        Some(3),
+        "precondition: this live prints heart00 need x3"
+    );
+    let m1 = game.id("PL!-sd1-001-SD");
+    let m2 = game.id("PL!-sd1-010-SD");
+    let m3 = game.id("PL!-sd1-003-SD");
+    let filler = game.id("LL-E-001-SD");
+
+    game.state.player1.stage.stage = [m1, m2, m3];
+    game.state.player1.hand.cards.push(card);
+    for _ in 0..20 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.give_energy(10);
+
+    advance_to_live_card_set(&mut game);
+    game.set_live_card(card);
+    finish_live_setup(&mut game);
+
+    let mod_val = game
+        .state
+        .mods
+        .get_need_heart_modifier(card, HeartColor::Heart00);
+    assert_eq!(
+        mod_val, -3,
+        "3 eligible members → heart00 reduction -3 (per-unit scale top), got {mod_val}"
+    );
+    let effective = rabuka_engine::core::stats_pipeline::effective_need_heart(
+        game.db.get_card(card).and_then(|c| c.need_heart.as_ref()),
+        card,
+        &game.state.mods.need_heart_modifiers,
+    )
+    .and_then(|base| base.hearts.get(&HeartColor::Heart00).copied())
+    .unwrap_or(0);
+    assert_eq!(
+        effective, 0,
+        "printed need 3 + modifier -3 = effective heart00 need exactly 0 (floored, not negative)"
+    );
+}

@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-12T02:28:27.224124",
+  "generated_at": "2026-12-12T05:20:02.866831",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "f2cca338",
+  "engine_commit": "6f44893a",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -12488,20 +12488,22 @@
             "action": "sequential",
             "actions": [
               {
-                "text": "自分と相手はカードを1枚引き",
-                "count": 1,
-                "target": "both",
+                "text": "自分と相手はカードを1枚引く",
                 "action": "draw_card",
                 "source": "deck",
-                "destination": "hand"
+                "destination": "hand",
+                "count": 1,
+                "target": "both"
               },
               {
                 "text": "手札を1枚控え室に置く",
+                "action": "move_cards",
                 "source": "hand",
                 "destination": "discard",
                 "count": 1,
-                "action": "move_cards",
-                "card_type": "card"
+                "card_type": "card",
+                "target": "both",
+                "multiple_targets": true
               }
             ]
           },

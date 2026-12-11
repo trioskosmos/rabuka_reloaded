@@ -11702,6 +11702,57 @@ _register_effect_rule(
         setter=_set_both_hand_keep_shuffle_under,
     )
 )
+
+
+def _set_both_draw_then_discard(t: str, r: Dict[str, Any]) -> None:
+    """「自分と相手はカードをN枚引き、手札を1枚控え室に置く」 (idx294 SUNNY
+    DAY SONG): ONE printed clause whose subject 「自分と相手は」 spans
+    BOTH verbs. Splitting it into legs stamped `target: both` only on
+    the draw leg, leaving the discard leg untargeted — the engine then
+    discarded for one player only. Both legs are `both` here
+    (move_cards carries multiple_targets, the corpus both-shape).
+    Anchored at the clause start so the condition-prefixed full text
+    does not fire this early and swallow its condition; the
+    conditional-sequential handler strips the prefix and recurses.
+    """
+    m1 = re.search(r"カードを(\d+)枚引き", t)
+    m2 = re.search(r"手札を(\d+)枚控え室に置く", t)
+    draw_count = as_int(m1.group(1)) if m1 else 1
+    discard_count = as_int(m2.group(1)) if m2 else 1
+    actions = [
+        {
+            "text": f"自分と相手はカードを{draw_count}枚引く",
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand",
+            "count": draw_count,
+            "target": "both",
+        },
+        {
+            "text": f"手札を{discard_count}枚控え室に置く",
+            "action": "move_cards",
+            "source": "hand",
+            "destination": "discard",
+            "count": discard_count,
+            "card_type": "card",
+            "target": "both",
+            "multiple_targets": True,
+        },
+    ]
+    r.clear()
+    r.update(make_sequential({"text": t}, actions))
+
+
+_register_effect_rule(
+    EffectPattern(
+        condition=lambda t: re.search(
+            r"^自分と相手はカードを\d+枚引き、手札を\d+枚控え室に置く", t.strip()
+        )
+        is not None,
+        action="sequential",
+        setter=_set_both_draw_then_discard,
+    )
+)
 # Trailing effect rules. Named constants so the dispatch list below can hold
 # them in order without burying the order in register() calls.
 _EFFECT_BLADE_CONVERSION = EffectPattern(

@@ -137,22 +137,34 @@ fn sunny_branch1_no_members_does_nothing() {
 
 #[test]
 fn sunny_branch1_one_member_draws_for_p1() {
-    // One member on stage: the first tier fires for p1, so the live must beat
-    // the no-ライブ開始時 control on p1's hand inside this window.
-    //
-    // p2's half (自分と相手はカードを1枚引く) is NOT asserted here: p2's hand does
-    // not move inside the first-attacker window, so this test cannot read it.
-    // The sibling test `sunny_branch1_1_member_triggers_draw` above covers the
-    // opponent's side through the full live.
-    let (p1h, _p1w, _p2h, _p2w, _s) =
+    // One member on stage: tier 1 fires for BOTH players — draw 1 then
+    // discard 1 from hand. Net hand delta therefore EQUALS the control
+    // live (window draw + branch draw - branch discard = window draw),
+    // while each player's WAITROOM gains exactly the discarded card.
+    // (This test previously asserted p1 hand > control, which only held
+    // while the discard leg wrongly applied to the opponent alone.)
+    let (p1h, p1w, p2h, p2w, _s) =
         live_window_deltas("PL!-bp5-021-L", Some("PL!-sd1-010-SD"));
-    let (c1h, _c1w, _c2h, _c2w, _) =
+    let (c1h, c1w, c2h, c2w, _) =
         live_window_deltas("PL!-sd1-019-SD", Some("PL!-sd1-010-SD"));
 
-    assert!(
-        p1h > c1h,
-        "自分のステージにメンバーが1人以上いる場合 … カードを1枚引く — p1 must \
-         gain one more card than the control live (sunny {p1h} vs control {c1h})"
+    assert_eq!(
+        p1h, c1h,
+        "P1 net hand: window draw + branch draw - branch discard == control window draw (sunny {p1h} vs control {c1h})"
+    );
+    assert_eq!(
+        p1w,
+        c1w + 1,
+        "P1 waitroom gains exactly the branch-1 discarded card vs control (sunny {p1w} vs control {c1w})"
+    );
+    assert_eq!(
+        p2h, c2h,
+        "P2 net hand: branch draw - branch discard == control (sunny {p2h} vs control {c2h})"
+    );
+    assert_eq!(
+        p2w,
+        c2w + 1,
+        "P2 waitroom gains exactly the branch-1 discarded card vs control (sunny {p2w} vs control {c2w})"
     );
 }
 
@@ -353,7 +365,12 @@ fn sunny_branch2_targets_only_owners_mus_members() {
     advance_to_live_start(&mut game);
 
     assert_eq!(game.pending_choice_type().as_deref(), Some("SelectCard"));
-    game.select_indices(&[0]);
+    game.select_indices(&[0]); // P1 discard (self first)
+    assert!(
+        game.has_pending_choice(),
+        "opponent discard prompt expected (both-target move)"
+    );
+    game.select_indices(&[0]); // P2 discard
     assert!(!game.has_pending_choice());
 
     assert_eq!(
@@ -418,7 +435,12 @@ fn sunny_branch2_two_non_mus_no_heart() {
         Some("SelectCard"),
         "expected SelectCard hand discard"
     );
-    game.select_indices(&[0]);
+    game.select_indices(&[0]); // P1 discard (self first)
+    assert!(
+        game.has_pending_choice(),
+        "opponent discard prompt expected (both-target move)"
+    );
+    game.select_indices(&[0]); // P2 discard
 
     // Branch 2 condition (count>=2) is met, but no μ's member exists to target.
     // The effect should skip the gain_resource silently (no choice presented).
@@ -475,7 +497,12 @@ fn sunny_branch2_one_member_skips_b2() {
         Some("SelectCard"),
         "expected SelectCard hand discard"
     );
-    game.select_indices(&[0]);
+    game.select_indices(&[0]); // P1 discard (self first)
+    assert!(
+        game.has_pending_choice(),
+        "opponent discard prompt expected (both-target move)"
+    );
+    game.select_indices(&[0]); // P2 discard
 
     // Branch 2 should NOT fire (only 1 member)
     assert!(
@@ -599,8 +626,22 @@ fn sunny_q211_joint_card_targetable_for_mus_heart() {
     );
     game.select_indices(&[0]);
 
+    //   2b. Opponent discard (both-target move, opponent second).
+    assert!(
+        game.has_pending_choice(),
+        "opponent discard prompt expected (both-target move)"
+    );
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "expected opponent hand discard"
+    );
+    game.select_indices(&[0]);
+
     //   3. Branch 2 fires (joint card + 1 other = 2 members):
     //      SelectCard zone=stage count=1 group=μ's — heart target selection.
+    //      Select the JOINT card by its stage slot (Q331 idiom): Q211 is
+    //      exactly that the joint card is a valid μ's target.
     assert!(
         game.has_pending_choice(),
         "Branch 2 should fire with joint card + 1 other = 2 members"
@@ -610,24 +651,34 @@ fn sunny_q211_joint_card_targetable_for_mus_heart() {
         Some("SelectCard"),
         "expected Branch 2 SelectCard stage heart target (group μ's)"
     );
-    game.select_indices(&[0]);
+    let joint_slot = game
+        .state
+        .player1
+        .stage
+        .stage
+        .iter()
+        .position(|&id| id == joint)
+        .expect("joint card on stage");
+    game.select_indices(&[joint_slot]);
 
-    // Verify the joint card received heart03
+    // Verify the joint card received heart03, and only it.
     use rabuka_engine::card::HeartColor;
     let heart03_mod = game
         .state
         .mods
         .get_heart_modifier(joint, HeartColor::Heart03);
-    // The other member should also be checked
     let heart03_mod_other = game
         .state
         .mods
         .get_heart_modifier(other, HeartColor::Heart03);
 
-    // At least one member should have heart03 (the joint card is a valid μ's target)
-    assert!(
-        heart03_mod >= 1 || heart03_mod_other >= 1,
-        "Joint card or other member should gain heart03 as a μ's target"
+    assert_eq!(
+        heart03_mod, 1,
+        "Joint card (contains a μ's character) is targetable and gains heart03"
+    );
+    assert_eq!(
+        heart03_mod_other, 0,
+        "exactly one member gains — the unchosen other member gains nothing"
     );
 }
 
@@ -683,6 +734,230 @@ fn sunny_branch1_discard_is_not_restricted_to_mus_q210() {
     }
 }
 
+
+/// Branch 1 EXACT per-player deltas (idx 294, Anniversary2026 QA):
+/// 「自分と相手はカードを1枚引き、手札を1枚控え室に置く」 — BOTH
+/// players draw their deck top (seeded, by identity) and discard a
+/// chosen hand card (by identity), leaving hand size unchanged,
+/// waitroom +1, deck -1 per player.
+#[test]
+fn sunny_branch1_exact_deltas_both_players() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let sunny = game.id("PL!-bp5-021-L");
+    game.assert_card_identity(sunny, "PL!-bp5-021-L");
+    let member = game.id("PL!-sd1-005-SD"); // the ONE stage member (branch 1 only)
+    let filler = game.id("PL!-sd1-013-SD");
+
+    game.add_to_hand(sunny);
+    game.add_to_stage(MemberArea::Center, member);
+    for _ in 0..5 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    // Distinct hand cards whose owners are chosen as the discards.
+    let p1_discard = game.id("PL!-sd1-001-SD");
+    let p1_spare = game.id("PL!-sd1-002-SD");
+    game.add_to_hand(p1_discard);
+    game.add_to_hand(p1_spare);
+    let p2_discard = game.id("PL!-sd1-003-SD");
+    let p2_spare = game.id("PL!-sd1-004-SD");
+    game.state.player2.hand.cards.push(p2_discard);
+    game.state.player2.hand.cards.push(p2_spare);
+
+    advance_to_live_card_set_p1(&mut game);
+    game.set_live_card(sunny);
+
+    // Seed each deck top AFTER the Draw phase has passed, so the
+    // branch-1 draws take exactly these identities.
+    let p1_drawn = game.id("PL!-sd1-006-SD");
+    let p2_drawn = game.id("PL!-sd1-007-SD");
+    game.state.player1.main_deck.cards.insert(0, p1_drawn);
+    game.state.player2.main_deck.cards.insert(0, p2_drawn);
+
+    let p2_hand_before: Vec<i16> = game.state.player2.hand.cards.iter().copied().collect();
+    let p1_deck_before = game.state.player1.main_deck.cards.len();
+    let p2_deck_before = game.state.player2.main_deck.cards.len();
+
+    advance_to_live_start(&mut game);
+
+    // The both-target move prompts SELF first (tp="self"), then the
+    // opponent (tp="opponent") — traced. Answer by queued identity
+    // (cards are distinct per player, so a wrong-player index fails
+    // loudly in the zone asserts below).
+    let mut queue: Vec<(bool, i16)> = vec![(true, p1_discard), (false, p2_discard)];
+    let mut hand_prompts = 0usize;
+    let mut guard = 0;
+    while game.has_pending_choice() {
+        guard += 1;
+        assert!(guard <= 12, "SUNNY DAY SONG chain did not terminate");
+        match game.get_pending_choice().clone() {
+            Choice::SelectCard {
+                zone,
+                filtered_indices,
+                ..
+            } if zone == "hand" => {
+                hand_prompts += 1;
+                let (is_p1, want) = queue
+                    .first()
+                    .copied()
+                    .expect("exactly two discard prompts (both players)");
+                queue.remove(0);
+                let hand: &[i16] = if is_p1 {
+                    &game.state.player1.hand.cards
+                } else {
+                    &game.state.player2.hand.cards
+                };
+                let pos = match &filtered_indices {
+                    Some(fi) => fi
+                        .iter()
+                        .position(|&hi| hand.get(hi) == Some(&want))
+                        .expect("chosen discard must be among offered options"),
+                    None => hand
+                        .iter()
+                        .position(|&c| c == want)
+                        .expect("chosen discard in hand"),
+                };
+                game.select_indices(&[pos]);
+            }
+            Choice::SelectAutoAbility { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected prompt in branch1 exact chain: {other:?}"),
+        }
+    }
+    game.drain_choices_strict(&[], &[]);
+    assert_eq!(
+        hand_prompts, 2,
+        "both players must be prompted to discard — the printed subject is 「自分と相手は」 for BOTH verbs"
+    );
+    assert!(queue.is_empty(), "both queued discards consumed");
+
+    // P1: branch draw (seed) + first-attacker window draw (next deck
+    // card, the filler template), minus the chosen discard.
+    let mut got_p1 = game.state.player1.hand.cards.iter().copied().collect::<Vec<_>>();
+    let mut want_p1 = vec![p1_spare, p1_drawn, filler];
+    got_p1.sort();
+    want_p1.sort();
+    assert_eq!(got_p1, want_p1, "P1 hand: -discard +branch draw +window draw exactly");
+    assert_eq!(
+        game.state.player1.waitroom.cards.iter().copied().collect::<Vec<_>>(),
+        vec![p1_discard],
+        "P1 waitroom holds exactly the chosen discard"
+    );
+    assert_eq!(
+        game.state.player1.main_deck.cards.len(),
+        p1_deck_before - 2,
+        "P1 deck lost branch draw + window draw"
+    );
+    assert!(
+        !game.state.player1.main_deck.cards.contains(&p1_drawn),
+        "drawn seed left P1 deck"
+    );
+
+    // P2: branch draw (seed) minus the chosen discard; no window draw
+    // inside the first-attacker LiveStart window.
+    let mut got_p2 = game.state.player2.hand.cards.iter().copied().collect::<Vec<_>>();
+    let mut want_p2 = p2_hand_before.clone();
+    want_p2.retain(|&c| c != p2_discard);
+    want_p2.push(p2_drawn);
+    got_p2.sort();
+    want_p2.sort();
+    assert_eq!(got_p2, want_p2, "P2 hand: -discard +drawn exactly");
+    assert_eq!(
+        game.state.player2.waitroom.cards.iter().copied().collect::<Vec<_>>(),
+        vec![p2_discard],
+        "P2 waitroom holds exactly the chosen discard"
+    );
+    assert_eq!(
+        game.state.player2.main_deck.cards.len(),
+        p2_deck_before - 1,
+        "P2 deck lost exactly the drawn card"
+    );
+    assert!(
+        !game.state.player2.main_deck.cards.contains(&p2_drawn),
+        "drawn seed left P2 deck"
+    );
+    assert_eq!(
+        game.state
+            .mods
+            .get_heart_modifier(member, rabuka_engine::card::HeartColor::Heart03),
+        0,
+        "only 1 member staged: branch 2 (2+ members) must not grant heart03"
+    );
+
+    let sunny_id = game.state.player1.live_card_zone.cards[0];
+    assert_eq!(
+        game.state.mods.get_score_modifier(sunny_id),
+        0,
+        "only 1 member staged: branch 3 (3+ distinct names) must not fire"
+    );
+}
+
+/// Branch 3 duo counting (idx 294, Anniversary2026 QA): a DUO card
+/// (two characters, one printed name key) counts as ONE distinct
+/// name. [duo, Rin, Rin-copy] = 3 bodies but only 2 distinct names
+/// -> NO score bonus. An engine that splits the duo into its two
+/// character names would count 3 and wrongly grant +1.
+#[test]
+fn sunny_branch3_duo_counts_as_one_name_no_score() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let sunny = game.id("PL!-bp5-021-L");
+    let duo = game.id("PL!-pb2-000-R"); // 星空凛&小泉花陽 — one card, one name key
+    game.assert_card_identity(duo, "PL!-pb2-000-R");
+    let rin = game.id("PL!-pb1-023-N"); // 星空凛 single
+    let rin_copy = game.new_id("PL!-pb1-023-N");
+    assert_ne!(rin, rin_copy, "two physical Rin instances");
+    game.assert_distinct_card_names(duo, rin, "duo vs single Rin");
+    let filler = game.id("PL!-sd1-013-SD");
+
+    // Precondition: duo and Rin really are distinct name keys, and
+    // the two Rins share one.
+    assert_eq!(
+        game.db.get_card(rin).unwrap().name_key,
+        game.db.get_card(rin_copy).unwrap().name_key,
+        "precondition: the two singles share a name"
+    );
+    assert_ne!(
+        game.db.get_card(duo).unwrap().name_key,
+        game.db.get_card(rin).unwrap().name_key,
+        "precondition: duo name key differs from the single's"
+    );
+
+    game.add_to_hand(sunny);
+    game.add_to_stage(MemberArea::Center, duo);
+    game.add_to_stage(MemberArea::LeftSide, rin);
+    game.add_to_stage(MemberArea::RightSide, rin_copy);
+    for _ in 0..5 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+
+    advance_to_live_card_set_p1(&mut game);
+    game.set_live_card(sunny);
+    advance_to_live_start(&mut game);
+
+    let mut guard = 0;
+    while game.has_pending_choice() {
+        guard += 1;
+        assert!(guard <= 12, "SUNNY DAY SONG duo chain did not terminate");
+        match game.get_pending_choice().clone() {
+            Choice::SelectCard { .. }
+            | Choice::SelectAutoAbility { .. }
+            | Choice::SelectTarget { .. } => game.select_indices(&[0]),
+            other => panic!("unexpected prompt in duo chain: {other:?}"),
+        }
+    }
+    game.drain_choices_strict(&[], &[]);
+
+    let sunny_id = game.state.player1.live_card_zone.cards[0];
+    assert_eq!(
+        game.state.mods.get_score_modifier(sunny_id),
+        0,
+        "duo counts as ONE name: distinct names = 2 (duo + Rin) < 3, no score bonus"
+    );
+}
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     assert_eq!(game.state.current_phase.to_string(), "Main");

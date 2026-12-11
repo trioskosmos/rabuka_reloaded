@@ -2736,6 +2736,86 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: right-slot +3 heart05 constant (swap tuples, off-board withdrawal, unprinted colours zero)."
+    },
+    "293": {
+      "card_no": "PL!-bp5-020-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "4dadb1b3478d3e413b24bd991177b14abd0b63a89550995ab6f169a06db55d9e",
+      "engine": {
+        "engine/src/ability/effects/required_hearts.rs": "2b17a80550401a0450c704823a5f6a321e5bc298e78857ca56fe0a0bd504d4a1",
+        "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/rules/trigger_paths/fodder_only_abilities_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: centre-mus heart03 per-2 reduction; ENGINE FIX per-unit-heart counting now restricted to effect position slot + condition group (was whole-stage: 3 copies read -3, correct -1); odd heart03 floors to 0 with side members present."
+    },
+    "294": {
+      "card_no": "PL!-bp5-021-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "597474ff7ec0cf3ee73cf35f92a2c47167991e2bcfae32043527f695ce8b74a2",
+      "engine": {
+        "engine/src/ability/compound/sequential.rs": "e947c089bf3aa1bf36cb41090ac81fc2f42c733afc5757f162c9adcb0a0fc849",
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/per_card/live_start_member_count_branches_draw_discard_heart_and_score_test.rs",
+        "engine/tests/test_modules/rules/conditions/q331_duo_is_one_name_for_name_exclusion_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: tiers 1/2/3 members; exact per-player draw+discard deltas by identity (PARSER FIX: shared-subject both-draw/discard clause now stamps target both on discard leg, regen diff is that leg only); duo counts as one distinct name. Stale branch tests updated to answer both discard prompts; Q211 strengthened to select joint by slot."
+    },
+    "295": {
+      "card_no": "PL!-bp5-022-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "eb4cccc6e6eabad952b08f42efce0b0f33807e8efffebd7fe3f1f514e9dfd3cc",
+      "engine": {
+        "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932",
+        "engine/src/ability/effects/required_hearts.rs": "2b17a80550401a0450c704823a5f6a321e5bc298e78857ca56fe0a0bd504d4a1"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/ability_watch/success_zone_conditions_drive_effects_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: per-success-card +2 score and +1 need x4 colours scaling, opponent zone excluded."
+    },
+    "296": {
+      "card_no": "PL!-bp5-023-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "560157170e6ca457fd2dcd8b15bd4b84661acdf8e1fa6ba35147c1598f1956a7",
+      "engine": {
+        "engine/src/ability/effects/required_hearts.rs": "2b17a80550401a0450c704823a5f6a321e5bc298e78857ca56fe0a0bd504d4a1"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/modify_required_hearts_exclude_heart_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: exclude-01/06 per-member heart00 reduction 0/1/2/3 scale top pinned (3 eligible -> -3, effective need exactly 0)."
     }
   }
 }

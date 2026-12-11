@@ -595,8 +595,10 @@ fn bp3_024_live_start_scores_when_two_success_lives_are_present() {
 fn bp5_020_live_start_reduces_required_hearts_from_center_heart03() {
     let mut game = setup();
     let me = game.id("PL!-bp5-020-L");
+    game.assert_card_identity(me, "PL!-bp5-020-L");
     // The live card is not a member; Honoka's printed heart03 x2 gives one step.
     let center = game.new_id("PL!-sd1-001-SD"); // μ's, heart03 x2
+    game.assert_card_identity(center, "PL!-sd1-001-SD");
     game.state.player1.stage.stage = [-1, center, -1];
     game.state.player1.live_card_zone.cards.push(me);
     fire_live_start(&mut game, me);
@@ -606,30 +608,63 @@ fn bp5_020_live_start_reduces_required_hearts_from_center_heart03() {
         "heart03 2つにつき heart00 1つ減 — two heart03 gives −1"
     );
 
-    // Three μ's members x2 heart03 = 6 icons, but the printed cap is 3 steps.
-    let mut capped = setup();
-    let me2 = capped.id("PL!-bp5-020-L");
-    capped.state.player1.stage.stage = [
-        capped.new_id("PL!-sd1-001-SD"),
-        capped.new_id("PL!-sd1-001-SD"),
-        capped.new_id("PL!-sd1-001-SD"),
+    // Side μ's members do NOT count: only the CENTRE member's heart03
+    // drives the reduction (「そのメンバー」). Three Honoka copies read
+    // -1 (centre x2), not -3 (whole stage x6). This fixture previously
+    // asserted -3 and thereby pinned the whole-stage counting bug.
+    // (The printed -3 cap is unreachable from printed hearts alone:
+    // no μ's member prints more than 3 heart03, i.e. 1 step.)
+    let mut sides = setup();
+    let me2 = sides.id("PL!-bp5-020-L");
+    sides.state.player1.stage.stage = [
+        sides.new_id("PL!-sd1-001-SD"),
+        sides.new_id("PL!-sd1-001-SD"),
+        sides.new_id("PL!-sd1-001-SD"),
     ];
-    capped.state.player1.live_card_zone.cards.push(me2);
-    fire_live_start(&mut capped, me2);
+    sides.state.player1.live_card_zone.cards.push(me2);
+    fire_live_start(&mut sides, me2);
     assert_eq!(
-        capped.state.mods.get_need_heart_modifier(me2, HeartColor::Heart00),
-        -3,
-        "「この能力では3つまでしか減らない」"
+        sides.state.mods.get_need_heart_modifier(me2, HeartColor::Heart00),
+        -1,
+        "only the centre μ's member counts — side heart03 x4 must not inflate the reduction"
+    );
+
+    // Odd centre heart03 floors: Umi prints heart03 x1 -> 0 steps,
+    // even with heart03-rich μ's members on both sides (whole-stage
+    // counting would read 1+2+2=5 -> -2).
+    let mut odd = setup();
+    let me3 = odd.id("PL!-bp5-020-L");
+    let umi = odd.new_id("PL!-sd1-004-SD"); // μ's, heart03 x1
+    odd.assert_card_identity(umi, "PL!-sd1-004-SD");
+    assert!(
+        rabuka_engine::ability::util::card_matches_group_str(
+            &odd.db,
+            umi,
+            Some("μ's")
+        ),
+        "precondition: the odd-heart03 fixture really is a μ's member, so the condition gate passes and only the floor decides"
+    );
+    odd.state.player1.stage.stage = [
+        odd.new_id("PL!-sd1-001-SD"),
+        umi,
+        odd.new_id("PL!-sd1-001-SD"),
+    ];
+    odd.state.player1.live_card_zone.cards.push(me3);
+    fire_live_start(&mut odd, me3);
+    assert_eq!(
+        odd.state.mods.get_need_heart_modifier(me3, HeartColor::Heart00),
+        0,
+        "centre heart03 x1 floors to 0 steps — side members' heart03 must not rescue it"
     );
 
     let mut wrong_center = setup();
-    let me3 = wrong_center.id("PL!-bp5-020-L");
+    let me4 = wrong_center.id("PL!-bp5-020-L");
     let outsider = wrong_center.new_id("PL!SP-bp1-013-N"); // Liella!
     wrong_center.state.player1.stage.stage = [-1, outsider, -1];
-    wrong_center.state.player1.live_card_zone.cards.push(me3);
-    fire_live_start(&mut wrong_center, me3);
+    wrong_center.state.player1.live_card_zone.cards.push(me4);
+    fire_live_start(&mut wrong_center, me4);
     assert_eq!(
-        wrong_center.state.mods.get_need_heart_modifier(me3, HeartColor::Heart00),
+        wrong_center.state.mods.get_need_heart_modifier(me4, HeartColor::Heart00),
         0,
         "the centre member must be 『μ's』"
     );

@@ -913,6 +913,27 @@ first per trace; combined with prior wien_bp5_test ownership
 arms). Suite 5600/0; inventory llcg-WIP-free; certification
 133/1097 (253–257 after read-only batch review).
 
+**Cycle 126 result (2026-12-12):** Anniversary2026 idx 293–296
+(Wonder zone, SUNNY DAY SONG, A song for You!, 乙姫心で恋宮殿).
+ENGINE FIX (idx293): per-unit-heart required-heart counting summed
+heart03 over the WHOLE stage, ignoring the printed centre-μ's
+restriction — three Honoka copies read -3 where the centre member
+alone gives -1 (the pre-existing cap fixture pinned the bug).
+Counting now honours the effect's position slot and condition
+group; fodder fixture rewritten (side copies still -1; centre
+h03x1 floors to 0 with heart03-rich sides present; printed -3 cap
+unreachable from printed hearts — max μ's heart03 is 3). PARSER
+FIX (idx294): the shared-subject clause 「自分と相手はカードを1枚
+引き、手札を1枚控え室に置く」 stamped target=both only on the draw
+leg, so only the opponent discarded; discard leg now both +
+multiple_targets (regen golden diff = that leg + draw-leg text
+normalisation). New exact per-player draw/discard identity deltas;
+duo-as-one-name tier pin; five stale Sunny tests updated to answer
+both discard prompts (Q211 strengthened to select joint by slot);
+idx296 3-eligible -> -3/effective-0 pin. Suite 5603/0; inventory
+llcg-WIP-free; certification 137/1097 (293–296 after read-only
+batch review, 293 refused-then-fixed).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

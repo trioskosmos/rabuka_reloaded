@@ -90,18 +90,48 @@ impl AbilityResolver {
             } else if !per_unit_heart_colors.is_empty() {
                 // Count total heart icon count of specified colors across matching members.
                 // Used for patterns like "そのメンバーが持つheart03 2つにつき" (count heart03 on card).
+                //
+                // Position/group-scoped prints count ONLY the member the
+                // print names. idx293 Wonder zone: 「センターエリアにいる
+                // 『μ's』のメンバーが持つheart03 2つにつき」 — the effect's
+                // `position` names her slot and her condition names her
+                // group (the effect filter itself carries no group).
+                // Summing the whole stage let side members inflate the
+                // reduction: three Honoka copies read -3 where the
+                // centre μ's member alone gives -1.
+                let position_slot: Option<usize> = effect
+                    .position_any()
+                    .and_then(|p| p.get_position())
+                    .and_then(|pos| {
+                        let normalized = pos.strip_suffix("_side").unwrap_or(pos);
+                        normalized
+                            .parse::<crate::zones::MemberArea>()
+                            .ok()
+                            .map(|area| area.to_index())
+                    });
+                let condition_group: Option<String> = effect
+                    .condition
+                    .as_deref()
+                    .and_then(|c| c.get_group_names())
+                    .and_then(|gs| gs.first().cloned());
                 let mut total_hearts = 0u8;
                 let mut seen_names = crate::HashSet::default();
-                let stage_ids: Vec<i16> = player
-                    .stage
-                    .stage
-                    .iter()
-                    .filter(|&&id| id != -1)
-                    .copied()
-                    .collect();
-                for &card_id in &stage_ids {
+                for (slot, &card_id) in player.stage.stage.iter().enumerate() {
+                    if card_id == -1 {
+                        continue;
+                    }
+                    if position_slot.is_some_and(|want| want != slot) {
+                        continue;
+                    }
                     if !unit_filter.accepts(gs, card_db, card_id, &mut seen_names) {
                         continue;
+                    }
+                    if group_name.is_none() {
+                        if let Some(g) = &condition_group {
+                            if !util::card_matches_group_str(card_db, card_id, Some(g.as_str())) {
+                                continue;
+                            }
+                        }
                     }
                     if let Some(card) = card_db.get_card(card_id) {
                         if let Some(ref base) = card.base_heart {
@@ -113,6 +143,14 @@ impl AbilityResolver {
                         }
                     }
                 }
+                log::debug!(
+                    "[PER_UNIT_HEARTS] position_slot={:?} condition_group={:?} total_hearts={} per_unit_count={} repeat_limit={:?}",
+                    position_slot,
+                    condition_group,
+                    total_hearts,
+                    per_unit_count,
+                    repeat_limit
+                );
                 value = per_unit_base(max, value) * capped_units(total_hearts, per_unit_count, repeat_limit);
             } else {
                 // Default per-unit: count cards in the specified location.
