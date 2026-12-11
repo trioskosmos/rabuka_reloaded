@@ -85,9 +85,10 @@ fn pl_hs_bp6_016_r_activation_moves_low_cost_hasunosora_member_from_waitroom_to_
     assert_eq!(use_offers(&game, me), 0, "no re-offer after consuming");
 }
 
-/// Edge: only a cost-9 Hasunosora member waits — ineligible. The 4E cost is
-/// still payable, so the effect (not the cost) fizzles: offered, energy
-/// paid, nothing deployed, terminates.
+/// Edge: only a cost-9 Hasunosora member waits — ineligible. Generation
+/// parity (the debut-from-waitroom gate in game_setup): a mandatory
+/// effect with no eligible target is NOT offered at all — previously
+/// this board offered the activation, charged 4E, and fizzled.
 #[test]
 fn pl_hs_bp6_016_r_too_expensive_member_not_deployed() {
     let db = load_real_database();
@@ -96,9 +97,11 @@ fn pl_hs_bp6_016_r_too_expensive_member_not_deployed() {
     let pricey = game.new_id(TOO_EXPENSIVE);
     game.state.player1.waitroom.cards.push(pricey);
 
-    assert_eq!(use_offers(&game, me), 1, "4E payable: offered");
-    game.activate_ability(me);
-    drain(&mut game);
+    assert_eq!(
+        use_offers(&game, me),
+        0,
+        "no eligible cost<=4 member: activation must not be offered"
+    );
 
     assert!(
         game.state.player1.waitroom.cards.contains(&pricey),
@@ -110,8 +113,8 @@ fn pl_hs_bp6_016_r_too_expensive_member_not_deployed() {
     );
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
-        2,
-        "cost paid even though the effect found no target"
+        6,
+        "nothing charged: the activation was never offered"
     );
 }
 
@@ -139,7 +142,8 @@ fn pl_hs_bp6_016_r_non_hasunosora_ignored() {
     );
 }
 
-/// Edge: stage full (no empty area) → terminates with nothing deployed.
+/// Edge: stage full (no empty area) → not offered (generation gate);
+/// even a forced execution terminates with nothing deployed.
 #[test]
 fn pl_hs_bp6_016_r_full_stage_terminates_without_deploy() {
     let db = load_real_database();
@@ -151,6 +155,11 @@ fn pl_hs_bp6_016_r_full_stage_terminates_without_deploy() {
     let r = game.new_id(FILLER);
     game.state.player1.stage.stage = [l, me, r];
 
+    assert_eq!(
+        use_offers(&game, me),
+        0,
+        "no empty area: the debut activation must not be offered"
+    );
     game.activate_ability(me);
     drain(&mut game);
 

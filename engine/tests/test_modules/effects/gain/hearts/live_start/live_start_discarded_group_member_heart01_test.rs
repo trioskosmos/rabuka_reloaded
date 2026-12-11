@@ -383,3 +383,55 @@ fn himeno_bp5_same_group_cost_auto_skips_when_only_no_group_cards() {
         "No heart01 should be granted when cost is skipped"
     );
 }
+
+/// Decline branch for Rurino's optional discard (idx 68): a matching
+/// same-group card IS in hand and the cost IS offered, but the player
+/// skips it — no member gains heart01 and the hand card stays.
+#[test]
+fn rurino_bp5_decline_optional_discard_grants_no_heart() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let rurino = game.id("PL!HS-bp5-003-R\u{ff0b}"); // unit=みらくらぱーく！
+    let hs = game.id("PL!HS-bp6-011-R"); // unit=みらくらぱーく！
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage = [hs, rurino, -1];
+    let cost_card = game.new_id("PL!HS-bp6-011-R");
+    let live = game.id("PL!-sd1-020-SD");
+
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+    game.state.player2.hand.cards.push(filler);
+    game.give_energy(10);
+
+    advance_to_live_set(&mut game);
+    game.state.player1.hand.cards.clear();
+    game.state.player1.hand.cards.push(cost_card);
+    game.state.player1.hand.cards.push(live);
+    game.set_live_card(live);
+    finish_live_setup(&mut game);
+
+    assert!(
+        game.has_pending_choice(),
+        "the optional discard must be offered (a same-group card is in hand)"
+    );
+    game.select_indices(&[]);
+    game.drain_choices_strict(&[], &[]);
+
+    assert!(
+        game.state.player1.hand.cards.contains(&cost_card),
+        "declining keeps the would-be discard in hand"
+    );
+    for member in [hs, rurino] {
+        assert_eq!(
+            game.state
+                .mods
+                .get_heart_modifier(member, rabuka_engine::card::HeartColor::Heart01),
+            0,
+            "declined cost: no stage member gains heart01"
+        );
+    }
+}

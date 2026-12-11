@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-11T12:50:35.694479+00:00",
+  "generated_at": "2026-12-11T13:08:15.253614+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1236,
-  "n_tests": 5424,
+  "n_files": 1240,
+  "n_tests": 5433,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -449,8 +449,15 @@
       ]
     },
     "no_drive": {
-      "count": 0,
-      "rows": []
+      "count": 1,
+      "rows": [
+        {
+          "file": "engine/tests/test_modules/effects/compound/per_card/sayaka_bp5_002_debut_cost_two_from_waitroom_test.rs",
+          "test": "sayaka_activation_not_offered_when_waitroom_has_no_cost_two_member",
+          "line": 106,
+          "detail": ""
+        }
+      ]
     },
     "synthetic_only": {
       "count": 0,
@@ -1438,7 +1445,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 5424,
+  "n_test_fns_parsed": 5433,
   "abilities": [
     {
       "idx": 0,
@@ -1536,6 +1543,7 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/pl_hs_sd1_020_live_start_discard_per_card_blade_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/blades/under_member/under_liella_member_constant_host_blade_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/sayaka_distinct_costs_constant_heart05_blade_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_optional_discard_group_member_heart01_hs_bp6_003_and_n_bp3_002_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/subunit_stage_count_gated_debut_heart_test.rs",
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
@@ -1603,7 +1611,7 @@
         "awakening_no_energy_nothing_happens",
         "awakening_skip_all"
       ],
-      "covering_test_count": 510,
+      "covering_test_count": 513,
       "direct_tests": [
         "a_bibi_heart_member_in_the_waitroom_offers_nothing",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
@@ -1636,7 +1644,7 @@
         "discard_two_debut_retrigger_activates_both_chosen_debut_abilities",
         "discarding_one_card_buys_only_one_blade"
       ],
-      "direct_test_count": 181,
+      "direct_test_count": 182,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -1704,6 +1712,7 @@
         "engine/tests/test_modules/effects/ability_mod/reveal_hand_cost_total_grants_score_resolution_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_two_self_and_other_group_debut_retrigger_test.rs",
+        "engine/tests/test_modules/effects/compound/per_card/sayaka_bp5_002_debut_cost_two_from_waitroom_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_own_discard_two_member_bottomdeck_hearts_q164_test.rs",
         "engine/tests/test_modules/effects/conditional/per_card/hanamaru_debut_result_character_deploy_test.rs",
@@ -1727,6 +1736,7 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/bp7_parser_gap_cards_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q148_waited_member_blade_total_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/sayaka_distinct_costs_constant_heart05_blade_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/constants/three_distinct_stage_names_constant_heart03_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/bp3_008_hanayo_optional_mus_wait_heart03_test.rs",
         "engine/tests/test_modules/effects/kidou/s_cl1_003_kanan_self_cost_aqours_recovery_test.rs",
@@ -1735,6 +1745,7 @@
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/cannot_baton_touch_restriction_blocks_baton_touch_action_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_success_zone_plus_three_distinct_names_score_plus_one_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_success_highest_blade_niji_member_scores_plus_one_test.rs",
@@ -1769,6 +1780,7 @@
         "engine/tests/test_modules/jidou/debut_watch/baton_touch_arrival_self_or_other_draws_one_twice_per_turn_test.rs",
         "engine/tests/test_modules/jidou/debut_watch/other_member_baton_arrival_draws_one_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/optional_any_player_position_change_q238_test.rs",
+        "engine/tests/test_modules/jidou/leaves_stage/rurino_bp5_003_baton_position_change_real_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/self_stage_to_waitroom_recovery_and_group_baton_replacement_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/stage_to_discard_watcher_requires_actual_stage_leaving_move_test.rs",
         "engine/tests/test_modules/jidou/movement/self_area_move_watch/area_move_timing_and_movement_state_conditions_test.rs",
@@ -1815,7 +1827,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause"
       ],
-      "covering_test_count": 652,
+      "covering_test_count": 660,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1848,7 +1860,7 @@
         "debut_optional_energy_without_active_energy_is_clean_noop",
         "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live"
       ],
-      "direct_test_count": 192,
+      "direct_test_count": 197,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -7704,6 +7716,7 @@
         "engine/tests/test_modules/effects/draw/chains/stage_group_pl_hs_sd1_017_sd_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_chosen_heart_area_moved_member_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_cost_gated_recovered_member_test.rs",
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs",
         "engine/tests/test_modules/rules/legal_action_parity_test.rs",
@@ -7741,7 +7754,7 @@
         "hs_bp6_032_live_success_cost_above_four_no_prompt",
         "hs_bp6_032_live_success_cost_four_recovers_revealed_member"
       ],
-      "covering_test_count": 69,
+      "covering_test_count": 71,
       "direct_tests": [
         "butterfly_to_butterfly_wing_matches",
         "butterfly_wing_to_butterfly_no_match",
@@ -7765,16 +7778,16 @@
         "hinoshita_reveal_choice_keeps_card_in_hand",
         "hinoshita_use_limit_once_per_turn",
         "hs_bp6_032_live_success_cost_above_four_no_prompt",
+        "kaho_debut_mill_four_with_a_live_grants_two_blades",
+        "kaho_debut_mill_four_without_a_live_grants_no_blades",
         "link_to_the_future_104_to_base_no_match",
         "link_to_the_future_to_104_matches",
         "main_phase_reveals_do_not_bleed_into_live_phase",
         "natsumeki_pain_pl_hs_sd1_017_sd_draws_and_discards_with_hasunosora_on_stage",
         "p2_reveal_cost_offer_checks_p2_hand_not_stale_p1_activating_card",
-        "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05",
-        "pl_hs_bp2_025_l_two_hasunosora_baton_arrivals_reduce_only_heart01",
-        "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member"
+        "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05"
       ],
-      "direct_test_count": 34,
+      "direct_test_count": 36,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -7816,6 +7829,7 @@
         "engine/tests/test_modules/effects/draw/chains/stage_group_pl_hs_sd1_017_sd_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_chosen_heart_area_moved_member_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/live_success_cost_gated_recovered_member_test.rs",
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/hasunosora_cost_gated_recovery_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs",
         "engine/tests/test_modules/rules/legal_action_parity_test.rs",
@@ -7853,7 +7867,7 @@
         "hs_bp6_032_live_success_cost_above_four_no_prompt",
         "hs_bp6_032_live_success_cost_four_recovers_revealed_member"
       ],
-      "covering_test_count": 69,
+      "covering_test_count": 71,
       "direct_tests": [
         "butterfly_to_butterfly_wing_matches",
         "butterfly_wing_to_butterfly_no_match",
@@ -7877,16 +7891,16 @@
         "hinoshita_reveal_choice_keeps_card_in_hand",
         "hinoshita_use_limit_once_per_turn",
         "hs_bp6_032_live_success_cost_above_four_no_prompt",
+        "kaho_debut_mill_four_with_a_live_grants_two_blades",
+        "kaho_debut_mill_four_without_a_live_grants_no_blades",
         "link_to_the_future_104_to_base_no_match",
         "link_to_the_future_to_104_matches",
         "main_phase_reveals_do_not_bleed_into_live_phase",
         "natsumeki_pain_pl_hs_sd1_017_sd_draws_and_discards_with_hasunosora_on_stage",
         "p2_reveal_cost_offer_checks_p2_hand_not_stale_p1_activating_card",
-        "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05",
-        "pl_hs_bp2_025_l_two_hasunosora_baton_arrivals_reduce_only_heart01",
-        "pl_sp_bp5_024_l_live_start_chosen_heart_granted_only_to_area_moved_member"
+        "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05"
       ],
-      "direct_test_count": 34,
+      "direct_test_count": 36,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -7922,7 +7936,9 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/per_card/sayaka_bp5_002_debut_cost_two_from_waitroom_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/distinct_stage_costs_constant_blade_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/sayaka_distinct_costs_constant_heart05_blade_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/rules/conditions/q297_q298_q299_unit_exclusion_test.rs",
         "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs",
@@ -7960,15 +7976,20 @@
         "proof_cost_total_of_nineteen_does_not_trigger_the_look",
         "proof_threshold_table_across_seven_totals"
       ],
-      "covering_test_count": 49,
+      "covering_test_count": 54,
       "direct_tests": [
         "distinct_stage_costs_constant_blade_uses_modified_cost",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "issue12_proof_look_and_select_cost_30plus",
         "q297_q299_fixtures_straddle_the_bound_and_the_unit",
-        "q298_member_of_another_unit_counts"
+        "q298_member_of_another_unit_counts",
+        "sayaka_activation_not_offered_when_waitroom_has_no_cost_two_member",
+        "sayaka_constant_revokes_below_three_distinct_costs",
+        "sayaka_debuts_cost_two_member_from_waitroom_into_empty_area",
+        "sayaka_gains_heart05_and_blade_with_three_distinct_costs",
+        "sayaka_gains_nothing_with_duplicate_costs"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -8004,7 +8025,9 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/per_card/sayaka_bp5_002_debut_cost_two_from_waitroom_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/distinct_stage_costs_constant_blade_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/sayaka_distinct_costs_constant_heart05_blade_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/rules/conditions/q297_q298_q299_unit_exclusion_test.rs",
         "engine/tests/test_modules/rules/conditions/q326_kotori_waited_baton_price_test.rs",
@@ -8042,15 +8065,20 @@
         "proof_cost_total_of_nineteen_does_not_trigger_the_look",
         "proof_threshold_table_across_seven_totals"
       ],
-      "covering_test_count": 49,
+      "covering_test_count": 54,
       "direct_tests": [
         "distinct_stage_costs_constant_blade_uses_modified_cost",
         "hs_bp5_002_activation_deploys_a_cost_two_member_from_the_discard",
         "issue12_proof_look_and_select_cost_30plus",
         "q297_q299_fixtures_straddle_the_bound_and_the_unit",
-        "q298_member_of_another_unit_counts"
+        "q298_member_of_another_unit_counts",
+        "sayaka_activation_not_offered_when_waitroom_has_no_cost_two_member",
+        "sayaka_constant_revokes_below_three_distinct_costs",
+        "sayaka_debuts_cost_two_member_from_waitroom_into_empty_area",
+        "sayaka_gains_heart05_and_blade_with_three_distinct_costs",
+        "sayaka_gains_nothing_with_duplicate_costs"
       ],
-      "direct_test_count": 5,
+      "direct_test_count": 10,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -8091,6 +8119,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/optional_any_player_position_change_q238_test.rs",
+        "engine/tests/test_modules/jidou/leaves_stage/rurino_bp5_003_baton_position_change_real_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/self_wait_cost_then_choose_mirakura_member_gains_blade_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q288_q289_same_timing_newcomer_test.rs"
       ],
@@ -8126,7 +8155,7 @@
         "issue16_hanamaru_opponent_higher_cost_no_blade",
         "issue17_suzu_cost_bonus_condition_met"
       ],
-      "covering_test_count": 65,
+      "covering_test_count": 67,
       "direct_tests": [
         "baton_leaves_stage_lone_arriver_still_offers_position_change_q238",
         "baton_leaves_stage_offers_arriver_position_change_q238",
@@ -8143,11 +8172,13 @@
         "leaves_stage_repositions_opponent_member_for_all_rarities_q238",
         "leaves_stage_repositions_opponent_member_q238",
         "q288_a_member_deployed_during_live_start_does_not_fire_its_own_live_start",
+        "rurino_baton_to_waitroom_fires_optional_position_change",
         "rurino_bp5_cross_unit_same_group_all_selectable",
+        "rurino_bp5_decline_optional_discard_grants_no_heart",
         "rurino_bp5_discard_only_matching_unit_gets_heart",
         "rurino_bp5_live_start_gains_heart_from_discarded_group"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -8190,6 +8221,7 @@
         "engine/tests/test_modules/effects/recover/to_hand/debut_character_condition_energy_recover_live_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/optional_any_player_position_change_q238_test.rs",
+        "engine/tests/test_modules/jidou/leaves_stage/rurino_bp5_003_baton_position_change_real_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/self_wait_cost_then_choose_mirakura_member_gains_blade_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/q288_q289_same_timing_newcomer_test.rs"
       ],
@@ -8225,7 +8257,7 @@
         "issue16_hanamaru_opponent_higher_cost_no_blade",
         "issue17_suzu_cost_bonus_condition_met"
       ],
-      "covering_test_count": 65,
+      "covering_test_count": 67,
       "direct_tests": [
         "baton_leaves_stage_lone_arriver_still_offers_position_change_q238",
         "baton_leaves_stage_offers_arriver_position_change_q238",
@@ -8242,11 +8274,13 @@
         "leaves_stage_repositions_opponent_member_for_all_rarities_q238",
         "leaves_stage_repositions_opponent_member_q238",
         "q288_a_member_deployed_during_live_start_does_not_fire_its_own_live_start",
+        "rurino_baton_to_waitroom_fires_optional_position_change",
         "rurino_bp5_cross_unit_same_group_all_selectable",
+        "rurino_bp5_decline_optional_discard_grants_no_heart",
         "rurino_bp5_discard_only_matching_unit_gets_heart",
         "rurino_bp5_live_start_gains_heart_from_discarded_group"
       ],
-      "direct_test_count": 18,
+      "direct_test_count": 20,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19277,8 +19311,10 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/per_card/sayaka_bp5_002_debut_cost_two_from_waitroom_test.rs",
         "engine/tests/test_modules/effects/cost_mod/activation_discount/distinct_group_activation_discount_q228_test.rs",
         "engine/tests/test_modules/effects/energy/place/score_condition_integration_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/sayaka_distinct_costs_constant_heart05_blade_test.rs",
         "engine/tests/test_modules/effects/state/orientation_gated/erena_debut_cost_nine_or_less_opponent_wait_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/debut_watcher_baton_and_hand_activation_q196_q197_q198_test.rs"
       ],
@@ -19314,7 +19350,7 @@
         "hasunosora_group_no_member_fails",
         "paying_the_cost_waits_the_cost_nine_member_and_not_the_cost_ten_member"
       ],
-      "covering_test_count": 47,
+      "covering_test_count": 52,
       "direct_tests": [
         "a_cost_ten_only_opponent_stage_waits_nobody",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
@@ -19325,11 +19361,15 @@
         "rin_score_condition_at_exactly_6",
         "rin_score_condition_below_then_above",
         "rin_score_condition_no_cards",
+        "sayaka_activation_not_offered_when_waitroom_has_no_cost_two_member",
+        "sayaka_constant_revokes_below_three_distinct_costs",
+        "sayaka_debuts_cost_two_member_from_waitroom_into_empty_area",
+        "sayaka_gains_heart05_and_blade_with_three_distinct_costs",
         "the_offered_candidate_set_excludes_the_cost_ten_member",
         "the_p_plus_print_has_the_same_debut",
         "the_two_boundary_fixtures_print_cost_nine_and_cost_ten"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20853,9 +20893,10 @@
         "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05",
         "pl_hs_bp2_025_l_two_hasunosora_baton_arrivals_reduce_only_heart01",
         "rurino_bp5_cross_unit_same_group_all_selectable",
+        "rurino_bp5_decline_optional_discard_grants_no_heart",
         "rurino_bp5_discard_only_matching_unit_gets_heart"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 28,
       "direct_tests": [
         "himeno_bp5_ar_variant",
         "himeno_bp5_cross_unit_same_group",
@@ -21855,7 +21896,7 @@
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter"
       ],
-      "covering_test_count": 128,
+      "covering_test_count": 129,
       "direct_tests": [
         "ab1_two_niji_members_only_one_gets_blade",
         "ayumu_sd1_debut_declining_select_discards_all_five",
@@ -21975,7 +22016,7 @@
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter"
       ],
-      "covering_test_count": 128,
+      "covering_test_count": 129,
       "direct_tests": [
         "ab1_two_niji_members_only_one_gets_blade",
         "ayumu_sd1_debut_declining_select_discards_all_five",
@@ -27062,7 +27103,7 @@
         "himeno_bp5_skip_cost_via_choice",
         "himeno_bp5_three_cards_two_share_group"
       ],
-      "covering_test_count": 44,
+      "covering_test_count": 45,
       "direct_tests": [
         "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "discard_to_activate_opponent_recovers_live_from_waitroom",
@@ -27151,7 +27192,7 @@
         "himeno_bp5_skip_cost_via_choice",
         "himeno_bp5_three_cards_two_share_group"
       ],
-      "covering_test_count": 44,
+      "covering_test_count": 45,
       "direct_tests": [
         "bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four",
         "discard_to_activate_opponent_recovers_live_from_waitroom",
@@ -58837,6 +58878,7 @@
         "engine/tests/test_modules/effects/look_select/reorder_top/live_success_look_three_deck_size_q36_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/live_success_reveal_top_member_without_blade_heart_total_score_test.rs",
         "engine/tests/test_modules/effects/look_select/sequential_mill_then_group_recovery_test.rs",
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/cannot_baton_touch_restriction_blocks_baton_touch_action_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_activate_three_printemps_wait_members_q178_q179_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs",
@@ -58903,7 +58945,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 592,
+      "covering_test_count": 594,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59023,6 +59065,7 @@
         "engine/tests/test_modules/effects/look_select/reorder_top/live_success_look_three_deck_size_q36_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/live_success_reveal_top_member_without_blade_heart_total_score_test.rs",
         "engine/tests/test_modules/effects/look_select/sequential_mill_then_group_recovery_test.rs",
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/cannot_baton_touch_restriction_blocks_baton_touch_action_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_activate_three_printemps_wait_members_q178_q179_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_aqours_center_cost_nine_blade_gain_or_opponent_wait_test.rs",
@@ -59089,7 +59132,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 592,
+      "covering_test_count": 594,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59167,6 +59210,7 @@
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_two_blade_gain_when_either_stage_has_cost13_plus_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_activate_three_printemps_wait_members_q178_q179_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
@@ -59210,7 +59254,7 @@
         "both_sides_cost13_still_only_two_blades",
         "bp3_007_declining_optional_cost_does_nothing"
       ],
-      "covering_test_count": 181,
+      "covering_test_count": 183,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59288,6 +59332,7 @@
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_two_blade_gain_when_either_stage_has_cost13_plus_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_activate_three_printemps_wait_members_q178_q179_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
@@ -59331,7 +59376,7 @@
         "both_sides_cost13_still_only_two_blades",
         "bp3_007_declining_optional_cost_does_nothing"
       ],
-      "covering_test_count": 181,
+      "covering_test_count": 183,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59406,12 +59451,14 @@
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_five_take_group_live_card_test.rs",
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
         "engine/tests/test_modules/integration/multi_card/round5_seat_relative_live_success_and_live_start_cross_player_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/constant_grant_lifecycle_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/success_zone_conditions_drive_effects_test.rs",
         "engine/tests/test_modules/jidou/combination/look_zero_match_discard_arms_waitroom_watcher_test.rs",
-        "engine/tests/test_modules/jidou/combination/reveal_until_live_remaining_discard_arms_waitroom_watcher_test.rs"
+        "engine/tests/test_modules/jidou/combination/reveal_until_live_remaining_discard_arms_waitroom_watcher_test.rs",
+        "engine/tests/test_modules/jidou/leaves_stage/rurino_bp5_003_baton_position_change_real_test.rs"
       ],
       "covering_tests": [
         "a_group_filter_takes_exactly_the_matching_card",
@@ -59432,6 +59479,8 @@
         "honoka_live_success_score_two_looks_four",
         "hot_passion_empty_energy_deck_no_prompt_no_draw",
         "hot_passion_waited_energy_flips_opponent_score_comparison",
+        "kaho_debut_mill_four_with_a_live_grants_two_blades",
+        "kaho_debut_mill_four_without_a_live_grants_no_blades",
         "koto_grant_does_not_outlive_the_host_leaving_the_stage",
         "koto_grant_is_withdrawn_when_one_area_empties_and_returns_when_refilled",
         "koto_grant_requires_distinct_names_not_just_area_coverage",
@@ -59441,11 +59490,9 @@
         "kotori_no_heart03_from_opponent_stage_distinct_names",
         "kotori_no_heart03_with_only_two_distinct_names",
         "look_and_select_no_eligible_cards_auto_skips",
-        "look_and_select_skip_still_discards_remainder_to_waitroom",
-        "look_and_select_takes_group_live_card_to_hand",
-        "mei_cost_gate_and_already_waited_target"
+        "look_and_select_skip_still_discards_remainder_to_waitroom"
       ],
-      "covering_test_count": 58,
+      "covering_test_count": 61,
       "direct_tests": [
         "a_group_filter_takes_exactly_the_matching_card",
         "compound_condition_two_self_three_opp",
@@ -59471,9 +59518,10 @@
         "q175_multiple_qualifying_units_player_chooses_pair",
         "reveal_until_live_remaining_discard_banks_each_filler_once",
         "rin_grants_heart01_while_a_lilywhite_live_is_there_and_not_for_a_member",
+        "rurino_baton_to_waitroom_fires_optional_position_change",
         "zero_match_look_discard_arms_the_any_zone_waitroom_watcher"
       ],
-      "direct_test_count": 25,
+      "direct_test_count": 26,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -62233,7 +62281,7 @@
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members"
       ],
-      "covering_test_count": 85,
+      "covering_test_count": 86,
       "direct_tests": [
         "himeno_bp5_ar_variant",
         "himeno_bp5_cross_unit_same_group",
@@ -62254,13 +62302,14 @@
         "hs_bp6_011_activation_waits_draws_then_discards_one",
         "rurino_activates_wait_member_and_adds_live",
         "rurino_bp5_cross_unit_same_group_all_selectable",
+        "rurino_bp5_decline_optional_discard_grants_no_heart",
         "rurino_bp5_discard_only_matching_unit_gets_heart",
         "rurino_bp5_live_start_gains_heart_from_discarded_group",
         "rurino_empty_discard_no_crash",
         "rurino_no_wait_member_skips_entire_sequence",
         "rurino_skip_optional_leaves_live_in_discard"
       ],
-      "direct_test_count": 24,
+      "direct_test_count": 25,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -76605,7 +76654,7 @@
         "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "cl1_013_blade_heart_holding_member_is_not_a_candidate"
       ],
-      "covering_test_count": 378,
+      "covering_test_count": 379,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "a_non_mus_neighbour_is_never_the_wait_target",

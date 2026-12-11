@@ -744,6 +744,26 @@ regenerated llcg-WIP-free; certification 73/1097 (36–39 added after
 read-only batch review CONFIRM; the 9 pre-existing `--check`
 invalidations remain uncommitted-concurrent-session artefacts).
 
+**Cycle 116 result (2026-12-12):** Anniversary2026 idx 63–68
+(Kaho bp5-001 ab#0/#1, Sayaka bp5-002 ab#0/#1, Rurino bp5-003
+ab#0/#1). New real-path tests: Kaho debut mill-4 exact ids
+(live→+2 blades, no-live→0); Sayaka distinct-cost constant both
+legs on printed costs + revoke; Sayaka EE debut-from-waitroom
+(positive + no-eligible generation pin); Rurino decline discard;
+Rurino REAL baton-triggered position change (synthetic Q238 file
+retained for targeting breadth). ENGINE FIX (generation parity):
+debut-from-waitroom activations were offered, charged, and
+fizzled with no eligible target — game_setup now withholds the
+offer without an eligible waitroom member + empty area (narrow
+MoveCards/empty_area/discard-source gate; corpus audit shows no
+wrongful withholding; group-filtered siblings Shiori/Izumi keep
+permissive offers — documented latent gap). The Izumi bp6-016
+edge test that pinned charge-and-fizzle was updated to the parity
+semantics (test bug relative to the fix). Suite 5481/0; inventory
+llcg-WIP-free; certification 79/1097 (63–68 added after read-only
+batch review CERTIFY; per-card live_end expiry for 63/68 rests on
+the generic temporary-effect path, pinned elsewhere).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

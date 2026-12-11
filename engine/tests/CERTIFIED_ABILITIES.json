@@ -1520,6 +1520,130 @@
       ],
       "certified_at": "2026-12-11",
       "note": "Anniversary2026 QA: Q228 per-group activation discount (own stage only) + wait opp cost<=10 incl exact cost-10/cost-11 edge and exact physical instance."
+    },
+    "63": {
+      "card_no": "PL!HS-bp5-001-R＋",
+      "trigger": "登場",
+      "ir_hash": "e2e3451b425111606121772f1f4e19770ea1b5e9f8f357b798f0d2b89cb4f0f3",
+      "engine": {
+        "engine/src/ability/effects/dispatch.rs": "8fd03bab026be983651ccb8f56d92024d404d08cdc2830fb27a4bae1a75e4854",
+        "engine/src/ability/compound/sequential.rs": "e947c089bf3aa1bf36cb41090ac81fc2f42c733afc5757f162c9adcb0a0fc849",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/mill/kaho_debut_mill_four_live_grants_two_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real debut mill-4 exact ids, live among milled -> +2 blades, no-live -> 0, below-window untouched. Live-end expiry via generic temporary-effect path (pinned elsewhere), not per-card."
+    },
+    "64": {
+      "card_no": "PL!HS-bp5-001-R＋",
+      "trigger": "起動",
+      "ir_hash": "5b8a53d8d85f57652b446c397b4b6eebfa0ead90eb089bf00c09697cfd608f85",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/reveal_live_name_fragment_recovers_matching_live_q236_q237_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: Q236/Q237 contains_all name-fragment recovery both directions, cross-refusals, use_limit and no-live refusal pins."
+    },
+    "65": {
+      "card_no": "PL!HS-bp5-002-R＋",
+      "trigger": "常時",
+      "ir_hash": "53f8772acfd056fd4f8bbf62eeba0f69f14e83bf0ab429c66abf9ef4f59fb03e",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6",
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/constants/sayaka_distinct_costs_constant_heart05_blade_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/constants/distinct_stage_costs_constant_blade_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: distinct-costs constant both legs on printed costs [15,2,10]->blade+heart05, duplicate->none, revoke; effective-cost semantics via modified-cost blade pin."
+    },
+    "66": {
+      "card_no": "PL!HS-bp5-002-R＋",
+      "trigger": "起動",
+      "ir_hash": "a1c8c597fdbc5e54b93bcfaad338b9ff3816bcf694676294ebba00c0ea19c6b9",
+      "engine": {
+        "engine/src/game/game_setup.rs": "94dc0b567e9d38b9df0652c57ec399cb942967f1ded947fa7811aa11879bbe89",
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/per_card/sayaka_bp5_002_debut_cost_two_from_waitroom_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: EE debut cost<=2 from waitroom to empty area, exact charge, cost-10 excluded. Plus generation gate: debut-from-waitroom offers withheld without eligible member/empty area (was charge-and-fizzle)."
+    },
+    "67": {
+      "card_no": "PL!HS-bp5-003-R＋",
+      "trigger": "自動",
+      "ir_hash": "0086bee4c61a62a0461da75fd74c889c1be20e504322b4018f9434c8e1e47fa4",
+      "engine": {
+        "engine/src/ability/effects/position.rs": "390fb3f1a0fa04fb957c7cad93e96473be56be6d38d443645713921549c55d38",
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/leaves_stage/optional_any_player_position_change_q238_test.rs",
+        "engine/tests/test_modules/jidou/leaves_stage/rurino_bp5_003_baton_position_change_real_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: Q238 any-player position change (own/opp/decline/no-target) + NEW real baton-touch trigger left->right."
+    },
+    "68": {
+      "card_no": "PL!HS-bp5-003-R＋",
+      "trigger": "ライブ開始時",
+      "ir_hash": "4eb4f0f516a7e570b74d55b447aafa1f683f15ace23b199ee0624ae36549df12",
+      "engine": {
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/ability/effects/target.rs": "05fa05220148d22f408a198596ea567a5e3aa39c9d758ff7c0fd32bed8e2f55d"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_discarded_group_member_heart01_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: same-group candidate pool pinned via filtered_indices, cross-unit group-vs-unit, decline branch heart01 none. Live-end expiry via generic path."
     }
   }
 }

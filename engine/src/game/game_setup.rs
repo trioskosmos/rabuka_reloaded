@@ -2470,6 +2470,51 @@ stage_area_index: Some(slot.u8_count()),
                 ) else {
                     return;
                 };
+                // Debut-from-waitroom activations (「控え室から…登場させる」,
+                // idx 66 Sayaka bp5-002 ab#1): the effect is mandatory and
+                // needs BOTH an eligible waitroom member and an empty
+                // stage area. Without either, the offer would charge the
+                // activation cost and then fizzle — mandatory components
+                // that cannot be satisfied are NOT offered (same rule as
+                // the payable check above; legal_action_parity pins).
+                if let Some(eff) = ability.effect.as_deref() {
+                    if eff.action == crate::ability::enums::ActionType::MoveCards
+                        && eff.destination_any() == Some("empty_area")
+                        && matches!(eff.source_any(), Some("discard") | Some("waitroom"))
+                    {
+                        let has_empty_area = active_player
+                            .stage
+                            .stage
+                            .iter()
+                            .any(|&s| s == crate::constants::EMPTY_SLOT);
+                        let wanted_type = eff.card_type_any();
+                        let cost_limit = eff.cost_limit_any();
+                        let cost_op = eff.cost_limit_operator_any();
+                        let has_eligible = active_player.waitroom.cards.iter().any(|&cid| {
+                            let Some(c) = game_state.card_database.get_card(cid) else {
+                                return false;
+                            };
+                            if wanted_type.is_some_and(|ct| c.card_type != *ct) {
+                                return false;
+                            }
+                            let Some(limit) = cost_limit else { return true };
+                            let Some(cost) = c.cost.map(|v| v as i16) else {
+                                return false;
+                            };
+                            let limit = limit as i16;
+                            match cost_op {
+                                Some(crate::card::Operator::Lte) | None => cost <= limit,
+                                Some(crate::card::Operator::Gte) => cost >= limit,
+                                Some(crate::card::Operator::Lt) => cost < limit,
+                                Some(crate::card::Operator::Gt) => cost > limit,
+                                Some(crate::card::Operator::Eq) => cost == limit,
+                            }
+                        });
+                        if !has_empty_area || !has_eligible {
+                            return;
+                        }
+                    }
+                }
                 let mut ua = make_action_params(
                     ActionType::UseAbility,
                     action_desc!(
