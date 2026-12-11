@@ -601,6 +601,12 @@ DESTINATION_PATTERNS: List[Tuple[str, str]] = [
     ("デッキの一番上か一番下に置く", "deck_top_or_bottom"),
     ("デッキの一番上か一番下に置き", "deck_top_or_bottom"),
     ("デッキの一番上か一番下に置いて", "deck_top_or_bottom"),
+    # PL!S-pb2-006-PP: 「デッキの上か下に置く」 (no 一番) — without these the
+    # clause fell through to デッキの上に置く/デッキの下に置く single-end
+    # patterns and the top-or-bottom choice was never emitted.
+    ("デッキの上か下に置く", "deck_top_or_bottom"),
+    ("デッキの上か下に置き", "deck_top_or_bottom"),
+    ("デッキの上か下に置いて", "deck_top_or_bottom"),
     ("デッキの一番上から4枚目に置く", "deck_position_4"),
     ("デッキの一番上から4枚目に置き", "deck_position_4"),
     ("デッキの一番上に置く", "deck_top"),

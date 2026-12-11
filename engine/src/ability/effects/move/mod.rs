@@ -397,6 +397,11 @@ impl AbilityResolver {
                 player.main_deck.cards.insert(clamped, card_id);
                 log_move_result(player, card_db, card_id, source, destination);
             } else if destination == "deck_top_or_bottom" {
+                // Multi-card batch: park it so the answer handler places
+                // every card at the SAME end (cannot split top/bottom).
+                if taken.len() > 1 {
+                    gs.looked_at_cards = taken.iter().copied().collect();
+                }
                 self.prompt_deck_top_or_bottom(
                     card_id,
                     effect.state_change_any().map(|s| s.to_string()),

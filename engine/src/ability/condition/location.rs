@@ -1483,6 +1483,11 @@ impl<'a> ConditionContext<'a> {
             // caller take its own path rather than silently answering for it.
             _ => return None,
         };
+        // The universal is VACUOUSLY TRUE over an empty pool — the repo's
+        // settled reading (pb2-024's 「『BiBi』のみ」 over an empty stage,
+        // pb2-037-L's revealed-pool universal): 「すべて」quantifies over
+        // what is present, and zero present cards trivially all match. An
+        // explicit exact count still governs emptiness via count_ok.
         let verdict = count_ok(&cards) && cards.iter().all(|&id| matches(id));
         log::debug!(
             "[GROUP_ALL_MEMBERS] zone={:?} card_type={:?} n={} groups={:?} verdict={}",

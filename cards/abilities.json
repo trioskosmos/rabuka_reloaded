@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-12T07:16:35.307494",
+  "generated_at": "2026-12-12T09:20:46.105629",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "faebf240",
+  "engine_commit": "1378e40c",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -25232,25 +25232,49 @@
       "cost": null,
       "effect": {
         "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。その中からカードを1枚手札に加える。残りを控え室に置く",
-        "action": "look_and_select",
-        "look_action": {
-          "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。",
-          "source": "deck_top",
-          "count": 1,
-          "card_type": "member_card",
-          "target": "self",
-          "group_names": [
-            "Aqours"
-          ],
-          "action": "look_at"
-        },
-        "select_action": {
-          "action": "select_cards",
-          "discard_remaining": true,
-          "text": "カードを1枚手札に加える。残りを控え室に置く",
-          "destination": "hand",
-          "count": 1
-        },
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ",
+            "action": "select",
+            "source": "stage",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "group_names": [
+              "Aqours"
+            ]
+          },
+          {
+            "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。その中からカードを1枚手札に加える。残りを控え室に置く",
+            "action": "look_and_select",
+            "look_action": {
+              "text": "そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る",
+              "action": "look_at",
+              "source": "deck_top",
+              "dynamic_count": {
+                "type": "dynamic_count",
+                "reference": "selected_member_max_heart",
+                "mode": "equals"
+              },
+              "card_type": "member_card",
+              "target": "self",
+              "group_names": [
+                "Aqours"
+              ]
+            },
+            "select_action": {
+              "action": "select_cards",
+              "discard_remaining": true,
+              "text": "その中からカードを1枚手札に加える。残りを控え室に置く",
+              "destination": "hand",
+              "count": 1
+            },
+            "group_names": [
+              "Aqours"
+            ]
+          }
+        ],
         "group_names": [
           "Aqours"
         ]
@@ -25337,6 +25361,7 @@
           "target": "opponent"
         },
         "source": "hand",
+        "destination": "deck_top_or_bottom",
         "placement_order": "any_order",
         "count": 2,
         "action": "move_cards",
@@ -25367,6 +25392,7 @@
           "location": "revealed_cards",
           "target": "self",
           "text": "エールにより公開された自分のカードがすべて『Aqours』の場合",
+          "all_members": true,
           "group_names": [
             "Aqours"
           ]
@@ -25378,7 +25404,7 @@
         "card_type": "member_card",
         "optional": true,
         "action": "move_cards",
-        "source": "selected_cards"
+        "source": "revealed_cards"
       }
     },
     {
@@ -32430,11 +32456,11 @@
               "location": "revealed_cards",
               "target": "self",
               "text": "エールにより公開された自分のメンバーカードがすべて『Printemps』",
+              "all_members": true,
               "card_type": "member_card",
               "group_names": [
                 "Printemps"
-              ],
-              "all_members": true
+              ]
             },
             {
               "text": "すべて『lily white』",
@@ -46532,6 +46558,7 @@
           "location": "revealed_cards",
           "target": "self",
           "text": "エールにより公開された自分のカードがすべて『Liella!』の場合",
+          "all_members": true,
           "group_names": [
             "Liella!"
           ]

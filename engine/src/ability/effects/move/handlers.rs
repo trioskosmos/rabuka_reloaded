@@ -551,6 +551,12 @@ pub fn execute_selected_cards_from_zone(
                     }
                     _ if dest == "deck_top_or_bottom" => {
                         if let Some(&cid) = card_ids.first() {
+                            // Multi-card batch (PL!S-pb2-006-PP): park the
+                            // whole batch so the answer handler places every
+                            // card at the SAME end (printed: cannot split).
+                            if card_ids.len() > 1 {
+                                gs.looked_at_cards = card_ids.clone().into();
+                            }
                             self.prompt_deck_top_or_bottom(
                                 cid,
                                 None,

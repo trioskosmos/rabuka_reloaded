@@ -36,6 +36,44 @@ impl GameState {
                     0
                 }
             }
+            Some("selected_member_max_heart") => {
+                // 「そのメンバーが持つハートの中で、最も数が多い色1つの数」
+                // (PL!S-pb2-004-PP): printed count of the largest single
+                // colour on the SELECTED stage member (the preceding
+                // select step's pick, carried in selected_cards).
+                let picked = selected_cards.first().copied();
+                let n = picked
+                    .and_then(|cid| self.card_database.get_card(cid))
+                    .and_then(|c| c.base_heart.as_ref())
+                    .map(|h| {
+                        // 「色1つ」 is a real colour (heart01-06): colorless
+                        // (heart00) and wildcard (all/blade/draw/score)
+                        // hearts are not colours and never win the max.
+                        h.hearts
+                            .iter()
+                            .filter(|(color, _)| {
+                                matches!(
+                                    color,
+                                    crate::card::HeartColor::Heart01
+                                        | crate::card::HeartColor::Heart02
+                                        | crate::card::HeartColor::Heart03
+                                        | crate::card::HeartColor::Heart04
+                                        | crate::card::HeartColor::Heart05
+                                        | crate::card::HeartColor::Heart06
+                                )
+                            })
+                            .map(|(_, n)| *n)
+                            .max()
+                            .unwrap_or(0)
+                    })
+                    .unwrap_or(0);
+                log::debug!(
+                    "[DYN_COUNT] selected_member_max_heart selected={:?} -> {}",
+                    picked,
+                    n
+                );
+                n
+            }
             Some("previous_moved_cards") | Some("previous_move") => {
                 // A WAIVED cost moved nothing (「コストを支払わずに発動させる」,
                 // QA Q345), so 「これにより置いた枚数分」 is 0 for this ability.

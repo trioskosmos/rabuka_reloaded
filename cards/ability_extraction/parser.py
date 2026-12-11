@@ -4269,6 +4269,13 @@ def _try_revealed(text):
                 # A comparison is never a negation, whatever the 少ない tail did.
                 result.pop("negation", None)
                 break
+    # 「エールにより公開された自分のカードがすべて『G』の場合」
+    # (PL!S-pb2-007-PP, PL!SP-bp7-028-L): ALL revealed cards must be in
+    # the group — the generic のみ-based marking in _extract_group_scope
+    # never runs on this handler's early return, so without this the
+    # clause read as "any one revealed card is in the group".
+    if "がすべて『" in text:
+        result["all_members"] = True
     if "ブレードハートを持つ" in text or "ブレードハートを持たない" in text:
         result["card_property"] = "has_blade_heart"
     if HAS_SCORE_ICON in text:
@@ -5980,6 +5987,11 @@ def _extract_group_scope(condition, text):
             and ("ステージ" in text or "メンバー" in text or "カードが" in text)
         ):
             condition["all_members"] = True
+        # 「エールにより公開された自分のカードがすべて『G』の場合」
+        # (PL!S-pb2-007-PP, PL!SP-bp7-028-L): ALL revealed cards must be
+        # in the group, not merely one of them.
+        if "エールにより公開された" in text and "がすべて『" in text:
+            condition["all_members"] = True
     # 「『X』のメンバーをN人ウェイトにしてもよい」 — the N is a PRECONDITION on the
     # clause, not a count of the effect. Without it the condition reads as "any X
     # member is present", so a single staged member already qualifies: PL!-pb2-012-P
@@ -6671,6 +6683,7 @@ def _fill_defaults_count_and_refine(action, text, action_text, a):
         a == "move_cards"
         and action.get("source") in ("revealed_remaining", "revealed_cards")
         and "dynamic_count" not in action
+        and "count" not in action
     ):
         action["dynamic_count"] = {
             "type": "revealed_cards",
@@ -6962,9 +6975,14 @@ def _redirect_to_empty_area(action):
     step_text = action.get("text") or ""
     if _EMPTY_AREA_MARKER not in step_text or action.get("destination") != "stage":
         return action.get("destination")
+    # 「それらの中から…を…登場」 (PL!S-pb2-007-PP): それら = the yell-revealed
+    # cards named in the condition, not an earlier selection pool (empty
+    # here — the pronoun default selected_cards silently no-opped).
+    if "それらの中から" in step_text:
+        action["source"] = "revealed_cards"
     # 「そのカード」 refers to a card from a preceding action; anything else
     # needs a real source before it can go anywhere.
-    if "そのカード" in step_text:
+    elif "そのカード" in step_text:
         action["source"] = "preceding_moved"
     elif action.get("source") is None:
         return action.get("destination")
@@ -11965,6 +11983,74 @@ _register_effect_rule(
         is not None,
         action="sequential",
         setter=_set_both_totals_score_and_heart,
+    )
+)
+
+
+def _set_chosen_member_max_heart_look(t: str, r: Dict[str, Any]) -> None:
+    """「自分のステージにいる『G』のメンバー1人を選ぶ。そのメンバーが持つ
+    ハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの
+    上からカードを見る。その中からカードを1枚手札に加える。残りを控え室
+    に置く」 (PL!S-pb2-004-PP): the generic parse looked a fixed 1 card
+    and never asked which member — the look count is the CHOSEN member's
+    largest single-colour printed heart count. Shape: select the stage
+    member first, then look_and_select whose look count is the new
+    `selected_member_max_heart` dynamic reference.
+    """
+    gm = re.search(r"『([^』]+)』のメンバー1人を選ぶ", t)
+    group = gm.group(1) if gm else ""
+    parts = t.split("。")
+    leg_choose = parts[0].strip() if parts else t
+    leg_look = parts[1].strip() if len(parts) > 1 else ""
+    leg_take = "。".join(p.strip() for p in parts[2:] if p.strip())
+    groups = [group] if group else []
+    select_step = {
+        "text": leg_choose,
+        "action": "select",
+        "source": "stage",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "self",
+        "group_names": groups,
+    }
+    look_step = {
+        "text": t,
+        "action": "look_and_select",
+        "look_action": {
+            "text": leg_look,
+            "action": "look_at",
+            "source": "deck_top",
+            "dynamic_count": {
+                "type": "dynamic_count",
+                "reference": "selected_member_max_heart",
+                "mode": "equals",
+            },
+            "card_type": "member_card",
+            "target": "self",
+            "group_names": groups,
+        },
+        "select_action": {
+            "action": "select_cards",
+            "discard_remaining": True,
+            "text": leg_take,
+            "destination": "hand",
+            "count": 1,
+        },
+        "group_names": groups,
+    }
+    r.clear()
+    r.update(make_sequential({"text": t}, [select_step, look_step]))
+
+
+_register_effect_rule(
+    EffectPattern(
+        condition=lambda t: re.search(
+            r"^自分のステージにいる『[^』]+』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。その中からカードを1枚手札に加える。残りを控え室に置く",
+            t.strip(),
+        )
+        is not None,
+        action="sequential",
+        setter=_set_chosen_member_max_heart_look,
     )
 )
 

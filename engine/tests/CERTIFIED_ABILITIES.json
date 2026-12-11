@@ -3186,6 +3186,108 @@
       ],
       "certified_at": "2026-12-12",
       "note": "PBLS02 QA cycle131: named bottom mill; match to hand + 3 blades live-end, mismatch/non-Aqours mill only; distinct Aqours name-pool counts pinned"
+    },
+    "592": {
+      "card_no": "PL!S-pb2-004-PP",
+      "trigger": "ライブ成功時",
+      "ir_hash": "159f92c9b001e1d1ef21d43ef8eafccd27ec6b4cff2de0aab1cba2408ae7ba34",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/dia_pb2_004_max_heart_look_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle132: targeted stage-select + dynamic selected_member_max_heart look count (colour hearts only); Hanamaru x6 takes index-5 marker/rest discarded, Dia x1 looks one; mus decoy excluded by group filter"
+    },
+    "593": {
+      "card_no": "PL!S-pb2-005-PP",
+      "trigger": "自動",
+      "ir_hash": "052f7c1fccbd3bf21a7b850b50069ce658408fe6864b5a21966374924b44376b",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/yell/you_pb2_005_extra_yell_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle132: turn-1 yell watcher, Aqours live (any position) among reveals adds exactly 2 deck-top yell identities; mus-live and Aqours-member negatives; turn-limit + turn-keyed re-arm pinned"
+    },
+    "594": {
+      "card_no": "PL!S-pb2-005-PP",
+      "trigger": "ライブ成功時",
+      "ir_hash": "ee8bc99b8ccebf676b2adf7a1acae81e93ddf6509436ab06acddaeb49acd845d",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/yell/you_pb2_005_revealed_ten_draw_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle132: LiveSuccess revealed>=10 draws deck top (10 and 11 draw, 9 does not)"
+    },
+    "595": {
+      "card_no": "PL!S-pb2-006-PP",
+      "trigger": "登場",
+      "ir_hash": "7c7bb419300141965b79bcce8b54356904d94898f063e3e8c326cfecedf8214c",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/move_cards/yoshiko_pb2_006_debut_top_or_bottom_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle132: Debut opp hand>=6 places 2 on same deck end (top/bottom prompt, pick-order segment top-to-bottom at both ends); 5-card negative, 7-card + reversed-pick positives"
+    },
+    "596": {
+      "card_no": "PL!S-pb2-007-PP",
+      "trigger": "ライブ成功時",
+      "ir_hash": "e0ac21adfc6884f1e378b46f91898069785b5432199e56d1952b3464b1dd1d90",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/deploy/hanamaru_pb2_007_revealed_deploy_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle132: LiveSuccess all-revealed-Aqours gate (all_members) deploys 1 revealed cost<=2 member to empty area; breaker/decline/no-candidate/full-stage negatives, two-candidate cap == 1"
+    },
+    "597": {
+      "card_no": "PL!S-pb2-008-PP",
+      "trigger": "登場",
+      "ir_hash": "b2fb9d96c110dab78d80bbb06d6ea15f72d7631a45f35da8df1c1334b9ea7fd9",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/per_card/mari_pb2_008_debut_heart02_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle132: Debut OR success-zone-fewer/hand-fewer (whole hand incl lives) gains self heart02 x2; each leg isolated, equal/more negatives both legs, both-legs still +2, bystander+heart04 untouched"
     }
   }
 }

@@ -422,6 +422,29 @@ modified.destination = Some(Zone::from_source_str(dest));
                 let destination = selected;
                 let card_db = self.card_db();
                 let zone_prohibited = gs.zone_placement_prohibited(destination);
+                // Batch park (PL!S-pb2-006-PP ab#0): a multi-card top/bottom
+                // placement prompted once with the batch in looked_at_cards;
+                // every card goes to the SAME end (printed: cannot split).
+                // The player names the group top-to-bottom, so the segment
+                // reads in named order at BOTH ends: deck_top inserts at 0
+                // (place in reverse), deck_bottom appends (place forward).
+                // Computed BEFORE the player borrow below, which would
+                // otherwise conflict with the pool.
+                let batch: Vec<i16> = {
+                    let pool: Vec<i16> = gs.looked_at_cards.to_vec();
+                    if pool.len() > 1 && pool.contains(&card_id) {
+                        gs.looked_at_cards.clear();
+                        pool
+                    } else {
+                        vec![card_id]
+                    }
+                };
+                log::debug!(
+                    "[DECK_TOP_BOTTOM_BATCH] card_id={} batch={:?} dest={}",
+                    card_id,
+                    batch,
+                    destination
+                );
                 let player = gs.resolve_target_player_mut(&target);
                 // Player chose to skip — card stays in waitroom, no-op.
                 if destination == "skip" {
@@ -441,53 +464,84 @@ modified.destination = Some(Zone::from_source_str(dest));
                 // Remove card from source zone first, then place in destination.
                 // The card was left in place when the deck_top_or_bottom choice was created.
                 let src_is_hand = source_zone == Zone::Hand.to_str();
-                if source_zone == Zone::Discard.to_str()
-                    || source_zone == Zone::Waitroom.to_str()
-                    || source_zone == "those_cards"
-                {
-                    if ABILITY_DEBUG.load(Ordering::Relaxed) {
-                        log::debug!(
-                            "[DECK_DIAG] waitroom before retain={:?} removing card_id={}",
-                            player.waitroom.cards,
-                            card_id
-                        );
-                    }
-                    let before = player.waitroom.cards.len();
-                    player.waitroom.cards.retain(|c| *c != card_id);
-                    if ABILITY_DEBUG.load(Ordering::Relaxed) {
-                        log::debug!(
-                            "[DECK_DIAG] waitroom after retain={:?} ({} -> {})",
-                            player.waitroom.cards,
-                            before,
-                            player.waitroom.cards.len()
-                        );
-                    }
-                } else if src_is_hand {
-                    if ABILITY_DEBUG.load(Ordering::Relaxed) {
-                        log::debug!(
-                            "[DECK_DIAG] hand before retain={:?} removing card_id={}",
-                            player.hand.cards,
-                            card_id
-                        );
-                    }
-                    player.hand.cards.retain(|c| *c != card_id);
-                }
-                crate::ability::util::place_card_in_zone_checked_player(
-                    player,
-                    card_id,
+                let bottom_first =
+                    Zone::from_str(destination) == Some(Zone::DeckBottom);
+                let ordered: Vec<i16> = if bottom_first {
+                    batch.clone()
+                } else if destination == "deck_top" || destination == "deck" {
+                    batch.iter().rev().copied().collect()
+                } else {
+                    batch.clone()
+                };
+                log::debug!(
+                    "[DECK_TOP_BOTTOM_BATCH] destination={} placement_order={:?}",
                     destination,
-                    &card_db,
-                    zone_prohibited,
-                    None,
-                    false,
-                    1,
+                    ordered
                 );
+                for &cid in &ordered {
+                    if source_zone == Zone::Discard.to_str()
+                        || source_zone == Zone::Waitroom.to_str()
+                        || source_zone == "those_cards"
+                    {
+                        if ABILITY_DEBUG.load(Ordering::Relaxed) {
+                            log::debug!(
+                                "[DECK_DIAG] waitroom before retain={:?} removing card_id={}",
+                                player.waitroom.cards,
+                                cid
+                            );
+                        }
+                        let before = player.waitroom.cards.len();
+                        player.waitroom.cards.retain(|c| *c != cid);
+                        if ABILITY_DEBUG.load(Ordering::Relaxed) {
+                            log::debug!(
+                                "[DECK_DIAG] waitroom after retain={:?} ({} -> {})",
+                                player.waitroom.cards,
+                                before,
+                                player.waitroom.cards.len()
+                            );
+                        }
+                    } else if src_is_hand {
+                        if ABILITY_DEBUG.load(Ordering::Relaxed) {
+                            log::debug!(
+                                "[DECK_DIAG] hand before retain={:?} removing card_id={}",
+                                player.hand.cards,
+                                cid
+                            );
+                        }
+                        player.hand.cards.retain(|c| *c != cid);
+                    }
+                    crate::ability::util::place_card_in_zone_checked_player(
+                        &mut *player,
+                        cid,
+                        destination,
+                        &card_db,
+                        zone_prohibited,
+                        None,
+                        false,
+                        1,
+                    );
+                }
                 if ABILITY_DEBUG.load(Ordering::Relaxed) {
                     log::debug!(
                         "[DECK_DIAG] deck len={} first={:?} last={:?}",
                         player.main_deck.cards.len(),
                         player.main_deck.cards.first(),
                         player.main_deck.cards.last()
+                    );
+                }
+                if batch.len() > 1 {
+                    for &cid in &batch {
+                        if !self.selection.moved_cards.contains(&cid) {
+                            self.selection.moved_cards.push(cid);
+                        }
+                    }
+                    gs.set_recently_moved_batch(
+                        batch.clone().into(),
+                        if source_zone.is_empty() {
+                            None
+                        } else {
+                            Some(source_zone.as_str())
+                        },
                     );
                 }
                 // The player chose to place the card — insert use_limit key

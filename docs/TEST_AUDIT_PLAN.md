@@ -981,6 +981,41 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 132 result (2026-12-12):** PBLS02 QA batch idx592-597 certified.
+Parser gaps fixed end-to-end: idx592 targeted stage-select +
+look_and_select with new dynamic reference selected_member_max_heart
+(largest single-colour printed heart count of the chosen member);
+idx595 deck_top_or_bottom destination (previously missing — chosen
+cards were discarded); idx596 revealed_cards source + all_members
+(すべて) gate + empty_area redirect; same-phrase fix routes idx1104
+(PL!SP-bp7-028-L ab#1) onto all_members. Review-driven fixes:
+(B1/engine) deck_top_or_bottom multi-card batch places
+direction-correctly — segment reads top-to-bottom in named order at
+BOTH ends (reverse-insert at top, forward-append at bottom); first
+Yoshiko bottom test had pinned the reversed segment, corrected, plus
+reversed-pick and 7-hand cases. (M1/parser) revealed-source
+dynamic_count no longer emitted when an explicit count exists
+(idx596), two-candidate cap test added. (M3/engine)
+selected_member_max_heart maxes over heart01-06 only (colorless/
+wildcard never win; no corpus card carries them in base_heart —
+defensive). Vacuous-universal on empty pools deliberately unchanged:
+pb2-024/pb2-037 already pin vacuous-true for 「すべて」/「のみ」;
+idx1104 breaker + vacuous pins added. Semantic regen diff vs
+pre-batch HEAD limited to 592/595/596/1104. Behavioural tests: Dia
+look 6-vs-1 by chosen member + μ's decoy excluded; You extra-yell
+(+2 deck-top identities, Aqours live at any reveal position,
+μ's-live/member negatives, turn-limit + turn-keyed re-arm) and
+revealed>=10 draw (10/11 vs 9); Yoshiko top/bottom same-end
+placement both orders; Hanamaru deploy/decline/breaker/
+no-candidate/full-stage/two-candidate-cap; Mari OR legs isolated +
+equal/more negatives on both legs + both-legs still +2. Suite
+5704/0; inventory regenerated; registry entries 592-597 [OK]
+(--check mass invalidation pre-existing). Known latents (review
+minors, no corpus reachability today): batch detection keys on
+looked_at_cards pool membership; _redirect_to_empty_area is
+phrase-blind; 「置いてもよい」 variants of the top-or-bottom
+destination pattern missing.
+
 **Cycle 131 result (2026-12-12):** PBLS02 QA batch idx587-591 certified
 (plus 590/591 from the same batch). Parser gaps fixed end-to-end: idx587
 「このターン…バトンタッチして登場している」 baton phrase (narrowed with

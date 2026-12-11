@@ -408,11 +408,7 @@ fn hs_bp6_025_live_success_recovers_a_score_three_or_less_live_with_two_members(
 
 #[test]
 fn sp_bp7_028_live_success_scores_with_a_liella_reveal() {
-    // Parser note: the bytecode for this simple `location_condition` does not
-    // carry the printed 「すべて」 quantifier, so the engine gate is "a Liella!
-    // card was revealed" rather than "every revealed card is Liella!". This
-    // test drives the real trigger and asserts the encoded score effect; it
-    // deliberately does not claim to verify the stronger printed quantifier.
+    // 「すべて『Liella!』」: every revealed card is Liella! -> +1 score.
     let mut game = setup();
     let me = game.id("PL!SP-bp7-028-L");
     game.state.player1.stage.stage = [me, -1, -1];
@@ -428,7 +424,50 @@ fn sp_bp7_028_live_success_scores_with_a_liella_reveal() {
     assert_eq!(
         game.state.mods.get_score_modifier(me),
         1,
-        "a 『Liella!』 reveal satisfies the parsed condition → +1 score"
+        "all reveals 『Liella!』 → +1 score"
+    );
+}
+
+#[test]
+fn sp_bp7_028_live_success_mixed_reveal_scores_nothing() {
+    // One μ's card among the reveals breaks 「すべて『Liella!』」.
+    let mut game = setup();
+    let me = game.id("PL!SP-bp7-028-L");
+    game.state.player1.stage.stage = [me, -1, -1];
+    game.state.revealed_cards.push(game.new_id("PL!SP-bp1-013-N"));
+    game.state.revealed_cards.push(game.new_id(FILLER));
+    fire_trigger(
+        &mut game,
+        me,
+        AbilityTrigger::LiveSuccess,
+        "ライブ成功時",
+    );
+    assert_eq!(
+        game.state.mods.get_score_modifier(me),
+        0,
+        "mixed reveal breaks the all-Liella! gate → no score"
+    );
+}
+
+#[test]
+fn sp_bp7_028_live_success_empty_reveal_scores_vacuously() {
+    // No yell reveal at all: the universal is vacuously true over an
+    // empty pool — the repo's settled reading for 「すべて」/「〜のみ」
+    // (pb2-024 empty-stage and pb2-037-L empty-reveal pins).
+    let mut game = setup();
+    let me = game.id("PL!SP-bp7-028-L");
+    game.state.player1.stage.stage = [me, -1, -1];
+    assert_eq!(game.state.revealed_cards.len(), 0, "fixture: empty reveal");
+    fire_trigger(
+        &mut game,
+        me,
+        AbilityTrigger::LiveSuccess,
+        "ライブ成功時",
+    );
+    assert_eq!(
+        game.state.mods.get_score_modifier(me),
+        1,
+        "empty reveal vacuously satisfies すべて『Liella!』 -> +1 (pb2-037 reading)"
     );
 }
 
