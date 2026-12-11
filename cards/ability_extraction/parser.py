@@ -5992,6 +5992,10 @@ def _extract_group_scope(condition, text):
         # in the group, not merely one of them.
         if "エールにより公開された" in text and "がすべて『" in text:
             condition["all_members"] = True
+        # 「自分のライブカード置き場にあるカードがすべて『G』であるかぎり」
+        # (PL!S-pb2-011-P＋): the same universal over the live zone.
+        if "ライブカード置き場にあるカードがすべて『" in text:
+            condition["all_members"] = True
     # 「『X』のメンバーをN人ウェイトにしてもよい」 — the N is a PRECONDITION on the
     # clause, not a count of the effect. Without it the condition reads as "any X
     # member is present", so a single staged member already qualifies: PL!-pb2-012-P
@@ -14037,7 +14041,27 @@ def _canonicalize_dynamic_counts(node):
         if not isinstance(dc, dict):
             continue
         ref = str(dc.get("reference") or "")
-        if "ウェイト状態" in ref and "ステージ" in ref and "メンバー" in ref:
+        if (
+            ("ブレード}}の合計" in ref or "ブレードの合計" in ref)
+            and "ウェイト状態" in ref
+            and "サイドエリア" in ref
+            and "相手" not in ref
+        ):
+            # 「自分のステージの右サイドエリアと左サイドエリアにいる
+            # ウェイト状態の『Aqours』のメンバーが持つブレードの合計」
+            # (PL!S-pb2-011-P＋): blade TOTAL of own waited side members.
+            # The group rides in base_reference for the engine arm.
+            dc["reference"] = "own_waited_side_blade_total"
+            gm = re.search(r"『([^』]+)』", ref)
+            if gm:
+                dc["base_reference"] = gm.group(1)
+            current.pop("count", None)
+        elif (
+            "ウェイト状態" in ref
+            and "ステージ" in ref
+            and "メンバー" in ref
+            and "相手" in ref
+        ):
             dc["reference"] = "opponent_waited_member_count"
         elif (
             ("その差" in ref and "デッキ" in ref)

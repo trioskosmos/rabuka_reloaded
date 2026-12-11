@@ -173,6 +173,54 @@ impl GameState {
                     })
                     .count().u8_count()
             }
+            // 「自分のステージの右サイドエリアと左サイドエリアにいる
+            // ウェイト状態の『Aqours』のメンバーが持つブレードの合計」
+            // (PL!S-pb2-011-P＋): EFFECTIVE blade total of own WAITED
+            // members on the two SIDE areas matching base_reference's
+            // group. The centre slot never counts (printed side areas).
+            Some("own_waited_side_blade_total") => {
+                let group = dc.base_reference.as_deref();
+                let player = self.resolve_target_player("self");
+                let total: i32 = player
+                    .stage
+                    .stage
+                    .iter()
+                    .enumerate()
+                    .filter(|(slot, &cid)| (*slot == 0 || *slot == 2) && cid != -1)
+                    .filter(|(_, &cid)| {
+                        self.mods.get_orientation_modifier(cid) == Some("wait")
+                    })
+                    .filter(|(_, &cid)| {
+                        group.is_none_or(|g| {
+                            crate::ability::util::card_matches_group_str(
+                                &self.card_database,
+                                cid,
+                                Some(g),
+                            )
+                        })
+                    })
+                    .map(|(_, &cid)| {
+                        let entry = self
+                            .mods
+                            .blade_modifiers
+                            .get(&cid)
+                            .copied()
+                            .unwrap_or_default();
+                        crate::core::stats_pipeline::effective_blade(
+                            &self.card_database,
+                            cid,
+                            entry,
+                        ) as i32
+                    })
+                    .sum();
+                let n = total.max(0).u8_count();
+                log::debug!(
+                    "[DYN_COUNT] own_waited_side_blade_total group={:?} -> {}",
+                    group,
+                    n
+                );
+                n
+            }
             // 「控え室にあるカードの枚数がN枚未満の場合、その差に等しい枚数…」
             // mills exactly the shortfall (base_reference holds N).
             Some("waitroom_count_below_base") => {

@@ -163,6 +163,12 @@ fn sequential_step_needs_patch(
         && ((action.per_unit_any().is_none() && effect.per_unit_any().is_some())
             || (action.per_unit_count_any().is_none() && effect.per_unit_count_any().is_some())
             || (action.per_unit_type_any().is_none() && effect.per_unit_type_any().is_some())
+            || (action.action == ActionType::DrawCard
+                && action
+                    .per_unit_any()
+                    .unwrap_or_else(|| effect.per_unit_any().unwrap_or(false))
+                && action.group_names_any().is_none_or(|v| v.is_empty())
+                && effect.group_names_any().is_some_and(|v| !v.is_empty()))
             || (action.action == ActionType::ModifyRequiredHearts
                 && action.distinct_any().is_none()
                 && effect.distinct_any().is_some()))
@@ -289,6 +295,30 @@ pub(crate) fn prepare_sequential_action<'a>(
         if let Some(names) = effect.card_names_any() {
             action_to_execute.set_card_names(names.clone());
         }
+    }
+    // The parent's group_names name the PER-UNIT DRAW clause's unit
+    // group (「ほかの『CYaRon！』のメンバー1人につき、カードを引く」):
+    // the draw step must carry it or the multiplier counts every
+    // staged member. DrawCard steps ONLY (the sole consumer is the
+    // draw multiplier): a following discard step must NOT inherit the
+    // group (its hand pool stays unfiltered), a flat gain step whose
+    // parent group belongs to its CONDITION must not be re-targeted
+    // (Kosuzu), and a per-unit gain whose parent group belongs to a
+    // preceding SELECT step must keep counting any-group opponents
+    // (SUNNY DAY SONG idx324). per_unit is read AFTER inheritance
+    // above, so an explicit step-level `false` blocks propagation.
+    if action_to_execute.action == ActionType::DrawCard
+        && action_to_execute.per_unit_any().unwrap_or(false)
+        && action_to_execute
+            .group_names_any()
+            .is_none_or(|v| v.is_empty())
+        && !effect.group_names_any().is_none_or(|v| v.is_empty())
+    {
+        action_to_execute.set_group_names(
+            effect
+                .group_names_any()
+                .map(|g| Box::new(g.clone())),
+        );
     }
     PreparedStep::Owned(action_to_execute)
 }

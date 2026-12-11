@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-12T09:20:46.105629",
+  "generated_at": "2026-12-12T10:05:17.571374",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "1378e40c",
+  "engine_commit": "f08d95f5",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -25567,6 +25567,7 @@
           "target": "self",
           "location": "live_card_zone",
           "card_type": "live_card",
+          "all_members": true,
           "position": "center",
           "type": "group_condition",
           "activation_position": "center"
@@ -25575,8 +25576,9 @@
         "conditional": true,
         "dynamic_count": {
           "type": "dynamic_count",
-          "reference": "opponent_waited_member_count",
-          "mode": "equals"
+          "reference": "own_waited_side_blade_total",
+          "mode": "equals",
+          "base_reference": "Aqours"
         },
         "card_type": "member_card",
         "target": "self",
@@ -25587,7 +25589,6 @@
         ],
         "action": "gain_resource",
         "resource": "blade",
-        "count": 2,
         "activation_position": "center"
       }
     },

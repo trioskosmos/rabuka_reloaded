@@ -981,6 +981,32 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 133 result (2026-12-12):** PBLS02 QA batch idx598-603 certified.
+Parser gap fixed end-to-end (idx601 only in semantic regen diff):
+targeted 「ライブカード置き場にあるカードがすべて『G』」 all_members clause,
+and _canonicalize_dynamic_counts gains own_waited_side_blade_total
+(base_reference = group; stale count dropped) with
+opponent_waited_member_count narrowed to refs containing 相手 (idx93
+unchanged). Engine: dynamic arm sums EFFECTIVE blades of own waited
+side-slot (0/2) members matching the group. ENGINE BUG (idx600,
+also fixes idx612 same shape): sequential per-unit DRAW counted every
+staged member — parent group_names now propagates to per-unit
+DrawCard steps only (post-inheritance per_unit; DrawCard-restricted
+after review caught idx324 SUNNY DAY SONG + kosuzu condition-group
+shape regressions), and deck draw counts group members excluding
+self with state-filter parity, taking precedence over the
+changed-state arm. Behavioural tests: Ruby/Chika debut opponent
+draws 2/1 (deck-top identities); Chika per-CYaRon draw-then-discard
+(1/0/2 others, μ's decoy, opponent-stage CYaRon!, empty-hand
+outcome); Riko center constant (breaker live, active/non-Aqours
+sides, center-slot + opponent-side exclusion, effective-modifier
+total, vacuous empty zone per pb2-037); Riko debut wait-fewer-blades
+(choice by identity, == boundary, own-stage untouched, printed-vs-
+effective pin); Kanan distinct-name AZALEA energy (same-name,
+non-AZALEA, opponent-stage negatives). Suite 5738/0; inventory
+regenerated; registry entries 598-603 [OK] (--check mass
+invalidation pre-existing).
+
 **Cycle 132 result (2026-12-12):** PBLS02 QA batch idx592-597 certified.
 Parser gaps fixed end-to-end: idx592 targeted stage-select +
 look_and_select with new dynamic reference selected_member_max_heart

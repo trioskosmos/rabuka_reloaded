@@ -3288,6 +3288,108 @@
       ],
       "certified_at": "2026-12-12",
       "note": "PBLS02 QA cycle132: Debut OR success-zone-fewer/hand-fewer (whole hand incl lives) gains self heart02 x2; each leg isolated, equal/more negatives both legs, both-legs still +2, bystander+heart04 untouched"
+    },
+    "598": {
+      "card_no": "PL!S-pb2-009-PP",
+      "trigger": "登場",
+      "ir_hash": "999b56724302f13d8851803792228e3d266aad838d9616523ae0af3bf0101a3a",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/ruby_pb2_009_debut_opp_draws_two_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle133: Debut opponent draws exactly 2 deck-top cards (own hand/deck untouched)"
+    },
+    "599": {
+      "card_no": "PL!S-pb2-010-P＋",
+      "trigger": "登場",
+      "ir_hash": "152b30d317467cf56ada98524aa80fb5ed034d6771db40b573e237a7715c94dd",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/chika_pb2_010_debut_opp_draws_one_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle133: Debut opponent draws exactly 1 deck-top card (own hand/deck untouched)"
+    },
+    "600": {
+      "card_no": "PL!S-pb2-010-P＋",
+      "trigger": "ライブ成功時",
+      "ir_hash": "7e68536c6884ffd1f7ee7036e0d70c715c31f925cc94a13c9d082aa6310af5d4",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/chika_pb2_010_per_cyaron_draw_then_discard_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle133: per OTHER CYaRon! member draw 1 then discard 1; group+exclude_self counting fixed end-to-end (sequential group propagation DrawCard-only + filtered member multiplier); mus decoy/self/opponent-stage negatives, zero-draw discard, empty-hand outcome"
+    },
+    "601": {
+      "card_no": "PL!S-pb2-011-P＋",
+      "trigger": "常時",
+      "ir_hash": "12604a4d43df9703c19357aae026862f76b5d97443152db3bfdaf6ff6d0a69fb",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/constants/riko_pb2_011_center_gk_waited_side_blade_total_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle133: center constant, all-GK live zone -> blades = waited Aqours side members effective blade total; parser all_members + own_waited_side_blade_total arm (opponent-ref narrowing); breaker/active/non-Aqours/center-slot/opponent-side negatives, vacuous empty-zone pin"
+    },
+    "602": {
+      "card_no": "PL!S-pb2-011-P＋",
+      "trigger": "登場",
+      "ir_hash": "5b2d47bec8ad62767426ae33642d7d68a2ed76c2e22ffb09cb3358335f93a03c",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/wait_activation/riko_pb2_011_debut_wait_fewer_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle133: Debut waits 1 opponent member with fewer PRINTED blades (4 == hers excluded, own-stage untouched, +2 modifier still waited)"
+    },
+    "603": {
+      "card_no": "PL!S-pb2-012-P＋",
+      "trigger": "ライブ成功時",
+      "ir_hash": "b4602d5a7abf11d735391e22e4118fee5d256e996d55df12d03d2d0721d890b8",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/energy/place/kanan_pb2_012_distinct_azalea_wait_energy_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle133: LiveSuccess >=3 distinct-name AZALEA on own stage places 1 WAIT energy from energy deck; same-name/non-AZALEA/opponent-stage negatives"
     }
   }
 }

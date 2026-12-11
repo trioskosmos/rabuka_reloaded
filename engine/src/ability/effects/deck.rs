@@ -312,6 +312,10 @@ pub fn execute_draw(
                         cost_waited_members.len().u8_count()
                     } else if per_unit_type == Some("member")
                         && !self.selection.changed_state_members.is_empty()
+                        // A grouped per-unit draw (next arm) is more
+                        // specific than this tracked-change count and
+                        // keeps precedence when both could apply.
+                        && effect.group_names_any().is_none_or(|v| v.is_empty())
                     {
                         // 「これによりアクティブにしたメンバー1人につき、カードを
                         // 1枚引く」 (PL!-pb2-018-P＋ 矢澤にこ): the count is what the
@@ -326,6 +330,53 @@ pub fn execute_draw(
                         // resolver state, so an ability with no `change_state` leg
                         // finds it empty and falls through to the old path.
                         self.selection.changed_state_members.len().u8_count()
+                    } else if (per_unit_type == Some("member")
+                        || per_unit_type == Some("members"))
+                        && effect
+                            .group_names_any()
+                            .is_some_and(|g| !g.is_empty())
+                    {
+                        // Grouped per-unit member draw (「ほかの『X』の
+                        // メンバー1人につき、カードを引く」): the unit is the
+                        // GROUP's members, not every staged member.
+                        // calculate_per_unit_multiplier's bare `member` arm
+                        // has no group/exclude_self concept, so count here.
+                        let groups = effect.group_names_any().unwrap();
+                        let exclude_self =
+                            effect.exclude_self_any().unwrap_or(false);
+                        let state_filter = effect.state_any();
+                        let n = player
+                            .stage
+                            .stage
+                            .iter()
+                            .filter(|&&cid| cid != -1)
+                            .filter(|&&cid| match state_filter {
+                                Some(s) => orientation_modifiers
+                                    .get(&cid)
+                                    .map_or(s == "active", |o| o.as_str() == s),
+                                None => true,
+                            })
+                            .filter(|&&cid| {
+                                !exclude_self || Some(cid) != activating_id
+                            })
+                            .filter(|&&cid| {
+                                groups.iter().any(|g| {
+                                    util::card_matches_group_str(
+                                        &card_db,
+                                        cid,
+                                        Some(g.as_str()),
+                                    )
+                                })
+                            })
+                            .count();
+                        log::debug!(
+                            "[PER_UNIT_DRAW] group member count={} groups={:?} exclude_self={} activating={:?}",
+                            n,
+                            groups,
+                            exclude_self,
+                            activating_id
+                        );
+                        n.u8_count()
                     } else {
                         util::calculate_per_unit_multiplier(
                             per_unit,
