@@ -217,6 +217,28 @@ Re-measure v18 gps after (6) before investing in (1) for v18's sake.
   both-seats A/B rather than identity checks — scoped as its own
   experiment, not a free optimization.
 
+## Implemented after audit (2026-12-11)
+
+- **Projection-specialised settle — SHIPPED default ON** (`1023859f`).
+  `project_live_start_full_cached` now executes + drains queued autos
+  without `settle_single_player_state` phase advancement (opt-out
+  `V15_OLD_PROJ_SETTLE=1`). Evidence: sim_bench v15 aqours_cup 200g
+  138.1 s → 131.8 s / 123.0 s (two ON runs), hasunosora_cup actions
+  identical (15945 both, 25.3 s both); outcomes bit-identical on both
+  decks; suites green in worktree (5415/0) and main (5458/0).
+- **Clone cost measured directly:** `gs_clone` timer around
+  `clone_for_search` = 5.7 µs/clone, ~12k sampled clones = 68 ms.
+  Extrapolated over ~400k search clones/20 games ≈ 2.3 s of ~12.9 s
+  instrumented (≈18%). **Undo-journal realistic ceiling is therefore
+  ~1.3–1.8× on search, not 3–10×** — execution itself (6.9 µs × 390k)
+  and leaf evaluation dominate what remains. Still ranked first for
+  absolute gain, but scoped as a phased project (zone-transfer
+  journaling first, undo-to-root hash assertions), not a quick win.
+- **Generation memoization — dropped on measurement:** `dag::gen_actions`
+  / generation rows total ~54 ms per 20 games (0.4%); memo keying by
+  state hash would cost more than it saves. Settle-loop generation is
+  on evolving states (no repeats to memoize).
+
 ## Method notes / caveats
 
 - Profiling build (`--features profiling`) perturbs timing (timer overhead);
