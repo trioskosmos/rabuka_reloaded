@@ -2285,7 +2285,7 @@
       "ir_hash": "0334653940b05a64bc7d09c2a1b877933fe8a471946c34fa9776526e9f55c425",
       "engine": {
         "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
-        "engine/src/ability/condition/comparison.rs": "8638f45809c6395563a4c1a642404324dad0436d28272678550a9bda9ca8f54a"
+        "engine/src/ability/condition/comparison.rs": "849336312fad3717eea8c06ddbb0229e8e7fec5a54a67876bc6450dafaee05d5"
       },
       "checks": [
         "clause_trace",
@@ -2297,7 +2297,7 @@
         "engine/tests/test_modules/effects/score/live_total/kasumi_bp5_002_more_hearts_than_all_members_test.rs"
       ],
       "certified_at": "2026-12-12",
-      "note": "Anniversary2026 QA: strict-greater hearts than all other members both stages (tie/opponent-more negatives, revoke, effective-hearts modifier pin, alone vacuous-truth pinned)."
+      "note": "Anniversary2026 QA: strict-greater hearts than all other members both stages (tie/opponent-more negatives, revoke, effective-hearts modifier pin, alone vacuous-truth pinned). Re-stamped after comparison-negation single-application fix."
     },
     "221": {
       "card_no": "PL!N-bp5-004-R",
@@ -2398,6 +2398,126 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: place-under-self cost (waited energy legally pays, Q215) then activate 2 (partial at 1 wait, none needed at 0), empty-zone refusal, turn-1 use limit."
+    },
+    "226": {
+      "card_no": "PL!N-bp5-010-R",
+      "trigger": "ライブ成功時",
+      "ir_hash": "320c3b31dfb08a2163020c6783ccfade10b1186ef34ae26eda9319b9fca79f96",
+      "engine": {
+        "engine/src/ability/condition/comparison.rs": "849336312fad3717eea8c06ddbb0229e8e7fec5a54a67876bc6450dafaee05d5",
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/per_card/shioriko_bp5_010_real_walk_surplus_score_test.rs",
+        "engine/tests/test_modules/effects/score/per_card/live_success_surplus_score_zero_floor_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real-walk surplus 0/1/2 bonus deltas with snapshot preconditions. ENGINE+Parser fixes: negated surplus conditions emit count1/op>= (regen diff is those two fields) and comparison negation applied once (post-dispatch flip only; internal double-negation removed)."
+    },
+    "225": {
+      "card_no": "PL!N-bp5-009-R",
+      "trigger": "登場",
+      "ir_hash": "dc08cc1b820e7151c74c2fccc27285c601f2e11ef0d4f5a116c628f5295cd82c",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/reveal/look_five_reveal_cost9_group_member_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: sequential optional cost look5 Nijigasaki cost>=9 reveal (pay/decline-pick/no-eligible/declined-cost variants in shared look5 file)."
+    },
+    "235": {
+      "card_no": "PL!S-bp5-006-R",
+      "trigger": "登場",
+      "ir_hash": "fb828008a3f47b6660c5790112699041bb6dc5cbec07a7d7c71a4f008ddc0644",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/reveal/look_five_reveal_cost9_group_member_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: sequential optional cost look5 Aqours cost>=9 reveal (pay/decline-pick/no-eligible/declined-cost variants in shared look5 file)."
+    },
+    "227": {
+      "card_no": "PL!N-bp5-011-R",
+      "trigger": "登場",
+      "ir_hash": "c27882f30bfba0e2e28f8e130c19c4316edcb12c31143b867068c3618e6ea071",
+      "engine": {
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/choice/per_card/mia_bp5_011_group_distinct_live_two_to_hand_test.rs",
+        "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: debut choice distinct-name>=3 recover1 / distinct-group>=3 recover2 (incl same-name pair pick after dedup parser fix in mia file)."
+    },
+    "233": {
+      "card_no": "PL!S-bp5-003-R",
+      "trigger": "登場",
+      "ir_hash": "e033df20010b4de30ed4049fe556ecfe5c8fba84e6db8837cafe5f90a70efdbd",
+      "engine": {
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/kanan_bp5_003_debut_discard_recover_aqours_lives_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: debut discard up-to-2 blade-heartless members recovers same count Aqours lives (2/1/0 arms, blade-heart card ineligible, non-Aqours decoy excluded)."
+    },
+    "234": {
+      "card_no": "PL!S-bp5-004-R",
+      "trigger": "登場",
+      "ir_hash": "010c07ee8ece0214291c0d4a17f25a995dcaf562dbf056e3f343630f40094761",
+      "engine": {
+        "engine/src/ability/effects/position.rs": "390fb3f1a0fa04fb957c7cad93e96473be56be6d38d443645713921549c55d38",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: debut choice other-Aqours +1 blade live_end vs Saint Snow position change (source-group arms in conditional-choice file)."
     }
   }
 }

@@ -870,6 +870,24 @@ touched no engine code). Inventory llcg-WIP-free; certification
 residuals: idx222 effect-activation test stays direct-call,
 idx220 opponent-waitroom distractor via edges file only).
 
+**Cycle 123 result (2026-12-12):** Anniversary2026 idx 225–227,
+233–235 (plus the idx226 fix landing). ENGINE FIX (double
+negation): negated comparison conditions were flipped TWICE —
+inside evaluate_comparison_condition and again in
+evaluate_condition's post-dispatch guard — so a negated surplus
+check behaved as its positive form. Internal flip removed (post-
+dispatch is now the sole negation; audit of early-return routes
+shows each already relies on that single flip). PARSER FIX
+(prescribed by the parser's own NOTE): negated no-number surplus
+conditions now emit count:1/operator:>= (regen diff = those two
+fields on idx226 only). Shioriko real-walk surplus 0/1/2 deltas
+now exact; surplus snapshot must be read AFTER the determination
+pass (asserting before passed vacuously at 0). New tests: Kanan
+debut discard-up-to-2 recover-count arms. Suite 5580/0 (llcg
+WIP green this run too); inventory llcg-WIP-free; certification
+122/1097 (225–227, 233–235 added; 219 re-stamped for the
+comparison.rs change; 226 added with both fixes noted).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

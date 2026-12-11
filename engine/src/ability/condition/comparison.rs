@@ -340,11 +340,20 @@ impl<'a> ConditionContext<'a> {
         } else {
             result
         };
-        let final_result = if condition.get_negation().unwrap_or(false) {
-            !result
-        } else {
-            result
-        };
+        // Negation is applied ONCE, by evaluate_condition's
+        // post-dispatch flip (condition/mod.rs) — the sole caller of
+        // this evaluator. Applying it here too double-negated every
+        // negated comparison condition (idx 226 Shioriko: surplus==0
+        // verdict true inside, false at the sequential gate).
+        let final_result = result;
+        log::debug!(
+            "[CMP_VERDICT] count={} target={} op={:?} negation={} pre_negation={}",
+            count,
+            target_count,
+            condition.get_operator(),
+            condition.get_negation().unwrap_or(false),
+            result,
+        );
         #[cfg(not(feature = "no_std"))]
         if crate::ability::log::debug_enabled() {
             let op_str = condition.get_operator().unwrap_or(">=");

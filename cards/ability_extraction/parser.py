@@ -5750,28 +5750,24 @@ def _extract_energy_resource(condition, text):
 
 
 def _extract_surplus_resource(condition, text):
-    # NOTE: 「自分が余剰ハートを持たない場合」 (三船栞子 `PL!N-bp5-010-*` ab#0) reaches here
-    # with no number, so no `count` and no `operator` are set, and
-    # `compare_counts(None, surplus, 0)` reads as `surplus >= 0` — true on every board. The
-    # 「ない」 sets `negation: true`, which reads as "has none", but the surplus comparison
-    # does NOT apply `negation`, so the branch is decided by the bound alone.
-    #
-    # Adding `count: 1` + `operator: ">="` here was tried and **reverted**. It makes the
-    # clause discriminating in the letter and moves the error rather than removing it:
-    # with `negation` still ignored, the +1 then fires at surplus >= 1 instead of at every
-    # board, which is wrong in a different place — and it broke
-    # `surplus_conditioned_score_live_total_plus_one_no_floor_needed`, which sets surplus 0
-    # and asserts +1, which is the CORRECT printed behaviour at that point.
-    #
-    # The fix is engine-side (honour `negation` for `surplus_heart`) and must land with,
-    # not before, the parser half: with `negation` honoured, `surplus >= 0` negated is
-    # false everywhere, and only then does `count: 1` turn it into "has none". Doing the
-    # parser half alone is the ordering mistake. See PARSER_NOTES.md.
+    # 「自分が余剰ハートを持たない場合」 (三船栞子 `PL!N-bp5-010-*` ab#0) reaches here
+    # with no number. The engine DOES honour `negation` for
+    # comparison conditions (comparison.rs ordinary path), so the
+    # clause needs its explicit threshold: NOT(surplus >= 1) == "has
+    # none". Without count/operator the comparison defaulted to
+    # count 0, making the negated branch false on every board (the
+    # +1 never fired) — landed together with the engine-side
+    # negation support; see PARSER_NOTES.md.
     if "余剰ハート" in text:
         condition["resource_type"] = "surplus_heart"
         sc = extract_count(text)
         if sc:
             condition["count"] = sc
+        elif condition.get("negation") or "余剰ハートを持たない" in text:
+            # Negation is stamped by the caller AFTER this extractor
+            # runs, so detect the 「持たない」 shape from the text too.
+            condition["count"] = 1
+            condition["operator"] = ">="
 
 
 def _extract_resource_fields(condition, text):
