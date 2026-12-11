@@ -140,6 +140,41 @@ Re-measure v18 gps after (6) before investing in (1) for v18's sake.
 - Parser/bytecode decode: one-time startup (~0.14 s setup in sim_bench),
   irrelevant at runtime.
 
+## Follow-up experiments (2026-12-11, verify worktree)
+
+- **`clone_for_search` extension audit:** pooled projection sims
+  (`take_pooled_sim`) already reuse capacities via `clone_from` +
+  `bound_sim_bookkeeping` (clears rule/structured/debug logs +
+  loop-history per take). Log pushes are `logging_enabled`-gated, so
+  in headless bench configurations the logs are empty and the
+  measured +5.5% is within run-to-run noise under concurrent load.
+  The change is kept (decisions bit-identical, suite green) because
+  it also bounds log growth inside deep search clones in logged
+  (arena/audit) configurations.
+- **Rejected: log-wrapper / manual `Clone` skipping log fields.**
+  `rule_log`/`structured_log` are read by display code, arena audit
+  records, and tests on cloned states; an empty-log `Clone` breaks
+  those readers semantically, and a per-field manual `clone_from`
+  loses the pooled-capacity reuse that `take_pooled_sim` relies on.
+  Expected gain (~5%) not worth the semantic risk.
+- **Rejected for now: `entry_positions` HashMap→array in
+  `recalculate_constants`.** Prologue is ~2.2 µs of a ~4.5 µs pass;
+  the map is serialized inside arena exact-state snapshots
+  (`bot_arena.rs` internal_state tuple), so changing its type is a
+  snapshot-format change for an estimated <1% total gain.
+- **Incremental constants design (not yet implemented):** gate is
+  `constant_entry_gate_met` per staged ability (~18 entries × 247k
+  calls/20 games). A safe incremental version needs a dirty signature
+  covering *every* condition input: both stages, success zones,
+  energy totals/active counts, hand/waitroom/deck sizes, turn/phase,
+  orientation, revealed/yell state, and per-turn histories
+  (`cards_activated_this_turn`, moved/paid trackers). Missing one
+  input class = stale modifiers (the exact bug class this codebase
+  has repeatedly pinned). Recommended path: signature = hash of the
+  enumerated inputs above, computed once per pass (cheap vs the
+  pass itself), early-return on hit; validate with the full suite +
+  dial spot-checks (guardian constants: Wien/Ren/Chika families).
+
 ## Method notes / caveats
 
 - Profiling build (`--features profiling`) perturbs timing (timer overhead);
