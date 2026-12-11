@@ -318,16 +318,18 @@ fn himeno_bp5_three_cards_two_share_group() {
     finish_live_setup(&mut game);
 
     assert!(game.has_pending_choice());
-    if let rabuka_engine::ability::types::Choice::SelectCard {
-        filtered_indices: Some(fi),
-        ..
-    } = game.get_pending_choice()
-    {
-        assert_eq!(
-            fi.as_slice(),
-            &[0usize, 1],
-            "Only the 蓮ノ空 pair should be selectable"
-        );
+    match game.get_pending_choice().clone() {
+        rabuka_engine::ability::types::Choice::SelectCard {
+            filtered_indices: Some(fi),
+            ..
+        } => {
+            assert_eq!(
+                fi.as_slice(),
+                &[0usize, 1],
+                "Only the 蓮ノ空 pair should be selectable"
+            );
+        }
+        other => panic!("expected SelectCard with filtered_indices, got {other:?}"),
     }
     game.select_indices(&[0]);
     assert!(game.has_pending_choice());

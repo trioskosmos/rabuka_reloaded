@@ -834,6 +834,25 @@ llcg-WIP-free; certification 105/1097 (198–203 after read-only
 batch review; accepted residuals: idx200 opponent-zone distractor,
 idx201 discard identity, idx203 use_limit/second-activation).
 
+**Cycle 121 result (2026-12-12):** Anniversary2026 idx 212–216
+(Ginko bp5-004, Kozue bp5-005, Himeno bp5-006, Seras bp5-007
+ab#0/#1). ENGINE FIX: set_from_reference modify_cost now derives
+its delta from CURRENT effective cost (absolute-set semantics) —
+re-firing stacked +12 (28) instead of re-deriving 16; the Kozue
+second-copy test that should have caught this was vacuous (no
+second payable hand card + blind drain declined the gate) and is
+now a real pin (cost 16 held; followup heart re-evaluates on
+resulting state — transition-vs-state question documented in-test).
+New pins: Ginko printed-cost bound via live-lowered member (no
+cost-3 member exists in corpus), Kozue group legs both sides,
+Himeno filtered-indices pin made unconditional, Seras member-in-
+waitroom distractor + same-series DOLLCHESTRA peer. Suite
+5547 passed / 2 failed — both failures are the concurrent
+session's untracked llcg bridge WIP tests (prompt card_id
+selection, disjoint files), not this cycle's changes; inventory
+llcg-WIP-free; certification 110/1097 (212–216 after read-only
+batch review).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

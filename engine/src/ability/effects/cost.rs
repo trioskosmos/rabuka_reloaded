@@ -275,13 +275,24 @@ impl AbilityResolver {
                 offset,
                 resolved
             );
+            // Absolute-set semantics (「…に等しくなる」): the delta is
+            // computed against the target's CURRENT effective cost, not
+            // its printed cost. Re-firing with the same reference then
+            // re-derives the same value (delta 0) instead of stacking
+            // the printed-relative delta a second time (idx 213 Kozue:
+            // second copy read 28, not the re-derived 16). Both
+            // applications share this ability's duration, so their
+            // recorded deltas still revert exactly at live end.
             let deltas: SmallVec<[i16; 8]> = card_ids
                 .iter()
                 .map(|&cid| {
                     let printed =
                         gs.card_database.get_card(cid).and_then(|c| c.cost).unwrap_or(0)
                             as i32;
-                    (resolved - printed).i16_count()
+                    let current =
+                        gs.mods.effective_cost(cid, printed.clamp(0, u8::MAX as i32) as u8)
+                            as i32;
+                    (resolved - current).i16_count()
                 })
                 .collect();
             for (card_id, d) in card_ids.iter().zip(deltas.iter()) {

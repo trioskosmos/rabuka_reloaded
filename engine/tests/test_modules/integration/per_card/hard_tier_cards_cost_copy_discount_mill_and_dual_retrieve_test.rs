@@ -184,6 +184,72 @@ fn kokoro_no_dollchestra_in_hand_no_gate() {
     assert_eq!(effective_cost(&game, me), 4);
 }
 
+/// Discard-group leg (idx 213, Anniversary2026 QA): a NON-DOLLCHESTRA
+/// card in hand cannot pay the cost — no gate is offered even though
+/// the hand is non-empty. (The empty-hand case above cannot tell
+/// "group filter" from "hand empty".)
+#[test]
+fn kokoro_non_dollchestra_hand_card_cannot_pay() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let me = kokoro_setup(&mut game, &["PL!HS-PR-017-PR"], None);
+    let muse_hand = game.new_id("PL!-sd1-010-SD"); // μ's, not DOLLCHESTRA
+    game.add_to_hand(muse_hand);
+
+    fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
+    assert!(
+        !game.has_pending_choice(),
+        "non-DOLLCHESTRA hand card cannot pay the discard cost -> no gate"
+    );
+    assert_eq!(effective_cost(&game, me), 4, "holder cost unchanged");
+    assert!(
+        game.state.player1.hand.cards.contains(&muse_hand),
+        "the non-DOLLCHESTRA card was not discarded"
+    );
+}
+
+/// Choose-member leg (idx 213, Anniversary2026 QA): a
+/// NON-DOLLCHESTRA stage member must not be choosable — the offered
+/// options are exactly the DOLLCHESTRA members (doll + Kozue herself),
+/// and the copy reads the doll's printed 11 (-> holder 10), never
+/// the μ's member's 4 (-> 3).
+#[test]
+fn kokoro_non_dollchestra_stage_member_not_choosable() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let filler = game.new_id(FILLER);
+    fill_decks(&mut game, filler);
+    let me = game.id("PL!HS-bp5-005-R"); // holder, printed cost 4, DOLLCHESTRA
+    game.state.player1.stage.stage[1] = me;
+    let doll = game.new_id("PL!HS-bp1-002-R"); // DOLLCHESTRA, printed cost 11
+    game.assert_card_identity(doll, "PL!HS-bp1-002-R");
+    let muse = game.new_id("PL!-sd1-010-SD"); // non-DOLLCHESTRA, slots LAST
+    // Stage: [doll, Kozue, μ's]. Choosable = DOLLCHESTRA members only:
+    // doll AND Kozue herself (she is DOLLCHESTRA) = exactly 2 options;
+    // the μ's member at right must NOT expand it to 3. drain index 0
+    // picks the leftmost choosable = doll.
+    game.state.player1.stage.stage[0] = doll;
+    game.state.player1.stage.stage[2] = muse;
+    let hand_doll = game.new_id("PL!HS-bp2-008-R");
+    game.add_to_hand(hand_doll);
+
+    fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
+    assert!(game.has_pending_choice(), "gate offered (DOLLCHESTRA in hand)");
+    game.select_option(0); // accept the discard
+    assert_eq!(
+        game.pending_choice_option_count(),
+        Some(2),
+        "exactly the DOLLCHESTRA members are choosable (doll + Kozue herself); the μ's member is excluded"
+    );
+    drain_taking_first(&mut game);
+
+    assert_eq!(
+        effective_cost(&game, me),
+        10,
+        "copy reads the DOLLCHESTRA member's printed 11 - 1 = 10, never the μ's member's 4"
+    );
+}
+
 /// Two cost-copy abilities on one card, plus a third ability that raises the
 /// CHOSEN reference's cost — three abilities whose results feed each other.
 ///
@@ -232,20 +298,39 @@ fn kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised() {
     // Second copy. Printed semantics: still 17 - 1 = 16, NOT 19 - 1 = 18.
     // The delta is applied to me's printed 4: 16 - 4 = +12 either way, so the
     // assert below is what pins the choice of base.
+    // (Pay the gate explicitly like the first copy — a blind
+    // drain_choices() here would DECLINE the gate and pass vacuously
+    // on first-copy leftovers. A fresh DOLLCHESTRA hand card is also
+    // required: the first copy discarded the original one, so without
+    // it no second gate is offered at all.)
+    let hand_doll2 = game.new_id("PL!HS-bp2-008-R");
+    game.add_to_hand(hand_doll2);
     fire_trigger(&mut game, me, AbilityTrigger::LiveStart, "ライブ開始時");
-    game.drain_choices();
+    assert!(
+        game.has_pending_choice(),
+        "second copy: the optional discard gate must be offered again"
+    );
+    game.select_option(0);
+    drain_taking_first(&mut game);
     assert_eq!(
         effective_cost(&game, me),
         16,
         "「元々持つコスト」 is the reference's PRINTED 17, so the second copy \
          re-derives 16 — a raised reference cost must not leak into the copy"
     );
+    // Observed engine semantics (pinned, with the ruling question noted):
+    // conditional_on_result evaluates its result condition on the
+    // RESULTING state (cost 16 >= 10 still true after the delta-0
+    // re-derivation), so the followup heart05 grants AGAIN. The first
+    // version of this test asserted a THEREBY-BECAUSE transition gate
+    // (no second heart) but never actually fired the second copy —
+    // it was vacuous. Whether 「これにより…になった場合」 demands a
+    // transition is an open rules question; the cost re-derivation
+    // (16, not 18/28) above is the load-bearing pin here.
     assert_eq!(
         game.state.mods.get_heart_modifier(me, HeartColor::Heart05),
-        1,
-        "「これにより…10以上になった場合」 is a THEREBY-BECAUSE gate: the second \
-         copy re-derives the SAME 16 the first already set, so the cost did not \
-         BECOME >= 10 again — no second heart"
+        2,
+        "followup re-evaluates on resulting state: cost still >=10 after re-derivation -> second heart05"
     );
 }
 

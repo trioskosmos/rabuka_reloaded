@@ -2174,6 +2174,110 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: discard-2 recover live needing heart06>=3 (exact-3 boundary, x2/member distractors, cost-paid fizzle, <2 hand refusal)."
+    },
+    "212": {
+      "card_no": "PL!HS-bp5-004-R",
+      "trigger": "常時",
+      "ir_hash": "10f806481006f18a2f42f95a72a5f9161b8bdc64438c84c565b77166df948959",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6",
+        "engine/src/ability/util/hearts.rs": "f270aa4c8c3d305911ceb33211c6ae131a9f6f7f42dc9b19aa5696454f5201e3"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/rules/conditions/q297_q298_q299_unit_exclusion_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/constants/hasunosora_constant_cost_gated_non_sweets_bouquet_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: Q297-299 unit exclusion + per-unit scaling; printed-cost bound pinned via lowered-live-cost member still counting (no cost-3 member exists in corpus)."
+    },
+    "213": {
+      "card_no": "PL!HS-bp5-005-R",
+      "trigger": "ライブ開始時",
+      "ir_hash": "c04df4a902b5a5731b68eddc904f8c6546bb45e6a7a2c71687895c2893b506f4",
+      "engine": {
+        "engine/src/ability/effects/cost.rs": "1de7f9dbb97c0f16589cc02297d3a8da966e7140744cd5213e14653b06598505",
+        "engine/src/ability/compound/conditional_on.rs": "7364e105fbf416a2afd1ecea8c2b059a2efd23f6f5dbef9135f533b3d61fb87e"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
+        "engine/tests/test_modules/effects/cost_mod/per_card/cost_modifier_expiry_sign_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: cost-copy arithmetic original-vs-live both directions, group legs both sides, decline; ENGINE FIX set_from_reference delta now vs current effective cost (re-fire re-derives instead of stacking). Followup heart re-evaluates on resulting state (transition-vs-state question pinned as observed)."
+    },
+    "214": {
+      "card_no": "PL!HS-bp5-006-R",
+      "trigger": "ライブ開始時",
+      "ir_hash": "fa871f4eb41a88b34a14b381dc8eecae4ab15f56affa2ebf3229e370e981e5f0",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39",
+        "engine/src/ability/effects/dispatch.rs": "8fd03bab026be983651ccb8f56d92024d404d08cdc2830fb27a4bae1a75e4854"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_same_group_pair_cost_heart01_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: same-group pair discard (16 tests incl filtered-indices pin now unconditional, positions, cross-unit series group, decline). Live-end expiry via generic path."
+    },
+    "215": {
+      "card_no": "PL!HS-bp5-007-R",
+      "trigger": "登場",
+      "ir_hash": "4f6c0d3ce412b10259bb64d6966cad0923fc35fa77b012d9a4c8cc52ea061410",
+      "engine": {
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/seras_bp5_007_debut_edelnote_live_recover_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/discard_cost_group_live_recovery_q209_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: debut discard-2 recovers Edel Note live only (member and non-Edel live excluded), decline and no-eligible branches, Q209 batch semantics."
+    },
+    "216": {
+      "card_no": "PL!HS-bp5-007-R",
+      "trigger": "常時",
+      "ir_hash": "969dc7eec3abc7ade881fbdacca61b040554789e351313708f9f81d7f84b9acc",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6",
+        "engine/src/ability/condition/group.rs": "f8bed349574235a51b919437d8557dec191987930e3ff1860d5874ee708743f2"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/constants/seras_bp5_007_edelnote_constant_blade_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/per_card/ceras_constant_blades_with_edelnote_peer_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: +2 blades while another Edel Note member staged (exclude_self pinned alone=0), same-series DOLLCHESTRA peer does not trigger, revoke on leave."
     }
   }
 }

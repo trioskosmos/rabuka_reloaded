@@ -209,3 +209,37 @@ fn q297_q299_fixtures_straddle_the_bound_and_the_unit() {
         "吟子 must be over the bound or the self-exclusion case is about cost"
     );
 }
+
+/// Printed-vs-effective cost (idx 212, Anniversary2026 QA): the
+/// 「コスト4以上」 bound reads the member's PRINTED cost — a cost-15
+/// member whose live cost another ability lowered to 2 still counts.
+/// (No printed cost-3 member exists in the corpus, so the (2,4]
+/// printed interval is the tightest reachable pin; this test also
+/// proves the bound is not read off the effective value.)
+#[test]
+fn q298_printed_cost_governs_even_when_live_cost_lowered_below_bound() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let me = game.id(ME);
+    let other = game.id(OTHER_UNIT); // Sayaka, printed cost 15, DOLLCHESTRA
+    assert_eq!(
+        game.db.get_card(other).and_then(|c| c.cost),
+        Some(15),
+        "fixture: other-unit member prints cost 15"
+    );
+
+    game.state.player1.stage.stage = [other, me, -1];
+    game.state.mods.add_cost_modifier(other, -13);
+    game.state.recalculate_constants();
+    assert_eq!(
+        game.state.mods.effective_cost(other, 15),
+        2,
+        "precondition: live cost lowered to 2 (below the bound)"
+    );
+
+    assert_eq!(
+        game.state.mods.get_blade_modifier(me),
+        2,
+        "printed 15 >= 4 counts even though effective cost is 2 — the bound reads printed cost"
+    );
+}
