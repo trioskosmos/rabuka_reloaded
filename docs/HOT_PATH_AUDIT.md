@@ -74,6 +74,10 @@ vs 19.2 s without ≈ **5%**. Not a hot path; do not optimize it.
 Clearing display/debug logs (`rule_log`, `structured_log`, `debug_trace`)
 on search clones in `main_dag.rs`:
 - sim_bench v15 aqours_cup 200g jobs=1: **117.8 s → 111.6 s** (1.698 → 1.792 gps)
+  — *but a same-binary rerun measured 137.1 s under concurrent dial-lane
+  load, so the apparent gain is within run-to-run noise; treat
+  `clone_for_search` as neutral-but-harmless, not a proven speedup
+  (see Follow-up experiments below).*
 - Outcomes **bit-identical** (113/87 at seed 1); full suite green in both the
   experiment worktree (5415/0) and main tree (5453/0).
 - Logs are *not* the dominant clone payload — gameplay fields are. Hence
@@ -146,11 +150,13 @@ Re-measure v18 gps after (6) before investing in (1) for v18's sake.
   (`take_pooled_sim`) already reuse capacities via `clone_from` +
   `bound_sim_bookkeeping` (clears rule/structured/debug logs +
   loop-history per take). Log pushes are `logging_enabled`-gated, so
-  in headless bench configurations the logs are empty and the
-  measured +5.5% is within run-to-run noise under concurrent load.
-  The change is kept (decisions bit-identical, suite green) because
-  it also bounds log growth inside deep search clones in logged
-  (arena/audit) configurations.
+  in headless bench configurations the logs are empty. A same-binary
+  sim_bench rerun measured 137.1 s (vs 111.6 s first run, 117.8 s
+  baseline) under concurrent dial-lane load — the +5.5% first reading
+  is **within noise, not a proven speedup**. The change is kept
+  (decisions bit-identical, suite green) because it also bounds log
+  growth inside deep search clones in logged (arena/audit)
+  configurations, where logs are non-empty.
 - **Rejected: log-wrapper / manual `Clone` skipping log fields.**
   `rule_log`/`structured_log` are read by display code, arena audit
   records, and tests on cloned states; an empty-log `Clone` breaks
