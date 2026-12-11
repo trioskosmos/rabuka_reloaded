@@ -450,3 +450,35 @@ fn fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot() {
          withdrawn — rule 4.1.4 makes the leaving card a new card"
     );
 }
+
+/// Unprinted colours (idx 255–257, Anniversary2026 QA): no slot
+/// grants heart00/01/04/06 — a spurious extra-colour grant in any
+/// slot would pass the three-colour reads above.
+#[test]
+fn fuyuri_grants_no_unprinted_colours_in_any_slot() {
+    let mut game = TestGame::new(load_real_database());
+    let fuyuri = game.id(FUYURI);
+    game.assert_card_identity(fuyuri, FUYURI);
+    fill_decks(&mut game);
+
+    for (slot_name, stage) in [
+        ("left", [fuyuri, -1, -1]),
+        ("centre", [-1, fuyuri, -1]),
+        ("right", [-1, -1, fuyuri]),
+    ] {
+        game.state.player1.stage.stage = stage;
+        game.state.recalculate_constants();
+        for colour in [
+            HeartColor::Heart00,
+            HeartColor::Heart01,
+            HeartColor::Heart04,
+            HeartColor::Heart06,
+        ] {
+            assert_eq!(
+                heart_mod(&game, fuyuri, colour),
+                0,
+                "{slot_name} slot: no {colour:?} grant (only her printed slot colour)"
+            );
+        }
+    }
+}

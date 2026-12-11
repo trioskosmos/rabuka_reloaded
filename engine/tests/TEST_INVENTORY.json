@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-11T17:55:39.694367+00:00",
+  "generated_at": "2026-12-11T18:06:24.942738+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1254,
-  "n_tests": 5524,
+  "n_files": 1255,
+  "n_tests": 5527,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -503,7 +503,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 87,
+      "count": 88,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
@@ -544,6 +544,12 @@
         {
           "file": "engine/tests/test_modules/effects/compound/per_card/position_change_draw_and_rotation_multi_card_fixes_test.rs",
           "test": "PL!SP-bp5-013-N",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
+          "test": "PL!-sd1-004-SD",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -1505,7 +1511,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 5524,
+  "n_test_fns_parsed": 5527,
   "abilities": [
     {
       "idx": 0,
@@ -1777,6 +1783,7 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_two_self_and_other_group_debut_retrigger_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/sayaka_bp5_002_debut_cost_two_from_waitroom_test.rs",
+        "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_own_discard_two_member_bottomdeck_hearts_q164_test.rs",
         "engine/tests/test_modules/effects/conditional/per_card/hanamaru_debut_result_character_deploy_test.rs",
@@ -1895,7 +1902,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause"
       ],
-      "covering_test_count": 712,
+      "covering_test_count": 714,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1928,7 +1935,7 @@
         "compound_condition_two_self_three_opp",
         "cost_four_is_inclusive"
       ],
-      "direct_test_count": 209,
+      "direct_test_count": 210,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -24321,22 +24328,27 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
         "engine/tests/test_modules/effects/position/area_move/wien_bp5_test.rs"
       ],
       "covering_tests": [
         "wien_bp5_q223_both_centers_empty_no_moves",
         "wien_bp5_q223_both_centers_occupied_both_choose",
         "wien_bp5_q223_opponent_swap_when_destination_occupied",
-        "wien_bp5_q223_p1_center_empty_opponent_chooses"
+        "wien_bp5_q223_p1_center_empty_opponent_chooses",
+        "wien_debut_moves_both_centers_with_swaps",
+        "wien_debuted_at_center_moves_itself_when_opponent_center_empty"
       ],
-      "covering_test_count": 4,
+      "covering_test_count": 6,
       "direct_tests": [
         "wien_bp5_q223_both_centers_empty_no_moves",
         "wien_bp5_q223_both_centers_occupied_both_choose",
         "wien_bp5_q223_opponent_swap_when_destination_occupied",
-        "wien_bp5_q223_p1_center_empty_opponent_chooses"
+        "wien_bp5_q223_p1_center_empty_opponent_chooses",
+        "wien_debut_moves_both_centers_with_swaps",
+        "wien_debuted_at_center_moves_itself_when_opponent_center_empty"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 6,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -24378,6 +24390,7 @@
       "covering_tests": [
         "constant_position_grants_exactly_one_of_the_three_colours",
         "constant_position_grants_three_hearts_of_corresponding_color",
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
         "natsumi_three_blades_while_own_stage_cost_total_is_below_the_opponents",
@@ -24385,14 +24398,15 @@
         "pl_sp_bp5_011_r_constant_position_changes_replace_granted_heart_color",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 9,
       "direct_tests": [
         "constant_position_grants_exactly_one_of_the_three_colours",
         "constant_position_grants_three_hearts_of_corresponding_color",
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "pl_sp_bp5_011_r_constant_position_changes_replace_granted_heart_color"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -24434,6 +24448,7 @@
       "covering_tests": [
         "constant_position_grants_exactly_one_of_the_three_colours",
         "constant_position_grants_three_hearts_of_corresponding_color",
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
         "natsumi_three_blades_while_own_stage_cost_total_is_below_the_opponents",
@@ -24441,14 +24456,15 @@
         "pl_sp_bp5_011_r_constant_position_changes_replace_granted_heart_color",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 9,
       "direct_tests": [
         "constant_position_grants_exactly_one_of_the_three_colours",
         "constant_position_grants_three_hearts_of_corresponding_color",
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "pl_sp_bp5_011_r_constant_position_changes_replace_granted_heart_color"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -24490,6 +24506,7 @@
       "covering_tests": [
         "constant_position_grants_exactly_one_of_the_three_colours",
         "constant_position_grants_three_hearts_of_corresponding_color",
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
         "natsumi_three_blades_while_own_stage_cost_total_is_below_the_opponents",
@@ -24497,14 +24514,15 @@
         "pl_sp_bp5_011_r_constant_position_changes_replace_granted_heart_color",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 9,
       "direct_tests": [
         "constant_position_grants_exactly_one_of_the_three_colours",
         "constant_position_grants_three_hearts_of_corresponding_color",
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "pl_sp_bp5_011_r_constant_position_changes_replace_granted_heart_color"
       ],
-      "direct_test_count": 4,
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -25417,6 +25435,7 @@
         "engine/tests/test_modules/jidou/ability_watch/constant_energy_and_slot_conditions_test.rs"
       ],
       "covering_tests": [
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
         "natsumi_equal_stage_cost_total_grants_no_blades",
@@ -25427,7 +25446,7 @@
         "pl_pr_021_pr_exact_seven_energy_blades_refresh_after_pl_sp_bp5_222_r_energy_gain",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"
       ],
-      "covering_test_count": 9,
+      "covering_test_count": 10,
       "direct_tests": [
         "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
         "nico_pr021_constant_exactly_seven_energy_grants_two_blades",
@@ -48856,6 +48875,7 @@
         "engine/tests/test_modules/jidou/ability_watch/constant_energy_and_slot_conditions_test.rs"
       ],
       "covering_tests": [
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
         "natsumi_equal_stage_cost_total_grants_no_blades",
@@ -48865,7 +48885,7 @@
         "niko_two_blades_only_at_exactly_seven_energy_cards",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 9,
       "direct_tests": [
         "natsumi_equal_stage_cost_total_grants_no_blades",
         "natsumi_sp_bp4_009_constant_cheaper_stage_total_grants_three_blades",
@@ -49860,6 +49880,7 @@
         "alternate_spellings_of_a_unit_name_are_folded",
         "every_canonical_group_name_resolves_as_a_filter",
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
         "natsumi_three_blades_while_own_stage_cost_total_is_below_the_opponents",
@@ -49883,7 +49904,7 @@
         "seven_energy_lead_stage_cost_recalculate_is_idempotent",
         "sunny_passion_resolves_through_the_unit_field"
       ],
-      "covering_test_count": 27,
+      "covering_test_count": 28,
       "direct_tests": [
         "every_unit_name_in_the_appendix_resolves_as_a_filter",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
@@ -59279,6 +59300,7 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_two_self_and_other_group_debut_retrigger_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/place_energy_under_member_activate_and_live_success_q239_pl_n_bp5_012_test.rs",
+        "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/deficit_mill_live_topdeck_pl_n_pr_032_pr_test.rs",
         "engine/tests/test_modules/effects/conditional/per_card/chika_debut_result_character_condition_test.rs",
         "engine/tests/test_modules/effects/cost_mod/per_card/success_zone_score_six_stage_cost_three_bonus_test.rs",
@@ -59394,7 +59416,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 619,
+      "covering_test_count": 621,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59427,7 +59449,7 @@
         "cutie_panther_live_start_reduce_hearts",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "direct_test_count": 234,
+      "direct_test_count": 235,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59471,6 +59493,7 @@
         "engine/tests/test_modules/effects/compound/cost_and_effect/discard_two_self_and_other_group_debut_retrigger_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/place_energy_under_member_activate_and_live_success_q239_pl_n_bp5_012_test.rs",
+        "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/deficit_mill_live_topdeck_pl_n_pr_032_pr_test.rs",
         "engine/tests/test_modules/effects/conditional/per_card/chika_debut_result_character_condition_test.rs",
         "engine/tests/test_modules/effects/cost_mod/per_card/success_zone_score_six_stage_cost_three_bonus_test.rs",
@@ -59586,7 +59609,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 619,
+      "covering_test_count": 621,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59619,7 +59642,7 @@
         "cutie_panther_live_start_reduce_hearts",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "direct_test_count": 234,
+      "direct_test_count": 235,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59656,6 +59679,7 @@
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/baton_touch_debut_draws_two_pl_s_pr_045_pr_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs",
+        "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/recover_and_order_opponent_bottom_test.rs",
         "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/constant_ability_edge_cases_test.rs",
@@ -59712,7 +59736,7 @@
         "both_sides_cost13_still_only_two_blades",
         "bp3_007_declining_optional_cost_does_nothing"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 207,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59745,7 +59769,7 @@
         "p2_owned_ginko_targets_p1_board_from_p2_seat",
         "paying_the_offer_but_activating_nobody_draws_nothing"
       ],
-      "direct_test_count": 44,
+      "direct_test_count": 45,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59782,6 +59806,7 @@
         "engine/tests/test_modules/effects/choice/selection_filter/niko_debut_draw_per_activated_parser_gap_test.rs",
         "engine/tests/test_modules/effects/compound/condition_and_effect/baton_touch_debut_draws_two_pl_s_pr_045_pr_test.rs",
         "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs",
+        "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/recover_and_order_opponent_bottom_test.rs",
         "engine/tests/test_modules/effects/draw/chains/card_ability_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/constant_ability_edge_cases_test.rs",
@@ -59838,7 +59863,7 @@
         "both_sides_cost13_still_only_two_blades",
         "bp3_007_declining_optional_cost_does_nothing"
       ],
-      "covering_test_count": 205,
+      "covering_test_count": 207,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59871,7 +59896,7 @@
         "p2_owned_ginko_targets_p1_board_from_p2_seat",
         "paying_the_offer_but_activating_nobody_draws_nothing"
       ],
-      "direct_test_count": 44,
+      "direct_test_count": 45,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59905,6 +59930,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs",
+        "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
         "engine/tests/test_modules/effects/deck_order/restore/recover_and_order_opponent_bottom_test.rs",
         "engine/tests/test_modules/effects/draw/chains/self_wait_draw_discard_pl_n_bp7_023_n_test.rs",
         "engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs",
@@ -59958,7 +59984,7 @@
         "kaho_debut_mill_four_without_a_live_grants_no_blades",
         "kinako_mill_three_moves_to_empty_area"
       ],
-      "covering_test_count": 79,
+      "covering_test_count": 81,
       "direct_tests": [
         "a_group_filter_takes_exactly_the_matching_card",
         "bp5_111_no_eligible_destination_area_not_offered",
@@ -59991,7 +60017,7 @@
         "rin_grants_heart01_while_a_lilywhite_live_is_there_and_not_for_a_member",
         "rurino_baton_to_waitroom_fires_optional_position_change"
       ],
-      "direct_test_count": 35,
+      "direct_test_count": 36,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -62824,6 +62850,7 @@
         "engine/tests/test_modules/jidou/ability_watch/constant_energy_and_slot_conditions_test.rs"
       ],
       "covering_tests": [
+        "fuyuri_grants_no_unprinted_colours_in_any_slot",
         "fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot",
         "hs_bp6_012_debut_with_other_cerise_bouquet_member_activates_one_energy",
         "kakko_costs_two_more_only_when_both_energy_clauses_hold",
@@ -62831,7 +62858,7 @@
         "niko_two_blades_only_at_exactly_seven_energy_cards",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 7,
       "direct_tests": [
         "hs_bp6_012_debut_with_other_cerise_bouquet_member_activates_one_energy",
         "sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_member"

@@ -903,6 +903,16 @@ swap/empty moves, Mei per-group + decline, Shiki cost-leg
 5597/0; inventory llcg-WIP-free; certification 128/1097
 (237–239, 250–252 after read-only batch review).
 
+**Cycle 125 result (2026-12-12):** Anniversary2026 idx 253–257
+(Natsumi SP-bp5-009, Wien SP-bp5-010, Fuyuri SP-bp5-011 ab#0/#1/#2).
+Tests only additions: Natsumi repeat upper bound now asserted
+(no sixth prompt; the pre-existing test was vacuous there joining
+the earlier weak-pin pattern), Fuyuri unprinted-colour reads in
+all slots, new Wien both-centres debut file (opponent prompt
+first per trace; combined with prior wien_bp5_test ownership
+arms). Suite 5600/0; inventory llcg-WIP-free; certification
+133/1097 (253–257 after read-only batch review).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

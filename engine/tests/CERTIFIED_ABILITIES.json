@@ -2639,6 +2639,103 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: sequential wait+discard cost, look5 Liella cost>=9 (exact-9 boundary, below-bound Liella and wrong-group Aqours15 distractors via option counts), decline skips all."
+    },
+    "253": {
+      "card_no": "PL!SP-bp5-009-R",
+      "trigger": "ライブ開始時",
+      "ir_hash": "036f52a9726355f60dd472ad7a3d5b4ff2122139cfbbcb17c48d025c98183481",
+      "engine": {
+        "engine/src/ability/compound/sequential.rs": "e947c089bf3aa1bf36cb41090ac81fc2f42c733afc5757f162c9adcb0a0fc849",
+        "engine/src/ability/compound/conditional_on.rs": "7364e105fbf416a2afd1ecea8c2b059a2efd23f6f5dbef9135f533b3d61fb87e"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/sequential_effects/live_start_repeat_mill_blade_live_self_wait_q222_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: repeat-mill LiveStart (initial+4 cap now asserted no sixth prompt, per-iteration blade counts, live-mill self-wait scoping, decline/stop arms)."
+    },
+    "254": {
+      "card_no": "PL!SP-bp5-010-R",
+      "trigger": "登場",
+      "ir_hash": "125bd9d90c2b132af9ee4949df100584f15f68fac66516eee260cf5cf2f9cc92",
+      "engine": {
+        "engine/src/ability/effects/position.rs": "390fb3f1a0fa04fb957c7cad93e96473be56be6d38d443645713921549c55d38"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/per_card/wien_sp_bp5_010_debut_both_center_move_test.rs",
+        "engine/tests/test_modules/effects/position/area_move/wien_bp5_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: both-centers debut moves (opponent prompt first, swaps, debuted-at-center self-move, empty-center arms in prior file with ownership pins)."
+    },
+    "255": {
+      "card_no": "PL!SP-bp5-011-R",
+      "trigger": "常時",
+      "ir_hash": "83446594c105f2e9216e8d53c9fddc7687a32560a35482c792ba0b09be1216f8",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/ability_watch/constant_energy_and_slot_conditions_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: left-slot +3 heart02 constant (slot swap tuples, off-board withdrawal, unprinted colours zero in all slots)."
+    },
+    "256": {
+      "card_no": "PL!SP-bp5-011-R",
+      "trigger": "常時",
+      "ir_hash": "5433422ef702d55f0fc337c2810da3baa0a0a71211a4b8321aa629a746202623",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/ability_watch/constant_energy_and_slot_conditions_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: center-slot +3 heart03 constant (swap tuples prove non-accumulation, unprinted colours zero)."
+    },
+    "257": {
+      "card_no": "PL!SP-bp5-011-R",
+      "trigger": "常時",
+      "ir_hash": "e2464ec6388a07e7e9219a923dfa147502f5e8c92d1a9ad8d7b004af518e3e7f",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/ability_watch/constant_energy_and_slot_conditions_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: right-slot +3 heart05 constant (swap tuples, off-board withdrawal, unprinted colours zero)."
     }
   }
 }
