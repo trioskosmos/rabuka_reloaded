@@ -180,3 +180,106 @@ fn emma_bp5_q215_no_energy_cost_fails_gracefully() {
         "Energy zone should still be empty after activation with 0 energy"
     );
 }
+
+/// Waited energy legally pays the place-under cost (Q215): the cost
+/// selection offers waited cards too — paying with a WAITED card
+/// leaves both actives untouched, then both remaining waits flip.
+#[test]
+fn emma_bp5_q215_cost_paid_with_waited_energy() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let emma = game.id("PL!N-bp5-008-R");
+    game.assert_card_identity(emma, "PL!N-bp5-008-R");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage[1] = emma;
+    game.state.player1.stage.stage[0] = filler;
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(5);
+    game.state.player1.energy_zone.set_active_count(2); // 2 active + 3 wait
+
+    game.activate_ability(emma);
+    // Zone order is active-prefix then waits: index 2 is the first WAITED card.
+    game.select_indices(&[2]);
+
+    let (under, active_after) = under_and_active(&game, emma);
+    assert_eq!(under, 1, "the waited energy went under Emma as the cost");
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        4,
+        "one energy left the zone (under Emma)"
+    );
+    assert_eq!(
+        active_after, 4,
+        "2 actives untouched by the cost; both remaining waits flipped by the effect"
+    );
+}
+
+/// Exactly one wait energy remains after the cost: the activate-2
+/// effect flips just that one (partial resolution).
+#[test]
+fn emma_bp5_q215_exactly_one_wait_after_cost_flips_one() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let emma = game.id("PL!N-bp5-008-R");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage[1] = emma;
+    game.state.player1.stage.stage[0] = filler;
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(3);
+    game.state.player1.energy_zone.set_active_count(2); // 2 active + 1 wait
+
+    game.activate_ability(emma);
+    game.select_energy_from_zone(1); // takes an ACTIVE card (front)
+
+    let (under, active_after) = under_and_active(&game, emma);
+    assert_eq!(under, 1, "cost placed 1 under Emma");
+    assert_eq!(
+        active_after, 2,
+        "1 active paid away, the single remaining wait flipped: 1+1 = 2 active"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        2,
+        "zone holds the 2 unspent energies"
+    );
+}
+
+/// Turn-1 use limit (idx 224): a second activation in the same turn
+/// is refused and places nothing more under Emma.
+#[test]
+fn emma_bp5_q215_use_limit_blocks_second_activation() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let emma = game.id("PL!N-bp5-008-R");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.stage.stage[1] = emma;
+    game.state.player1.stage.stage[0] = filler;
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(6);
+    game.state.player1.energy_zone.set_active_count(3); // 3 active + 3 wait
+
+    game.activate_ability(emma);
+    game.select_energy_from_zone(1);
+    let (under1, _) = under_and_active(&game, emma);
+    assert_eq!(under1, 1, "first activation placed 1 under");
+    let zone_len_after_first = game.state.player1.energy_zone.cards.len();
+
+    let result = game.try_activate_ability(emma);
+    assert!(
+        result.is_err(),
+        "second activation same turn refused (ターン1回), got {result:?}"
+    );
+    let (under2, _) = under_and_active(&game, emma);
+    assert_eq!(under2, 1, "nothing more placed under Emma");
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        zone_len_after_first,
+        "zone untouched by the refused second activation"
+    );
+}

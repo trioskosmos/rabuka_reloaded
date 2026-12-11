@@ -166,6 +166,107 @@ fn karin_live_start_window_rests_exactly_blade4_member() {
     );
 }
 
+/// Debut-window POSITIVE (idx 221, Anniversary2026 QA): the blade-4
+/// opponent member is ALREADY staged when Karin debuts — paying the
+/// optional self-wait rests her, and Karin herself enters wait.
+#[test]
+fn karin_debut_window_rests_exactly_blade4_and_waits_self() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let karin = game.id("PL!N-bp5-004-R");
+    game.assert_card_identity(karin, "PL!N-bp5-004-R");
+    let target = game.id("PL!N-PR-008-PR"); // 近江彼方: original blade exactly 4
+    let filler = game.id("PL!-sd1-010-SD"); // blade 1 — immune
+    game.state.player2.stage.stage = [target, filler, -1];
+
+    fill_decks(&mut game, filler);
+    game.give_energy(20);
+    game.state.player1.hand.cards.push(karin);
+
+    game.play_to_stage(karin, MemberArea::Center);
+    // Debut window: optional self-wait gate (pay-first ordering), then
+    // the opponent pick if prompted.
+    let mut guard = 0;
+    while game.has_pending_choice() && guard < 12 {
+        guard += 1;
+        match game.get_pending_choice().clone() {
+            rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
+                game.select_indices(&[0])
+            }
+            rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
+                game.select_option(1)
+            }
+            rabuka_engine::ability::types::Choice::SelectCard { .. } => {
+                game.select_indices(&[0])
+            }
+            other => panic!("unexpected prompt in Karin debut window: {other:?}"),
+        }
+    }
+    game.drain_choices_strict(&[], &[]);
+
+    assert_eq!(
+        orientation(&game, target),
+        Some(CardOrientation::Wait),
+        "debut window: the exactly-blade-4 opponent member is rested"
+    );
+    assert_ne!(
+        orientation(&game, filler),
+        Some(CardOrientation::Wait),
+        "blade-1 member is not a legal target"
+    );
+    assert_eq!(
+        orientation(&game, karin),
+        Some(CardOrientation::Wait),
+        "the optional self-wait cost was paid: Karin herself is rested"
+    );
+}
+
+/// Debut-window decline (idx 221): skipping the optional self-wait
+/// leaves Karin active AND the blade-4 target unrested.
+#[test]
+fn karin_debut_window_decline_leaves_everyone_active() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let karin = game.id("PL!N-bp5-004-R");
+    let target = game.id("PL!N-PR-008-PR"); // original blade exactly 4
+    game.state.player2.stage.stage = [target, -1, -1];
+
+    let filler = game.id("PL!-sd1-010-SD");
+    fill_decks(&mut game, filler);
+    game.give_energy(20);
+    game.state.player1.hand.cards.push(karin);
+
+    game.play_to_stage(karin, MemberArea::Center);
+    let mut guard = 0;
+    while game.has_pending_choice() && guard < 12 {
+        guard += 1;
+        match game.get_pending_choice().clone() {
+            rabuka_engine::ability::types::Choice::SelectAutoAbility { .. } => {
+                game.select_indices(&[0])
+            }
+            rabuka_engine::ability::types::Choice::SelectTarget { .. } => {
+                game.select_option(0)
+            }
+            rabuka_engine::ability::types::Choice::SelectCard { .. } => {
+                game.select_indices(&[0])
+            }
+            other => panic!("unexpected prompt in Karin debut decline: {other:?}"),
+        }
+    }
+    game.drain_choices_strict(&[], &[]);
+
+    assert_ne!(
+        orientation(&game, karin),
+        Some(CardOrientation::Wait),
+        "declined self-wait: Karin stays active"
+    );
+    assert_ne!(
+        orientation(&game, target),
+        Some(CardOrientation::Wait),
+        "declined cost: the blade-4 member is NOT rested"
+    );
+}
+
 /// T3 — 吟子 PL!HS-bp6-004-R ab#0 (登場/ライブ開始時): 「相手のステージにいる
 /// コスト9以下のメンバー1人をウェイトにする」. Only her ライブ開始時 window is
 /// tested anywhere; here the DEBUT window runs through a real play_to_stage,

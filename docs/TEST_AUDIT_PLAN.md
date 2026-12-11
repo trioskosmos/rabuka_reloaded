@@ -853,6 +853,23 @@ selection, disjoint files), not this cycle's changes; inventory
 llcg-WIP-free; certification 110/1097 (212–216 after read-only
 batch review).
 
+**Cycle 122 result (2026-12-12):** Anniversary2026 idx 219–224
+(Kasumi bp5-002, Shizuku bp5-003, Karin bp5-004, Kanata bp5-006
+ab#0/#1, Emma bp5-008). Tests only (no engine/parser changes):
+new Kasumi more-hearts constant file (tie/opponent-more/revoke,
+effective-hearts modifier pin, alone vacuous-truth pinned as
+observed); Shizuku multi-live pick priced by chosen + member
+excluded; Karin debut-window positive + decline (LiveStart half
+already pinned); Emma waited-energy-as-cost (Q215 legality now
+behaviorally selected), exactly-1-wait partial flip, turn-1 use
+limit. Suite 5564 passed / 1 failed — the failure is the
+concurrent session's untracked llcg bridge WIP
+(wait_up_to_group_score prompt, disjoint files; this batch
+touched no engine code). Inventory llcg-WIP-free; certification
+116/1097 (219–224 after read-only batch review; accepted
+residuals: idx222 effect-activation test stays direct-call,
+idx220 opponent-waitroom distractor via edges file only).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

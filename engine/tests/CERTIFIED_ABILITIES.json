@@ -2278,6 +2278,126 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: +2 blades while another Edel Note member staged (exclude_self pinned alone=0), same-series DOLLCHESTRA peer does not trigger, revoke on leave."
+    },
+    "219": {
+      "card_no": "PL!N-bp5-002-R",
+      "trigger": "常時",
+      "ir_hash": "0334653940b05a64bc7d09c2a1b877933fe8a471946c34fa9776526e9f55c425",
+      "engine": {
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238",
+        "engine/src/ability/condition/comparison.rs": "8638f45809c6395563a4c1a642404324dad0436d28272678550a9bda9ca8f54a"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/live_total/kasumi_bp5_002_more_hearts_than_all_members_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: strict-greater hearts than all other members both stages (tie/opponent-more negatives, revoke, effective-hearts modifier pin, alone vacuous-truth pinned)."
+    },
+    "221": {
+      "card_no": "PL!N-bp5-004-R",
+      "trigger": "ライブ開始時, 登場",
+      "ir_hash": "8c72ccc1105703b5de2b93c769fc30d27385189088bf596ac65b0d45d70a8414",
+      "engine": {
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f",
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/integration/per_card/live_end_expiry_rollover_and_dual_trigger_window_gates_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: dual debut/LiveStart windows rest exactly-original-blade-4 opponent (debut positive and decline now pinned, self-wait cost asserted, modified-blade still excluded via wait_filters)."
+    },
+    "220": {
+      "card_no": "PL!N-bp5-003-R",
+      "trigger": "起動",
+      "ir_hash": "c94d0e0ab9c15762fa1399511326f15239afb3ec51677d79b0ba2ab75a4b25a0",
+      "engine": {
+        "engine/src/ability/dynamic_count.rs": "8ed76de263951c0b5fa0b7cfca7f2991dacc86cc46ceb561ef6255746ceb6690",
+        "engine/src/ability/effects/energy.rs": "01cd904cc4769831b14f82cce85034dfedaffbb0546a773a6b38711f130e2ec7"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/shizuku_discard_pay_score_recover_live_test.rs",
+        "engine/tests/test_modules/effects/compound/cost_and_effect/discard_live_recovery_score_energy_cost_q214_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: discard-1, choose waitroom live, pay score-equal energy (multi-pick priced by chosen, member excluded), decline, score-0 free and insufficient-energy via Q214 file, turn limit."
+    },
+    "222": {
+      "card_no": "PL!N-bp5-006-R",
+      "trigger": "常時",
+      "ir_hash": "ce12bac09d640dc55e7dbaebc88ef48b08c591d81288296f15d96335d899ba6a",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/wait_activation/kanata_active_phase_restriction_and_live_success_self_wait_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: Active-phase auto-activation ban is per-card orientation (others still activate), not an ability-use ban; manual activation unaffected."
+    },
+    "223": {
+      "card_no": "PL!N-bp5-006-R",
+      "trigger": "ライブ成功時",
+      "ir_hash": "9eff006285da9b64e194971a3b1381125a6ac02f93a201af299dc5ece39e6106",
+      "engine": {
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/wait_activation/kanata_active_phase_restriction_and_live_success_self_wait_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: LiveSuccess waits self only when another own-stage member exists (alone negative pinned)."
+    },
+    "224": {
+      "card_no": "PL!N-bp5-008-R",
+      "trigger": "起動",
+      "ir_hash": "e5311d93412bd548dc8996017e8b35dacc799d52b81b718070a27d544bab2de0",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39",
+        "engine/src/ability/effects/energy.rs": "01cd904cc4769831b14f82cce85034dfedaffbb0546a773a6b38711f130e2ec7"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/per_card/emma_place_energy_under_self_then_activate_two_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: place-under-self cost (waited energy legally pays, Q215) then activate 2 (partial at 1 wait, none needed at 0), empty-zone refusal, turn-1 use limit."
     }
   }
 }

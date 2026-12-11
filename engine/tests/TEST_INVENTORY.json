@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-11T14:55:48.239482+00:00",
+  "generated_at": "2026-12-11T15:11:34.436081+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1247,
-  "n_tests": 5491,
+  "n_files": 1248,
+  "n_tests": 5503,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1493,7 +1493,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 5491,
+  "n_test_fns_parsed": 5503,
   "abilities": [
     {
       "idx": 0,
@@ -5571,6 +5571,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/distinct_group_activation_discount_q228_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/kasumi_bp5_002_more_hearts_than_all_members_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/blade_heartless_reveals_threshold_grants_all_heart_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/umi_bp5_004_real_yell_all_heart_test.rs"
       ],
@@ -5583,6 +5584,12 @@
         "distinct_group_activation_discount_q228_zero_cost_all_rarities",
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "distinct_group_activation_umi_waits_cost_ten_but_not_cost_eleven",
+        "kasumi_alone_on_stage_bonus_state_pinned",
+        "kasumi_bonus_revokes_when_a_peer_reaches_her_hearts",
+        "kasumi_bonus_when_every_other_member_has_fewer_hearts",
+        "kasumi_no_bonus_when_another_member_ties_her_hearts",
+        "kasumi_no_bonus_when_opponent_member_has_more_hearts",
+        "kasumi_peer_with_granted_hearts_breaks_bonus",
         "real_yell_three_blade_heart_members_grants_no_all_heart",
         "real_yell_three_non_blade_members_grants_umi_all_heart",
         "the_blade_heart_fixtures_are_what_the_clause_assumes",
@@ -5591,7 +5598,7 @@
         "yell_three_non_blade_plus_one_blade_member_still_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 21,
       "direct_tests": [
         "distinct_group_activation_discount_q228_four_unique_groups_cost_zero",
         "distinct_group_activation_discount_q228_ignores_the_opponents_stage",
@@ -5601,6 +5608,8 @@
         "distinct_group_activation_discount_q228_zero_cost_all_rarities",
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "distinct_group_activation_umi_waits_cost_ten_but_not_cost_eleven",
+        "kasumi_bonus_revokes_when_a_peer_reaches_her_hearts",
+        "kasumi_no_bonus_when_another_member_ties_her_hearts",
         "real_yell_three_blade_heart_members_grants_no_all_heart",
         "real_yell_three_non_blade_members_grants_umi_all_heart",
         "yell_three_members_with_blade_hearts_does_not_gain_all_heart_modifier",
@@ -5608,7 +5617,7 @@
         "yell_three_non_blade_plus_one_blade_member_still_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5645,6 +5654,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/distinct_group_activation_discount_q228_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/kasumi_bp5_002_more_hearts_than_all_members_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/blade_heartless_reveals_threshold_grants_all_heart_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/umi_bp5_004_real_yell_all_heart_test.rs"
       ],
@@ -5657,6 +5667,12 @@
         "distinct_group_activation_discount_q228_zero_cost_all_rarities",
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "distinct_group_activation_umi_waits_cost_ten_but_not_cost_eleven",
+        "kasumi_alone_on_stage_bonus_state_pinned",
+        "kasumi_bonus_revokes_when_a_peer_reaches_her_hearts",
+        "kasumi_bonus_when_every_other_member_has_fewer_hearts",
+        "kasumi_no_bonus_when_another_member_ties_her_hearts",
+        "kasumi_no_bonus_when_opponent_member_has_more_hearts",
+        "kasumi_peer_with_granted_hearts_breaks_bonus",
         "real_yell_three_blade_heart_members_grants_no_all_heart",
         "real_yell_three_non_blade_members_grants_umi_all_heart",
         "the_blade_heart_fixtures_are_what_the_clause_assumes",
@@ -5665,7 +5681,7 @@
         "yell_three_non_blade_plus_one_blade_member_still_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "covering_test_count": 15,
+      "covering_test_count": 21,
       "direct_tests": [
         "distinct_group_activation_discount_q228_four_unique_groups_cost_zero",
         "distinct_group_activation_discount_q228_ignores_the_opponents_stage",
@@ -5675,6 +5691,8 @@
         "distinct_group_activation_discount_q228_zero_cost_all_rarities",
         "distinct_group_activation_selects_one_eligible_opponent_physical_instance",
         "distinct_group_activation_umi_waits_cost_ten_but_not_cost_eleven",
+        "kasumi_bonus_revokes_when_a_peer_reaches_her_hearts",
+        "kasumi_no_bonus_when_another_member_ties_her_hearts",
         "real_yell_three_blade_heart_members_grants_no_all_heart",
         "real_yell_three_non_blade_members_grants_umi_all_heart",
         "yell_three_members_with_blade_hearts_does_not_gain_all_heart_modifier",
@@ -5682,7 +5700,7 @@
         "yell_three_non_blade_plus_one_blade_member_still_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "direct_test_count": 14,
+      "direct_test_count": 16,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -20218,7 +20236,7 @@
         "aozora_one_success_card_grants_nothing",
         "aozora_two_success_cards_grants_all_staged_two_blades"
       ],
-      "covering_test_count": 1085,
+      "covering_test_count": 1086,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -20251,7 +20269,7 @@
         "both_players_have_live_cards",
         "both_players_live_score_compared"
       ],
-      "direct_test_count": 506,
+      "direct_test_count": 507,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20898,6 +20916,8 @@
         "jump_up_high_grant_does_not_reach_a_late_arrival_and_does_not_outlive_a_departure",
         "kanon_alone_on_stage_prohibits_live",
         "kanon_with_teammate_live_allowed_again",
+        "karin_debut_window_decline_leaves_everyone_active",
+        "karin_debut_window_rests_exactly_blade4_and_waits_self",
         "karin_live_start_window_rests_exactly_blade4_member",
         "kosuzu_live_start_can_keep_one_card",
         "kosuzu_live_start_can_keep_zero_cards",
@@ -20911,11 +20931,9 @@
         "pb1013_the_host_alone_cannot_satisfy_her_own_condition",
         "pl_hs_bp2_023_l_hasunosora_without_baton_arrivals_do_not_reduce_required_heart",
         "pl_hs_bp2_023_l_non_hasunosora_arrivals_do_not_reduce_required_heart",
-        "pl_hs_bp2_023_l_one_baton_arrival_does_not_reduce_required_heart",
-        "pl_hs_bp2_023_l_two_hasunosora_baton_arrivals_reduce_only_heart05",
-        "pl_hs_bp2_025_l_two_hasunosora_baton_arrivals_reduce_only_heart01"
+        "pl_hs_bp2_023_l_one_baton_arrival_does_not_reduce_required_heart"
       ],
-      "covering_test_count": 50,
+      "covering_test_count": 52,
       "direct_tests": [
         "a_cost_2_member_is_under_the_bound",
         "a_cost_4_member_that_is_not_sweets_bouquet_gives_two_blades",
@@ -21408,7 +21426,7 @@
         "both_retrieval_arms_own_dive_not_opponents",
         "bp8_001_success_total_six_reduces_heart00_only_on_cheap_muse_lives"
       ],
-      "covering_test_count": 100,
+      "covering_test_count": 102,
       "direct_tests": [
         "a_waitroom_without_a_niji_live_offers_nothing",
         "ab0_declined_ab1_not_fired",
@@ -21441,7 +21459,7 @@
         "hanabiko_baton_touch_replaced_triggers",
         "hanabiko_replaced_by_new_card_on_same_position_triggers"
       ],
-      "direct_test_count": 46,
+      "direct_test_count": 48,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -21531,11 +21549,18 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/score/live_total/kasumi_bp5_002_heart_greater_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/kasumi_bp5_002_more_hearts_than_all_members_test.rs",
         "engine/tests/test_modules/effects/score/per_card/mute_kibiriver_revealed_card_heart_gain_test.rs"
       ],
       "covering_tests": [
         "kasumi_alone_on_both_stages_gains_score",
+        "kasumi_alone_on_stage_bonus_state_pinned",
+        "kasumi_bonus_revokes_when_a_peer_reaches_her_hearts",
+        "kasumi_bonus_when_every_other_member_has_fewer_hearts",
         "kasumi_lower_than_opponent_no_gain",
+        "kasumi_no_bonus_when_another_member_ties_her_hearts",
+        "kasumi_no_bonus_when_opponent_member_has_more_hearts",
+        "kasumi_peer_with_granted_hearts_breaks_bonus",
         "kasumi_tie_with_opponent_no_gain",
         "kasumi_with_lower_opponent_gains",
         "kasumi_with_own_side_higher_no_gain",
@@ -21545,10 +21570,16 @@
         "mute_kibiriver_no_kasumi_on_stage",
         "mute_kibiriver_normal_flow"
       ],
-      "covering_test_count": 10,
+      "covering_test_count": 16,
       "direct_tests": [
         "kasumi_alone_on_both_stages_gains_score",
+        "kasumi_alone_on_stage_bonus_state_pinned",
+        "kasumi_bonus_revokes_when_a_peer_reaches_her_hearts",
+        "kasumi_bonus_when_every_other_member_has_fewer_hearts",
         "kasumi_lower_than_opponent_no_gain",
+        "kasumi_no_bonus_when_another_member_ties_her_hearts",
+        "kasumi_no_bonus_when_opponent_member_has_more_hearts",
+        "kasumi_peer_with_granted_hearts_breaks_bonus",
         "kasumi_tie_with_opponent_no_gain",
         "kasumi_with_lower_opponent_gains",
         "kasumi_with_own_side_higher_no_gain",
@@ -21557,7 +21588,7 @@
         "mute_kibiriver_no_kasumi_in_revealed_no_selection",
         "mute_kibiriver_normal_flow"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21601,19 +21632,21 @@
         "discard_score_energy_live_recovery_turn_limit_blocks_second_activation",
         "discard_then_live_recovery_pays_score_energy_or_declines_q214",
         "shizuku_declining_payment_leaves_live_in_waitroom",
+        "shizuku_multi_live_pick_prices_the_chosen_live",
         "shizuku_pay_score_energy_recovers_chosen_live",
         "shizuku_turn_limit_blocks_second_activation_same_turn"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 7,
       "direct_tests": [
         "discard_score_energy_live_recovery_no_live_in_discard_no_selection",
         "discard_score_energy_live_recovery_turn_limit_blocks_second_activation",
         "discard_then_live_recovery_pays_score_energy_or_declines_q214",
         "shizuku_declining_payment_leaves_live_in_waitroom",
+        "shizuku_multi_live_pick_prices_the_chosen_live",
         "shizuku_pay_score_energy_recovers_chosen_live",
         "shizuku_turn_limit_blocks_second_activation_same_turn"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 7,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -21655,17 +21688,21 @@
       ],
       "covering_tests": [
         "ginko_hs_debut_window_rests_cost_le9_member",
+        "karin_debut_window_decline_leaves_everyone_active",
+        "karin_debut_window_rests_exactly_blade4_and_waits_self",
         "karin_live_start_window_rests_exactly_blade4_member",
         "live_end_grant_expires_through_real_phase_rollover",
         "pl_n_bp5_004_r_wait_original_four_blades_excludes_modified_four",
         "pl_sp_pr_021_pr_below_five_hearts_no_opponent_wait"
       ],
-      "covering_test_count": 5,
+      "covering_test_count": 7,
       "direct_tests": [
+        "karin_debut_window_decline_leaves_everyone_active",
+        "karin_debut_window_rests_exactly_blade4_and_waits_self",
         "karin_live_start_window_rests_exactly_blade4_member",
         "pl_n_bp5_004_r_wait_original_four_blades_excludes_modified_four"
       ],
-      "direct_test_count": 2,
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21812,20 +21849,26 @@
         "a_cost_ten_arrival_fires_the_watcher",
         "a_cost_two_arrival_does_not_fire_the_cost_ten_watcher",
         "emma_bp5_q215_all_energy_already_active_activates_nothing",
+        "emma_bp5_q215_cost_paid_with_waited_energy",
+        "emma_bp5_q215_exactly_one_wait_after_cost_flips_one",
         "emma_bp5_q215_no_energy_cost_fails_gracefully",
         "emma_bp5_q215_only_wait_energy_available",
+        "emma_bp5_q215_use_limit_blocks_second_activation",
         "emma_bp5_q215_wait_energy_placed_then_activate"
       ],
-      "covering_test_count": 6,
+      "covering_test_count": 9,
       "direct_tests": [
         "a_cost_ten_arrival_fires_the_watcher",
         "a_cost_two_arrival_does_not_fire_the_cost_ten_watcher",
         "emma_bp5_q215_all_energy_already_active_activates_nothing",
+        "emma_bp5_q215_cost_paid_with_waited_energy",
+        "emma_bp5_q215_exactly_one_wait_after_cost_flips_one",
         "emma_bp5_q215_no_energy_cost_fails_gracefully",
         "emma_bp5_q215_only_wait_energy_available",
+        "emma_bp5_q215_use_limit_blocks_second_activation",
         "emma_bp5_q215_wait_energy_placed_then_activate"
       ],
-      "direct_test_count": 6,
+      "direct_test_count": 9,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -34565,7 +34608,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 157,
+      "covering_test_count": 159,
       "direct_tests": [
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "ginako_discard_non_ginako_gains_one_blade",
@@ -34645,7 +34688,7 @@
         "debut_places_one_energy_under_this_member_and_one_under_another",
         "edel_adds_three_hearts_of_each_printed_colour_per_card"
       ],
-      "covering_test_count": 157,
+      "covering_test_count": 159,
       "direct_tests": [
         "an_opponent_effect_really_cannot_wait_the_protected_member",
         "ginako_discard_non_ginako_gains_one_blade",
@@ -61016,7 +61059,7 @@
         "score_gt_opponent_equal_fails",
         "score_gt_opponent_p1_higher_passes"
       ],
-      "covering_test_count": 39,
+      "covering_test_count": 40,
       "direct_tests": [
         "a_muren_card_matches_hasunosora_but_not_mus",
         "compound_dododo_hasunosora_on_stage_passes",
@@ -61032,11 +61075,12 @@
         "score_gt_opponent_p1_higher_passes",
         "score_gt_opponent_p1_lower_fails",
         "shizuku_declining_payment_leaves_live_in_waitroom",
+        "shizuku_multi_live_pick_prices_the_chosen_live",
         "shizuku_pay_score_energy_recovers_chosen_live",
         "shizuku_turn_limit_blocks_second_activation_same_turn",
         "success_zone_group_draw_live_ignores_a_hasunosora_live_card"
       ],
-      "direct_test_count": 17,
+      "direct_test_count": 18,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -64981,13 +65025,15 @@
         "constant_blade_recompute_updates_when_condition_source_changes",
         "ginko_hs_debut_window_rests_cost_le9_member",
         "hs_cl1_006_debut_grants_three_blades_until_live_end",
+        "karin_debut_window_decline_leaves_everyone_active",
+        "karin_debut_window_rests_exactly_blade4_and_waits_self",
         "karin_live_start_window_rests_exactly_blade4_member",
         "live_end_grant_expires_through_real_phase_rollover",
         "manual_additive_survives_constant_recompute_and_tracks_condition",
         "s_sd1_022_live_start_grants_blades_only_to_aqours_stage_members",
         "temporary_live_end_effect_expires_when_live_phase_ends"
       ],
-      "covering_test_count": 8,
+      "covering_test_count": 10,
       "direct_tests": [
         "hs_cl1_006_debut_grants_three_blades_until_live_end",
         "live_end_grant_expires_through_real_phase_rollover",
@@ -76960,6 +77006,7 @@
         "engine/tests/test_modules/effects/score/card_score/live_success_group_heart_gated_live_score_test.rs",
         "engine/tests/test_modules/effects/score/card_score/return_energy_deficit_score_pl_s_bp7_023_l_test.rs",
         "engine/tests/test_modules/effects/score/card_score/revealed_distinct_liella_score_test.rs",
+        "engine/tests/test_modules/effects/score/live_total/kasumi_bp5_002_more_hearts_than_all_members_test.rs",
         "engine/tests/test_modules/effects/score/live_total/opponent_surplus_constant_total_score_test.rs",
         "engine/tests/test_modules/effects/score/per_card/excess_heart_score_shift_never_below_zero_pl_n_bp5_010_r_test.rs",
         "engine/tests/test_modules/effects/score/per_card/strawberry_trapper_live_success_compound_score_test.rs",
@@ -77006,7 +77053,7 @@
         "cl1_007_paid_cost_yells_from_the_deck_bottom",
         "cl1_013_blade_heart_holding_member_is_not_a_candidate"
       ],
-      "covering_test_count": 382,
+      "covering_test_count": 388,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_live_cards",
         "a_non_mus_neighbour_is_never_the_wait_target",
@@ -77039,7 +77086,7 @@
         "duplicate_names_fails_condition",
         "empty_area_fails_condition"
       ],
-      "direct_test_count": 175,
+      "direct_test_count": 176,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,

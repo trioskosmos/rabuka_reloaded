@@ -134,3 +134,51 @@ fn shizuku_turn_limit_blocks_second_activation_same_turn() {
     assert!(game.state.player1.waitroom.cards.contains(&live2), "second live unrecovered");
     let _ = fodder2;
 }
+
+/// Multi-live pick priced by the CHOSEN live (idx 220,
+/// Anniversary2026 QA): with a score-2 live and a score-1 live both
+/// waiting (plus a member decoy), picking the score-1 live charges
+/// exactly 1 energy — and a waitroom MEMBER is never offered.
+#[test]
+fn shizuku_multi_live_pick_prices_the_chosen_live() {
+    let mut game = TestGame::new(load_real_database());
+    let (shizuku, fodder, _f2) = setup(&mut game);
+    let live2 = game.new_id(LIVE_SCORE2); // score 2
+    let live1 = game.new_id(LIVE_SCORE1); // score 1
+    let member = game.new_id(FODDER); // member decoy in the waitroom
+    game.add_to_discard(live2);
+    game.add_to_discard(live1);
+    game.add_to_discard(member);
+    let active_before = game.state.player1.energy_zone.active_count();
+
+    game.activate_ability(shizuku);
+    pay_one_fodder(&mut game, fodder);
+
+    assert_eq!(
+        game.pending_choice_type().as_deref(),
+        Some("SelectCard"),
+        "live pick prompt"
+    );
+    assert_eq!(
+        game.pending_choice_option_count(),
+        Some(2),
+        "exactly the two waitroom LIVEs are offered (member excluded by card_type)"
+    );
+    pick_live_and_pay(&mut game, live1, true);
+    game.drain_choices_strict(&[], &[]);
+
+    assert!(
+        game.state.player1.hand.cards.contains(&live1),
+        "the chosen score-1 live was recovered"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&live2)
+            && game.state.player1.waitroom.cards.contains(&member),
+        "the score-2 live and the member stay in the waitroom"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        active_before - 1,
+        "paid exactly the CHOSEN live's score (1), not the other live's (2)"
+    );
+}
