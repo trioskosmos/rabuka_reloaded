@@ -673,6 +673,8 @@ STATE_CHANGE_PATTERNS: List[Tuple[str, str]] = [
     ("ウェイトにし", "wait"),
     ("ウェイト状態で置く", "wait"),
     ("ウェイト状態で登場させる", "wait"),
+    ("アクティブ状態で置く", "active"),
+    ("アクティブ状態で登場させる", "active"),
     ("アクティブにする", "active"),
     ("アクティブにし", "active"),
     ("アクティブにしてもよい", "active"),

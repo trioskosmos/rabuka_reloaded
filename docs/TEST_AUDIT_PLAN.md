@@ -819,6 +819,21 @@ certification 99/1097 (171–178 after read-only batch review;
 accepted residuals: idx175 opponent-energy real-card arm stays
 synthetic, idx176/177 live_end expiry via generic path).
 
+**Cycle 120 result (2026-12-12):** Anniversary2026 idx 198–203
+(Eli bp5-002, Rin bp5-005, Maki bp5-006, Nozomi bp5-007, Hanayo
+bp5-008, Nico bp5-009). ENGINE/PARSER FIX: 「アクティブ状態で置く」
+had no STATE_CHANGE pattern — Rin's placed energy counted as
+waited; patterns added (regen golden diff = the one state_change
+field), active-count pins + empty-energy-deck branch added, and
+the exactly-6 fixture replaced (bp4-019's effective score is 11
+via its own constant). New tests: Eli non-μ's cost15 distractor
+(option-count), Hanayo success-score constant (plain fixtures,
+revoke), Nico exactly-3 heart06 boundary + member distractor,
+Nozomi higher-cost negative. Suite 5533/0; inventory
+llcg-WIP-free; certification 105/1097 (198–203 after read-only
+batch review; accepted residuals: idx200 opponent-zone distractor,
+idx201 discard identity, idx203 use_limit/second-activation).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

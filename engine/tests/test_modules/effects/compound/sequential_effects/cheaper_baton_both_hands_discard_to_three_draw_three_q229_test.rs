@@ -151,6 +151,55 @@ fn cheaper_baton_hand_reset_edge_equal_cost_baton_touch_no_trigger() {
     );
 }
 
+/// Higher-cost baton touch: replacing a MORE EXPENSIVE member
+/// (cost 15 > Nozomi's 13) also fails the "<" comparison — no reset.
+#[test]
+fn cheaper_baton_hand_reset_edge_higher_cost_baton_touch_no_trigger() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let nozomi = game.id("PL!-bp5-007-R");
+    game.assert_card_identity(nozomi, "PL!-bp5-007-R");
+    assert_eq!(
+        game.db.get_card(nozomi).and_then(|c| c.cost),
+        Some(13),
+        "fixture: Nozomi costs 13"
+    );
+    let pricier = game.id("PL!S-bp5-009-R"); // Ruby, cost 15
+    game.assert_card_identity(pricier, "PL!S-bp5-009-R");
+    assert_eq!(
+        game.db.get_card(pricier).and_then(|c| c.cost),
+        Some(15),
+        "fixture: replaced member costs 15 > 13"
+    );
+    let filler = game.id("PL!-sd1-010-SD");
+
+    game.state.player1.hand.cards.push(nozomi);
+    for _ in 0..3 {
+        game.state.player1.hand.cards.push(filler);
+    }
+    give_p2_hand(&mut game, filler, 4);
+    game.give_energy(13);
+
+    game.state.player1.stage.stage[1] = pricier;
+    game.play_to_stage_baton(nozomi, rabuka_engine::zones::MemberArea::Center);
+
+    assert_eq!(
+        game.state.player1.hand.cards.len(),
+        3,
+        "4 hand -1 played = 3: higher-cost baton does not trigger the reset (15 < 13 false)"
+    );
+    assert_eq!(
+        game.state.player2.hand.cards.len(),
+        4,
+        "opponent hand also untouched (no discard-to-3, no draw)"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&pricier),
+        "the replaced pricier member went to the waitroom via the baton itself"
+    );
+}
+
 /// Play to empty area (no baton touch) → ability condition fails → no draw.
 #[test]
 fn cheaper_baton_hand_reset_edge_play_to_empty_no_trigger() {

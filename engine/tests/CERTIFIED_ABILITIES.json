@@ -2052,6 +2052,128 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: Main-phase waitroom-placement watcher recovers 1 from triggering batch for E1 (pay/decline, batch scoping, opponent/pre-existing negatives, Q233 limit semantics)."
+    },
+    "198": {
+      "card_no": "PL!-bp5-002-R",
+      "trigger": "登場",
+      "ir_hash": "4d461cbbdb43a53f0759f052af3723e7b2e8654c9ac67b2e028ecd7c9cb17f9a",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: sequential optional wait+discard cost, look5 take cost>=9 mus member revealed; below-cost and non-mus cost15 distractors via option-count pins, decline skips all."
+    },
+    "199": {
+      "card_no": "PL!-bp5-005-R",
+      "trigger": "登場",
+      "ir_hash": "6d4ef9180e410563bd24a5c4f98505cec53111578fdf299c04818159eccdc238",
+      "engine": {
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/energy/place/score_condition_integration_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: success-score>=6 debut places 1 ACTIVE energy (parser state_change active pattern added; regen diff is that one field), exact-6 plain fixtures, empty energy deck places nothing."
+    },
+    "200": {
+      "card_no": "PL!-bp5-006-R",
+      "trigger": "ライブ開始時",
+      "ir_hash": "c294aa453a4f3d577aedd48f929a4a9ec4a1932fffd460ee91e5033209a0c68e",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4",
+        "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/live_zone_count_gated_draw_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: LiveStart draw 1 at live-zone count >=2 with refill arithmetic separated (zone 1/2/3)."
+    },
+    "201": {
+      "card_no": "PL!-bp5-007-R",
+      "trigger": "登場",
+      "ir_hash": "ae320d3f0d51c7e303976e8a11f003509147e2c11c671674e9d28ff57403f1de",
+      "engine": {
+        "engine/src/ability/compound/sequential.rs": "e947c089bf3aa1bf36cb41090ac81fc2f42c733afc5757f162c9adcb0a0fc849",
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/sequential_effects/cheaper_baton_both_hands_discard_to_three_draw_three_q229_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: cheaper-baton debut resets both hands to 3 then draws 3; equal/higher-cost and empty-area negatives, order pinned."
+    },
+    "202": {
+      "card_no": "PL!-bp5-008-R",
+      "trigger": "常時",
+      "ir_hash": "5cd85ce9f0cca6d936b1002e4beff88ccd50164296dec7d61516181a5302d12d",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6",
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/constants/hanayo_bp5_008_success_score_constant_heart03_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: success-score>=6 constant +2 heart03 (exact-6 plain fixtures, 5 none, revoke on drop)."
+    },
+    "203": {
+      "card_no": "PL!-bp5-009-R",
+      "trigger": "起動",
+      "ir_hash": "b98657470a78d08ee2714bd16d56ea8da6c7ee4316d574770e02ab306607f405",
+      "engine": {
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0",
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/nico_bp5_009_recover_live_heart06_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/discard_two_recover_heart06_threshold_live_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: discard-2 recover live needing heart06>=3 (exact-3 boundary, x2/member distractors, cost-paid fizzle, <2 hand refusal)."
     }
   }
 }

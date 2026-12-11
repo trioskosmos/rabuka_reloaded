@@ -205,6 +205,78 @@ fn eli_bp5_a_mu_member_below_cost_nine_is_rejected_on_cost_alone() {
     let _ = seven;
 }
 
+/// Group-leg distractor (idx 198, Anniversary2026 QA): a cost>=9
+/// NON-μ's member in the top 5 clears the cost bound but fails the
+/// 『μ's』 leg — exactly one card (the μ's cost-9) may be selectable.
+#[test]
+fn eli_bp5_non_mu_cost15_member_rejected_on_group_alone() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let eli = eli_id(&mut game);
+    let filler = game.id("PL!-sd1-010-SD"); // the hand card paying the discard cost
+    let nine = cost9_mu_member_id(&mut game);
+    let ruby = game.id("PL!S-bp5-009-R"); // Aqours, cost 15
+    game.assert_card_identity(ruby, "PL!S-bp5-009-R");
+    game.assert_card_cost(ruby, 15);
+
+    game.state.player1.hand.cards.push(eli);
+    game.state.player1.hand.cards.push(filler);
+    game.give_energy(9);
+    // Top 5: the cost-15 Aqours member FIRST (so ordering cannot save
+    // the filter), then the cost-9 μ's member, then three fillers.
+    game.state.player1.main_deck.cards.push(ruby);
+    game.state.player1.main_deck.cards.push(nine);
+    for _ in 0..3 {
+        game.state.player1.main_deck.cards.push(game.new_id("PL!-sd1-010-SD"));
+    }
+    game.state.player1.stage.stage = [-1, -1, -1];
+    game.play_to_stage(eli, rabuka_engine::zones::MemberArea::Center);
+
+    assert!(game.has_pending_choice(), "cost prompt expected");
+    game.select_indices(&[0]); // pay the hand discard
+
+    assert!(
+        game.has_pending_choice(),
+        "precondition: the μ's cost-9 card qualifies, so the look prompt opens"
+    );
+    assert_eq!(
+        game.pending_choice_option_count(),
+        Some(1),
+        "exactly one selectable: the cost-9 μ's member (the cost-15 Aqours member fails only the group leg)"
+    );
+    let offered = game
+        .state
+        .get_pending_choice_json()
+        .and_then(|v| v["selection_cards"].as_array().cloned())
+        .unwrap_or_default();
+    let selectable_ids: Vec<i64> = offered
+        .iter()
+        .filter_map(|c| c["id"].as_i64())
+        .collect();
+    assert!(
+        selectable_ids.contains(&(nine as i64)),
+        "the cost-9 μ's member is among the offered set"
+    );
+    assert!(
+        selectable_ids.contains(&(ruby as i64)),
+        "the Aqours cost-15 member is LISTED (greyed) but must not be the selectable one"
+    );
+
+    game.select_indices(&[0]);
+    assert!(
+        game.state.player1.hand.cards.contains(&nine),
+        "the μ's cost-9 member reaches hand"
+    );
+    assert!(
+        !game.state.player1.hand.cards.contains(&ruby),
+        "the non-μ's cost-15 member may NOT be taken"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&ruby),
+        "the rejected Aqours member goes to the waitroom with the rest"
+    );
+}
+
 #[test]
 fn eli_bp5_no_eligible_look_discards_all() {
     let db = load_real_database();

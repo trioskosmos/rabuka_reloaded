@@ -124,6 +124,8 @@ fn rin_score_condition_below_then_above() {
 
     // Play another RIN → condition should PASS
     let deck_before2 = game.state.player1.energy_deck.cards.len();
+    let active_before2 = game.state.player1.energy_zone.active_count();
+    let zone_len_before2 = game.state.player1.energy_zone.cards.len();
     game.state.player1.hand.cards.push(rin_b);
     game.play_to_stage(rin_b, MemberArea::LeftSide);
     let deck_after2 = game.state.player1.energy_deck.cards.len();
@@ -138,6 +140,18 @@ fn rin_score_condition_below_then_above() {
         1,
         "Exactly 1 energy should be moved"
     );
+    // 「アクティブ状態で置く」: the placed energy enters ACTIVE.
+    // Net active delta = -10 (Rin debut cost flips) + 1 (placed active).
+    assert_eq!(
+        game.state.player1.energy_zone.active_count() as i32 - active_before2 as i32,
+        -9,
+        "placed energy counts ACTIVE: -10 cost +1 placed = -9 (a waited placement would read -10)"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        zone_len_before2 + 1,
+        "exactly one energy card entered the zone"
+    );
 }
 
 /// Boundary: exactly score=6
@@ -147,8 +161,10 @@ fn rin_score_condition_at_exactly_6() {
 
     let filler = game.id("PL!-sd1-010-SD");
     let rin = game.id("PL!-bp5-005-R");
-    let live_a = live_named(&game, "PL!-bp3-024-L"); // score 2
-    let live_b = live_named(&game, "PL!-bp4-019-L"); // score 4
+    // Plain score-3 lives (no abilities): printed 3+3 = effective 6.
+    // (bp4-019-L prints 4 but its constant inflates effective score.)
+    let live_a = live_named(&game, "PL!-sd1-021-SD"); // score 3
+    let live_b = game.new_id("PL!-sd1-021-SD"); // score 3, distinct copy
 
     for _ in 0..10 {
         game.state.player1.main_deck.cards.push(filler);
@@ -169,9 +185,15 @@ fn rin_score_condition_at_exactly_6() {
     game.state.player1.hand.cards.push(rin);
     game.play_to_stage(rin, MemberArea::Center);
     let deck_after = game.state.player1.energy_deck.cards.len();
-    assert!(
-        deck_after < deck_before,
-        "RIN should activate at exactly score=6 (>= 6)"
+    assert_eq!(
+        deck_before - deck_after,
+        1,
+        "RIN activates at exactly score=6 (>= 6): exactly 1 energy moved"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        1,
+        "placed ACTIVE: 10 paid for the debut, 1 active placed back"
     );
 }
 
@@ -430,5 +452,48 @@ fn score_comparison_without_operator_always_passes() {
     assert!(
         !ctx.evaluate_condition(&condition_with_op),
         "With operator='>', 0 == 0 should FAIL"
+    );
+}
+
+/// Condition met but the energy deck is EMPTY: nothing is placed,
+/// no panic, debut itself unaffected (idx 199, Anniversary2026 QA).
+#[test]
+fn rin_score_condition_met_but_energy_deck_empty_places_nothing() {
+    let mut game = TestGame::new(load_real_database());
+
+    let filler = game.id("PL!-sd1-010-SD");
+    let rin = game.id("PL!-bp5-005-R");
+    let live_a = live_named(&game, "PL!-sd1-021-SD"); // score 3
+    let live_b = game.new_id("PL!-sd1-021-SD"); // score 3
+
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler);
+    }
+    // Energy deck intentionally left EMPTY.
+    game.state.player1.stage.stage = [-1, -1, -1];
+    game.give_energy(10);
+    let zone_len_before = game.state.player1.energy_zone.cards.len();
+
+    game.state.player1.success_live_card_zone.cards.push(live_a);
+    game.state.player1.success_live_card_zone.cards.push(live_b);
+    assert_eq!(total_success_score(&game), 6, "precondition: condition met");
+
+    game.state.player1.hand.cards.push(rin);
+    game.play_to_stage(rin, MemberArea::Center);
+
+    assert_eq!(
+        game.state.player1.stage.stage[MemberArea::Center as usize],
+        rin,
+        "debut itself succeeded"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        zone_len_before,
+        "empty energy deck: nothing placed"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        0,
+        "10 paid for the debut, nothing placed back"
     );
 }
