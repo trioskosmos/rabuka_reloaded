@@ -69,6 +69,29 @@ fn yell_three_members_with_blade_hearts_does_not_gain_all_heart_modifier() {
     );
 }
 
+/// Mixed reveal: the clause counts qualifying members PER CARD — three
+/// members without blade hearts qualify even when a fourth revealed
+/// member carries one. (A ">=3 revealed AND zero blade hearts anywhere"
+/// misreading passes every test above and fails this one.)
+#[test]
+fn yell_three_non_blade_plus_one_blade_member_still_gains_all_heart_modifier() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let m1 = game.id("PL!S-bp2-002-R");
+    let m2 = game.id("PL!S-PR-013-PR");
+    let m3 = game.id("PL!S-sd1-006-SD");
+    let blade = game.id("PL!-pb1-014-R");
+    setup_blade_heartless_member_reveals(&mut game, &[m1, m2, m3, blade]);
+
+    game.state.trigger_auto_abilities_for_player("p1");
+    game.state.process_pending_auto_abilities("p1");
+
+    assert!(
+        has_all_heart_modifier(&game),
+        "3 qualifying members among 4 reveals (one blade-heart) must still set HeartColor::All"
+    );
+}
+
 #[test]
 fn yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier() {
     let db = load_real_database();

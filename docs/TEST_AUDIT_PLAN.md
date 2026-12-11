@@ -728,6 +728,22 @@ CONFIRM); `--check` invalidations at run time were 9 pre-existing
 entries against UNCOMMITTED concurrent-session edits to
 trigger_scan/resolution/tracking/reyell — committed HEAD unaffected.
 
+**Cycle 115 result (2026-12-11):** Anniversary2026 idx 36–39
+(Kotori bp5-003 ab#0/#1, Umi bp5-004 ab#0/#1). idx36 gained a new
+distinct-name constant test (≥3 distinct names own stage → +1
+heart03; 3-bodies/2-names, opponent-stage, and revoke-on-drop
+distractors). idx37 generation offer pinned (final_cost 2 at EE,
+withheld at E) atop exact-count branch separation. idx38 gained the
+exact cost-10/cost-11 eligibility edge atop Q228 discount pins.
+idx39 gained a REAL yell walk (advance_to_phase draws the deck top
+during traversal — seeds re-seated immediately before the
+performance pass) plus a mixed-reveal (3 non-blade + 1 blade)
+synthetic pin. All failures en route were test bugs (fixture
+staging/draw timing); engine untouched. Suite 5472/0; inventory
+regenerated llcg-WIP-free; certification 73/1097 (36–39 added after
+read-only batch review CONFIRM; the 9 pre-existing `--check`
+invalidations remain uncommitted-concurrent-session artefacts).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

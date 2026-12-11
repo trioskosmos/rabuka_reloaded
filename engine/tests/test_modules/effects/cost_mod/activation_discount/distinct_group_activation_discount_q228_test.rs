@@ -308,3 +308,47 @@ fn distinct_group_activation_selects_one_eligible_opponent_physical_instance() {
     assert!(game.state.player2.stage.stage.contains(&target_b));
     assert_eq!(game.state.player1.energy_zone.active_count(), 0);
 }
+
+/// Boundary of the printed 「コスト10以下」: a cost-10 opponent member is
+/// eligible, a cost-11 one is not even offered. The pre-existing effect
+/// test separates cost 2 from cost 15, which cannot tell ≤10 from <10
+/// (or from ≤12) — this pins the exact edge.
+#[test]
+fn distinct_group_activation_umi_waits_cost_ten_but_not_cost_eleven() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let umi = game.id("PL!-bp5-004-R\u{ff0b}");
+    let ally = game.id("PL!-sd1-010-SD");
+    let cost_ten = game.id("PL!-bp5-005-R"); // 星空凛, cost 10
+    let cost_eleven = game.id("PL!-bp5-003-R"); // 南ことり, cost 11
+    assert_eq!(game.db.get_card(cost_ten).unwrap().cost, Some(10));
+    assert_eq!(game.db.get_card(cost_eleven).unwrap().cost, Some(11));
+
+    game.state.player1.stage.stage = [ally, umi, -1];
+    game.state.player2.stage.stage = [cost_ten, cost_eleven, -1];
+    game.give_energy(3);
+
+    game.activate_ability(umi);
+    // A sole eligible target may be applied without a prompt; when a
+    // prompt does appear it must offer exactly one candidate.
+    while game.has_pending_choice() {
+        assert_eq!(
+            game.pending_choice_count(),
+            1,
+            "only the cost<=10 opponent member may be offered"
+        );
+        game.select_indices(&[0]);
+    }
+    game.drain_choices();
+
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(cost_ten),
+        Some("wait"),
+        "「コスト10以下」 includes exactly 10"
+    );
+    assert_ne!(
+        game.state.mods.get_orientation_modifier(cost_eleven),
+        Some("wait"),
+        "cost 11 is above the printed limit"
+    );
+}

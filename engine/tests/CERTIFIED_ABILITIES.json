@@ -1435,6 +1435,91 @@
       ],
       "certified_at": "2026-12-11",
       "note": "Anniversary2026 QA: real winning-live walks pin dynamic look=total_score+2 (score1->3, score2->4), pay/decline/unpayable cost branches by observable zones; parser_e2e Issue 8 pins parse incl combined 1+2."
+    },
+    "36": {
+      "card_no": "PL!-bp5-003-R＋",
+      "trigger": "常時",
+      "ir_hash": "33655a517e50b914599530ce37664043820b41a21e72905ef4d3ca9533a52786",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6",
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/constants/kotori_distinct_name_constant_heart03_test.rs"
+      ],
+      "certified_at": "2026-12-11",
+      "note": "Anniversary2026 QA: constant +1 heart03 gated on >=3 distinct names own stage; 3-bodies/2-names and opponent-stage distractors pin name scope; revocation on drop."
+    },
+    "37": {
+      "card_no": "PL!-bp5-003-R＋",
+      "trigger": "起動",
+      "ir_hash": "d727ded0f10efceb629ad1b9dee84487fdb47f3823c8cb013340d22b4f7effd0",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
+        "engine/src/ability/compound/conditional.rs": "fd6e365bb9babb50afd2f150f7aa4ff09ccff58e9faedba1d4a580b188a2b350"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/conditional/state_gated/discard_group_look_four_or_recover_live_test.rs",
+        "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs"
+      ],
+      "certified_at": "2026-12-11",
+      "note": "Anniversary2026 QA: EE+discard conditional_alternative exact-count branch separation (mus look4 take2/mill2, else recover live, deck untouched); generation offer final_cost2/withheld-at-E added."
+    },
+    "39": {
+      "card_no": "PL!-bp5-004-R＋",
+      "trigger": "自動",
+      "ir_hash": "5973d423475d046c6710d387e3f6d0085bc32832e23d6e54be2e4e75faeb1202",
+      "engine": {
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992",
+        "engine/src/ability/condition/card_count.rs": "a69376c3998a39120779d81863f48f1451f2a9bb955d9883c67b11ec69929acb",
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/blade_heartless_reveals_threshold_grants_all_heart_test.rs",
+        "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/umi_bp5_004_real_yell_all_heart_test.rs"
+      ],
+      "certified_at": "2026-12-11",
+      "note": "Anniversary2026 QA: yell auto +All heart at >=3 non-blade-heart reveals; synthetic threshold/blade-negation pins plus new REAL yell walk (3 non-blade +All, 3 blade none, mixed 3+blade still gains)."
+    },
+    "38": {
+      "card_no": "PL!-bp5-004-R＋",
+      "trigger": "起動",
+      "ir_hash": "9b08282a28ffb9fb75356d1f4b385160af1958f30085ac2945a765e2bf7b37c1",
+      "engine": {
+        "engine/src/game/game_setup.rs": "eefb7b408e10d11f1c3401534a2e50cef2e4dd2f108214b6c05521e8f37cce89",
+        "engine/src/turn/actions/mod.rs": "84ac60ce9cd8edc74ef4989a54a67c57f24300c9d6bf94539eb0aeafa68fdfba",
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/cost_mod/activation_discount/distinct_group_activation_discount_q228_test.rs"
+      ],
+      "certified_at": "2026-12-11",
+      "note": "Anniversary2026 QA: Q228 per-group activation discount (own stage only) + wait opp cost<=10 incl exact cost-10/cost-11 edge and exact physical instance."
     }
   }
 }

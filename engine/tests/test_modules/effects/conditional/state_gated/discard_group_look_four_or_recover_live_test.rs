@@ -1,5 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
+use rabuka_engine::game_setup;
 
 const KOTORI: &str = "PL!-bp5-003-R＋";
 const FILLER: &str = "PL!-sd1-010-SD";
@@ -252,5 +253,42 @@ fn nonmatching_group_discard_recovers_live_to_hand() {
     assert!(
         game.state.player1.hand.cards.contains(&live_in_discard),
         "Should have recovered live card from discard to hand"
+    );
+}
+
+/// Generation-side pin (the execution tests above start from
+/// `activate_ability`, which never asserts the OFFER): with EE and a
+/// hand card the UseAbility action is generated at final_cost 2, and
+/// with only E it is withheld.
+#[test]
+fn kotori_activation_offered_at_two_energy_withheld_at_one() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let kotori = game.id(KOTORI);
+    game.assert_card_identity(kotori, KOTORI);
+    let mus_card = game.id(MUS);
+    game.state.player1.stage.stage = [kotori, -1, -1];
+    game.state.player1.hand.cards.push(mus_card);
+    game.give_energy(1);
+
+    let offered = |g: &TestGame| {
+        game_setup::generate_possible_actions(&g.state)
+            .into_iter()
+            .find(|a| {
+                a.action_type == game_setup::ActionType::UseAbility
+                    && a.parameters.as_ref().and_then(|p| p.card_id) == Some(kotori)
+            })
+    };
+    assert!(
+        offered(&game).is_none(),
+        "EE cost with only E in the zone: activation must not be offered"
+    );
+
+    game.give_energy(1);
+    let offer = offered(&game).expect("EE available + hand fodder: activation offered");
+    assert_eq!(
+        offer.parameters.as_ref().and_then(|p| p.final_cost),
+        Some(2),
+        "the energy leg of the sequential cost is exactly EE"
     );
 }
