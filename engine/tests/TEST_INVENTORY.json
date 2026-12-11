@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-10T09:15:33.438457+00:00",
+  "generated_at": "2026-12-11T12:33:41.946139+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1233,
-  "n_tests": 5406,
+  "n_files": 1234,
+  "n_tests": 5414,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -490,7 +490,7 @@
       "rows": []
     },
     "drain_zero_may_decline": {
-      "count": 79,
+      "count": 80,
       "rows": [
         {
           "file": "engine/tests/test_modules/abilities/bp08/gate_boundaries_test.rs",
@@ -579,6 +579,12 @@
         {
           "file": "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
           "test": "PL!-bp5-014-N,PL!HS-bp8-007-P,PL!S-bp2-005-P",
+          "line": 1,
+          "detail": "prompt stated — resolved"
+        },
+        {
+          "file": "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
+          "test": "PL!-sd1-004-SD",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -926,7 +932,7 @@
         },
         {
           "file": "engine/tests/test_modules/rules/phases/live_success_rules_test.rs",
-          "test": "PL!S-sd1-003-SD",
+          "test": "PL!N-sd1-001-SD,PL!S-sd1-003-SD",
           "line": 1,
           "detail": "prompt stated — resolved"
         },
@@ -1425,7 +1431,7 @@
       "rows": []
     }
   },
-  "n_test_fns_parsed": 5406,
+  "n_test_fns_parsed": 5414,
   "abilities": [
     {
       "idx": 0,
@@ -1525,6 +1531,7 @@
         "engine/tests/test_modules/effects/gain/blades/under_member/under_liella_member_constant_host_blade_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_optional_discard_group_member_heart01_hs_bp6_003_and_n_bp3_002_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/subunit_stage_count_gated_debut_heart_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
         "engine/tests/test_modules/effects/position/area_gated/success_zone_center_area_mus_member_constant_blade_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_two_blade_gain_when_either_stage_has_cost13_plus_test.rs",
@@ -1589,7 +1596,7 @@
         "awakening_no_energy_nothing_happens",
         "awakening_skip_all"
       ],
-      "covering_test_count": 506,
+      "covering_test_count": 510,
       "direct_tests": [
         "a_bibi_heart_member_in_the_waitroom_offers_nothing",
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
@@ -1717,6 +1724,7 @@
         "engine/tests/test_modules/effects/gain/hearts/live_start/bp3_008_hanayo_optional_mus_wait_heart03_test.rs",
         "engine/tests/test_modules/effects/kidou/s_cl1_003_kanan_self_cost_aqours_recovery_test.rs",
         "engine/tests/test_modules/effects/look_select/heart_colors_discard_remaining_no_strand_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
         "engine/tests/test_modules/effects/look_select/recruit_stage/cost_tier_remainder_to_deck_top_routing_test.rs",
@@ -1800,7 +1808,7 @@
         "aiishi_the_wait_cost_needs_two_members",
         "all_areas_occupied_but_under_the_cost_bound_fails_the_clause"
       ],
-      "covering_test_count": 647,
+      "covering_test_count": 652,
       "direct_tests": [
         "a_bibi_card_matches_its_unit_and_its_group_but_not_aqours",
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
@@ -1833,7 +1841,7 @@
         "debut_optional_energy_without_active_energy_is_clean_noop",
         "debut_takes_one_cost_two_member_and_leaves_cost_four_and_live"
       ],
-      "direct_test_count": 191,
+      "direct_test_count": 192,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -1914,6 +1922,7 @@
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_pb1_025_live_start_and_success_real_walk_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/sumire_highest_center_cost_gains_heart03_test.rs",
         "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/d5_diamond_heart04_two_branches_pl_s_pb1_013_n_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/look_count_from_total_live_score_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
@@ -1977,7 +1986,7 @@
         "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "an_opponent_effect_really_cannot_wait_the_protected_member"
       ],
-      "covering_test_count": 573,
+      "covering_test_count": 577,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
@@ -2370,7 +2379,7 @@
         "both_players_live_score_compared",
         "bp2024_cannot_place_blocks_both_live_zones"
       ],
-      "covering_test_count": 203,
+      "covering_test_count": 206,
       "direct_tests": [
         "ability_filter_mixed_one_null_one_livestart_gains",
         "ability_filter_no_ability_live_gains",
@@ -2717,7 +2726,7 @@
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply",
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active"
       ],
-      "covering_test_count": 219,
+      "covering_test_count": 222,
       "direct_tests": [
         "cost_four_start_abilities_are_locked_while_the_named_member_is_active",
         "kasumi_n_bp3_002_live_start_discard_cost_grants_chosen_heart_only_to_other_nijigasaki",
@@ -3240,6 +3249,7 @@
         "engine/tests/test_modules/rules/baton/baton_touch_named_replacement_fires_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_test.rs",
         "engine/tests/test_modules/rules/conditions/general_procedure_qa_rulings_test.rs",
+        "engine/tests/test_modules/rules/phases/live_success_rules_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/activation_offer_bounded_and_terminates_test.rs"
       ],
       "covering_tests": [
@@ -3247,6 +3257,7 @@
         "activation_paid_under_energy_recovers_exact_nijigasaki_live",
         "activation_reveals_same_name_hand_member_and_moves_it_under_self",
         "activation_under_energy_cost_removes_one_energy_from_zone",
+        "any_card_fails_hearts_all_fail",
         "awakening_move_1_of_2",
         "awakening_move_all_energy",
         "awakening_no_energy_nothing_happens",
@@ -3261,20 +3272,19 @@
         "baton_touch_hanaho_auto_ability_triggers",
         "baton_touch_moves_replaced_member_to_waitroom",
         "baton_touch_recycles_owner_under_energy",
+        "both_players_have_live_cards",
+        "both_players_live_score_compared",
         "card_count_condition_baton_touch_filter",
         "check_self_comparison_container_hand_presence",
         "check_self_location_follows_the_card",
+        "daydream_mermaid_no_niji_in_success_pick_one",
+        "daydream_mermaid_q191_niji_in_success_pick_both",
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
         "ddd_option_b_requires_two_cards_in_live_zone",
-        "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
-        "genki_invalidate_isolated_to_self",
-        "hanabiko_baton_touch_replaced_triggers",
-        "hanabiko_decline_discard_no_retrieval",
-        "hanabiko_hand_to_discard_no_trigger",
-        "hanabiko_replaced_by_new_card_on_same_position_triggers"
+        "ddd_option_b_with_two_live_cards_fetches_hasunosora_live"
       ],
-      "covering_test_count": 212,
+      "covering_test_count": 231,
       "direct_tests": [
         "baton_touch_does_not_lock_all_full_lanes",
         "baton_touch_moves_replaced_member_to_waitroom",
@@ -3285,6 +3295,7 @@
         "ddd_option_a_retrieves_any_member_from_waitroom",
         "ddd_option_b_requires_two_cards_in_live_zone",
         "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "hanabiko_baton_touch_replaced_triggers",
         "issue12_proof_look_and_select_cost_20plus",
         "issue13_mia_shared_colour_grants_one_blade",
@@ -3304,10 +3315,9 @@
         "karin_edge_hand_unchanged",
         "karin_edge_not_opponent_waitroom",
         "keke_under_cost_per_unit",
-        "kinako_hand_cost_minus_two_while_liella_moved",
-        "kinako_hand_cost_normal_when_liella_did_not_move"
+        "kinako_hand_cost_minus_two_while_liella_moved"
       ],
-      "direct_test_count": 110,
+      "direct_test_count": 112,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -5182,6 +5192,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/look_count_from_total_live_score_test.rs",
         "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs"
       ],
@@ -5210,14 +5221,14 @@
         "honoka_bp5_selected_card_goes_to_hand",
         "honoka_bp5_skip_cost_no_effect",
         "honoka_bp5_success_declined_cost_preserves_hand_and_deck",
+        "honoka_live_success_decline_pays_no_cost_no_look",
+        "honoka_live_success_no_fodder_cannot_pay_no_look",
+        "honoka_live_success_pay_looks_score_plus_two_takes_chosen",
+        "honoka_live_success_score_two_looks_four",
         "issue2_kanan_discard_1_gain_1",
-        "issue2_kanan_discard_2_gain_2_exact_aqours_lives",
-        "issue2_kanan_skip_cost_empty_live_gain",
-        "issue3_ayumu_compound_both_conditions_met",
-        "issue3_ayumu_live_card_in_hand_blocks_effect",
-        "issue5_kanon_invalidate_other_liella"
+        "issue2_kanan_discard_2_gain_2_exact_aqours_lives"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 40,
       "direct_tests": [
         "honoka_bp5_ar_variant",
         "honoka_bp5_deck_1_card_score_1_refreshes",
@@ -5243,11 +5254,14 @@
         "honoka_bp5_selected_card_goes_to_hand",
         "honoka_bp5_skip_cost_no_effect",
         "honoka_bp5_success_declined_cost_preserves_hand_and_deck",
+        "honoka_live_success_decline_pays_no_cost_no_look",
+        "honoka_live_success_no_fodder_cannot_pay_no_look",
+        "honoka_live_success_pay_looks_score_plus_two_takes_chosen",
+        "honoka_live_success_score_two_looks_four",
         "issue8_honoka_live_score_1_plus_2",
-        "issue8_honoka_live_score_2",
-        "issue8_honoka_live_score_dynamic"
+        "issue8_honoka_live_score_2"
       ],
-      "direct_test_count": 27,
+      "direct_test_count": 31,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -19900,7 +19914,7 @@
         "aozora_one_success_card_grants_nothing",
         "aozora_two_success_cards_grants_all_staged_two_blades"
       ],
-      "covering_test_count": 1063,
+      "covering_test_count": 1067,
       "direct_tests": [
         "a_card_in_the_success_zone_blocks_the_bonus",
         "a_live_card_already_in_the_waitroom_does_not_draw_when_a_member_is_discarded",
@@ -19933,7 +19947,7 @@
         "both_players_have_live_cards",
         "both_players_live_score_compared"
       ],
-      "direct_test_count": 498,
+      "direct_test_count": 499,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -20370,7 +20384,7 @@
         "audit_rule_log_shows_considered_abilities",
         "audit_set_zero_removes_requirement"
       ],
-      "covering_test_count": 347,
+      "covering_test_count": 351,
       "direct_tests": [
         "a_mixed_reveal_counts_only_the_qualifying_card",
         "a_non_mus_card_with_the_score_icon_contributes_no_extra_yell",
@@ -20391,6 +20405,7 @@
         "dream_believers_members_and_name_match_score_plus_one",
         "dream_believers_to_105_matches",
         "dream_believers_two_members_no_bonus",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "effect_placement_into_success_zone_refuses_cannot_place",
         "equal_cost_replaced_no_trigger",
         "failed_live_still_resolves_yell_draw_icons",
@@ -20400,10 +20415,9 @@
         "hinoshita_multiple_waitroom_matches_prompts_choice",
         "hinoshita_no_matching_live_in_discard_fails",
         "hinoshita_q236_name_contains_all_matches",
-        "hinoshita_q236_name_contains_all_matches_for_all_rarities",
-        "hinoshita_q237_name_contains_all_no_match"
+        "hinoshita_q236_name_contains_all_matches_for_all_rarities"
       ],
-      "direct_test_count": 140,
+      "direct_test_count": 143,
       "is_null": true,
       "use_limit": null,
       "watches_abilities": false,
@@ -21748,6 +21762,7 @@
         "engine/tests/test_modules/jidou/title_once/dive_retrieved_to_hand_ab0_places_live_zone_ab1_grants_blade_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs",
         "engine/tests/test_modules/rules/conditions/uncited_card_gameplay_faq_rulings_test.rs",
+        "engine/tests/test_modules/rules/phases/live_success_rules_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/debut_watcher_baton_and_hand_activation_q196_q197_q198_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs"
       ],
@@ -21766,36 +21781,38 @@
         "ab1_no_niji_target_no_crash",
         "ab1_two_niji_members_only_one_gets_blade",
         "alternate_spellings_of_a_unit_name_are_folded",
+        "any_card_fails_hearts_all_fail",
         "ayumu_sd1_debut_declining_select_discards_all_five",
         "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
         "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
         "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
+        "both_players_have_live_cards",
+        "both_players_live_score_compared",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
         "cost10_debut_with_watcher_draws_to_replace_played_card_q197",
         "cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198",
         "cost11_debut_with_watcher_retains_nonempty_energy_zone_q198",
+        "daydream_mermaid_no_niji_in_success_pick_one",
+        "daydream_mermaid_q191_niji_in_success_pick_both",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "every_canonical_group_name_resolves_as_a_filter",
-        "every_unit_name_in_the_appendix_resolves_as_a_filter",
-        "full_chain_setsuna_debut_retrieval",
-        "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name",
-        "hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196",
-        "hand_activation_empty_stage_resolves_draw_after_discard_choices_q196",
-        "himeno_bp5_ar_variant",
-        "himeno_bp5_cross_unit_same_group"
+        "every_unit_name_in_the_appendix_resolves_as_a_filter"
       ],
-      "covering_test_count": 109,
+      "covering_test_count": 128,
       "direct_tests": [
         "ab1_two_niji_members_only_one_gets_blade",
         "ayumu_sd1_debut_declining_select_discards_all_five",
         "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
         "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
         "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "every_canonical_group_name_resolves_as_a_filter",
         "hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196",
         "himeno_bp5_no_group_cards_auto_skip",
         "himeno_bp5_same_group_cost_auto_skips_when_only_no_group_cards",
         "live_start_other_group_blade_leaves_lone_source_unboosted",
         "live_start_pay_energy_grants_blade_to_other_group_member",
+        "live_start_scan_enqueues_once_per_live",
         "live_success_score_counts_waited_members_but_not_active_members",
         "mifune_q231_excess_heart_2_score_cancels_to_0",
         "mifune_q231_excess_heart_2_score_cancels_to_0_all_rarities",
@@ -21812,11 +21829,9 @@
         "q69_trio_live_start_accepts_three_copies_of_ayumu",
         "q90_trio_live_start_accepts_live_card_containing_kanon_in_name",
         "shizuku_heart_copy_matches_placed_card",
-        "solitude_q67_hasetsu_member_with_heart01_score_plus_1",
-        "test_bp1_live_start_pay_cost_gains_score_three",
-        "two_dive_live_zone_two_blade_grants"
+        "solitude_q67_hasetsu_member_with_heart01_score_plus_1"
       ],
-      "direct_test_count": 32,
+      "direct_test_count": 34,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21867,6 +21882,7 @@
         "engine/tests/test_modules/jidou/title_once/dive_retrieved_to_hand_ab0_places_live_zone_ab1_grants_blade_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs",
         "engine/tests/test_modules/rules/conditions/uncited_card_gameplay_faq_rulings_test.rs",
+        "engine/tests/test_modules/rules/phases/live_success_rules_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/debut_watcher_baton_and_hand_activation_q196_q197_q198_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/joint_card_live_start_test.rs"
       ],
@@ -21885,36 +21901,38 @@
         "ab1_no_niji_target_no_crash",
         "ab1_two_niji_members_only_one_gets_blade",
         "alternate_spellings_of_a_unit_name_are_folded",
+        "any_card_fails_hearts_all_fail",
         "ayumu_sd1_debut_declining_select_discards_all_five",
         "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
         "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
         "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
+        "both_players_have_live_cards",
+        "both_players_live_score_compared",
         "cost10_baton_replacement_does_not_draw_from_departed_watcher_q197",
         "cost10_debut_with_watcher_draws_to_replace_played_card_q197",
         "cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198",
         "cost11_debut_with_watcher_retains_nonempty_energy_zone_q198",
+        "daydream_mermaid_no_niji_in_success_pick_one",
+        "daydream_mermaid_q191_niji_in_success_pick_both",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "every_canonical_group_name_resolves_as_a_filter",
-        "every_unit_name_in_the_appendix_resolves_as_a_filter",
-        "full_chain_setsuna_debut_retrieval",
-        "fullwidth_ampersand_duo_is_selectable_by_a_constituent_name",
-        "hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196",
-        "hand_activation_empty_stage_resolves_draw_after_discard_choices_q196",
-        "himeno_bp5_ar_variant",
-        "himeno_bp5_cross_unit_same_group"
+        "every_unit_name_in_the_appendix_resolves_as_a_filter"
       ],
-      "covering_test_count": 109,
+      "covering_test_count": 128,
       "direct_tests": [
         "ab1_two_niji_members_only_one_gets_blade",
         "ayumu_sd1_debut_declining_select_discards_all_five",
         "ayumu_sd1_debut_no_niji_live_discards_all_five_without_prompting",
         "ayumu_sd1_debut_takes_one_niji_live_rest_to_waitroom",
         "ayumu_sd1_debut_two_niji_lives_take_at_most_one",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "every_canonical_group_name_resolves_as_a_filter",
         "hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196",
         "himeno_bp5_no_group_cards_auto_skip",
         "himeno_bp5_same_group_cost_auto_skips_when_only_no_group_cards",
         "live_start_other_group_blade_leaves_lone_source_unboosted",
         "live_start_pay_energy_grants_blade_to_other_group_member",
+        "live_start_scan_enqueues_once_per_live",
         "live_success_score_counts_waited_members_but_not_active_members",
         "mifune_q231_excess_heart_2_score_cancels_to_0",
         "mifune_q231_excess_heart_2_score_cancels_to_0_all_rarities",
@@ -21931,11 +21949,9 @@
         "q69_trio_live_start_accepts_three_copies_of_ayumu",
         "q90_trio_live_start_accepts_live_card_containing_kanon_in_name",
         "shizuku_heart_copy_matches_placed_card",
-        "solitude_q67_hasetsu_member_with_heart01_score_plus_1",
-        "test_bp1_live_start_pay_cost_gains_score_three",
-        "two_dive_live_zone_two_blade_grants"
+        "solitude_q67_hasetsu_member_with_heart01_score_plus_1"
       ],
-      "direct_test_count": 32,
+      "direct_test_count": 34,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -21973,42 +21989,44 @@
         "engine/tests/test_modules/effects/gain/blades/live_start/live_start_optional_discard_self_blades_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/debut_mill_top_three_distinct_blade_heart_colors_gain_heart04_pl_n_bp7_020_n_test.rs",
-        "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_grants_blade_to_distinct_niji_members_q272_test.rs"
+        "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_grants_blade_to_distinct_niji_members_q272_test.rs",
+        "engine/tests/test_modules/rules/phases/live_success_rules_test.rs"
       ],
       "covering_tests": [
+        "any_card_fails_hearts_all_fail",
+        "both_players_have_live_cards",
+        "both_players_live_score_compared",
+        "daydream_mermaid_no_niji_in_success_pick_one",
+        "daydream_mermaid_q191_niji_in_success_pick_both",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "emma_all_and_green_blade_hearts_do_not_meet_member_color_condition",
         "emma_all_one_color_no_heart04",
         "emma_members_without_blade_heart_no_heart04",
         "emma_only_one_member_milled_no_heart04",
         "emma_three_distinct_colors_gains_heart04",
         "emma_two_distinct_colors_gains_heart04",
+        "live_fails_with_insufficient_hearts",
         "live_start_one_blade_declined_keeps_zero_blades",
         "live_start_one_blade_only_buffs_the_ability_holder",
         "live_start_optional_discard_declined_keeps_zero_blades",
         "live_start_optional_discard_gains_exactly_one_self_blade",
         "live_start_optional_discard_moves_one_hand_card_and_gains_two_self_blades",
         "live_start_optional_discard_only_buffs_the_ability_holder",
+        "live_start_scan_enqueues_once_per_live",
+        "no_live_card_no_yell_no_success",
+        "one_player_live_auto_higher_score",
+        "q147_empty_need_heart_live_succeeds",
+        "q259_live_success_remains_after_constant_heart_source_is_lost",
         "q271_ab0_niji_member_gains_blade",
         "q271_ab0_non_niji_member_no_blade",
         "q271_ab1_member_plus_live_no_score",
         "q271_ab1_mixed_members_no_score",
         "q271_ab1_one_no_blade_heart_member_no_score",
-        "q271_ab1_two_no_blade_heart_members_score",
-        "q271_ab1_with_blade_heart_members_no_score",
-        "q271_blade_hearts_do_not_add_a_color",
-        "q271_blade_hearts_do_not_satisfy_condition",
-        "q271_blade_hearts_mapping_to_colors_still_not_met",
-        "q271_no_revealed_cards_no_score",
-        "q271_one_card_with_three_base_hearts_scores",
-        "q271_three_distinct_base_hearts_scores",
-        "q271_two_base_hearts_no_score",
-        "q272_discard_one_grants_blade_to_one",
-        "q272_non_niji_member_not_selectable",
-        "q272_same_member_not_selectable_twice",
-        "q272_skip_discard_no_blade"
+        "q271_ab1_two_no_blade_heart_members_score"
       ],
-      "covering_test_count": 31,
+      "covering_test_count": 50,
       "direct_tests": [
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "emma_all_one_color_no_heart04",
         "emma_only_one_member_milled_no_heart04",
         "emma_three_distinct_colors_gains_heart04",
@@ -22016,6 +22034,7 @@
         "live_start_optional_discard_declined_keeps_zero_blades",
         "live_start_optional_discard_moves_one_hand_card_and_gains_two_self_blades",
         "live_start_optional_discard_only_buffs_the_ability_holder",
+        "live_start_scan_enqueues_once_per_live",
         "q271_ab0_niji_member_gains_blade",
         "q272_discard_one_grants_blade_to_one",
         "q272_non_niji_member_not_selectable",
@@ -22023,7 +22042,7 @@
         "q272_skip_discard_no_blade",
         "q272_two_distinct_members_each_gain_blade"
       ],
-      "direct_test_count": 13,
+      "direct_test_count": 15,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -43956,7 +43975,7 @@
         "ddd_option_b_requires_two_cards_in_live_zone",
         "ddd_option_b_with_two_live_cards_fetches_hasunosora_live"
       ],
-      "covering_test_count": 79,
+      "covering_test_count": 80,
       "direct_tests": [
         "center_other_member_cost_plus_two_deploy_sacrifice_and_summon_cost_plus_two_to_vacated_area",
         "center_other_member_cost_plus_two_deploy_sacrifice_from_full_stage_other_members_undisturbed",
@@ -54665,6 +54684,7 @@
       "covering_files": [
         "engine/tests/test_modules/characterization/group_name_spacing_normalisation_test.rs",
         "engine/tests/test_modules/effects/draw/flat/boosted_member_live_success_draw_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/heart01_filtered_live_recovery_pl_pr_004_pr_test.rs",
         "engine/tests/test_modules/rules/bp08_sections/common.rs",
         "engine/tests/test_modules/rules/ver109_bp08_test.rs"
@@ -54701,9 +54721,13 @@
         "circle_of_love_scores_one_per_two_heart02_surplus_hearts",
         "circle_of_love_surplus_loss_clamps_when_requirement_exceeds_supply"
       ],
-      "covering_test_count": 161,
+      "covering_test_count": 165,
       "direct_tests": [
         "an_unspaced_card_matches_the_spaced_group_name",
+        "honoka_live_success_decline_pays_no_cost_no_look",
+        "honoka_live_success_no_fodder_cannot_pay_no_look",
+        "honoka_live_success_pay_looks_score_plus_two_takes_chosen",
+        "honoka_live_success_score_two_looks_four",
         "hs_pr_028_pr_live_success_boosted_staged_member_draws_one",
         "hs_pr_028_pr_live_success_boosted_waitroom_non_member_does_not_draw",
         "hs_pr_028_pr_live_success_unboosted_staged_member_does_not_draw",
@@ -54711,7 +54735,7 @@
         "pl_pr_004_pr_recovers_live_requiring_at_least_three_heart01",
         "the_two_spellings_are_the_same_group"
       ],
-      "direct_test_count": 7,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -58742,6 +58766,7 @@
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
         "engine/tests/test_modules/effects/look_select/reorder_top/cheer_mode_look_three_return_one_from_hand_test.rs",
@@ -58814,7 +58839,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 580,
+      "covering_test_count": 587,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -58847,7 +58872,7 @@
         "cutie_panther_live_start_reduce_hearts",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "direct_test_count": 212,
+      "direct_test_count": 213,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -58926,6 +58951,7 @@
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
         "engine/tests/test_modules/effects/look_select/reorder_top/cheer_mode_look_three_return_one_from_hand_test.rs",
@@ -58998,7 +59024,7 @@
         "aspire_liella_and_non_liella_moved_only_liella_gains_blade",
         "aspire_moved_liella_gains_blade_unmoved_and_non_liella_do_not"
       ],
-      "covering_test_count": 580,
+      "covering_test_count": 587,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59031,7 +59057,7 @@
         "cutie_panther_live_start_reduce_hearts",
         "daydream_mermaid_no_niji_in_success_pick_one"
       ],
-      "direct_test_count": 212,
+      "direct_test_count": 213,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -59073,6 +59099,7 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_two_blade_gain_when_either_stage_has_cost13_plus_test.rs",
@@ -59118,7 +59145,7 @@
         "both_sides_cost13_still_only_two_blades",
         "bp3_007_declining_optional_cost_does_nothing"
       ],
-      "covering_test_count": 174,
+      "covering_test_count": 181,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59193,6 +59220,7 @@
         "engine/tests/test_modules/effects/gain/blades/per_card/q271_colorful_dreams_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/bp3_007_nozomi_live_start_optional_cost_look_three_split_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/constant_two_blade_gain_when_either_stage_has_cost13_plus_test.rs",
@@ -59238,7 +59266,7 @@
         "both_sides_cost13_still_only_two_blades",
         "bp3_007_declining_optional_cost_does_nothing"
       ],
-      "covering_test_count": 174,
+      "covering_test_count": 181,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "activating_one_member_draws_one",
@@ -59309,6 +59337,7 @@
         "engine/tests/test_modules/effects/draw/chains/side_debut_draw_discard_pl_sp_pb2_036_n_pl_sp_pb2_037_n_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/constant_ability_edge_cases_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
         "engine/tests/test_modules/effects/look_select/search_deck/look_five_take_group_live_card_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/live_start_discard_two_from_unit_with_two_or_more_cards_gain_heart04_and_blade_test.rs",
@@ -59331,6 +59360,10 @@
         "ginko_decline_moves_and_rests_nothing",
         "hanano_no_qualifying_unit_skips_cost",
         "heartbeat_two_thresholds_partition_the_success_zone_score_total",
+        "honoka_live_success_decline_pays_no_cost_no_look",
+        "honoka_live_success_no_fodder_cannot_pay_no_look",
+        "honoka_live_success_pay_looks_score_plus_two_takes_chosen",
+        "honoka_live_success_score_two_looks_four",
         "hot_passion_empty_energy_deck_no_prompt_no_draw",
         "hot_passion_waited_energy_flips_opponent_score_comparison",
         "koto_grant_does_not_outlive_the_host_leaving_the_stage",
@@ -59344,13 +59377,9 @@
         "member_name_constants_selective_gain",
         "miki_grants_heart06_while_a_bibi_live_is_there_and_not_for_a_lilywhite_live",
         "mirror_copies_each_evaluate_against_own_opponent",
-        "mutual_mill_identity_no_cross_pollination",
-        "niko_alt_grants_score_only_while_both_side_slots_hold_two_blade_members",
-        "niko_alt_no_score_when_a_side_slot_member_does_not_print_exactly_two_blades",
-        "niko_grant_expires_through_the_real_live_end_rollover",
-        "niko_grant_latches_at_live_start_and_survives_its_condition_later_failing"
+        "mutual_mill_identity_no_cross_pollination"
       ],
-      "covering_test_count": 49,
+      "covering_test_count": 53,
       "direct_tests": [
         "a_group_filter_takes_exactly_the_matching_card",
         "compound_condition_two_self_three_opp",
@@ -59411,6 +59440,7 @@
         "engine/tests/test_modules/effects/cost_mod/per_card/seven_energy_lead_stage_cost_two_bonus_test.rs",
         "engine/tests/test_modules/effects/draw/flat/live_success_compare_revealed_draw_test.rs",
         "engine/tests/test_modules/effects/live_start/dazzling_game_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_member_count_branches_draw_discard_heart_and_score_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/baton_touch_cheaper_unit_recovers_hasunosora_live_to_hand_test.rs",
         "engine/tests/test_modules/effects/score/live_total/side_member_original_blade_gated_constant_score_test.rs",
@@ -59442,18 +59472,18 @@
         "hanaho_played_to_stage_no_baton_touch_does_not_trigger",
         "hanamaru_bp3_016_success_zone_cost_increase_constant_parsed",
         "heartbeat_two_thresholds_partition_the_success_zone_score_total",
+        "honoka_live_success_decline_pays_no_cost_no_look",
+        "honoka_live_success_no_fodder_cannot_pay_no_look",
+        "honoka_live_success_pay_looks_score_plus_two_takes_chosen",
+        "honoka_live_success_score_two_looks_four",
         "live_phase_declined_replacement_places_original_in_success_zone",
         "live_phase_no_valid_replacement_places_original_in_success_zone",
         "live_phase_success_zone_replacement_filters_multiple_waitroom_targets",
         "live_phase_success_zone_replacement_preserves_target_identity_pl_bp6_022_l",
         "live_phase_success_zone_replacement_routes_choice_to_player_one",
-        "live_phase_success_zone_replacement_routes_choice_to_player_two",
-        "live_set_menu_offers_every_hand_card",
-        "maki_q256_accepts_crossroads_replacement",
-        "maki_q256_can_decline_reveal",
-        "maki_q256_declines_crossroads_replacement"
+        "live_phase_success_zone_replacement_routes_choice_to_player_two"
       ],
-      "covering_test_count": 98,
+      "covering_test_count": 102,
       "direct_tests": [
         "dazzling_live_start_leaves_draw_and_colorless_icons_unchanged",
         "dazzling_live_start_recolors_listed_blade_hearts_to_purple",
@@ -59529,6 +59559,7 @@
         "engine/tests/test_modules/effects/gain/blades/live_start/optional_discard_other_member_blades_honoka_pb1_010_r_test.rs",
         "engine/tests/test_modules/effects/gain/blades/live_start/pb2_live_start_paid_self_wait_centre_mus_two_blades_pl_pb2_019_n_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_convert_selected_member_heart_color_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/look_and_filter/success_score_gated_look_fetches_musume_test.rs",
         "engine/tests/test_modules/effects/look_select/per_card/move_five_to_discard_draws_if_live_card_test.rs",
         "engine/tests/test_modules/rules/phases/opponent_live_success_flow_test.rs"
@@ -59536,6 +59567,10 @@
       "covering_tests": [
         "a_non_mus_centre_member_gains_nothing",
         "declining_grants_nothing_and_keeps_the_member_active",
+        "honoka_live_success_decline_pays_no_cost_no_look",
+        "honoka_live_success_no_fodder_cannot_pay_no_look",
+        "honoka_live_success_pay_looks_score_plus_two_takes_chosen",
+        "honoka_live_success_score_two_looks_four",
         "honoka_pb1_010_r_empty_hand_skips_discard_and_other_member_blades",
         "honoka_pb1_010_r_paid_discard_grants_other_members_one_blade_each",
         "honoka_pb1_010_r_paid_discard_without_other_members_grants_no_blades",
@@ -59559,13 +59594,9 @@
         "pl_hs_bp5_021_l_single_hasunosora_member_heart01_conversion",
         "pl_hs_bp5_021_l_three_eligible_members_only_picked_center_converted",
         "pl_n_bp7_023_n_activation_waits_self_draws_two_discards_two",
-        "pl_n_bp7_023_n_already_wait_refused",
-        "pl_n_bp7_023_n_available_again_next_turn",
-        "pl_n_bp7_023_n_empty_hand_draws_then_discards_both",
-        "pl_sp_pb2_036_n_right_side_debut_drawn_cards_reach_hand_without_blade_modifier",
-        "pl_sp_pb2_037_n_left_side_debut_draws_two_leaving_one_known_hand_card"
+        "pl_n_bp7_023_n_already_wait_refused"
       ],
-      "covering_test_count": 48,
+      "covering_test_count": 52,
       "direct_tests": [
         "honoka_pb1_010_r_paid_discard_grants_other_members_one_blade_each",
         "p2_owned_trapper_scores_from_p1_success_in_real_round",
@@ -59632,6 +59663,7 @@
         "engine/tests/test_modules/effects/draw/flat/b9_more_test.rs",
         "engine/tests/test_modules/effects/gain/blades/constants/ruby_front_area_cost_gated_blade_loss_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/reveal/debut_look_liella_cost4_hand_or_debut_test.rs",
         "engine/tests/test_modules/effects/mill/s9_replacement_timestamp_test.rs",
         "engine/tests/test_modules/effects/recover/per_card/live_start_activate_three_printemps_wait_members_q178_q179_test.rs",
@@ -59668,15 +59700,15 @@
         "heart00_passes_check_succeeds_when_sufficient",
         "heart_pipeline_ordering_copy_multiplier_override_additive_agrees",
         "heart_pipeline_three_entries_agree_with_copy_multiplier_override",
+        "honoka_live_success_decline_pays_no_cost_no_look",
+        "honoka_live_success_no_fodder_cannot_pay_no_look",
+        "honoka_live_success_pay_looks_score_plus_two_takes_chosen",
+        "honoka_live_success_score_two_looks_four",
         "issue10_dream_with_you_high_blade_plus_1_score",
         "issue10_dream_with_you_no_blade_no_score",
-        "issue11_fanfare_15plus_cards_gives_blade",
-        "issue11_fanfare_few_cards_no_blade",
-        "issue13_kurage_card_exists",
-        "issue14_koware_yasuki_card_exists",
-        "issue15_mirai_ticket_card_exists"
+        "issue11_fanfare_15plus_cards_gives_blade"
       ],
-      "covering_test_count": 125,
+      "covering_test_count": 129,
       "direct_tests": [
         "candidate_pool_distinct_filter",
         "candidate_pool_filter_by_card_type_and_group_agrees",
@@ -59746,6 +59778,7 @@
         "engine/tests/test_modules/characterization/zero_tested_action_types_test.rs",
         "engine/tests/test_modules/effects/compound/sequential_effects/live_start_cost_total_8_and_25_branches_test.rs",
         "engine/tests/test_modules/effects/conditional/state_gated/center_highest_cost_constant_heart_edges_test.rs",
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/recover/to_discard/optional_discard_cost_plus_total_cost_comparison_gain_heart05_and_blade_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_single_live_zone_card_bonus_pl_bp8_019_real_walk_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_success_group_cheer_count_live_score_q36_q107_test.rs",
@@ -59778,14 +59811,14 @@
         "fuyumari_p2_play_to_stage_triggers_appearance",
         "fuyumari_real_play_to_stage_triggers_appearance",
         "fuyumari_waits_only_one_member",
+        "honoka_live_success_decline_pays_no_cost_no_look",
+        "honoka_live_success_no_fodder_cannot_pay_no_look",
+        "honoka_live_success_pay_looks_score_plus_two_takes_chosen",
+        "honoka_live_success_score_two_looks_four",
         "issue10_dream_with_you_high_blade_plus_1_score",
-        "issue10_dream_with_you_no_blade_no_score",
-        "issue11_fanfare_15plus_cards_gives_blade",
-        "issue11_fanfare_few_cards_no_blade",
-        "issue13_kurage_card_exists",
-        "issue14_koware_yasuki_card_exists"
+        "issue10_dream_with_you_no_blade_no_score"
       ],
-      "covering_test_count": 90,
+      "covering_test_count": 94,
       "direct_tests": [
         "awake_exactly_ten_revealed_hasetsu_members_score_plus_one",
         "awake_only_nine_revealed_hasetsu_members_score_nothing",
@@ -67131,7 +67164,7 @@
         "issue5_solitude_rain_heart_color_scoring",
         "issue6_natsumi_blade_expires_after_live_victory_determination"
       ],
-      "covering_test_count": 110,
+      "covering_test_count": 111,
       "direct_tests": [
         "dazzling_live_start_leaves_draw_and_colorless_icons_unchanged",
         "failed_live_still_resolves_yell_draw_icons",
@@ -68460,7 +68493,9 @@
         "daydream_mermaid_choice_selects_recover",
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "live_fails_with_insufficient_hearts",
+        "live_start_scan_enqueues_once_per_live",
         "no_live_card_no_yell_no_success",
         "one_lily_white_card_offers_the_choice_exactly_once",
         "one_player_live_auto_higher_score",
@@ -68478,11 +68513,9 @@
         "q270_emma_two_distinct_member_blade_heart_colours_grants_heart04",
         "q69_trio_live_start_accepts_three_copies_of_ayumu",
         "q90_trio_live_start_accepts_live_card_containing_kanon_in_name",
-        "rule_victory_stops_the_rest_of_check_timing",
-        "shared_pool_depletion_all_fail",
-        "shared_pool_four_hearts_satisfy_one_live"
+        "rule_victory_stops_the_rest_of_check_timing"
       ],
-      "covering_test_count": 36,
+      "covering_test_count": 39,
       "direct_tests": [
         "an_option_taken_under_any_number_cannot_be_taken_again",
         "daydream_mermaid_choice_appears_and_selects_energy",
@@ -71360,13 +71393,20 @@
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
         "engine/tests/test_modules/jidou/leaves_stage/self_discard_optional_hand_discard_recovers_live_and_member_test.rs",
         "engine/tests/test_modules/rules/baton/baton_touch_named_replacement_fires_test.rs",
-        "engine/tests/test_modules/rules/conditions/general_procedure_qa_rulings_test.rs"
+        "engine/tests/test_modules/rules/conditions/general_procedure_qa_rulings_test.rs",
+        "engine/tests/test_modules/rules/phases/live_success_rules_test.rs"
       ],
       "covering_tests": [
+        "any_card_fails_hearts_all_fail",
+        "both_players_have_live_cards",
+        "both_players_live_score_compared",
+        "daydream_mermaid_no_niji_in_success_pick_one",
+        "daydream_mermaid_q191_niji_in_success_pick_both",
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
         "ddd_option_b_requires_two_cards_in_live_zone",
         "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "genki_invalidate_isolated_to_self",
         "hanabiko_baton_touch_replaced_triggers",
         "hanabiko_decline_discard_no_retrieval",
@@ -71386,20 +71426,15 @@
         "issue12_compass_can_activate_sayaka_live_start_again_q243",
         "issue12_compass_can_activate_sayaka_p_plus_live_start_again_q243",
         "issue12_compass_cost_four_dollchestra_member_is_not_replayed",
-        "issue13_kurage_card_exists",
-        "issue13_mia_shared_colour_grants_one_blade",
-        "issue14_koware_yasuki_card_exists",
-        "issue15_mirai_ticket_card_exists",
-        "issue16_hanamaru_all_cost_higher_than_opponent_gains_blade",
-        "issue16_hanamaru_opponent_higher_cost_no_blade",
-        "issue17_suzu_cost_bonus_condition_met"
+        "issue13_kurage_card_exists"
       ],
-      "covering_test_count": 155,
+      "covering_test_count": 174,
       "direct_tests": [
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
         "ddd_option_b_requires_two_cards_in_live_zone",
         "ddd_option_b_with_two_live_cards_fetches_hasunosora_live",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "hanabiko_baton_touch_replaced_triggers",
         "issue13_mia_shared_colour_grants_one_blade",
         "issue5_solitude_rain_heart_color_scoring",
@@ -71424,10 +71459,9 @@
         "kokoro_high_member_sets_cost_and_grants_heart05",
         "kokoro_no_dollchestra_in_hand_no_gate",
         "kokoro_second_copy_still_reads_printed_cost_after_reference_was_raised",
-        "live_start_discard_reactivate_heart_activates_wait_both_gain_heart04",
-        "live_start_discard_reactivate_heart_active_member_not_affected"
+        "live_start_discard_reactivate_heart_activates_wait_both_gain_heart04"
       ],
-      "direct_test_count": 94,
+      "direct_test_count": 96,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -71465,13 +71499,20 @@
         "engine/tests/test_modules/effects/compound/sequential_effects/debut_two_distinct_live_cards_opponent_picks_one_to_hand_q118_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/heart01_filtered_live_recovery_pl_pr_004_pr_test.rs",
         "engine/tests/test_modules/effects/score/card_score/live_start_total_blade_threshold_live_score_q116_test.rs",
-        "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs"
+        "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_test.rs",
+        "engine/tests/test_modules/rules/phases/live_success_rules_test.rs"
       ],
       "covering_tests": [
+        "any_card_fails_hearts_all_fail",
+        "both_players_have_live_cards",
+        "both_players_live_score_compared",
+        "daydream_mermaid_no_niji_in_success_pick_one",
+        "daydream_mermaid_q191_niji_in_success_pick_both",
         "dream_with_you_blade_10_score_plus_1",
         "dream_with_you_blade_6_no_score",
         "dream_with_you_blade_exactly_ten_scores_plus_one",
         "dream_with_you_reduced_yell_count_does_not_block_score",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "fuyumari_q118_card_count_integrity",
         "fuyumari_q118_duplicate_names_distinct_filter_works",
         "fuyumari_q118_only_one_live_card_no_effect",
@@ -71491,29 +71532,25 @@
         "issue17_suzu_cost_bonus_condition_not_met",
         "issue1_kanon_invalidate_and_recover",
         "issue1_kanon_no_liella_on_stage_no_recovery",
-        "issue2_rina_cost_total_10_no_bonus",
-        "issue2_rina_cost_total_6_draws_card",
-        "issue3_karin_live_start_draw_card",
-        "issue4_you_exclude_aqours_live_start",
-        "issue5_solitude_rain_heart_color_scoring",
-        "issue6_natsumi_blade_expires_after_live_victory_determination",
-        "issue6_natsumi_low_energy_no_blade"
+        "issue2_rina_cost_total_10_no_bonus"
       ],
-      "covering_test_count": 49,
+      "covering_test_count": 68,
       "direct_tests": [
         "dream_with_you_blade_10_score_plus_1",
         "dream_with_you_blade_6_no_score",
         "dream_with_you_blade_exactly_ten_scores_plus_one",
         "dream_with_you_reduced_yell_count_does_not_block_score",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "fuyumari_q118_three_distinct_cards_opponent_picks_middle",
         "issue10_dream_with_you_high_blade_plus_1_score",
         "issue10_dream_with_you_no_blade_no_score",
+        "live_start_scan_enqueues_once_per_live",
         "mia_group_distinct_option_adds_two_same_named_lives",
         "pl_pr_004_pr_recovers_live_requiring_at_least_three_heart01",
         "toubatsu_duplicate_names_in_discard_opponent_only_sees_correct_cards",
         "toubatsu_q118_2_distinct_live_cards_works"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -71857,9 +71894,11 @@
         "both_players_live_score_compared",
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "kanata_pays_wait_and_gains_two_blade",
         "kanata_skip_optional_wait_gains_nothing",
         "live_fails_with_insufficient_hearts",
+        "live_start_scan_enqueues_once_per_live",
         "no_live_card_no_yell_no_success",
         "one_player_live_auto_higher_score",
         "q147_empty_need_heart_live_succeeds",
@@ -71874,11 +71913,10 @@
         "shioriko_auto_activates_waited_ally",
         "shioriko_debut_draws_two",
         "shizuku_kidou_draws_after_waiting_self",
-        "three_live_cards_any_fails_all_fail",
-        "two_live_cards_choose_second",
-        "winner_takes_one_to_success_zone"
+        "sole_winner_choice_pause_does_not_award_loser_on_reentry",
+        "three_live_cards_any_fails_all_fail"
       ],
-      "covering_test_count": 29,
+      "covering_test_count": 32,
       "direct_tests": [
         "q259_live_success_remains_after_constant_heart_source_is_lost",
         "shioriko_auto_activates_waited_ally",
@@ -71930,9 +71968,11 @@
         "both_players_live_score_compared",
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "kanata_pays_wait_and_gains_two_blade",
         "kanata_skip_optional_wait_gains_nothing",
         "live_fails_with_insufficient_hearts",
+        "live_start_scan_enqueues_once_per_live",
         "no_live_card_no_yell_no_success",
         "one_player_live_auto_higher_score",
         "q147_empty_need_heart_live_succeeds",
@@ -71947,11 +71987,10 @@
         "shioriko_auto_activates_waited_ally",
         "shioriko_debut_draws_two",
         "shizuku_kidou_draws_after_waiting_self",
-        "three_live_cards_any_fails_all_fail",
-        "two_live_cards_choose_second",
-        "winner_takes_one_to_success_zone"
+        "sole_winner_choice_pause_does_not_award_loser_on_reentry",
+        "three_live_cards_any_fails_all_fail"
       ],
-      "covering_test_count": 29,
+      "covering_test_count": 32,
       "direct_tests": [
         "q259_live_success_remains_after_constant_heart_source_is_lost",
         "shioriko_auto_activates_waited_ally",
@@ -76699,13 +76738,13 @@
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both",
         "declining_the_look_discards_both_looked_at_cards_and_leaves_the_hand_empty",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "effect_placement_into_success_zone_refuses_cannot_place",
         "kaguya_live_success_cheer_recover",
         "kaguya_live_success_recover",
-        "kanan_live_success_timing",
-        "kanon_real_yell_with_live_card_grants_heart04"
+        "kanan_live_success_timing"
       ],
-      "covering_test_count": 136,
+      "covering_test_count": 139,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "any_card_fails_hearts_all_fail",
@@ -78498,7 +78537,9 @@
         "both_players_live_score_compared",
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "live_fails_with_insufficient_hearts",
+        "live_start_scan_enqueues_once_per_live",
         "no_live_card_no_yell_no_success",
         "one_energy_live_success_declined_spends_nothing_and_draws_nothing",
         "one_energy_live_success_draw_pays_one_and_draws_one",
@@ -78511,12 +78552,13 @@
         "rule_victory_stops_the_rest_of_check_timing",
         "shared_pool_depletion_all_fail",
         "shared_pool_four_hearts_satisfy_one_live",
+        "sole_winner_choice_pause_does_not_award_loser_on_reentry",
         "three_energy_live_success_draw_pays_three_and_draws_one",
         "three_live_cards_any_fails_all_fail",
         "two_live_cards_choose_second",
         "winner_takes_one_to_success_zone"
       ],
-      "covering_test_count": 22,
+      "covering_test_count": 25,
       "direct_tests": [
         "one_energy_live_success_declined_spends_nothing_and_draws_nothing",
         "one_energy_live_success_draw_pays_one_and_draws_one",
@@ -80005,7 +80047,9 @@
         "both_players_live_score_compared",
         "daydream_mermaid_no_niji_in_success_pick_one",
         "daydream_mermaid_q191_niji_in_success_pick_both",
+        "duplicate_live_start_entry_skip_keeps_first_grant",
         "live_fails_with_insufficient_hearts",
+        "live_start_scan_enqueues_once_per_live",
         "no_live_card_no_yell_no_success",
         "one_player_live_auto_higher_score",
         "pl_sp_pb2_023_n_energy_thresholds_stack_heart02_at_six_and_eight",
@@ -80014,11 +80058,12 @@
         "rule_victory_stops_the_rest_of_check_timing",
         "shared_pool_depletion_all_fail",
         "shared_pool_four_hearts_satisfy_one_live",
+        "sole_winner_choice_pause_does_not_award_loser_on_reentry",
         "three_live_cards_any_fails_all_fail",
         "two_live_cards_choose_second",
         "winner_takes_one_to_success_zone"
       ],
-      "covering_test_count": 17,
+      "covering_test_count": 20,
       "direct_tests": [
         "pl_sp_pb2_023_n_energy_thresholds_stack_heart02_at_six_and_eight",
         "q259_live_success_remains_after_constant_heart_source_is_lost"

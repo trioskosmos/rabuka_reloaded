@@ -1411,6 +1411,30 @@
       ],
       "certified_at": "2026-12-10",
       "note": "Kanon bp5-001 dual-trigger optional-E two-line choice (wait opp cost<=4 | draw 1). Debut arm pre-existing; the ライブ開始時 window now walked via real passes with the member placed directly (no debut). Lines exclusive; decline pins the optional cost; wait filter pinned by cost-5 control. Recertified 2026-12-10: limbo-materialize deltas re-reviewed; true-limbo only (located/in-place kinds untouched), this pin semantics unchanged."
+    },
+    "35": {
+      "card_no": "PL!-bp5-001-R＋",
+      "trigger": "ライブ成功時",
+      "ir_hash": "59cdf61fffdce49d1ab36179c9e9ed190c19862f8c17c2b5371ad386e6ffadcc",
+      "engine": {
+        "engine/src/ability/effects/dispatch.rs": "8fd03bab026be983651ccb8f56d92024d404d08cdc2830fb27a4bae1a75e4854",
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
+        "engine/src/ability/dynamic_count.rs": "8ed76de263951c0b5fa0b7cfca7f2991dacc86cc46ceb561ef6255746ceb6690",
+        "engine/src/ability/cost/handlers.rs": "f8831be5b2796839c9b22c83a82b832494a1cbeb94bbe20833baaeabf8bafd1e",
+        "engine/src/ability/effects/move/handlers.rs": "87d3def46472139f1d0e2d10efcd2ccf4be047f31634e5e13e2bf0025b05f5ed"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
+        "engine/tests/test_modules/integration/parser_e2e/parser_issues_e2e_part2_test.rs"
+      ],
+      "certified_at": "2026-12-11",
+      "note": "Anniversary2026 QA: real winning-live walks pin dynamic look=total_score+2 (score1->3, score2->4), pay/decline/unpayable cost branches by observable zones; parser_e2e Issue 8 pins parse incl combined 1+2."
     }
   }
 }
