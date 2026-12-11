@@ -283,12 +283,60 @@ modified.destination = Some(Zone::from_source_str(dest));
                 log::debug!("Direct position change failed: {}", e);
             } else {
                 gs.position_change_occurred_this_turn = true;
+                // Record the same movement evidence the executor swap
+                // paths record (position.rs swap: events BEFORE the
+                // movement trigger scan): PositionChangeEvents plus
+                // push_movement_event_typed (turn_area_movements etc.).
+                // Without either, area-move watchers on the MOVED
+                // member (idx542 Ria moved by Dia's debut) never fire —
+                // pce_match and tm_match both read these lists.
+                let cause_cid = gs.activating_card;
+                let mover_pid = gs
+                    .ability_queue
+                    .current_entry()
+                    .map(|e| e.player_id.clone())
+                    .unwrap_or_default();
                 if src_id != -1 {
-                    gs.record_card_movement(src_id);
+                    gs.position_change_events
+                        .push(crate::types::PositionChangeEvent {
+                            moved_card_id: src_id,
+                            old_position: src_idx.u8_count(),
+                            new_position: dst_idx.u8_count(),
+                            cause_card_id: cause_cid,
+                            cause_player_id: mover_pid.as_str().into(),
+                            effect_only: true,
+                        });
                 }
                 if tgt_id != -1 {
-                    gs.record_card_movement(tgt_id);
+                    gs.position_change_events
+                        .push(crate::types::PositionChangeEvent {
+                            moved_card_id: tgt_id,
+                            old_position: dst_idx.u8_count(),
+                            new_position: src_idx.u8_count(),
+                            cause_card_id: cause_cid,
+                            cause_player_id: mover_pid.as_str().into(),
+                            effect_only: true,
+                        });
                 }
+                for &cid in &[src_id, tgt_id] {
+                    if cid != -1 {
+                        gs.push_movement_event_typed(
+                            cid,
+                            crate::core::types::ZoneId::Stage,
+                            crate::core::types::ZoneId::Stage,
+                            cause_cid,
+                            &mover_pid,
+                            true,
+                        );
+                    }
+                }
+                log::debug!(
+                    "[APPLY_SELECTED_POS_CHANGE] src={} {}->{} tgt={} events recorded",
+                    src_id,
+                    src_idx,
+                    dst_idx,
+                    tgt_id
+                );
             }
         }
         gs.trigger_auto_abilities_for_movement_current();

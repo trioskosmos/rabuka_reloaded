@@ -2920,6 +2920,107 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: waited-self heart05 constant (switch on/off, off-stage, two-copy independence, real debut cost switching)."
+    },
+    "390": {
+      "card_no": "PL!HS-bp5-011-N",
+      "trigger": "登場",
+      "ir_hash": "7c1d716c97280dca80f72b3dc794fdd6dea9586bb54bfee77cf24f4b59ed3223",
+      "engine": {
+        "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/debut_one_pl_hs_bp5_011_n_test.rs",
+        "engine/tests/test_modules/jidou/debut_watch/bare_draw_and_zone_disjunction_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: bare debut draw 1 by identity (dedicated + disjunction files)."
+    },
+    "391": {
+      "card_no": "PL!HS-bp5-020-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "dccf7cd8393b4a29fecbc79b2d73929534bc8cf635c4026f58614540edd57c61",
+      "engine": {
+        "engine/src/ability/effects/score.rs": "57e95367805fc7e4c0c4f61b3aa968786a46c04040d424e34d4ed17539346932",
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/integration/full_round/live_each_time_victory_road_through_real_live_rounds_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: Birdcage score+1 at >=2 own Hasunosora cost>=10 members (0/1 qualifiers and mixed-cost negatives in victory-road file)."
+    },
+    "462": {
+      "card_no": "PL!N-bp5-014-N",
+      "trigger": "起動",
+      "ir_hash": "a07a9f034889af4c8e86058eb92fa58a849425940f25af5da9d496805a3b3b99",
+      "engine": {
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/kasumi_pay2_discard_recover_niji_live_test.rs",
+        "engine/tests/test_modules/effects/recover/to_hand/discard_cost_group_live_recovery_q209_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: EE+discard recover chosen Nijigasaki live; multi-pick, wrong-group and empty pools (dedicated + Q209 files); turn-limit in parity file."
+    },
+    "541": {
+      "card_no": "PL!S-bp5-111-P＋",
+      "trigger": "自動",
+      "ir_hash": "ff544d1ea6bdc9c21a3a7c43c00c33135fa7e8bfddeda867a09d9bb5896a046d",
+      "engine": {
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f",
+        "engine/src/ability/effects/change_state.rs": "3711956fcfa13fd4c8625d5d89ebe1cfafe8d9530548ff821c1c10a0de1ee4ab"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/rules/trigger_paths/sibling_abilities_on_one_card_interact_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: own area-move auto waits opp original-blade<=2 member (activation chain + empty-opponent negative in sibling file)."
+    },
+    "542": {
+      "card_no": "PL!S-bp5-222-P＋",
+      "trigger": "自動",
+      "ir_hash": "7cab096adeb63463a5b935c08241de72ab3e114fe0389793b549a69e53dc51d4",
+      "engine": {
+        "engine/src/ability/choice/position.rs": "a833c605ef5cc07a6f537a9b2cf90ceb08c6f7ed731ecd9186899059a0e2f139",
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/movement/ria_bp5_222_area_move_activate_energy_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: own area-move auto activates 2 energy via Dia debut swap of Ria (blade-branch no-move negative). ENGINE FIX: apply_selected_position_change now records PositionChangeEvents + movement events so moved-by-choice watchers fire."
     }
   }
 }

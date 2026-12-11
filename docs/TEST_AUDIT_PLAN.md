@@ -955,6 +955,20 @@ disjoint files). Inventory llcg-WIP-free; certification
 142/1097 (297–301; 298 certified only after the reviewer-refused
 prompted-path fixes landed and were pinned).
 
+**Cycle 128 result (2026-12-12):** Anniversary2026 idx 390, 391,
+462, 541, 542 (Rurino N debut draw, Birdcage, Kasumi N recovery,
+Seira/Ria area-move autos). ENGINE FIX: apply_selected_position_change
+(choice/position.rs) swapped members without recording
+PositionChangeEvents or movement events, so area-move watchers on a
+member moved by ANOTHER card's choice-driven position change (idx542
+Ria via Dia's debut) never fired. Now records both evidence lists
+before the movement trigger scan, mirroring the executor swap path.
+New Ria test (Dia debut swap -> +2 energy exactly; blade-branch
+no-move negative) — note drain_auto_ability_choices DECLINES autos
+and must not be used to settle a positive auto. Suite 5620/0;
+inventory llcg-WIP-free; certification 147/1097 (390/391/462/541 on
+existing thorough files, 542 new).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

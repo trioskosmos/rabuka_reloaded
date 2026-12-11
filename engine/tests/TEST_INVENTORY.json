@@ -1,14 +1,14 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-11T18:53:30.146550+00:00",
+  "generated_at": "2026-12-11T19:06:51.068021+00:00",
   "stats": {
     "total_cards": 2884,
     "cards_with_abilities": 1823,
     "total_abilities": 2355,
     "unique_abilities": 1097
   },
-  "n_files": 1256,
-  "n_tests": 5539,
+  "n_files": 1257,
+  "n_tests": 5541,
   "total_cards": 904,
   "covered_cards": 904,
   "abilities_on_covered": 1097,
@@ -1529,7 +1529,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 5539,
+  "n_test_fns_parsed": 5541,
   "abilities": [
     {
       "idx": 0,
@@ -14525,6 +14525,7 @@
         "engine/tests/test_modules/effects/position/area_move/group_only_debut_formation_move_subunit_gain_blades_test.rs",
         "engine/tests/test_modules/effects/position/area_move/self_control_position_change_test.rs",
         "engine/tests/test_modules/jidou/movement/live_start_waitroom_to_deck_top/live_start_stage_cost_ten_places_waitroom_lives_on_deck_top_test.rs",
+        "engine/tests/test_modules/jidou/movement/ria_bp5_222_area_move_activate_energy_test.rs",
         "engine/tests/test_modules/rules/conditions/general_procedure_qa_rulings_test.rs",
         "engine/tests/test_modules/rules/conditions/group_membership_series_vs_unit_characterization_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/sibling_abilities_on_one_card_interact_test.rs",
@@ -14562,7 +14563,7 @@
         "hs_pb1_003_debut_discards_feed_auto_gain",
         "hs_pb1_003_no_discard_no_auto_gain"
       ],
-      "covering_test_count": 60,
+      "covering_test_count": 62,
       "direct_tests": [
         "bp5_111_activation_chain_waits_low_blade_opponent",
         "bp5_111_activation_moves_to_saint_snow_area",
@@ -14589,10 +14590,12 @@
         "position_change_triggered_grant_blade_to_moved_members",
         "q139_under_energy_moves_with_member",
         "real_choice_flow_emits_offered_and_resolved",
+        "ria_area_move_activates_two_energy",
+        "ria_not_moved_no_energy_activation",
         "seira_area_move_wait_blocked_by_immunity",
         "you_live_start_debuted_saint_snow_member_gains_nothing"
       ],
-      "direct_test_count": 27,
+      "direct_test_count": 29,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -22746,7 +22749,8 @@
       "covering_files": [
         "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs",
         "engine/tests/test_modules/effects/choice/selection_filter/blade_option_exclude_self_pl_s_bp5_004_r_test.rs",
-        "engine/tests/test_modules/effects/look_select/reveal/mei_sp_bp5_007_per_group_look_test.rs"
+        "engine/tests/test_modules/effects/look_select/reveal/mei_sp_bp5_007_per_group_look_test.rs",
+        "engine/tests/test_modules/jidou/movement/ria_bp5_222_area_move_activate_energy_test.rs"
       ],
       "covering_tests": [
         "bouken_gain_ability_draws_on_live_success",
@@ -22762,9 +22766,11 @@
         "mei_pay_looks_five_takes_one_per_group_up_to_three",
         "mei_per_group_blocks_second_aqours_across_prompts",
         "pl_s_bp5_004_r_blade_option_no_other_aqours_skips_target_choice",
-        "pl_s_bp5_004_r_blade_option_selects_one_other_aqours_member"
+        "pl_s_bp5_004_r_blade_option_selects_one_other_aqours_member",
+        "ria_area_move_activates_two_energy",
+        "ria_not_moved_no_energy_activation"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 16,
       "direct_tests": [
         "dia_choose_blade",
         "dia_position_change_no_saintsnow_skips_gracefully",
@@ -22774,9 +22780,11 @@
         "mei_pay_looks_five_takes_one_per_group_up_to_three",
         "mei_per_group_blocks_second_aqours_across_prompts",
         "pl_s_bp5_004_r_blade_option_no_other_aqours_skips_target_choice",
-        "pl_s_bp5_004_r_blade_option_selects_one_other_aqours_member"
+        "pl_s_bp5_004_r_blade_option_selects_one_other_aqours_member",
+        "ria_area_move_activates_two_energy",
+        "ria_not_moved_no_energy_activation"
       ],
-      "direct_test_count": 9,
+      "direct_test_count": 11,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45375,6 +45383,7 @@
         "engine/tests/test_modules/effects/choice/per_card/conditional_choice_options_execution_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
         "engine/tests/test_modules/jidou/movement/live_start_waitroom_to_deck_top/live_start_stage_cost_ten_places_waitroom_lives_on_deck_top_test.rs",
+        "engine/tests/test_modules/jidou/movement/ria_bp5_222_area_move_activate_energy_test.rs",
         "engine/tests/test_modules/rules/trigger_paths/sibling_abilities_on_one_card_interact_test.rs"
       ],
       "covering_tests": [
@@ -45409,7 +45418,7 @@
         "only_selects_matching_live_cards",
         "optional_can_skip"
       ],
-      "covering_test_count": 39,
+      "covering_test_count": 41,
       "direct_tests": [
         "bp5_111_activation_moves_to_saint_snow_area",
         "can_select_2_of_4_available",
@@ -45422,9 +45431,11 @@
         "only_selects_matching_live_cards",
         "optional_can_skip",
         "real_choice_flow_emits_offered_and_resolved",
+        "ria_area_move_activates_two_energy",
+        "ria_not_moved_no_energy_activation",
         "you_live_start_debuted_saint_snow_member_gains_nothing"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
