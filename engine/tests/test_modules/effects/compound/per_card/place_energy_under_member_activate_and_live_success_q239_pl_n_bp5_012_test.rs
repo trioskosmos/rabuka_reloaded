@@ -128,7 +128,7 @@ fn ranju_activate_places_one_energy_under_draws_one_gains_heart01() {
 }
 
 #[test]
-fn ranju_activate_no_energy_still_gives_draw_and_heart() {
+fn ranju_activate_no_energy_refused_no_draw_no_heart() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let card = game.id("PL!N-bp5-012-R+");
@@ -140,7 +140,16 @@ fn ranju_activate_no_energy_still_gives_draw_and_heart() {
 
     let hand_before = game.state.player1.hand.cards.len();
 
-    game.activate_ability(card);
+    // The place-energy-under cost is mandatory (9.4.2.3/Q56 full
+    // payment): with an empty energy zone the activation is refused
+    // outright — no under placement, no draw, no heart01. (This test
+    // previously enshrined the lenient charge-nothing behavior; the
+    // PlaceEnergyUnderMember validation arm now refuses it.)
+    let result = game.try_activate_ability(card);
+    assert!(
+        result.is_err(),
+        "empty energy zone: mandatory place-under cost cannot be paid, activation refused (got {result:?})"
+    );
 
     assert_eq!(
         game.state
@@ -149,18 +158,18 @@ fn ranju_activate_no_energy_still_gives_draw_and_heart() {
             .get_under_cards(MemberArea::Center)
             .len(),
         0,
-        "no energy to place under"
+        "no energy placed under"
     );
     assert_eq!(
         game.state.player1.hand.cards.len(),
-        hand_before + 1,
-        "draw happens even without energy"
+        hand_before,
+        "no draw when the cost cannot be paid"
     );
     let heart = game
         .state
         .mods
         .get_heart_modifier(card, HeartColor::Heart01);
-    assert_eq!(heart, 1, "heart01 granted even without energy cost");
+    assert_eq!(heart, 0, "no heart01 granted when activation is refused");
 }
 
 #[test]
@@ -563,5 +572,114 @@ fn ranju_activate_then_live_success_uses_accumulated_under() {
         game.state.player1.energy_deck.cards.len(),
         energy_deck_before - 2,
         "2 from deck (1 under + 1)"
+    );
+}
+
+/// Score LESS-THAN negative: P1 succeeds with score 1, P2 with
+/// score 2 — own total is NOT higher, so nothing is placed. (The
+/// tied 1v1 case is pinned by
+/// `ranju_live_success_condition_not_met_when_scores_tied`.)
+#[test]
+fn ranju_live_success_score_less_than_opponent_no_move() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let card = game.id("PL!N-bp5-012-R＋");
+    let live1 = game.id("PL!-sd1-019-SD"); // score 1
+    let live2 = game.id("PL!-sd1-020-SD"); // score 2
+    let filler = game.id("PL!-sd1-010-SD");
+    let member = game.id("PL!-sd1-001-SD");
+    let member_copy2 = game.new_id("PL!-sd1-001-SD");
+    game.state.player1.stage.stage = [member, card, member_copy2];
+    // P2: three distinct sd1-001 copies supply sd1-020's need.
+    let p2_member_b = game.new_id("PL!-sd1-001-SD");
+    let p2_member_c = game.new_id("PL!-sd1-001-SD");
+    let p2_member_a = game.new_id("PL!-sd1-001-SD");
+    assert!(
+        p2_member_a != p2_member_b && p2_member_b != p2_member_c && p2_member_a != p2_member_c,
+        "distinct P2 instances (no cross-player aliasing)"
+    );
+    game.state.player2.stage.stage = [p2_member_a, p2_member_b, p2_member_c];
+    game.state.player1.hand.cards.push(live1);
+    game.state.player2.hand.cards.push(live2);
+    place_under_energy(&mut game, MemberArea::Center, 2);
+
+    let energy = game.id("LL-E-001-SD");
+    for _ in 0..10 {
+        game.state.player1.energy_deck.cards.push(energy);
+    }
+    fill_decks(&mut game, filler);
+    game.give_energy(5);
+
+    let energy_deck_before = game.state.player1.energy_deck.cards.len();
+    let energy_zone_before = game.state.player1.energy_zone.cards.len();
+
+    run_live_flow_both(&mut game, live1, live2);
+
+    assert!(
+        game.state.p1_live_success_this_turn && game.state.p2_live_success_this_turn,
+        "precondition: BOTH lives succeeded (1 vs 2), so the score comparison is the only gate"
+    );
+    assert_eq!(
+        game.state.player1.energy_deck.cards.len(),
+        energy_deck_before,
+        "own score 1 < opponent 2: condition not met, deck untouched"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.cards.len(),
+        energy_zone_before,
+        "and nothing placed into the zone"
+    );
+}
+
+/// WAIT placement, asserted directly: the placed energies enter the
+/// zone in WAIT state — the wait pool (zone len − active count)
+/// grows by exactly the placed count, and nothing goes under the
+/// member (under count unchanged).
+#[test]
+fn ranju_live_success_places_wait_energy_not_under() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+    let card = game.id("PL!N-bp5-012-R＋");
+    let live_card = game.id("PL!-sd1-019-SD");
+    let filler = game.id("PL!-sd1-010-SD");
+    let member = game.id("PL!-sd1-001-SD");
+    let member_copy2 = game.new_id("PL!-sd1-001-SD");
+    game.state.player1.stage.stage = [member, card, member_copy2];
+    place_under_energy(&mut game, MemberArea::Center, 2);
+
+    let energy = game.id("LL-E-001-SD");
+    for _ in 0..10 {
+        game.state.player1.energy_deck.cards.push(energy);
+    }
+    game.state.player1.hand.cards.push(live_card);
+    fill_decks(&mut game, filler);
+    game.give_energy(5);
+
+    let wait_before = game.state.player1.energy_zone.cards.len() as i32
+        - game.state.player1.energy_zone.active_count() as i32;
+    let under_before = game
+        .state
+        .player1
+        .stage
+        .get_under_cards(MemberArea::Center)
+        .len();
+
+    run_live_flow(&mut game, live_card);
+
+    let wait_after = game.state.player1.energy_zone.cards.len() as i32
+        - game.state.player1.energy_zone.active_count() as i32;
+    assert_eq!(
+        wait_after - wait_before,
+        3,
+        "2 under + 1 = 3 energies placed in WAIT state (wait pool grew by exactly 3)"
+    );
+    assert_eq!(
+        game.state
+            .player1
+            .stage
+            .get_under_cards(MemberArea::Center)
+            .len(),
+        under_before,
+        "placed energies go to the zone, NOT under the member"
     );
 }

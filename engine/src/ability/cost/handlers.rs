@@ -448,6 +448,32 @@ impl AbilityResolver {
                 }
                 Ok(())
             }
+            // 「エナジー置き場にあるエナジー1枚をこのメンバーの下に置く」
+            // costs are mandatory payments of energy-zone cards. Without
+            // this arm the leaf defaulted to Ok: an empty energy zone
+            // still activated (idx 105 Lanzhu tested draw+heart for
+            // free), violating full payment (9.4.2.3/Q56). All six
+            // corpus place-under costs are mandatory, so no optional
+            // shape is gated off here.
+            ActionType::PlaceEnergyUnderMember => {
+                let count = cost.count.unwrap_or(1) as usize;
+                let target_str = cost.target.as_deref().unwrap_or("self");
+                let player = resolve_cost_player(gs, target_str, activating_card);
+                let available = player.energy_zone.cards.len();
+                log::debug!(
+                    "[COST_VALIDATE] place_energy_under count={} available={} verdict={}",
+                    count,
+                    available,
+                    if available < count { "unpayable" } else { "payable" }
+                );
+                if available < count {
+                    return Err(format!(
+                        "Not enough energy cards to place under: need {}, have {}",
+                        count, available
+                    ));
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     }

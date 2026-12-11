@@ -764,6 +764,28 @@ llcg-WIP-free; certification 79/1097 (63–68 added after read-only
 batch review CERTIFY; per-card live_end expiry for 63/68 rests on
 the generic temporary-effect path, pinned elsewhere).
 
+**Cycle 117 result (2026-12-12):** Anniversary2026 idx 69, 101–106
+(Izumi bp5-008; Ayumu bp5-001; Ai bp5-005; Setsuna bp5-007 ab#0/#1;
+Lanzhu bp5-012 ab#0/#1). Two ENGINE FIXES from discriminating
+fixtures: (1) place-energy-under costs had no validation arm — an
+empty energy zone activated for free (draw+heart01); mandatory
+arm added in cost/handlers.rs (all six corpus place-under costs
+mandatory), Ranju+Emma lenient tests updated to refusal. (2)
+Bare unit=types revealed conditions (Ayumu tier-2 elliptical
+「6種類以上」) counted CARDS not colours — engine bare-types now
+counts distinct blade colours incl BAll, and the parser appends
+"b_all" to heart_colors for icon_all type enumerations (regen
+golden diff = exactly that one entry). New/strengthened tests:
+Izumi sequential-cost look (option-count pins), Ayumu REAL yell
+tiers (3-colour, 6-colour, 6-cards/5-colours red→green, 5+b_all),
+Ai baton boundaries (cost10 pass/cost9 fail/wrong-group/non-baton),
+Setsuna equal-nonzero 1=1 + idx104 exact surplus pair, Lanzhu
+score-less-than negative + direct WAIT-pool assertion. Suite
+5497/0; inventory llcg-WIP-free; certification 86/1097 (69,101–106
+added after read-only batch review; reviewer-flagged residuals
+accepted: idx101 opponent-reveal scope + expiry via generic
+paths, idx102 P2-side watcher scoping).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

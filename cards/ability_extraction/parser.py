@@ -3097,6 +3097,16 @@ def _enrich_card_count_condition(result, text):
         del result["heart_colors"]
     # Heart source: blade (ブレードハート) vs base (default)
     _infer_heart_source(result, text)
+    # Type enumerations that list {{icon_all}} count ALL as one of the
+    # types (idx 101 Ayumu: 「…{{icon_all}}のうち、3種類以上」). _heart_ids
+    # only reads heart_NN icons, so the ALL entry must be appended
+    # explicitly: "b_all" for blade-sourced conditions (the BAll blade
+    # type), "all" for base-sourced ones.
+    if result.get("unit") == "types" and "icon_all" in text:
+        hc = result.get("heart_colors") or []
+        all_entry = "b_all" if result.get("heart_source") == "blade" else "all"
+        if all_entry not in hc:
+            result["heart_colors"] = hc + [all_entry]
     # A blade-heart ICON immediately followed by 「を持つ」 is a check on the
     # card's BLADE hearts, not on its base-heart pool. `card_matches_heart_colors`
     # reads `base_heart`, so leaving `b_heart05` in the plain `heart_colors`

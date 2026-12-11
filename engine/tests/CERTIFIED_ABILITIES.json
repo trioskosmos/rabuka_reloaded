@@ -1644,6 +1644,151 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: same-group candidate pool pinned via filtered_indices, cross-unit group-vs-unit, decline branch heart01 none. Live-end expiry via generic path."
+    },
+    "69": {
+      "card_no": "PL!HS-bp5-008-R",
+      "trigger": "登場",
+      "ir_hash": "58a95ec3f3b44d53f07481b8d8afd56d2605e1c6d9f7a3f30250112d1aeb850b",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "6cec942a8745d1b1f1bf3fd4fb569ddf5816596f64b7c6b1fc27293cb643495d",
+        "engine/src/ability/effects/dispatch.rs": "8fd03bab026be983651ccb8f56d92024d404d08cdc2830fb27a4bae1a75e4854",
+        "engine/src/ability/cost/handlers.rs": "c7e31d787ed20ac8845649f7e0bd71d9a13dea5eb657e5aa2831d9ec0ac77652"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/reveal/izumi_bp5_008_sequential_cost_look_five_test.rs",
+        "engine/tests/test_modules/effects/look_select/reveal/sequential_cost_look_five_take_cost9_member_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real debut sequential optional wait+discard cost, look5 take cost>=9 Hasunosora revealed (exactly 1 option among bound/group distractors), decline skips all, below-bound Hasunosora not selectable."
+    },
+    "101": {
+      "card_no": "PL!N-bp5-001-R＋",
+      "trigger": "自動",
+      "ir_hash": "4d620d0589d73ce857644a8fcd87b94356f08c277c794eed8fea6c7dad708006",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4",
+        "engine/src/ability/condition/card.rs": "d4d6bae3639444df558bed769240dfefcb064c831c55a51740dcb63a6ecfcd27",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/ayumu_bp5_001_real_yell_blade_types_test.rs",
+        "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/distinct_blade_heart_types_three_and_six_gain_heart01_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real yell tiers 3-colour heart01-only / 6-colour both / 6-cards-5-colours heart01-only / 5colours+b_all both. Engine+parser fixes: bare types conditions count distinct blade colours (incl BAll), parser appends b_all for icon_all type enumerations."
+    },
+    "102": {
+      "card_no": "PL!N-bp5-005-R＋",
+      "trigger": "自動",
+      "ir_hash": "62b73113e624049b74640bf71554f8b9631288880e1cd77f5fd0837b85e44293",
+      "engine": {
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f",
+        "engine/src/turn/phases.rs": "6ef18cc3408ec9e6e9082c619578c9220fb30dd5cfb6bd27178d5bcdbb8fa992"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/rules/trigger_paths/zone_change_gate_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: baton newcomer tiers cost15 full / cost13,10 energy-only / cost9 nothing / blade-heart nothing / wrong-group nothing / non-baton departure nothing, all real baton plays."
+    },
+    "103": {
+      "card_no": "PL!N-bp5-007-R＋",
+      "trigger": "ライブ開始時",
+      "ir_hash": "7224010ab70f638179c1d990fe271df47185a855f4570a19d65b79e68a9d3250",
+      "engine": {
+        "engine/src/ability/effects/resource.rs": "aae3f47b07756156c7ae1308f49e94506b25e4fa6a78773a9748651af3ca91e0",
+        "engine/src/ability/condition/location.rs": "006774cedadfef9adee13a55215a4cb7622cb60c09c1be3fcafa1ec0a43f1238"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: equal success-zone counts 0=0 and 1=1 grant heart02x2 (all rarities), unequal grants nothing."
+    },
+    "104": {
+      "card_no": "PL!N-bp5-007-R＋",
+      "trigger": "ライブ成功時",
+      "ir_hash": "70fc5da481e6943ee453ba45c10cd0238fa56940a79516719c09c547c2fd7608",
+      "engine": {
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4",
+        "engine/src/ability/effects/dispatch.rs": "8fd03bab026be983651ccb8f56d92024d404d08cdc2830fb27a4bae1a75e4854"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: surplus>=1 exact draw-2-by-identity/discard-chosen pins on real octet walks; surplus==0 exact-fit draws nothing (ab#0 contamination blocked via unequal zones)."
+    },
+    "105": {
+      "card_no": "PL!N-bp5-012-R＋",
+      "trigger": "起動",
+      "ir_hash": "c7bc8746afd7047c171bff040f2c744b274be86d76e8b489fb1fc7afe91a235f",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "c7e31d787ed20ac8845649f7e0bd71d9a13dea5eb657e5aa2831d9ec0ac77652",
+        "engine/src/ability/effects/energy.rs": "01cd904cc4769831b14f82cce85034dfedaffbb0546a773a6b38711f130e2ec7"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/per_card/place_energy_under_member_activate_and_live_success_q239_pl_n_bp5_012_test.rs",
+        "engine/tests/test_modules/effects/compound/sequential_effects/place_energy_under_self_then_draw_and_gain_heart_pl_n_bp5_012_r_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: place-energy-under cost pays/draws/heart01, use_limit, position-follow; ENGINE FIX mandatory place-under validation arm (empty zone now refuses instead of free draw+heart, Emma lenient test updated)."
+    },
+    "106": {
+      "card_no": "PL!N-bp5-012-R＋",
+      "trigger": "ライブ成功時",
+      "ir_hash": "92a86a85457395145d402aa49b5e7365653bb091f252c77f4c9df30cec2270b6",
+      "engine": {
+        "engine/src/ability/effects/energy.rs": "01cd904cc4769831b14f82cce85034dfedaffbb0546a773a6b38711f130e2ec7",
+        "engine/src/ability/condition/comparison.rs": "8638f45809c6395563a4c1a642404324dad0436d28272678550a9bda9ca8f54a"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/per_card/place_energy_under_member_activate_and_live_success_q239_pl_n_bp5_012_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: score>opp places under+1 WAIT energy from deck (scaling 0/3/5, accumulate), tied and less-than negatives, empty-deck, direct WAIT-pool assertion."
     }
   }
 }

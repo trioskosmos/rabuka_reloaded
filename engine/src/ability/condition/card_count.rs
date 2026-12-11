@@ -90,12 +90,26 @@ impl<'a> ConditionContext<'a> {
                 // Same 「自分の」 scope as evaluate_location_condition: the pool
                 // holds both performers' yell reveals, tagged by seat.
                 let scoped = self.revealed_cards_scoped(condition);
-                if condition.get_unit() == Some("types") && !hc.is_empty() {
-                    let required_colors: Vec<crate::card::HeartColor> = hc
-                        .iter()
-                        .map(|s| crate::card::parse_heart_color(s))
-                        .collect();
-                    let is_blade = condition.get_heart_source() == Some("blade");
+                if condition.get_unit() == Some("types") {
+                    // Elliptical tier conditions (idx 101 Ayumu ab#0 tier 2:
+                    // 「6種類以上ある場合」) carry unit=types with NO
+                    // heart_colors/heart_source of their own — the printed
+                    // clause enumerates the six blade colours in the
+                    // preceding tier. Counting revealed CARDS instead
+                    // (the old count_filtered fallthrough) granted the
+                    // tier-2 bonus at 6 cards / 5 colours. Bare types in
+                    // the revealed zone therefore defaults to the six
+                    // blade colours, matching the printed enumeration.
+                    let bare_types = hc.is_empty();
+                    let required_colors: Vec<crate::card::HeartColor> = if bare_types {
+                        use crate::card::HeartColor::*;
+                        vec![Heart01, Heart02, Heart03, Heart04, Heart05, Heart06, BAll]
+                    } else {
+                        hc.iter()
+                            .map(|s| crate::card::parse_heart_color(s))
+                            .collect()
+                    };
+                    let is_blade = bare_types || condition.get_heart_source() == Some("blade");
                     let actual = self.count_distinct_heart_types(
                         &scoped,
                         &required_colors,

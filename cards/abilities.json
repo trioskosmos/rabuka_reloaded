@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-10T11:22:13.268070",
+  "generated_at": "2026-12-12T00:40:04.439207",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "5c842d37",
+  "engine_commit": "2fabc9ba",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -4457,7 +4457,8 @@
                 "heart03",
                 "heart04",
                 "heart05",
-                "heart06"
+                "heart06",
+                "b_all"
               ],
               "heart_source": "blade"
             },

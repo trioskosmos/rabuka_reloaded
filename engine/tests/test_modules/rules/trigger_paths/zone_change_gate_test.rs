@@ -469,3 +469,200 @@ fn miyamiya_baton_touch_blade_heart_newcomer_nothing() {
         "no draw either — only the normal play happened"
     );
 }
+
+/// Exact lower edge of 「コスト10以上」: a cost-10 blade-heartless
+/// Nijigasaki newcomer clears the gate (energy only, no draw).
+/// (bp3-009 vs bp4-009 is the same character transposed — bp4-009
+/// PRINTS b_heart06, bp3-009 does not; identity pinned.)
+#[test]
+fn miyamiya_baton_touch_cost10_newcomer_energy_only() {
+    let db = load_real_database();
+    let mut g = TestGame::new(db);
+    let ai = g.id(MIYAMIYA);
+    let newcomer = g.id("PL!N-bp3-009-P");
+    g.assert_card_identity(newcomer, "PL!N-bp3-009-P");
+    assert_eq!(
+        g.state.card_database.get_card(newcomer).unwrap().cost,
+        Some(10),
+        "precondition: newcomer cost is exactly the printed bound"
+    );
+    assert!(
+        g.state
+            .card_database
+            .get_card(newcomer)
+            .unwrap()
+            .blade_heart
+            .is_none(),
+        "precondition: bp3-009 prints NO blade heart (bp4-009 does)"
+    );
+    let filler = g.id("PL!-sd1-010-SD");
+
+    g.state.player1.stage.stage[1] = ai;
+    fill_decks(&mut g, filler);
+    g.state.player1.hand.cards.push(newcomer);
+    g.give_energy(25);
+    g.state.player1.energy_zone.set_active_count(20);
+
+    let active_before = g.state.player1.energy_zone.active_count();
+    let hand_before = g.state.player1.hand.cards.len();
+
+    g.play_to_stage_baton(newcomer, rabuka_engine::zones::MemberArea::Center);
+    g.drain_choices();
+
+    let ai_cost = i32::from(g.state.card_database.get_card(ai).unwrap().cost.unwrap());
+    let nc_cost = i32::from(g.state.card_database.get_card(newcomer).unwrap().cost.unwrap());
+    assert_eq!(
+        i32::from(g.state.player1.energy_zone.active_count()),
+        i32::from(active_before) - (nc_cost - ai_cost) + 2,
+        "cost exactly 10 clears the >=10 gate: activate 2 energy"
+    );
+    assert_eq!(
+        g.state.player1.hand.cards.len(),
+        hand_before - 1,
+        "below cost 15: no draw"
+    );
+}
+
+/// Just below the edge: a cost-9 blade-heartless Nijigasaki newcomer
+/// does NOT clear 「コスト10以上」 — nothing fires.
+#[test]
+fn miyamiya_baton_touch_cost9_newcomer_nothing() {
+    let db = load_real_database();
+    let mut g = TestGame::new(db);
+    let ai = g.id(MIYAMIYA);
+    let newcomer = g.id("PL!N-bp1-001-R");
+    g.assert_card_identity(newcomer, "PL!N-bp1-001-R");
+    assert_eq!(
+        g.state.card_database.get_card(newcomer).unwrap().cost,
+        Some(9),
+        "precondition: newcomer sits one below the bound"
+    );
+    assert!(
+        g.state
+            .card_database
+            .get_card(newcomer)
+            .unwrap()
+            .blade_heart
+            .is_none(),
+        "precondition: cost-9 newcomer prints no blade heart"
+    );
+    let filler = g.id("PL!-sd1-010-SD");
+
+    g.state.player1.stage.stage[1] = ai;
+    fill_decks(&mut g, filler);
+    g.state.player1.hand.cards.push(newcomer);
+    g.give_energy(25);
+    g.state.player1.energy_zone.set_active_count(20);
+
+    let active_before = g.state.player1.energy_zone.active_count();
+    let hand_before = g.state.player1.hand.cards.len();
+
+    g.play_to_stage_baton(newcomer, rabuka_engine::zones::MemberArea::Center);
+    g.drain_choices();
+
+    let ai_cost = i32::from(g.state.card_database.get_card(ai).unwrap().cost.unwrap());
+    let nc_cost = i32::from(g.state.card_database.get_card(newcomer).unwrap().cost.unwrap());
+    assert_eq!(
+        i32::from(g.state.player1.energy_zone.active_count()),
+        i32::from(active_before) - (nc_cost - ai_cost),
+        "cost 9 < 10: no energy activation — only the net baton cost was paid"
+    );
+    assert_eq!(
+        g.state.player1.hand.cards.len(),
+        hand_before - 1,
+        "no draw either"
+    );
+}
+
+/// Wrong group: a cost-15 blade-heartless NON-Nijigasaki newcomer
+/// baton-replaces Ai — the 『虹ヶ咲』 leg of the condition fails, so
+/// nothing fires despite cost and blade-heart legs passing.
+#[test]
+fn miyamiya_baton_touch_wrong_group_newcomer_nothing() {
+    let db = load_real_database();
+    let mut g = TestGame::new(db);
+    let ai = g.id(MIYAMIYA);
+    // Aqours 黒澤ダイヤ cost 11, blade-heartless, and her only ability
+    // is a yell watcher — no debut effect can muddy the hand count.
+    let newcomer = g.id("PL!S-bp2-004-R");
+    g.assert_card_identity(newcomer, "PL!S-bp2-004-R");
+    assert_eq!(
+        g.state.card_database.get_card(newcomer).unwrap().cost,
+        Some(11),
+        "precondition: wrong-group newcomer clears the cost bound"
+    );
+    assert!(
+        g.state
+            .card_database
+            .get_card(newcomer)
+            .unwrap()
+            .blade_heart
+            .is_none(),
+        "precondition: wrong-group newcomer prints no blade heart"
+    );
+    let filler = g.id("PL!-sd1-010-SD");
+
+    g.state.player1.stage.stage[1] = ai;
+    fill_decks(&mut g, filler);
+    g.state.player1.hand.cards.push(newcomer);
+    g.give_energy(25);
+    g.state.player1.energy_zone.set_active_count(20);
+
+    let active_before = g.state.player1.energy_zone.active_count();
+    let hand_before = g.state.player1.hand.cards.len();
+
+    g.play_to_stage_baton(newcomer, rabuka_engine::zones::MemberArea::Center);
+    g.drain_choices();
+
+    let ai_cost = i32::from(g.state.card_database.get_card(ai).unwrap().cost.unwrap());
+    let nc_cost = i32::from(g.state.card_database.get_card(newcomer).unwrap().cost.unwrap());
+    assert_eq!(
+        i32::from(g.state.player1.energy_zone.active_count()),
+        i32::from(active_before) - (nc_cost - ai_cost),
+        "non-Nijigasaki newcomer: no energy activation"
+    );
+    assert_eq!(
+        g.state.player1.hand.cards.len(),
+        hand_before - 1,
+        "and no draw"
+    );
+}
+
+/// Non-baton departure: Ai leaves stage→waitroom WITHOUT a baton
+/// touch (no arriving newcomer recorded) — the baton leg fails and
+/// nothing fires, even though the zone change itself is real.
+#[test]
+fn miyamiya_non_baton_departure_nothing() {
+    let db = load_real_database();
+    let mut g = TestGame::new(db);
+    let ai = g.id(MIYAMIYA);
+    g.assert_card_identity(ai, MIYAMIYA);
+    let filler = g.id("PL!-sd1-010-SD");
+
+    g.state.player1.stage.stage[1] = ai;
+    fill_decks(&mut g, filler);
+    g.give_energy(10);
+    g.state.player1.energy_zone.set_active_count(5);
+    let hand_before = g.state.player1.hand.cards.len();
+
+    // Real zone change with NO baton record: stage -> waitroom.
+    g.state.player1.stage.stage[1] = -1;
+    g.state.player1.waitroom.cards.push(ai);
+    g.state.set_recently_moved_cards(vec![ai]);
+    g.state.recently_moved_from_zone = Some("stage".to_string());
+    let pid = g.state.player1.id.clone();
+    rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
+    g.state.process_pending_auto_abilities(&pid);
+    g.drain_choices();
+
+    assert_eq!(
+        g.state.player1.energy_zone.active_count(),
+        5,
+        "no baton touch recorded: the 2-energy activation must not fire"
+    );
+    assert_eq!(
+        g.state.player1.hand.cards.len(),
+        hand_before,
+        "and no draw"
+    );
+}

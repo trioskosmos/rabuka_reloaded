@@ -147,7 +147,10 @@ fn emma_bp5_q215_only_wait_energy_available() {
     );
 }
 
-/// Zero energy in zone → cost cannot be paid → ability fails silently.
+/// Zero energy in zone → mandatory place-under cost unpayable →
+/// activation refused outright (9.4.2.3/Q56 full payment; the
+/// PlaceEnergyUnderMember validation arm). Previously this test
+/// enshrined the lenient "cost succeeds with 0 placed" behavior.
 #[test]
 fn emma_bp5_q215_no_energy_cost_fails_gracefully() {
     let db = load_real_database();
@@ -162,10 +165,9 @@ fn emma_bp5_q215_no_energy_cost_fails_gracefully() {
     // No energy given
 
     let result = game.try_activate_ability(emma);
-    // Cost succeeds (place 0 energy under member), effect fails silently
     assert!(
-        result.is_ok(),
-        "Activation with 0 energy should not panic/crash"
+        result.is_err(),
+        "empty energy zone: mandatory place-under cost refused, got {result:?}"
     );
     // State unchanged — no energy to remove, no cards moved
     assert_eq!(
