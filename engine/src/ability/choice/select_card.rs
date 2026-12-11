@@ -1112,6 +1112,41 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
                             _ => (0..gs.looked_at_cards.len()).collect(),
                         }
                     };
+                    // Per-group cap: exclude series already taken up to
+                    // max_per_group in earlier answers of this look.
+                    let mpg = match context {
+                        ExecutionContext::LookAndSelect {
+                            step: LookAndSelectStep::Select { max_per_group, .. },
+                        } => *max_per_group,
+                        _ => None,
+                    };
+                    let remaining_indices: Vec<usize> = if let Some(mpg) = mpg {
+                        let card_db = &gs.card_database;
+                        remaining_indices
+                            .into_iter()
+                            .filter(|&i| {
+                                let Some(cid) = gs.looked_at_cards.get(i) else {
+                                    return false;
+                                };
+                                let Some(card) = card_db.get_card(*cid) else {
+                                    return false;
+                                };
+                                if card.series.is_empty() {
+                                    return true;
+                                }
+                                let taken_series = self
+                                    .carried
+                                    .looked_at_taken_series
+                                    .iter()
+                                    .find(|(s, _)| *s == card.series.to_string())
+                                    .map(|(_, n)| *n)
+                                    .unwrap_or(0);
+                                taken_series < mpg
+                            })
+                            .collect()
+                    } else {
+                        remaining_indices
+                    };
                     if !remaining_indices.is_empty() {
                         let remaining_max = (max_count - taken).min(remaining_indices.len());
                         self.capture_choice_owner();

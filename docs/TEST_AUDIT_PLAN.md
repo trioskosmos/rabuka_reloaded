@@ -888,6 +888,21 @@ WIP green this run too); inventory llcg-WIP-free; certification
 122/1097 (225–227, 233–235 added; 219 re-stamped for the
 comparison.rs change; 226 added with both fixes noted).
 
+**Cycle 124 result (2026-12-12):** Anniversary2026 idx 237–239,
+250–252 (Mari bp5-008, Ruby bp5-009, You bp5-014, Kinako SP-bp5-006,
+Mei SP-bp5-007, Shiki SP-bp5-008). ENGINE FIX: look-and-select
+per-group caps were validated per answer-batch only, so answering
+one card per prompt walked past 「各グループ名につき1枚ずつ」 —
+cumulative per-series tally now carried across re-prompts
+(validation seeded at both re-prompt sites; Mei second-Aqours
+blocked across prompts). Tests: Mari opponent-surplus constant
+(snapshot-staged, revoke), Ruby upgraded to real debuts + whiff
+branch (paid, no Saint Snow, no blades) + decoy, Kinako mill-3
+swap/empty moves, Mei per-group + decline, Shiki cost-leg
+(exact-9 and below-bound Liella, option-count pins). Suite
+5597/0; inventory llcg-WIP-free; certification 128/1097
+(237–239, 250–252 after read-only batch review).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

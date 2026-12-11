@@ -811,10 +811,15 @@ pub fn execute_selected_cards_from_zone(
 
         let looked_at = &mut gs.looked_at_cards;
 
-        // Validate per-group constraint before removing cards
+        // Validate per-group constraint before removing cards.
+        // Seeded from the cumulative tally so repeated one-at-a-time
+        // answers cannot walk past the cap (idx 251 Mei per-group).
         if let Some(mpg) = max_per_group {
             let card_db = &gs.card_database;
             let mut group_counts: HashMap<String, u8> = HashMap::default();
+            for (series, taken) in &self.carried.looked_at_taken_series {
+                group_counts.insert(series.clone(), *taken);
+            }
             for &idx in indices {
                 if idx < looked_at.len() {
                     let cid = looked_at[idx];
@@ -857,6 +862,27 @@ pub fn execute_selected_cards_from_zone(
         // AFTER the cost-limit retain: a card the filter rejects was never taken,
         // so it must not count against the printed cap.
         let selected_count = selected_cards.len();
+        // Cumulative per-series tally for max_per_group re-prompts:
+        // only cards actually taken (post-retain) count.
+        if max_per_group.is_some() {
+            let card_db = &gs.card_database;
+            for &cid in &selected_cards {
+                if let Some(card) = card_db.get_card(cid) {
+                    if !card.series.is_empty() {
+                        let key = card.series.to_string();
+                        match self
+                            .carried
+                            .looked_at_taken_series
+                            .iter_mut()
+                            .find(|(s, _)| *s == key)
+                        {
+                            Some((_, n)) => *n = n.saturating_add(1),
+                            None => self.carried.looked_at_taken_series.push((key, 1)),
+                        }
+                    }
+                }
+            }
+        }
         // 「2枚まで」 bounds the TOTAL this look hands over across every repeated
         // answer. Measuring each answer on its own let a player who picked one card
         // at a time walk past the cap. Counted here (before any early return) so
@@ -1009,6 +1035,35 @@ pub fn execute_selected_cards_from_zone(
                     .collect(),
                 _ => (0..remaining_cards.len()).collect(),
             }
+        };
+        // Per-group cap: series already taken up to max_per_group in
+        // earlier answers are no longer offerable.
+        let remaining_indices: Vec<usize> = if let Some(mpg) = max_per_group {
+            let card_db = &gs.card_database;
+            remaining_indices
+                .into_iter()
+                .filter(|&i| {
+                    let Some(cid) = remaining_cards.get(i) else {
+                        return false;
+                    };
+                    let Some(card) = card_db.get_card(*cid) else {
+                        return false;
+                    };
+                    if card.series.is_empty() {
+                        return true;
+                    }
+                    let taken = self
+                        .carried
+                        .looked_at_taken_series
+                        .iter()
+                        .find(|(s, _)| *s == card.series.to_string())
+                        .map(|(_, n)| *n)
+                        .unwrap_or(0);
+                    taken < mpg
+                })
+                .collect()
+        } else {
+            remaining_indices
         };
 
         if selected_count > 0

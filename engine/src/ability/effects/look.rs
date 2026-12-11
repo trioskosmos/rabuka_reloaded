@@ -161,6 +161,7 @@ impl AbilityResolver {
         // are built elsewhere (move/mod.rs) and would otherwise inherit the
         // previous look's tally.
         self.carried.looked_at_taken = 0;
+        self.carried.looked_at_taken_series.clear();
 
         let card_db = &gs.card_database;
         let total_count = gs.looked_at_cards.len();

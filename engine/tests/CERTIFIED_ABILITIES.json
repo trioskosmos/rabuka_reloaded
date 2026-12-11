@@ -2518,6 +2518,127 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: debut choice other-Aqours +1 blade live_end vs Saint Snow position change (source-group arms in conditional-choice file)."
+    },
+    "237": {
+      "card_no": "PL!S-bp5-008-R",
+      "trigger": "常時",
+      "ir_hash": "0c3690523be07895d9bade5eb3117d6856cc0788b3d027fb45214135f03b6a68",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6",
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/live_total/mari_bp5_008_opponent_surplus_constant_score_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: opponent-surplus>=2 constant (exact bound, own-surplus distractor, revoke). Snapshot-staged constant pin; live-resolution production of opponent surplus covered by shared snapshot path tests."
+    },
+    "238": {
+      "card_no": "PL!S-bp5-009-R",
+      "trigger": "登場",
+      "ir_hash": "26a487422bba4ec98286bf7703bd114cc264f545b8f3b757ae67206810330b69",
+      "engine": {
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605",
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/recover/to_hand/optional_energy_saint_snow_recovery_and_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real debut optional E1 recover Saint Snow +2 blades; decline, paid-whiff (no Saint Snow: paid, no blades), non-SaintSnow decoy excluded."
+    },
+    "239": {
+      "card_no": "PL!S-bp5-014-N",
+      "trigger": "登場",
+      "ir_hash": "abe0f6f0312ac7721d6514da4d7a419d5321b8ef1007e0a0178042524546cd38",
+      "engine": {
+        "engine/src/ability/effects/deck.rs": "a884eb8c3abff2e4e232e086bf07a7552a9bf3d7c8ac3196679a7d49995d0324",
+        "engine/src/ability/effects/move/mod.rs": "d4eeadab349cfe49e56b90465e7e86f2f438c6c51a6bc6d2b720cb8510373605"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/chains/draw_then_bottom_hand_card_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: draw1 then hand-to-deck-bottom (drawn-card choice, mandatory, refresh and empty-deck arms, opponent untouched)."
+    },
+    "250": {
+      "card_no": "PL!SP-bp5-006-R",
+      "trigger": "起動",
+      "ir_hash": "b7c4efcf307e4ba8bba0138c8eee39a38e4e7dc1558b98a9ddac33604f9001c4",
+      "engine": {
+        "engine/src/ability/effects/position.rs": "390fb3f1a0fa04fb957c7cad93e96473be56be6d38d443645713921549c55d38",
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/per_card/kinako_sp_bp5_006_mill_self_position_change_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: mill-3 cost exact ids, self position-change swap with occupant and move to empty area."
+    },
+    "251": {
+      "card_no": "PL!SP-bp5-007-R",
+      "trigger": "登場",
+      "ir_hash": "0aca53f2cedc58e2eccbe7d063a64db6057f33ccbd4eaa03e99b8c104418e26a",
+      "engine": {
+        "engine/src/ability/effects/move/handlers.rs": "9f69b433146e43077f2e9ada5713e123b20dab935177c126fdb1346bc027c5b2",
+        "engine/src/ability/choice/select_card.rs": "a36d76f38cbb739b77f1ec11fcbe43d569725e82d88bd38462da6a594129aa64",
+        "engine/src/ability/resolver.rs": "28a3b658f8c43a092e9db1450f65953cbc76819e9cd30e36a45ddb06f0f4e269"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/reveal/mei_sp_bp5_007_per_group_look_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: per-group look cap enforced cumulatively across sequential prompts (ENGINE FIX: carried per-series tally seeded into validation and re-prompt filtering at both sites); decline skips look."
+    },
+    "252": {
+      "card_no": "PL!SP-bp5-008-R",
+      "trigger": "登場",
+      "ir_hash": "700f305a9b7afd8c218a1b965fc53b9231cca521486e65aa854690aa2cc0d0ce",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "e8eea456c04ce58321cad9c96fafb1033cd7f3d7b8e50bfe30916217cc98a004",
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/reveal/shiki_sp_bp5_008_sequential_cost_look_five_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: sequential wait+discard cost, look5 Liella cost>=9 (exact-9 boundary, below-bound Liella and wrong-group Aqours15 distractors via option counts), decline skips all."
     }
   }
 }

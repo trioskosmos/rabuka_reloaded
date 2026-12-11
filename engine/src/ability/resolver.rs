@@ -309,6 +309,14 @@ pub struct Carried {
     /// answering one card at a time walked straight past the cap and the player
     /// banked the whole look. Reset whenever a fresh pool is offered.
     pub looked_at_taken: usize,
+    /// Per-series tally of cards taken from the CURRENT looked-at pool,
+    /// companion to `looked_at_taken` for `max_per_group` caps
+    /// (「各グループ名につき1枚ずつ」): the per-batch validation in
+    /// handle_select_cards_looked_at only saw one answer at a time, so
+    /// answering one card per prompt took two of the same series past
+    /// the cap. Re-prompt option lists exclude capped-out series.
+    /// Reset together with `looked_at_taken`.
+    pub looked_at_taken_series: Vec<(String, u8)>,
     pub last_known_members: SmallVec<[(i16, LastKnownMemberInfo); 2]>,
 }
 
