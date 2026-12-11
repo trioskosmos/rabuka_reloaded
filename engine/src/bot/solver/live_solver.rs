@@ -645,7 +645,33 @@ pub(crate) fn project_live_start_full_cached(
                 break;
             }
             let chosen = choice_eval::choose_choice_action_fast_proj(&sim, &acts, me);
-            let _ = crate::bin_common::execute_and_settle(&mut sim, &chosen);
+            // Execute + drain queued autos without
+            // `settle_single_player_state` phase advancement (the PERF
+            // no-overshoot discipline from `choice_eval::exec_candidate`):
+            // the projection only reads the post-LiveStart board, so full
+            // settlement advances phases it never observes. Measured
+            // decision-identical (sim_bench aqours+hasunosora 200g each)
+            // and faster on search-heavy decks. `V15_OLD_PROJ_SETTLE=1`
+            // restores the legacy full-settle path.
+            let proj_exec_only = !super::variant::env_once!(
+                bool,
+                super::variant::env_flag("V15_OLD_PROJ_SETTLE")
+            );
+            if proj_exec_only {
+                let _ = game_setup::execute_action(&mut sim, &chosen);
+                for _ in 0..4 {
+                    if sim.has_pending_choice() {
+                        break;
+                    }
+                    let before = sim.ability_queue.len();
+                    sim.process_pending_auto_abilities(&me_id);
+                    if sim.ability_queue.len() == before {
+                        break;
+                    }
+                }
+            } else {
+                let _ = crate::bin_common::execute_and_settle(&mut sim, &chosen);
+            }
         }
         Some(sim)
     } else {
