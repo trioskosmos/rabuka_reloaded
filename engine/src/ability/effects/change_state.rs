@@ -119,6 +119,29 @@ impl AbilityResolver {
                 (Some(signed.u8_count()), false)
             };
         }
+        if effect.blade_limit_from_activating_member_any().unwrap_or(false) {
+            // 「このメンバーより少ない数のブレードを持つ」 (PL!S-pb2-011-P＋):
+            // limit = (activating member's printed blade) - offset, strict
+            // fewer via the caller's <= operator.
+            let base = effect.blade_limit_offset_any().unwrap_or(0) as i32;
+            let act_blade = gs
+                .activating_card
+                .and_then(|cid| gs.card_database.get_card(cid))
+                .map(|c| c.blade)
+                .unwrap_or(0) as i32;
+            let signed = act_blade - base;
+            log::debug!(
+                "[BLADE_LIMIT_ACT] act_blade={} offset={} signed={}",
+                act_blade,
+                base,
+                signed
+            );
+            return if signed < 0 {
+                (Some(0), true)
+            } else {
+                (Some(signed.u8_count()), false)
+            };
+        }
         if effect.blade_limit_from_energy_under_any().unwrap_or(false) {
             // C5: dynamic limit = (energy cards under the activating member) + offset.
             let base = effect.blade_limit_offset_any().unwrap_or(0) as i32;

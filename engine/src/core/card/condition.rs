@@ -715,6 +715,12 @@ pub struct ConditionCommon {
     /// over every member.
     #[cfg_attr(feature = "serde_support", serde(default))]
     pub member_has_resource_under: Option<bool>,
+
+    /// 「同じユニット名を持つ…」— the counted set must share ONE unit
+    /// name (PL!S-pb2-020-N all-milled-same-unit; PL!S-pb2-039-L three
+    /// same-unit Aqours members). Appended LAST for wire-order safety.
+    #[cfg_attr(feature = "serde_support", serde(default))]
+    pub same_unit_name: Option<bool>,
 }
 
 /// The distinct Condition type as a serde internally-tagged enum.
@@ -1706,6 +1712,12 @@ impl Condition {
     /// `resource_type` beneath them. PL!-pb5-013-N 上原歩夢.
     pub fn get_member_has_resource_under(&self) -> Option<bool> {
         self.common().and_then(|c| c.member_has_resource_under)
+    }
+
+    /// 「同じユニット名を持つ…」 threshold semantics live in the
+    /// evaluators (group_condition / preceding_moved comparison).
+    pub fn get_same_unit_name(&self) -> Option<bool> {
+        self.common().and_then(|c| c.same_unit_name)
     }
 
     pub fn get_comparison_target(&self) -> Option<ComparisonTarget> {

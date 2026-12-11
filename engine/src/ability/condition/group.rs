@@ -221,6 +221,57 @@ impl<'a> ConditionContext<'a> {
             return verdict;
         }
 
+        // 「同じユニット名を持つ『G』のメンバーがN人いる場合」
+        // (PL!S-pb2-039-L): the threshold counts the LARGEST same-unit
+        // bucket among the group-filtered stage members, not distinct
+        // units and not the raw group total. Unitless members never
+        // share a bucket (each is its own singleton).
+        if condition.get_same_unit_name().unwrap_or(false) {
+            let card_db = &self.game_state.card_database;
+            let groups = condition.get_group_names().unwrap_or(&[]);
+            let ct = condition.get_card_type().map(|c| c.as_str());
+            let mut buckets: Vec<(String, u8)> = Vec::new();
+            for &cid in g_player.stage.stage.iter() {
+                if cid == -1 {
+                    continue;
+                }
+                if !groups.is_empty()
+                    && !groups
+                        .iter()
+                        .any(|g| util::card_matches_group_str(card_db, cid, Some(g)))
+                {
+                    continue;
+                }
+                if ct.is_some_and(|t| !util::card_matches_type(card_db, cid, Some(t))) {
+                    continue;
+                }
+                let unit = card_db
+                    .get_card(cid)
+                    .and_then(|c| c.unit.as_deref())
+                    .unwrap_or("");
+                let key = if unit.is_empty() {
+                    // Singleton bucket: format! allocates only on this
+                    // (unitless) path, never for subunit members.
+                    format!("#unitless-{cid}")
+                } else {
+                    unit.to_string()
+                };
+                match buckets.iter_mut().find(|(k, _)| *k == key) {
+                    Some((_, n)) => *n += 1,
+                    None => buckets.push((key, 1)),
+                }
+            }
+            let best = buckets.iter().map(|(_, n)| *n).max().unwrap_or(0);
+            let target_count = condition.get_count().unwrap_or(1);
+            let operator = condition.get_operator().or(Some(">="));
+            let verdict = compare_counts(operator, best, target_count);
+            log::debug!(
+                "[GROUP_SAME_UNIT] target={} buckets={:?} best={} need={} op={:?} verdict={}",
+                g_target, buckets, best, target_count, operator, verdict
+            );
+            return verdict;
+        }
+
         let mut count = self.get_group_card_count(condition);
         if condition.get_exclude_self().unwrap_or(false) {
             if let Some(aid) = self.activating_card_id {

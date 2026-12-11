@@ -1,22 +1,22 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-12T05:20:02.866831",
+  "generated_at": "2026-12-12T06:35:51.292482",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "6f44893a",
+  "engine_commit": "8ed88a07",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
-    "total_cards": 2884,
-    "cards_with_abilities": 1823,
-    "total_abilities": 2355,
-    "unique_abilities": 1097
+    "total_cards": 2998,
+    "cards_with_abilities": 1907,
+    "total_abilities": 2459,
+    "unique_abilities": 1142
   },
   "unique_abilities": [
     {
       "full_text": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室からライブカードを1枚手札に加える。",
       "triggerless_text": "このメンバーをステージから控え室に置く：自分の控え室からライブカードを1枚手札に加える。",
-      "card_count": 36,
+      "card_count": 37,
       "cards": [
         "PL!-bp4-003-P | 南 ことり (ab#0)",
         "PL!-bp4-003-R | 南 ことり (ab#0)",
@@ -44,6 +44,7 @@
         "PL!S-bp2-009-R | 黒澤ルビィ (ab#0)",
         "PL!S-pb1-004-P＋ | 黒澤ダイヤ (ab#0)",
         "PL!S-pb1-004-R | 黒澤ダイヤ (ab#0)",
+        "PL!S-pb2-028-N | 高海千歌 (ab#0)",
         "PL!S-sd1-015-SD | 津島善子 (ab#0)",
         "PL!SP-bp1-011-P | 鬼塚冬毬 (ab#0)",
         "PL!SP-bp1-011-R | 鬼塚冬毬 (ab#0)",
@@ -79,7 +80,7 @@
     {
       "full_text": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室からメンバーカードを1枚手札に加える。",
       "triggerless_text": "このメンバーをステージから控え室に置く：自分の控え室からメンバーカードを1枚手札に加える。",
-      "card_count": 31,
+      "card_count": 33,
       "cards": [
         "PL!-pb1-019-N | 高坂穂乃果 (ab#0)",
         "PL!-pb1-019-PR | 高坂穂乃果 (ab#0)",
@@ -105,6 +106,8 @@
         "PL!S-bp2-016-N | 国木田花丸 (ab#0)",
         "PL!S-bp6-014-N | 渡辺 曜 (ab#0)",
         "PL!S-cl1-009-CL | 黒澤ルビィ (ab#0)",
+        "PL!S-pb2-022-N | 黒澤ダイヤ (ab#0)",
+        "PL!S-pb2-029-N | 桜内梨子 (ab#0)",
         "PL!S-sd1-008-SD | 小原鞠莉 (ab#0)",
         "PL!SP-bp4-015-N | 平安名すみれ (ab#0)",
         "PL!SP-bp4-019-N | 若菜四季 (ab#0)",
@@ -284,6 +287,33 @@
       }
     },
     {
+      "full_text": "{{jyouji.png|常時}}このカードのプレイに際し、2人のメンバーとバトンタッチしてもよい。",
+      "triggerless_text": "このカードのプレイに際し、2人のメンバーとバトンタッチしてもよい。",
+      "card_count": 10,
+      "cards": [
+        "PL!-pb2-000-DUO | 星空 凛&小泉花陽 (ab#0)",
+        "PL!-pb2-000-R | 星空 凛&小泉花陽 (ab#0)",
+        "PL!S-pb2-000-DUO | 松浦果南＆小原鞠莉 (ab#0)",
+        "PL!S-pb2-000-R | 松浦果南＆小原鞠莉 (ab#0)",
+        "PL!SP-bp4-004-P | 平安名すみれ (ab#0)",
+        "PL!SP-bp4-004-P＋ | 平安名すみれ (ab#0)",
+        "PL!SP-bp4-004-R＋ | 平安名すみれ (ab#0)",
+        "PL!SP-bp4-004-SEC | 平安名すみれ (ab#0)",
+        "PL!SP-pb2-000-DUO | 嵐 千砂都＆鬼塚夏美 (ab#0)",
+        "PL!SP-pb2-000-R | 嵐 千砂都＆鬼塚夏美 (ab#0)"
+      ],
+      "triggers": "常時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "このカードのプレイに際し、2人のメンバーとバトンタッチしてもよい",
+        "action": "play_baton_touch",
+        "count": 2,
+        "optional": true
+      }
+    },
+    {
       "full_text": "(必要ハートを確認する時、エールで出た{{icon_b_all.png|ALLブレード}}は任意の色のハートとして扱う。)",
       "triggerless_text": "",
       "card_count": 10,
@@ -354,31 +384,6 @@
       }
     },
     {
-      "full_text": "{{jyouji.png|常時}}このカードのプレイに際し、2人のメンバーとバトンタッチしてもよい。",
-      "triggerless_text": "このカードのプレイに際し、2人のメンバーとバトンタッチしてもよい。",
-      "card_count": 8,
-      "cards": [
-        "PL!-pb2-000-DUO | 星空 凛&小泉花陽 (ab#0)",
-        "PL!-pb2-000-R | 星空 凛&小泉花陽 (ab#0)",
-        "PL!SP-bp4-004-P | 平安名すみれ (ab#0)",
-        "PL!SP-bp4-004-P＋ | 平安名すみれ (ab#0)",
-        "PL!SP-bp4-004-R＋ | 平安名すみれ (ab#0)",
-        "PL!SP-bp4-004-SEC | 平安名すみれ (ab#0)",
-        "PL!SP-pb2-000-DUO | 嵐 千砂都＆鬼塚夏美 (ab#0)",
-        "PL!SP-pb2-000-R | 嵐 千砂都＆鬼塚夏美 (ab#0)"
-      ],
-      "triggers": "常時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "このカードのプレイに際し、2人のメンバーとバトンタッチしてもよい",
-        "action": "play_baton_touch",
-        "count": 2,
-        "optional": true
-      }
-    },
-    {
       "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}{{icon_energy.png|E}}：カードを1枚引く。",
       "triggerless_text": "{{icon_energy.png|E}}{{icon_energy.png|E}}：カードを1枚引く。",
       "card_count": 7,
@@ -407,6 +412,45 @@
         "count": 1,
         "source": "deck",
         "destination": "hand"
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}カードを2枚引き、手札を2枚控え室に置く。",
+      "triggerless_text": "カードを2枚引き、手札を2枚控え室に置く。",
+      "card_count": 7,
+      "cards": [
+        "PL!N-PR-005-PR | 桜坂しずく (ab#0)",
+        "PL!N-PR-007-PR | 宮下 愛 (ab#0)",
+        "PL!N-PR-011-PR | 天王寺璃奈 (ab#0)",
+        "PL!N-bp3-024-N | 鐘 嵐珠 (ab#0)",
+        "PL!S-bp2-010-N | 高海千歌 (ab#0)",
+        "PL!S-pb2-000-DUO | 松浦果南＆小原鞠莉 (ab#1)",
+        "PL!S-pb2-000-R | 松浦果南＆小原鞠莉 (ab#1)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "カードを2枚引き、手札を2枚控え室に置く",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "カードを2枚引き",
+            "count": 2,
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand"
+          },
+          {
+            "text": "手札を2枚控え室に置く",
+            "source": "hand",
+            "destination": "discard",
+            "count": 2,
+            "action": "move_cards",
+            "card_type": "card"
+          }
+        ]
       }
     },
     {
@@ -484,6 +528,45 @@
       }
     },
     {
+      "full_text": "{{live_success.png|ライブ成功時}}カードを2枚引き、手札を1枚控え室に置く。",
+      "triggerless_text": "カードを2枚引き、手札を1枚控え室に置く。",
+      "card_count": 7,
+      "cards": [
+        "PL!S-bp2-024-L | 君のこころは輝いてるかい？ (ab#1)",
+        "PL!S-bp2-024-SECL | 君のこころは輝いてるかい？ (ab#1)",
+        "PL!S-bp2-024-SRL | 君のこころは輝いてるかい？ (ab#1)",
+        "PL!SP-bp2-009-P | 鬼塚夏美 (ab#1)",
+        "PL!SP-bp2-009-P＋ | 鬼塚夏美 (ab#1)",
+        "PL!SP-bp2-009-R＋ | 鬼塚夏美 (ab#1)",
+        "PL!SP-bp2-009-SEC | 鬼塚夏美 (ab#1)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "カードを2枚引き、手札を1枚控え室に置く",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "カードを2枚引き",
+            "count": 2,
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand"
+          },
+          {
+            "text": "手札を1枚控え室に置く",
+            "source": "hand",
+            "destination": "discard",
+            "count": 1,
+            "action": "move_cards",
+            "card_type": "card"
+          }
+        ]
+      }
+    },
+    {
       "full_text": "{{toujyou.png|登場}}/{{live_start.png|ライブ開始時}}このメンバーをウェイトにしてもよい：相手のステージにいるコスト4以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）",
       "triggerless_text": "このメンバーをウェイトにしてもよい：相手のステージにいるコスト4以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）",
       "card_count": 6,
@@ -519,6 +602,34 @@
         "parenthetical": [
           "ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。"
         ]
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。",
+      "triggerless_text": "自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。",
+      "card_count": 6,
+      "cards": [
+        "PL!-bp4-005-P | 星空 凛 (ab#0)",
+        "PL!-bp4-005-P＋ | 星空 凛 (ab#0)",
+        "PL!-bp4-005-R＋ | 星空 凛 (ab#0)",
+        "PL!-bp4-005-SEC | 星空 凛 (ab#0)",
+        "PL!S-pb2-012-P＋ | 松浦果南 (ab#0)",
+        "PL!S-pb2-012-R | 松浦果南 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分の控え室からコスト2以下のメンバーカードを1枚手札に加える",
+        "source": "discard",
+        "destination": "hand",
+        "cost_limit": 2,
+        "cost_limit_operator": "<=",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "self",
+        "action": "move_cards"
       }
     },
     {
@@ -558,44 +669,6 @@
         "PL!N-sd1-010-SD | 三船栞子 (ab#0)"
       ],
       "triggers": "登場",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "カードを2枚引き、手札を1枚控え室に置く",
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "カードを2枚引き",
-            "count": 2,
-            "action": "draw_card",
-            "source": "deck",
-            "destination": "hand"
-          },
-          {
-            "text": "手札を1枚控え室に置く",
-            "source": "hand",
-            "destination": "discard",
-            "count": 1,
-            "action": "move_cards",
-            "card_type": "card"
-          }
-        ]
-      }
-    },
-    {
-      "full_text": "{{live_success.png|ライブ成功時}}カードを2枚引き、手札を1枚控え室に置く。",
-      "triggerless_text": "カードを2枚引き、手札を1枚控え室に置く。",
-      "card_count": 6,
-      "cards": [
-        "PL!S-bp2-024-L | 君のこころは輝いてるかい？ (ab#1)",
-        "PL!S-bp2-024-SECL | 君のこころは輝いてるかい？ (ab#1)",
-        "PL!SP-bp2-009-P | 鬼塚夏美 (ab#1)",
-        "PL!SP-bp2-009-P＋ | 鬼塚夏美 (ab#1)",
-        "PL!SP-bp2-009-R＋ | 鬼塚夏美 (ab#1)",
-        "PL!SP-bp2-009-SEC | 鬼塚夏美 (ab#1)"
-      ],
-      "triggers": "ライブ成功時",
       "use_limit": null,
       "is_null": false,
       "cost": null,
@@ -773,43 +846,6 @@
             "source": "hand",
             "destination": "discard",
             "count": 1,
-            "action": "move_cards",
-            "card_type": "card"
-          }
-        ]
-      }
-    },
-    {
-      "full_text": "{{toujyou.png|登場}}カードを2枚引き、手札を2枚控え室に置く。",
-      "triggerless_text": "カードを2枚引き、手札を2枚控え室に置く。",
-      "card_count": 5,
-      "cards": [
-        "PL!N-PR-005-PR | 桜坂しずく (ab#0)",
-        "PL!N-PR-007-PR | 宮下 愛 (ab#0)",
-        "PL!N-PR-011-PR | 天王寺璃奈 (ab#0)",
-        "PL!N-bp3-024-N | 鐘 嵐珠 (ab#0)",
-        "PL!S-bp2-010-N | 高海千歌 (ab#0)"
-      ],
-      "triggers": "登場",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "カードを2枚引き、手札を2枚控え室に置く",
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "カードを2枚引き",
-            "count": 2,
-            "action": "draw_card",
-            "source": "deck",
-            "destination": "hand"
-          },
-          {
-            "text": "手札を2枚控え室に置く",
-            "source": "hand",
-            "destination": "discard",
-            "count": 2,
             "action": "move_cards",
             "card_type": "card"
           }
@@ -1279,32 +1315,6 @@
           "heart06"
         ],
         "count": 2
-      }
-    },
-    {
-      "full_text": "{{toujyou.png|登場}}自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。",
-      "triggerless_text": "自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。",
-      "card_count": 4,
-      "cards": [
-        "PL!-bp4-005-P | 星空 凛 (ab#0)",
-        "PL!-bp4-005-P＋ | 星空 凛 (ab#0)",
-        "PL!-bp4-005-R＋ | 星空 凛 (ab#0)",
-        "PL!-bp4-005-SEC | 星空 凛 (ab#0)"
-      ],
-      "triggers": "登場",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分の控え室からコスト2以下のメンバーカードを1枚手札に加える",
-        "source": "discard",
-        "destination": "hand",
-        "cost_limit": 2,
-        "cost_limit_operator": "<=",
-        "count": 1,
-        "card_type": "member_card",
-        "target": "self",
-        "action": "move_cards"
       }
     },
     {
@@ -8489,8 +8499,8 @@
       "card_count": 3,
       "cards": [
         "PL!-bp3-001-P | 高坂穂乃果 (ab#0)",
-        "PL!-bp3-001-R | 高坂穂乃果 (ab#0)",
-        "PL!-bp3-001-PR | 高坂穂乃果 (ab#0)"
+        "PL!-bp3-001-PR | 高坂穂乃果 (ab#0)",
+        "PL!-bp3-001-R | 高坂穂乃果 (ab#0)"
       ],
       "triggers": "起動",
       "use_limit": 1,
@@ -8533,8 +8543,8 @@
       "card_count": 3,
       "cards": [
         "PL!-bp3-001-P | 高坂穂乃果 (ab#1)",
-        "PL!-bp3-001-R | 高坂穂乃果 (ab#1)",
-        "PL!-bp3-001-PR | 高坂穂乃果 (ab#1)"
+        "PL!-bp3-001-PR | 高坂穂乃果 (ab#1)",
+        "PL!-bp3-001-R | 高坂穂乃果 (ab#1)"
       ],
       "triggers": "ライブ開始時",
       "use_limit": null,
@@ -9010,6 +9020,41 @@
         "need_heart_color": "heart06",
         "need_heart_total": 3,
         "need_heart_operator": ">="
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}カードを2枚引き、手札を2枚控え室に置く。",
+      "triggerless_text": "カードを2枚引き、手札を2枚控え室に置く。",
+      "card_count": 3,
+      "cards": [
+        "PL!-bp6-011-N | 絢瀬絵里 (ab#0)",
+        "PL!S-pb1-024-L | 僕らの走ってきた道は・・・ (ab#0)",
+        "PL!S-pb1-024-SRL | 僕らの走ってきた道は・・・ (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "カードを2枚引き、手札を2枚控え室に置く",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "カードを2枚引き",
+            "count": 2,
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand"
+          },
+          {
+            "text": "手札を2枚控え室に置く",
+            "source": "hand",
+            "destination": "discard",
+            "count": 2,
+            "action": "move_cards",
+            "card_type": "card"
+          }
+        ]
       }
     },
     {
@@ -10177,6 +10222,123 @@
       }
     },
     {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合、ライブ終了時まで、自分のステージのメンバーは{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合、ライブ終了時まで、自分のステージのメンバーは{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 3,
+      "cards": [
+        "PL!S-bp2-023-L | MY舞☆TONIGHT (ab#0)",
+        "PL!S-bp2-023-SECL | MY舞☆TONIGHT (ab#0)",
+        "PL!S-bp2-023-SRL | MY舞☆TONIGHT (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合、ライブ終了時まで、自分のステージのメンバーは{{icon_blade.png|ブレード}}を得る",
+        "condition": {
+          "text": "自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合",
+          "group_names": [
+            "Aqours"
+          ],
+          "target": "self",
+          "location": "live_card_zone",
+          "card_type": "live_card",
+          "exclude_characters": [
+            "MY舞☆TONIGHT"
+          ],
+          "type": "group_condition"
+        },
+        "card_type": "member_card",
+        "target": "self",
+        "action": "gain_resource",
+        "resource": "blade",
+        "count": 1,
+        "duration": "live_end"
+      }
+    },
+    {
+      "full_text": "{{jyouji.png|常時}}このカードは成功ライブカード置き場に置くことができない。",
+      "triggerless_text": "このカードは成功ライブカード置き場に置くことができない。",
+      "card_count": 3,
+      "cards": [
+        "PL!S-bp2-024-L | 君のこころは輝いてるかい？ (ab#0)",
+        "PL!S-bp2-024-SECL | 君のこころは輝いてるかい？ (ab#0)",
+        "PL!S-bp2-024-SRL | 君のこころは輝いてるかい？ (ab#0)"
+      ],
+      "triggers": "常時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "このカードは成功ライブカード置き場に置くことができない",
+        "destination": "success_live_zone",
+        "card_type": "live_card",
+        "action": "restriction",
+        "restriction_type": "cannot_place",
+        "self_target": true,
+        "count": 1
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。",
+      "triggerless_text": "自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。",
+      "card_count": 3,
+      "cards": [
+        "PL!S-bp3-024-L | Deep Resonance (ab#0)",
+        "PL!S-bp3-024-SECL | Deep Resonance (ab#0)",
+        "PL!S-bp3-024-SRL | Deep Resonance (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする",
+        "condition": {
+          "text": "自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合",
+          "group_names": [
+            "Aqours"
+          ],
+          "target": "self",
+          "location": "stage",
+          "card_type": "member_card",
+          "count": 9,
+          "operator": ">=",
+          "comparison_type": "cost",
+          "cost_limit": 9,
+          "cost_limit_operator": ">=",
+          "position": "center",
+          "type": "comparison_condition"
+        },
+        "action": "choice",
+        "options": [
+          {
+            "text": "ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+            "duration": "live_end",
+            "count": 2,
+            "card_type": "member_card",
+            "target": "self",
+            "target_count": 1,
+            "action": "gain_resource",
+            "resource": "blade"
+          },
+          {
+            "text": "相手のステージにいるコスト4以下のメンバー1人をウェイトにする",
+            "source": "stage",
+            "cost_limit": 4,
+            "cost_limit_operator": "<=",
+            "state_change": "wait",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "opponent",
+            "action": "change_state"
+          }
+        ],
+        "count": 1
+      }
+    },
+    {
       "full_text": "{{toujyou.png|登場}}手札のブレードハートを持たないメンバーカードを2枚まで控え室に置いてもよい：自分の控え室から、これにより控え室に置いたカードと同じ枚数の『Aqours』のライブカードを手札に加える。",
       "triggerless_text": "手札のブレードハートを持たないメンバーカードを2枚まで控え室に置いてもよい：自分の控え室から、これにより控え室に置いたカードと同じ枚数の『Aqours』のライブカードを手札に加える。",
       "card_count": 3,
@@ -10497,6 +10659,74 @@
       }
     },
     {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合、自分の控え室にある『Aqours』と『Saint Snow』のライブカードを4枚まで好きな順番でデッキの上に置いてもよい。",
+      "triggerless_text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合、自分の控え室にある『Aqours』と『Saint Snow』のライブカードを4枚まで好きな順番でデッキの上に置いてもよい。",
+      "card_count": 3,
+      "cards": [
+        "PL!S-bp5-023-L | Awaken the power (ab#0)",
+        "PL!S-bp5-023-SECL | Awaken the power (ab#0)",
+        "PL!S-bp5-023-SRL | Awaken the power (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合、自分の控え室にある『Aqours』と『Saint Snow』のライブカードを4枚まで好きな順番でデッキの上に置いてもよい",
+        "condition": {
+          "type": "compound",
+          "operator": "and",
+          "conditions": [
+            {
+              "text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、",
+              "group_names": [
+                "Aqours",
+                "Saint Snow"
+              ],
+              "target": "self",
+              "location": "stage",
+              "card_type": "member_card",
+              "type": "group_condition"
+            },
+            {
+              "text": "それらのメンバーのコストが合計20以上の場合",
+              "card_type": "member_card",
+              "count": 20,
+              "operator": ">=",
+              "comparison_type": "cost",
+              "aggregate": "total",
+              "type": "comparison_condition",
+              "cost_total": 20,
+              "location": "stage",
+              "target": "self"
+            }
+          ],
+          "text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合",
+          "target": "self",
+          "location": "stage",
+          "card_type": "member_card",
+          "aggregate": "total",
+          "group_names": [
+            "Aqours",
+            "Saint Snow"
+          ]
+        },
+        "source": "discard",
+        "destination": "deck_top",
+        "placement_order": "any_order",
+        "count": 4,
+        "card_type": "live_card",
+        "target": "self",
+        "group_names": [
+          "Aqours",
+          "Saint Snow"
+        ],
+        "optional": true,
+        "max": true,
+        "action": "move_cards"
+      }
+    },
+    {
       "full_text": "{{jyouji.png|常時}}相手のエネルギーが自分より多い場合、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "triggerless_text": "相手のエネルギーが自分より多い場合、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "card_count": 3,
@@ -10522,6 +10752,108 @@
         "action": "gain_resource",
         "resource": "blade",
         "count": 3
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする。",
+      "triggerless_text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする。",
+      "card_count": 3,
+      "cards": [
+        "PL!S-pb1-019-L | 元気全開DAY！DAY！DAY！ (ab#0)",
+        "PL!S-pb1-019-SECL | 元気全開DAY！DAY！DAY！ (ab#0)",
+        "PL!S-pb1-019-SRL | 元気全開DAY！DAY！DAY！ (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする",
+        "condition": {
+          "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合",
+          "group_names": [
+            "Aqours"
+          ],
+          "target": "self",
+          "location": "stage",
+          "heart_colors": [
+            "heart02"
+          ],
+          "card_type": "member_card",
+          "count": 6,
+          "operator": ">=",
+          "aggregate": "total",
+          "type": "group_condition"
+        },
+        "action": "invalidate_ability",
+        "target_trigger": "ライブ成功時",
+        "self_target": true,
+        "heart_colors": [
+          "heart02"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く。",
+      "triggerless_text": "相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く。",
+      "card_count": 3,
+      "cards": [
+        "PL!S-pb1-019-L | 元気全開DAY！DAY！DAY！ (ab#1)",
+        "PL!S-pb1-019-SECL | 元気全開DAY！DAY！DAY！ (ab#1)",
+        "PL!S-pb1-019-SRL | 元気全開DAY！DAY！DAY！ (ab#1)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く",
+        "source": "energy_deck",
+        "destination": "energy_zone",
+        "state_change": "wait",
+        "count": 1,
+        "card_type": "energy_card",
+        "action": "move_cards",
+        "target": "opponent",
+        "action_by": "opponent"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合、ライブ終了時まで、自分と相手は成功ライブカード置き場にカードを置くことができない。",
+      "triggerless_text": "このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合、ライブ終了時まで、自分と相手は成功ライブカード置き場にカードを置くことができない。",
+      "card_count": 3,
+      "cards": [
+        "PL!S-pb1-022-L | 逃走迷走メビウスループ (ab#0)",
+        "PL!S-pb1-022-L＋ | 逃走迷走メビウスループ (ab#0)",
+        "PL!S-pb1-022-SRL | 逃走迷走メビウスループ (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合、ライブ終了時まで、自分と相手は成功ライブカード置き場にカードを置くことができない",
+        "condition": {
+          "text": "このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合",
+          "target": "self",
+          "comparison_type": "score",
+          "aggregate": "total",
+          "comparison_target": "opponent",
+          "location": "live_card_zone",
+          "resource_type": "score",
+          "operator": "=",
+          "temporal": "this_turn",
+          "temporal_scope": "this_turn",
+          "scope": "both",
+          "type": "comparison_condition"
+        },
+        "card_type": "live_card",
+        "target": "both",
+        "action": "restriction",
+        "restriction_type": "cannot_place",
+        "destination": "success_live_zone",
+        "count": 1,
+        "duration": "live_end"
       }
     },
     {
@@ -13076,40 +13408,6 @@
         "operation": "add",
         "activation_position": "center",
         "target": "live_total"
-      }
-    },
-    {
-      "full_text": "{{live_success.png|ライブ成功時}}カードを2枚引き、手札を2枚控え室に置く。",
-      "triggerless_text": "カードを2枚引き、手札を2枚控え室に置く。",
-      "card_count": 2,
-      "cards": [
-        "PL!-bp6-011-N | 絢瀬絵里 (ab#0)",
-        "PL!S-pb1-024-L | 僕らの走ってきた道は・・・ (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "カードを2枚引き、手札を2枚控え室に置く",
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "カードを2枚引き",
-            "count": 2,
-            "action": "draw_card",
-            "source": "deck",
-            "destination": "hand"
-          },
-          {
-            "text": "手札を2枚控え室に置く",
-            "source": "hand",
-            "destination": "discard",
-            "count": 2,
-            "action": "move_cards",
-            "card_type": "card"
-          }
-        ]
       }
     },
     {
@@ -18827,6 +19125,69 @@
       }
     },
     {
+      "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!N-PR-038-PR | 天王寺璃奈 (ab#0)",
+        "PL!SP-PR-034-PR | 葉月 恋 (ab#0)"
+      ],
+      "triggers": "自動",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+        "condition": {
+          "type": "movement_condition",
+          "movement": "baton_touch",
+          "target": "self",
+          "baton_touch_trigger": true,
+          "text": "このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合",
+          "trigger_event": {
+            "type": "baton_touch",
+            "tense": "past",
+            "location": "discard"
+          },
+          "cost_limit": 11,
+          "cost_limit_operator": "<="
+        },
+        "card_type": "member_card",
+        "action": "gain_resource",
+        "resource": "blade",
+        "count": 2,
+        "duration": "live_end"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
+      "triggerless_text": "エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
+      "card_count": 2,
+      "cards": [
+        "PL!N-PR-039-PR | ミア・テイラー (ab#0)",
+        "PL!SP-PR-035-PR | 鬼塚冬毬 (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを+1する",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 12,
+          "operator": ">=",
+          "text": "エールにより公開された相手のカードの枚数が12枚以上ある場合",
+          "location": "revealed_cards",
+          "target": "opponent"
+        },
+        "action": "modify_score",
+        "value": 1,
+        "operation": "add",
+        "target": "live_total"
+      }
+    },
+    {
       "full_text": "{{live_start.png|ライブ開始時}}{{icon_energy.png|E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。",
       "triggerless_text": "{{icon_energy.png|E}}支払ってもよい：ライブ終了時まで、{{icon_blade.png|ブレード}}を得る。",
       "card_count": 2,
@@ -22705,60 +23066,89 @@
       }
     },
     {
-      "full_text": "{{live_start.png|ライブ開始時}}自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合、ライブ終了時まで、自分のステージのメンバーは{{icon_blade.png|ブレード}}を得る。",
-      "triggerless_text": "自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合、ライブ終了時まで、自分のステージのメンバーは{{icon_blade.png|ブレード}}を得る。",
+      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、ライブカードを1枚までデッキの一番下に置く。",
+      "triggerless_text": "エールにより公開された自分のカードの中から、ライブカードを1枚までデッキの一番下に置く。",
       "card_count": 2,
       "cards": [
-        "PL!S-bp2-023-L | MY舞☆TONIGHT (ab#0)",
-        "PL!S-bp2-023-SECL | MY舞☆TONIGHT (ab#0)"
+        "PL!S-bp2-021-L | 未体験HORIZON (ab#0)",
+        "PL!S-bp2-021-SRL | 未体験HORIZON (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "エールにより公開された自分のカードの中から、ライブカードを1枚までデッキの一番下に置く",
+        "source": "revealed_cards",
+        "dynamic_count": {
+          "type": "revealed_cards",
+          "reference": "previous_reveal"
+        },
+        "destination": "deck_bottom",
+        "count": 1,
+        "card_type": "live_card",
+        "target": "self",
+        "max": true,
+        "action": "move_cards"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを＋２する。",
+      "triggerless_text": "このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを＋２する。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-bp2-022-L | 未熟DREAMER (ab#0)",
+        "PL!S-bp2-022-SRL | 未熟DREAMER (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを+2する",
+        "condition": {
+          "text": "このターン、自分のデッキがリフレッシュしていた場合",
+          "target": "self",
+          "location": "deck",
+          "temporal": "this_turn",
+          "temporal_scope": "this_turn",
+          "type": "location_condition"
+        },
+        "action": "modify_score",
+        "value": 2,
+        "operation": "add",
+        "self_target": true
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-bp2-025-L | 青空Jumping Heart (ab#0)",
+        "PL!S-bp2-025-SRL | 青空Jumping Heart (ab#0)"
       ],
       "triggers": "ライブ開始時",
       "use_limit": null,
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合、ライブ終了時まで、自分のステージのメンバーは{{icon_blade.png|ブレード}}を得る",
+        "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
         "condition": {
-          "text": "自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合",
-          "group_names": [
-            "Aqours"
-          ],
-          "target": "self",
-          "location": "live_card_zone",
-          "card_type": "live_card",
-          "exclude_characters": [
-            "MY舞☆TONIGHT"
-          ],
-          "type": "group_condition"
+          "type": "card_count_condition",
+          "count": 2,
+          "operator": ">=",
+          "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合",
+          "location": "success_live_card_zone",
+          "target": "self"
         },
+        "count": 2,
         "card_type": "member_card",
         "target": "self",
+        "target_count": 1,
         "action": "gain_resource",
         "resource": "blade",
-        "count": 1,
         "duration": "live_end"
-      }
-    },
-    {
-      "full_text": "{{jyouji.png|常時}}このカードは成功ライブカード置き場に置くことができない。",
-      "triggerless_text": "このカードは成功ライブカード置き場に置くことができない。",
-      "card_count": 2,
-      "cards": [
-        "PL!S-bp2-024-L | 君のこころは輝いてるかい？ (ab#0)",
-        "PL!S-bp2-024-SECL | 君のこころは輝いてるかい？ (ab#0)"
-      ],
-      "triggers": "常時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "このカードは成功ライブカード置き場に置くことができない",
-        "destination": "success_live_zone",
-        "card_type": "live_card",
-        "action": "restriction",
-        "restriction_type": "cannot_place",
-        "self_target": true,
-        "count": 1
       }
     },
     {
@@ -23052,6 +23442,212 @@
         "target": "self",
         "max": true,
         "action": "change_state"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合、このカードのスコアは４になる。",
+      "triggerless_text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合、このカードのスコアは４になる。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-bp3-019-L | MIRACLE WAVE (ab#0)",
+        "PL!S-bp3-019-SRL | MIRACLE WAVE (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合、このカードのスコアは4になる",
+        "condition": {
+          "type": "or_condition",
+          "operator": "or",
+          "conditions": [
+            {
+              "type": "location_condition",
+              "location": "revealed_cards",
+              "target": "self",
+              "text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合",
+              "negation": true,
+              "card_property": "no_blade_heart",
+              "count": 1,
+              "operator": ">="
+            },
+            {
+              "text": "または自分が余剰ハートを2つ以上持っている場合",
+              "resource_type": "surplus_heart",
+              "count": 2,
+              "operator": ">=",
+              "type": "comparison_condition",
+              "location": "revealed_cards"
+            }
+          ],
+          "text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合"
+        },
+        "action": "modify_score",
+        "operation": "set",
+        "value": 4,
+        "self_target": true
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-bp3-021-L | 想いよひとつになれ (ab#0)",
+        "PL!S-bp3-021-SRL | 想いよひとつになれ (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。",
+            "source": "discard",
+            "destination": "deck_top",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "optional": true,
+            "action": "move_cards"
+          },
+          {
+            "text": "自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る",
+            "duration": "live_end",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "target_count": 1,
+            "action": "gain_resource",
+            "resource": "blade"
+          }
+        ],
+        "conditional": true
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを＋１する。",
+      "triggerless_text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを＋１する。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-bp3-025-L | SUKI for you, DREAM for you! (ab#0)",
+        "PL!S-bp3-025-SRL | SUKI for you, DREAM for you! (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを+1する",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ",
+            "source": "stage",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "self",
+            "group_names": [
+              "Aqours"
+            ],
+            "action": "select"
+          },
+          {
+            "text": "そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを+1する",
+            "condition": {
+              "text": "そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合",
+              "type": "card_blade_condition",
+              "count": 6,
+              "operator": ">=",
+              "source": "selected_cards"
+            },
+            "action": "modify_score",
+            "value": 1,
+            "operation": "add",
+            "self_target": true
+          }
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分か相手の成功ライブカード置き場にカードが2枚以上ある場合、エールにより公開された自分のカードの中から、メンバーカードを2枚まで手札に加える。",
+      "triggerless_text": "自分か相手の成功ライブカード置き場にカードが2枚以上ある場合、エールにより公開された自分のカードの中から、メンバーカードを2枚まで手札に加える。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-bp5-019-L | not ALONE not HITORI (ab#0)",
+        "PL!S-bp5-019-SRL | not ALONE not HITORI (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分か相手の成功ライブカード置き場にカードが2枚以上ある場合、エールにより公開された自分のカードの中から、メンバーカードを2枚まで手札に加える",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 2,
+          "operator": ">=",
+          "text": "自分か相手の成功ライブカード置き場にカードが2枚以上ある場合",
+          "location": "success_live_zone",
+          "target": "either"
+        },
+        "source": "revealed_cards",
+        "dynamic_count": {
+          "type": "revealed_cards",
+          "reference": "previous_reveal"
+        },
+        "destination": "hand",
+        "count": 2,
+        "card_type": "member_card",
+        "target": "self",
+        "max": true,
+        "action": "move_cards"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分が余剰ハートを3つ以上持っている場合、それらをすべて失い、このカードのスコアを＋１する。",
+      "triggerless_text": "自分が余剰ハートを3つ以上持っている場合、それらをすべて失い、このカードのスコアを＋１する。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-bp5-020-L | Landing action Yeah!! (ab#0)",
+        "PL!S-bp5-020-SRL | Landing action Yeah!! (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分が余剰ハートを3つ以上持っている場合、それらをすべて失い、このカードのスコアを+1する",
+        "condition": {
+          "text": "自分が余剰ハートを3つ以上持っている場合",
+          "resource_type": "surplus_heart",
+          "count": 3,
+          "operator": ">=",
+          "type": "comparison_condition"
+        },
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "それらをすべて失い",
+            "action": "gain_resource",
+            "resource": "surplus_heart",
+            "all": true,
+            "sign": "negative"
+          },
+          {
+            "text": "このカードのスコアを+1する",
+            "action": "modify_score",
+            "value": 1,
+            "operation": "add",
+            "self_target": true,
+            "all": true
+          }
+        ],
+        "all": true
       }
     },
     {
@@ -24258,40 +24854,1170 @@
       }
     },
     {
-      "full_text": "{{live_success.png|ライブ成功時}}このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合、ライブ終了時まで、自分と相手は成功ライブカード置き場にカードを置くことができない。",
-      "triggerless_text": "このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合、ライブ終了時まで、自分と相手は成功ライブカード置き場にカードを置くことができない。",
+      "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合、このカードのスコアを＋２する。",
+      "triggerless_text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合、このカードのスコアを＋２する。",
       "card_count": 2,
       "cards": [
-        "PL!S-pb1-022-L | 逃走迷走メビウスループ (ab#0)",
-        "PL!S-pb1-022-L＋ | 逃走迷走メビウスループ (ab#0)"
+        "PL!S-pb1-020-L | トリコリコPLEASE!! (ab#0)",
+        "PL!S-pb1-020-SRL | トリコリコPLEASE!! (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合、このカードのスコアを+2する",
+        "condition": {
+          "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合",
+          "group_names": [
+            "Aqours"
+          ],
+          "target": "self",
+          "location": "stage",
+          "heart_colors": [
+            "heart04"
+          ],
+          "card_type": "member_card",
+          "count": 10,
+          "operator": ">=",
+          "aggregate": "total",
+          "type": "group_condition"
+        },
+        "action": "modify_score",
+        "value": 2,
+        "operation": "add",
+        "self_target": true,
+        "heart_colors": [
+          "heart04"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合、このカードのスコアを＋２する。",
+      "triggerless_text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合、このカードのスコアを＋２する。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb1-021-L | Strawberry Trapper (ab#0)",
+        "PL!S-pb1-021-SRL | Strawberry Trapper (ab#0)"
       ],
       "triggers": "ライブ成功時",
       "use_limit": null,
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合、ライブ終了時まで、自分と相手は成功ライブカード置き場にカードを置くことができない",
+        "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合、このカードのスコアを+2する",
         "condition": {
-          "text": "このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合",
+          "type": "compound",
+          "operator": "and",
+          "conditions": [
+            {
+              "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上",
+              "group_names": [
+                "Aqours"
+              ],
+              "target": "self",
+              "location": "stage",
+              "heart_colors": [
+                "heart05"
+              ],
+              "card_type": "member_card",
+              "count": 4,
+              "operator": ">=",
+              "aggregate": "total",
+              "type": "group_condition"
+            },
+            {
+              "type": "temporal_condition",
+              "temporal": "this_turn",
+              "condition": {
+                "type": "opponent_live_success",
+                "no_excess_heart": true,
+                "text": "このターン、相手が余剰のハートを持たずにライブを成功させていた場合",
+                "location": "stage"
+              },
+              "text": "このターン、相手が余剰のハートを持たずにライブを成功させていた場合",
+              "trigger_event": {
+                "type": "temporal"
+              },
+              "location": "stage",
+              "card_type": "member_card"
+            }
+          ],
+          "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合",
           "target": "self",
-          "comparison_type": "score",
+          "location": "stage",
+          "card_type": "member_card",
           "aggregate": "total",
-          "comparison_target": "opponent",
-          "location": "live_card_zone",
-          "resource_type": "score",
-          "operator": "=",
-          "temporal": "this_turn",
-          "temporal_scope": "this_turn",
-          "scope": "both",
-          "type": "comparison_condition"
+          "group_names": [
+            "Aqours"
+          ]
         },
+        "action": "modify_score",
+        "value": 2,
+        "operation": "add",
+        "self_target": true,
+        "heart_colors": [
+          "heart05"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}このターン、このメンバーが『Aqours』のメンバー2人からバトンタッチして登場している場合、自分の控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの上に置く。",
+      "triggerless_text": "このターン、このメンバーが『Aqours』のメンバー2人からバトンタッチして登場している場合、自分の控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの上に置く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-000-DUO | 松浦果南＆小原鞠莉 (ab#2)",
+        "PL!S-pb2-000-R | 松浦果南＆小原鞠莉 (ab#2)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "このターン、このメンバーが『Aqours』のメンバー2人からバトンタッチして登場している場合、自分の控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの上に置く",
+        "condition": {
+          "type": "temporal_condition",
+          "temporal": "this_turn",
+          "text": "このターン、このメンバーが『Aqours』のメンバー2人からバトンタッチして登場している場合",
+          "trigger_event": {
+            "type": "temporal_count"
+          },
+          "count": 1,
+          "card_type": "member_card",
+          "group_names": [
+            "Aqours"
+          ],
+          "baton_touch_trigger": true
+        },
+        "source": "discard",
+        "destination": "deck_top",
+        "placement_order": "any_order",
+        "count": 2,
         "card_type": "live_card",
-        "target": "both",
-        "action": "restriction",
-        "restriction_type": "cannot_place",
-        "destination": "success_live_zone",
+        "target": "self",
+        "group_names": [
+          "Aqours"
+        ],
+        "max": true,
+        "action": "move_cards",
+        "baton_touch_trigger": true
+      }
+    },
+    {
+      "full_text": "{{jidou.png|自動}}『Aqours』のライブカードが自分のライブカード置き場から控え室に置かれるたび、そのライブカードをこのメンバーの下に置いてもよい。",
+      "triggerless_text": "『Aqours』のライブカードが自分のライブカード置き場から控え室に置かれるたび、そのライブカードをこのメンバーの下に置いてもよい。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-001-PP | 高海千歌 (ab#0)",
+        "PL!S-pb2-001-R | 高海千歌 (ab#0)"
+      ],
+      "triggers": "自動",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "『Aqours』のライブカードが自分のライブカード置き場から控え室に置かれるたび、そのライブカードをこのメンバーの下に置いてもよい",
+        "source": "those_cards",
+        "destination": "under_member",
+        "card_type": "live_card",
+        "optional": true,
+        "action": "move_cards",
+        "under_self": true,
         "count": 1,
+        "trigger_type": "each_time",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 1,
+          "operator": ">=",
+          "text": "『Aqours』のライブカードが自分のライブカード置き場から控え室に置かれる",
+          "trigger_event": {
+            "type": "zone_change"
+          },
+          "group_names": [
+            "Aqours"
+          ],
+          "target": "self",
+          "any_location": true,
+          "card_type": "live_card",
+          "source": "live_card_zone",
+          "destination": "discard"
+        },
+        "group_names": [
+          "Aqours"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}このメンバーの下に置かれているすべての『Aqours』のライブカードを好きな順番でデッキの上に置く。ライブ終了時まで、これによりデッキに置かれたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "このメンバーの下に置かれているすべての『Aqours』のライブカードを好きな順番でデッキの上に置く。ライブ終了時まで、これによりデッキに置かれたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-001-PP | 高海千歌 (ab#1)",
+        "PL!S-pb2-001-R | 高海千歌 (ab#1)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "このメンバーの下に置かれているすべての『Aqours』のライブカードを好きな順番でデッキの上に置く。ライブ終了時まで、これによりデッキに置かれたカード1枚につき、{{icon_blade.png|ブレード}}を得る",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "このメンバーの下に置かれているすべての『Aqours』のライブカードを好きな順番でデッキの上に置く",
+            "destination": "deck_top",
+            "placement_order": "any_order",
+            "card_type": "live_card",
+            "group_names": [
+              "Aqours"
+            ],
+            "action": "move_cards",
+            "all": true
+          },
+          {
+            "text": "これによりデッキに置かれたカード1枚につき、{{icon_blade.png|ブレード}}を得る",
+            "action": "gain_resource",
+            "resource": "blade",
+            "count": 1,
+            "per_unit": true,
+            "per_unit_count": 1,
+            "per_unit_type": "card",
+            "per_unit_source": "previous_moved_cards",
+            "duration": "live_end",
+            "all": true
+          }
+        ],
+        "all": true
+      }
+    },
+    {
+      "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの下に置く：これによりデッキに置かれたカード1枚につき、エネルギーを1枚アクティブにする。",
+      "triggerless_text": "控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの下に置く：これによりデッキに置かれたカード1枚につき、エネルギーを1枚アクティブにする。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-002-PP | 桜内梨子 (ab#0)",
+        "PL!S-pb2-002-R | 桜内梨子 (ab#0)"
+      ],
+      "triggers": "起動",
+      "use_limit": 1,
+      "is_null": false,
+      "cost": {
+        "text": "控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの下に置く",
+        "source": "discard",
+        "destination": "deck_bottom",
+        "count": 2,
+        "card_type": "live_card",
+        "group_names": [
+          "Aqours"
+        ],
+        "placement_order": "any_order",
+        "max": true,
+        "any_number": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "これによりデッキに置かれたカード1枚につき、エネルギーを1枚アクティブにする",
+        "state_change": "active",
+        "count": 1,
+        "action": "change_state",
+        "card_type": "energy_card",
+        "per_unit": true,
+        "per_unit_count": 1,
+        "per_unit_type": "card",
+        "per_unit_source": "previous_moved_cards"
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-003-PP | 松浦果南 (ab#0)",
+        "PL!S-pb2-003-R | 松浦果南 (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+        "action": "conditional_on_result",
+        "primary_effect": {
+          "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く",
+          "action": "sequential",
+          "actions": [
+            {
+              "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。",
+              "source": "deck_bottom",
+              "count": 1,
+              "card_type": "member_card",
+              "target": "self",
+              "group_names": [
+                "Aqours"
+              ],
+              "action": "select"
+            },
+            {
+              "action": "move_cards",
+              "source": "selected_cards",
+              "destination": "discard",
+              "count": 0,
+              "all": true,
+              "target": "self",
+              "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。",
+              "group_names": [
+                "Aqours"
+              ]
+            }
+          ],
+          "group_names": [
+            "Aqours"
+          ]
+        },
+        "result_condition": {
+          "text": "これにより選んだ名前を持つメンバーカードが控え室に置かれた場合",
+          "card_type": "member_card",
+          "movement": "moved",
+          "type": "card_count_condition",
+          "source": "preceding_moved"
+        },
+        "followup_action": {
+          "text": "そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+          "action": "sequential",
+          "actions": [
+            {
+              "text": "そのカードを手札に加え",
+              "action": "move_cards",
+              "destination": "hand",
+              "source": "discard",
+              "card_type": "card",
+              "count": 1
+            },
+            {
+              "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+              "duration": "live_end",
+              "action": "gain_resource",
+              "resource": "blade",
+              "count": 3
+            }
+          ]
+        },
+        "group_names": [
+          "Aqours"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。その中からカードを1枚手札に加える。残りを控え室に置く。",
+      "triggerless_text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。その中からカードを1枚手札に加える。残りを控え室に置く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-004-PP | 黒澤ダイヤ (ab#0)",
+        "PL!S-pb2-004-R | 黒澤ダイヤ (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。その中からカードを1枚手札に加える。残りを控え室に置く",
+        "action": "look_and_select",
+        "look_action": {
+          "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。",
+          "source": "deck_top",
+          "count": 1,
+          "card_type": "member_card",
+          "target": "self",
+          "group_names": [
+            "Aqours"
+          ],
+          "action": "look_at"
+        },
+        "select_action": {
+          "action": "select_cards",
+          "discard_remaining": true,
+          "text": "カードを1枚手札に加える。残りを控え室に置く",
+          "destination": "hand",
+          "count": 1
+        },
+        "group_names": [
+          "Aqours"
+        ]
+      }
+    },
+    {
+      "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中に『Aqours』のライブカードがある場合、追加で2枚エールを行う。",
+      "triggerless_text": "自分がエールしたとき、エールにより公開された自分のカードの中に『Aqours』のライブカードがある場合、追加で2枚エールを行う。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-005-PP | 渡辺 曜 (ab#0)",
+        "PL!S-pb2-005-R | 渡辺 曜 (ab#0)"
+      ],
+      "triggers": "自動",
+      "use_limit": 1,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分がエールしたとき、エールにより公開された自分のカードの中に『Aqours』のライブカードがある場合、追加で2枚エールを行う",
+        "condition": {
+          "type": "location_condition",
+          "location": "revealed_cards",
+          "target": "self",
+          "text": "自分がエールしたとき、エールにより公開された自分のカードの中に『Aqours』のライブカードがある場合",
+          "card_type": "live_card",
+          "group_names": [
+            "Aqours"
+          ],
+          "yell_trigger": true
+        },
+        "count": 2,
+        "action": "perform_yell",
+        "operation": "add"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードが10枚以上ある場合、カードを1枚引く。",
+      "triggerless_text": "エールにより公開された自分のカードが10枚以上ある場合、カードを1枚引く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-005-PP | 渡辺 曜 (ab#1)",
+        "PL!S-pb2-005-R | 渡辺 曜 (ab#1)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "エールにより公開された自分のカードが10枚以上ある場合、カードを1枚引く",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 10,
+          "operator": ">=",
+          "text": "エールにより公開された自分のカードが10枚以上ある場合",
+          "location": "revealed_cards",
+          "target": "self"
+        },
+        "action": "draw_card",
+        "count": 1,
+        "source": "deck",
+        "destination": "hand"
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}相手の手札の枚数が6枚以上ある場合、相手は手札を2枚好きな順番でデッキの上か下に置く。(上と下に分けて置くことはできない。)",
+      "triggerless_text": "相手の手札の枚数が6枚以上ある場合、相手は手札を2枚好きな順番でデッキの上か下に置く。(上と下に分けて置くことはできない。)",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-006-PP | 津島善子 (ab#0)",
+        "PL!S-pb2-006-R | 津島善子 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "相手の手札の枚数が6枚以上ある場合、相手は手札を2枚好きな順番でデッキの上か下に置く",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 6,
+          "operator": ">=",
+          "text": "相手の手札の枚数が6枚以上ある場合",
+          "location": "hand",
+          "target": "opponent"
+        },
+        "source": "hand",
+        "placement_order": "any_order",
+        "count": 2,
+        "action": "move_cards",
+        "card_type": "card",
+        "target": "opponent",
+        "action_by": "opponent",
+        "parenthetical": [
+          "上と下に分けて置くことはできない。"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードがすべて『Aqours』の場合、それらの中からコスト2以下のメンバーカード1枚を、メンバーのいないエリアに登場させてもよい。",
+      "triggerless_text": "エールにより公開された自分のカードがすべて『Aqours』の場合、それらの中からコスト2以下のメンバーカード1枚を、メンバーのいないエリアに登場させてもよい。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-007-PP | 国木田花丸 (ab#0)",
+        "PL!S-pb2-007-R | 国木田花丸 (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "エールにより公開された自分のカードがすべて『Aqours』の場合、それらの中からコスト2以下のメンバーカード1枚を、メンバーのいないエリアに登場させてもよい",
+        "condition": {
+          "type": "location_condition",
+          "location": "revealed_cards",
+          "target": "self",
+          "text": "エールにより公開された自分のカードがすべて『Aqours』の場合",
+          "group_names": [
+            "Aqours"
+          ]
+        },
+        "destination": "empty_area",
+        "cost_limit": 2,
+        "cost_limit_operator": "<=",
+        "count": 1,
+        "card_type": "member_card",
+        "optional": true,
+        "action": "move_cards",
+        "source": "selected_cards"
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}自分の成功ライブカード置き場にあるカードの枚数が相手より少ないか、自分の手札の枚数が相手より少ない場合、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
+      "triggerless_text": "自分の成功ライブカード置き場にあるカードの枚数が相手より少ないか、自分の手札の枚数が相手より少ない場合、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-008-PP | 小原鞠莉 (ab#0)",
+        "PL!S-pb2-008-R | 小原鞠莉 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分の成功ライブカード置き場にあるカードの枚数が相手より少ないか、自分の手札の枚数が相手より少ない場合、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る",
+        "condition": {
+          "type": "or_condition",
+          "operator": "or",
+          "conditions": [
+            {
+              "text": "自分の成功ライブカード置き場にあるカードの枚数が相手より少ない",
+              "target": "self",
+              "location": "success_live_card_zone",
+              "card_type": "live_card",
+              "operator": "<",
+              "comparison_target": "opponent",
+              "type": "comparison_condition"
+            },
+            {
+              "text": "自分の手札の枚数が相手より少ない場合",
+              "target": "self",
+              "location": "hand",
+              "operator": "<",
+              "comparison_target": "opponent",
+              "type": "comparison_condition",
+              "card_type": "live_card"
+            }
+          ],
+          "text": "自分の成功ライブカード置き場にあるカードの枚数が相手より少ないか、自分の手札の枚数が相手より少ない場合"
+        },
+        "action": "gain_resource",
+        "resource": "heart",
+        "heart_colors": [
+          "heart02",
+          "heart02"
+        ],
+        "count": 2,
         "duration": "live_end"
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}相手はカードを2枚引く。",
+      "triggerless_text": "相手はカードを2枚引く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-009-PP | 黒澤ルビィ (ab#0)",
+        "PL!S-pb2-009-R | 黒澤ルビィ (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "相手はカードを2枚引く",
+        "count": 2,
+        "action": "draw_card",
+        "source": "deck",
+        "destination": "hand",
+        "target": "opponent",
+        "action_by": "opponent"
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}相手はカードを1枚引く。",
+      "triggerless_text": "相手はカードを1枚引く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-010-P＋ | 高海千歌 (ab#0)",
+        "PL!S-pb2-010-R | 高海千歌 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "相手はカードを1枚引く",
+        "count": 1,
+        "action": "draw_card",
+        "source": "deck",
+        "destination": "hand",
+        "target": "opponent",
+        "action_by": "opponent"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分のステージにいるほかの『CYaRon！』のメンバー1人につき、カードを1枚引く。その後、手札を1枚控え室に置く。",
+      "triggerless_text": "自分のステージにいるほかの『CYaRon！』のメンバー1人につき、カードを1枚引く。その後、手札を1枚控え室に置く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-010-P＋ | 高海千歌 (ab#1)",
+        "PL!S-pb2-010-R | 高海千歌 (ab#1)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいるほかの『CYaRon！』のメンバー1人につき、カードを1枚引く。その後、手札を1枚控え室に置く",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "カードを1枚引く。",
+            "count": 1,
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand",
+            "per_unit": true,
+            "per_unit_count": 1,
+            "per_unit_type": "member",
+            "location": "stage",
+            "target": "self",
+            "exclude_self": true
+          },
+          {
+            "text": "手札を1枚控え室に置く",
+            "source": "hand",
+            "destination": "discard",
+            "count": 1,
+            "action": "move_cards",
+            "card_type": "card",
+            "exclude_self": true
+          }
+        ],
+        "exclude_self": true,
+        "group_names": [
+          "CYaRon！"
+        ]
+      }
+    },
+    {
+      "full_text": "{{jyouji.png|常時}}{{center.png|センター}}自分のライブカード置き場にあるカードがすべて『Guilty Kiss』であるかぎり、自分のステージの右サイドエリアと左サイドエリアにいるウェイト状態の『Aqours』のメンバーが持つ{{icon_blade.png|ブレード}}の合計に等しい数の{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "{{center.png|センター}}自分のライブカード置き場にあるカードがすべて『Guilty Kiss』であるかぎり、自分のステージの右サイドエリアと左サイドエリアにいるウェイト状態の『Aqours』のメンバーが持つ{{icon_blade.png|ブレード}}の合計に等しい数の{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-011-P＋ | 桜内梨子 (ab#0)",
+        "PL!S-pb2-011-R | 桜内梨子 (ab#0)"
+      ],
+      "triggers": "常時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージの右サイドエリアと左サイドエリアにいるウェイト状態の『Aqours』のメンバーが持つ{{icon_blade.png|ブレード}}の合計に等しい数の{{icon_blade.png|ブレード}}を得る",
+        "condition": {
+          "text": "自分のライブカード置き場にあるカードがすべて『Guilty Kiss』であるかぎり",
+          "group_names": [
+            "Guilty Kiss"
+          ],
+          "target": "self",
+          "location": "live_card_zone",
+          "card_type": "live_card",
+          "position": "center",
+          "type": "group_condition",
+          "activation_position": "center"
+        },
+        "duration": "as_long_as",
+        "conditional": true,
+        "dynamic_count": {
+          "type": "dynamic_count",
+          "reference": "opponent_waited_member_count",
+          "mode": "equals"
+        },
+        "card_type": "member_card",
+        "target": "self",
+        "position": "left_side",
+        "position_compare": "right_side",
+        "group_names": [
+          "Aqours"
+        ],
+        "action": "gain_resource",
+        "resource": "blade",
+        "count": 2,
+        "activation_position": "center"
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}相手のステージにいる、このメンバーより少ない数の{{icon_blade.png|ブレード}}を持つメンバー1人をウェイトにする。",
+      "triggerless_text": "相手のステージにいる、このメンバーより少ない数の{{icon_blade.png|ブレード}}を持つメンバー1人をウェイトにする。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-011-P＋ | 桜内梨子 (ab#1)",
+        "PL!S-pb2-011-R | 桜内梨子 (ab#1)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "相手のステージにいる、このメンバーより少ない数の{{icon_blade.png|ブレード}}を持つメンバー1人をウェイトにする",
+        "action": "change_state",
+        "state_change": "wait",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "opponent",
+        "original_value": true,
+        "blade_limit_from_activating_member": true,
+        "blade_limit_offset": 1,
+        "blade_limit_operator": "<="
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分のステージに名前の異なる『AZALEA』のメンバーが3人いる場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+      "triggerless_text": "自分のステージに名前の異なる『AZALEA』のメンバーが3人いる場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-012-P＋ | 松浦果南 (ab#1)",
+        "PL!S-pb2-012-R | 松浦果南 (ab#1)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージに名前の異なる『AZALEA』のメンバーが3人いる場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く",
+        "condition": {
+          "type": "location_condition",
+          "target": "self",
+          "distinct": "card_name",
+          "text": "自分のステージに名前の異なる『AZALEA』のメンバーが3人いる場合",
+          "card_type": "member_card",
+          "location": "stage",
+          "count": 3,
+          "operator": ">=",
+          "unit": "member",
+          "group_names": [
+            "AZALEA"
+          ]
+        },
+        "source": "energy_deck",
+        "destination": "energy_zone",
+        "state_change": "wait",
+        "count": 1,
+        "card_type": "energy_card",
+        "target": "self",
+        "action": "move_cards",
+        "distinct": "card_name"
+      }
+    },
+    {
+      "full_text": "{{jyouji.png|常時}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上あるかぎり、手札にあるこのメンバーカードのコストは3減る。",
+      "triggerless_text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上あるかぎり、手札にあるこのメンバーカードのコストは3減る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-013-P＋ | 黒澤ダイヤ (ab#0)",
+        "PL!S-pb2-013-R | 黒澤ダイヤ (ab#0)"
+      ],
+      "triggers": "常時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "手札にあるこのメンバーカードの{{icon_energy.png|E}}は3減る",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 5,
+          "operator": ">=",
+          "text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上あるかぎり",
+          "card_type": "member_card",
+          "location": "stage",
+          "target": "self",
+          "group_names": [
+            "AZALEA"
+          ],
+          "heart_colors": [
+            "heart04"
+          ],
+          "aggregate": "total"
+        },
+        "duration": "as_long_as",
+        "conditional": true,
+        "source": "hand",
+        "card_type": "member_card",
+        "action": "modify_cost",
+        "operation": "subtract",
+        "location": "hand",
+        "value": 3,
+        "count": 3,
+        "self_target": true,
+        "heart_colors": [
+          "heart04"
+        ]
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上ある場合、自分の控え室から『AZALEA』のライブカードを1枚手札に加える。",
+      "triggerless_text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上ある場合、自分の控え室から『AZALEA』のライブカードを1枚手札に加える。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-013-P＋ | 黒澤ダイヤ (ab#1)",
+        "PL!S-pb2-013-R | 黒澤ダイヤ (ab#1)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上ある場合、自分の控え室から『AZALEA』のライブカードを1枚手札に加える",
+        "condition": {
+          "text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上ある場合",
+          "group_names": [
+            "AZALEA"
+          ],
+          "target": "self",
+          "location": "stage",
+          "heart_colors": [
+            "heart04"
+          ],
+          "card_type": "member_card",
+          "count": 10,
+          "operator": ">=",
+          "aggregate": "total",
+          "type": "group_condition"
+        },
+        "source": "discard",
+        "destination": "hand",
+        "count": 1,
+        "card_type": "live_card",
+        "target": "self",
+        "group_names": [
+          "AZALEA"
+        ],
+        "action": "move_cards",
+        "heart_colors": [
+          "heart04"
+        ]
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}自分のステージにほかの『CYaRon！』のメンバーがいる場合、自分と相手はそれぞれ、自身のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+      "triggerless_text": "自分のステージにほかの『CYaRon！』のメンバーがいる場合、自分と相手はそれぞれ、自身のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-014-P＋ | 渡辺 曜 (ab#0)",
+        "PL!S-pb2-014-R | 渡辺 曜 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにほかの『CYaRon！』のメンバーがいる場合、自分と相手はそれぞれ、自身のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く",
+        "condition": {
+          "text": "自分のステージにほかの『CYaRon！』のメンバーがいる場合",
+          "group_names": [
+            "CYaRon！"
+          ],
+          "target": "self",
+          "location": "stage",
+          "card_type": "member_card",
+          "exclude_self": true,
+          "type": "group_condition"
+        },
+        "source": "energy_deck",
+        "destination": "energy_zone",
+        "state_change": "wait",
+        "count": 1,
+        "card_type": "energy_card",
+        "target": "both",
+        "multiple_targets": true,
+        "action": "move_cards",
+        "exclude_self": true
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}自分のステージにいるほかの『Guilty Kiss』のメンバー1人につき、自分のデッキの上からカードを2枚見る。その中から1枚を手札に加える。残りを控え室に置く。",
+      "triggerless_text": "自分のステージにいるほかの『Guilty Kiss』のメンバー1人につき、自分のデッキの上からカードを2枚見る。その中から1枚を手札に加える。残りを控え室に置く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-015-P＋ | 津島善子 (ab#0)",
+        "PL!S-pb2-015-R | 津島善子 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいるほかの『Guilty Kiss』のメンバー1人につき、自分のデッキの上からカードを2枚見る。その中から1枚を手札に加える。残りを控え室に置く",
+        "source": "deck_top",
+        "count": 2,
+        "destination": "hand",
+        "target": "self",
+        "action": "move_cards",
+        "card_type": "card",
+        "per_unit": true,
+        "per_unit_count": 1,
+        "per_unit_type": "member",
+        "group_names": [
+          "Guilty Kiss"
+        ],
+        "location": "stage",
+        "exclude_self": true
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+      "triggerless_text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-016-P＋ | 国木田花丸 (ab#0)",
+        "PL!S-pb2-016-R | 国木田花丸 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 5,
+          "operator": ">=",
+          "text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上ある場合",
+          "card_type": "member_card",
+          "location": "stage",
+          "target": "self",
+          "group_names": [
+            "AZALEA"
+          ],
+          "heart_colors": [
+            "heart04"
+          ],
+          "aggregate": "total"
+        },
+        "source": "energy_deck",
+        "destination": "energy_zone",
+        "state_change": "wait",
+        "count": 1,
+        "card_type": "energy_card",
+        "target": "self",
+        "action": "move_cards",
+        "heart_colors": [
+          "heart04"
+        ]
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}自分のステージにほかの『Guilty Kiss』のメンバーがいる場合、以下から1つを選ぶ。\n・カードを1枚引く。\n・ライブ終了時まで、{{heart_05.png|heart05}}と、「{{jidou.png|自動}}相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う。」を得る。",
+      "triggerless_text": "自分のステージにほかの『Guilty Kiss』のメンバーがいる場合、以下から1つを選ぶ。\n・カードを1枚引く。\n・ライブ終了時まで、{{heart_05.png|heart05}}と、「{{jidou.png|自動}}相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う。」を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-017-P＋ | 小原鞠莉 (ab#0)",
+        "PL!S-pb2-017-R | 小原鞠莉 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにほかの『Guilty Kiss』のメンバーがいる場合、以下から1つを選ぶ。\n・カードを1枚引く。\n・ライブ終了時まで、{{heart_05.png|heart05}}と、「{{jidou.png|自動}}相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う。」を得る",
+        "condition": {
+          "text": "自分のステージにほかの『Guilty Kiss』のメンバーがいる場合",
+          "group_names": [
+            "Guilty Kiss"
+          ],
+          "target": "self",
+          "location": "stage",
+          "card_type": "member_card",
+          "exclude_self": true,
+          "type": "group_condition"
+        },
+        "action": "choice",
+        "options": [
+          {
+            "text": "カードを1枚引く。",
+            "count": 1,
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand"
+          },
+          {
+            "text": "ライブ終了時まで、{{heart_05.png|heart05}}と、",
+            "duration": "live_end",
+            "target": "opponent",
+            "action": "gain_ability",
+            "ability_gain_trigger": "自動",
+            "ability_gain": "【自動】相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う。",
+            "heart_colors": [
+              "heart05"
+            ],
+            "count": 1,
+            "all": true,
+            "gained_effect": {
+              "text": "相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う",
+              "target": "opponent",
+              "action": "gain_resource",
+              "resource": "surplus_heart",
+              "all": true,
+              "sign": "negative"
+            }
+          }
+        ],
+        "count": 1,
+        "exclude_self": true,
+        "all": true,
+        "heart_colors": [
+          "heart05"
+        ]
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}自分の控え室から『CYaRon！』のライブカードを2枚まで手札に加える。その後、相手は自身の控え室からライブカードを2枚まで手札に加える。",
+      "triggerless_text": "自分の控え室から『CYaRon！』のライブカードを2枚まで手札に加える。その後、相手は自身の控え室からライブカードを2枚まで手札に加える。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-pb2-018-P＋ | 黒澤ルビィ (ab#0)",
+        "PL!S-pb2-018-R | 黒澤ルビィ (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分の控え室から『CYaRon！』のライブカードを2枚まで手札に加える。その後、相手は自身の控え室からライブカードを2枚まで手札に加える",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分の控え室から『CYaRon！』のライブカードを2枚まで手札に加える",
+            "source": "discard",
+            "destination": "hand",
+            "count": 2,
+            "card_type": "live_card",
+            "target": "self",
+            "group_names": [
+              "CYaRon！"
+            ],
+            "max": true,
+            "action": "move_cards"
+          },
+          {
+            "text": "相手は自身の控え室からライブカードを2枚まで手札に加える",
+            "source": "discard",
+            "destination": "hand",
+            "count": 2,
+            "card_type": "live_card",
+            "max": true,
+            "action": "move_cards",
+            "target": "opponent",
+            "action_by": "opponent"
+          }
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、『Aqours』のライブカードを1枚手札に加える。",
+      "triggerless_text": "エールにより公開された自分のカードの中から、『Aqours』のライブカードを1枚手札に加える。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-sd1-019-SD | 未来の僕らは知ってるよ (ab#0)",
+        "PL!S-sd1-019-SRL | 未来の僕らは知ってるよ (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "エールにより公開された自分のカードの中から、『Aqours』のライブカードを1枚手札に加える",
+        "source": "revealed_cards",
+        "dynamic_count": {
+          "type": "revealed_cards",
+          "reference": "previous_reveal"
+        },
+        "destination": "hand",
+        "count": 1,
+        "card_type": "live_card",
+        "target": "self",
+        "group_names": [
+          "Aqours"
+        ],
+        "action": "move_cards"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバー1人につき、カードを1枚引く。その後、これにより引いた枚数と同じ枚数を手札から控え室に置く。",
+      "triggerless_text": "自分のステージにいる『Aqours』のメンバー1人につき、カードを1枚引く。その後、これにより引いた枚数と同じ枚数を手札から控え室に置く。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-sd1-020-SD | JIMO-AI Dash! (ab#0)",
+        "PL!S-sd1-020-SRL | JIMO-AI Dash! (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいる『Aqours』のメンバー1人につき、カードを1枚引く。その後、これにより引いた枚数と同じ枚数を手札から控え室に置く",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "カードを1枚引く。",
+            "count": 1,
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand",
+            "per_unit": true,
+            "per_unit_count": 1,
+            "per_unit_type": "member",
+            "location": "stage",
+            "target": "self"
+          },
+          {
+            "text": "これにより引いた枚数と同じ枚数を手札から控え室に置く",
+            "source": "hand",
+            "destination": "discard",
+            "dynamic_count": {
+              "type": "drawn_cards",
+              "reference": "previous_draw"
+            },
+            "action": "move_cards",
+            "card_type": "card"
+          }
+        ],
+        "group_names": [
+          "Aqours"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいる『Aqours』のメンバーは{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "ライブ終了時まで、自分のステージにいる『Aqours』のメンバーは{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 2,
+      "cards": [
+        "PL!S-sd1-022-SD | Jump up HIGH!! (ab#0)",
+        "PL!S-sd1-022-SRL | Jump up HIGH!! (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいる『Aqours』のメンバーは{{icon_blade.png|ブレード}}を得る",
+        "duration": "live_end",
+        "card_type": "member_card",
+        "target": "self",
+        "group_names": [
+          "Aqours"
+        ],
+        "action": "gain_resource",
+        "resource": "blade",
+        "all": true
       }
     },
     {
@@ -27777,69 +29503,6 @@
           "Liella!"
         ],
         "duration": "live_end"
-      }
-    },
-    {
-      "full_text": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-      "triggerless_text": "このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-      "card_count": 2,
-      "cards": [
-        "PL!SP-PR-034-PR | 葉月 恋 (ab#0)",
-        "PL!N-PR-038-PR | 天王寺璃奈 (ab#0)"
-      ],
-      "triggers": "自動",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
-        "condition": {
-          "type": "movement_condition",
-          "movement": "baton_touch",
-          "target": "self",
-          "baton_touch_trigger": true,
-          "text": "このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合",
-          "trigger_event": {
-            "type": "baton_touch",
-            "tense": "past",
-            "location": "discard"
-          },
-          "cost_limit": 11,
-          "cost_limit_operator": "<="
-        },
-        "card_type": "member_card",
-        "action": "gain_resource",
-        "resource": "blade",
-        "count": 2,
-        "duration": "live_end"
-      }
-    },
-    {
-      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
-      "triggerless_text": "エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
-      "card_count": 2,
-      "cards": [
-        "PL!SP-PR-035-PR | 鬼塚冬毬 (ab#0)",
-        "PL!N-PR-039-PR | ミア・テイラー (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを+1する",
-        "condition": {
-          "type": "card_count_condition",
-          "count": 12,
-          "operator": ">=",
-          "text": "エールにより公開された相手のカードの枚数が12枚以上ある場合",
-          "location": "revealed_cards",
-          "target": "opponent"
-        },
-        "action": "modify_score",
-        "value": 1,
-        "operation": "add",
-        "target": "live_total"
       }
     },
     {
@@ -36114,6 +37777,44 @@
       }
     },
     {
+      "full_text": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 1,
+      "cards": [
+        "PL!N-PR-037-PR | 近江彼方 (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい",
+        "source": "discard",
+        "destination": "deck_bottom",
+        "count": 2,
+        "card_type": "member_card",
+        "optional": true,
+        "placement_order": "any_order",
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+        "condition": {
+          "text": "これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合",
+          "location": "deck",
+          "card_type": "member_card",
+          "count": 12,
+          "operator": ">=",
+          "type": "location_condition",
+          "aggregate": "total",
+          "target": "self"
+        },
+        "action": "gain_resource",
+        "resource": "blade",
+        "count": 3,
+        "duration": "live_end"
+      }
+    },
+    {
       "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『虹ヶ咲』のメンバーが持つ{{heart_01.png|heart01}}、{{heart_04.png|heart04}}、{{heart_05.png|heart05}}、{{heart_02.png|heart02}}、{{heart_03.png|heart03}}、{{heart_06.png|heart06}}のうち1色につき、このカードのスコアを＋１する。",
       "triggerless_text": "自分のステージにいる『虹ヶ咲』のメンバーが持つ{{heart_01.png|heart01}}、{{heart_04.png|heart04}}、{{heart_05.png|heart05}}、{{heart_02.png|heart02}}、{{heart_03.png|heart03}}、{{heart_06.png|heart06}}のうち1色につき、このカードのスコアを＋１する。",
       "card_count": 1,
@@ -39791,89 +41492,6 @@
       }
     },
     {
-      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、ライブカードを1枚までデッキの一番下に置く。",
-      "triggerless_text": "エールにより公開された自分のカードの中から、ライブカードを1枚までデッキの一番下に置く。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp2-021-L | 未体験HORIZON (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "エールにより公開された自分のカードの中から、ライブカードを1枚までデッキの一番下に置く",
-        "source": "revealed_cards",
-        "dynamic_count": {
-          "type": "revealed_cards",
-          "reference": "previous_reveal"
-        },
-        "destination": "deck_bottom",
-        "count": 1,
-        "card_type": "live_card",
-        "target": "self",
-        "max": true,
-        "action": "move_cards"
-      }
-    },
-    {
-      "full_text": "{{live_success.png|ライブ成功時}}このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを＋２する。",
-      "triggerless_text": "このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを＋２する。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp2-022-L | 未熟DREAMER (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを+2する",
-        "condition": {
-          "text": "このターン、自分のデッキがリフレッシュしていた場合",
-          "target": "self",
-          "location": "deck",
-          "temporal": "this_turn",
-          "temporal_scope": "this_turn",
-          "type": "location_condition"
-        },
-        "action": "modify_score",
-        "value": 2,
-        "operation": "add",
-        "self_target": true
-      }
-    },
-    {
-      "full_text": "{{live_start.png|ライブ開始時}}自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-      "triggerless_text": "自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp2-025-L | 青空Jumping Heart (ab#0)"
-      ],
-      "triggers": "ライブ開始時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
-        "condition": {
-          "type": "card_count_condition",
-          "count": 2,
-          "operator": ">=",
-          "text": "自分の成功ライブカード置き場にカードが2枚以上ある場合",
-          "location": "success_live_card_zone",
-          "target": "self"
-        },
-        "count": 2,
-        "card_type": "member_card",
-        "target": "self",
-        "target_count": 1,
-        "action": "gain_resource",
-        "resource": "blade",
-        "duration": "live_end"
-      }
-    },
-    {
       "full_text": "{{jyouji.png|常時}}自分の成功ライブカード置き場にあるカード1枚につき、ステージにいるこのメンバーのコストを＋１する。",
       "triggerless_text": "自分の成功ライブカード置き場にあるカード1枚につき、ステージにいるこのメンバーのコストを＋１する。",
       "card_count": 1,
@@ -39898,50 +41516,6 @@
         "per_unit_type": "under_member",
         "location": "success_live_zone",
         "target": "self"
-      }
-    },
-    {
-      "full_text": "{{live_success.png|ライブ成功時}}このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合、このカードのスコアは４になる。",
-      "triggerless_text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合、このカードのスコアは４になる。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp3-019-L | MIRACLE WAVE (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合、このカードのスコアは4になる",
-        "condition": {
-          "type": "or_condition",
-          "operator": "or",
-          "conditions": [
-            {
-              "type": "location_condition",
-              "location": "revealed_cards",
-              "target": "self",
-              "text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合",
-              "negation": true,
-              "card_property": "no_blade_heart",
-              "count": 1,
-              "operator": ">="
-            },
-            {
-              "text": "または自分が余剰ハートを2つ以上持っている場合",
-              "resource_type": "surplus_heart",
-              "count": 2,
-              "operator": ">=",
-              "type": "comparison_condition",
-              "location": "revealed_cards"
-            }
-          ],
-          "text": "このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合"
-        },
-        "action": "modify_score",
-        "operation": "set",
-        "value": 4,
-        "self_target": true
       }
     },
     {
@@ -39998,141 +41572,56 @@
       }
     },
     {
-      "full_text": "{{live_start.png|ライブ開始時}}自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る。",
-      "triggerless_text": "自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る。",
+      "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合、それらのカードをすべて控え室に置いてもよい。そのエールで得たブレードハートを失い、もう一度エールを行う。",
+      "triggerless_text": "エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合、それらのカードをすべて控え室に置いてもよい。そのエールで得たブレードハートを失い、もう一度エールを行う。",
       "card_count": 1,
       "cards": [
-        "PL!S-bp3-021-L | 想いよひとつになれ (ab#0)"
+        "PL!S-bp3-020-SRL | ダイスキだったらダイジョウブ！ (ab#0)"
       ],
-      "triggers": "ライブ開始時",
-      "use_limit": null,
+      "triggers": "自動",
+      "use_limit": 1,
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る",
+        "text": "そのエールで得たブレードハートを失い、もう一度エールを行う",
         "action": "sequential",
         "actions": [
           {
-            "text": "自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。",
-            "source": "discard",
-            "destination": "deck_top",
-            "count": 1,
-            "card_type": "member_card",
-            "target": "self",
+            "text": "エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合、それらのカードをすべて控え室に置いてもよい",
+            "destination": "discard",
             "optional": true,
-            "action": "move_cards"
-          },
-          {
-            "text": "自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る",
-            "duration": "live_end",
-            "count": 1,
-            "card_type": "member_card",
-            "target": "self",
-            "target_count": 1,
-            "action": "gain_resource",
-            "resource": "blade"
-          }
-        ],
-        "conditional": true
-      }
-    },
-    {
-      "full_text": "{{live_start.png|ライブ開始時}}自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。",
-      "triggerless_text": "自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp3-024-L | Deep Resonance (ab#0)"
-      ],
-      "triggers": "ライブ開始時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする",
-        "condition": {
-          "text": "自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合",
-          "group_names": [
-            "Aqours"
-          ],
-          "target": "self",
-          "location": "stage",
-          "card_type": "member_card",
-          "count": 9,
-          "operator": ">=",
-          "comparison_type": "cost",
-          "cost_limit": 9,
-          "cost_limit_operator": ">=",
-          "position": "center",
-          "type": "comparison_condition"
-        },
-        "action": "choice",
-        "options": [
-          {
-            "text": "ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-            "duration": "live_end",
-            "count": 2,
-            "card_type": "member_card",
-            "target": "self",
-            "target_count": 1,
-            "action": "gain_resource",
-            "resource": "blade"
-          },
-          {
-            "text": "相手のステージにいるコスト4以下のメンバー1人をウェイトにする",
-            "source": "stage",
-            "cost_limit": 4,
-            "cost_limit_operator": "<=",
-            "state_change": "wait",
-            "count": 1,
-            "card_type": "member_card",
-            "target": "opponent",
-            "action": "change_state"
-          }
-        ],
-        "count": 1
-      }
-    },
-    {
-      "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを＋１する。",
-      "triggerless_text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを＋１する。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp3-025-L | SUKI for you, DREAM for you! (ab#0)"
-      ],
-      "triggers": "ライブ開始時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを+1する",
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "自分のステージにいる『Aqours』のメンバー1人を選ぶ",
-            "source": "stage",
-            "count": 1,
-            "card_type": "member_card",
-            "target": "self",
-            "group_names": [
-              "Aqours"
-            ],
-            "action": "select"
-          },
-          {
-            "text": "そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを+1する",
-            "condition": {
-              "text": "そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合",
-              "type": "card_blade_condition",
-              "count": 6,
-              "operator": ">=",
-              "source": "selected_cards"
+            "action": "move_cards",
+            "source": "revealed_cards",
+            "card_type": "card",
+            "dynamic_count": {
+              "type": "revealed_cards",
+              "reference": "previous_reveal"
             },
-            "action": "modify_score",
-            "value": 1,
-            "operation": "add",
-            "self_target": true
+            "all": true
+          },
+          {
+            "text": "ブレードハートを失い",
+            "action": "re_yell",
+            "lose_blade_hearts": true,
+            "target": "self"
+          },
+          {
+            "text": "もう一度エールを行う",
+            "action": "perform_yell",
+            "operation": "replace",
+            "count": 1,
+            "target": "self"
           }
-        ]
+        ],
+        "condition": {
+          "type": "card_count_condition",
+          "count": 2,
+          "operator": "<=",
+          "text": "エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合",
+          "location": "revealed_cards",
+          "target": "self",
+          "card_property": "has_blade_heart"
+        }
       }
     },
     {
@@ -40334,81 +41823,6 @@
       }
     },
     {
-      "full_text": "{{live_success.png|ライブ成功時}}自分か相手の成功ライブカード置き場にカードが2枚以上ある場合、エールにより公開された自分のカードの中から、メンバーカードを2枚まで手札に加える。",
-      "triggerless_text": "自分か相手の成功ライブカード置き場にカードが2枚以上ある場合、エールにより公開された自分のカードの中から、メンバーカードを2枚まで手札に加える。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp5-019-L | not ALONE not HITORI (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分か相手の成功ライブカード置き場にカードが2枚以上ある場合、エールにより公開された自分のカードの中から、メンバーカードを2枚まで手札に加える",
-        "condition": {
-          "type": "card_count_condition",
-          "count": 2,
-          "operator": ">=",
-          "text": "自分か相手の成功ライブカード置き場にカードが2枚以上ある場合",
-          "location": "success_live_zone",
-          "target": "either"
-        },
-        "source": "revealed_cards",
-        "dynamic_count": {
-          "type": "revealed_cards",
-          "reference": "previous_reveal"
-        },
-        "destination": "hand",
-        "count": 2,
-        "card_type": "member_card",
-        "target": "self",
-        "max": true,
-        "action": "move_cards"
-      }
-    },
-    {
-      "full_text": "{{live_success.png|ライブ成功時}}自分が余剰ハートを3つ以上持っている場合、それらをすべて失い、このカードのスコアを＋１する。",
-      "triggerless_text": "自分が余剰ハートを3つ以上持っている場合、それらをすべて失い、このカードのスコアを＋１する。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp5-020-L | Landing action Yeah!! (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分が余剰ハートを3つ以上持っている場合、それらをすべて失い、このカードのスコアを+1する",
-        "condition": {
-          "text": "自分が余剰ハートを3つ以上持っている場合",
-          "resource_type": "surplus_heart",
-          "count": 3,
-          "operator": ">=",
-          "type": "comparison_condition"
-        },
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "それらをすべて失い",
-            "action": "gain_resource",
-            "resource": "surplus_heart",
-            "all": true,
-            "sign": "negative"
-          },
-          {
-            "text": "このカードのスコアを+1する",
-            "action": "modify_score",
-            "value": 1,
-            "operation": "add",
-            "self_target": true,
-            "all": true
-          }
-        ],
-        "all": true
-      }
-    },
-    {
       "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいる、このターン中にエリアを移動したメンバーは{{icon_blade.png|ブレード}}を得る。",
       "triggerless_text": "ライブ終了時まで、自分のステージにいる、このターン中にエリアを移動したメンバーは{{icon_blade.png|ブレード}}を得る。",
       "card_count": 1,
@@ -40455,72 +41869,6 @@
         "value": 1,
         "operation": "add",
         "self_target": true
-      }
-    },
-    {
-      "full_text": "{{live_start.png|ライブ開始時}}自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合、自分の控え室にある『Aqours』と『Saint Snow』のライブカードを4枚まで好きな順番でデッキの上に置いてもよい。",
-      "triggerless_text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合、自分の控え室にある『Aqours』と『Saint Snow』のライブカードを4枚まで好きな順番でデッキの上に置いてもよい。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-bp5-023-L | Awaken the power (ab#0)"
-      ],
-      "triggers": "ライブ開始時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合、自分の控え室にある『Aqours』と『Saint Snow』のライブカードを4枚まで好きな順番でデッキの上に置いてもよい",
-        "condition": {
-          "type": "compound",
-          "operator": "and",
-          "conditions": [
-            {
-              "text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、",
-              "group_names": [
-                "Aqours",
-                "Saint Snow"
-              ],
-              "target": "self",
-              "location": "stage",
-              "card_type": "member_card",
-              "type": "group_condition"
-            },
-            {
-              "text": "それらのメンバーのコストが合計20以上の場合",
-              "card_type": "member_card",
-              "count": 20,
-              "operator": ">=",
-              "comparison_type": "cost",
-              "aggregate": "total",
-              "type": "comparison_condition",
-              "cost_total": 20,
-              "location": "stage",
-              "target": "self"
-            }
-          ],
-          "text": "自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合",
-          "target": "self",
-          "location": "stage",
-          "card_type": "member_card",
-          "aggregate": "total",
-          "group_names": [
-            "Aqours",
-            "Saint Snow"
-          ]
-        },
-        "source": "discard",
-        "destination": "deck_top",
-        "placement_order": "any_order",
-        "count": 4,
-        "card_type": "live_card",
-        "target": "self",
-        "group_names": [
-          "Aqours",
-          "Saint Snow"
-        ],
-        "optional": true,
-        "max": true,
-        "action": "move_cards"
       }
     },
     {
@@ -42242,82 +43590,118 @@
       }
     },
     {
-      "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする。",
-      "triggerless_text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする。",
+      "full_text": "{{toujyou.png|登場}}相手はカードを2枚引く。その後、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
+      "triggerless_text": "相手はカードを2枚引く。その後、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
       "card_count": 1,
       "cards": [
-        "PL!S-pb1-019-L | 元気全開DAY！DAY！DAY！ (ab#0)"
+        "PL!S-pb2-019-N | 高海千歌 (ab#0)"
       ],
-      "triggers": "ライブ開始時",
+      "triggers": "登場",
       "use_limit": null,
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする",
-        "condition": {
-          "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合",
-          "group_names": [
-            "Aqours"
-          ],
-          "target": "self",
-          "location": "stage",
-          "heart_colors": [
-            "heart02"
-          ],
-          "card_type": "member_card",
-          "count": 6,
-          "operator": ">=",
-          "aggregate": "total",
-          "type": "group_condition"
-        },
-        "action": "invalidate_ability",
-        "target_trigger": "ライブ成功時",
-        "self_target": true,
+        "text": "相手はカードを2枚引く。その後、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "相手はカードを2枚引く。",
+            "count": 2,
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand",
+            "target": "opponent",
+            "action_by": "opponent"
+          },
+          {
+            "text": "{{heart_02.png|heart02}}{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る",
+            "duration": "live_end",
+            "action": "gain_resource",
+            "resource": "heart",
+            "heart_colors": [
+              "heart02",
+              "heart02",
+              "heart02"
+            ],
+            "count": 3
+          }
+        ],
         "heart_colors": [
           "heart02"
         ]
       }
     },
     {
-      "full_text": "{{live_success.png|ライブ成功時}}相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く。",
-      "triggerless_text": "相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く。",
+      "full_text": "{{toujyou.png|登場}}自分のデッキの上からカードを4枚控え室に置く。それらがすべて同じユニット名を持つカードの場合、{{heart_02.png|heart02}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る。",
+      "triggerless_text": "自分のデッキの上からカードを4枚控え室に置く。それらがすべて同じユニット名を持つカードの場合、{{heart_02.png|heart02}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る。",
       "card_count": 1,
       "cards": [
-        "PL!S-pb1-019-L | 元気全開DAY！DAY！DAY！ (ab#1)"
+        "PL!S-pb2-020-N | 桜内梨子 (ab#0)"
       ],
-      "triggers": "ライブ成功時",
+      "triggers": "登場",
       "use_limit": null,
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く",
-        "source": "energy_deck",
-        "destination": "energy_zone",
-        "state_change": "wait",
-        "count": 1,
-        "card_type": "energy_card",
-        "action": "move_cards",
-        "target": "opponent",
-        "action_by": "opponent"
+        "text": "自分のデッキの上からカードを4枚控え室に置く。それらがすべて同じユニット名を持つカードの場合、{{heart_02.png|heart02}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分のデッキの上からカードを4枚控え室に置く",
+            "source": "deck_top",
+            "count": 4,
+            "destination": "discard",
+            "target": "self",
+            "action": "move_cards",
+            "card_type": "card"
+          },
+          {
+            "text": "それらがすべて同じユニット名を持つカードの場合、{{heart_02.png|heart02}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}のうち、1つを選ぶ",
+            "condition": {
+              "text": "それらがすべて同じユニット名を持つカードの場合",
+              "operator": "=",
+              "comparison_type": "equality",
+              "type": "comparison_condition",
+              "source": "preceding_moved",
+              "count": 1,
+              "target": "self",
+              "same_unit_name": true
+            },
+            "count": 1,
+            "action": "select",
+            "heart_colors": [
+              "heart02",
+              "heart04",
+              "heart05"
+            ],
+            "same_unit_name": true
+          }
+        ],
+        "same_unit_name": true,
+        "heart_colors": [
+          "heart02",
+          "heart04",
+          "heart05"
+        ]
       }
     },
     {
-      "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合、このカードのスコアを＋２する。",
-      "triggerless_text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合、このカードのスコアを＋２する。",
+      "full_text": "{{jyouji.png|常時}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上あるかぎり、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上あるかぎり、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
       "card_count": 1,
       "cards": [
-        "PL!S-pb1-020-L | トリコリコPLEASE!! (ab#0)"
+        "PL!S-pb2-021-N | 松浦果南 (ab#0)"
       ],
-      "triggers": "ライブ開始時",
+      "triggers": "常時",
       "use_limit": null,
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合、このカードのスコアを+2する",
+        "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
         "condition": {
-          "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合",
+          "text": "自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上あるかぎり",
           "group_names": [
-            "Aqours"
+            "AZALEA"
           ],
           "target": "self",
           "location": "stage",
@@ -42330,80 +43714,830 @@
           "aggregate": "total",
           "type": "group_condition"
         },
-        "action": "modify_score",
-        "value": 2,
-        "operation": "add",
+        "duration": "as_long_as",
+        "conditional": true,
+        "action": "gain_resource",
+        "resource": "blade",
+        "count": 2
+      }
+    },
+    {
+      "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}手札を1枚控え室に置く：ライブ終了時まで、このメンバーが元々持つハートはすべて{{heart_04.png|heart04}}になる。",
+      "triggerless_text": "手札を1枚控え室に置く：ライブ終了時まで、このメンバーが元々持つハートはすべて{{heart_04.png|heart04}}になる。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-021-N | 松浦果南 (ab#1)"
+      ],
+      "triggers": "起動",
+      "use_limit": 1,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚控え室に置く",
+        "source": "hand",
+        "destination": "discard",
+        "count": 1,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "このメンバーが元々持つハートはすべて{{heart_04.png|heart04}}になる",
+        "duration": "live_end",
+        "card_type": "member_card",
+        "action": "set_heart_type",
+        "heart_type": "heart04",
+        "original_value": true,
         "self_target": true,
+        "heart_colors": [
+          "heart04"
+        ],
+        "count": 1
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のライブカード置き場に『CYaRon！』のカードがある場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "triggerless_text": "自分のライブカード置き場に『CYaRon！』のカードがある場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-023-N | 渡辺 曜 (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のライブカード置き場に『CYaRon！』のカードがある場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+        "condition": {
+          "text": "自分のライブカード置き場に『CYaRon！』のカードがある場合",
+          "group_names": [
+            "CYaRon！"
+          ],
+          "target": "self",
+          "location": "live_card_zone",
+          "card_type": "live_card",
+          "type": "group_condition"
+        },
+        "action": "gain_resource",
+        "resource": "blade",
+        "count": 3,
+        "duration": "live_end"
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを4枚見る。その中から『Guilty Kiss』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "triggerless_text": "手札を1枚控え室に置いてもよい：自分のデッキの上からカードを4枚見る。その中から『Guilty Kiss』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-024-N | 津島善子 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚控え室に置いてもよい",
+        "source": "hand",
+        "destination": "discard",
+        "count": 1,
+        "optional": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "自分のデッキの上からカードを4枚見る。その中から『Guilty Kiss』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+        "action": "look_and_select",
+        "look_action": {
+          "text": "自分のデッキの上からカードを4枚見る。",
+          "source": "deck_top",
+          "count": 4,
+          "target": "self",
+          "action": "look_at"
+        },
+        "select_action": {
+          "action": "select_cards",
+          "destination": "hand",
+          "discard_remaining": true,
+          "reveal": true,
+          "count": 1,
+          "optional": true,
+          "text": "自分のデッキの上からカードを4枚見る。その中から『Guilty Kiss』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "Guilty Kiss"
+          ]
+        },
+        "optional": true,
+        "group_names": [
+          "Guilty Kiss"
+        ]
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から『AZALEA』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "triggerless_text": "手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から『AZALEA』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-025-N | 国木田花丸 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚控え室に置いてもよい",
+        "source": "hand",
+        "destination": "discard",
+        "count": 1,
+        "optional": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "自分のデッキの上からカードを5枚見る。その中から『AZALEA』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+        "action": "look_and_select",
+        "look_action": {
+          "text": "自分のデッキの上からカードを5枚見る。",
+          "source": "deck_top",
+          "count": 5,
+          "target": "self",
+          "action": "look_at"
+        },
+        "select_action": {
+          "action": "select_cards",
+          "destination": "hand",
+          "discard_remaining": true,
+          "reveal": true,
+          "count": 1,
+          "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から『AZALEA』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "AZALEA"
+          ]
+        },
+        "optional": true,
+        "group_names": [
+          "AZALEA"
+        ]
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}控え室から名前の異なる『Guilty Kiss』のメンバーカード3枚を好きな順番でデッキの下に置いてもよい：相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が2つ以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）",
+      "triggerless_text": "控え室から名前の異なる『Guilty Kiss』のメンバーカード3枚を好きな順番でデッキの下に置いてもよい：相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が2つ以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-026-N | 小原鞠莉 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "控え室から名前の異なる『Guilty Kiss』のメンバーカード3枚を好きな順番でデッキの下に置いてもよい",
+        "source": "discard",
+        "destination": "deck_bottom",
+        "count": 3,
+        "card_type": "member_card",
+        "group_names": [
+          "Guilty Kiss"
+        ],
+        "optional": true,
+        "placement_order": "any_order",
+        "distinct": "card_name",
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が2つ以下のメンバー1人をウェイトにする",
+        "source": "stage",
+        "state_change": "wait",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "opponent",
+        "action": "change_state",
+        "original_value": true,
+        "blade_limit": 2,
+        "blade_limit_operator": "<=",
+        "parenthetical": [
+          "ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。"
+        ]
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを3枚見る。その中から『CYaRon！』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "triggerless_text": "手札を1枚控え室に置いてもよい：自分のデッキの上からカードを3枚見る。その中から『CYaRon！』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-027-N | 黒澤ルビィ (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚控え室に置いてもよい",
+        "source": "hand",
+        "destination": "discard",
+        "count": 1,
+        "optional": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "自分のデッキの上からカードを3枚見る。その中から『CYaRon！』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+        "action": "look_and_select",
+        "look_action": {
+          "text": "自分のデッキの上からカードを3枚見る。",
+          "source": "deck_top",
+          "count": 3,
+          "target": "self",
+          "action": "look_at"
+        },
+        "select_action": {
+          "action": "select_cards",
+          "destination": "hand",
+          "discard_remaining": true,
+          "reveal": true,
+          "count": 1,
+          "optional": true,
+          "text": "自分のデッキの上からカードを3枚見る。その中から『CYaRon！』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "CYaRon！"
+          ]
+        },
+        "optional": true,
+        "group_names": [
+          "CYaRon！"
+        ]
+      }
+    },
+    {
+      "full_text": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}：ライブ終了時まで、{{heart_04.png|heart04}}{{heart_04.png|heart04}}を得る。",
+      "triggerless_text": "{{icon_energy.png|E}}：ライブ終了時まで、{{heart_04.png|heart04}}{{heart_04.png|heart04}}を得る。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-030-N | 松浦果南 (ab#0)"
+      ],
+      "triggers": "起動",
+      "use_limit": 1,
+      "is_null": false,
+      "cost": {
+        "text": "{{icon_energy.png|E}}",
+        "count": 1,
+        "action": "pay_energy",
+        "source": "energy_zone",
+        "energy_count": 1
+      },
+      "effect": {
+        "text": "{{heart_04.png|heart04}}{{heart_04.png|heart04}}を得る",
+        "duration": "live_end",
+        "action": "gain_resource",
+        "resource": "heart",
+        "heart_colors": [
+          "heart04",
+          "heart04"
+        ],
+        "count": 2
+      }
+    },
+    {
+      "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から必要ハートに{{heart_04.png|heart04}}を含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "triggerless_text": "手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から必要ハートに{{heart_04.png|heart04}}を含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-031-N | 黒澤ダイヤ (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚控え室に置いてもよい",
+        "source": "hand",
+        "destination": "discard",
+        "count": 1,
+        "optional": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "自分のデッキの上からカードを5枚見る。その中から必要ハートに{{heart_04.png|heart04}}を含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+        "action": "look_and_select",
+        "look_action": {
+          "text": "自分のデッキの上からカードを5枚見る。",
+          "source": "deck_top",
+          "count": 5,
+          "target": "self",
+          "action": "look_at"
+        },
+        "select_action": {
+          "action": "select_cards",
+          "destination": "hand",
+          "discard_remaining": true,
+          "reveal": true,
+          "count": 1,
+          "card_type": "live_card",
+          "heart_colors": [
+            "heart04"
+          ],
+          "optional": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中から必要ハートに{{heart_04.png|heart04}}を含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く"
+        },
+        "optional": true,
         "heart_colors": [
           "heart04"
         ]
       }
     },
     {
-      "full_text": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合、このカードのスコアを＋２する。",
-      "triggerless_text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合、このカードのスコアを＋２する。",
+      "full_text": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+      "triggerless_text": "手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
       "card_count": 1,
       "cards": [
-        "PL!S-pb1-021-L | Strawberry Trapper (ab#0)"
+        "PL!S-pb2-032-N | 渡辺 曜 (ab#0)"
+      ],
+      "triggers": "登場",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚控え室に置いてもよい",
+        "source": "hand",
+        "destination": "discard",
+        "count": 1,
+        "optional": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+        "action": "look_and_select",
+        "look_action": {
+          "text": "自分のデッキの上からカードを5枚見る。",
+          "source": "deck_top",
+          "count": 5,
+          "target": "self",
+          "action": "look_at"
+        },
+        "select_action": {
+          "action": "select_cards",
+          "destination": "hand",
+          "discard_remaining": true,
+          "reveal": true,
+          "count": 1,
+          "card_type": "member_card",
+          "optional": true,
+          "card_property": "has_blade_heart",
+          "negation": true,
+          "text": "自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く",
+          "group_names": [
+            "Aqours"
+          ]
+        },
+        "optional": true,
+        "card_property": "has_blade_heart",
+        "negation": true,
+        "group_names": [
+          "Aqours"
+        ]
+      }
+    },
+    {
+      "full_text": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードがある場合、ライブ終了時まで、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る。",
+      "triggerless_text": "自分がエールしたとき、エールにより公開された自分のカードの中にライブカードがある場合、ライブ終了時まで、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-033-N | 津島善子 (ab#0)"
+      ],
+      "triggers": "自動",
+      "use_limit": 1,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分がエールしたとき、エールにより公開された自分のカードの中にライブカードがある場合、ライブ終了時まで、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る",
+        "condition": {
+          "type": "location_condition",
+          "location": "revealed_cards",
+          "target": "self",
+          "text": "自分がエールしたとき、エールにより公開された自分のカードの中にライブカードがある場合",
+          "card_type": "live_card",
+          "yell_trigger": true
+        },
+        "action": "gain_resource",
+        "resource": "heart",
+        "heart_colors": [
+          "heart05",
+          "heart05"
+        ],
+        "count": 2,
+        "duration": "live_end",
+        "target": "self"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}カードを1枚引き、手札を1枚デッキの一番下に置く。",
+      "triggerless_text": "カードを1枚引き、手札を1枚デッキの一番下に置く。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-036-N | 黒澤ルビィ (ab#0)"
       ],
       "triggers": "ライブ成功時",
       "use_limit": null,
       "is_null": false,
       "cost": null,
       "effect": {
-        "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合、このカードのスコアを+2する",
-        "condition": {
-          "type": "compound",
-          "operator": "and",
-          "conditions": [
-            {
-              "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上",
+        "text": "カードを1枚引き、手札を1枚デッキの一番下に置く",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "カードを1枚引き",
+            "count": 1,
+            "action": "draw_card",
+            "source": "deck",
+            "destination": "hand"
+          },
+          {
+            "text": "手札を1枚デッキの一番下に置く",
+            "source": "hand",
+            "destination": "deck_bottom",
+            "count": 1,
+            "action": "move_cards",
+            "card_type": "card"
+          }
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいるコスト4以下のメンバーをすべてアクティブにする。",
+      "triggerless_text": "自分のステージにいるコスト4以下のメンバーをすべてアクティブにする。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-037-L | Wake up, Challenger!! (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいるコスト4以下のメンバーをすべてアクティブにする",
+        "source": "stage",
+        "cost_limit": 4,
+        "cost_limit_operator": "<=",
+        "state_change": "active",
+        "card_type": "member_card",
+        "target": "self",
+        "action": "change_state",
+        "all": true
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中に、『Aqours』のライブカードがある場合、カードを1枚引く。ブレードハートを持たない『Aqours』のメンバーカードが2枚以上ある場合、このカードのスコアを＋１する。",
+      "triggerless_text": "エールにより公開された自分のカードの中に、『Aqours』のライブカードがある場合、カードを1枚引く。ブレードハートを持たない『Aqours』のメンバーカードが2枚以上ある場合、このカードのスコアを＋１する。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-038-L | Aqours☆HEROES (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "エールにより公開された自分のカードの中に、『Aqours』のライブカードがある場合、カードを1枚引く。ブレードハートを持たない『Aqours』のメンバーカードが2枚以上ある場合、このカードのスコアを+1する",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "エールにより公開された自分のカードの中に、『Aqours』のライブカードがある場合、カードを1枚引く",
+            "condition": {
+              "type": "location_condition",
+              "location": "revealed_cards",
+              "target": "self",
+              "text": "エールにより公開された自分のカードの中に、『Aqours』のライブカードがある場合",
+              "card_type": "live_card",
+              "group_names": [
+                "Aqours"
+              ]
+            },
+            "action": "draw_card",
+            "count": 1,
+            "source": "deck",
+            "destination": "hand",
+            "group_names": [
+              "Aqours"
+            ]
+          },
+          {
+            "text": "ブレードハートを持たない『Aqours』のメンバーカードが2枚以上ある場合、このカードのスコアを+1する",
+            "condition": {
+              "type": "card_count_condition",
+              "count": 2,
+              "operator": ">=",
+              "text": "ブレードハートを持たない『Aqours』のメンバーカードが2枚以上ある場合",
+              "negation": true,
+              "card_type": "member_card",
+              "group_names": [
+                "Aqours"
+              ],
+              "card_property": "has_blade_heart",
+              "location": "revealed_cards"
+            },
+            "action": "modify_score",
+            "value": 1,
+            "operation": "add",
+            "self_target": true,
+            "group_names": [
+              "Aqours"
+            ]
+          }
+        ],
+        "group_names": [
+          "Aqours"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}自分のステージに同じユニット名を持つ『Aqours』のメンバーが3人いる場合、カードを1枚引く。それらのメンバーの名前がそれぞれ異なる場合、さらに自分の控え室から『Aqours』のカードを1枚手札に加える。",
+      "triggerless_text": "自分のステージに同じユニット名を持つ『Aqours』のメンバーが3人いる場合、カードを1枚引く。それらのメンバーの名前がそれぞれ異なる場合、さらに自分の控え室から『Aqours』のカードを1枚手札に加える。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-039-L | ホップ・ステップ・ワーイ！ (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージに同じユニット名を持つ『Aqours』のメンバーが3人いる場合、カードを1枚引く。それらのメンバーの名前がそれぞれ異なる場合、さらに自分の控え室から『Aqours』のカードを1枚手札に加える",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分のステージに同じユニット名を持つ『Aqours』のメンバーが3人いる場合、カードを1枚引く",
+            "condition": {
+              "text": "自分のステージに同じユニット名を持つ『Aqours』のメンバーが3人いる場合",
               "group_names": [
                 "Aqours"
               ],
               "target": "self",
               "location": "stage",
-              "heart_colors": [
-                "heart05"
-              ],
               "card_type": "member_card",
-              "count": 4,
-              "operator": ">=",
-              "aggregate": "total",
-              "type": "group_condition"
+              "count": 3,
+              "operator": "=",
+              "comparison_type": "equality",
+              "type": "group_condition",
+              "same_unit_name": true
             },
-            {
-              "type": "temporal_condition",
-              "temporal": "this_turn",
-              "condition": {
-                "type": "opponent_live_success",
-                "no_excess_heart": true,
-                "text": "このターン、相手が余剰のハートを持たずにライブを成功させていた場合",
-                "location": "stage"
+            "action": "draw_card",
+            "count": 1,
+            "source": "deck",
+            "destination": "hand",
+            "group_names": [
+              "Aqours"
+            ],
+            "same_unit_name": true
+          },
+          {
+            "text": "それらのメンバーの名前がそれぞれ異なる場合、さらに自分の控え室から『Aqours』のカードを1枚手札に加える",
+            "condition": {
+              "text": "それらのメンバーの名前がそれぞれ異なる場合",
+              "card_type": "member_card",
+              "count": 1,
+              "operator": ">=",
+              "type": "card_count_condition",
+              "location": "stage"
+            },
+            "source": "discard",
+            "destination": "hand",
+            "count": 1,
+            "target": "self",
+            "group_names": [
+              "Aqours"
+            ],
+            "action": "move_cards",
+            "card_type": "card",
+            "multiple_targets": true
+          }
+        ],
+        "group_names": [
+          "Aqours"
+        ],
+        "same_unit_name": true
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のステージに『CYaRon！』のメンバーが2人以上いる場合、自分と相手の手札の枚数の合計が12枚以上あるなら、このカードのスコアを＋１して必要ハートを{{heart_02.png|heart02}}増やし、自分と相手のエネルギーの合計が15枚以上あるなら、このカードのスコアを＋１して必要ハートを{{heart_02.png|heart02}}増やす。",
+      "triggerless_text": "自分のステージに『CYaRon！』のメンバーが2人以上いる場合、自分と相手の手札の枚数の合計が12枚以上あるなら、このカードのスコアを＋１して必要ハートを{{heart_02.png|heart02}}増やし、自分と相手のエネルギーの合計が15枚以上あるなら、このカードのスコアを＋１して必要ハートを{{heart_02.png|heart02}}増やす。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-040-L | Braveheart Coaster (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージに『CYaRon！』のメンバーが2人以上いる場合、自分と相手の手札の枚数の合計が12枚以上あるなら、このカードのスコアを+1して必要ハートを{{heart_02.png|heart02}}増やし、自分と相手のエネルギーの合計が15枚以上あるなら、このカードのスコアを+1して必要ハートを{{heart_02.png|heart02}}増やす",
+        "condition": {
+          "type": "card_count_condition",
+          "count": 2,
+          "operator": ">=",
+          "text": "自分のステージに『CYaRon！』のメンバーが2人以上いる場合",
+          "unit": "member",
+          "card_type": "member_card",
+          "location": "stage",
+          "target": "self",
+          "group_names": [
+            "CYaRon！"
+          ]
+        },
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分と相手の手札の枚数の合計が12枚以上あるなら",
+            "condition": {
+              "type": "card_count_condition",
+              "resource_type": "hand_count",
+              "target": "both",
+              "scope": "both",
+              "aggregate": "total",
+              "count": 12,
+              "operator": ">=",
+              "text": "自分と相手の手札の枚数の合計が12枚以上あるなら"
+            },
+            "action": "sequential",
+            "actions": [
+              {
+                "text": "このカードのスコアを+1して",
+                "action": "modify_score",
+                "value": 1,
+                "operation": "add",
+                "self_target": true
               },
-              "text": "このターン、相手が余剰のハートを持たずにライブを成功させていた場合",
-              "trigger_event": {
-                "type": "temporal"
+              {
+                "text": "必要ハートを{{heart_02.png|heart02}}増やす",
+                "action": "modify_required_hearts",
+                "heart_colors": [
+                  "heart02"
+                ],
+                "operation": "increase",
+                "self_target": true,
+                "count": 1,
+                "value": 1
+              }
+            ]
+          },
+          {
+            "text": "自分と相手のエネルギーの合計が15枚以上あるなら",
+            "condition": {
+              "type": "card_count_condition",
+              "resource_type": "energy",
+              "target": "both",
+              "scope": "both",
+              "aggregate": "total",
+              "count": 15,
+              "operator": ">=",
+              "text": "自分と相手のエネルギーの合計が15枚以上あるなら"
+            },
+            "action": "sequential",
+            "actions": [
+              {
+                "text": "このカードのスコアを+1して",
+                "action": "modify_score",
+                "value": 1,
+                "operation": "add",
+                "self_target": true
               },
-              "location": "stage",
-              "card_type": "member_card"
-            }
+              {
+                "text": "必要ハートを{{heart_02.png|heart02}}増やす",
+                "action": "modify_required_hearts",
+                "heart_colors": [
+                  "heart02"
+                ],
+                "operation": "increase",
+                "self_target": true,
+                "count": 1,
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "heart_colors": [
+          "heart02"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}自分のステージにいるメンバーが、『AZALEA』のみの場合、自分の控え室からコスト20以下の『AZALEA』のメンバーカードを1枚デッキの一番下に置いてもよい。そうしたとき、これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす。",
+      "triggerless_text": "自分のステージにいるメンバーが、『AZALEA』のみの場合、自分の控え室からコスト20以下の『AZALEA』のメンバーカードを1枚デッキの一番下に置いてもよい。そうしたとき、これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす。",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-041-L | Amazing Travel DNA (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": null,
+      "effect": {
+        "text": "自分のステージにいるメンバーが、『AZALEA』のみの場合、自分の控え室からコスト20以下の『AZALEA』のメンバーカードを1枚デッキの一番下に置いてもよい。そうしたとき、これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす",
+        "condition": {
+          "text": "自分のステージにいるメンバーが、『AZALEA』のみの場合",
+          "group_names": [
+            "AZALEA"
           ],
-          "text": "自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合",
           "target": "self",
           "location": "stage",
           "card_type": "member_card",
-          "aggregate": "total",
-          "group_names": [
-            "Aqours"
-          ]
+          "all_members": true,
+          "type": "group_condition"
         },
-        "action": "modify_score",
-        "value": 2,
-        "operation": "add",
-        "self_target": true,
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "自分の控え室からコスト20以下の『AZALEA』のメンバーカードを1枚デッキの一番下に置いてもよい。そうしたとき、これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす",
+            "action": "conditional_on_result",
+            "primary_effect": {
+              "text": "自分の控え室からコスト20以下の『AZALEA』のメンバーカードを1枚デッキの一番下に置いてもよい",
+              "action": "move_cards",
+              "source": "discard",
+              "destination": "deck_bottom",
+              "count": 1,
+              "card_type": "member_card",
+              "target": "self",
+              "group_names": [
+                "AZALEA"
+              ],
+              "optional": true,
+              "cost_limit": 20,
+              "cost_limit_operator": "<="
+            },
+            "result_condition": {
+              "type": "card_count_condition",
+              "source": "preceding_moved",
+              "card_type": "member_card",
+              "count": 1,
+              "operator": ">=",
+              "text": "これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす"
+            },
+            "followup_action": {
+              "text": "これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす",
+              "action": "modify_required_hearts",
+              "heart_colors": [
+                "heart04"
+              ],
+              "operation": "decrease",
+              "self_target": true,
+              "count": 1,
+              "per_unit": true,
+              "per_unit_count": 1,
+              "per_unit_heart_colors": [
+                "heart04"
+              ],
+              "per_unit_source": "previous_moved_cards",
+              "card_type": "member_card",
+              "value": 2
+            },
+            "group_names": [
+              "AZALEA"
+            ]
+          }
+        ],
+        "group_names": [
+          "AZALEA"
+        ],
         "heart_colors": [
-          "heart05"
+          "heart04"
+        ]
+      }
+    },
+    {
+      "full_text": "{{live_start.png|ライブ開始時}}名前の異なる『Guilty Kiss』のメンバー2人をウェイトにしてもよい：このカードのスコアを＋１する。その後、自分のステージにいる『Guilty Kiss』のメンバー1人が持つ{{toujyou.png|登場}}能力1つを発動させてもよい。（{{toujyou.png|登場}}能力がコストを持つ場合、支払って発動させる。）",
+      "triggerless_text": "名前の異なる『Guilty Kiss』のメンバー2人をウェイトにしてもよい：このカードのスコアを＋１する。その後、自分のステージにいる『Guilty Kiss』のメンバー1人が持つ{{toujyou.png|登場}}能力1つを発動させてもよい。（{{toujyou.png|登場}}能力がコストを持つ場合、支払って発動させる。）",
+      "card_count": 1,
+      "cards": [
+        "PL!S-pb2-042-L | New Romantic Sailors (ab#0)"
+      ],
+      "triggers": "ライブ開始時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "名前の異なる『Guilty Kiss』のメンバー2人をウェイトにしてもよい",
+        "state_change": "wait",
+        "count": 2,
+        "card_type": "member_card",
+        "group_names": [
+          "Guilty Kiss"
+        ],
+        "optional": true,
+        "distinct": "card_name",
+        "action": "change_state"
+      },
+      "effect": {
+        "text": "このカードのスコアを+1する。その後、自分のステージにいる『Guilty Kiss』のメンバー1人が持つ{{toujyou.png|登場}}能力1つを発動させてもよい",
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "このカードのスコアを+1する",
+            "action": "modify_score",
+            "value": 1,
+            "operation": "add",
+            "self_target": true
+          },
+          {
+            "text": "自分のステージにいる『Guilty Kiss』のメンバー1人が持つ{{toujyou.png|登場}}能力1つを発動させてもよい",
+            "action": "activate_ability",
+            "target_trigger": "登場",
+            "ability_text": "登場_ability",
+            "count": 1,
+            "optional": true,
+            "group_names": [
+              "Guilty Kiss"
+            ]
+          }
+        ],
+        "parenthetical": [
+          "{{toujyou.png|登場}}能力がコストを持つ場合、支払って発動させる。"
         ]
       }
     },
@@ -42703,102 +44837,6 @@
       }
     },
     {
-      "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、『Aqours』のライブカードを1枚手札に加える。",
-      "triggerless_text": "エールにより公開された自分のカードの中から、『Aqours』のライブカードを1枚手札に加える。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-sd1-019-SD | 未来の僕らは知ってるよ (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "エールにより公開された自分のカードの中から、『Aqours』のライブカードを1枚手札に加える",
-        "source": "revealed_cards",
-        "dynamic_count": {
-          "type": "revealed_cards",
-          "reference": "previous_reveal"
-        },
-        "destination": "hand",
-        "count": 1,
-        "card_type": "live_card",
-        "target": "self",
-        "group_names": [
-          "Aqours"
-        ],
-        "action": "move_cards"
-      }
-    },
-    {
-      "full_text": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバー1人につき、カードを1枚引く。その後、これにより引いた枚数と同じ枚数を手札から控え室に置く。",
-      "triggerless_text": "自分のステージにいる『Aqours』のメンバー1人につき、カードを1枚引く。その後、これにより引いた枚数と同じ枚数を手札から控え室に置く。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-sd1-020-SD | JIMO-AI Dash! (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分のステージにいる『Aqours』のメンバー1人につき、カードを1枚引く。その後、これにより引いた枚数と同じ枚数を手札から控え室に置く",
-        "action": "sequential",
-        "actions": [
-          {
-            "text": "カードを1枚引く。",
-            "count": 1,
-            "action": "draw_card",
-            "source": "deck",
-            "destination": "hand",
-            "per_unit": true,
-            "per_unit_count": 1,
-            "per_unit_type": "member",
-            "location": "stage",
-            "target": "self"
-          },
-          {
-            "text": "これにより引いた枚数と同じ枚数を手札から控え室に置く",
-            "source": "hand",
-            "destination": "discard",
-            "dynamic_count": {
-              "type": "drawn_cards",
-              "reference": "previous_draw"
-            },
-            "action": "move_cards",
-            "card_type": "card"
-          }
-        ],
-        "group_names": [
-          "Aqours"
-        ]
-      }
-    },
-    {
-      "full_text": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいる『Aqours』のメンバーは{{icon_blade.png|ブレード}}を得る。",
-      "triggerless_text": "ライブ終了時まで、自分のステージにいる『Aqours』のメンバーは{{icon_blade.png|ブレード}}を得る。",
-      "card_count": 1,
-      "cards": [
-        "PL!S-sd1-022-SD | Jump up HIGH!! (ab#0)"
-      ],
-      "triggers": "ライブ開始時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": null,
-      "effect": {
-        "text": "自分のステージにいる『Aqours』のメンバーは{{icon_blade.png|ブレード}}を得る",
-        "duration": "live_end",
-        "card_type": "member_card",
-        "target": "self",
-        "group_names": [
-          "Aqours"
-        ],
-        "action": "gain_resource",
-        "resource": "blade",
-        "all": true
-      }
-    },
-    {
       "full_text": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中に『Liella!』のカードが7枚以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
       "triggerless_text": "エールにより公開された自分のカードの中に『Liella!』のカードが7枚以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
       "card_count": 1,
@@ -42936,6 +44974,42 @@
         "count": 1,
         "duration": "live_end",
         "target": "self"
+      }
+    },
+    {
+      "full_text": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい。",
+      "triggerless_text": "手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい。",
+      "card_count": 1,
+      "cards": [
+        "PL!SP-PR-033-PR | 嵐 千砂都 (ab#0)"
+      ],
+      "triggers": "ライブ成功時",
+      "use_limit": null,
+      "is_null": false,
+      "cost": {
+        "text": "手札を1枚控え室に置いてもよい",
+        "source": "hand",
+        "destination": "discard",
+        "count": 1,
+        "optional": true,
+        "action": "move_cards"
+      },
+      "effect": {
+        "text": "エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい",
+        "source": "revealed_cards",
+        "dynamic_count": {
+          "type": "revealed_cards",
+          "reference": "previous_reveal"
+        },
+        "destination": "hand",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "self",
+        "group_names": [
+          "Liella!"
+        ],
+        "optional": true,
+        "action": "move_cards"
       }
     },
     {
@@ -45860,80 +47934,6 @@
           "対戦相手のカードの効果でも発動する。"
         ],
         "fires_on_opponent_effects": true
-      }
-    },
-    {
-      "full_text": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい。",
-      "triggerless_text": "手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい。",
-      "card_count": 1,
-      "cards": [
-        "PL!SP-PR-033-PR | 嵐 千砂都 (ab#0)"
-      ],
-      "triggers": "ライブ成功時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": {
-        "text": "手札を1枚控え室に置いてもよい",
-        "source": "hand",
-        "destination": "discard",
-        "count": 1,
-        "optional": true,
-        "action": "move_cards"
-      },
-      "effect": {
-        "text": "エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい",
-        "source": "revealed_cards",
-        "dynamic_count": {
-          "type": "revealed_cards",
-          "reference": "previous_reveal"
-        },
-        "destination": "hand",
-        "count": 1,
-        "card_type": "member_card",
-        "target": "self",
-        "group_names": [
-          "Liella!"
-        ],
-        "optional": true,
-        "action": "move_cards"
-      }
-    },
-    {
-      "full_text": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-      "triggerless_text": "控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-      "card_count": 1,
-      "cards": [
-        "PL!N-PR-037-PR | 近江彼方 (ab#0)"
-      ],
-      "triggers": "ライブ開始時",
-      "use_limit": null,
-      "is_null": false,
-      "cost": {
-        "text": "控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい",
-        "source": "discard",
-        "destination": "deck_bottom",
-        "count": 2,
-        "card_type": "member_card",
-        "optional": true,
-        "placement_order": "any_order",
-        "action": "move_cards"
-      },
-      "effect": {
-        "text": "これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
-        "condition": {
-          "text": "これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合",
-          "location": "deck",
-          "card_type": "member_card",
-          "count": 12,
-          "operator": ">=",
-          "type": "location_condition",
-          "aggregate": "total",
-          "target": "self"
-        },
-        "action": "gain_resource",
-        "resource": "blade",
-        "count": 3,
-        "duration": "live_end"
       }
     }
   ],

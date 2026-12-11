@@ -480,6 +480,42 @@
       }
     ]
   },
+  "LL-PR-010-PR": {
+    "card_no": "LL-PR-010-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/LL-PR-010-PR.png",
+    "name": "上原歩夢&日野下花帆",
+    "name_key": "上原歩夢&日野下花帆",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！シリーズ",
+    "rare": "PR",
+    "faq": [],
+    "_img": "img/cards/PR/LL-PR-010-PR.png",
+    "rare_list": [
+      {
+        "card_no": "LL-PR-010-PR",
+        "name": "上原歩夢&日野下花帆"
+      }
+    ]
+  },
+  "LL-PR-011-PR": {
+    "card_no": "LL-PR-011-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/LL-PR-011-PR.png",
+    "name": "矢澤にこ&宮下 愛&セラス 柳田 リリエンフェルト",
+    "name_key": "矢澤にこ&宮下愛&セラス柳田リリエンフェルト",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！シリーズ",
+    "rare": "PR",
+    "faq": [],
+    "_img": "img/cards/PR/LL-PR-011-PR.png",
+    "rare_list": [
+      {
+        "card_no": "LL-PR-011-PR",
+        "name": "矢澤にこ&宮下 愛&セラス 柳田 リリエンフェルト"
+      }
+    ]
+  },
   "LL-bp1-001-R＋": {
     "card_no": "LL-bp1-001-R＋",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP01/LL-bp1-001-R2.png",
@@ -1888,6 +1924,36 @@
       },
       {
         "card_no": "PL!-bp3-001-R",
+        "name": "高坂穂乃果"
+      }
+    ]
+  },
+  "PL!-bp3-001-PR": {
+    "card_no": "PL!-bp3-001-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!-bp3-001-PR.png",
+    "name": "高坂穂乃果",
+    "name_key": "高坂穂乃果",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！",
+    "unit": "Printemps",
+    "rare": "PR",
+    "cost": 13,
+    "base_heart": {
+      "heart01": 2,
+      "heart03": 2,
+      "heart06": 2
+    },
+    "blade": 3,
+    "blade_heart": {
+      "b_heart03": 1
+    },
+    "ability": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにする：カードを1枚引き、手札を1枚控え室に置く。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）\n{{live_start.png|ライブ開始時}}自分のステージにいるメンバーを1人までアクティブにする。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!-bp3-001-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!-bp3-001-PR",
         "name": "高坂穂乃果"
       }
     ]
@@ -38095,6 +38161,108 @@
       }
     ]
   },
+  "PL!N-PR-037-PR": {
+    "card_no": "PL!N-PR-037-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-037-PR.png",
+    "name": "近江彼方",
+    "name_key": "近江彼方",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "unit": "QU4RTZ",
+    "rare": "PR",
+    "cost": 7,
+    "base_heart": {
+      "heart03": 1,
+      "heart06": 1
+    },
+    "blade": 2,
+    "blade_heart": null,
+    "ability": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-037-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-037-PR",
+        "name": "近江彼方"
+      }
+    ]
+  },
+  "PL!N-PR-038-PR": {
+    "card_no": "PL!N-PR-038-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-038-PR.png",
+    "name": "天王寺璃奈",
+    "name_key": "天王寺璃奈",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "unit": "QU4RTZ",
+    "rare": "PR",
+    "cost": 9,
+    "base_heart": {
+      "heart03": 1,
+      "heart05": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-038-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-038-PR",
+        "name": "天王寺璃奈"
+      }
+    ]
+  },
+  "PL!N-PR-039-PR": {
+    "card_no": "PL!N-PR-039-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-039-PR.png",
+    "name": "ミア・テイラー",
+    "name_key": "ミア・テイラー",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "unit": "QU4RTZ",
+    "rare": "PR",
+    "cost": 11,
+    "base_heart": {
+      "heart03": 2,
+      "heart05": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-039-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-039-PR",
+        "name": "ミア・テイラー"
+      }
+    ]
+  },
+  "PL!N-PR-041-PR＋": {
+    "card_no": "PL!N-PR-041-PR＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-041-PR2.png",
+    "name": "優木せつ菜",
+    "name_key": "優木せつ菜",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "unit": "QU4RTZ",
+    "rare": "PR+",
+    "faq": [],
+    "_img": "img/cards/PR/PL!N-PR-041-PR2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!N-PR-041-PR＋",
+        "name": "優木せつ菜"
+      }
+    ]
+  },
   "PL!N-bp1-000-LLE": {
     "card_no": "PL!N-bp1-000-LLE",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP01/PL!N-bp1-000-LLE.png",
@@ -62892,6 +63060,33 @@
       }
     ]
   },
+  "PL!S-PR-022-SRL": {
+    "card_no": "PL!S-PR-022-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-PR-022-SRL.png",
+    "name": "HAPPY PARTY TRAIN",
+    "name_key": "HAPPYPARTYTRAIN",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 1,
+    "need_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-PR-022-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-PR-022-SRL",
+        "name": "HAPPY PARTY TRAIN"
+      }
+    ]
+  },
   "PL!S-PR-023-PR": {
     "card_no": "PL!S-PR-023-PR",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!S-PR-023-PR.png",
@@ -62920,6 +63115,34 @@
       }
     ]
   },
+  "PL!S-PR-023-SRL": {
+    "card_no": "PL!S-PR-023-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-PR-023-SRL.png",
+    "name": "恋になりたいAQUARIUM",
+    "name_key": "恋になりたいAQUARIUM",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 3,
+    "need_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2,
+      "heart0": 1
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-PR-023-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-PR-023-SRL",
+        "name": "恋になりたいAQUARIUM"
+      }
+    ]
+  },
   "PL!S-PR-024-PR": {
     "card_no": "PL!S-PR-024-PR",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!S-PR-024-PR.png",
@@ -62944,6 +63167,34 @@
     "rare_list": [
       {
         "card_no": "PL!S-PR-024-PR",
+        "name": "勇気はどこに?君の胸に!"
+      }
+    ]
+  },
+  "PL!S-PR-024-SRL": {
+    "card_no": "PL!S-PR-024-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-PR-024-SRL.png",
+    "name": "勇気はどこに?君の胸に!",
+    "name_key": "勇気はどこに?君の胸に!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 5,
+    "need_heart": {
+      "heart02": 3,
+      "heart04": 3,
+      "heart05": 3,
+      "heart0": 3
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-PR-024-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-PR-024-SRL",
         "name": "勇気はどこに?君の胸に!"
       }
     ]
@@ -66665,6 +66916,37 @@
       }
     ]
   },
+  "PL!S-bp2-019-SRL": {
+    "card_no": "PL!S-bp2-019-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp2-019-SRL.png",
+    "name": "WATER BLUE NEW WORLD",
+    "name_key": "WATERBLUENEWWORLD",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 7,
+    "need_heart": {
+      "heart02": 3,
+      "heart04": 3,
+      "heart05": 3,
+      "heart0": 7
+    },
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "special_heart": {
+      "draw": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp2-019-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp2-019-SRL",
+        "name": "WATER BLUE NEW WORLD"
+      }
+    ]
+  },
   "PL!S-bp2-020-L": {
     "card_no": "PL!S-bp2-020-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP02/PL!S-bp2-020-L.png",
@@ -66687,6 +66969,32 @@
     "rare_list": [
       {
         "card_no": "PL!S-bp2-020-L",
+        "name": "DREAMY COLOR"
+      }
+    ]
+  },
+  "PL!S-bp2-020-SRL": {
+    "card_no": "PL!S-bp2-020-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp2-020-SRL.png",
+    "name": "DREAMY COLOR",
+    "name_key": "DREAMYCOLOR",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 2,
+    "need_heart": {
+      "heart04": 2,
+      "heart0": 3
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp2-020-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp2-020-SRL",
         "name": "DREAMY COLOR"
       }
     ]
@@ -66892,6 +67200,35 @@
     "rare_list": [
       {
         "card_no": "PL!S-bp2-021-L",
+        "name": "未体験HORIZON"
+      }
+    ]
+  },
+  "PL!S-bp2-021-SRL": {
+    "card_no": "PL!S-bp2-021-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp2-021-SRL.png",
+    "name": "未体験HORIZON",
+    "name_key": "未体験HORIZON",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 4,
+    "need_heart": {
+      "heart02": 3,
+      "heart04": 3,
+      "heart05": 3,
+      "heart0": 2
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、ライブカードを1枚までデッキの一番下に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp2-021-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp2-021-SRL",
         "name": "未体験HORIZON"
       }
     ]
@@ -67104,6 +67441,38 @@
       }
     ]
   },
+  "PL!S-bp2-022-SRL": {
+    "card_no": "PL!S-bp2-022-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp2-022-SRL.png",
+    "name": "未熟DREAMER",
+    "name_key": "未熟DREAMER",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 5,
+    "need_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2,
+      "heart0": 8
+    },
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "special_heart": {
+      "draw": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}このターン、自分のデッキがリフレッシュしていた場合、このカードのスコアを＋２する。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp2-022-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp2-022-SRL",
+        "name": "未熟DREAMER"
+      }
+    ]
+  },
   "PL!S-bp2-023-L": {
     "card_no": "PL!S-bp2-023-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP02/PL!S-bp2-023-L.png",
@@ -67174,6 +67543,33 @@
       },
       {
         "card_no": "PL!S-bp2-023-SECL",
+        "name": "MY舞☆TONIGHT"
+      }
+    ]
+  },
+  "PL!S-bp2-023-SRL": {
+    "card_no": "PL!S-bp2-023-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp2-023-SRL.png",
+    "name": "MY舞☆TONIGHT",
+    "name_key": "MY舞☆TONIGHT",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 3,
+    "need_heart": {
+      "heart02": 4,
+      "heart0": 4
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のライブカード置き場に「MY舞☆TONIGHT」以外の『Aqours』のライブカードがある場合、ライブ終了時まで、自分のステージのメンバーは{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp2-023-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp2-023-SRL",
         "name": "MY舞☆TONIGHT"
       }
     ]
@@ -67431,6 +67827,33 @@
       }
     ]
   },
+  "PL!S-bp2-024-SRL": {
+    "card_no": "PL!S-bp2-024-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp2-024-SRL.png",
+    "name": "君のこころは輝いてるかい？",
+    "name_key": "君のこころは輝いてるかい？",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 0,
+    "need_heart": {
+      "heart05": 1,
+      "heart0": 1
+    },
+    "special_heart": {
+      "score": 1
+    },
+    "ability": "{{jyouji.png|常時}}このカードは成功ライブカード置き場に置くことができない。\n{{live_success.png|ライブ成功時}}カードを2枚引き、手札を1枚控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp2-024-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp2-024-SRL",
+        "name": "君のこころは輝いてるかい？"
+      }
+    ]
+  },
   "PL!S-bp2-025-L": {
     "card_no": "PL!S-bp2-025-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP02/PL!S-bp2-025-L.png",
@@ -67460,6 +67883,35 @@
       }
     ]
   },
+  "PL!S-bp2-025-SRL": {
+    "card_no": "PL!S-bp2-025-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp2-025-SRL.png",
+    "name": "青空Jumping Heart",
+    "name_key": "青空JumpingHeart",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 1,
+    "need_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1,
+      "heart0": 1
+    },
+    "special_heart": {
+      "score": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分の成功ライブカード置き場にカードが2枚以上ある場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp2-025-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp2-025-SRL",
+        "name": "青空Jumping Heart"
+      }
+    ]
+  },
   "PL!S-bp2-026-L": {
     "card_no": "PL!S-bp2-026-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP02/PL!S-bp2-026-L.png",
@@ -67482,6 +67934,32 @@
     "rare_list": [
       {
         "card_no": "PL!S-bp2-026-L",
+        "name": "ユメ語るよりユメ歌おう"
+      }
+    ]
+  },
+  "PL!S-bp2-026-SRL": {
+    "card_no": "PL!S-bp2-026-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp2-026-SRL.png",
+    "name": "ユメ語るよりユメ歌おう",
+    "name_key": "ユメ語るよりユメ歌おう",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 4,
+    "need_heart": {
+      "heart04": 6,
+      "heart0": 3
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp2-026-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp2-026-SRL",
         "name": "ユメ語るよりユメ歌おう"
       }
     ]
@@ -70172,6 +70650,34 @@
       }
     ]
   },
+  "PL!S-bp3-019-SRL": {
+    "card_no": "PL!S-bp3-019-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp3-019-SRL.png",
+    "name": "MIRACLE WAVE",
+    "name_key": "MIRACLEWAVE",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 7,
+    "need_heart": {
+      "heart02": 4,
+      "heart04": 4,
+      "heart05": 4
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}このターン、エールにより公開された自分のカードの中にブレードハートを持たないカードが0枚の場合か、または自分が余剰ハートを2つ以上持っている場合、このカードのスコアは４になる。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp3-019-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp3-019-SRL",
+        "name": "MIRACLE WAVE"
+      }
+    ]
+  },
   "PL!S-bp3-020-L": {
     "card_no": "PL!S-bp3-020-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP03/PL!S-bp3-L-020-L.png",
@@ -70212,6 +70718,34 @@
       }
     ]
   },
+  "PL!S-bp3-020-SRL": {
+    "card_no": "PL!S-bp3-020-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp3-020-SRL.png",
+    "name": "ダイスキだったらダイジョウブ！",
+    "name_key": "ダイスキだったらダイジョウブ！",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 1,
+    "need_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "special_heart": {
+      "score": 1
+    },
+    "ability": "{{jidou.png|自動}}{{turn1.png|ターン1回}}エールにより自分のカードを1枚以上公開したとき、それらのカードの中にブレードハートを持つカードが2枚以下の場合、それらのカードをすべて控え室に置いてもよい。そのエールで得たブレードハートを失い、もう一度エールを行う。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp3-020-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp3-020-SRL",
+        "name": "ダイスキだったらダイジョウブ！"
+      }
+    ]
+  },
   "PL!S-bp3-021-L": {
     "card_no": "PL!S-bp3-021-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP03/PL!S-bp3-L-021-L.png",
@@ -70237,6 +70771,35 @@
     "rare_list": [
       {
         "card_no": "PL!S-bp3-021-L",
+        "name": "想いよひとつになれ"
+      }
+    ]
+  },
+  "PL!S-bp3-021-SRL": {
+    "card_no": "PL!S-bp3-021-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp3-021-SRL.png",
+    "name": "想いよひとつになれ",
+    "name_key": "想いよひとつになれ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 4,
+    "need_heart": {
+      "heart02": 3,
+      "heart04": 3,
+      "heart05": 3,
+      "heart0": 1
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分の控え室にあるメンバーカード1枚をデッキの一番上に置いてもよい。そうした場合、ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp3-021-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp3-021-SRL",
         "name": "想いよひとつになれ"
       }
     ]
@@ -70271,6 +70834,36 @@
       }
     ]
   },
+  "PL!S-bp3-022-SRL": {
+    "card_no": "PL!S-bp3-022-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp3-022-SRL.png",
+    "name": "Fantastic Departure!",
+    "name_key": "FantasticDeparture!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 5,
+    "need_heart": {
+      "heart02": 3,
+      "heart05": 3,
+      "heart0": 6
+    },
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "special_heart": {
+      "draw": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp3-022-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp3-022-SRL",
+        "name": "Fantastic Departure!"
+      }
+    ]
+  },
   "PL!S-bp3-023-L": {
     "card_no": "PL!S-bp3-023-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP03/PL!S-bp3-L-023-L.png",
@@ -70294,6 +70887,33 @@
     "rare_list": [
       {
         "card_no": "PL!S-bp3-023-L",
+        "name": "KOKORO Magic “A to Z”"
+      }
+    ]
+  },
+  "PL!S-bp3-023-SRL": {
+    "card_no": "PL!S-bp3-023-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp3-023-SRL.png",
+    "name": "KOKORO Magic “A to Z”",
+    "name_key": "KOKOROMagic“AtoZ”",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 2,
+    "need_heart": {
+      "heart02": 1,
+      "heart05": 1,
+      "heart0": 3
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp3-023-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp3-023-SRL",
         "name": "KOKORO Magic “A to Z”"
       }
     ]
@@ -70326,6 +70946,70 @@
       }
     ]
   },
+  "PL!S-bp3-024-SECL": {
+    "card_no": "PL!S-bp3-024-SECL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp3-024-SECL.png",
+    "name": "Deep Resonance",
+    "name_key": "DeepResonance",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SECL",
+    "score": 2,
+    "need_heart": {
+      "heart04": 1,
+      "heart05": 3,
+      "heart0": 2
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp3-024-SECL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp3-024-SECL",
+        "name": "Deep Resonance"
+      },
+      {
+        "card_no": "PL!S-bp3-024-SRL",
+        "name": "Deep Resonance"
+      }
+    ]
+  },
+  "PL!S-bp3-024-SRL": {
+    "card_no": "PL!S-bp3-024-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp3-024-SRL.png",
+    "name": "Deep Resonance",
+    "name_key": "DeepResonance",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 2,
+    "need_heart": {
+      "heart04": 1,
+      "heart05": 3,
+      "heart0": 2
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージのセンターエリアにコスト9以上の『Aqours』のメンバーがいる場合、以下から1つを選ぶ。\n・ライブ終了時まで、自分のステージにいるメンバー1人は、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n・相手のステージにいるコスト4以下のメンバー1人をウェイトにする。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp3-024-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp3-024-SECL",
+        "name": "Deep Resonance"
+      },
+      {
+        "card_no": "PL!S-bp3-024-SRL",
+        "name": "Deep Resonance"
+      }
+    ]
+  },
   "PL!S-bp3-025-L": {
     "card_no": "PL!S-bp3-025-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP03/PL!S-bp3-L-025-L.png",
@@ -70353,6 +71037,37 @@
     "rare_list": [
       {
         "card_no": "PL!S-bp3-025-L",
+        "name": "SUKI for you, DREAM for you!"
+      }
+    ]
+  },
+  "PL!S-bp3-025-SRL": {
+    "card_no": "PL!S-bp3-025-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp3-025-SRL.png",
+    "name": "SUKI for you, DREAM for you!",
+    "name_key": "SUKIforyou,DREAMforyou!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 5,
+    "need_heart": {
+      "heart02": 4,
+      "heart04": 2,
+      "heart0": 6
+    },
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "special_heart": {
+      "draw": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つ{{icon_blade.png|ブレード}}が6つ以上の場合、このカードのスコアを＋１する。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp3-025-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp3-025-SRL",
         "name": "SUKI for you, DREAM for you!"
       }
     ]
@@ -72111,6 +72826,37 @@
       }
     ]
   },
+  "PL!S-bp5-019-SRL": {
+    "card_no": "PL!S-bp5-019-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp5-019-SRL.png",
+    "name": "not ALONE not HITORI",
+    "name_key": "notALONEnotHITORI",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 5,
+    "need_heart": {
+      "heart04": 2,
+      "heart05": 4,
+      "heart0": 6
+    },
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "special_heart": {
+      "draw": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}自分か相手の成功ライブカード置き場にカードが2枚以上ある場合、エールにより公開された自分のカードの中から、メンバーカードを2枚まで手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp5-019-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp5-019-SRL",
+        "name": "not ALONE not HITORI"
+      }
+    ]
+  },
   "PL!S-bp5-020-L": {
     "card_no": "PL!S-bp5-020-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP05/PL!S-bp5-020-L.png",
@@ -72134,6 +72880,33 @@
     "rare_list": [
       {
         "card_no": "PL!S-bp5-020-L",
+        "name": "Landing action Yeah!!"
+      }
+    ]
+  },
+  "PL!S-bp5-020-SRL": {
+    "card_no": "PL!S-bp5-020-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp5-020-SRL.png",
+    "name": "Landing action Yeah!!",
+    "name_key": "LandingactionYeah!!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 1,
+    "need_heart": {
+      "heart04": 1,
+      "heart0": 2
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}自分が余剰ハートを3つ以上持っている場合、それらをすべて失い、このカードのスコアを＋１する。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp5-020-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp5-020-SRL",
         "name": "Landing action Yeah!!"
       }
     ]
@@ -72202,6 +72975,34 @@
       }
     ]
   },
+  "PL!S-bp5-021-SRL": {
+    "card_no": "PL!S-bp5-021-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp5-021-SRL.png",
+    "name": "夢で夜空を照らしたい",
+    "name_key": "夢で夜空を照らしたい",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 3,
+    "need_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1,
+      "heart0": 4
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp5-021-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp5-021-SRL",
+        "name": "夢で夜空を照らしたい"
+      }
+    ]
+  },
   "PL!S-bp5-022-L": {
     "card_no": "PL!S-bp5-022-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/BP05/PL!S-bp5-022-L.png",
@@ -72258,6 +73059,76 @@
     "rare_list": [
       {
         "card_no": "PL!S-bp5-023-L",
+        "name": "Awaken the power"
+      }
+    ]
+  },
+  "PL!S-bp5-023-SECL": {
+    "card_no": "PL!S-bp5-023-SECL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp5-023-SECL.png",
+    "name": "Awaken the power",
+    "name_key": "Awakenthepower",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SECL",
+    "unit": "Aqours/Saint Snow",
+    "score": 7,
+    "need_heart": {
+      "heart02": 3,
+      "heart04": 3,
+      "heart05": 3,
+      "heart06": 2,
+      "heart0": 5
+    },
+    "special_heart": {
+      "score": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合、自分の控え室にある『Aqours』と『Saint Snow』のライブカードを4枚まで好きな順番でデッキの上に置いてもよい。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp5-023-SECL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp5-023-SECL",
+        "name": "Awaken the power"
+      },
+      {
+        "card_no": "PL!S-bp5-023-SRL",
+        "name": "Awaken the power"
+      }
+    ]
+  },
+  "PL!S-bp5-023-SRL": {
+    "card_no": "PL!S-bp5-023-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-bp5-023-SRL.png",
+    "name": "Awaken the power",
+    "name_key": "Awakenthepower",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "unit": "Aqours/Saint Snow",
+    "score": 7,
+    "need_heart": {
+      "heart02": 3,
+      "heart04": 3,
+      "heart05": 3,
+      "heart06": 2,
+      "heart0": 5
+    },
+    "special_heart": {
+      "score": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージに『Aqours』のメンバーと『Saint Snow』のメンバーがいて、かつそれらのメンバーのコストが合計20以上の場合、自分の控え室にある『Aqours』と『Saint Snow』のライブカードを4枚まで好きな順番でデッキの上に置いてもよい。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-bp5-023-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-bp5-023-SECL",
+        "name": "Awaken the power"
+      },
+      {
+        "card_no": "PL!S-bp5-023-SRL",
         "name": "Awaken the power"
       }
     ]
@@ -79430,6 +80301,70 @@
       }
     ]
   },
+  "PL!S-pb1-019-SECL": {
+    "card_no": "PL!S-pb1-019-SECL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb1-019-SECL.png",
+    "name": "元気全開DAY！DAY！DAY！",
+    "name_key": "元気全開DAY！DAY！DAY！",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SECL",
+    "unit": "CYaRon！",
+    "score": 3,
+    "need_heart": {
+      "heart02": 4,
+      "heart0": 2
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする。\n{{live_success.png|ライブ成功時}}相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb1-019-SECL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb1-019-SECL",
+        "name": "元気全開DAY！DAY！DAY！"
+      },
+      {
+        "card_no": "PL!S-pb1-019-SRL",
+        "name": "元気全開DAY！DAY！DAY！"
+      }
+    ]
+  },
+  "PL!S-pb1-019-SRL": {
+    "card_no": "PL!S-pb1-019-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb1-019-SRL.png",
+    "name": "元気全開DAY！DAY！DAY！",
+    "name_key": "元気全開DAY！DAY！DAY！",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "unit": "CYaRon！",
+    "score": 3,
+    "need_heart": {
+      "heart02": 4,
+      "heart0": 2
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_02.png|heart02}}が合計6個以上ある場合、このカードの{{live_success.png|ライブ成功時}}能力を無効にする。\n{{live_success.png|ライブ成功時}}相手は、エネルギーデッキからエネルギーカードを1枚ウェイト状態で置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb1-019-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb1-019-SECL",
+        "name": "元気全開DAY！DAY！DAY！"
+      },
+      {
+        "card_no": "PL!S-pb1-019-SRL",
+        "name": "元気全開DAY！DAY！DAY！"
+      }
+    ]
+  },
   "PL!S-pb1-020-L": {
     "card_no": "PL!S-pb1-020-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS/PL!S-pb1-020-L.png",
@@ -79457,6 +80392,37 @@
     "rare_list": [
       {
         "card_no": "PL!S-pb1-020-L",
+        "name": "トリコリコPLEASE!!"
+      }
+    ]
+  },
+  "PL!S-pb1-020-SRL": {
+    "card_no": "PL!S-pb1-020-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb1-020-SRL.png",
+    "name": "トリコリコPLEASE!!",
+    "name_key": "トリコリコPLEASE!!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "unit": "AZALEA",
+    "score": 6,
+    "need_heart": {
+      "heart04": 8,
+      "heart0": 6
+    },
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "special_heart": {
+      "draw": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10個以上ある場合、このカードのスコアを＋２する。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb1-020-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb1-020-SRL",
         "name": "トリコリコPLEASE!!"
       }
     ]
@@ -79691,6 +80657,34 @@
     "rare_list": [
       {
         "card_no": "PL!S-pb1-021-L",
+        "name": "Strawberry Trapper"
+      }
+    ]
+  },
+  "PL!S-pb1-021-SRL": {
+    "card_no": "PL!S-pb1-021-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb1-021-SRL.png",
+    "name": "Strawberry Trapper",
+    "name_key": "StrawberryTrapper",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "unit": "Guilty Kiss",
+    "score": 1,
+    "need_heart": {
+      "heart05": 2,
+      "heart0": 2
+    },
+    "special_heart": {
+      "score": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバーが持つハートに、{{heart_05.png|heart05}}が合計4個以上あり、このターン、相手が余剰のハートを持たずにライブを成功させていた場合、このカードのスコアを＋２する。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb1-021-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb1-021-SRL",
         "name": "Strawberry Trapper"
       }
     ]
@@ -80109,6 +81103,33 @@
       }
     ]
   },
+  "PL!S-pb1-022-SRL": {
+    "card_no": "PL!S-pb1-022-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb1-022-SRL.png",
+    "name": "逃走迷走メビウスループ",
+    "name_key": "逃走迷走メビウスループ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 2,
+    "need_heart": {
+      "heart04": 3,
+      "heart0": 3
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}このターン、ライブに勝利するプレイヤーを決定するとき、自分と相手のライブの合計スコアが同じ場合、ライブ終了時まで、自分と相手は成功ライブカード置き場にカードを置くことができない。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb1-022-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb1-022-SRL",
+        "name": "逃走迷走メビウスループ"
+      }
+    ]
+  },
   "PL!S-pb1-023-L": {
     "card_no": "PL!S-pb1-023-L",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS/PL!S-pb1-023-L.png",
@@ -80169,6 +81190,34 @@
       },
       {
         "card_no": "PL!S-pb1-023-L＋",
+        "name": "Next SPARKLING!!"
+      }
+    ]
+  },
+  "PL!S-pb1-023-SRL": {
+    "card_no": "PL!S-pb1-023-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb1-023-SRL.png",
+    "name": "Next SPARKLING!!",
+    "name_key": "NextSPARKLING!!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 9,
+    "need_heart": {
+      "heart02": 6,
+      "heart04": 6,
+      "heart05": 6,
+      "heart0": 3
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb1-023-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb1-023-SRL",
         "name": "Next SPARKLING!!"
       }
     ]
@@ -80372,6 +81421,33 @@
     "rare_list": [
       {
         "card_no": "PL!S-pb1-024-L",
+        "name": "僕らの走ってきた道は・・・"
+      }
+    ]
+  },
+  "PL!S-pb1-024-SRL": {
+    "card_no": "PL!S-pb1-024-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb1-024-SRL.png",
+    "name": "僕らの走ってきた道は・・・",
+    "name_key": "僕らの走ってきた道は・・・",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 3,
+    "need_heart": {
+      "heart05": 4,
+      "heart0": 3
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}カードを2枚引き、手札を2枚控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb1-024-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb1-024-SRL",
         "name": "僕らの走ってきた道は・・・"
       }
     ]
@@ -81553,6 +82629,2213 @@
       }
     ]
   },
+  "PL!S-pb2-000-DUO": {
+    "card_no": "PL!S-pb2-000-DUO",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-000-DUO.png",
+    "name": "松浦果南＆小原鞠莉",
+    "name_key": "松浦果南&小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "DUO",
+    "cost": 15,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 2,
+      "heart05": 2
+    },
+    "blade": 7,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{jyouji.png|常時}}このカードのプレイに際し、2人のメンバーとバトンタッチしてもよい。\n{{toujyou.png|登場}}カードを2枚引き、手札を2枚控え室に置く。\n{{live_start.png|ライブ開始時}}このターン、このメンバーが『Aqours』のメンバー2人からバトンタッチして登場している場合、自分の控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの上に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-000-DUO.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-000-DUO",
+        "name": "松浦果南＆小原鞠莉"
+      },
+      {
+        "card_no": "PL!S-pb2-000-R",
+        "name": "松浦果南＆小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-000-R": {
+    "card_no": "PL!S-pb2-000-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-000-R.png",
+    "name": "松浦果南＆小原鞠莉",
+    "name_key": "松浦果南&小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "cost": 15,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 2,
+      "heart05": 2
+    },
+    "blade": 7,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{jyouji.png|常時}}このカードのプレイに際し、2人のメンバーとバトンタッチしてもよい。\n{{toujyou.png|登場}}カードを2枚引き、手札を2枚控え室に置く。\n{{live_start.png|ライブ開始時}}このターン、このメンバーが『Aqours』のメンバー2人からバトンタッチして登場している場合、自分の控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの上に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-000-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-000-DUO",
+        "name": "松浦果南＆小原鞠莉"
+      },
+      {
+        "card_no": "PL!S-pb2-000-R",
+        "name": "松浦果南＆小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-001-PP": {
+    "card_no": "PL!S-pb2-001-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-001-PP.png",
+    "name": "高海千歌",
+    "name_key": "高海千歌",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "CYaRon！",
+    "cost": 2,
+    "base_heart": {
+      "heart02": 1
+    },
+    "blade": 1,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{jidou.png|自動}}『Aqours』のライブカードが自分のライブカード置き場から控え室に置かれるたび、そのライブカードをこのメンバーの下に置いてもよい。\n{{live_start.png|ライブ開始時}}このメンバーの下に置かれているすべての『Aqours』のライブカードを好きな順番でデッキの上に置く。ライブ終了時まで、これによりデッキに置かれたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-001-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-001-PP",
+        "name": "高海千歌"
+      },
+      {
+        "card_no": "PL!S-pb2-001-R",
+        "name": "高海千歌"
+      }
+    ]
+  },
+  "PL!S-pb2-001-R": {
+    "card_no": "PL!S-pb2-001-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-001-R.png",
+    "name": "高海千歌",
+    "name_key": "高海千歌",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "CYaRon！",
+    "cost": 2,
+    "base_heart": {
+      "heart02": 1
+    },
+    "blade": 1,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{jidou.png|自動}}『Aqours』のライブカードが自分のライブカード置き場から控え室に置かれるたび、そのライブカードをこのメンバーの下に置いてもよい。\n{{live_start.png|ライブ開始時}}このメンバーの下に置かれているすべての『Aqours』のライブカードを好きな順番でデッキの上に置く。ライブ終了時まで、これによりデッキに置かれたカード1枚につき、{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-001-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-001-PP",
+        "name": "高海千歌"
+      },
+      {
+        "card_no": "PL!S-pb2-001-R",
+        "name": "高海千歌"
+      }
+    ]
+  },
+  "PL!S-pb2-002-PP": {
+    "card_no": "PL!S-pb2-002-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-002-PP.png",
+    "name": "桜内梨子",
+    "name_key": "桜内梨子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "Guilty Kiss",
+    "cost": 7,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "ability": "{{kidou.png|起動}}{{turn1.png|ターン1回}}控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの下に置く：これによりデッキに置かれたカード1枚につき、エネルギーを1枚アクティブにする。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-002-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-002-PP",
+        "name": "桜内梨子"
+      },
+      {
+        "card_no": "PL!S-pb2-002-R",
+        "name": "桜内梨子"
+      }
+    ]
+  },
+  "PL!S-pb2-002-R": {
+    "card_no": "PL!S-pb2-002-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-002-R.png",
+    "name": "桜内梨子",
+    "name_key": "桜内梨子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "Guilty Kiss",
+    "cost": 7,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "ability": "{{kidou.png|起動}}{{turn1.png|ターン1回}}控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの下に置く：これによりデッキに置かれたカード1枚につき、エネルギーを1枚アクティブにする。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-002-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-002-PP",
+        "name": "桜内梨子"
+      },
+      {
+        "card_no": "PL!S-pb2-002-R",
+        "name": "桜内梨子"
+      }
+    ]
+  },
+  "PL!S-pb2-003-PP": {
+    "card_no": "PL!S-pb2-003-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-003-PP.png",
+    "name": "松浦果南",
+    "name_key": "松浦果南",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "AZALEA",
+    "cost": 13,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 1
+    },
+    "blade": 3,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-003-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-003-PP",
+        "name": "松浦果南"
+      },
+      {
+        "card_no": "PL!S-pb2-003-R",
+        "name": "松浦果南"
+      }
+    ]
+  },
+  "PL!S-pb2-003-R": {
+    "card_no": "PL!S-pb2-003-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-003-R.png",
+    "name": "松浦果南",
+    "name_key": "松浦果南",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "AZALEA",
+    "cost": 13,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 1
+    },
+    "blade": 3,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-003-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-003-PP",
+        "name": "松浦果南"
+      },
+      {
+        "card_no": "PL!S-pb2-003-R",
+        "name": "松浦果南"
+      }
+    ]
+  },
+  "PL!S-pb2-004-PP": {
+    "card_no": "PL!S-pb2-004-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-004-PP.png",
+    "name": "黒澤ダイヤ",
+    "name_key": "黒澤ダイヤ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "AZALEA",
+    "cost": 11,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 5,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。その中からカードを1枚手札に加える。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-004-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-004-PP",
+        "name": "黒澤ダイヤ"
+      },
+      {
+        "card_no": "PL!S-pb2-004-R",
+        "name": "黒澤ダイヤ"
+      }
+    ]
+  },
+  "PL!S-pb2-004-R": {
+    "card_no": "PL!S-pb2-004-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-004-R.png",
+    "name": "黒澤ダイヤ",
+    "name_key": "黒澤ダイヤ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "AZALEA",
+    "cost": 11,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 5,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバー1人を選ぶ。そのメンバーが持つハートの中で、最も数が多い色1つの数と等しい枚数だけ、自分のデッキの上からカードを見る。その中からカードを1枚手札に加える。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-004-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-004-PP",
+        "name": "黒澤ダイヤ"
+      },
+      {
+        "card_no": "PL!S-pb2-004-R",
+        "name": "黒澤ダイヤ"
+      }
+    ]
+  },
+  "PL!S-pb2-005-PP": {
+    "card_no": "PL!S-pb2-005-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-005-PP.png",
+    "name": "渡辺 曜",
+    "name_key": "渡辺曜",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "CYaRon！",
+    "cost": 10,
+    "base_heart": {
+      "heart02": 1,
+      "heart05": 1
+    },
+    "blade": 5,
+    "ability": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中に『Aqours』のライブカードがある場合、追加で2枚エールを行う。\n{{live_success.png|ライブ成功時}}エールにより公開された自分のカードが10枚以上ある場合、カードを1枚引く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-005-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-005-PP",
+        "name": "渡辺 曜"
+      },
+      {
+        "card_no": "PL!S-pb2-005-R",
+        "name": "渡辺 曜"
+      }
+    ]
+  },
+  "PL!S-pb2-005-R": {
+    "card_no": "PL!S-pb2-005-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-005-R.png",
+    "name": "渡辺 曜",
+    "name_key": "渡辺曜",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "CYaRon！",
+    "cost": 10,
+    "base_heart": {
+      "heart02": 1,
+      "heart05": 1
+    },
+    "blade": 5,
+    "ability": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中に『Aqours』のライブカードがある場合、追加で2枚エールを行う。\n{{live_success.png|ライブ成功時}}エールにより公開された自分のカードが10枚以上ある場合、カードを1枚引く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-005-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-005-PP",
+        "name": "渡辺 曜"
+      },
+      {
+        "card_no": "PL!S-pb2-005-R",
+        "name": "渡辺 曜"
+      }
+    ]
+  },
+  "PL!S-pb2-006-PP": {
+    "card_no": "PL!S-pb2-006-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-006-PP.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "Guilty Kiss",
+    "cost": 11,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 3
+    },
+    "blade": 2,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{toujyou.png|登場}}相手の手札の枚数が6枚以上ある場合、相手は手札を2枚好きな順番でデッキの上か下に置く。(上と下に分けて置くことはできない。)",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-006-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-006-PP",
+        "name": "津島善子"
+      },
+      {
+        "card_no": "PL!S-pb2-006-R",
+        "name": "津島善子"
+      }
+    ]
+  },
+  "PL!S-pb2-006-R": {
+    "card_no": "PL!S-pb2-006-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-006-R.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "Guilty Kiss",
+    "cost": 11,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 3
+    },
+    "blade": 2,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{toujyou.png|登場}}相手の手札の枚数が6枚以上ある場合、相手は手札を2枚好きな順番でデッキの上か下に置く。(上と下に分けて置くことはできない。)",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-006-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-006-PP",
+        "name": "津島善子"
+      },
+      {
+        "card_no": "PL!S-pb2-006-R",
+        "name": "津島善子"
+      }
+    ]
+  },
+  "PL!S-pb2-007-PP": {
+    "card_no": "PL!S-pb2-007-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-007-PP.png",
+    "name": "国木田花丸",
+    "name_key": "国木田花丸",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "AZALEA",
+    "cost": 13,
+    "base_heart": {
+      "heart04": 6
+    },
+    "blade": 4,
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードがすべて『Aqours』の場合、それらの中からコスト2以下のメンバーカード1枚を、メンバーのいないエリアに登場させてもよい。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-007-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-007-PP",
+        "name": "国木田花丸"
+      },
+      {
+        "card_no": "PL!S-pb2-007-R",
+        "name": "国木田花丸"
+      }
+    ]
+  },
+  "PL!S-pb2-007-R": {
+    "card_no": "PL!S-pb2-007-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-007-R.png",
+    "name": "国木田花丸",
+    "name_key": "国木田花丸",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "AZALEA",
+    "cost": 13,
+    "base_heart": {
+      "heart04": 6
+    },
+    "blade": 4,
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードがすべて『Aqours』の場合、それらの中からコスト2以下のメンバーカード1枚を、メンバーのいないエリアに登場させてもよい。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-007-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-007-PP",
+        "name": "国木田花丸"
+      },
+      {
+        "card_no": "PL!S-pb2-007-R",
+        "name": "国木田花丸"
+      }
+    ]
+  },
+  "PL!S-pb2-008-PP": {
+    "card_no": "PL!S-pb2-008-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-008-PP.png",
+    "name": "小原鞠莉",
+    "name_key": "小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "Guilty Kiss",
+    "cost": 7,
+    "base_heart": {
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 3,
+    "ability": "{{toujyou.png|登場}}自分の成功ライブカード置き場にあるカードの枚数が相手より少ないか、自分の手札の枚数が相手より少ない場合、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-008-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-008-PP",
+        "name": "小原鞠莉"
+      },
+      {
+        "card_no": "PL!S-pb2-008-R",
+        "name": "小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-008-R": {
+    "card_no": "PL!S-pb2-008-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-008-R.png",
+    "name": "小原鞠莉",
+    "name_key": "小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "Guilty Kiss",
+    "cost": 7,
+    "base_heart": {
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 3,
+    "ability": "{{toujyou.png|登場}}自分の成功ライブカード置き場にあるカードの枚数が相手より少ないか、自分の手札の枚数が相手より少ない場合、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-008-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-008-PP",
+        "name": "小原鞠莉"
+      },
+      {
+        "card_no": "PL!S-pb2-008-R",
+        "name": "小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-009-PP": {
+    "card_no": "PL!S-pb2-009-PP",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-009-PP.png",
+    "name": "黒澤ルビィ",
+    "name_key": "黒澤ルビィ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PP",
+    "unit": "CYaRon！",
+    "cost": 4,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 1,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}相手はカードを2枚引く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-009-PP.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-009-PP",
+        "name": "黒澤ルビィ"
+      },
+      {
+        "card_no": "PL!S-pb2-009-R",
+        "name": "黒澤ルビィ"
+      }
+    ]
+  },
+  "PL!S-pb2-009-R": {
+    "card_no": "PL!S-pb2-009-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-009-R.png",
+    "name": "黒澤ルビィ",
+    "name_key": "黒澤ルビィ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "CYaRon！",
+    "cost": 4,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 1,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}相手はカードを2枚引く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-009-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-009-PP",
+        "name": "黒澤ルビィ"
+      },
+      {
+        "card_no": "PL!S-pb2-009-R",
+        "name": "黒澤ルビィ"
+      }
+    ]
+  },
+  "PL!S-pb2-010-P＋": {
+    "card_no": "PL!S-pb2-010-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-010-P2.png",
+    "name": "高海千歌",
+    "name_key": "高海千歌",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "CYaRon！",
+    "cost": 11,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 1
+    },
+    "blade": 4,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{toujyou.png|登場}}相手はカードを1枚引く。\n{{live_success.png|ライブ成功時}}自分のステージにいるほかの『CYaRon！』のメンバー1人につき、カードを1枚引く。その後、手札を1枚控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-010-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-010-P＋",
+        "name": "高海千歌"
+      },
+      {
+        "card_no": "PL!S-pb2-010-R",
+        "name": "高海千歌"
+      }
+    ]
+  },
+  "PL!S-pb2-010-R": {
+    "card_no": "PL!S-pb2-010-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-010-R.png",
+    "name": "高海千歌",
+    "name_key": "高海千歌",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "CYaRon！",
+    "cost": 11,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 1
+    },
+    "blade": 4,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{toujyou.png|登場}}相手はカードを1枚引く。\n{{live_success.png|ライブ成功時}}自分のステージにいるほかの『CYaRon！』のメンバー1人につき、カードを1枚引く。その後、手札を1枚控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-010-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-010-P＋",
+        "name": "高海千歌"
+      },
+      {
+        "card_no": "PL!S-pb2-010-R",
+        "name": "高海千歌"
+      }
+    ]
+  },
+  "PL!S-pb2-011-P＋": {
+    "card_no": "PL!S-pb2-011-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-011-P2.png",
+    "name": "桜内梨子",
+    "name_key": "桜内梨子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "Guilty Kiss",
+    "cost": 13,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2
+    },
+    "blade": 4,
+    "ability": "{{jyouji.png|常時}}{{center.png|センター}}自分のライブカード置き場にあるカードがすべて『Guilty Kiss』であるかぎり、自分のステージの右サイドエリアと左サイドエリアにいるウェイト状態の『Aqours』のメンバーが持つ{{icon_blade.png|ブレード}}の合計に等しい数の{{icon_blade.png|ブレード}}を得る。\n{{toujyou.png|登場}}相手のステージにいる、このメンバーより少ない数の{{icon_blade.png|ブレード}}を持つメンバー1人をウェイトにする。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-011-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-011-P＋",
+        "name": "桜内梨子"
+      },
+      {
+        "card_no": "PL!S-pb2-011-R",
+        "name": "桜内梨子"
+      }
+    ]
+  },
+  "PL!S-pb2-011-R": {
+    "card_no": "PL!S-pb2-011-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-011-R.png",
+    "name": "桜内梨子",
+    "name_key": "桜内梨子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "Guilty Kiss",
+    "cost": 13,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2
+    },
+    "blade": 4,
+    "ability": "{{jyouji.png|常時}}{{center.png|センター}}自分のライブカード置き場にあるカードがすべて『Guilty Kiss』であるかぎり、自分のステージの右サイドエリアと左サイドエリアにいるウェイト状態の『Aqours』のメンバーが持つ{{icon_blade.png|ブレード}}の合計に等しい数の{{icon_blade.png|ブレード}}を得る。\n{{toujyou.png|登場}}相手のステージにいる、このメンバーより少ない数の{{icon_blade.png|ブレード}}を持つメンバー1人をウェイトにする。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-011-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-011-P＋",
+        "name": "桜内梨子"
+      },
+      {
+        "card_no": "PL!S-pb2-011-R",
+        "name": "桜内梨子"
+      }
+    ]
+  },
+  "PL!S-pb2-012-P＋": {
+    "card_no": "PL!S-pb2-012-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-012-P2.png",
+    "name": "松浦果南",
+    "name_key": "松浦果南",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "AZALEA",
+    "cost": 11,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 2,
+      "heart05": 1
+    },
+    "blade": 4,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。\n{{live_success.png|ライブ成功時}}自分のステージに名前の異なる『AZALEA』のメンバーが3人いる場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-012-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-012-P＋",
+        "name": "松浦果南"
+      },
+      {
+        "card_no": "PL!S-pb2-012-R",
+        "name": "松浦果南"
+      }
+    ]
+  },
+  "PL!S-pb2-012-R": {
+    "card_no": "PL!S-pb2-012-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-012-R.png",
+    "name": "松浦果南",
+    "name_key": "松浦果南",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "AZALEA",
+    "cost": 11,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 2,
+      "heart05": 1
+    },
+    "blade": 4,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分の控え室からコスト2以下のメンバーカードを1枚手札に加える。\n{{live_success.png|ライブ成功時}}自分のステージに名前の異なる『AZALEA』のメンバーが3人いる場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-012-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-012-P＋",
+        "name": "松浦果南"
+      },
+      {
+        "card_no": "PL!S-pb2-012-R",
+        "name": "松浦果南"
+      }
+    ]
+  },
+  "PL!S-pb2-013-P＋": {
+    "card_no": "PL!S-pb2-013-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-013-P2.png",
+    "name": "黒澤ダイヤ",
+    "name_key": "黒澤ダイヤ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "AZALEA",
+    "cost": 20,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 5,
+      "heart05": 2
+    },
+    "blade": 5,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{jyouji.png|常時}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上あるかぎり、手札にあるこのメンバーカードのコストは3減る。\n{{toujyou.png|登場}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上ある場合、自分の控え室から『AZALEA』のライブカードを1枚手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-013-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-013-P＋",
+        "name": "黒澤ダイヤ"
+      },
+      {
+        "card_no": "PL!S-pb2-013-R",
+        "name": "黒澤ダイヤ"
+      }
+    ]
+  },
+  "PL!S-pb2-013-R": {
+    "card_no": "PL!S-pb2-013-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-013-R.png",
+    "name": "黒澤ダイヤ",
+    "name_key": "黒澤ダイヤ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "AZALEA",
+    "cost": 20,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 5,
+      "heart05": 2
+    },
+    "blade": 5,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{jyouji.png|常時}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上あるかぎり、手札にあるこのメンバーカードのコストは3減る。\n{{toujyou.png|登場}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上ある場合、自分の控え室から『AZALEA』のライブカードを1枚手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-013-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-013-P＋",
+        "name": "黒澤ダイヤ"
+      },
+      {
+        "card_no": "PL!S-pb2-013-R",
+        "name": "黒澤ダイヤ"
+      }
+    ]
+  },
+  "PL!S-pb2-014-P＋": {
+    "card_no": "PL!S-pb2-014-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-014-P2.png",
+    "name": "渡辺 曜",
+    "name_key": "渡辺曜",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "CYaRon！",
+    "cost": 5,
+    "base_heart": {
+      "heart02": 2
+    },
+    "blade": 2,
+    "ability": "{{toujyou.png|登場}}自分のステージにほかの『CYaRon！』のメンバーがいる場合、自分と相手はそれぞれ、自身のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-014-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-014-P＋",
+        "name": "渡辺 曜"
+      },
+      {
+        "card_no": "PL!S-pb2-014-R",
+        "name": "渡辺 曜"
+      }
+    ]
+  },
+  "PL!S-pb2-014-R": {
+    "card_no": "PL!S-pb2-014-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-014-R.png",
+    "name": "渡辺 曜",
+    "name_key": "渡辺曜",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "CYaRon！",
+    "cost": 5,
+    "base_heart": {
+      "heart02": 2
+    },
+    "blade": 2,
+    "ability": "{{toujyou.png|登場}}自分のステージにほかの『CYaRon！』のメンバーがいる場合、自分と相手はそれぞれ、自身のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-014-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-014-P＋",
+        "name": "渡辺 曜"
+      },
+      {
+        "card_no": "PL!S-pb2-014-R",
+        "name": "渡辺 曜"
+      }
+    ]
+  },
+  "PL!S-pb2-015-P＋": {
+    "card_no": "PL!S-pb2-015-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-015-P2.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "Guilty Kiss",
+    "cost": 4,
+    "base_heart": {
+      "heart02": 1,
+      "heart05": 1
+    },
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分のステージにいるほかの『Guilty Kiss』のメンバー1人につき、自分のデッキの上からカードを2枚見る。その中から1枚を手札に加える。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-015-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-015-P＋",
+        "name": "津島善子"
+      },
+      {
+        "card_no": "PL!S-pb2-015-R",
+        "name": "津島善子"
+      }
+    ]
+  },
+  "PL!S-pb2-015-R": {
+    "card_no": "PL!S-pb2-015-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-015-R.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "Guilty Kiss",
+    "cost": 4,
+    "base_heart": {
+      "heart02": 1,
+      "heart05": 1
+    },
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分のステージにいるほかの『Guilty Kiss』のメンバー1人につき、自分のデッキの上からカードを2枚見る。その中から1枚を手札に加える。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-015-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-015-P＋",
+        "name": "津島善子"
+      },
+      {
+        "card_no": "PL!S-pb2-015-R",
+        "name": "津島善子"
+      }
+    ]
+  },
+  "PL!S-pb2-016-P＋": {
+    "card_no": "PL!S-pb2-016-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-016-P2.png",
+    "name": "国木田花丸",
+    "name_key": "国木田花丸",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "AZALEA",
+    "cost": 5,
+    "base_heart": {
+      "heart04": 3
+    },
+    "ability": "{{toujyou.png|登場}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-016-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-016-P＋",
+        "name": "国木田花丸"
+      },
+      {
+        "card_no": "PL!S-pb2-016-R",
+        "name": "国木田花丸"
+      }
+    ]
+  },
+  "PL!S-pb2-016-R": {
+    "card_no": "PL!S-pb2-016-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-016-R.png",
+    "name": "国木田花丸",
+    "name_key": "国木田花丸",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "AZALEA",
+    "cost": 5,
+    "base_heart": {
+      "heart04": 3
+    },
+    "ability": "{{toujyou.png|登場}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計5つ以上ある場合、自分のエネルギーデッキから、エネルギーカードを1枚ウェイト状態で置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-016-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-016-P＋",
+        "name": "国木田花丸"
+      },
+      {
+        "card_no": "PL!S-pb2-016-R",
+        "name": "国木田花丸"
+      }
+    ]
+  },
+  "PL!S-pb2-017-P＋": {
+    "card_no": "PL!S-pb2-017-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-017-P2.png",
+    "name": "小原鞠莉",
+    "name_key": "小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "Guilty Kiss",
+    "cost": 13,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2
+    },
+    "blade": 3,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分のステージにほかの『Guilty Kiss』のメンバーがいる場合、以下から1つを選ぶ。\n・カードを1枚引く。\n・ライブ終了時まで、{{heart_05.png|heart05}}と、「{{jidou.png|自動}}相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う。」を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-017-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-017-P＋",
+        "name": "小原鞠莉"
+      },
+      {
+        "card_no": "PL!S-pb2-017-R",
+        "name": "小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-017-R": {
+    "card_no": "PL!S-pb2-017-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-017-R.png",
+    "name": "小原鞠莉",
+    "name_key": "小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "Guilty Kiss",
+    "cost": 13,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2
+    },
+    "blade": 3,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分のステージにほかの『Guilty Kiss』のメンバーがいる場合、以下から1つを選ぶ。\n・カードを1枚引く。\n・ライブ終了時まで、{{heart_05.png|heart05}}と、「{{jidou.png|自動}}相手のパフォーマンスフェイズ終了時、相手は余剰ハートをすべて失う。」を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-017-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-017-P＋",
+        "name": "小原鞠莉"
+      },
+      {
+        "card_no": "PL!S-pb2-017-R",
+        "name": "小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-018-P＋": {
+    "card_no": "PL!S-pb2-018-P＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-018-P2.png",
+    "name": "黒澤ルビィ",
+    "name_key": "黒澤ルビィ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "P+",
+    "unit": "CYaRon！",
+    "cost": 15,
+    "base_heart": {
+      "heart02": 3,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 7,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分の控え室から『CYaRon！』のライブカードを2枚まで手札に加える。その後、相手は自身の控え室からライブカードを2枚まで手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-018-P2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-018-P＋",
+        "name": "黒澤ルビィ"
+      },
+      {
+        "card_no": "PL!S-pb2-018-R",
+        "name": "黒澤ルビィ"
+      }
+    ]
+  },
+  "PL!S-pb2-018-R": {
+    "card_no": "PL!S-pb2-018-R",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-018-R.png",
+    "name": "黒澤ルビィ",
+    "name_key": "黒澤ルビィ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "R",
+    "unit": "CYaRon！",
+    "cost": 15,
+    "base_heart": {
+      "heart02": 3,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 7,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分の控え室から『CYaRon！』のライブカードを2枚まで手札に加える。その後、相手は自身の控え室からライブカードを2枚まで手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-018-R.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-018-P＋",
+        "name": "黒澤ルビィ"
+      },
+      {
+        "card_no": "PL!S-pb2-018-R",
+        "name": "黒澤ルビィ"
+      }
+    ]
+  },
+  "PL!S-pb2-019-N": {
+    "card_no": "PL!S-pb2-019-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-019-N.png",
+    "name": "高海千歌",
+    "name_key": "高海千歌",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "CYaRon！",
+    "cost": 17,
+    "base_heart": {
+      "heart02": 3,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "blade": 8,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}相手はカードを2枚引く。その後、ライブ終了時まで、{{heart_02.png|heart02}}{{heart_02.png|heart02}}{{heart_02.png|heart02}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-019-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-019-N",
+        "name": "高海千歌"
+      }
+    ]
+  },
+  "PL!S-pb2-020-N": {
+    "card_no": "PL!S-pb2-020-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-020-N.png",
+    "name": "桜内梨子",
+    "name_key": "桜内梨子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "Guilty Kiss",
+    "cost": 2,
+    "base_heart": {},
+    "blade": 2,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{toujyou.png|登場}}自分のデッキの上からカードを4枚控え室に置く。それらがすべて同じユニット名を持つカードの場合、{{heart_02.png|heart02}}か{{heart_04.png|heart04}}か{{heart_05.png|heart05}}のうち、1つを選ぶ。ライブ終了時まで、選んだハートを1つ得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-020-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-020-N",
+        "name": "桜内梨子"
+      }
+    ]
+  },
+  "PL!S-pb2-021-N": {
+    "card_no": "PL!S-pb2-021-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-021-N.png",
+    "name": "松浦果南",
+    "name_key": "松浦果南",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "AZALEA",
+    "cost": 5,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "ability": "{{jyouji.png|常時}}自分のステージにいる『AZALEA』のメンバーが持つハートに、{{heart_04.png|heart04}}が合計10以上あるかぎり、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。\n{{kidou.png|起動}}{{turn1.png|ターン1回}}手札を1枚控え室に置く：ライブ終了時まで、このメンバーが元々持つハートはすべて{{heart_04.png|heart04}}になる。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-021-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-021-N",
+        "name": "松浦果南"
+      }
+    ]
+  },
+  "PL!S-pb2-022-N": {
+    "card_no": "PL!S-pb2-022-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-022-N.png",
+    "name": "黒澤ダイヤ",
+    "name_key": "黒澤ダイヤ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "AZALEA",
+    "cost": 2,
+    "base_heart": {
+      "heart02": 1
+    },
+    "blade": 1,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室からメンバーカードを1枚手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-022-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-022-N",
+        "name": "黒澤ダイヤ"
+      }
+    ]
+  },
+  "PL!S-pb2-023-N": {
+    "card_no": "PL!S-pb2-023-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-023-N.png",
+    "name": "渡辺 曜",
+    "name_key": "渡辺曜",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "CYaRon！",
+    "cost": 9,
+    "base_heart": {
+      "heart02": 4
+    },
+    "blade": 1,
+    "ability": "{{live_start.png|ライブ開始時}}自分のライブカード置き場に『CYaRon！』のカードがある場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-023-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-023-N",
+        "name": "渡辺 曜"
+      }
+    ]
+  },
+  "PL!S-pb2-024-N": {
+    "card_no": "PL!S-pb2-024-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-024-N.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "Guilty Kiss",
+    "cost": 7,
+    "base_heart": {
+      "heart04": 1,
+      "heart05": 2
+    },
+    "blade": 1,
+    "ability": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを4枚見る。その中から『Guilty Kiss』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-024-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-024-N",
+        "name": "津島善子"
+      }
+    ]
+  },
+  "PL!S-pb2-025-N": {
+    "card_no": "PL!S-pb2-025-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-025-N.png",
+    "name": "国木田花丸",
+    "name_key": "国木田花丸",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "AZALEA",
+    "cost": 4,
+    "base_heart": {
+      "heart04": 2
+    },
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から『AZALEA』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-025-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-025-N",
+        "name": "国木田花丸"
+      }
+    ]
+  },
+  "PL!S-pb2-026-N": {
+    "card_no": "PL!S-pb2-026-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-026-N.png",
+    "name": "小原鞠莉",
+    "name_key": "小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "Guilty Kiss",
+    "cost": 4,
+    "base_heart": {
+      "heart05": 1
+    },
+    "blade": 2,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{toujyou.png|登場}}控え室から名前の異なる『Guilty Kiss』のメンバーカード3枚を好きな順番でデッキの下に置いてもよい：相手のステージにいる元々持つ{{icon_blade.png|ブレード}}の数が2つ以下のメンバー1人をウェイトにする。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-026-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-026-N",
+        "name": "小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-027-N": {
+    "card_no": "PL!S-pb2-027-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-027-N.png",
+    "name": "黒澤ルビィ",
+    "name_key": "黒澤ルビィ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "CYaRon！",
+    "cost": 5,
+    "base_heart": {
+      "heart02": 1,
+      "heart05": 1
+    },
+    "blade": 2,
+    "ability": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを3枚見る。その中から『CYaRon！』のカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-027-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-027-N",
+        "name": "黒澤ルビィ"
+      }
+    ]
+  },
+  "PL!S-pb2-028-N": {
+    "card_no": "PL!S-pb2-028-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-028-N.png",
+    "name": "高海千歌",
+    "name_key": "高海千歌",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "CYaRon！",
+    "cost": 2,
+    "base_heart": {
+      "heart04": 1
+    },
+    "blade": 1,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室からライブカードを1枚手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-028-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-028-N",
+        "name": "高海千歌"
+      }
+    ]
+  },
+  "PL!S-pb2-029-N": {
+    "card_no": "PL!S-pb2-029-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-029-N.png",
+    "name": "桜内梨子",
+    "name_key": "桜内梨子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "Guilty Kiss",
+    "cost": 2,
+    "base_heart": {
+      "heart05": 1
+    },
+    "blade": 1,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{kidou.png|起動}}このメンバーをステージから控え室に置く：自分の控え室からメンバーカードを1枚手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-029-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-029-N",
+        "name": "桜内梨子"
+      }
+    ]
+  },
+  "PL!S-pb2-030-N": {
+    "card_no": "PL!S-pb2-030-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-030-N.png",
+    "name": "松浦果南",
+    "name_key": "松浦果南",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "AZALEA",
+    "cost": 17,
+    "base_heart": {
+      "heart02": 1,
+      "heart04": 4,
+      "heart05": 1
+    },
+    "blade": 7,
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "ability": "{{kidou.png|起動}}{{turn1.png|ターン1回}}{{icon_energy.png|E}}：ライブ終了時まで、{{heart_04.png|heart04}}{{heart_04.png|heart04}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-030-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-030-N",
+        "name": "松浦果南"
+      }
+    ]
+  },
+  "PL!S-pb2-031-N": {
+    "card_no": "PL!S-pb2-031-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-031-N.png",
+    "name": "黒澤ダイヤ",
+    "name_key": "黒澤ダイヤ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "AZALEA",
+    "cost": 9,
+    "base_heart": {
+      "heart04": 2,
+      "heart05": 1
+    },
+    "blade": 4,
+    "ability": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中から必要ハートに{{heart_04.png|heart04}}を含むライブカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-031-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-031-N",
+        "name": "黒澤ダイヤ"
+      }
+    ]
+  },
+  "PL!S-pb2-032-N": {
+    "card_no": "PL!S-pb2-032-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-032-N.png",
+    "name": "渡辺 曜",
+    "name_key": "渡辺曜",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "CYaRon！",
+    "cost": 4,
+    "base_heart": {
+      "heart02": 1
+    },
+    "blade": 2,
+    "blade_heart": {
+      "b_heart02": 1
+    },
+    "ability": "{{toujyou.png|登場}}手札を1枚控え室に置いてもよい：自分のデッキの上からカードを5枚見る。その中からブレードハートを持たない『Aqours』のメンバーカードを1枚公開して手札に加えてもよい。残りを控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-032-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-032-N",
+        "name": "渡辺 曜"
+      }
+    ]
+  },
+  "PL!S-pb2-033-N": {
+    "card_no": "PL!S-pb2-033-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-033-N.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "Guilty Kiss",
+    "cost": 15,
+    "base_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 1
+    },
+    "blade": 6,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{jidou.png|自動}}{{turn1.png|ターン1回}}自分がエールしたとき、エールにより公開された自分のカードの中にライブカードがある場合、ライブ終了時まで、{{heart_05.png|heart05}}{{heart_05.png|heart05}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-033-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-033-N",
+        "name": "津島善子"
+      }
+    ]
+  },
+  "PL!S-pb2-034-N": {
+    "card_no": "PL!S-pb2-034-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-034-N.png",
+    "name": "国木田花丸",
+    "name_key": "国木田花丸",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "AZALEA",
+    "cost": 2,
+    "base_heart": {
+      "heart04": 2
+    },
+    "blade_heart": {
+      "b_heart04": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-034-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-034-N",
+        "name": "国木田花丸"
+      }
+    ]
+  },
+  "PL!S-pb2-035-N": {
+    "card_no": "PL!S-pb2-035-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-035-N.png",
+    "name": "小原鞠莉",
+    "name_key": "小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "Guilty Kiss",
+    "cost": 2,
+    "base_heart": {
+      "heart05": 2
+    },
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-035-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-035-N",
+        "name": "小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-036-N": {
+    "card_no": "PL!S-pb2-036-N",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-036-N.png",
+    "name": "黒澤ルビィ",
+    "name_key": "黒澤ルビィ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "メンバー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "N",
+    "unit": "CYaRon！",
+    "cost": 2,
+    "base_heart": {
+      "heart05": 1
+    },
+    "blade": 1,
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}カードを1枚引き、手札を1枚デッキの一番下に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-036-N.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-036-N",
+        "name": "黒澤ルビィ"
+      }
+    ]
+  },
+  "PL!S-pb2-037-L": {
+    "card_no": "PL!S-pb2-037-L",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-037-L.png",
+    "name": "Wake up, Challenger!!",
+    "name_key": "Wakeup,Challenger!!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "L",
+    "score": 2,
+    "need_heart": {
+      "heart04": 1,
+      "heart05": 1,
+      "heart0": 4
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージにいるコスト4以下のメンバーをすべてアクティブにする。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-037-L.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-037-L",
+        "name": "Wake up, Challenger!!"
+      }
+    ]
+  },
+  "PL!S-pb2-038-L": {
+    "card_no": "PL!S-pb2-038-L",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-038-L.png",
+    "name": "Aqours☆HEROES",
+    "name_key": "Aqours☆HEROES",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "L",
+    "score": 3,
+    "need_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2,
+      "heart0": 1
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中に、『Aqours』のライブカードがある場合、カードを1枚引く。ブレードハートを持たない『Aqours』のメンバーカードが2枚以上ある場合、このカードのスコアを＋１する。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-038-L.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-038-L",
+        "name": "Aqours☆HEROES"
+      }
+    ]
+  },
+  "PL!S-pb2-039-L": {
+    "card_no": "PL!S-pb2-039-L",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-039-L.png",
+    "name": "ホップ・ステップ・ワーイ！",
+    "name_key": "ホップ・ステップ・ワーイ！",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "L",
+    "score": 4,
+    "need_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1,
+      "heart0": 7
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}自分のステージに同じユニット名を持つ『Aqours』のメンバーが3人いる場合、カードを1枚引く。それらのメンバーの名前がそれぞれ異なる場合、さらに自分の控え室から『Aqours』のカードを1枚手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-039-L.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-039-L",
+        "name": "ホップ・ステップ・ワーイ！"
+      }
+    ]
+  },
+  "PL!S-pb2-040-L": {
+    "card_no": "PL!S-pb2-040-L",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-040-L.png",
+    "name": "Braveheart Coaster",
+    "name_key": "BraveheartCoaster",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "L",
+    "unit": "CYaRon！",
+    "score": 2,
+    "need_heart": {
+      "heart02": 3,
+      "heart0": 2
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージに『CYaRon！』のメンバーが2人以上いる場合、自分と相手の手札の枚数の合計が12枚以上あるなら、このカードのスコアを＋１して必要ハートを{{heart_02.png|heart02}}増やし、自分と相手のエネルギーの合計が15枚以上あるなら、このカードのスコアを＋１して必要ハートを{{heart_02.png|heart02}}増やす。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-040-L.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-040-L",
+        "name": "Braveheart Coaster"
+      }
+    ]
+  },
+  "PL!S-pb2-041-L": {
+    "card_no": "PL!S-pb2-041-L",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-041-L.png",
+    "name": "Amazing Travel DNA",
+    "name_key": "AmazingTravelDNA",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "L",
+    "unit": "AZALEA",
+    "score": 2,
+    "need_heart": {
+      "heart04": 7,
+      "heart0": 2
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}自分のステージにいるメンバーが、『AZALEA』のみの場合、自分の控え室からコスト20以下の『AZALEA』のメンバーカードを1枚デッキの一番下に置いてもよい。そうしたとき、これによりデッキに置かれたメンバーカードが持つ{{heart_04.png|heart04}}1つにつき、このカードの必要ハートを{{heart_04.png|heart04}}減らす。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-041-L.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-041-L",
+        "name": "Amazing Travel DNA"
+      }
+    ]
+  },
+  "PL!S-pb2-042-L": {
+    "card_no": "PL!S-pb2-042-L",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-042-L.png",
+    "name": "New Romantic Sailors",
+    "name_key": "NewRomanticSailors",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "L",
+    "unit": "Guilty Kiss",
+    "score": 8,
+    "need_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 8,
+      "heart0": 6
+    },
+    "blade_heart": {
+      "b_heart07": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}名前の異なる『Guilty Kiss』のメンバー2人をウェイトにしてもよい：このカードのスコアを＋１する。その後、自分のステージにいる『Guilty Kiss』のメンバー1人が持つ{{toujyou.png|登場}}能力1つを発動させてもよい。（{{toujyou.png|登場}}能力がコストを持つ場合、支払って発動させる。）",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-042-L.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-042-L",
+        "name": "New Romantic Sailors"
+      }
+    ]
+  },
+  "PL!S-pb2-E00-SECE": {
+    "card_no": "PL!S-pb2-E00-SECE",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E00-SECE.png",
+    "name": "松浦果南＆小原鞠莉",
+    "name_key": "松浦果南&小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SECE",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E00-SECE.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E00-SECE",
+        "name": "松浦果南＆小原鞠莉"
+      },
+      {
+        "card_no": "PL!S-pb2-E00-SECS",
+        "name": "松浦果南＆小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-E00-SECS": {
+    "card_no": "PL!S-pb2-E00-SECS",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E00-SECS.png",
+    "name": "松浦果南＆小原鞠莉",
+    "name_key": "松浦果南&小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SECS",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E00-SECS.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E00-SECE",
+        "name": "松浦果南＆小原鞠莉"
+      },
+      {
+        "card_no": "PL!S-pb2-E00-SECS",
+        "name": "松浦果南＆小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-E01-PE＋": {
+    "card_no": "PL!S-pb2-E01-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E01-PE2.png",
+    "name": "高海千歌",
+    "name_key": "高海千歌",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "CYaRon！",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E01-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E01-PE＋",
+        "name": "高海千歌"
+      }
+    ]
+  },
+  "PL!S-pb2-E02-PE＋": {
+    "card_no": "PL!S-pb2-E02-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E02-PE2.png",
+    "name": "桜内梨子",
+    "name_key": "桜内梨子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "Guilty Kiss",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E02-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E02-PE＋",
+        "name": "桜内梨子"
+      }
+    ]
+  },
+  "PL!S-pb2-E03-PE＋": {
+    "card_no": "PL!S-pb2-E03-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E03-PE2.png",
+    "name": "松浦果南",
+    "name_key": "松浦果南",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "AZALEA",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E03-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E03-PE＋",
+        "name": "松浦果南"
+      }
+    ]
+  },
+  "PL!S-pb2-E04-PE＋": {
+    "card_no": "PL!S-pb2-E04-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E04-PE2.png",
+    "name": "黒澤ダイヤ",
+    "name_key": "黒澤ダイヤ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "AZALEA",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E04-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E04-PE＋",
+        "name": "黒澤ダイヤ"
+      }
+    ]
+  },
+  "PL!S-pb2-E05-PE＋": {
+    "card_no": "PL!S-pb2-E05-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E05-PE2.png",
+    "name": "渡辺 曜",
+    "name_key": "渡辺曜",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "CYaRon！",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E05-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E05-PE＋",
+        "name": "渡辺 曜"
+      }
+    ]
+  },
+  "PL!S-pb2-E06-PE＋": {
+    "card_no": "PL!S-pb2-E06-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E06-PE2.png",
+    "name": "津島善子",
+    "name_key": "津島善子",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "Guilty Kiss",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E06-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E06-PE＋",
+        "name": "津島善子"
+      }
+    ]
+  },
+  "PL!S-pb2-E07-PE＋": {
+    "card_no": "PL!S-pb2-E07-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E07-PE2.png",
+    "name": "国木田花丸",
+    "name_key": "国木田花丸",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "AZALEA",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E07-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E07-PE＋",
+        "name": "国木田花丸"
+      }
+    ]
+  },
+  "PL!S-pb2-E08-PE＋": {
+    "card_no": "PL!S-pb2-E08-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E08-PE2.png",
+    "name": "小原鞠莉",
+    "name_key": "小原鞠莉",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "Guilty Kiss",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E08-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E08-PE＋",
+        "name": "小原鞠莉"
+      }
+    ]
+  },
+  "PL!S-pb2-E09-PE＋": {
+    "card_no": "PL!S-pb2-E09-PE＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E09-PE2.png",
+    "name": "黒澤ルビィ",
+    "name_key": "黒澤ルビィ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "PE+",
+    "unit": "CYaRon！",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E09-PE2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E09-PE＋",
+        "name": "黒澤ルビィ"
+      }
+    ]
+  },
+  "PL!S-pb2-E10-LLE": {
+    "card_no": "PL!S-pb2-E10-LLE",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E10-LLE.png",
+    "name": "Aqours",
+    "name_key": "Aqours",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "LLE",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E10-LLE.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E10-LLE",
+        "name": "Aqours"
+      }
+    ]
+  },
+  "PL!S-pb2-E11-LLE": {
+    "card_no": "PL!S-pb2-E11-LLE",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E11-LLE.png",
+    "name": "Aqours",
+    "name_key": "Aqours",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "LLE",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E11-LLE.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E11-LLE",
+        "name": "Aqours"
+      }
+    ]
+  },
+  "PL!S-pb2-E12-LLE": {
+    "card_no": "PL!S-pb2-E12-LLE",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E12-LLE.png",
+    "name": "Aqours",
+    "name_key": "Aqours",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "LLE",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E12-LLE.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E12-LLE",
+        "name": "Aqours"
+      }
+    ]
+  },
+  "PL!S-pb2-E13-LLE": {
+    "card_no": "PL!S-pb2-E13-LLE",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E13-LLE.png",
+    "name": "Aqours",
+    "name_key": "Aqours",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "LLE",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E13-LLE.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E13-LLE",
+        "name": "Aqours"
+      }
+    ]
+  },
+  "PL!S-pb2-E14-LLE": {
+    "card_no": "PL!S-pb2-E14-LLE",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E14-LLE.png",
+    "name": "Aqours",
+    "name_key": "Aqours",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "LLE",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E14-LLE.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E14-LLE",
+        "name": "Aqours"
+      }
+    ]
+  },
+  "PL!S-pb2-E15-LLE": {
+    "card_no": "PL!S-pb2-E15-LLE",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-pb2-E15-LLE.png",
+    "name": "Aqours",
+    "name_key": "Aqours",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "エネルギー",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "LLE",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-pb2-E15-LLE.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-pb2-E15-LLE",
+        "name": "Aqours"
+      }
+    ]
+  },
   "PL!S-sd1-001-SD": {
     "card_no": "PL!S-sd1-001-SD",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/SSD01/PL!S-sd1-001-SD.png",
@@ -82080,6 +85363,34 @@
       }
     ]
   },
+  "PL!S-sd1-019-SRL": {
+    "card_no": "PL!S-sd1-019-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-sd1-019-SRL.png",
+    "name": "未来の僕らは知ってるよ",
+    "name_key": "未来の僕らは知ってるよ",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 1,
+    "need_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1
+    },
+    "special_heart": {
+      "score": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された自分のカードの中から、『Aqours』のライブカードを1枚手札に加える。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-sd1-019-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-sd1-019-SRL",
+        "name": "未来の僕らは知ってるよ"
+      }
+    ]
+  },
   "PL!S-sd1-020-SD": {
     "card_no": "PL!S-sd1-020-SD",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/SSD01/PL!S-sd1-020-SD.png",
@@ -82105,6 +85416,35 @@
     "rare_list": [
       {
         "card_no": "PL!S-sd1-020-SD",
+        "name": "JIMO-AI Dash!"
+      }
+    ]
+  },
+  "PL!S-sd1-020-SRL": {
+    "card_no": "PL!S-sd1-020-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-sd1-020-SRL.png",
+    "name": "JIMO-AI Dash!",
+    "name_key": "JIMO-AIDash!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 2,
+    "need_heart": {
+      "heart02": 1,
+      "heart04": 1,
+      "heart05": 1,
+      "heart0": 3
+    },
+    "blade_heart": {
+      "b_all": 1
+    },
+    "ability": "{{live_success.png|ライブ成功時}}自分のステージにいる『Aqours』のメンバー1人につき、カードを1枚引く。その後、これにより引いた枚数と同じ枚数を手札から控え室に置く。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-sd1-020-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-sd1-020-SRL",
         "name": "JIMO-AI Dash!"
       }
     ]
@@ -82140,6 +85480,37 @@
       }
     ]
   },
+  "PL!S-sd1-021-SRL": {
+    "card_no": "PL!S-sd1-021-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-sd1-021-SRL.png",
+    "name": "永久hours",
+    "name_key": "永久hours",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 4,
+    "need_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2,
+      "heart0": 4
+    },
+    "blade_heart": {
+      "b_heart05": 1
+    },
+    "special_heart": {
+      "draw": 1
+    },
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-sd1-021-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-sd1-021-SRL",
+        "name": "永久hours"
+      }
+    ]
+  },
   "PL!S-sd1-022-SD": {
     "card_no": "PL!S-sd1-022-SD",
     "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/SSD01/PL!S-sd1-022-SD.png",
@@ -82165,6 +85536,35 @@
     "rare_list": [
       {
         "card_no": "PL!S-sd1-022-SD",
+        "name": "Jump up HIGH!!"
+      }
+    ]
+  },
+  "PL!S-sd1-022-SRL": {
+    "card_no": "PL!S-sd1-022-SRL",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PBLS02/PL!S-sd1-022-SRL.png",
+    "name": "Jump up HIGH!!",
+    "name_key": "JumpupHIGH!!",
+    "product": "プレミアムブースターラブライブ！サンシャイン!!DUO",
+    "type": "ライブ",
+    "series": "ラブライブ！サンシャイン!!",
+    "rare": "SRL",
+    "score": 6,
+    "need_heart": {
+      "heart02": 2,
+      "heart04": 2,
+      "heart05": 2,
+      "heart0": 9
+    },
+    "special_heart": {
+      "score": 1
+    },
+    "ability": "{{live_start.png|ライブ開始時}}ライブ終了時まで、自分のステージにいる『Aqours』のメンバーは{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PBLS02/PL!S-sd1-022-SRL.png",
+    "rare_list": [
+      {
+        "card_no": "PL!S-sd1-022-SRL",
         "name": "Jump up HIGH!!"
       }
     ]
@@ -83175,6 +86575,136 @@
       {
         "card_no": "PL!SP-PR-032-PR＋",
         "name": "ゆいがおー"
+      }
+    ]
+  },
+  "PL!SP-PR-033-PR": {
+    "card_no": "PL!SP-PR-033-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-033-PR.png",
+    "name": "嵐 千砂都",
+    "name_key": "嵐千砂都",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "Liella!",
+    "rare": "PR",
+    "cost": 9,
+    "base_heart": {
+      "heart02": 1,
+      "heart03": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-033-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-033-PR",
+        "name": "嵐 千砂都"
+      }
+    ]
+  },
+  "PL!SP-PR-034-PR": {
+    "card_no": "PL!SP-PR-034-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-034-PR.png",
+    "name": "葉月 恋",
+    "name_key": "葉月恋",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "Liella!",
+    "rare": "PR",
+    "cost": 9,
+    "base_heart": {
+      "heart03": 1,
+      "heart05": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-034-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-034-PR",
+        "name": "葉月 恋"
+      }
+    ]
+  },
+  "PL!SP-PR-035-PR": {
+    "card_no": "PL!SP-PR-035-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-035-PR.png",
+    "name": "鬼塚冬毬",
+    "name_key": "鬼塚冬毬",
+    "product": "PRカード",
+    "type": "メンバー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "Liella!",
+    "rare": "PR",
+    "cost": 11,
+    "base_heart": {
+      "heart03": 2,
+      "heart05": 1,
+      "heart06": 1
+    },
+    "blade": 4,
+    "blade_heart": null,
+    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-035-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-035-PR",
+        "name": "鬼塚冬毬"
+      }
+    ]
+  },
+  "PL!SP-PR-037-PR": {
+    "card_no": "PL!SP-PR-037-PR",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-037-PR.png",
+    "name": "唐 可可",
+    "name_key": "唐可可",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "CatChu!",
+    "rare": "PR",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-037-PR.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-037-PR",
+        "name": "唐 可可"
+      },
+      {
+        "card_no": "PL!SP-PR-037-PR＋",
+        "name": "唐 可可"
+      }
+    ]
+  },
+  "PL!SP-PR-037-PR＋": {
+    "card_no": "PL!SP-PR-037-PR＋",
+    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-037-PR2.png",
+    "name": "唐 可可",
+    "name_key": "唐可可",
+    "product": "PRカード",
+    "type": "エネルギー",
+    "series": "ラブライブ！スーパースター!!",
+    "unit": "CatChu!",
+    "rare": "PR+",
+    "faq": [],
+    "_img": "img/cards/PR/PL!SP-PR-037-PR2.png",
+    "rare_list": [
+      {
+        "card_no": "PL!SP-PR-037-PR",
+        "name": "唐 可可"
+      },
+      {
+        "card_no": "PL!SP-PR-037-PR＋",
+        "name": "唐 可可"
       }
     ]
   },
@@ -108708,304 +112238,6 @@
       {
         "card_no": "PYHN-PR-001-PR",
         "name": "幻日のヨハネ"
-      }
-    ]
-  },
-  "LL-PR-010-PR": {
-    "card_no": "LL-PR-010-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/LL-PR-010-PR.png",
-    "name": "上原歩夢&日野下花帆",
-    "name_key": "上原歩夢&日野下花帆",
-    "product": "PRカード",
-    "type": "エネルギー",
-    "series": "ラブライブ！シリーズ",
-    "rare": "PR",
-    "faq": [],
-    "_img": "img/cards/PR/LL-PR-010-PR.png",
-    "rare_list": [
-      {
-        "card_no": "LL-PR-010-PR",
-        "name": "上原歩夢&日野下花帆"
-      }
-    ]
-  },
-  "LL-PR-011-PR": {
-    "card_no": "LL-PR-011-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/LL-PR-011-PR.png",
-    "name": "矢澤にこ&宮下 愛&セラス 柳田 リリエンフェルト",
-    "name_key": "矢澤にこ&宮下愛&セラス柳田リリエンフェルト",
-    "product": "PRカード",
-    "type": "エネルギー",
-    "series": "ラブライブ！シリーズ",
-    "rare": "PR",
-    "faq": [],
-    "_img": "img/cards/PR/LL-PR-011-PR.png",
-    "rare_list": [
-      {
-        "card_no": "LL-PR-011-PR",
-        "name": "矢澤にこ&宮下 愛&セラス 柳田 リリエンフェルト"
-      }
-    ]
-  },
-  "PL!SP-PR-037-PR": {
-    "card_no": "PL!SP-PR-037-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-037-PR.png",
-    "name": "唐 可可",
-    "name_key": "唐可可",
-    "product": "PRカード",
-    "type": "エネルギー",
-    "series": "ラブライブ！スーパースター!!",
-    "unit": "CatChu!",
-    "rare": "PR",
-    "faq": [],
-    "_img": "img/cards/PR/PL!SP-PR-037-PR.png",
-    "rare_list": [
-      {
-        "card_no": "PL!SP-PR-037-PR",
-        "name": "唐 可可"
-      },
-      {
-        "card_no": "PL!SP-PR-037-PR＋",
-        "name": "唐 可可"
-      }
-    ]
-  },
-  "PL!SP-PR-037-PR＋": {
-    "card_no": "PL!SP-PR-037-PR＋",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-037-PR2.png",
-    "name": "唐 可可",
-    "name_key": "唐可可",
-    "product": "PRカード",
-    "type": "エネルギー",
-    "series": "ラブライブ！スーパースター!!",
-    "unit": "CatChu!",
-    "rare": "PR+",
-    "faq": [],
-    "_img": "img/cards/PR/PL!SP-PR-037-PR2.png",
-    "rare_list": [
-      {
-        "card_no": "PL!SP-PR-037-PR",
-        "name": "唐 可可"
-      },
-      {
-        "card_no": "PL!SP-PR-037-PR＋",
-        "name": "唐 可可"
-      }
-    ]
-  },
-  "PL!N-PR-041-PR＋": {
-    "card_no": "PL!N-PR-041-PR＋",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-041-PR2.png",
-    "name": "優木せつ菜",
-    "name_key": "優木せつ菜",
-    "product": "PRカード",
-    "type": "エネルギー",
-    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
-    "unit": "QU4RTZ",
-    "rare": "PR+",
-    "faq": [],
-    "_img": "img/cards/PR/PL!N-PR-041-PR2.png",
-    "rare_list": [
-      {
-        "card_no": "PL!N-PR-041-PR＋",
-        "name": "優木せつ菜"
-      }
-    ]
-  },
-  "PL!-bp3-001-PR": {
-    "card_no": "PL!-bp3-001-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!-bp3-001-PR.png",
-    "name": "高坂穂乃果",
-    "name_key": "高坂穂乃果",
-    "product": "PRカード",
-    "type": "メンバー",
-    "series": "ラブライブ！",
-    "unit": "Printemps",
-    "rare": "PR",
-    "cost": 13,
-    "base_heart": {
-      "heart01": 2,
-      "heart03": 2,
-      "heart06": 2
-    },
-    "blade": 3,
-    "blade_heart": {
-      "b_heart03": 1
-    },
-    "ability": "{{kidou.png|起動}}{{turn1.png|ターン1回}}このメンバーをウェイトにする：カードを1枚引き、手札を1枚控え室に置く。（ウェイト状態のメンバーが持つ{{icon_blade.png|ブレード}}は、エールで公開する枚数を増やさない。）\n{{live_start.png|ライブ開始時}}自分のステージにいるメンバーを1人までアクティブにする。",
-    "faq": [],
-    "_img": "img/cards/PR/PL!-bp3-001-PR.png",
-    "rare_list": [
-      {
-        "card_no": "PL!-bp3-001-PR",
-        "name": "高坂穂乃果"
-      }
-    ]
-  },
-  "PL!SP-PR-033-PR": {
-    "card_no": "PL!SP-PR-033-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-033-PR.png",
-    "name": "嵐 千砂都",
-    "name_key": "嵐千砂都",
-    "product": "PRカード",
-    "type": "メンバー",
-    "series": "ラブライブ！スーパースター!!",
-    "unit": "Liella!",
-    "rare": "PR",
-    "cost": 9,
-    "base_heart": {
-      "heart02": 1,
-      "heart03": 1,
-      "heart06": 1
-    },
-    "blade": 4,
-    "blade_heart": null,
-    "ability": "{{live_success.png|ライブ成功時}}手札を1枚控え室に置いてもよい：エールにより公開された自分のカードの中から、このメンバーが持つ{{icon_blade.png|ブレード}}の数以下の{{icon_blade.png|ブレード}}を持つ『Liella!』のメンバーカード1枚を手札に加えてもよい。",
-    "faq": [],
-    "_img": "img/cards/PR/PL!SP-PR-033-PR.png",
-    "rare_list": [
-      {
-        "card_no": "PL!SP-PR-033-PR",
-        "name": "嵐 千砂都"
-      }
-    ]
-  },
-  "PL!SP-PR-034-PR": {
-    "card_no": "PL!SP-PR-034-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-034-PR.png",
-    "name": "葉月 恋",
-    "name_key": "葉月恋",
-    "product": "PRカード",
-    "type": "メンバー",
-    "series": "ラブライブ！スーパースター!!",
-    "unit": "Liella!",
-    "rare": "PR",
-    "cost": 9,
-    "base_heart": {
-      "heart03": 1,
-      "heart05": 1,
-      "heart06": 1
-    },
-    "blade": 4,
-    "blade_heart": null,
-    "ability": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-    "faq": [],
-    "_img": "img/cards/PR/PL!SP-PR-034-PR.png",
-    "rare_list": [
-      {
-        "card_no": "PL!SP-PR-034-PR",
-        "name": "葉月 恋"
-      }
-    ]
-  },
-  "PL!SP-PR-035-PR": {
-    "card_no": "PL!SP-PR-035-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!SP-PR-035-PR.png",
-    "name": "鬼塚冬毬",
-    "name_key": "鬼塚冬毬",
-    "product": "PRカード",
-    "type": "メンバー",
-    "series": "ラブライブ！スーパースター!!",
-    "unit": "Liella!",
-    "rare": "PR",
-    "cost": 11,
-    "base_heart": {
-      "heart03": 2,
-      "heart05": 1,
-      "heart06": 1
-    },
-    "blade": 4,
-    "blade_heart": null,
-    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
-    "faq": [],
-    "_img": "img/cards/PR/PL!SP-PR-035-PR.png",
-    "rare_list": [
-      {
-        "card_no": "PL!SP-PR-035-PR",
-        "name": "鬼塚冬毬"
-      }
-    ]
-  },
-  "PL!N-PR-037-PR": {
-    "card_no": "PL!N-PR-037-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-037-PR.png",
-    "name": "近江彼方",
-    "name_key": "近江彼方",
-    "product": "PRカード",
-    "type": "メンバー",
-    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
-    "unit": "QU4RTZ",
-    "rare": "PR",
-    "cost": 7,
-    "base_heart": {
-      "heart03": 1,
-      "heart06": 1
-    },
-    "blade": 2,
-    "blade_heart": null,
-    "ability": "{{live_start.png|ライブ開始時}}控え室にあるメンバーカード2枚を好きな順番でデッキの下に置いてもよい：これによりデッキの下に置いたメンバーカードが持つハートの総数が12以上の場合、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-    "faq": [],
-    "_img": "img/cards/PR/PL!N-PR-037-PR.png",
-    "rare_list": [
-      {
-        "card_no": "PL!N-PR-037-PR",
-        "name": "近江彼方"
-      }
-    ]
-  },
-  "PL!N-PR-038-PR": {
-    "card_no": "PL!N-PR-038-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-038-PR.png",
-    "name": "天王寺璃奈",
-    "name_key": "天王寺璃奈",
-    "product": "PRカード",
-    "type": "メンバー",
-    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
-    "unit": "QU4RTZ",
-    "rare": "PR",
-    "cost": 9,
-    "base_heart": {
-      "heart03": 1,
-      "heart05": 1,
-      "heart06": 1
-    },
-    "blade": 4,
-    "blade_heart": null,
-    "ability": "{{jidou.png|自動}}このメンバーがステージから控え室に置かれたとき、このメンバーがコスト11以下のメンバーとバトンタッチしていた場合、ライブ終了時まで、そのバトンタッチで登場したメンバーは{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る。",
-    "faq": [],
-    "_img": "img/cards/PR/PL!N-PR-038-PR.png",
-    "rare_list": [
-      {
-        "card_no": "PL!N-PR-038-PR",
-        "name": "天王寺璃奈"
-      }
-    ]
-  },
-  "PL!N-PR-039-PR": {
-    "card_no": "PL!N-PR-039-PR",
-    "img": "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/PR/PL!N-PR-039-PR.png",
-    "name": "ミア・テイラー",
-    "name_key": "ミア・テイラー",
-    "product": "PRカード",
-    "type": "メンバー",
-    "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
-    "unit": "QU4RTZ",
-    "rare": "PR",
-    "cost": 11,
-    "base_heart": {
-      "heart03": 2,
-      "heart05": 1,
-      "heart06": 1
-    },
-    "blade": 4,
-    "blade_heart": null,
-    "ability": "{{live_success.png|ライブ成功時}}エールにより公開された相手のカードの枚数が12枚以上ある場合、ライブの合計スコアを＋１する。",
-    "faq": [],
-    "_img": "img/cards/PR/PL!N-PR-039-PR.png",
-    "rare_list": [
-      {
-        "card_no": "PL!N-PR-039-PR",
-        "name": "ミア・テイラー"
       }
     ]
   }

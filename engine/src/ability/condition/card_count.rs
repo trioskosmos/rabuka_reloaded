@@ -1443,6 +1443,15 @@ pub(crate) fn card_matches_count_filters(
             }
         }
         if resource_type == Some("hand_count") {
+            // 「自分と相手の手札の枚数の合計」 (PL!S-pb2-040-L): both
+            // players' hands summed. resolve_condition_player("both")
+            // collapses to self, so the total needs the explicit sum.
+            if target == "both" || condition.get_scope() == Some("both") {
+                let total =
+                    self.game_state.player1.hand.len() + self.game_state.player2.hand.len();
+                log::debug!("[GET_COUNT] hand_count both total={}", total);
+                return total.u8_count();
+            }
             let player = self.resolve_condition_player(target);
             return player.hand.len().u8_count();
         }
@@ -1467,6 +1476,13 @@ pub(crate) fn card_matches_count_filters(
         // `resolve_zone_card_count`, which is where a `card_count_condition` is actually
         // counted; this function is not on that path.
         if resource_type == Some("energy") {
+            // 「自分と相手のエネルギーの合計」 (PL!S-pb2-040-L): summed.
+            if target == "both" || condition.get_scope() == Some("both") {
+                let total = self.game_state.player1.energy_zone.cards.len()
+                    + self.game_state.player2.energy_zone.cards.len();
+                log::debug!("[GET_COUNT] resource_type=energy both total={}", total);
+                return total.u8_count();
+            }
             let player = self.resolve_condition_player(target);
             let count = player.energy_zone.cards.len().u8_count();
             log::debug!(
@@ -1475,6 +1491,42 @@ pub(crate) fn card_matches_count_filters(
                 count
             );
             return count;
+        }
+        // 「すべて同じユニット名を持つカードの場合」 (PL!S-pb2-020-N):
+        // the compared quantity is the number of DISTINCT unit names
+        // among the preceding step's moved cards (unitless cards each
+        // count as their own name, so any unitless card breaks the
+        // all-same-unit verdict). Compared against count=1 with "=".
+        if condition.get_same_unit_name().unwrap_or(false)
+            && condition
+                .get_source()
+                .is_some_and(super::is_moved_source)
+        {
+            let card_db = &self.game_state.card_database;
+            let mut units: Vec<String> = Vec::new();
+            let mut unitless = 0u8;
+            for &cid in self.moved_cards.iter() {
+                if cid == -1 {
+                    continue;
+                }
+                let unit = card_db
+                    .get_card(cid)
+                    .and_then(|c| c.unit.as_deref())
+                    .unwrap_or("");
+                if unit.is_empty() {
+                    unitless += 1;
+                } else if !units.iter().any(|u| u == unit) {
+                    units.push(unit.to_string());
+                }
+            }
+            let distinct = (units.len() + unitless as usize).u8_count();
+            log::debug!(
+                "[GET_COUNT] same_unit_name distinct_units={} unitless={} moved={}",
+                units.len(),
+                unitless,
+                self.moved_cards.len()
+            );
+            return distinct;
         }
         // For preceding_moved conditions, count matching cards in moved_cards
         // rather than summing costs (fixes wrong log display for card_count_condition).
@@ -1709,6 +1761,11 @@ pub(crate) fn card_matches_count_filters(
         let resource_type = condition.get_resource_type();
         let comparison_type = condition.get_comparison_type();
         if resource_type == Some("energy") {
+            if target == "both" || condition.get_scope() == Some("both") {
+                let total = self.game_state.player1.energy_zone.cards.len()
+                    + self.game_state.player2.energy_zone.cards.len();
+                return total.u8_count();
+            }
             let player = self.resolve_condition_player(target);
             return player.energy_zone.cards.len().u8_count();
         }

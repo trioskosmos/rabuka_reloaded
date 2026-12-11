@@ -114,13 +114,41 @@ impl AbilityResolver {
                     .as_deref()
                     .and_then(|c| c.get_group_names())
                     .and_then(|gs| gs.first().cloned());
+                // 「これにより…置かれたカードが持つheart」 (PL!S-pb2-041-L):
+                // the counted set is the batch the preceding step MOVED
+                // (per_unit_source previous_moved_cards), not the stage —
+                // the placed member sits in the deck by now. Mirrors the
+                // included_heart_colors branch's moved resolution above
+                // and resource.rs's gain-path handling of the same field.
+                // An empty batch counts ZERO (never a stage fall-through).
+                let from_previous_moved =
+                    effect.per_unit_source_any() == Some("previous_moved_cards");
+                let source_ids: Vec<(usize, i16)> = if from_previous_moved {
+                    let moved: Vec<i16> = if self.selection.moved_cards.is_empty() {
+                        gs.recently_moved_cards
+                            .clone()
+                            .unwrap_or_default()
+                            .to_vec()
+                    } else {
+                        self.selection.moved_cards.to_vec()
+                    };
+                    moved.into_iter().enumerate().collect()
+                } else {
+                    player
+                        .stage
+                        .stage
+                        .iter()
+                        .copied()
+                        .enumerate()
+                        .collect()
+                };
                 let mut total_hearts = 0u8;
                 let mut seen_names = crate::HashSet::default();
-                for (slot, &card_id) in player.stage.stage.iter().enumerate() {
+                for &(slot, card_id) in &source_ids {
                     if card_id == -1 {
                         continue;
                     }
-                    if position_slot.is_some_and(|want| want != slot) {
+                    if !from_previous_moved && position_slot.is_some_and(|want| want != slot) {
                         continue;
                     }
                     if !unit_filter.accepts(gs, card_db, card_id, &mut seen_names) {

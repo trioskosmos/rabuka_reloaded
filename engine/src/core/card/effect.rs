@@ -617,6 +617,12 @@ pub struct EffectFilter {
     /// not a state — which is why the parser emitting a bare `comparison_condition` here made
     /// it a tautology. PL!-pb2-021-N 南ことり.
     pub paid_cost_this_turn: Option<bool>,
+    /// Dynamic blade limit referenced to the ACTIVATING member:
+    /// effective blade_limit = (original blade of this member) - offset
+    /// (PL!S-pb2-011-P＋: 「このメンバーより少ない数のブレードを持つ」,
+    /// offset 1, strict fewer). Appended LAST: the wire decoder reads
+    /// fields in declaration order.
+    pub blade_limit_from_activating_member: Option<bool>,
 }
 
 /// Recursively re-populate the effect filter for a serialization-deserialized
@@ -962,6 +968,9 @@ impl AbilityEffect {
                     .and_then(parse_operator),
                 blade_limit_from_energy_under: bool_field!("blade_limit_from_energy_under"),
                 blade_limit_from_cost_member: bool_field!("blade_limit_from_cost_member"),
+                blade_limit_from_activating_member: bool_field!(
+                    "blade_limit_from_activating_member"
+                ),
                 blade_limit_offset: u8_field!("blade_limit_offset"),
                 keep_shuffle_under: bool_field!("keep_shuffle_under"),
                 need_heart_color: str_field!("need_heart_color"),
@@ -1231,6 +1240,10 @@ impl AbilityEffect {
     filter_bool_getter!(
         blade_limit_from_cost_member_any,
         blade_limit_from_cost_member
+    );
+    filter_bool_getter!(
+        blade_limit_from_activating_member_any,
+        blade_limit_from_activating_member
     );
     filter_u8_getter!(blade_limit_offset_any, blade_limit_offset);
     filter_bool_getter!(keep_shuffle_under_any, keep_shuffle_under);

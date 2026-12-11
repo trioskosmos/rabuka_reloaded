@@ -981,6 +981,28 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 130 result (2026-12-12):** PBLS02 ingestion (プレミアム
+ブースター ラブライブ！サンシャイン!! DUO, releases 2026-12-19):
+114 prints / 91 bases / 45 new unique abilities (idx 587-610, 988,
+1034-1053) scraped via cards/scrape_expansion.py (semantic check:
+0 existing cards changed, 0 removed; regen semantic check: 0
+existing ability semantics changed). Three linter-blocking parser
+gaps fixed end-to-end before regen could pass: pb2-041
+waitroom->deck-bottom conditional_on_result pattern + engine
+previous_moved counting in required_hearts; pb2-011 relative
+blade limit (new blade_limit_from_activating_member wire field,
+appended last + decoder regen, resolver branch, targeted pattern);
+pb2-040 both-players totals (pattern + engine both-sum hand/energy
+counting) and same_unit_name conditions (new ConditionCommon field
++ decoder regen; group max-bucket and preceding_moved distinct-unit
+evaluators; linter all_preceding_match extended to the comparison
+shape). Baked cards blob recompiled (compile_cards.py) so every
+PL! card resolves (parity test). Known remaining parser gap for
+its QA turn: pb2-001-PP ab#1 under-member Aqours-live deck
+rearrangement (missing-mechanics report). Suite 5627/0; inventory
+llcg-WIP-free. PBLS02 abilities uncertified pending per-ability QA
+in idx order.
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

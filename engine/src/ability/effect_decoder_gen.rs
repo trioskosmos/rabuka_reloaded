@@ -99,6 +99,7 @@ fn decode_effect_field(bc: &mut BcReader, key: &str,
             "any_number" => { ek.any_number = bc.read_bool_value(); Some(true) }
             "baton_touch_trigger" => { ek.baton_touch_trigger = bc.read_bool_value(); Some(true) }
             "blade_limit" => { ek.blade_limit = bc.read_u8_value(); Some(true) }
+            "blade_limit_from_activating_member" => { ek.blade_limit_from_activating_member = bc.read_bool_value(); Some(true) }
             "blade_limit_from_cost_member" => { ek.blade_limit_from_cost_member = bc.read_bool_value(); Some(true) }
             "blade_limit_from_energy_under" => { ek.blade_limit_from_energy_under = bc.read_bool_value(); Some(true) }
             "blade_limit_offset" => { ek.blade_limit_offset = bc.read_u8_value(); Some(true) }
@@ -272,6 +273,7 @@ pub(crate) struct EffectFilterLocals {
     pub any_number: Option<bool>,
     pub baton_touch_trigger: Option<bool>,
     pub blade_limit: Option<u8>,
+    pub blade_limit_from_activating_member: Option<bool>,
     pub blade_limit_from_cost_member: Option<bool>,
     pub blade_limit_from_energy_under: Option<bool>,
     pub blade_limit_offset: Option<u8>,
@@ -590,6 +592,7 @@ fn build_filter(ek: &EffectFilterLocals) -> Option<Box<EffectFilter>> {
         opponent_action: ek.opponent_action.clone(),
         activated_this_turn: ek.activated_this_turn,
         paid_cost_this_turn: ek.paid_cost_this_turn,
+        blade_limit_from_activating_member: ek.blade_limit_from_activating_member,
     };
     if f == EffectFilter::default() {
         None

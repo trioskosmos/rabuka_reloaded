@@ -11631,6 +11631,33 @@ _register_effect_rule(
         setter=lambda t, r: _fill_defaults(r, t),
     )
 )
+# Relative blade-limit wait referenced to the ACTIVATING member
+# (PL!S-pb2-011-P＋): 「相手のステージにいる、このメンバーより少ない数の
+# ブレードを持つメンバー1人をウェイトにする」. Limit = (activating
+# member's printed blade) − 1, computed at resolution time. Without
+# this row the clause parsed as target=self with no limit at all —
+# the 「相手の」evidence the clause linter requires was never emitted.
+_register_effect_rule(
+    EffectPattern(
+        match_all=[
+            "相手のステージにいる",
+            "このメンバーより少ない数",
+            "ウェイトにする",
+        ],
+        action="change_state",
+        defaults={
+            "state_change": "wait",
+            "count": 1,
+            "card_type": "member_card",
+            "target": "opponent",
+            "original_value": True,
+            "blade_limit_from_activating_member": True,
+            "blade_limit_offset": 1,
+            "blade_limit_operator": "<=",
+        },
+        setter=lambda t, r: _fill_defaults(r, t),
+    )
+)
 # Q266: dynamic blade-limit wait referenced to the COSTED member —
 # "元々持つブレードの数がこれによりウェイトにしたメンバーが元々持つブレードの数より2つ以上
 # 少ないメンバー1人をウェイトにする". Limit = (original blade of the member paid as the wait
@@ -11751,6 +11778,164 @@ _register_effect_rule(
         is not None,
         action="sequential",
         setter=_set_both_draw_then_discard,
+    )
+)
+
+
+def _set_waitroom_to_deck_bottom_followup(t: str, r: Dict[str, Any]) -> None:
+    """「自分の控え室からコストN以下の『G』のメンバーカードを1枚デッキの
+    一番下に置いてもよい。そうしたとき、これによりデッキに置かれた
+    メンバーカードが持つ{{heart}}1つにつき、必要ハートを減らす」
+    (PL!S-pb2-041-L Amazing Travel DNA): the generic split collapses
+    this to the trailing modify_required_hearts leg alone, losing the
+    optional placement (and with it the deck-bottom destination the
+    clause linter requires). Mirror the idx610 conditional_on_result
+    shape: optional move waitroom->deck_bottom (group+cost filtered),
+    preceding_moved result condition, per-heart followup counted over
+    the moved cards (per_unit_source previous_moved_cards).
+    """
+    gm = re.search(r"『([^』]+)』のメンバーカードを1枚デッキの一番下に置いてもよい", t)
+    group = gm.group(1) if gm else ""
+    cm = re.search(r"コスト(\d+)以下", t)
+    cost_limit = as_int(cm.group(1)) if cm else None
+    hm = re.search(r"\{\{heart_(\d+)\.png\|(heart\d+)\}\}", t)
+    heart_color = hm.group(2) if hm else "heart04"
+    heart_icon = hm.group(0) if hm else "{{heart_04.png|heart04}}"
+    split_at = t.find("。そうしたとき、")
+    leg1 = t[:split_at].strip() if split_at >= 0 else t
+    leg2 = t[split_at + len("。そうしたとき、"):].strip() if split_at >= 0 else ""
+    primary = {
+        "text": leg1,
+        "action": "move_cards",
+        "source": "discard",
+        "destination": "deck_bottom",
+        "count": 1,
+        "card_type": "member_card",
+        "target": "self",
+        "group_names": [group] if group else [],
+        "optional": True,
+    }
+    if cost_limit is not None:
+        primary["cost_limit"] = cost_limit
+        primary["cost_limit_operator"] = "<="
+    followup = {
+        "text": leg2,
+        "action": "modify_required_hearts",
+        "heart_colors": [heart_color],
+        "operation": "decrease",
+        "self_target": True,
+        "count": 1,
+        "per_unit": True,
+        "per_unit_count": 1,
+        "per_unit_heart_colors": [heart_color],
+        "per_unit_source": "previous_moved_cards",
+        "card_type": "member_card",
+    }
+    conditional = {
+        "text": t,
+        "action": "conditional_on_result",
+        "primary_effect": primary,
+        "result_condition": {
+            "type": "card_count_condition",
+            "source": "preceding_moved",
+            "card_type": "member_card",
+            "count": 1,
+            "operator": ">=",
+            "text": leg2,
+        },
+        "followup_action": followup,
+    }
+    r.clear()
+    r.update(make_sequential({"text": t}, [conditional]))
+
+
+_register_effect_rule(
+    EffectPattern(
+        condition=lambda t: re.search(
+            r"^自分の控え室からコスト\d+以下の『[^』]+』のメンバーカードを1枚デッキの一番下に置いてもよい。そうしたとき、",
+            t.strip(),
+        )
+        is not None,
+        action="sequential",
+        setter=_set_waitroom_to_deck_bottom_followup,
+    )
+)
+
+
+def _set_both_totals_score_and_heart(t: str, r: Dict[str, Any]) -> None:
+    """「自分と相手の手札の枚数の合計がN枚以上あるなら、スコアを+1して
+    必要ハートを増やし、自分と相手のエネルギーの合計がM枚以上あるなら、
+    スコアを+1して必要ハートを増やす」 (PL!S-pb2-040-L Braveheart
+    Coaster): two independent both-players-total legs under the outer
+    condition. The generic split kept only the trailing hearts leg —
+    both totals conditions and both score legs were lost, and the
+    「相手の」evidence the linter requires never emitted. Conditions
+    are card_count_condition with resource hand_count/energy at
+    target/scope both (engine sums both players for those).
+    """
+    hm = re.search(r"\{\{heart_(\d+)\.png\|(heart\d+)\}\}", t)
+    heart_color = hm.group(2) if hm else "heart02"
+    heart_icon = hm.group(0) if hm else "{{heart_02.png|heart02}}"
+    parts = t.split("、自分と相手のエネルギーの合計が", 1)
+    leg_texts = [parts[0]]
+    if len(parts) > 1:
+        leg_texts.append("自分と相手のエネルギーの合計が" + parts[1])
+
+    def make_leg(leg_text: str, resource: str, threshold: int) -> Dict[str, Any]:
+        cond_end = leg_text.find("なら、")
+        cond_text = leg_text[: cond_end + 2] if cond_end >= 0 else leg_text
+        return {
+            "text": cond_text,
+            "condition": {
+                "type": "card_count_condition",
+                "resource_type": resource,
+                "target": "both",
+                "scope": "both",
+                "aggregate": "total",
+                "count": threshold,
+                "operator": ">=",
+                "text": cond_text,
+            },
+            "action": "sequential",
+            "actions": [
+                {
+                    "text": "このカードのスコアを+1して",
+                    "action": "modify_score",
+                    "value": 1,
+                    "operation": "add",
+                    "self_target": True,
+                },
+                {
+                    "text": f"必要ハートを{heart_icon}増やす",
+                    "action": "modify_required_hearts",
+                    "heart_colors": [heart_color],
+                    "operation": "increase",
+                    "self_target": True,
+                    "count": 1,
+                },
+            ],
+        }
+
+    actions = []
+    m_hand = re.search(r"手札の枚数の合計が(\d+)枚以上あるなら", t)
+    m_en = re.search(r"エネルギーの合計が(\d+)枚以上あるなら", t)
+    if m_hand:
+        actions.append(make_leg(leg_texts[0], "hand_count", as_int(m_hand.group(1))))
+    if m_en and len(leg_texts) > 1:
+        actions.append(make_leg(leg_texts[1], "energy", as_int(m_en.group(1))))
+    r.clear()
+    r.update(make_sequential({"text": t}, actions))
+
+
+_register_effect_rule(
+    EffectPattern(
+        condition=lambda t: re.search(
+            r"^自分と相手の手札の枚数の合計が\d+枚以上あるなら、.*自分と相手のエネルギーの合計が\d+枚以上あるなら、",
+            t.strip(),
+        )
+        is not None,
+        action="sequential",
+        setter=_set_both_totals_score_and_heart,
     )
 )
 # Trailing effect rules. Named constants so the dispatch list below can hold
@@ -18464,11 +18649,23 @@ def _validate_semantic(abilities):
             lambda e, eff: _json_has(
                 eff,
                 lambda d: isinstance(d, dict)
-                and d.get("type") == "card_count_condition"
                 and d.get("operator") == "="
                 and (
-                    d.get("source") == "preceding_moved"
-                    or d.get("location") == "revealed_cards"
+                    (
+                        d.get("type") == "card_count_condition"
+                        and (
+                            d.get("source") == "preceding_moved"
+                            or d.get("location") == "revealed_cards"
+                        )
+                    )
+                    # PL!S-pb2-020-N: 「それらがすべて同じユニット名を
+                    # 持つカード」 is a comparison_condition over the
+                    # preceding moved batch (distinct-unit count == 1).
+                    or (
+                        d.get("type") == "comparison_condition"
+                        and d.get("source") == "preceding_moved"
+                        and d.get("same_unit_name") is True
+                    )
                 ),
             ),
             "'それらがすべて' (all preceding cards match) but no "
