@@ -181,6 +181,42 @@ Re-measure v18 gps after (6) before investing in (1) for v18's sake.
   pass itself), early-return on hit; validate with the full suite +
   dial spot-checks (guardian constants: Wien/Ren/Chika families).
 
+## Rewrite attempts measured (2026-12-11)
+
+- **Incremental constants (signature early-out): REJECTED on measurement.**
+  Implemented in a worktree: FNV signature over zone contents,
+  histories, flags, gained registries, and non-constant modifier maps;
+  `recalculate_constants` returns early on signature hit. Correctness
+  held (suite 5415/0, sim_bench outcomes bit-identical 113/87) but
+  speed regressed badly: **214.7 s vs 117.8 s baseline** (quiet-rerun
+  confirmed) — hashing ~200 fields + map iterations costs more than
+  the ~4.5 µs pass on every miss, and search hit rate is low because
+  consecutive executions mutate hashed inputs. Reverted. A cheaper
+  signature (stage+energy+turn only) would miss hand/waitroom/deck
+  condition inputs and risks stale constants; not worth it.
+- **v18 after `clone_for_search`:** 0.072 gps (13.9 s/game, jobs=1,
+  20 games) — rollout clone/log costs were already handled by the
+  pooled `sim_clone` path; v18's cost is rollout *count*, not clone
+  overhead. Diet options that preserve strength: fewer
+  determinizations (needs paired A/B), shallower rollouts, or the
+  previously measured-neutral fast residual (stays OFF). No free win.
+- **Undo journal scope census:** ~143 direct zone push/remove sites,
+  ~137 stage-array writes, plus modifier-method writes and queue/RNG/
+  log mutation across the resolver. A complete inverse journal is a
+  phased multi-week rewrite (start: journal at zone-transfer
+  primitives + mods setters, assert undo-to-root hash equality in
+  debug builds, expand coverage until search can execute/undo).
+  Checkpoint-clone (current) remains correct until then.
+- **Generation memoization:** settle loops regenerate actions on the
+  evolving clone (state changes per iteration), so memo hits require
+  transposed-state arrivals — the DAG visited set already dedups
+  post-execution. Expected gain small; not pursued.
+- **Projection-specialised settle:** `proj::sim` still uses full
+  `execute_and_settle` (~168k/20 games). Specialising it changes
+  projection values (decisions can move), so it needs a paired
+  both-seats A/B rather than identity checks — scoped as its own
+  experiment, not a free optimization.
+
 ## Method notes / caveats
 
 - Profiling build (`--features profiling`) perturbs timing (timer overhead);
