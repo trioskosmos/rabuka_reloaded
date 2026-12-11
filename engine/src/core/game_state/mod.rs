@@ -426,6 +426,12 @@ pub struct GameState {
     pub baton_touch_count_p1: u8,
     pub baton_touch_count_p2: u8,
     pub baton_touch_arriving_card_ids: SmallVec<[i16; 2]>,
+    /// Turn-scoped per-arrival baton records: (arriving card, replaced
+    /// members displaced by THAT arrival). Multi-member gates
+    /// (「メンバー2人からバトンタッチして登場」) read the record for the
+    /// activating card instead of the singular last-replaced field,
+    /// which cannot tell a mixed touch from a clean one.
+    pub baton_touch_arrivals: Vec<(i16, SmallVec<[i16; 2]>)>,
     pub last_state_change_wait_to_active_count: u8,
     /// Members put to wait by the cost currently being paid, in payment order.
     /// Cleared at the start of each cost payment. Two consumers:
@@ -861,6 +867,7 @@ impl GameState {
             baton_touch_count_p1: 0,
             baton_touch_count_p2: 0,
             baton_touch_arriving_card_ids: SmallVec::new(),
+            baton_touch_arrivals: Vec::new(),
             last_state_change_wait_to_active_count: 0,
         last_cost_waited_members: Vec::new(),
             player1_rps_choice: None,

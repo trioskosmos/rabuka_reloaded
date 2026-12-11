@@ -2529,6 +2529,19 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         }
     }
 
+    /// Record one baton arrival with the members it displaced (1 for a
+    /// single touch, 2 for a double). Turn-scoped like the arriving-ids
+    /// history; cleared only at the turn rollover.
+    pub fn record_baton_touch_arrival(&mut self, arriving_card_id: i16, replaced: &[i16]) {
+        self.baton_touch_arrivals
+            .push((arriving_card_id, replaced.iter().copied().collect()));
+        log::debug!(
+            "[BATON_ARRIVAL_REC] arriving={} replaced={:?}",
+            arriving_card_id,
+            replaced
+        );
+    }
+
     pub fn get_baton_touch_count(&self, player_id: &str) -> u8 {
         if player_id == "p1" {
             self.baton_touch_count_p1
@@ -2541,6 +2554,7 @@ tdbg!("RC:6 MAIN_LOOP_DONE jyouji={}", _jyouji_len);
         self.baton_touch_count_p1 = 0;
         self.baton_touch_count_p2 = 0;
         self.baton_touch_arriving_card_ids.clear();
+        self.baton_touch_arrivals.clear();
         self.baton_touch_zero_cost = false;
         self.baton_touch_replaced_member_cost = None;
         self.baton_touch_replaced_member_id = None;

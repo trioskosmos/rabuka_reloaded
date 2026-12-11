@@ -544,10 +544,12 @@ modified.destination = Some(Zone::from_source_str(dest));
             ));
         }
         // Replace both members (move to waitroom)
+        let mut replaced_ids: Vec<i16> = Vec::new();
         let p1 = &mut gs.player1;
         if idx1 < 3 && p1.stage.stage[idx1] != -1 {
             let old_id = p1.stage.stage[idx1];
             p1.waitroom.add_card(old_id);
+            replaced_ids.push(old_id);
             p1.stage.stage[idx1] = -1;
             // Rule 9.6.2.1.2.1: Card left stage, clean up tracking (member-based, not area-based).
             p1.deployed_this_turn.retain(|id| *id != old_id);
@@ -555,6 +557,7 @@ modified.destination = Some(Zone::from_source_str(dest));
         if idx2 < 3 && p1.stage.stage[idx2] != -1 {
             let old_id = p1.stage.stage[idx2];
             p1.waitroom.add_card(old_id);
+            replaced_ids.push(old_id);
             p1.stage.stage[idx2] = -1;
             p1.deployed_this_turn.retain(|id| *id != old_id);
         }
@@ -579,6 +582,9 @@ modified.destination = Some(Zone::from_source_str(dest));
             .copied();
         gs.record_baton_touch(&p1_id, arriving);
         gs.record_baton_touch(&p1_id, arriving);
+        if let Some(arriving_id) = arriving {
+            gs.record_baton_touch_arrival(arriving_id, &replaced_ids);
+        }
         // Place the activating card (Sumire) in the player's chosen placement area.
         // The play_baton_touch constant ability fires after PlayMemberToStage has already
         // placed the card, so at this point the card is already on stage. If this is triggered

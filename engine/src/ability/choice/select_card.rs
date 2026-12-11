@@ -107,19 +107,57 @@ impl super::resolver::AbilityResolver {
             Some(Zone::Hand) => {
                 return self.handle_hand_selection(gs, &ctx, &context, &mut validate_card);
             }
-            Some(Zone::Deck) => self.execute_selected_cards_from_zone(
-                gs,
-                Zone::Deck.to_str(),
-                indices,
-                card_type.as_deref(),
-                cost_limit,
-                cost_limit_operator.as_deref(),
-                cost_total,
-                cost_total_operator.as_deref(),
-                group.as_deref(),
-                characters.as_ref(),
-                target_player_id.as_deref(),
-            )?,
+            Some(Zone::Deck) => {
+                // Player answers address positions in the filtered
+                // option list; every consumer of zone indices must map
+                // them back to zone positions first (hand/discard/
+                // looked-at paths all do). The deck arm was the lone
+                // exception: a distinct whole-deck pick (idx591 name
+                // choice) arrived as position 0 and `retain_valid`
+                // tested the deck's top card instead of the pick.
+                let mapped = ctx.mfi(indices);
+                if is_select_action {
+                    // Pure select (「名前を1つ選ぶ」): record the pick
+                    // for downstream conditions; the card STAYS in the
+                    // deck. Routing it through the move executor would
+                    // discard the named card before the mill step runs.
+                    let target = target_player_id.as_deref().unwrap_or("self");
+                    let player = gs.resolve_target_player(target);
+                    for &i in &mapped {
+                        match player.main_deck.cards.get(i) {
+                            Some(&cid) if validate_card(cid) => {
+                                if !self.selection.cards.contains(&cid) {
+                                    self.selection.cards.push(cid);
+                                }
+                            }
+                            other => log::debug!(
+                                "[DECK_SELECT_ONLY] rejected mapped_index={} card={:?}",
+                                i,
+                                other
+                            ),
+                        }
+                    }
+                    log::debug!(
+                        "[DECK_SELECT_ONLY] selected={:?} mapped={:?}",
+                        self.selection.cards,
+                        mapped
+                    );
+                } else {
+                    self.execute_selected_cards_from_zone(
+                        gs,
+                        Zone::Deck.to_str(),
+                        &mapped,
+                        card_type.as_deref(),
+                        cost_limit,
+                        cost_limit_operator.as_deref(),
+                        cost_total,
+                        cost_total_operator.as_deref(),
+                        group.as_deref(),
+                        characters.as_ref(),
+                        target_player_id.as_deref(),
+                    )?;
+                }
+            }
             Some(Zone::Discard) | Some(Zone::Waitroom) => {
                 // `waitroom` is the same physical zone as `discard` in this
                 // engine; generation already offers both strings, so the

@@ -604,6 +604,12 @@ def _set_action_071(t, a):
     a["destination"] = "deck_top"
     if "好きな順番で" in t:
         a["placement_order"] = "any_order"
+    # 「このメンバーの下に置かれているすべての…を…デッキの上に置く」
+    # (PL!S-pb2-001-PP ab#1): the source is the activating member's own
+    # under-cards. Without it the leg parsed source-less and the engine
+    # resolved nothing — the LiveStart silently no-opped (diag-proven).
+    if "メンバーの下に置かれているすべての" in t and not a.get("source"):
+        a["source"] = "under_member"
     return a
 
 

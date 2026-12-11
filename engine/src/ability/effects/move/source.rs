@@ -1613,6 +1613,67 @@ impl AbilityResolver {
     ) -> Result<Vec<i16>, String> {
         log::debug!("[UNDER_MEMBER] called selected={:?} pending={:?}", self.selection.cards, self.awaiting.choice.is_some());
         let target = c.effect.target.as_deref().unwrap_or("self");
+        // Deck destinations (PL!S-pb2-001-PP ab#1): 「このメンバーの下に
+        // 置かれているすべての…をデッキの上に置く」 — the ACTIVATING
+        // member's own under-cards, matched by the effect filter, leave
+        // the under pile for the deck. The generic path below is the
+        // energy-drain shape (any member's under-energies → energy zone)
+        // and must not see deck destinations.
+        if matches!(
+            Zone::from_str(c.destination),
+            Some(Zone::Deck | Zone::DeckTop | Zone::DeckBottom)
+        ) {
+            let activating = c.activating_card_id.or(gs.activating_card);
+            let idx_opt = {
+                let player = gs.resolve_target_player(target);
+                activating
+                    .and_then(|aid| player.stage.stage.iter().position(|&id| id == aid))
+            };
+            let Some(idx) = idx_opt else {
+                log::debug!(
+                    "[UNDER_MEMBER_DECK] activating={:?} not on target stage target={}",
+                    activating,
+                    target
+                );
+                self.carried.last_move_moved_any = Some(false);
+                return Ok(vec![]);
+            };
+            let taken: Vec<i16> = {
+                let player = gs.resolve_target_player(target);
+                let matching: Vec<i16> = player.stage.under_cards[idx]
+                    .iter()
+                    .copied()
+                    .filter(|&cid| {
+                        util::card_matches_type(c.card_db, cid, c.card_type_filter)
+                            && util::card_matches_group_str(c.card_db, cid, c.group_name)
+                    })
+                    .collect();
+                if c.is_all {
+                    matching
+                } else {
+                    matching.into_iter().take(c.count).collect()
+                }
+            };
+            if !taken.is_empty() {
+                let player = gs.resolve_target_player_mut(target);
+                player.stage.under_cards[idx].retain(|cid| !taken.contains(cid));
+                // Mirror the energy-drain branch below: record the gs batch
+                // here only. selection.moved_cards is appended by the
+                // placement paths (plain finalize / order handler) —
+                // appending here too double-counted every card in
+                // previous_moved per-unit gains (idx589 blades 4, not 2).
+                gs.set_recently_moved_batch(taken.clone().into(), Some("under_member"));
+            }
+            self.carried.last_move_moved_any = Some(!taken.is_empty());
+            log::debug!(
+                "[UNDER_MEMBER_DECK] member_idx={} taken={:?} all={} dest={}",
+                idx,
+                taken,
+                c.is_all,
+                c.destination
+            );
+            return Ok(taken);
+        }
         // 「すべてのエネルギーカード」 (Burn!!) drains everything; a fixed
         // count (「エネルギーカード1枚」, PL!N-bp8-001-P) caps the drain so
         // the surplus stays under its member.

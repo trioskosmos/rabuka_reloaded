@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-12T06:35:51.292482",
+  "generated_at": "2026-12-12T07:16:35.307494",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "8ed88a07",
+  "engine_commit": "faebf240",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -24976,18 +24976,20 @@
       "effect": {
         "text": "このターン、このメンバーが『Aqours』のメンバー2人からバトンタッチして登場している場合、自分の控え室にある『Aqours』のライブカードを2枚まで好きな順番でデッキの上に置く",
         "condition": {
-          "type": "temporal_condition",
-          "temporal": "this_turn",
+          "type": "movement_condition",
+          "movement": "baton_touch",
+          "target": "self",
+          "baton_touch_trigger": true,
           "text": "このターン、このメンバーが『Aqours』のメンバー2人からバトンタッチして登場している場合",
           "trigger_event": {
-            "type": "temporal_count"
+            "type": "baton_touch",
+            "tense": "past",
+            "location": "stage",
+            "min_count": 2
           },
-          "count": 1,
-          "card_type": "member_card",
           "group_names": [
             "Aqours"
-          ],
-          "baton_touch_trigger": true
+          ]
         },
         "source": "discard",
         "destination": "deck_top",
@@ -25065,6 +25067,7 @@
         "actions": [
           {
             "text": "このメンバーの下に置かれているすべての『Aqours』のライブカードを好きな順番でデッキの上に置く",
+            "source": "under_member",
             "destination": "deck_top",
             "placement_order": "any_order",
             "card_type": "live_card",
@@ -25141,67 +25144,75 @@
       "cost": null,
       "effect": {
         "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
-        "action": "conditional_on_result",
-        "primary_effect": {
-          "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く",
-          "action": "sequential",
-          "actions": [
-            {
-              "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。",
-              "source": "deck_bottom",
-              "count": 1,
-              "card_type": "member_card",
-              "target": "self",
-              "group_names": [
-                "Aqours"
+        "action": "sequential",
+        "actions": [
+          {
+            "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+            "action": "conditional_on_result",
+            "primary_effect": {
+              "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く",
+              "action": "sequential",
+              "actions": [
+                {
+                  "text": "『Aqours』のメンバーの名前を1つ選ぶ",
+                  "action": "select",
+                  "source": "deck",
+                  "count": 1,
+                  "card_type": "member_card",
+                  "target": "self",
+                  "group_names": [
+                    "Aqours"
+                  ],
+                  "distinct": "card_name"
+                },
+                {
+                  "text": "その後、自分のデッキの一番下のカードを控え室に置く",
+                  "action": "move_cards",
+                  "source": "deck_bottom",
+                  "destination": "discard",
+                  "count": 1,
+                  "card_type": "card",
+                  "target": "self"
+                }
               ],
-              "action": "select"
-            },
-            {
-              "action": "move_cards",
-              "source": "selected_cards",
-              "destination": "discard",
-              "count": 0,
-              "all": true,
-              "target": "self",
-              "text": "『Aqours』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。",
               "group_names": [
                 "Aqours"
               ]
-            }
-          ],
-          "group_names": [
-            "Aqours"
-          ]
-        },
-        "result_condition": {
-          "text": "これにより選んだ名前を持つメンバーカードが控え室に置かれた場合",
-          "card_type": "member_card",
-          "movement": "moved",
-          "type": "card_count_condition",
-          "source": "preceding_moved"
-        },
-        "followup_action": {
-          "text": "そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
-          "action": "sequential",
-          "actions": [
-            {
-              "text": "そのカードを手札に加え",
-              "action": "move_cards",
-              "destination": "hand",
-              "source": "discard",
-              "card_type": "card",
-              "count": 1
             },
-            {
-              "text": "{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
-              "duration": "live_end",
-              "action": "gain_resource",
-              "resource": "blade",
-              "count": 3
-            }
-          ]
-        },
+            "result_condition": {
+              "type": "comparison_condition",
+              "comparison_type": "name",
+              "reference_card": "previous_selected",
+              "source": "preceding_moved",
+              "text": "これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る"
+            },
+            "followup_action": {
+              "text": "これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、そのカードを手札に加え、ライブ終了時まで、{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}{{icon_blade.png|ブレード}}を得る",
+              "action": "sequential",
+              "actions": [
+                {
+                  "text": "そのカードを手札に加え",
+                  "action": "move_cards",
+                  "source": "preceding_moved",
+                  "destination": "hand",
+                  "count": 1,
+                  "card_type": "card",
+                  "target": "self"
+                },
+                {
+                  "text": "{{icon_blade.png|ブレード}}を得る",
+                  "action": "gain_resource",
+                  "resource": "blade",
+                  "count": 3,
+                  "duration": "live_end"
+                }
+              ]
+            },
+            "group_names": [
+              "Aqours"
+            ]
+          }
+        ],
         "group_names": [
           "Aqours"
         ]

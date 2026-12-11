@@ -981,6 +981,31 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 131 result (2026-12-12):** PBLS02 QA batch idx587-591 certified
+(plus 590/591 from the same batch). Parser gaps fixed end-to-end: idx587
+「このターン…バトンタッチして登場している」 baton phrase (narrowed with
+the このターン guard so PL!SP-bp4-004-P keeps its appearance shape) ->
+movement_condition; idx589 under-member source extraction + promotion
+exemption for deck destinations; idx591 named-bottom-mill pattern (prior
+in-cycle work). Engine: idx587 per-arrival baton records
+(baton_touch_arrivals, recorded at all three play sites) + multi-member
+gate in the movement evaluator (both mixed touch orders now withheld);
+idx589 under-self deck resolver + deck-order eligibility, with
+exactly-once moved counting (resolver must not pre-append
+selection.moved_cards); idx591 deck select-only answer mapping;
+discard remainder re-prompts now intersect the original matching set
+(fix at source in stage_discard.rs; bp7-013 test loops corrected to
+answer by option position and to answer the any-order prompt — test bug
+latent under the old unfiltered remainder). Semantic regen diff limited
+to idx587/589/591. Behavioural tests: duo double-baton (positive/order/
+one-life + single/no/mixed-both-orders negatives), Chika auto accept/
+decline/non-Aqours/hand-source, Chika LiveStart 2/1/0 with μ's-live and
+Aqours-member decoys + blade counts, Riko 2/1/0 + turn-1 refusal, Kanan
+match/mismatch/non-Aqours + distinct-name pool counts. Suite 5648/0;
+inventory regenerated; registry entries 587-591 [OK] (--check mass
+invalidation is pre-existing in the dirty tree: concurrent llcg WIP
+engine hashes + corpus regroup from idx212 — new entries unaffected).
+
 **Cycle 130 result (2026-12-12):** PBLS02 ingestion (プレミアム
 ブースター ラブライブ！サンシャイン!! DUO, releases 2026-12-19):
 114 prints / 91 bases / 45 new unique abilities (idx 587-610, 988,

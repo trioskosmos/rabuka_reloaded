@@ -367,6 +367,10 @@ pub enum ComparisonType {
     /// two cards. Same reference/target pairing as `Hearts` (D22).
     #[cfg_attr(feature = "serde_support", serde(rename = "blade"))]
     Blade,
+    /// Name equality against the previously selected card
+    /// (PL!S-pb2-003-PP: 「選んだ名前を持つメンバーカードが…置かれた場合」).
+    #[cfg_attr(feature = "serde_support", serde(rename = "name"))]
+    Name,
 }
 
 impl ComparisonType {
@@ -379,6 +383,7 @@ impl ComparisonType {
             ComparisonType::EnergyRelative => "energy_relative",
             ComparisonType::Hearts => "hearts",
             ComparisonType::Blade => "blade",
+            ComparisonType::Name => "name",
         }
     }
 
@@ -393,6 +398,7 @@ impl ComparisonType {
             "energy_relative" => ComparisonType::EnergyRelative,
             "hearts" => ComparisonType::Hearts,
             "blade" => ComparisonType::Blade,
+            "name" => ComparisonType::Name,
             // NOTE: an unrecognised comparison_type still decodes as Score —
             // which is how D22 hid: the parser's "blade" fell back to Score and
             // the condition then compared scores, silently. Keep this in mind

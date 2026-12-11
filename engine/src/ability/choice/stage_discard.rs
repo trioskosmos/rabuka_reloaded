@@ -572,9 +572,15 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                     let p = gs.resolve_target_player_mut(&target);
                     p.waitroom.cards.to_vec()
                 };
-                let filtered_idxs: Vec<usize> = (0..waitroom_cards.len())
+                let mut filtered_idxs: Vec<usize> = (0..waitroom_cards.len())
                     .filter(|&i| !self.selection.cards.contains(&waitroom_cards[i]))
                     .collect();
+                // Same remainder rule as the non-select branch: stay within
+                // the original prompt's matching set (zone indices are
+                // still current here — select-action picks are not moved yet).
+                if let Some(fi) = &ctx.filtered_indices {
+                    filtered_idxs.retain(|i| fi.contains(i));
+                }
                 let remaining_count = filtered_idxs.len();
                 let fi = if filtered_idxs.is_empty() {
                     None
@@ -669,6 +675,20 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                         }
                     })
                     .collect();
+                // Original prompt's matching ids (pre-move snapshot): the
+                // remainder re-prompts below must stay within this set.
+                // filter_discard_by_budget only applies the cost budget, so
+                // without the intersect a partial pick re-offers the whole
+                // waitroom — including cards the print excludes (idx587
+                // remainder offered members/μ's lives for an Aqours-live
+                // 「2枚まで」 placement).
+                let matching_ids: Vec<i16> = match &ctx.filtered_indices {
+                    Some(fi) => fi
+                        .iter()
+                        .filter_map(|&i| waitroom_cards.get(i).copied())
+                        .collect(),
+                    None => Vec::new(),
+                };
                 for &cid in &current_card_ids {
                     if !self.selection.cards.contains(&cid) {
                         self.selection.cards.push(cid);
@@ -695,8 +715,15 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                             let p = gs.resolve_target_player_mut(&target);
                             p.waitroom.cards.to_vec()
                         };
-                        let (remaining_budget, all_idxs) =
+                        let (remaining_budget, mut all_idxs) =
                             self.filter_discard_by_budget(gs, ctx, &waitroom_cards);
+                        if ctx.filtered_indices.is_some() {
+                            all_idxs.retain(|&i| {
+                                waitroom_cards
+                                    .get(i)
+                                    .is_some_and(|cid| matching_ids.contains(cid))
+                            });
+                        }
                         if !all_idxs.is_empty() || ctx.allow_skip {
                             let desc = format!(
                                 "Select {} more card(s) from discard{}",
@@ -746,8 +773,15 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                     let p = gs.resolve_target_player_mut(&target);
                     p.waitroom.cards.to_vec()
                 };
-                let (remaining_budget, all_idxs) =
+                let (remaining_budget, mut all_idxs) =
                     self.filter_discard_by_budget(gs, ctx, &waitroom_cards);
+                if ctx.filtered_indices.is_some() {
+                    all_idxs.retain(|&i| {
+                        waitroom_cards
+                            .get(i)
+                            .is_some_and(|cid| matching_ids.contains(cid))
+                    });
+                }
                 let remaining = ctx.count - mapped_indices.len();
                 let desc = format!(
                     "Select {} more card(s) from discard{}",

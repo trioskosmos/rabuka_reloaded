@@ -643,6 +643,58 @@ impl<'a> ConditionContext<'a> {
                     return false;
                 }
             }
+            // Multi-member gates (「メンバー2人からバトンタッチして登場」,
+            // PL!S-pb2-000): the singular replaced-member check below only
+            // ever sees the LAST replaced member, so a mixed touch (one
+            // matching + one not, matching second) would pass. When this
+            // arrival recorded its replaced set, that set is authoritative
+            // for the count and group checks.
+            let loc_is_discard = matches!(
+                Zone::from_str(location),
+                Some(Zone::Discard | Zone::Waitroom)
+            );
+            if !loc_is_discard {
+                if let Some(min2) = condition
+                    .get_min_baton_touch_count()
+                    .or_else(|| te.and_then(|t| t.min_count))
+                {
+                    if min2 >= 2 {
+                        if let Some((_, replaced)) = self
+                            .game_state
+                            .baton_touch_arrivals
+                            .iter()
+                            .find(|(arr, _)| self.game_state.activating_card == Some(*arr))
+                        {
+                            let count_ok = replaced.len() >= min2 as usize;
+                            let group_ok = match condition.get_group_names() {
+                                Some(groups) if !groups.is_empty() => {
+                                    replaced.iter().all(|&r| {
+                                        groups.iter().any(|g| {
+                                            crate::ability::util::card_matches_group_str(
+                                                &self.game_state.card_database,
+                                                r,
+                                                Some(g),
+                                            )
+                                        })
+                                    })
+                                }
+                                _ => true,
+                            };
+                            log::debug!(
+                                "[BATON_ARRIVAL] activating={:?} replaced={:?} min={} count_ok={} group_ok={}",
+                                self.game_state.activating_card,
+                                replaced,
+                                min2,
+                                count_ok,
+                                group_ok
+                            );
+                            if !count_ok || !group_ok {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
             let replaced_id = match self.game_state.baton_touch_replaced_member_id {
                 Some(id) => id,
                 None => {

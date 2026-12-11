@@ -26,24 +26,64 @@ fn pl_s_bp7_013_n_choose_self_recycles_members_preserves_live() {
     let mut picked = 0;
     while game.has_pending_choice() && picked < 4 {
         game.assert_choice_kind(&["SelectAutoAbility", "SelectCard", "SelectTarget"]);
-        let idxs: Vec<usize> = game
-            .state
-            .player1
-            .waitroom
-            .cards
-            .iter()
-            .enumerate()
-            .filter(|(_, &c)| {
-                game.db
-                    .get_card(c)
-                    .is_some_and(|cc| matches!(cc.card_type, rabuka_engine::card::CardType::Member))
-            })
-            .map(|(i, _)| i)
-            .collect();
-        if idxs.is_empty() {
+        // A both-pick now correctly reaches the any-order prompt (the old
+        // raw-index answer only ever picked one card at a time, so this
+        // loop never saw it): name the first remaining card each time.
+        match game.state.get_pending_choice() {
+            Some(rabuka_engine::ability::types::Choice::SelectTarget { .. }) => {
+                game.select_option(0);
+                picked += 1;
+                continue;
+            }
+            Some(rabuka_engine::ability::types::Choice::SelectAutoAbility { .. }) => {
+                game.select_indices(&[0]);
+                picked += 1;
+                continue;
+            }
+            _ => {}
+        }
+        // Answers are POSITIONS in the prompt's option list, not raw
+        // waitroom indices: filtered_indices maps position -> zone index.
+        // (This loop used to pass raw zone indices and only worked while
+        // the remainder re-prompt illegally offered the whole waitroom.)
+        let is_member = |c: i16| {
+            game.db
+                .get_card(c)
+                .is_some_and(|cc| matches!(cc.card_type, rabuka_engine::card::CardType::Member))
+        };
+        let member_positions: Vec<usize> =
+            match game.state.get_pending_choice() {
+                Some(rabuka_engine::ability::types::Choice::SelectCard {
+                    filtered_indices: Some(idxs),
+                    ..
+                }) => idxs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, &wi)| {
+                        game.state
+                            .player1
+                            .waitroom
+                            .cards
+                            .get(wi)
+                            .is_some_and(|&c| is_member(c))
+                    })
+                    .map(|(pos, _)| pos)
+                    .collect(),
+                _ => game
+                    .state
+                    .player1
+                    .waitroom
+                    .cards
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, &c)| is_member(c))
+                    .map(|(i, _)| i)
+                    .collect(),
+            };
+        if member_positions.is_empty() {
             break;
         }
-        game.select_indices(&idxs);
+        game.select_indices(&member_positions);
         picked += 1;
     }
     assert_eq!(
@@ -112,12 +152,27 @@ fn pl_s_bp7_013_n_choose_opponent_active_player_selects_recycled_members() {
                 filtered_indices: Some(idxs),
                 ..
             }) => idxs.clone(),
+            Some(rabuka_engine::ability::types::Choice::SelectTarget { .. }) => {
+                game.select_option(0);
+                picked += 1;
+                continue;
+            }
+            Some(rabuka_engine::ability::types::Choice::SelectAutoAbility { .. }) => {
+                game.select_indices(&[0]);
+                picked += 1;
+                continue;
+            }
             _ => break,
         };
         if filtered_idxs.is_empty() {
             break;
         }
-        game.select_indices(&filtered_idxs);
+        // filtered_idxs hold ZONE indices; select_indices takes option
+        // POSITIONS (position i maps to filtered_idxs[i]). Passing the
+        // zone indices directly only worked while the remainder prompt
+        // illegally offered the whole waitroom (identity mapping).
+        let positions: Vec<usize> = (0..filtered_idxs.len()).collect();
+        game.select_indices(&positions);
         picked += 1;
     }
     assert_eq!(

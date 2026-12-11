@@ -1421,6 +1421,7 @@ impl super::TurnEngine {
         for _ in 0..2 {
             game_state.record_baton_touch(player_id, Some(card_id));
         }
+        game_state.record_baton_touch_arrival(card_id, &double_replaced_ids);
         game_state.baton_touch_replaced_member_id = {
             let player = game_state.active_player();
             player.waitroom.cards.last().copied()
@@ -1713,6 +1714,10 @@ impl super::TurnEngine {
         let opponent_id = game_state.opponent_id(&player_id);
         if baton_touch_used {
             game_state.record_baton_touch(&player_id, Some(card_id));
+            match replaced_member_id {
+                Some(rid) => game_state.record_baton_touch_arrival(card_id, &[rid]),
+                None => game_state.record_baton_touch_arrival(card_id, &[]),
+            }
             game_state.baton_touch_arriving_card_id = Some(card_id);
             if let Some(replaced_id) = replaced_member_id {
                 game_state.push_movement_event_typed(

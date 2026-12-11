@@ -93,7 +93,14 @@ pub(crate) fn execute_conditional_on_result(
                 );
                 met
             } else {
-                let ctx = ConditionContext::with_moved_cards(gs, &resolver.selection.moved_cards);
+                // Carry BOTH moved and selected cards: result
+                // conditions may bind to either (preceding_moved
+                // batches, previous_selected name matches — idx591).
+                let ctx = ConditionContext::with_moved_and_selected(
+                    gs,
+                    &resolver.selection.moved_cards,
+                    &resolver.selection.cards,
+                );
                 ctx.evaluate_condition(c)
             }
         })

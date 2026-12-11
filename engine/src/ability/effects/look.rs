@@ -529,16 +529,21 @@ pub fn execute_reveal(
         selected: &[i16],
         source: &str,
         count: usize,
+        whole_deck: bool,
     ) -> Vec<i16> {
         match Zone::from_str(source) {
             Some(Zone::Hand) => player.hand.cards.iter().copied().collect(),
-            Some(Zone::Deck) => player
-                .main_deck
-                .cards
-                .iter()
-                .take(count)
-                .copied()
-                .collect(),
+            // Deck selects normally offer only the top `count` cards
+            // (look-style). A DISTINCT name choice (idx591: 「名前を1つ
+            // 選ぶ」) scans the WHOLE deck and dedupes by name below —
+            // the corpus's only deck-source select is that shape.
+            Some(Zone::Deck) => {
+                if whole_deck {
+                    player.main_deck.cards.iter().copied().collect()
+                } else {
+                    player.main_deck.cards.iter().take(count).copied().collect()
+                }
+            }
             Some(Zone::Discard) | Some(Zone::Waitroom) => {
                 player.waitroom.cards.iter().copied().collect()
             }
@@ -734,6 +739,7 @@ pub fn execute_reveal(
             &self.selection.cards,
             source,
             count as usize,
+            effect.distinct_any().is_some(),
         );
 
         let filtered: Vec<i16> = Self::filter_select_candidates(

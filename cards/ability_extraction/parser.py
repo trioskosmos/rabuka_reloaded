@@ -2406,6 +2406,14 @@ def parse_action(text: str, *, stated_move: bool = True) -> Dict[str, Any]:
         elif source in ("revealed_card", "revealed_cards") and "count" not in action:
             action["count"] = 1
 
+    # 「このメンバーの下に置かれているすべての…を…に置く」 (PL!S-pb2-001-PP
+    # ab#1): the source is the activating member's own under-cards.
+    # extract_source has no phrase for the non-energy form (the check at
+    # the top of this block is energy-only), so the leg parsed
+    # source-less and the engine resolved nothing.
+    if "メンバーの下に置かれているすべての" in text:
+        action["source"] = "under_member"
+
     destination = field_context.destination
     if destination:
         action["destination"] = destination
@@ -3428,11 +3436,22 @@ def _try_baton_touch(text):
     if not (
         "バトンタッチして登場した" in text
         or "バトンタッチして登場しており" in text
+        # 「このターン…バトンタッチして登場している場合」 (PL!S-pb2-000
+        # ab#2) is a LiveStart STATE check, not a debut event. The bare
+        # debut form 「…からバトンタッチして登場している場合」
+        # (PL!SP-bp4-004-P ab#1) keeps its appearance_condition shape —
+        # the movement evaluator does not check the centre position the
+        # appearance evaluator enforces, so widening to that form would
+        # silently drop the position gate.
+        or ("バトンタッチして登場している" in text and "このターン" in text)
         or "バトンタッチして控え室に置か" in text
         or is_teita
     ):
         return None
-    is_to_stage = "バトンタッチして登場した" in text
+    is_to_stage = (
+        "バトンタッチして登場した" in text
+        or ("バトンタッチして登場している" in text and "このターン" in text)
+    )
     te_data: Dict[str, Any] = {"type": "baton_touch", "tense": "past"}
     result = {
         "type": "movement_condition",
@@ -6631,7 +6650,17 @@ def _fill_defaults_count_and_refine(action, text, action_text, a):
     # deploys counted from under-member, Burn!!-style returns, member
     # deploys). Relabeling these as move_cards changes which engine path
     # runs and breaks gameplay even when the label looks wrong.
-    if action.get("source") == "under_member" and a != "place_energy_under_member":
+    if (
+        action.get("source") == "under_member"
+        and a != "place_energy_under_member"
+        # Deck placements from under-member (PL!S-pb2-001-PP ab#1
+        # 「…をデッキの上に置く」) are move_cards: the engine's
+        # under-member resolver handles deck destinations itself.
+        # Promotion exists for the energy destinations the place-energy
+        # path special-cases; the one promoted non-energy corpus shape
+        # (destination=discard) keeps its current label untouched.
+        and action.get("destination") not in ("deck_top", "deck", "deck_bottom")
+    ):
         action["action"] = "place_energy_under_member"
         a = "place_energy_under_member"
         action.setdefault("energy_count", 1)
@@ -11936,6 +11965,102 @@ _register_effect_rule(
         is not None,
         action="sequential",
         setter=_set_both_totals_score_and_heart,
+    )
+)
+
+
+def _set_named_bottom_mill_followup(t: str, r: Dict[str, Any]) -> None:
+    """「『G』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下の
+    カードを控え室に置く。これにより選んだ名前を持つメンバーカードが
+    控え室に置かれた場合、そのカードを手札に加え、…ブレードを得る」
+    (PL!S-pb2-003-PP): the generic parse invented a `select` from
+    deck_bottom (no such zone for the select executor — the pool was
+    empty and the whole ability no-opped) and lost the name-match
+    condition. Correct shape: select any G member in deck (the name
+    choice), mill deck-bottom unconditionally, name-match result
+    condition, followup moves THE moved card to hand + blades.
+    """
+    gm = re.search(r"『([^』]+)』のメンバーの名前を1つ選ぶ", t)
+    group = gm.group(1) if gm else ""
+    blade_count = t.count("icon_blade") or 1
+    parts = t.split("。", 2)
+    leg_select = parts[0].strip() if parts else t
+    leg_mill = parts[1].strip() if len(parts) > 1 else ""
+    cond_text = parts[2].strip() if len(parts) > 2 else ""
+    primary = {
+        "text": leg_select + "。" + leg_mill,
+        "action": "sequential",
+        "actions": [
+            {
+                "text": leg_select,
+                "action": "select",
+                "source": "deck",
+                "count": 1,
+                "card_type": "member_card",
+                "target": "self",
+                "group_names": [group] if group else [],
+                "distinct": "card_name",
+            },
+            {
+                "text": leg_mill,
+                "action": "move_cards",
+                "source": "deck_bottom",
+                "destination": "discard",
+                "count": 1,
+                "card_type": "card",
+                "target": "self",
+            },
+        ],
+    }
+    conditional = {
+        "text": t,
+        "action": "conditional_on_result",
+        "primary_effect": primary,
+        "result_condition": {
+            "type": "comparison_condition",
+            "comparison_type": "name",
+            "reference_card": "previous_selected",
+            "source": "preceding_moved",
+            "text": cond_text,
+        },
+        "followup_action": {
+            "text": cond_text,
+            "action": "sequential",
+            "actions": [
+                {
+                    "text": "そのカードを手札に加え",
+                    "action": "move_cards",
+                    "source": "preceding_moved",
+                    "destination": "hand",
+                    "count": 1,
+                    "card_type": "card",
+                    "target": "self",
+                },
+                {
+                    "text": "{{icon_blade.png|ブレード}}を得る",
+                    "action": "gain_resource",
+                    "resource": "blade",
+                    "count": blade_count,
+                    "duration": "live_end",
+                },
+            ],
+        },
+    }
+    if group:
+        conditional["group_names"] = [group]
+    r.clear()
+    r.update(make_sequential({"text": t}, [conditional]))
+
+
+_register_effect_rule(
+    EffectPattern(
+        condition=lambda t: re.search(
+            r"^『[^』]+』のメンバーの名前を1つ選ぶ。その後、自分のデッキの一番下のカードを控え室に置く。これにより選んだ名前を持つメンバーカードが控え室に置かれた場合、",
+            t.strip(),
+        )
+        is not None,
+        action="sequential",
+        setter=_set_named_bottom_mill_followup,
     )
 )
 # Trailing effect rules. Named constants so the dispatch list below can hold

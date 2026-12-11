@@ -250,6 +250,9 @@ impl AbilityResolver {
         let is_eligible_source = Zone::from_str(source) == Some(Zone::Discard)
             || Zone::from_str(source) == Some(Zone::SelectedCards)
             || Zone::from_str(source) == Some(Zone::Hand)
+            // PL!S-pb2-001-PP ab#1: under-member live cards placed on the
+            // deck in any order (「好きな順番でデッキの上に置く」).
+            || Zone::from_str(source) == Some(Zone::UnderMember)
             || (Zone::from_str(source) == Some(Zone::LookedAt)
                 && hint.all_any.unwrap_or(false));
         // This line answers one question: "does this move reach the deck-order

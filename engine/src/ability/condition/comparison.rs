@@ -218,6 +218,30 @@ impl<'a> ConditionContext<'a> {
         if let Some(v) = self.evaluate_check_self_condition(condition) {
             return v;
         }
+        // 「選んだ名前を持つメンバーカードが…置かれた場合」 (PL!S-pb2-003-PP):
+        // the preceding step's moved card must carry the SELECTED
+        // card's name. Selected = the name-choice pick; moved = the
+        // card the primary then moved (deck-bottom mill).
+        if condition.get_comparison_type() == Some("name")
+            && condition.get_reference_card() == Some("previous_selected")
+        {
+            let db = &self.game_state.card_database;
+            let met = match (self.selected_card_ids.last(), self.moved_cards.last()) {
+                (Some(&sel), Some(&mov)) => {
+                    let a = db.get_card(sel).map(|c| c.name_key.clone());
+                    let b = db.get_card(mov).map(|c| c.name_key.clone());
+                    a.is_some() && a == b
+                }
+                _ => false,
+            };
+            log::debug!(
+                "[CMP_NAME_MATCH] selected={:?} moved={:?} met={}",
+                self.selected_card_ids.last(),
+                self.moved_cards.last(),
+                met
+            );
+            return met;
+        }
         let kind = classify_comparison(condition);
         log::debug!(
             target: "rabuka_engine::ability::condition::comparison",

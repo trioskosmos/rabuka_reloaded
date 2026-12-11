@@ -3101,6 +3101,91 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: different-group recovery filter (synthetic dispatch section) plus NEW real winning-live walk proving production reachability (sole eligible auto-recovers, same-group decoy excluded)."
+    },
+    "587": {
+      "card_no": "PL!S-pb2-000-DUO",
+      "trigger": "ライブ開始時",
+      "ir_hash": "c8c1e753a437cbc9121807cc4a7a86385a5160f7b64691348582047cb499704e",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/duo_pb2_000_double_baton_deck_top_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle131: double-baton Aqours gate via movement shape + per-arrival replaced records; positives incl any-order top2/one-life, negatives single/no-touch/both mixed orders"
+    },
+    "588": {
+      "card_no": "PL!S-pb2-001-PP",
+      "trigger": "自動",
+      "ir_hash": "64cbbc435bb7f9ac9a3b929119b56af0955b047a4e4597abf7c9076426c345ba",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/discard_watch/chika_pb2_001_live_under_self_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle131: each-time Aqours live live-zone to waitroom placed under self on accept; decline/non-Aqours/hand-source negatives"
+    },
+    "589": {
+      "card_no": "PL!S-pb2-001-PP",
+      "trigger": "ライブ開始時",
+      "ir_hash": "4c33c128ffc4d81a0954c31ac5284781767df5317c6985ceb82ac4c9ca9bf5b7",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/chika_pb2_001_under_lives_deck_top_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle131: all under Aqours lives to deck top any order + blade per placed (previous_moved exactly-once); 2/1/0 cases with mu-live and Aqours-member decoys"
+    },
+    "590": {
+      "card_no": "PL!S-pb2-002-PP",
+      "trigger": "起動",
+      "ir_hash": "f74719cbc1bb5c6e8ab8711254cd31e29ca5b992b1ae65cd0aabf6d2fd02d8ab",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/compound/per_card/riko_pb2_002_deck_bottom_energy_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle131: activation place up to 2 Aqours lives waitroom to deck bottom, activate 1 energy per placed; 2/1/0 + turn-1 second-activation refusal"
+    },
+    "591": {
+      "card_no": "PL!S-pb2-003-PP",
+      "trigger": "ライブ開始時",
+      "ir_hash": "3f7341eb35c1239cc517e38632c33c80e2ab07e2b9c82024b8531d2cea40a76f",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/kanan_pb2_003_named_bottom_mill_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle131: named bottom mill; match to hand + 3 blades live-end, mismatch/non-Aqours mill only; distinct Aqours name-pool counts pinned"
     }
   }
 }
