@@ -190,6 +190,19 @@ impl AbilityResolver {
         let target = effect.target_name();
         let card_type = effect.card_type_any().map(|ct| ct.as_card_str());
         let card_type_filter = card_type;
+        // Combined-pool both-activation budget (idx298): once the
+        // self half of a both-targets activation has applied its one
+        // change, the opponent half must not activate a second member.
+        if self.carried.both_activation_spent
+            && target == "opponent"
+            && state_change == "active"
+            && card_type_filter.as_deref() == Some("member_card")
+        {
+            log::debug!(
+                "[EXEC_CHANGE_STATE] both-activation budget already spent by self half; opponent half skipped"
+            );
+            return Ok(());
+        }
         let cost_limit = if effect.cost_from_revealed_any().unwrap_or(false) {
             gs.revealed_cards
                 .first()
@@ -511,6 +524,16 @@ impl AbilityResolver {
                     || (!is_change_all && candidates.len() > count as usize));
 
             if needs_prompt {
+                // Both-activation self half: remember the prompt so the
+                // finalize path can mark the combined budget spent when
+                // the player actually picks (a skip leaves it free for
+                // the opponent half).
+                if effect.action_by_any() == Some("self")
+                    && state_change == "active"
+                    && card_type_filter.as_deref() == Some("member_card")
+                {
+                    self.carried.both_activation_pending_self = true;
+                }
                 let allow_skip = max;
                 let pick_count = usize::from(count);
                 let desc = if max {
@@ -647,6 +670,15 @@ impl AbilityResolver {
             );
             gs.recalculate_constants();
 
+            // Immediate (non-prompted) self-half application of a
+            // both-activation spends the combined budget.
+            if effect.action_by_any() == Some("self")
+                && state_change == "active"
+                && card_type_filter.as_deref() == Some("member_card")
+                && !actual_targets.is_empty()
+            {
+                self.carried.both_activation_spent = true;
+            }
             // Push changed cards to selected_cards so subsequent sequential
             // actions (e.g. gain_resource with target_from_selection: true)
             // can target the affected member(s).

@@ -317,6 +317,16 @@ pub struct Carried {
     /// the cap. Re-prompt option lists exclude capped-out series.
     /// Reset together with `looked_at_taken`.
     pub looked_at_taken_series: Vec<(String, u8)>,
+    /// Budget for a both-targets member ACTIVATION split into self /
+    /// opponent halves (idx298): the printed clause activates ONE
+    /// member total, but the halves execute independently — a sole
+    /// own candidate auto-applied AND the opponent half then applied
+    /// too. `pending_self` marks a self-half prompt in flight;
+    /// `spent` is set when the self half actually applies a change,
+    /// and the opponent half then no-ops. Cleared when a both-target
+    /// activation enters handle_both_targets.
+    pub both_activation_pending_self: bool,
+    pub both_activation_spent: bool,
     pub last_known_members: SmallVec<[(i16, LastKnownMemberInfo); 2]>,
 }
 

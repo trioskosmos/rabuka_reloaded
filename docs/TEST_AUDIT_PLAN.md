@@ -934,6 +934,27 @@ idx296 3-eligible -> -3/effective-0 pin. Suite 5603/0; inventory
 llcg-WIP-free; certification 137/1097 (293–296 after read-only
 batch review, 293 refused-then-fixed).
 
+**Cycle 127 result (2026-12-12):** Anniversary2026 idx 297–301
+(Tsubasa bp5-111 ab#0/#1, Anju bp5-222, Erenna bp5-333 ab#0/#1).
+ENGINE FIXES (idx298): (1) handle_both_targets spawn restore —
+opponent spawn leaked into later effects, making the recovery
+followup read the opponent's empty waitroom and reject every pick;
+(2) combined-pool activation budget: both-target member activation
+is ONE choice — forced skippable self prompt when opponent also
+has a waited member, carried spent-flag makes the opponent half
+no-op after a self pick, skip drops only the re-apply; (3)
+result-condition binds to the changed card incl. the resumed
+prompt path (primary stripped on save); (4) generation gate
+withholds activate-member offers with no waited target (corpus
+hits idx298/305 only). Picker for prompted opponent half traced
+to the activator (p1). New tests: Anju debut look-3 file; Tsubasa
+own/chosen-live/both-boards/prompted-own/prompted-opp/no-target
+boards. Suite 5616 passed / 2 failed — both failures are the
+concurrent session's llcg bridge WIP (grant_hearts prompt picks,
+disjoint files). Inventory llcg-WIP-free; certification
+142/1097 (297–301; 298 certified only after the reviewer-refused
+prompted-path fixes landed and were pinned).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

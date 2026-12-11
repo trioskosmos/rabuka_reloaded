@@ -64,6 +64,34 @@ pub(crate) fn execute_conditional_on_result(
                 resolver
                     .carried.last_action_result
                     .is_some_and(|(action, succeeded)| action.to_str() == reference && succeeded)
+            } else if (primary_action
+                .is_some_and(|p| p.action == ActionType::ChangeState)
+                // Resumed after a prompt: the finish clone has its
+                // primary stripped (conditional_on:52), but the changed
+                // card is in selection.cards — the binding below still
+                // applies (idx298 prompted own/opponent boards).
+                || (primary_action.is_none() && !resolver.selection.cards.is_empty()))
+                && matches!(&**c, crate::card::Condition::Location { .. })
+                && c.get_location() == Some("stage")
+            {
+                // 「…相手のステージにいるメンバーをアクティブにした場合」
+                // (idx298) binds to the card the primary ACTUALLY
+                // changed (recorded in selection.cards), not to any
+                // member happening to be on that stage: activating our
+                // OWN member still fired the followup whenever the
+                // opponent merely had an (already active) member out.
+                let changed = resolver.selection.cards.last().copied();
+                let target = c.get_target().unwrap_or("self");
+                let met = changed.is_some_and(|cid| {
+                    gs.resolve_target_player(target).stage.stage.contains(&cid)
+                });
+                log::debug!(
+                    "[CONDITIONAL_RESULT] change_state binding changed={:?} target={} met={}",
+                    changed,
+                    target,
+                    met
+                );
+                met
             } else {
                 let ctx = ConditionContext::with_moved_cards(gs, &resolver.selection.moved_cards);
                 ctx.evaluate_condition(c)

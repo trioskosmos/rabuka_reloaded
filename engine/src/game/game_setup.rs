@@ -2553,6 +2553,60 @@ stage_area_index: Some(slot.u8_count()),
                             return;
                         }
                     }
+                    // Activate-a-waited-member activations (idx 298
+                    // Tsubasa: primary change_state active on either
+                    // stage): with NO waited member on the targeted
+                    // stage(s) the offer would charge the discard cost
+                    // and fizzle — same parity rule as the gates above.
+                    // Member-scoped only (card_type member_card):
+                    // energy-activation effects share the action and
+                    // must not be gated. Corpus runtime hits at this
+                    // shape: idx298 (both) and idx305 (self, top-level).
+                    let activate_primary: Option<&crate::card::AbilityEffect> =
+                        if eff.action
+                            == crate::ability::enums::ActionType::ConditionalOnResult
+                        {
+                            eff.primary_effect().map(|b| b.as_ref())
+                        } else {
+                            Some(eff)
+                        };
+                    if let Some(p) = activate_primary {
+                        if p.action == crate::ability::enums::ActionType::ChangeState
+                            && p.state_change_any() == Some("active")
+                            && p.card_type_any()
+                                .is_some_and(|ct| ct.as_card_str() == "member_card")
+                        {
+                            let has_waited = |player: &crate::player::Player| {
+                                player.stage.stage.iter().any(|&cid| {
+                                    cid != crate::constants::EMPTY_SLOT
+                                        && game_state.mods.get_orientation_modifier(cid)
+                                            == Some("wait")
+                                })
+                            };
+                            let target = p.target_any().unwrap_or("self");
+                            let ok = match target {
+                                "opponent" => {
+                                    has_waited(game_state.resolve_target_player("opponent"))
+                                }
+                                "both" => {
+                                    has_waited(active_player)
+                                        || has_waited(
+                                            game_state.resolve_target_player("opponent"),
+                                        )
+                                }
+                                _ => has_waited(active_player),
+                            };
+                            log::debug!(
+                                "[ACTIVATE_OFFER_GATE] card={} target={} has_waited_target={}",
+                                card_id,
+                                target,
+                                ok
+                            );
+                            if !ok {
+                                return;
+                            }
+                        }
+                    }
                 }
                 let mut ua = make_action_params(
                     ActionType::UseAbility,

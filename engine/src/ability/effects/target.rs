@@ -124,10 +124,58 @@ impl AbilityResolver {
             return Ok(false);
         }
 
+        // Save the caller's spawn target: the both halves overwrite it
+        // (self, then opponent) and the opponent value must not leak
+        // into LATER effects of the same ability — choice-answer
+        // handling resolves the zone player from spawn_context.target
+        // first, so a stale "opponent" made a following self-targeted
+        // recovery read the opponent's empty waitroom and reject
+        // every pick (idx298 Tsubasa followup). Restored below when
+        // the opponent half leaves no pending choice; a pending
+        // opponent prompt keeps "opponent" for its own answer.
+        let original_spawn_target = self.in_flight.spawn_context.target.clone();
+
+        // Combined-pool member activation (idx298: 「ウェイト状態の
+        // メンバー1人をアクティブにする」 over BOTH stages): the two
+        // halves are ONE choice of one member, not two independent
+        // activations. Budget the split via carried flags (opponent
+        // half no-ops once the self half applied), and force the
+        // self half to PROMPT (skippable) whenever the opponent also
+        // has a waited member — otherwise a sole own candidate
+        // auto-applies and the activator never gets the printed
+        // cross-stage choice.
+        let is_both_activation = effect.action
+            == crate::ability::enums::ActionType::ChangeState
+            && effect.state_change_any() == Some("active")
+            && effect
+                .card_type_any()
+                .is_some_and(|ct| ct.as_card_str() == "member_card");
+        if is_both_activation {
+            self.carried.both_activation_pending_self = false;
+            self.carried.both_activation_spent = false;
+        }
+
         // Execute for self first
         let mut for_self = effect.clone();
         for_self.target = Some("self".into());
         for_self.set_action_by(Some("self".into())); // self makes the choice
+        if is_both_activation {
+            let opp_has_waited = gs
+                .resolve_target_player("opponent")
+                .stage
+                .stage
+                .iter()
+                .any(|&cid| {
+                    cid != -1
+                        && gs.mods.get_orientation_modifier(cid) == Some("wait")
+                });
+            if opp_has_waited {
+                for_self.max = Some(true);
+                log::debug!(
+                    "[HANDLE_BOTH] combined activation: opponent has waited member(s); self half forced to skippable prompt"
+                );
+            }
+        }
         self.in_flight.spawn_context.target = Some(crate::ability::types::self_target());
 
         let had_choice_before = self.awaiting.choice.is_some();
@@ -157,6 +205,14 @@ impl AbilityResolver {
         for_opponent.set_action_by(Some("opponent".into())); // opponent makes the choice
         self.in_flight.spawn_context.target = Some(crate::ability::types::opponent_target());
         self.execute_effect(gs, &for_opponent)?;
+
+        if self.awaiting.choice.is_none() {
+            log::debug!(
+                "[HANDLE_BOTH] restoring spawn target {:?} (was opponent)",
+                original_spawn_target
+            );
+            self.in_flight.spawn_context.target = original_spawn_target;
+        }
 
         Ok(true)
     }

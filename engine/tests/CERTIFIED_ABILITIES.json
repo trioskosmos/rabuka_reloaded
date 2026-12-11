@@ -2816,6 +2816,110 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: exclude-01/06 per-member heart00 reduction 0/1/2/3 scale top pinned (3 eligible -> -3, effective need exactly 0)."
+    },
+    "297": {
+      "card_no": "PL!-bp5-111-P＋",
+      "trigger": "常時",
+      "ir_hash": "a28f2312953c9ed8ac0bdccedc7977b0910ebdfbba891629b9c3a30098daeda4",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/constants/per_other_group_member_constant_heart_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/constants/other_subunit_member_heart05_constant_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: per-other-A-RISE heart05 constant (0/1/2 scaling, duplicates count per body, non-A-RISE outsider excluded, exclude_self)."
+    },
+    "298": {
+      "card_no": "PL!-bp5-111-P＋",
+      "trigger": "起動",
+      "ir_hash": "babf38e856a67a3245047b6020c9787e9b18da0e436fbe01396bec5ffd994865",
+      "engine": {
+        "engine/src/ability/effects/target.rs": "222d79c0fa288e44e98ee3ea507b475d66353719df0a01e724dcb43b9c14d083",
+        "engine/src/ability/effects/change_state.rs": "3711956fcfa13fd4c8625d5d89ebe1cfafe8d9530548ff821c1c10a0de1ee4ab",
+        "engine/src/ability/compound/conditional_on.rs": "1c89d2d5628ba0def5d71b8e492c765c58b947b2f10a2b0c2d3a230e9d9a8905",
+        "engine/src/game/game_setup.rs": "a5fa4329acc158f0394dd8cdd470257abcf1e89ee54245384d4b9a5fc07a5433"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/per_card/discard_activate_opponent_recover_live_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: combined-pool activation (own/opp/pick/skip boards, chosen-live recovery). ENGINE FIXES: both-target spawn restore; combined budget + forced cross-stage prompt; result-condition binds to changed card incl resumed prompt path; generation withholds offers with no waited member."
+    },
+    "299": {
+      "card_no": "PL!-bp5-222-P＋",
+      "trigger": "登場",
+      "ir_hash": "9389cf5eb8afad42467c14d7b9297703b7f7229c95e5ea8e4f18a23e829c1a12",
+      "engine": {
+        "engine/src/ability/effects/look.rs": "e8eea456c04ce58321cad9c96fafb1033cd7f3d7b8e50bfe30916217cc98a004",
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/reveal/anju_bp5_222_debut_look_three_take_one_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: real debut sequential optional cost, look3 take-chosen rest waitroom, decline skips wait+discard+look."
+    },
+    "300": {
+      "card_no": "PL!-bp5-333-P＋",
+      "trigger": "登場",
+      "ir_hash": "119ba8e0b0da629de6eed45bf0a2c26095652bfebe8d9ab427f8067a64d54dec",
+      "engine": {
+        "engine/src/ability/effects/change_state.rs": "3711956fcfa13fd4c8625d5d89ebe1cfafe8d9530548ff821c1c10a0de1ee4ab",
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/orientation_gated/erena_debut_cost_nine_or_less_opponent_wait_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: optional self-wait debut waits one opp cost<=9 member (offered-set pins, decline, immune, baton, second-entry arms in debut file)."
+    },
+    "301": {
+      "card_no": "PL!-bp5-333-P＋",
+      "trigger": "常時",
+      "ir_hash": "daf25aa6ab104593bcd93167b321e7aeb662426111cadfa82d0aaf44ff95b874",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/constants/waited_self_heart05_constant_test.rs",
+        "engine/tests/test_modules/effects/state/orientation_gated/erena_self_wait_constant_heart05_test.rs",
+        "engine/tests/test_modules/effects/state/orientation_gated/wait_state_condition_constants_test.rs",
+        "engine/tests/test_modules/effects/state/orientation_gated/erena_debut_cost_nine_or_less_opponent_wait_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: waited-self heart05 constant (switch on/off, off-stage, two-copy independence, real debut cost switching)."
     }
   }
 }

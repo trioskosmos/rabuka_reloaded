@@ -162,7 +162,24 @@ impl super::resolver::AbilityResolver {
     ) -> Result<(), String> {
         if ctx.is_select_action {
             if ctx.indices.is_empty() {
-                gs.ability_queue.take_pending_actions();
+                if self.carried.both_activation_pending_self {
+                    // Both-activation self-half SKIP (idx298): drop only
+                    // the self re-apply (pending[0]); the queued
+                    // opponent half behind it must still run — the
+                    // activator passed the single activation across.
+                    self.carried.both_activation_pending_self = false;
+                    let mut pending = gs.ability_queue.take_pending_actions();
+                    if !pending.is_empty() {
+                        pending.remove(0);
+                    }
+                    log::debug!(
+                        "[CHOICE] both-activation self skip: dropped re-apply, {} pending remain",
+                        pending.len()
+                    );
+                    gs.ability_queue.set_pending_actions(pending);
+                } else {
+                    gs.ability_queue.take_pending_actions();
+                }
                 self.selection.cards = SmallVec::new();
                 // For under_member optional skip, mark no move
                 if gs.ability_queue.current_entry().is_some_and(|e| {
@@ -231,6 +248,15 @@ impl super::resolver::AbilityResolver {
             );
             match self.awaiting.stage_select_intent.take() {
                 Some(crate::ability::types::StageSelectIntent::ChangeStateWait) => {
+                    // Both-activation self-half prompt (idx298): a pick
+                    // spends the combined activation budget so the
+                    // queued opponent half no-ops; a skip leaves it free.
+                    if self.carried.both_activation_pending_self {
+                        self.carried.both_activation_pending_self = false;
+                        if !cards.is_empty() {
+                            self.carried.both_activation_spent = true;
+                        }
+                    }
                     if !cards.is_empty()
                         && gs
                             .ability_queue
