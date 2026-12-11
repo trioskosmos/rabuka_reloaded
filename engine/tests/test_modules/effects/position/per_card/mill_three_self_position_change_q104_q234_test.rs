@@ -147,16 +147,21 @@ fn mill_three_q104_both_deck_and_waitroom_empty_fails() {
     assert_eq!(game.state.player1.main_deck.cards.len(), 0);
     assert_eq!(game.state.player1.waitroom.cards.len(), 0);
 
-    // Activate — cost fails
-    TurnEngine::execute_main_phase_action(
+    // Activate — cost cannot be paid (deck+waitroom refresh pool is
+    // empty): refused outright at activation (9.4.2.3 full payment;
+    // deck-source mill costs are validated like every other zone).
+    let result = TurnEngine::execute_main_phase_action(
         &mut game.state,
         &ActionType::UseAbility,
         Some(kinako),
         None,
         None,
         None,
-    )
-    .expect("activation request returns Ok even when cost fails");
+    );
+    assert!(
+        result.is_err(),
+        "unpayable mill-3 cost must refuse activation, got {result:?}"
+    );
 
     // No cost paid, no position change
     assert!(
@@ -183,15 +188,18 @@ fn mill_three_q234_deck_2_without_waitroom_fails_for_all_rarities() {
         game.state.player1.main_deck.cards.push(filler);
         game.state.player1.waitroom.cards.clear();
 
-        TurnEngine::execute_main_phase_action(
+        let result = TurnEngine::execute_main_phase_action(
             &mut game.state,
             &ActionType::UseAbility,
             Some(kinako),
             None,
             None,
             None,
-        )
-        .expect("activation request returns Ok even when cost fails");
+        );
+        assert!(
+            result.is_err(),
+            "{card_no}: deck 2 + waitroom 0 < mill 3: activation refused, got {result:?}"
+        );
 
         assert!(!game.has_pending_choice(), "{card_no}: no position choice");
         assert_eq!(game.state.player1.stage.stage[0], kinako);

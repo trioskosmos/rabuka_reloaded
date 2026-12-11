@@ -3539,6 +3539,108 @@ fn kanon_activation_choice_condition_wait_option() {
     );
 }
 
+/// idx 171 (Anniversary2026 QA): NEITHER branch payable — Kanon
+/// already waited AND hand empty. The activation must be refused
+/// outright (no offer, no partial charge), not offered-and-fizzled.
+#[test]
+fn kanon_activation_neither_branch_payable_refused() {
+    use rabuka_engine::game_setup::ActionType;
+
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let kanon = game.id("PL!SP-bp5-001-R\u{ff0b}");
+    game.assert_card_identity(kanon, "PL!SP-bp5-001-R\u{ff0b}");
+
+    game.state.player1.stage.stage[0] = kanon;
+    game.state.mods.orientation_modifiers.insert(
+        kanon,
+        rabuka_engine::core::game_modifiers::CardOrientation::Wait,
+    );
+    game.give_energy(15);
+    game.state.player1.energy_zone.set_active_count(10);
+    assert!(game.state.player1.hand.cards.is_empty(), "precondition: hand empty");
+
+    let offers = rabuka_engine::game_setup::generate_possible_actions(&game.state)
+        .iter()
+        .filter(|a| {
+            a.action_type == ActionType::UseAbility
+                && a.parameters.as_ref().and_then(|p| p.card_id) == Some(kanon)
+        })
+        .count();
+    assert_eq!(
+        offers, 0,
+        "waited self + empty hand: no choice branch is payable, activation must not be offered"
+    );
+
+    let result = game.try_activate_ability(kanon);
+    assert!(result.is_err(), "activation refused outright, got {result:?}");
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        10,
+        "nothing charged, nothing activated"
+    );
+}
+
+/// idx 171 single-branch: Kanon waited but hand has a card — only
+/// the discard branch is offered; paying it activates 1 energy.
+#[test]
+fn kanon_activation_waited_self_only_discard_branch_offered() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let kanon = game.id("PL!SP-bp5-001-R\u{ff0b}");
+    game.assert_card_identity(kanon, "PL!SP-bp5-001-R\u{ff0b}");
+    let cheap = game.id("PL!SP-sd1-019-SD");
+
+    game.state.player1.stage.stage[0] = kanon;
+    game.state.mods.orientation_modifiers.insert(
+        kanon,
+        rabuka_engine::core::game_modifiers::CardOrientation::Wait,
+    );
+    game.state.player1.hand.cards.push(cheap);
+    game.give_energy(15);
+    game.state.player1.energy_zone.set_active_count(10);
+
+    game.activate_ability(kanon);
+    assert!(game.has_pending_choice(), "choice prompt expected");
+
+    // Only the discard branch is payable: exactly one option offered.
+    let actions = rabuka_engine::game_setup::generate_possible_actions(&game.state);
+    let option_actions: Vec<_> = actions
+        .iter()
+        .filter(|a| a.action_type == rabuka_engine::game_setup::ActionType::ChoiceOption)
+        .collect();
+    assert_eq!(
+        option_actions.len(),
+        1,
+        "waited self: only the discard branch may be offered"
+    );
+
+    game.select_option(0);
+    assert_eq!(
+        game.pending_choice_type(),
+        Some("SelectCard".to_string()),
+        "discard branch prompts for the hand card"
+    );
+    game.select_indices(&[0]);
+
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        11,
+        "one wait energy activated via the discard branch"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&cheap),
+        "discarded card in waitroom"
+    );
+    assert_eq!(
+        game.state.mods.get_orientation_modifier(kanon),
+        Some("wait"),
+        "Kanon remains waited (she did not pay the wait branch — already waited)"
+    );
+}
+
 // ── Hanamaru: activation ability filters by score icon in discard ──
 
 #[test]

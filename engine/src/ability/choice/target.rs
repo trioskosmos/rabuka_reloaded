@@ -455,14 +455,30 @@ impl super::resolver::AbilityResolver {
     ) -> Option<Vec<Box<crate::card::AbilityEffect>>> {
         let cost = gs.entry_cost()?;
         if cost.action == super::enums::ActionType::ChoiceCondition {
-            return cost.compound_branch().and_then(|c| c.actions.clone());
+            return cost.compound_branch().and_then(|c| {
+                c.actions.as_ref().map(|opts| {
+                    opts.iter()
+                        .filter(|b| {
+                            Self::choice_cost_branch_payable(gs, b, gs.activating_card)
+                        })
+                        .cloned()
+                        .collect()
+                })
+            });
         }
 cost.compound_branch()
             .and_then(|c| c.actions.as_deref())
             .into_iter()
             .flatten()
             .find(|step| step.action == super::enums::ActionType::ChoiceCondition)
-            .and_then(|step| step.compound_branch().and_then(|c| c.actions.as_deref()).map(|a| a.to_vec()))
+            .and_then(|step| {
+                step.compound_branch().and_then(|c| c.actions.as_deref()).map(|a| {
+                    a.iter()
+                        .filter(|b| Self::choice_cost_branch_payable(gs, b, gs.activating_card))
+                        .cloned()
+                        .collect()
+                })
+            })
     }
 
     pub(in crate::ability::choice) fn handle_choice_condition(

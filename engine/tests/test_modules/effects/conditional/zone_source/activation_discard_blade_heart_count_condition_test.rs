@@ -198,3 +198,53 @@ fn keke_discard_2_tomari_no_blade_heart() {
         "PL!SP-sd1-011-P has no blade_heart → both count toward the condition → blade+2"
     );
 }
+
+/// Negation polarity distractor (idx 172, Anniversary2026 QA): both
+/// discarded cards ARE members but each PRINTS a blade heart — zero
+/// qualify, so Keke stays waited with no blades. (The 0-tier test
+/// discards live cards, which fail member-ness instead.)
+#[test]
+fn keke_discard_2_blade_heart_members_count_zero() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db.clone());
+    let keke = game.id("PL!SP-bp5-002-R\u{ff0b}");
+    // 天王寺璃奈 bp4 print carries b_heart06 (bp3-009 does not).
+    let bh1 = game.id("PL!N-bp4-009-R");
+    let bh2 = game.new_id("PL!N-bp4-009-R");
+    for bh in [bh1, bh2] {
+        assert!(
+            game.db.get_card(bh).unwrap().blade_heart.is_some(),
+            "precondition: fixture member PRINTS a blade heart"
+        );
+    }
+    let filler_deck = game.new_id("PL!-sd1-010-SD");
+
+    game.add_to_stage(MemberArea::LeftSide, keke);
+    game.add_to_hand(bh1);
+    game.add_to_hand(bh2);
+    for _ in 0..10 {
+        game.state.player1.main_deck.cards.push(filler_deck);
+    }
+
+    game.activate_ability(keke);
+    assert_eq!(
+        game.state.mods.orientation_modifiers.get(&keke),
+        Some(&CardOrientation::Wait),
+        "Keke waits as the cost"
+    );
+
+    game.select_indices(&[0, 1]);
+
+    assert_eq!(
+        game.state.mods.orientation_modifiers.get(&keke),
+        Some(&CardOrientation::Wait),
+        "both discarded members carry blade hearts: 0 qualify, Keke stays waited"
+    );
+    let blades = game
+        .state
+        .mods
+        .blade_modifiers
+        .get(&keke)
+        .map_or(0, ModifierEntry::total);
+    assert_eq!(blades, 0, "no blade bonus");
+}

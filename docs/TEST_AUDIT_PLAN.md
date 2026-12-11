@@ -802,6 +802,23 @@ Suite 5508/0; inventory llcg-WIP-free; certification 91/1097
 idx136 cost-1 floor unreachable in corpus, idx138 live_end expiry
 via generic path).
 
+**Cycle 119 result (2026-12-12):** Anniversary2026 idx 171–178
+(Kanon bp5-001 ab#3, Keke bp5-002, Chisato bp5-003 ab#0/#1, Sumire
+bp5-004, Ren bp5-005 ab#0/#1, Mao bp5-111). Two ENGINE FIXES:
+(1) choice_condition costs validated as a SET — neither-branch-
+payable activations refused, single-branch options filtered at
+prompt (shared predicate handlers+resolver; Kanon neither/single
+branch tests). (2) Deck-source mill costs validated against the
+deck+waitroom refresh pool (Hazuki empty-pool refused; Q104/Q234
+tests updated from Ok-but-fizzled to refusal, refresh-continue
+arm still green). New pins: Keke blade-heart polarity distractor,
+Chisato baton/Q219 + cost9/cost13/non-Liella negatives +
+off-center LiveStart negative, Mao idx178 herself (7/8/9),
+Hazuki use_limit. Suite 5519/0; inventory llcg-WIP-free;
+certification 99/1097 (171–178 after read-only batch review;
+accepted residuals: idx175 opponent-energy real-card arm stays
+synthetic, idx176/177 live_end expiry via generic path).
+
 **Cycles 99–112 result (2026-12-10):** batched close of idx 876
 (EMOTION LiveStart token), 891 (Ayumu debut, new test), 929 (Kanata
 LiveStart token), 939 (Ruby debut, new test), 946 (Aozora LiveStart,

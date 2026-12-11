@@ -295,3 +295,245 @@ fn chisato_promo_ab1_live_start() {
         "All 3 energy should be active"
     );
 }
+
+/// idx 173 boundary (Anniversary2026 QA): the −2 applies ONLY to
+/// cost EXACTLY 10 — a cost-9 Liella! member pays full price.
+#[test]
+fn chisato_cost9_liella_not_reduced() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chisato = game.id("PL!SP-bp5-003-R\u{ff0b}");
+    let nine = game.id("PL!SP-bp1-013-PR"); // Liella!, cost 9
+    game.assert_card_identity(nine, "PL!SP-bp1-013-PR");
+    assert_eq!(
+        game.db.get_card(nine).and_then(|c| c.cost),
+        Some(9),
+        "fixture: Liella! member prints cost 9 (one under the bound)"
+    );
+
+    game.state.player1.hand.cards.push(chisato);
+    game.give_energy(40);
+    game.play_to_stage(chisato, rabuka_engine::zones::MemberArea::Center);
+    game.drain_choices_strict(&[], &[]);
+
+    let energy_before = game.state.player1.energy_zone.active_count() as i32;
+    game.state.player1.hand.cards.push(nine);
+    game.play_to_stage(nine, rabuka_engine::zones::MemberArea::LeftSide);
+    game.drain_choices_strict(&[], &[]);
+
+    assert_eq!(
+        energy_before - game.state.player1.energy_zone.active_count() as i32,
+        9,
+        "cost 9 != 10: no reduction, full price paid"
+    );
+}
+
+/// idx 174 negative arm (Anniversary2026 QA): the LiveStart
+/// activation hits Liella! members only — a waited NON-Liella!
+/// member stays waited.
+#[test]
+fn chisato_ab1_non_liella_member_not_activated() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chisato = game.id("PL!SP-bp5-003-P");
+    let liella = game.id("PL!SP-bp2-006-R\u{ff0b}"); // Kanon (Liella!)
+    let non_liella = game.id("PL!-sd1-010-SD"); // μ's filler
+
+    game.state.player1.stage.stage = [liella, chisato, non_liella];
+    for m in [liella, chisato, non_liella] {
+        game.state.mods.orientation_modifiers.insert(
+            m,
+            rabuka_engine::core::game_modifiers::CardOrientation::Wait,
+        );
+    }
+    game.give_energy(3);
+    game.state.player1.energy_zone.set_active_count(0);
+
+    let live_card = game.id("PL!-sd1-019-SD");
+    game.state.player1.hand.cards.push(live_card);
+    for _ in 0..30 {
+        game.state.player1.main_deck.cards.push(non_liella);
+        game.state.player2.main_deck.cards.push(non_liella);
+    }
+
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(live_card);
+    game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
+    game.drain_choices();
+
+    assert_ne!(
+        game.state.mods.orientation_modifiers.get(&liella).copied(),
+        Some(rabuka_engine::core::game_modifiers::CardOrientation::Wait),
+        "Liella! member activated by Chisato's LiveStart"
+    );
+    assert_eq!(
+        game.state.mods.orientation_modifiers.get(&non_liella).copied(),
+        Some(rabuka_engine::core::game_modifiers::CardOrientation::Wait),
+        "non-Liella! member stays waited — the activation is group-scoped"
+    );
+}
+
+/// idx 173 baton arm (Anniversary2026 QA, Q219's exact scenario):
+/// a cost-10 Liella! member played VIA BATON TOUCH under the aura
+/// still gets the −2: net payment = (10−2) − sent cost 2 = 6.
+#[test]
+fn chisato_baton_play_cost10_liella_discounted() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chisato = game.id("PL!SP-bp5-003-R\u{ff0b}");
+    let sent = game.id("PL!-sd1-002-SD"); // no-ability, cost 2
+    let liella10 = game.id("PL!SP-bp2-006-R\u{ff0b}"); // Kanon, Liella! cost 10
+    game.assert_card_identity(liella10, "PL!SP-bp2-006-R\u{ff0b}");
+    assert_eq!(
+        game.db.get_card(liella10).and_then(|c| c.cost),
+        Some(10),
+        "fixture: played member prints cost exactly 10"
+    );
+    assert_eq!(
+        game.db.get_card(sent).and_then(|c| c.cost),
+        Some(2),
+        "fixture: sent member costs 2"
+    );
+
+    game.state.player1.hand.cards.push(chisato);
+    game.give_energy(40);
+    game.play_to_stage(chisato, rabuka_engine::zones::MemberArea::Center);
+    game.drain_choices_strict(&[], &[]);
+    game.add_to_stage(rabuka_engine::zones::MemberArea::LeftSide, sent);
+    game.state.player1.hand.cards.push(liella10);
+
+    let energy_before = game.state.player1.energy_zone.active_count() as i32;
+    game.play_to_stage_baton(liella10, rabuka_engine::zones::MemberArea::LeftSide);
+    game.drain_choices_strict(&[], &[]);
+
+    assert_eq!(
+        energy_before - game.state.player1.energy_zone.active_count() as i32,
+        6,
+        "baton net with aura discount: (10-2) - 2 = 6 (Q219)"
+    );
+    assert_eq!(
+        game.state.player1.stage.stage[0], liella10,
+        "cost-10 Liella! baton-debuted at Left"
+    );
+    assert!(
+        game.state.player1.waitroom.cards.contains(&sent),
+        "sent member in waitroom"
+    );
+}
+
+/// idx 173 group leg (Anniversary2026 QA): a NON-Liella! cost-10
+/// member pays full price under the aura.
+#[test]
+fn chisato_non_liella_cost10_not_reduced() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chisato = game.id("PL!SP-bp5-003-R\u{ff0b}");
+    let muse10 = game.id("PL!-bp5-005-R"); // 星空凛 μ's, cost 10
+    game.assert_card_identity(muse10, "PL!-bp5-005-R");
+    assert_eq!(
+        game.db.get_card(muse10).and_then(|c| c.cost),
+        Some(10),
+        "fixture: non-Liella! member prints cost exactly 10"
+    );
+
+    game.state.player1.hand.cards.push(chisato);
+    game.give_energy(40);
+    game.play_to_stage(chisato, rabuka_engine::zones::MemberArea::Center);
+    game.drain_choices_strict(&[], &[]);
+
+    let energy_before = game.state.player1.energy_zone.active_count() as i32;
+    game.state.player1.hand.cards.push(muse10);
+    game.play_to_stage(muse10, rabuka_engine::zones::MemberArea::RightSide);
+    game.drain_choices_strict(&[], &[]);
+
+    assert_eq!(
+        energy_before - game.state.player1.energy_zone.active_count() as i32,
+        10,
+        "cost 10 but NOT Liella!: full price, no reduction"
+    );
+}
+
+/// idx 173 above-bound arm (Anniversary2026 QA): a Liella! member
+/// printed ABOVE 10 (Keke cost 13) pays full price under the aura —
+/// the equality is exact, not a cap.
+#[test]
+fn chisato_liella_cost13_not_reduced() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chisato = game.id("PL!SP-bp5-003-R\u{ff0b}");
+    let liella13 = game.id("PL!SP-bp5-002-R\u{ff0b}"); // 唐 可可, Liella! cost 13
+    game.assert_card_identity(liella13, "PL!SP-bp5-002-R\u{ff0b}");
+    assert_eq!(
+        game.db.get_card(liella13).and_then(|c| c.cost),
+        Some(13),
+        "fixture: Liella! member prints cost 13"
+    );
+
+    game.state.player1.hand.cards.push(chisato);
+    game.give_energy(40);
+    game.play_to_stage(chisato, rabuka_engine::zones::MemberArea::Center);
+    game.drain_choices_strict(&[], &[]);
+
+    let energy_before = game.state.player1.energy_zone.active_count() as i32;
+    game.state.player1.hand.cards.push(liella13);
+    game.play_to_stage(liella13, rabuka_engine::zones::MemberArea::RightSide);
+    game.drain_choices_strict(&[], &[]);
+
+    assert_eq!(
+        energy_before - game.state.player1.energy_zone.active_count() as i32,
+        13,
+        "cost 13 > 10: no reduction (equality is exact)"
+    );
+}
+
+/// idx 174 center gate (Anniversary2026 QA): Chisato on a SIDE
+/// (【センター】 fails) — waited Liella! member and waited energy
+/// both stay waited through a real LiveStart walk.
+#[test]
+fn chisato_ab1_off_center_activates_nothing() {
+    let db = load_real_database();
+    let mut game = TestGame::new(db);
+
+    let chisato = game.id("PL!SP-bp5-003-P");
+    let liella = game.id("PL!SP-bp2-006-R\u{ff0b}");
+    let filler = game.id("PL!-sd1-010-SD");
+
+    // Chisato at LEFT — center gate fails.
+    game.state.player1.stage.stage = [chisato, liella, filler];
+    for m in [chisato, liella] {
+        game.state.mods.orientation_modifiers.insert(
+            m,
+            rabuka_engine::core::game_modifiers::CardOrientation::Wait,
+        );
+    }
+    game.give_energy(3);
+    game.state.player1.energy_zone.set_active_count(0);
+
+    let live_card = game.id("PL!-sd1-019-SD");
+    game.state.player1.hand.cards.push(live_card);
+    for _ in 0..30 {
+        game.state.player1.main_deck.cards.push(filler);
+        game.state.player2.main_deck.cards.push(filler);
+    }
+
+    game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
+    game.set_live_card(live_card);
+    game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
+    game.drain_choices();
+
+    assert_eq!(
+        game.state.mods.orientation_modifiers.get(&liella).copied(),
+        Some(rabuka_engine::core::game_modifiers::CardOrientation::Wait),
+        "off-center Chisato: Liella! member stays waited"
+    );
+    assert_eq!(
+        game.state.player1.energy_zone.active_count(),
+        0,
+        "off-center Chisato: energy stays waited"
+    );
+}

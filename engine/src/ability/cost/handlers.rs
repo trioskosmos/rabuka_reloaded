@@ -342,6 +342,9 @@ impl AbilityResolver {
                             | Zone::Waitroom
                             | Zone::Discard
                             | Zone::Energy
+                            | Zone::Deck
+                            | Zone::DeckTop
+                            | Zone::DeckBottom
                     )
                 ) {
                     log::debug!(
@@ -353,9 +356,21 @@ impl AbilityResolver {
                 }
                 // Filter-aware: "discard a Liella! card" is unpayable when
                 // the hand has cards but none match the cost filter.
+                // Deck-sourced mills draw on the refresh pool: when the
+                // deck runs out mid-mill the waitroom shuffles back in
+                // (idx 176 Hazuki: mill-3 with deck+waitroom both empty
+                // was accepted and fizzled instead of refused).
                 let filter = cost.filter_subset();
-                let available =
-                    util::count_in_zone(player, source, &filter, &gs.card_database) as usize;
+                let available = if matches!(
+                    Zone::from_str(source),
+                    Some(Zone::Deck | Zone::DeckTop | Zone::DeckBottom)
+                ) {
+                    (util::count_in_zone(player, source, &filter, &gs.card_database)
+                        + util::count_in_zone(player, "waitroom", &filter, &gs.card_database))
+                        as usize
+                } else {
+                    util::count_in_zone(player, source, &filter, &gs.card_database) as usize
+                };
                 let verdict = if available < count { "unpayable" } else { "payable" };
                 log::debug!(
                     "[COST_VALIDATE] source={} count={} available={} filtered={} verdict={}",
@@ -478,6 +493,37 @@ impl AbilityResolver {
         }
     }
 
+    /// Whether one branch of a `choice_condition` cost can actually be
+    /// paid right now. Only the two corpus branch shapes are judged —
+    /// wait-self (`このメンバーをウェイトにする`) and discard-from-hand;
+    /// every other shape defaults to payable so unknown shapes are
+    /// never gated off by guesswork. Shared by validation (refuse the
+    /// activation when NO branch is payable) and prompt creation
+    /// (offer only payable branches), so the two can never diverge.
+    pub(crate) fn choice_cost_branch_payable(
+        gs: &GameState,
+        branch: &AbilityEffect,
+        activating_card: Option<i16>,
+    ) -> bool {
+        match branch.action {
+            ActionType::ChangeState
+                if branch.state_change_any() == Some("wait")
+                    && branch.self_cost_any().unwrap_or(false) =>
+            {
+                activating_card.is_some_and(|cid| {
+                    gs.mods.get_orientation_modifier(cid) != Some("wait")
+                })
+            }
+            ActionType::MoveCards if branch.source_str() == Some("hand") => {
+                let count = branch.count.unwrap_or(1) as usize;
+                let target_str = branch.target.as_deref().unwrap_or("self");
+                let player = resolve_cost_player(gs, target_str, activating_card);
+                player.hand.cards.len() >= count
+            }
+            _ => true,
+        }
+    }
+
     /// Upfront mandatory-cost check for offer generation and activation.
     /// Optional sub-costs skip at pay time via gates (wakana bp2-008, umi
     /// Q228) and are excluded here; "any number"/"up to N" sub-costs are
@@ -507,8 +553,33 @@ impl AbilityResolver {
                 }
                 Ok(())
             }
-            // Options are validated when chosen at pay time.
-            ActionType::ChoiceCondition => Ok(()),
+            // Choice branches are validated as a SET: at least one branch
+            // must be payable, or the activation is refused outright
+            // (idx 171 Kanon: waited self + empty hand made both
+            // branches unpayable, yet the ability was offered, charged
+            // nothing, and fizzled). Single-branch filtering happens at
+            // prompt creation via the same predicate.
+            ActionType::ChoiceCondition => {
+                let Some(options) = cost.actions() else {
+                    return Ok(());
+                };
+                if options.is_empty() {
+                    return Ok(());
+                }
+                let any_payable = options
+                    .iter()
+                    .any(|b| Self::choice_cost_branch_payable(gs, b, activating_card));
+                log::debug!(
+                    "[COST_VALIDATE] choice_condition branches={} any_payable={}",
+                    options.len(),
+                    any_payable
+                );
+                if any_payable {
+                    Ok(())
+                } else {
+                    Err("No payable option in choice cost".to_string())
+                }
+            }
             // Owned by the energy gates (check_mandatory_activation_cost +
             // the offer-site energy filter).
             ActionType::PayEnergy => Ok(()),
@@ -1394,10 +1465,20 @@ impl AbilityResolver {
                 Ok(())
             }
             ActionType::ChoiceCondition => {
+                // Offer only branches payable right now — the resolver
+                // re-derives the same filtered list (choice/target.rs
+                // pending_choice_cost_options), so option indices mate.
                 let texts: Vec<String> = cost
                     .compound_branch()
                     .and_then(|c| c.actions.as_ref())
-                    .map(|o| o.iter().map(|opt| opt.text.to_string()).collect())
+                    .map(|o| {
+                        o.iter()
+                            .filter(|opt| {
+                                Self::choice_cost_branch_payable(gs, opt, gs.activating_card)
+                            })
+                            .map(|opt| opt.text.to_string())
+                            .collect()
+                    })
                     .unwrap_or_default();
                 self.awaiting.choice = Some(Choice::SelectTarget {
                     target: "choice_condition".to_string(),

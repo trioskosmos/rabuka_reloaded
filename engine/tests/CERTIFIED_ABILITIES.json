@@ -1891,6 +1891,167 @@
       ],
       "certified_at": "2026-12-12",
       "note": "Anniversary2026 QA: Aqours and Saint Snow destination swaps; generation gate withholds self-move-to-group-area offers with no eligible destination (runtime hit is this card only)."
+    },
+    "171": {
+      "card_no": "PL!SP-bp5-001-R＋",
+      "trigger": "起動",
+      "ir_hash": "3584e85d4e7724024b9a979b5e24476e273fb2db2d33e83984b9e5a98f10c670",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39",
+        "engine/src/ability/choice/target.rs": "e6a13ea88b34e52c9773e55e0fdded9fea48739a7de74d198fff36c49e9a68bc"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/integration/full_round/real_card_phase_walkthrough_and_ability_suite_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: choice-cost branches both exact; ENGINE FIX choice branches validated as a set (neither-payable refused, single-branch filtered at prompt) shared predicate in handlers and resolver."
+    },
+    "172": {
+      "card_no": "PL!SP-bp5-002-R＋",
+      "trigger": "起動",
+      "ir_hash": "41ef6f9c47f6587b76984493b2a8893dbe07b3a2e2e88f8a1988df1508fc502a",
+      "engine": {
+        "engine/src/ability/compound/conditional_on.rs": "7364e105fbf416a2afd1ecea8c2b059a2efd23f6f5dbef9135f533b3d61fb87e",
+        "engine/src/ability/condition/card_count.rs": "7b5c5bffa1a0ffaa1138c1043b8f7288d19288408cfa56635ef0ffb739f87dc4"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/conditional/zone_source/activation_discard_blade_heart_count_condition_test.rs",
+        "engine/tests/test_modules/effects/conditional/per_card/position_gated_left_side_cost_reduction_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: draw3/discard2 tiers 0/1/2 blade-heartless members (activate-back, +2 blades at 2), blade-heart-member polarity distractor, left-side gate both negatives."
+    },
+    "173": {
+      "card_no": "PL!SP-bp5-003-R＋",
+      "trigger": "常時",
+      "ir_hash": "21a24df9315d3da40b9290ed70a513d66119b5240794f205c3f7e5334b18b9de",
+      "engine": {
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/ability_mod/chisato_bp5_test.rs",
+        "engine/tests/test_modules/rules/conditions/q295_q304_q305_q319_effective_cost_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: effective-cost-10 Liella reduction (normal and baton Q219 arms), cost9/cost13/non-Liella/self negatives, energy thresholds both sides."
+    },
+    "174": {
+      "card_no": "PL!SP-bp5-003-R＋",
+      "trigger": "ライブ開始時",
+      "ir_hash": "bbcf1316b40cb327ed60e810885e7ac38dc44f1d4d6cc675d0dc471bd449029e",
+      "engine": {
+        "engine/src/ability/effects/change_state.rs": "a565d11e49aa6c5b090876a9095b08353360ecf94e7e6c336394bfe64f28f86f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/ability_mod/chisato_bp5_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: center LiveStart activates Liella members and all energy (real walk), non-Liella stays waited, off-center activates nothing."
+    },
+    "175": {
+      "card_no": "PL!SP-bp5-004-R＋",
+      "trigger": "自動",
+      "ir_hash": "b80afe0c0ef338c0f908f446a02c693865621a44de43a189d62955a94177fdef",
+      "engine": {
+        "engine/src/ability/condition/movement.rs": "f083d0af00f2dc086a4b274b7b7f9aad1b00be414fbc3c2b36492dc027c7168f"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/energy_watch/own_effect_self_move_or_energy_placed_draw_heart02_test.rs",
+        "engine/tests/test_modules/jidou/energy_watch/real_card_effect_self_move_or_energy_placed_draw_heart02_test.rs",
+        "engine/tests/test_modules/jidou/energy_watch/energy_placement_watchers_across_debut_and_position_change_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: own-effect self-move and energy-placed arms both draw + heart02 (real cards), opponent/other-card/phase negatives, use_limit both orders, turn reset."
+    },
+    "176": {
+      "card_no": "PL!SP-bp5-005-R＋",
+      "trigger": "起動",
+      "ir_hash": "40e668b1103581d87d85fd030e1bf3dd6bbf7bc4a360cdfd26532ff8892af53d",
+      "engine": {
+        "engine/src/ability/cost/handlers.rs": "03017b7029e2dd462249e4b80ae605447db468b47076f175f276993e6b031d39",
+        "engine/src/ability/util.rs": "5e40a7522d7c57e529c195596e22bcc9725b47f417fd44aad61a9e8be89e9d80"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/per_card/hazuki_activate_discard_per_liella_member_blade_test.rs",
+        "engine/tests/test_modules/jidou/combination/sp_bp5_005_mill_arms_jidou_recover_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: mill-3 per-Liella blades 0/1/2/3 with batch scoping, ENGINE FIX deck-source mill costs validated against deck+waitroom refresh pool (empty pool refused), use_limit blocks second mill."
+    },
+    "178": {
+      "card_no": "PL!SP-bp5-111-P＋",
+      "trigger": "常時",
+      "ir_hash": "9cb88c9afdd95bb8df44592db28699914eb910b4e44cb45c2549aef35618958b",
+      "engine": {
+        "engine/src/core/game_state/modifiers.rs": "5dede298691b9cc757e6738802a918d43cdb1fe1b534b5ffc083de6022a710c6"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/live_total/exact_energy_count_constant_score_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: exactly-8 energy constant for Mao herself (7 none, 8 bonus, 9 revoked). Constant-level pins; live-total consumption covered by resolution path tests of sibling shape."
+    },
+    "177": {
+      "card_no": "PL!SP-bp5-005-R＋",
+      "trigger": "自動",
+      "ir_hash": "eda46abf41cce1fe8af18bdb6c1d1ef27eaca0ebddecf8e8516e7d727be88d22",
+      "engine": {
+        "engine/src/ability/compound/conditional_on.rs": "7364e105fbf416a2afd1ecea8c2b059a2efd23f6f5dbef9135f533b3d61fb87e"
+      },
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/jidou/combination/sp_bp5_005_mill_arms_jidou_recover_test.rs",
+        "engine/tests/test_modules/effects/mill/liella_milled_per_unit_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "Anniversary2026 QA: Main-phase waitroom-placement watcher recovers 1 from triggering batch for E1 (pay/decline, batch scoping, opponent/pre-existing negatives, Q233 limit semantics)."
     }
   }
 }
