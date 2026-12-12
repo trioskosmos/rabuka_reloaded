@@ -7,63 +7,27 @@ use crate::core::constants::CountCast;
 use crate::card::DynamicCount;
 use crate::game_state::GameState;
 
-/// One link in a moved-count fallback chain (E10). The three historical
-/// arms (`previous_moved_cards`, `previous_draw`, `these_waitroom_placed_count`)
-/// each hand-ordered the same trio — explicit `moved_cards`, the
-/// `recently_moved_cards` batch, a scalar — with DIFFERENT precedence (the
-/// waitroom arm even inverts the first two). Precedence is now data, pinned
-/// at each call site, so a reorder is a visible diff instead of a buried
-/// if/else swap. `Some(empty)` on `RecentlyMoved` is terminal (shadows the
-/// scalars), exactly as the old arms behaved.
-#[derive(Clone, Copy, Debug)]
-enum CountSource {
-    WaivedZero,
-    MovedNonEmpty,
-    MovedAny,
-    RecentlyMoved,
-    LastDiscard,
-    LastDrawPositive,
-    Zero,
-}
-
 impl GameState {
-    fn moved_count_by_precedence(
-        &self,
-        precedence: &[CountSource],
-        moved_cards: &[i16],
+    /// Shared moved-count request for the unified per-unit resolver (E10
+    /// round 2): the three moved arms below pin precedence over the shared
+    /// `CountSource` variants; `Some(empty)` recently-moved is terminal
+    /// (shadows the scalars), exactly as the historical arms behaved.
+    fn moved_count_request<'a>(
+        &'a self,
+        moved_cards: &'a [i16],
         last_draw_count: u8,
-    ) -> u8 {
-        for &source in precedence {
-            let hit = match source {
-                CountSource::WaivedZero => self
-                    .ability_queue
-                    .current_entry()
-                    .is_some_and(|e| e.cost_waived)
-                    .then_some(0),
-                CountSource::MovedNonEmpty => (!moved_cards.is_empty())
-                    .then(|| moved_cards.len().u8_count()),
-                CountSource::MovedAny => Some(moved_cards.len().u8_count()),
-                CountSource::RecentlyMoved => self
-                    .recently_moved_cards
-                    .as_ref()
-                    .map(|v| v.len().u8_count()),
-                CountSource::LastDiscard => Some(self.mods.last_cost_discard_count),
-                CountSource::LastDrawPositive => (last_draw_count > 0).then_some(last_draw_count),
-                CountSource::Zero => Some(0),
-            };
-            if let Some(n) = hit {
-                log::debug!(
-                    "[DYN_COUNT] moved_count precedence={:?} -> {} via {:?} (moved={} recently={:?} last_draw={} last_discard={})",
-                    precedence, n, source,
-                    moved_cards.len(),
-                    self.recently_moved_cards.as_ref().map(|v| v.len()),
-                    last_draw_count,
-                    self.mods.last_cost_discard_count
-                );
-                return n;
-            }
+    ) -> crate::ability::util::PerUnitRequest<'a> {
+        crate::ability::util::PerUnitRequest {
+            moved_cards,
+            recently_moved: self.recently_moved_cards.as_deref(),
+            last_discard_count: self.mods.last_cost_discard_count,
+            last_draw_count,
+            cost_waived: self
+                .ability_queue
+                .current_entry()
+                .is_some_and(|e| e.cost_waived),
+            ..Default::default()
         }
-        0
     }
     /// Resolve a `DynamicCount` reference against the current game state.
     ///
@@ -139,19 +103,26 @@ impl GameState {
                 // 「手札を3枚まで控え室に置いてもよい」 was skipped — before this
                 // guard the fallbacks below read the 起動's discarded card and
                 // drew one card for a cost that was never paid.
-                use CountSource::*;
-                self.moved_count_by_precedence(
-                    &[WaivedZero, MovedNonEmpty, RecentlyMoved, LastDiscard],
-                    moved_cards,
-                    last_draw_count,
+                use crate::ability::util::CountSource::*;
+                let req = self.moved_count_request(moved_cards, last_draw_count);
+                crate::ability::util::resolve_per_unit(
+                    &req,
+                    &[
+                        WaivedZero,
+                        MovedNonEmpty { pool: moved_cards },
+                        RawLen { pool: req.recently_moved },
+                        LastDiscardScalar,
+                    ],
+                    0,
                 )
             }
             Some("previous_draw") => {
-                use CountSource::*;
-                self.moved_count_by_precedence(
-                    &[LastDrawPositive, RecentlyMoved, Zero],
-                    moved_cards,
-                    last_draw_count,
+                use crate::ability::util::CountSource::*;
+                let req = self.moved_count_request(moved_cards, last_draw_count);
+                crate::ability::util::resolve_per_unit(
+                    &req,
+                    &[LastDrawPositive, RawLen { pool: req.recently_moved }, Zero],
+                    0,
                 )
             }
             Some("revealed_cards") | Some("previous_reveal") => self.revealed_count(),
@@ -190,11 +161,15 @@ impl GameState {
                 // batch outranks the explicit slice, and Some(empty)
                 // shadows a non-empty moved_cards). Preserved verbatim;
                 // the precedence is now visible data, not hidden control flow.
-                use CountSource::*;
-                self.moved_count_by_precedence(
-                    &[RecentlyMoved, MovedAny],
-                    moved_cards,
-                    last_draw_count,
+                use crate::ability::util::CountSource::*;
+                let req = self.moved_count_request(moved_cards, last_draw_count);
+                crate::ability::util::resolve_per_unit(
+                    &req,
+                    &[
+                        RawLen { pool: req.recently_moved },
+                        RawLen { pool: Some(moved_cards) },
+                    ],
+                    0,
                 )
             }
             Some("total_live_score") => {

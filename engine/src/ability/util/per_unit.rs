@@ -76,6 +76,247 @@ pub(crate) fn moved_member_included_colours(
     (included == moved_colours.len(), included)
 }
 
+/// One link in a per-unit fallback chain (unified resolver, E10 round 2).
+/// `None` = miss, try the next source. Each variant's semantics (filter,
+/// distinct, host-drop, mods) are fixed by the variant — callers pin
+/// behaviour by choosing variants + precedence, never by flags. The four
+/// legacy fns below are thin wrappers pinning precedence + terminal; the
+/// divergences they preserve are documented on each wrapper.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CountSource<'a> {
+    /// `!per_unit` → Some(1). (tally/calc gate; score/discard/dynamic omit it)
+    UnitGate,
+    /// `cost_waived` → Some(0). (dynamic previous_moved_cards, QA Q345)
+    WaivedZero,
+    /// `per_unit_type == "heart_colors"` → unique-colour tally over matching
+    /// stage cards (base_heart OR need_heart, skip_empty=true). Else miss.
+    HeartColors,
+    /// Zone tally: `per_unit_zone` → `count_filtered_with_mods` over the
+    /// zone cards (host-drop=TRUE for the -1 sentinel). No zone → miss.
+    ZoneTally,
+    /// Score sum: `per_unit_zone` → Σ printed score of matches (host-drop
+    /// FALSE, distinct ignored, clamp u8::MAX). No zone → miss.
+    ZoneScoreSum,
+    /// `calculate_per_unit_multiplier` raw arms verbatim (member state count;
+    /// hand/card/energy/live_card_zone/discard/under_member raw lengths).
+    RawZoneCount,
+    /// `member_with_energy_under` arm verbatim (group filter here only,
+    /// state_filter ignored). Else miss.
+    MemberWithEnergyUnder,
+    /// Some(pool) → plain `count_matching` (no distinct, printed cost);
+    /// None → scalar fallback UNFILTERED (preserve: discard-fn semantics).
+    MovedBatchFiltered { pool: Option<&'a [i16]>, fallback: u8 },
+    /// Some(pool) → pool length (incl. Some(empty) → 0 terminal); None → miss.
+    RawLen { pool: Option<&'a [i16]> },
+    /// Non-empty pool → its length; else miss.
+    MovedNonEmpty { pool: &'a [i16] },
+    /// Always `last_discard_count` from the request.
+    LastDiscardScalar,
+    /// `last_draw_count > 0` → it; else miss.
+    LastDrawPositive,
+    One,
+    Zero,
+    Scalar(u8),
+}
+
+/// Inputs for [`resolve_per_unit`]. `mods: None` = PRINTED cost (Q298) —
+/// every current tally/score caller pins that deliberately; condition
+/// paths that want effective cost pass `Some(&gs.mods)` explicitly (Q304).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PerUnitRequest<'a> {
+    pub per_unit: bool,
+    pub per_unit_type: Option<&'a str>,
+    pub player: Option<&'a crate::player::Player>,
+    pub card_db: Option<&'a CardDatabase>,
+    pub filter: Option<&'a CardFilter<'a>>,
+    pub heart_colors: &'a [String],
+    pub state_filter: Option<&'a str>,
+    pub orientation_modifiers: Option<&'a HashMap<i16, crate::core::game_modifiers::CardOrientation>>,
+    pub host_card_id: Option<i16>,
+    pub group_names: Option<&'a [String]>,
+    pub mods: Option<&'a crate::core::game_modifiers::GameModifiers>,
+    pub moved_cards: &'a [i16],
+    pub recently_moved: Option<&'a [i16]>,
+    pub last_discard_count: u8,
+    pub last_draw_count: u8,
+    pub cost_waived: bool,
+}
+
+/// First `Some` in `precedence` wins; exhaustion yields `terminal` (the
+/// pin that differs per legacy fn: tally/calc = 1, score/dynamic = 0).
+pub(crate) fn resolve_per_unit(
+    req: &PerUnitRequest<'_>,
+    precedence: &[CountSource<'_>],
+    terminal: u8,
+) -> u8 {
+    for &source in precedence {
+        if let Some(n) = eval_count_source(req, source) {
+            log::debug!("[PER_UNIT] precedence={:?} -> {} via {:?}", precedence, n, source);
+            return n;
+        }
+    }
+    terminal
+}
+
+fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Option<u8> {
+    match source {
+        CountSource::UnitGate => (!req.per_unit).then_some(1),
+        CountSource::WaivedZero => req.cost_waived.then_some(0),
+        CountSource::HeartColors => {
+            if req.per_unit_type != Some("heart_colors") {
+                return None;
+            }
+            let (player, card_db, filter) = (req.player?, req.card_db?, req.filter?);
+            let mut colors_found: HashSet<crate::card::HeartColor> = HashSet::default();
+            let stage_cards = zone_cards(player, Zone::Stage.to_str());
+            for &cid in stage_cards {
+                if filter.matches_with_mods(card_db, cid, true, req.mods) {
+                    if let Some(card) = card_db.get_card(cid) {
+                        for color_str in req.heart_colors {
+                            let hc = parse_heart_color(color_str);
+                            let has = card
+                                .base_heart
+                                .as_ref()
+                                .is_some_and(|bh| bh.hearts.contains_key(&hc))
+                                || card
+                                    .need_heart
+                                    .as_ref()
+                                    .is_some_and(|nh| nh.hearts.contains_key(&hc));
+                            if has {
+                                colors_found.insert(hc);
+                            }
+                        }
+                    }
+                }
+            }
+            Some(colors_found.len().u8_count())
+        }
+        CountSource::ZoneTally => {
+            let (player, card_db, filter, om) = (
+                req.player?,
+                req.card_db?,
+                req.filter?,
+                req.orientation_modifiers?,
+            );
+            let zone = per_unit_zone(req.per_unit_type)?;
+            let (cards, is_stage) = per_unit_zone_cards(
+                player, zone, req.state_filter, om, req.host_card_id, filter, true,
+            );
+            Some(count_filtered_with_mods(
+                &cards, card_db, filter, req.heart_colors, is_stage, req.mods,
+            ))
+        }
+        CountSource::ZoneScoreSum => {
+            let (player, card_db, filter, om) = (
+                req.player?,
+                req.card_db?,
+                req.filter?,
+                req.orientation_modifiers?,
+            );
+            let zone = per_unit_zone(req.per_unit_type)?;
+            let (cards, is_stage) = per_unit_zone_cards(
+                player, zone, req.state_filter, om, req.host_card_id, filter, false,
+            );
+            let total: u32 = cards
+                .iter()
+                .copied()
+                .filter(|&cid| filter.matches_with_mods(card_db, cid, is_stage, req.mods))
+                .filter_map(|cid| card_db.get_card(cid).and_then(|c| c.score))
+                .map(u32::from)
+                .sum();
+            // Clamp, not wrap: a wrapped small total would grant fewer blades.
+            Some(total.min(u32::from(u8::MAX)) as u8)
+        }
+        CountSource::RawZoneCount => {
+            let (player, card_db, om) = (req.player?, req.card_db?, req.orientation_modifiers?);
+            let stage_count = |state: Option<&str>| -> u8 {
+                player
+                    .stage
+                    .stage
+                    .iter()
+                    .filter(|&&c| c != -1)
+                    .filter(|&&cid| match state {
+                        Some(s) => {
+                            om.get(&cid).map_or(s == "active", |o| o.as_str() == s)
+                        }
+                        None => true,
+                    })
+                    .count()
+                    .u8_count()
+            };
+            match req.per_unit_type {
+                Some("member") | Some("members") => Some(stage_count(req.state_filter)),
+                Some("hand") | Some("card") => Some(player.hand.cards.len().u8_count()),
+                Some("energy") => Some(player.energy_zone.cards.len().u8_count()),
+                Some("live_card_zone") => Some(player.live_card_zone.cards.len().u8_count()),
+                Some("discard") => Some(player.waitroom.cards.len().u8_count()),
+                Some("under_member") | Some("下") => Some(
+                    player
+                        .stage
+                        .under_cards
+                        .iter()
+                        .map(|sv| sv.len())
+                        .sum::<usize>()
+                        .u8_count(),
+                ),
+                _ => {
+                    let _ = card_db;
+                    None
+                }
+            }
+        }
+        CountSource::MemberWithEnergyUnder => {
+            let (player, card_db) = (req.player?, req.card_db?);
+            match req.per_unit_type {
+                Some("member_with_energy_under") | Some("energy_under_member") => {
+                    Some(
+                        player
+                            .stage
+                            .stage
+                            .iter()
+                            .enumerate()
+                            .filter(|&(_, &cid)| cid != -1)
+                            .filter(|&(_, &cid)| match req.group_names {
+                                Some(groups) if !groups.is_empty() => groups.iter().any(|g| {
+                                    card_matches_group_str(card_db, cid, Some(g.as_str()))
+                                }),
+                                _ => true,
+                            })
+                            .filter(|&(slot, _)| {
+                                player.stage.under_cards.get(slot).is_some_and(|under| {
+                                    under
+                                        .iter()
+                                        .any(|&u| card_db.get_card(u).is_some_and(|c| c.is_energy()))
+                                })
+                            })
+                            .count()
+                            .u8_count(),
+                    )
+                }
+                _ => None,
+            }
+        }
+        CountSource::MovedBatchFiltered { pool, fallback } => {
+            let (card_db, filter) = (req.card_db?, req.filter?);
+            Some(match pool {
+                Some(moved) => count_matching(moved, card_db, filter, false),
+                None => fallback,
+            })
+        }
+        CountSource::RawLen { pool } => pool.map(|p| p.len().u8_count()),
+        CountSource::MovedNonEmpty { pool } => {
+            (!pool.is_empty()).then(|| pool.len().u8_count())
+        }
+        CountSource::LastDiscardScalar => Some(req.last_discard_count),
+        CountSource::LastDrawPositive => {
+            (req.last_draw_count > 0).then_some(req.last_draw_count)
+        }
+        CountSource::One => Some(1),
+        CountSource::Zero => Some(0),
+        CountSource::Scalar(v) => Some(v),
+    }
+}
+
 pub fn calculate_per_unit_multiplier(
     per_unit: bool,
     per_unit_type: Option<&str>,
@@ -85,77 +326,29 @@ pub fn calculate_per_unit_multiplier(
     state_filter: Option<&str>,
     group_names: Option<&[String]>,
 ) -> u8 {
-    if !per_unit {
-        return 1;
-    }
-    let stage_count = |state: Option<&str>| -> u8 {
-        player
-            .stage
-            .stage
-            .iter()
-            .filter(|&&c| c != -1)
-            .filter(|&&cid| match state {
-                Some(s) => orientation_modifiers
-                    .get(&cid)
-                    .map_or(s == "active", |o| o.as_str() == s),
-                None => true,
-            })
-            .count().u8_count()
+    // Unified-resolver wrapper (E10): raw lengths only, no filter exists in
+    // this signature. Divergences preserved: terminal 1, group_names only
+    // in MemberWithEnergyUnder, "discard" = FULL waitroom raw len,
+    // under_member = ALL members raw sum (not host-scoped).
+    let req = PerUnitRequest {
+        per_unit,
+        per_unit_type,
+        player: Some(player),
+        card_db: Some(card_db),
+        orientation_modifiers: Some(orientation_modifiers),
+        state_filter,
+        group_names,
+        ..Default::default()
     };
-    match per_unit_type {
-        Some("member") | Some("members") => stage_count(state_filter),
-        // 「エネルギーカードが下にある『虹ヶ咲』のメンバー1人につき」
-        // (PL!N-bp8-025-L 虹色Passions！): the unit is a MEMBER that HOLDS an
-        // energy card under it — not a member, and not an energy card.
-        //
-        // Both wrong readings were previously expressible and both were tried:
-        // `per_unit_type: "member"` counts every staged member and ignores the
-        // stack entirely, while the `card_type: "energy_card"` filter that came
-        // with it names an ENERGY card while the zone named is the stage, so it
-        // selected nothing. `under_cards` is indexed by stage slot, so the slot
-        // that owns the energy is the member the clause asks about.
-        // `group_names` is applied HERE and nowhere else in this function: the
-        // clause is 「『虹ヶ咲』のメンバー1人につき」, so the group belongs to the
-        // UNIT, not to the cards being drawn. Measured before the fix — a
-        // Liella! member with an energy under it still drew a card, because the
-        // multiplier only asked "is there an energy under this slot".
-        //
-        // Scoped to this unit on purpose: the bare `member` arm below is used by
-        // 29 other cards whose group (if any) is filtered at a different layer,
-        // and changing that here would silently narrow them.
-        Some("member_with_energy_under") | Some("energy_under_member") => player
-            .stage
-            .stage
-            .iter()
-            .enumerate()
-            .filter(|&(_, &cid)| cid != -1)
-            .filter(|&(_, &cid)| match group_names {
-                Some(groups) if !groups.is_empty() => groups
-                    .iter()
-                    .any(|g| card_matches_group_str(card_db, cid, Some(g.as_str()))),
-                _ => true,
-            })
-            .filter(|&(slot, _)| {
-                player.stage.under_cards.get(slot).is_some_and(|under| {
-                    under
-                        .iter()
-                        .any(|&u| card_db.get_card(u).is_some_and(|c| c.is_energy()))
-                })
-            })
-            .count().u8_count(),
-        Some("hand") | Some("card") => player.hand.cards.len().u8_count(),
-        Some("energy") => player.energy_zone.cards.len().u8_count(),
-        Some("live_card_zone") => player.live_card_zone.cards.len().u8_count(),
-        Some("discard") => player.waitroom.cards.len().u8_count(),
-        Some("under_member") | Some("下") => player
-            .stage
-            .under_cards
-            .iter()
-            .map(|sv| sv.len())
-            .sum::<usize>()
-            .u8_count(),
-        _ => 1,
-    }
+    resolve_per_unit(
+        &req,
+        &[
+            CountSource::UnitGate,
+            CountSource::MemberWithEnergyUnder,
+            CountSource::RawZoneCount,
+        ],
+        1,
+    )
 }
 
 /// Resolve per-unit count with optional card type / group / heart color filtering.
@@ -189,44 +382,31 @@ pub fn resolve_per_unit_count_with_mods(
     host_card_id: Option<i16>,
     mods: Option<&crate::core::game_modifiers::GameModifiers>,
 ) -> u8 {
-    if !per_unit {
-        return 1;
-    }
-    // heart_colors: count unique heart colors across matching stage cards
-    if per_unit_type == Some("heart_colors") {
-        let mut colors_found: HashSet<crate::card::HeartColor> = HashSet::default();
-        let stage_cards = zone_cards(player, Zone::Stage.to_str());
-        for &cid in stage_cards {
-            if filter.matches_with_mods(card_db, cid, true, mods) {
-                if let Some(card) = card_db.get_card(cid) {
-                    for color_str in heart_colors {
-                        let hc = parse_heart_color(color_str);
-                        let has = card
-                            .base_heart
-                            .as_ref()
-                            .is_some_and(|bh| bh.hearts.contains_key(&hc))
-                            || card
-                                .need_heart
-                                .as_ref()
-                                .is_some_and(|nh| nh.hearts.contains_key(&hc));
-                        if has {
-                            colors_found.insert(hc);
-                        }
-                    }
-                }
-            }
-        }
-        return colors_found.len().u8_count();
-    }
-
-    let zone = match per_unit_zone(per_unit_type) {
-        Some(z) => z,
-        None => return 1,
+    // Unified-resolver wrapper (E10): UnitGate → HeartColors pseudo-zone →
+    // ZoneTally (host-drop TRUE), terminal 1 on unknown zone. mods=None
+    // (printed cost) at every current caller is deliberate — Q298.
+    let req = PerUnitRequest {
+        per_unit,
+        per_unit_type,
+        player: Some(player),
+        card_db: Some(card_db),
+        filter: Some(filter),
+        heart_colors,
+        state_filter,
+        orientation_modifiers: Some(orientation_modifiers),
+        host_card_id,
+        mods,
+        ..Default::default()
     };
-    let (cards, is_stage) = per_unit_zone_cards(
-        player, zone, state_filter, orientation_modifiers, host_card_id, filter, true,
-    );
-    count_filtered_with_mods(&cards, card_db, filter, heart_colors, is_stage, mods)
+    resolve_per_unit(
+        &req,
+        &[
+            CountSource::UnitGate,
+            CountSource::HeartColors,
+            CountSource::ZoneTally,
+        ],
+        1,
+    )
 }
 
 /// Shared zone + stage-state resolution for the per-unit tally and the
@@ -313,25 +493,20 @@ pub fn resolve_per_unit_score_sum_with_mods(
     host_card_id: Option<i16>,
     mods: Option<&crate::core::game_modifiers::GameModifiers>,
 ) -> u8 {
-    let Some(zone) = per_unit_zone(per_unit_type) else {
-        return 0;
+    // Unified-resolver wrapper (E10): NO UnitGate, terminal 0 on unknown
+    // zone — both preserved divergences vs the tally.
+    let req = PerUnitRequest {
+        per_unit_type,
+        player: Some(player),
+        card_db: Some(card_db),
+        filter: Some(filter),
+        state_filter,
+        orientation_modifiers: Some(orientation_modifiers),
+        host_card_id,
+        mods,
+        ..Default::default()
     };
-    let (cards, is_stage) = per_unit_zone_cards(
-        player, zone, state_filter, orientation_modifiers, host_card_id, filter, false,
-    );
-    let matching: Vec<i16> = cards
-        .iter()
-        .copied()
-        .filter(|&cid| filter.matches_with_mods(card_db, cid, is_stage, mods))
-        .collect();
-    let total: u32 = matching
-        .iter()
-        .filter_map(|&cid| card_db.get_card(cid).and_then(|c| c.score))
-        .map(u32::from)
-        .sum();
-    // A score total across a live's worth of cards cannot overflow u8, but clamp
-    // rather than wrap: a wrapped small number would silently grant fewer blades.
-    total.min(u32::from(u8::MAX)) as u8
+    resolve_per_unit(&req, &[CountSource::ZoneScoreSum], 0)
 }
 
 /// The cards sitting under a member: one member's under-cards when the caller
@@ -404,9 +579,20 @@ pub fn resolve_discard_per_unit_count(
     card_db: &CardDatabase,
     filter: &CardFilter,
 ) -> u8 {
-    if let Some(moved) = recently_moved {
-        count_matching(moved, card_db, filter, false)
-    } else {
-        last_discard_count
-    }
+    // Unified-resolver wrapper (E10): tracked batch filtered, scalar
+    // fallback UNFILTERED (preserve), Some(empty) → 0 via count_matching.
+    let req = PerUnitRequest {
+        card_db: Some(card_db),
+        filter: Some(filter),
+        last_discard_count,
+        ..Default::default()
+    };
+    resolve_per_unit(
+        &req,
+        &[CountSource::MovedBatchFiltered {
+            pool: recently_moved.map(|v| v.as_slice()),
+            fallback: last_discard_count,
+        }],
+        0,
+    )
 }

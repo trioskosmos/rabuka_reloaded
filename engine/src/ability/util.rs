@@ -2152,7 +2152,8 @@ pub use per_unit::{
     resolve_per_unit_count_with_mods, resolve_per_unit_score_sum, resolve_per_unit_score_sum_with_mods,
 };
 pub(crate) use per_unit::{
-    count_filtered, count_filtered_with_mods, moved_member_included_colours, under_member_cards,
+    count_filtered, count_filtered_with_mods, moved_member_included_colours, resolve_per_unit,
+    under_member_cards, CountSource, PerUnitRequest,
 };
 
 /// The revealed cards belonging to one seat, in reveal order.
