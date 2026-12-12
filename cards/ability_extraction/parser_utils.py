@@ -29,6 +29,17 @@ QUOTED_NAME_PATTERN = re.compile(r"「(.+?)」")
 # cost_parser.py cannot drift into disagreeing about the delimiter contract.
 SPLIT_LIMIT = 1
 
+# Duration prefixes (moved from parser.py, P3 extraction — the one place a
+# duration phrase is spelled; parser.py and parser_corpus.py both read it).
+DURATION_PREFIX_MAP = {
+    "ライブ終了時まで": "live_end",
+    "ライブ終了まで": "live_end",
+    "このターンの間": "this_turn",
+    "このライブの間": "live_end",
+    "ターン終了時まで": "this_turn",
+    "そのターンの間": "this_turn",
+}
+
 # ======================================================================
 # HEART ICON VOCABULARY (one definition, used by every heart scan)
 # ======================================================================
@@ -1407,3 +1418,152 @@ class ConditionPattern(_TextRule):
         if self.setter:
             self.setter(text, result)
         return result
+
+# ======================================================================
+# CONDITION/ACTION REALITY PREDICATE + EFFECT BUILDERS (moved from
+# parser.py, P3 extraction — pure functions of dicts + the helpers above)
+# ======================================================================
+def _is_real_condition(cond):
+    """Did a condition actually parse, or did it fall through to `custom`?
+
+    `custom` is the parser's "I did not understand this" result, so every caller
+    that wants a usable condition tests against it. One place says so, instead
+    of each call site re-deriving it.
+    """
+    return bool(cond) and cond.get("type") != "custom"
+
+
+def make_conditional_on_optional(
+    text, optional_action, conditional_action, *, negation=False, **extra
+):
+    """Single constructor for every してもよい/そうしたとき-style container.
+
+    The optionality belongs to the CONTAINER (the player's may-I choice);
+    sub-actions keep their own fields untouched. Extra context (condition,
+    etc.) rides in via **extra so all builders share one shape contract.
+    """
+    node = {
+        "text": text,
+        "action": "conditional_on_optional",
+        "optional_action": optional_action,
+        "conditional_action": conditional_action,
+    }
+    if negation:
+        node["conditional_negation"] = True
+    node.update(extra)
+    return node
+
+
+# Sentinel for "argument not passed" (distinct from None, which several
+# sequential producers legitimately pass through). Defined before the builders
+# that use it as a default.
+_UNSET = object()
+
+
+# The ONE place a `sequential` node is assembled (F2). A `sequential` used to be
+# a bag: 24 producers each decided for themselves which fields ride on the
+# wrapper — target/multiple_targets on one, a hoisted condition on another, a
+# cleared node adopting a child's shape on a third — so the engine had to
+# special-case each producer and nobody could read the shape's contract.
+#
+# The policy, decided once here:
+#
+# * Structural fields are `action` + `actions`. Anything else a producer needs
+#   on the wrapper arrives through `extras` (today: target /
+#   multiple_targets), so "what may a sequential carry" is one readable list.
+# * A `condition` — passed here or already on `result` — gates the WHOLE
+#   sequence and belongs to the PARENT. A leg keeps its own condition when it
+#   gates only that leg. A leg condition IDENTICAL to the parent's is a
+#   duplicate hoist and is dropped: the parent gate already covers every leg,
+#   and carrying both is what made parent and child disagree about ownership
+#   (measured: exactly one card duplicated the gate — PL!SP-pb2-000-DUO ab#1).
+def _dedupe_sequential_leg_conditions(result):
+    """Drop any leg condition that merely re-states the wrapper's own gate.
+
+    This is the F2 parent-condition ownership policy, split out so it can run
+    as a post-pass as well as at build time. A parent condition gates the WHOLE
+    sequence, so a leg carrying the identical gate is a duplicate hoist. It has
+    to run after every per-field propagation: `_try_per_unit` copies the wrapper
+    condition into each leg (to satisfy the per-unit contract) AFTER
+    `make_sequential` has already deduped, which is how `PL!SP-pb2-000-DUO` ab#1
+    ended up with the gate on the parent and both legs.
+    """
+    parent_cond = result.get("condition")
+    actions = result.get("actions")
+    if not isinstance(parent_cond, dict) or not isinstance(actions, list):
+        return result
+    result["actions"] = [
+        {k: v for k, v in leg.items() if not (k == "condition" and v == parent_cond)}
+        if isinstance(leg, dict)
+        else leg
+        for leg in actions
+    ]
+    return result
+
+
+def _dedupe_sequential_leg_conditions_tree(effect):
+    """Apply the parent-condition dedupe to every sequential in a finished tree.
+
+    Field propagation inside handlers (notably `_try_per_unit`) stamps a
+    wrapper's gate onto its legs after the builder ran, so the build-time check
+    alone cannot see it. One walk over the assembled effect closes that window;
+    it is a no-op on every sequential whose legs carry their own distinct gate
+    (the corpus' two-level gates).
+    """
+    if not isinstance(effect, dict):
+        return effect
+    for node in iter_dict_nodes(effect):
+        if node.get("action") == "sequential":
+            _dedupe_sequential_leg_conditions(node)
+    return effect
+
+
+def make_sequential(result, legs, *, condition=_UNSET, extras=None):
+    """Attach the sequential wrapper to `result` in place and return it."""
+    result["action"] = "sequential"
+    result["actions"] = legs
+    if condition is not _UNSET:
+        result["condition"] = condition
+    _dedupe_sequential_leg_conditions(result)
+    if extras:
+        result.update(extras)
+    return result
+
+
+# --- the shared shape of every 「〜もよい。そうしたとき、〜」 offer ----------
+_OPTIONAL_CONSEQUENCE_MARKER = "そうしたとき"
+
+
+def _split_optional_offer(text):
+    """Split 「<optional clause>そうしたとき、<consequence>」.
+
+    Returns (optional_text, consequence_text), or None when `text` is not an
+    optional offer. The leading 「、」 on the consequence is dropped here so no
+    handler has to remember to strip it.
+    """
+    if _OPTIONAL_CONSEQUENCE_MARKER not in text:
+        return None
+    opt_text, _, cons_text = text.partition(_OPTIONAL_CONSEQUENCE_MARKER)
+    return opt_text.strip(), cons_text.strip().lstrip("、")
+
+
+def _count_from_cards(text, default=1):
+    """The card count in `text` (枚/人/つ/個/まで), or `default` when unstated.
+
+    Delegates to `extract_count` so 人-counts are not silently read as the
+    default; a local `(\\d+)枚` regex used to return `default` for them.
+    """
+    n = extract_count(text)
+    return n if n is not None else default
+
+
+def _committed(action):
+    """`action` with the optional flag cleared — what runs on acceptance."""
+    done = dict(action)
+    done["optional"] = False
+    return done
+
+
+def _on_accept(optional_action, consequence):
+    """The sequential that runs when the player accepts the optional offer."""
+    return make_sequential({}, [_committed(optional_action), consequence])

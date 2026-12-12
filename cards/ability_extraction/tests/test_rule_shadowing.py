@@ -129,15 +129,21 @@ def test_declared_rules_are_the_matchers_only():
     """The declared/handler split the shadow check relies on stays as measured.
 
     Handler fallbacks accept EVERY text by design, so counting them as matchers
-    would make the shadow check vacuous (everything overlaps everything). 14
-    declared matcher rules today: 10 structural/declarative matchers plus the
-    four ver.1.09 narrow guards (two exact draw-card phrases and two dynamic
-    change-state limits). A change here means someone added a matcher or
-    converted one to a handler, and the shadow check's scope moved with it.
+    would make the shadow check vacuous (everything overlaps everything). 20
+    declared matcher rules today (recounted 2026-12-13; the pin had drifted
+    at 14 while narrow setters were added): 5 early effect_rule_* matchers
+    (2 draw-card, 3 change-state), 8 structural _set_* singletons (blade
+    conversion ×4, restriction, cannot-play, grant-blade-heart, global
+    modifier), and 7 card-anchored narrow _set_* guards (both-players hand
+    keep/shuffle, both draw-then-discard, waitroom→deck-bottom followup,
+    both-totals score+heart, chosen-member max-heart look, named bottom-mill
+    followup, place-under heart copy). A change here means someone added a
+    matcher or converted one to a handler, and the shadow check's scope
+    moved with it.
     """
     declared = _declared_rules()
     all_rules = P._effect_registry.sorted_handlers()
-    assert len(declared) == 14, f"declared matcher rules changed: {len(declared)}"
+    assert len(declared) == 20, f"declared matcher rules changed: {len(declared)}"
     assert len(all_rules) > len(declared), "handler fallbacks vanished?"
 
 

@@ -150,6 +150,16 @@ from parser_utils import (
     ActionRule,
     ConditionPattern,
     EffectPattern,
+    DURATION_PREFIX_MAP,
+    _is_real_condition,
+    _UNSET,
+    make_sequential,
+    make_conditional_on_optional,
+    _split_optional_offer,
+    _count_from_cards,
+    _committed,
+    _on_accept,
+    _dedupe_sequential_leg_conditions_tree,
 )
 
 from cost_parser import (
@@ -278,14 +288,7 @@ ABILITY_RESOLVE_MARKER = "能力が解決"
 ALTERNATIVE_MARKER = "代わりに"
 
 # ============== DURATION PREFIXES ==============
-DURATION_PREFIX_MAP = {
-    "ライブ終了時まで": "live_end",
-    "ライブ終了まで": "live_end",
-    "このターンの間": "this_turn",
-    "このライブの間": "live_end",
-    "ターン終了時まで": "this_turn",
-    "そのターンの間": "this_turn",
-}
+# DURATION_PREFIX_MAP lives in parser_utils.py (P3 extraction); imported at top.
 
 # ======================================================================
 # HEART ICON VOCABULARY + HELPERS
@@ -308,6 +311,24 @@ from parser_vocab import (
     _uniform_count,
 )
 from parser_validate import _validate_effect, _enrich_effect_type, _validate_semantic
+from parser_corpus import (
+    _fix_chosen_heart_or_look_choice,
+    _fix_cost_moved_live_two_legs,
+    _fix_heart_recolour_changed_gate,
+    _fix_selected_member_superlatives,
+    _fix_selected_vs_self_or_gate,
+)
+from parser_front import (
+    _try_activate_named_then_wait,
+    _try_energy_return_then_draw,
+    _try_energy_under_each_of_two_hosts,
+    _try_opponent_draw_choice,
+    _try_return_member_deploy_same_cost,
+    _try_sacrifice_then_same_area_return,
+    _try_self_live_return_then_discard_then_score,
+    _try_start_ability_lock,
+)
+from parser_front import bind as _bind_front_handlers
 
 # ======================================================================
 # TEXT EXTRACTION & UTILITY HELPERS
@@ -982,14 +1003,7 @@ def _fold_standalone_duration(parts):
     return folded
 
 
-def _is_real_condition(cond):
-    """Did a condition actually parse, or did it fall through to `custom`?
-
-    `custom` is the parser's "I did not understand this" result, so every caller
-    that wants a usable condition tests against it. One place says so, instead
-    of each call site re-deriving it.
-    """
-    return bool(cond) and cond.get("type") != "custom"
+# _is_real_condition lives in parser_utils.py (P3 extraction); imported at top.
 
 
 def _is_real_action(action):
@@ -5216,140 +5230,8 @@ def _try_discard_live_and_member_optional(text):
     )
 
 
-def make_conditional_on_optional(
-    text, optional_action, conditional_action, *, negation=False, **extra
-):
-    """Single constructor for every してもよい/そうしたとき-style container.
-
-    The optionality belongs to the CONTAINER (the player's may-I choice);
-    sub-actions keep their own fields untouched. Extra context (condition,
-    etc.) rides in via **extra so all builders share one shape contract.
-    """
-    node = {
-        "text": text,
-        "action": "conditional_on_optional",
-        "optional_action": optional_action,
-        "conditional_action": conditional_action,
-    }
-    if negation:
-        node["conditional_negation"] = True
-    node.update(extra)
-    return node
-
-
-# Sentinel for "argument not passed" (distinct from None, which several
-# sequential producers legitimately pass through). Defined before the builders
-# that use it as a default.
-_UNSET = object()
-
-
-# The ONE place a `sequential` node is assembled (F2). A `sequential` used to be
-# a bag: 24 producers each decided for themselves which fields ride on the
-# wrapper — target/multiple_targets on one, a hoisted condition on another, a
-# cleared node adopting a child's shape on a third — so the engine had to
-# special-case each producer and nobody could read the shape's contract.
-#
-# The policy, decided once here:
-#
-# * Structural fields are `action` + `actions`. Anything else a producer needs
-#   on the wrapper arrives through `extras` (today: target /
-#   multiple_targets), so "what may a sequential carry" is one readable list.
-# * A `condition` — passed here or already on `result` — gates the WHOLE
-#   sequence and belongs to the PARENT. A leg keeps its own condition when it
-#   gates only that leg. A leg condition IDENTICAL to the parent's is a
-#   duplicate hoist and is dropped: the parent gate already covers every leg,
-#   and carrying both is what made parent and child disagree about ownership
-#   (measured: exactly one card duplicated the gate — PL!SP-pb2-000-DUO ab#1).
-def _dedupe_sequential_leg_conditions(result):
-    """Drop any leg condition that merely re-states the wrapper's own gate.
-
-    This is the F2 parent-condition ownership policy, split out so it can run
-    as a post-pass as well as at build time. A parent condition gates the WHOLE
-    sequence, so a leg carrying the identical gate is a duplicate hoist. It has
-    to run after every per-field propagation: `_try_per_unit` copies the wrapper
-    condition into each leg (to satisfy the per-unit contract) AFTER
-    `make_sequential` has already deduped, which is how `PL!SP-pb2-000-DUO` ab#1
-    ended up with the gate on the parent and both legs.
-    """
-    parent_cond = result.get("condition")
-    actions = result.get("actions")
-    if not isinstance(parent_cond, dict) or not isinstance(actions, list):
-        return result
-    result["actions"] = [
-        {k: v for k, v in leg.items() if not (k == "condition" and v == parent_cond)}
-        if isinstance(leg, dict)
-        else leg
-        for leg in actions
-    ]
-    return result
-
-
-def _dedupe_sequential_leg_conditions_tree(effect):
-    """Apply the parent-condition dedupe to every sequential in a finished tree.
-
-    Field propagation inside handlers (notably `_try_per_unit`) stamps a
-    wrapper's gate onto its legs after the builder ran, so the build-time check
-    alone cannot see it. One walk over the assembled effect closes that window;
-    it is a no-op on every sequential whose legs carry their own distinct gate
-    (the corpus' two-level gates).
-    """
-    if not isinstance(effect, dict):
-        return effect
-    for node in iter_dict_nodes(effect):
-        if node.get("action") == "sequential":
-            _dedupe_sequential_leg_conditions(node)
-    return effect
-
-
-def make_sequential(result, legs, *, condition=_UNSET, extras=None):
-    """Attach the sequential wrapper to `result` in place and return it."""
-    result["action"] = "sequential"
-    result["actions"] = legs
-    if condition is not _UNSET:
-        result["condition"] = condition
-    _dedupe_sequential_leg_conditions(result)
-    if extras:
-        result.update(extras)
-    return result
-
-
-# --- the shared shape of every 「〜もよい。そうしたとき、〜」 offer ----------
-_OPTIONAL_CONSEQUENCE_MARKER = "そうしたとき"
-
-
-def _split_optional_offer(text):
-    """Split 「<optional clause>そうしたとき、<consequence>」.
-
-    Returns (optional_text, consequence_text), or None when `text` is not an
-    optional offer. The leading 「、」 on the consequence is dropped here so no
-    handler has to remember to strip it.
-    """
-    if _OPTIONAL_CONSEQUENCE_MARKER not in text:
-        return None
-    opt_text, _, cons_text = text.partition(_OPTIONAL_CONSEQUENCE_MARKER)
-    return opt_text.strip(), cons_text.strip().lstrip("、")
-
-
-def _count_from_cards(text, default=1):
-    """The card count in `text` (枚/人/つ/個/まで), or `default` when unstated.
-
-    Delegates to `extract_count` so 人-counts are not silently read as the
-    default; a local `(\\d+)枚` regex used to return `default` for them.
-    """
-    n = extract_count(text)
-    return n if n is not None else default
-
-
-def _committed(action):
-    """`action` with the optional flag cleared — what runs on acceptance."""
-    done = dict(action)
-    done["optional"] = False
-    return done
-
-
-def _on_accept(optional_action, consequence):
-    """The sequential that runs when the player accepts the optional offer."""
-    return make_sequential({}, [_committed(optional_action), consequence])
+# Effect builders (make_sequential & friends) live in parser_utils.py
+# (P3 extraction); imported at top.
 
 
 # 「控え室からこのカードを手札に加える」 — the recovery an optional discard buys.
@@ -12487,444 +12369,19 @@ def _try_optional_state_change_consequence(text):
 
 
 # ----------------------------------------------------------------------
-# ver.1.09 / BP08 — three printed abilities the generic rules mis-parsed.
-# Each handler is anchored to its exact printed clause so it cannot steal a
-# neighbouring ability, and emits an encoding the Rust engine executes (or
-# one small documented branch added alongside it).
-# ----------------------------------------------------------------------
-def _try_start_ability_lock(text):
-    """Generic 「…能力は起動できない」 restriction (first user PL!HS-bp8-007-P):
-    「…アクティブ状態の「桂城 泉」がいるかぎり、自分と
-    相手のステージにいるコスト4以下のメンバーの{{kidou.png|起動}}能力は
-    起動できない」.
-
-    The generic rule parsed this as `activate_ability` — literally the OPPOSITE
-    of the printed restriction — and dropped the 「桂城 泉」 character filter,
-    so ANY active member would have satisfied the gate. Encode it as a 常時
-    restriction carrying the character needle; the engine re-evaluates the
-    condition live in `start_ability_activation_suppressed` whenever a 起動
-    action is offered or executed.
-    """
-    if "能力は起動できない" not in text:
-        return None
-    m = re.search(r"コスト(\d+)以下", text)
-    if not m:
-        return None
-    result = {
-        "text": text,
-        "action": "restriction",
-        # A distinct name on purpose: `cannot_activate` is the AUTO-activation
-        # ban owned by the constants path, and `is_action_prohibited` matches
-        # by substring, so reusing it would ban every ability in the game.
-        "restriction_type": "block_start_abilities",
-        "duration": "as_long_as",
-        "conditional": True,
-        "source": "stage",
-        "cost_limit": as_int(m.group(1)),
-        "cost_limit_operator": "<=",
-        "card_type": "member_card",
-        "target": "both",
-    }
-    if "かぎり、" in text:
-        cond_text = text.split("かぎり、", 1)[0].strip() + "かぎり"
-        cond = parse_condition(cond_text)
-        if _is_real_condition(cond):
-            cond = dict(cond)
-            # `squash_name_needles` canonicalises these at generation time so
-            # they match `CardDatabase::get_card_names` (「桂城 泉」→「桂城泉」).
-            names = extract_all_quoted_names(cond_text)
-            if names:
-                cond["characters"] = names
-            result["condition"] = cond
-    return result
+# Front-priority handlers live in parser_front.py (P3 extraction);
+# imported at top and bind()ed just before _EFFECT_FRONT_PRIORITY below.
 
 
-def _try_energy_under_each_of_two_hosts(text):
-    """PL!N-bp8-001-P ab#0: 「このメンバーと…ほかの『虹ヶ咲』のメンバー1人の
-    下に、自分のエネルギー置き場にあるエネルギーをそれぞれ1枚まで置く」.
-
-    The generic `move_cards` parse kept only the stage-member TARGETS and threw
-    away the destination, so no energy ever moved. 「それぞれ1枚まで」 is up to
-    one energy per host (this member + one other matching member); the engine
-    distributes the selected energy across those two hosts.
-    """
-    if "それぞれ1枚まで置く" not in text or "エネルギー" not in text:
-        return None
-    if "下に" not in text:
-        return None
-    groups = re.findall(r"『([^』]+)』", text)
-    return {
-        "text": text,
-        "action": "place_energy_under_member",
-        "source": "energy_zone",
-        "destination": "under_member",
-        "count": 2,
-        "energy_count": 2,
-        "card_type": "energy_card",
-        "target": "self",
-        "optional": True,
-        "max": True,
-        "multiple_targets": True,
-        "group_names": groups,
-    }
-
-
-def _try_energy_return_then_draw(text):
-    """Generic shape (first user PL!N-bp8-001-P ab#1): 「…メンバー1人の下に
-    あるエネルギーカードN枚を、自分のエネルギー置き場にウェイト状態で置いて
-    もよい。そうしたとき、カードをN枚引き、手札をN枚控え室に置く」. Counts
-    are read from the printed text, not pinned to 1.
-
-    The generic parse turned the optional move into a meaningless
-    `comparison_condition` and kept only the draw/discard — the energy never
-    returned and the consequence was unconditional. Reuse the exact
-    `move_cards` shape Burn!! (PL!N-bp7-029-L) uses for an under-member →
-    energy-zone wait return, and gate the draw/discard behind
-    `sequential.conditional` (the same route DIVE! / そうしたとき optionals
-    take).
-    """
-    marker = "そうしたとき、"
-    if marker not in text:
-        return None
-    if "下にあるエネルギーカード" not in text or "ウェイト状態で置いてもよい" not in text:
-        return None
-    offer_text = text.split(marker, 1)[0].strip().rstrip("。")
-    if not offer_text:
-        return None
-    cons_text = text.split(marker, 1)[1]
-    energy_m = re.search(r"エネルギーカード(\d+)枚を", offer_text)
-    energy_count = as_int(energy_m.group(1)) if energy_m else 1
-    draw_m = re.search(r"カードを(\d+)枚引", cons_text)
-    discard_m = re.search(r"手札を(\d+)枚控え室に置く", cons_text)
-    draw_count = as_int(draw_m.group(1)) if draw_m else 1
-    discard_count = as_int(discard_m.group(1)) if discard_m else 1
-    draw_text = f"カードを{draw_count}枚引き"
-    discard_text = f"手札を{discard_count}枚控え室に置く"
-    move = {
-        "text": offer_text,
-        "action": "move_cards",
-        "source": "under_member",
-        "destination": "energy_zone",
-        "count": energy_count,
-        "card_type": "energy_card",
-        "target": "self",
-        "state_change": "wait",
-        "optional": True,
-        "energy_count": energy_count,
-        "target_member": "this_member",
-    }
-    draw = parse_action(draw_text)
-    discard = parse_action(discard_text)
-    if not all(isinstance(leg, dict) for leg in (draw, discard)):
-        return None
-    return make_sequential(
-        {"text": text},
-        [move, dict(draw, text=draw_text), dict(discard, text=discard_text)],
-        extras={"conditional": True},
-    )
-
-
-def _try_activate_named_then_wait(text):
-    """PL!-bp8-020-L: 「自分のステージにいるウェイト状態の「南 ことり」1人を
-    アクティブにする。そうしたとき、相手のステージにいるコスト4以下の
-    メンバー1人をウェイトにする」.
-
-    The generic parse collapsed the printed TWO-STEP into a single
-    `change_state` gated by a characterless `state_condition`: the 南 ことり
-    needle was dropped (so ANY waited member satisfied the gate) and the
-    opponent wait fired even when nothing was activated. Split it into a
-    `sequential` whose first leg activates the named member and whose second
-    leg is the 「そうしたとき」 consequence — the `conditional` route already
-    skips later legs when the prior leg moved or selected nothing
-    (`track_sequential_post_step`).
-    """
-    marker = "。そうしたとき、"
-    if marker not in text:
-        return None
-    first, second = text.split(marker, 1)
-    first = first.strip()
-    second = second.strip()
-    if "をアクティブにする" not in first or "ウェイト状態の「" not in first:
-        return None
-    if "ウェイトにする" not in second:
-        return None
-    activate = parse_action(first)
-    wait = parse_action(second)
-    if not isinstance(activate, dict) or not isinstance(wait, dict):
-        return None
-    if activate.get("action") != "change_state" or wait.get("action") != "change_state":
-        return None
-    # 「メンバー1人」 — without the explicit card type the engine's member-op
-    # path never runs and the activation silently does nothing.
-    activate["card_type"] = "member_card"
-    return make_sequential(
-        {"text": text},
-        [dict(activate, text=first), dict(wait, text=second)],
-        extras={"conditional": True},
-    )
-
-
-def _try_sacrifice_then_same_area_return(text):
-    """PL!HS-bp8-008-P ab#1: 「自分のステージにいるこのメンバー以外の『Edel Note』
-    のメンバー1人を控え室に置く。そうしたとき、自分の控え室から、これにより
-    ステージから控え室に置いたメンバーカードを1枚、そのメンバーがいたエリアに
-    登場させる」.
-
-    BOTH halves are effects, in order: sacrifice a member, then put THAT card back
-    into the area it left. The generic parse demoted the sacrifice to a
-    `group_condition` and kept only the return leg, which made the ability deploy
-    a member straight out of the discard for free — the printed text never allows
-    that, and the hand cost ended up routed onto the stage.
-
-    `preceding_moved` + `same_area` is the engine's existing "the card I just
-    moved, back where it came from" pair (same shape as PL!HS-bp1-002-RM), and
-    `sequential.conditional` makes the second leg wait for the first to actually
-    move something.
-    """
-    marker = "。そうしたとき、"
-    if marker not in text:
-        return None
-    first, second = text.split(marker, 1)
-    first = first.strip()
-    second = second.strip()
-    if "控え室に置く" not in first or "このメンバー以外" not in first:
-        return None
-    if "そのメンバーがいたエリアに登場させる" not in second:
-        return None
-    groups = re.findall(r"『([^』]+)』", first)
-    if not groups:
-        return None
-    return make_sequential(
-        {"text": text},
-        [
-            {
-                "text": first,
-                "action": "move_cards",
-                "source": "stage",
-                "destination": "discard",
-                "count": 1,
-                "card_type": "member_card",
-                "target": "self",
-                "group_names": groups,
-                "exclude_self": True,
-            },
-            {
-                "text": second,
-                "action": "move_cards",
-                "source": "preceding_moved",
-                "destination": "same_area",
-                "count": 1,
-                "card_type": "member_card",
-                "target": "self",
-                # The card this leg returns is BY CONSTRUCTION the one leg 1
-                # moved, so it carries leg 1's group. The filter is not
-                # decoration: `selection.moved_cards` is shared with the cost
-                # phase, and without it the return leg picked the discarded hand
-                # card out of the waitroom instead of the sacrificed member.
-                "group_names": groups,
-            },
-        ],
-        extras={"conditional": True},
-    )
-
-
-# ----------------------------------------------------------------------
-# ver.1.09 / BP08 wave 10 — the 蓮ノ空 lives whose printed clauses the
-# generic rules could not express. Each handler is anchored to an exact
-# phrase; none of them touches a shared rule, so the ~1,093 already-shipped
-# unique abilities keep their encodings.
-# ----------------------------------------------------------------------
-def _try_self_live_return_then_discard_then_score(text):
-    """Generic shape (first user PL!HS-bp8-017-L Bloom the smile, Bloom the dream!):
-
-    > 自分のライブカード置き場にカードが2枚以上あり、かつ『蓮ノ空』のみの場合、
-    > このカードを手札に戻し、手札を1枚控え室に置く。そうしたとき、
-    > 自分のライブカード置き場にあるカード1枚のスコアを＋１し、
-    > 必要ハートを heart00 x2 増やす。
-
-    「このカードを手札に戻し」 has no standalone rule at all, so the generic
-    `_try_conditional` recursively demoted the two printed moves to a bogus
-    `comparison_condition` and kept only the score/hearts payoff — meaning the
-    live card never left the live zone, no hand card was discarded, and the
-    payoff was free. Cheer Mode (PL!N-bp7-030-L ab#1) already ships the exact
-    wire shape for live_card_zone→hand followed by hand→discard; reuse it
-    verbatim and gate the payoff behind `sequential.conditional`, the same
-    「そうしたとき」 route the other BP08 two-step handlers take.
-    """
-    discard_m = re.search(r"このカードを手札に戻し、手札を(\d+)枚控え室に置く", text)
-    if not discard_m:
-        return None
-    discard_count = as_int(discard_m.group(1))
-    if not re.search(r"ライブカード置き場にカードが(\d+)枚以上", text):
-        return None
-    cond_text, sep, rest = text.partition("場合、")
-    if not sep or not cond_text or not rest:
-        return None
-    first, sep2, payoff_text = rest.partition("。そうしたとき、")
-    if not sep2 or not first or not payoff_text:
-        return None
-    # `partition("場合、")` eats both characters of the marker; put `場合` back
-    # so `parse_condition` still sees 「のみの場合」 and emits `all_members`.
-    cond = parse_condition(cond_text.strip() + "場合")
-    if not isinstance(cond, dict) or cond.get("type") != "compound":
-        return None
-    # `_try_conditional` hoisted these onto the group leg and the parent; keep
-    # them so the 「『蓮ノ空』のみ」 gate still watches the LIVE zone, not the stage.
-    for sub in cond.get("conditions", []):
-        if sub.get("type") == "group_condition":
-            sub.setdefault("location", "live_card_zone")
-            sub.setdefault("target", "self")
-    groups = re.findall(r"『([^』]+)』", cond_text)
-    if groups:
-        cond.setdefault("group_names", [groups[0]])
-    payoff = parse_effect(payoff_text.strip())
-    if not isinstance(payoff, dict) or payoff.get("action") != "sequential":
-        return None
-    # The heart0 icons ARE the printed value. The tree post-pass derives it
-    # from the parent text, but pin it here too so this node is correct on its own.
-    heart_value = payoff_text.count("heart_00")
-    if heart_value:
-        for leg in payoff.get("actions", []):
-            if leg.get("action") == "modify_required_hearts":
-                leg.setdefault("value", heart_value)
-    return make_sequential(
-        {"text": text, "condition": cond},
-        [
-            {
-                "text": "このカードを手札に戻し",
-                "source": "live_card_zone",
-                "destination": "hand",
-                "card_type": "live_card",
-                "action": "move_cards",
-                "self_target": True,
-                "count": 1,
-            },
-            {
-                "text": f"手札を{discard_count}枚控え室に置く",
-                "source": "hand",
-                "destination": "discard",
-                "count": discard_count,
-                "action": "move_cards",
-                "card_type": "card",
-            },
-            payoff,
-        ],
-        extras={"conditional": True},
-    )
-
-
-def _try_opponent_draw_choice(text):
-    """Generic 「相手がカードをN枚引くことを選んでもよい」 shape (first user
-    PL!HS-bp8-022-L トモダチになれる場所 ab#0).
-
-    > 自分は、相手がカードを1枚引くことを選んでもよい。そうしたとき、
-    > ライブ終了時まで、自分のステージにいるコスト10以上の『みらくらぱーく！』
-    > のメンバー1人は、heart01を得る。
-
-    The generic parse invented a `comparison_condition {count:1, operator:">="}`
-    and dropped the opponent draw entirely, so the heart was free. 「選んでもよい」
-    is a real Pay/Skip choice, so use the `conditional_on_optional` container
-    (the Like a Treasure / PL!N-bp7-031-L shape) with the committed draw as the
-    first step of the accepted branch. The opponent-draw wire is copied from
-    HOT PASSION!! (PL!SP-bp5-027-L).
-    """
-    _m = re.search(r"相手がカードを(\d+)枚引くことを選んでもよい", text)
-    if not _m:
-        return None
-    split = _split_optional_offer(text)
-    if split is None:
-        return None
-    opt_text, cons_text = split
-    if not cons_text:
-        return None
-    consequence = parse_effect(cons_text)
-    if not isinstance(consequence, dict) or consequence.get("action") != "gain_resource":
-        return None
-    draw = {
-        "text": opt_text,
-        "count": as_int(_m.group(1)),
-        "action": "draw_card",
-        "source": "deck",
-        "destination": "hand",
-        "target": "opponent",
-        "action_by": "opponent",
-        "optional": True,
-    }
-    return make_conditional_on_optional(text, draw, _on_accept(draw, consequence))
-
-
-def _try_return_member_deploy_same_cost(text):
-    """Generic shape (first user PL!HS-bp8-021-L みらくりえーしょん):
-
-    > 自分のステージにいる『みらくらぱーく！』のメンバー1人を手札に戻してもよい。
-    > そうしたとき、自分の手札から、これにより手札に戻したメンバーと同じコストを
-    > 持つ『みらくらぱーく！』のメンバーカード1枚を、自分のステージのメンバーの
-    > いないエリアに登場させる。これにより登場したメンバーの登場能力は発動しない。
-
-    The generic parse turned the optional return into a `group_condition`, read
-    「登場させる」 as a hand→hand no-op, and left the debut ban as a leg that only
-    logged. Three printed facts are restored: the may-return choice, the SAME
-    cost as the returned member (津島善子's `cost_reference: previous_moved_card`
-    + `=`, with offset 0), and the empty-area deployment. The debut ban rides on
-    the container as `suppress_debut_ability`, which `fire_debut_side_effects`
-    reads before enqueuing the placed member's 登場 abilities.
-    """
-    if "手札に戻してもよい" not in text or "同じコストを持つ" not in text:
-        return None
-    if "メンバーのいないエリアに登場させる" not in text:
-        return None
-    split = _split_optional_offer(text)
-    if split is None:
-        return None
-    opt_text, cons_text = split
-    deploy_text, sep, suppress_text = cons_text.partition("。これにより登場した")
-    if not deploy_text:
-        return None
-    groups = re.findall(r"『([^』]+)』", opt_text)
-    if not groups:
-        return None
-    return_m = re.search(r"メンバー(\d+)人", opt_text)
-    return_count = as_int(return_m.group(1)) if return_m else 1
-    deploy_m = re.search(r"メンバーカード(\d+)枚を", deploy_text)
-    deploy_count = as_int(deploy_m.group(1)) if deploy_m else 1
-    return_move = {
-        "text": opt_text,
-        "source": "stage",
-        "destination": "hand",
-        "count": return_count,
-        "card_type": "member_card",
-        "target": "self",
-        "group_names": groups,
-        "optional": True,
-        "action": "move_cards",
-    }
-    deploy = {
-        "text": deploy_text.strip().rstrip("。"),
-        "source": "hand",
-        "destination": "empty_area",
-        "count": deploy_count,
-        "card_type": "member_card",
-        "target": "self",
-        "group_names": groups,
-        "action": "move_cards",
-        "cost_reference": "previous_moved_card",
-        "cost_offset": 0,
-        "cost_limit_operator": "=",
-    }
-    # The debut ban is optional: a same-shape card without the printed
-    # 「これにより登場した…発動しない」 suffix deploys with debuts live.
-    legs = [_committed(return_move), deploy]
-    has_suppress = False
-    if sep:
-        suppress = parse_action("これにより登場した" + suppress_text)
-        if isinstance(suppress, dict) and suppress.get("action") == "suppress_ability_trigger":
-            suppress["group_names"] = groups
-            legs.append(suppress)
-            has_suppress = True
-    on_accept = make_sequential({}, legs)
-    extra = {"suppress_debut_ability": True} if has_suppress else {}
-    return make_conditional_on_optional(text, return_move, on_accept, **extra)
-
+# P3: inject parser.py's recursive entry points into the extracted
+# front-priority handlers (they live in parser_front.py, a leaf module
+# imported at top — before parse_action/parse_condition/parse_effect exist).
+_bind_front_handlers(
+    parse_action_fn=parse_action,
+    parse_condition_fn=parse_condition,
+    parse_effect_fn=parse_effect,
+    is_real_condition_fn=_is_real_condition,
+)
 
 # P4: named priority bands. Registration priority = band base + 10*index,
 # so inserting a rule renumbers only its own band (and not even that, if
@@ -17298,396 +16755,8 @@ def _fix_conditional_on_result_pass(ability, eff, t):
     _fix_conditional_on_result(eff, t)
 
 
-# The post-parse correction pass, in EXECUTION ORDER — the order is part of the
-# contract, not an implementation detail. Each entry rewrites one ability's
-# parsed dict in place; `_fix_conditional_on_result` and `_propagate_context`
-# sit mid-pass because later entries read the structure they produce, and the
-# COR split is why _fix_dollchestra_primary_split has to follow the first of
-# them. Every entry must be safe to run on a corpus that was already fully
-# parsed, so an ability that no entry matches comes out unchanged.
-#
-# A new correction goes HERE as a named `_fix_*` above, never inline in the
-# caller — that is the only way the order stays readable in one place.
-def _fix_selected_vs_self_or_gate(ability, eff, t):
-    """D22 — PL!N-bp3-011-P/R ミア・テイラー's two gain legs.
-
-    1. The third leg prints TWO alternative gates in one clause:
-       「それぞれのメンバーのコストが同じ場合、元々の{{icon_blade.png|ブレード}}
-       の数が同じ場合についても同じことを行う」. The conditional splitter reads
-       the FIRST 場合 as the leg's gate, so the leg carried only the cost
-       comparison and the blade alternative was dropped — a member with an equal
-       printed blade but a different cost would gain nothing. The printed
-       「A場合、B場合についても」 is an OR, so wrap the two property comparisons
-       in one or_condition (the shape the corpus uses for two-alternative gates).
-
-    2. Both legs grant 「ブレードを得る」 to THIS member (「このメンバーが持つ
-       ハート」, 「このメンバー」), but the legs carried no target, so the engine
-       credited the blade to the SELECTED opponent member. The comparison being
-       about the chosen card does not make it the gain's recipient: mark the
-       legs self-targeted, which is what the printed subject says.
-    """
-    # Scope: THIS card's shape only. The printed subject of its gains is
-    # 「このメンバー」 — but other cards use reference_card conditions whose gain
-    # belongs to the SELECTED card (PL!N-bp4-010-R＋ 三船栞子: 「そのカードと
-    # 同じカード名…heart04を得る」 grants to the chosen live card), and
-    # self-targeting those breaks them. The gate-1 clause is unique to this card
-    # in the corpus, so it identifies the shape unambiguously.
-    if "そのメンバーが持つハートと、このメンバーが持つハート" not in (
-        ability.get("triggerless_text") or ""
-    ):
-        return
-    for node in iter_dict_nodes(eff):
-        cond = node.get("condition")
-        if not isinstance(cond, dict):
-            continue
-        references_selected = cond.get("reference_card") == "previous_selected" or any(
-            isinstance(sub, dict) and sub.get("reference_card") == "previous_selected"
-            for sub in (cond.get("conditions") or [])
-        )
-        if not references_selected:
-            continue
-        # (2) the gain's recipient is this member, not the chosen one.
-        node.setdefault("target", "self")
-        node.setdefault("self_target", True)
-        blade_m = re.search(r"(元々の.+?の数が同じ場合)", node.get("text") or "")
-        if (
-            cond.get("type") == "comparison_condition"
-            and cond.get("comparison_type") == "cost"
-            and blade_m
-        ):
-            # (1) fold the dropped blade alternative into the gate. The
-            # clause text is read from the leg's own printed text.
-            blade_cond = {
-                "text": blade_m.group(1),
-                "type": "comparison_condition",
-                "comparison_type": "blade",
-                "comparison_target": "self",
-                "reference_card": "previous_selected",
-                "operator": "=",
-                "original_value": True,
-            }
-            node["condition"] = {
-                "type": "or_condition",
-                "operator": "or",
-                "text": node.get("text"),
-                "conditions": [cond, blade_cond],
-            }
-
-
-# ---------------------------------------------------------------------------
-# Wave 11 — printed clauses whose generic encoding is plausible but wrong.
-# Every handler is anchored to its exact printed text and registered narrowest
-# first; none of them invents a new wire type (see BP08_STATUS.md §2.1g).
-# ---------------------------------------------------------------------------
-
-
-def _fix_chosen_heart_or_look_choice(ability, eff, t):
-    """Generic shape (first user 安養寺姫芽 PL!HS-bp8-006): 「以下から1つを
-    選ぶ」 with a chosen-heart bullet and a look-and-reorder bullet — two
-    mutually exclusive options.
-
-    The generic parse merged the heart-pick into the look-and-reorder leg as
-    a stray ``heart_colors`` list, so the player never chose and both halves
-    ran at once. Emit the shipped ``choice`` wire: a select→gain option and
-    the original look_and_select option. Colours, gain sentence, count and
-    duration are read from the printed text / the stray field the generic
-    parse already produced, not pinned to one card.
-    """
-    text = t or ""
-    if "以下から1つを選ぶ" not in text or "好きな枚数を好きな順番でデッキの上に置き" not in text:
-        return
-    if not isinstance(eff, dict) or eff.get("action") != "look_and_select":
-        return
-    heart_colors = eff.get("heart_colors") or []
-    if not heart_colors:
-        return
-    joined = "か".join(heart_colors)
-    select_text = f"{joined}のうち、1つを選ぶ"
-    gain_m = re.search(r"[^。・]*選んだハートを[^。・]*得る", text)
-    gain_text = gain_m.group(0) if gain_m else "選んだハートを1つ得る"
-    count_m = re.search(r"選んだハートを(\d+)つ得る", normalize_fullwidth_digits(gain_text))
-    gain_count = as_int(count_m.group(1)) if count_m else 1
-    duration = next(
-        (v for k, v in DURATION_PREFIX_MAP.items() if gain_text.startswith(k)),
-        "live_end",
-    )
-    heart_option = {
-        "action": "sequential",
-        "text": f"{select_text}。{gain_text}",
-        "actions": [
-            {
-                "action": "select",
-                "count": 1,
-                "heart_colors": heart_colors,
-                "text": select_text,
-            },
-            {
-                "action": "gain_resource",
-                "resource": "heart",
-                "count": gain_count,
-                "duration": duration,
-                "text": gain_text,
-            },
-        ],
-    }
-    look_option = {k: v for k, v in eff.items() if k != "heart_colors"}
-    eff.clear()
-    eff["action"] = "choice"
-    eff["count"] = 1
-    eff["text"] = "以下から1つを選ぶ"
-    eff["options"] = [heart_option, look_option]
-
-
-def _fix_cost_moved_live_two_legs(ability, eff, t):
-    """Generic shape (first user 天王寺璃奈 PL!N-bp8-009): 「これにより…
-    ライブカードの場合」 gates leg 1, then leg 2.
-
-    The generic parse kept only ONE move (discard → live zone) with a
-    discard-wide ``location_condition``. The printed text needs: check the
-    card MOVED BY THE COST, move a score≤N <group> live from the LIVE zone
-    to the deck top, and only 「そうしたとき」 put a discard live face-up
-    into the live zone. All three shapes already exist in the corpus. Leg
-    texts, thresholds, group and counts are read from the printed text.
-    """
-    text = t or ""
-    if "デッキの一番下のカードを控え室に置いてもよい" not in text:
-        return
-    if "ライブカード1枚をデッキの一番上に置く" not in text:
-        return
-    if not isinstance(eff, dict) or eff.get("action") != "move_cards":
-        return
-    cond = eff.get("condition") or {}
-    if cond.get("type") != "location_condition":
-        return
-    body = text.split("：", 1)[1] if "：" in text else text
-    cond_part, sep, rest = body.partition("場合、")
-    if not sep:
-        return
-    cond_clause = cond_part + "場合"
-    first_raw, sep2, second_body = rest.partition("。そうしたとき、")
-    if not sep2 or not first_raw:
-        return
-    first_text = normalize_fullwidth_digits(first_raw)
-    second_text = normalize_fullwidth_digits(
-        ("そうしたとき、" + second_body).strip().rstrip("。")
-    )
-    score_m = re.search(r"スコア(\d+)以下", first_text)
-    groups = re.findall(r"『([^』]+)』", first_text)
-    if not score_m or not groups:
-        return
-    count_m = re.search(r"ライブカード(\d+)枚を", first_text)
-    first_count = as_int(count_m.group(1)) if count_m else 1
-    second_m = re.search(r"ライブカード(\d+)枚を", second_text)
-    second_count = as_int(second_m.group(1)) if second_m else 1
-    type_m = re.search(r"カードが(\S+?)の場合", cond_clause)
-    cond_card_type = {"ライブカード": "live_card", "メンバーカード": "member_card"}.get(
-        type_m.group(1) if type_m else "", "live_card"
-    )
-    first = {
-        "action": "move_cards",
-        "text": first_text,
-        "source": "live_card_zone",
-        "destination": "deck_top",
-        "count": first_count,
-        "card_type": "live_card",
-        "target": "self",
-        "cost_limit": as_int(score_m.group(1)),
-        "cost_limit_operator": "<=",
-        "group_names": [groups[0]],
-        "condition": {
-            "type": "card_count_condition",
-            "card_type": cond_card_type,
-            "count": 1,
-            "operator": ">=",
-            "source": "preceding_moved",
-            "text": cond_clause,
-        },
-    }
-    second = {
-        "action": "move_cards",
-        "text": second_text,
-        "source": "discard",
-        "destination": "live_card_zone",
-        "count": second_count,
-        "card_type": "live_card",
-        "target": "self",
-        "conditional": True,
-    }
-    # 「デッキの一番下のカードを…置いてもよい」 is singular. The generic cost
-    # parse emitted no `count`, and `execute_move_cards` treats an absent count
-    # as ZERO, so accepting the gate charged nothing and the 「これにより…」
-    # check saw an empty preceding_moved set.
-    cost = ability.get("cost")
-    if isinstance(cost, dict) and cost.get("source") == "deck_bottom":
-        cost["count"] = 1
-    eff.clear()
-    eff["action"] = "sequential"
-    # Wrapper text keeps the corpus's condensed-summary form: the extracted
-    # gate clause followed by the two leg destinations in plain words.
-    eff["text"] = (
-        f"{cond_clause}、ライブカード置き場のライブカードをデッキの上に置く。"
-        "そうしたとき、控え室のライブカードをライブカード置き場に置く"
-    )
-    eff["actions"] = [first, second]
-
-
-def _fix_selected_member_superlatives(ability, eff, t):
-    """Generic shape (first user にこぷり♡女子道 PL!-bp8-025-L): three
-    superlatives over the SELECTED named member.
-
-    The generic parser turned the first clause into an anonymous
-    ``location_condition`` asking whether ANY stage member exists, and the
-    blade/cost clauses into ``comparison_condition{count:1}`` +
-    ``gain_resource blade``. Printed: the chosen member must strictly beat
-    every other member on BOTH stages on hearts, then blades, then cost,
-    granting +N score for each (N read from the printed text). The wire
-    already carries ``heart_greater_than_all`` / ``blade_greater_than_all``
-    / ``cost_greater_than_all``; rebuild the three legs on those flags.
-    """
-    text = t or ""
-    if "ほかのすべてのメンバーより多くのハートを持つ場合" not in text:
-        return
-    if "コストが高い場合についても同じことを行う" not in text:
-        return
-    if not isinstance(eff, dict) or eff.get("action") != "sequential":
-        return
-    actions = eff.get("actions") or []
-    if not actions or not isinstance(actions[0], dict):
-        return
-    first = actions[0]
-    if first.get("action") != "sequential" or not (first.get("actions") or []):
-        return
-    select = first["actions"][0]
-    if not isinstance(select, dict) or select.get("action") != "select":
-        return
-    quoted = select.get("quoted_text") or {}
-    characters = select.get("characters") or []
-    name = characters[0] if characters else quoted.get("text")
-    if not name:
-        name_m = re.search(r"「([^」]+)」1人を選ぶ", text)
-        name = name_m.group(1) if name_m else ""
-    if not name:
-        return
-    value_m = re.search(r"スコアを\+(\d+)する", normalize_fullwidth_digits(text))
-    score_value = as_int(value_m.group(1)) if value_m else 1
-
-    def gate(flag, clause):
-        return {
-            "text": clause,
-            "type": "comparison_condition",
-            "location": "stage",
-            "card_type": "member_card",
-            "target": "both",
-            "scope": "both",
-            "operator": ">",
-            "exclude_self": True,
-            "all": True,
-            flag: True,
-        }
-
-    def score(cond, clause):
-        return {
-            "text": clause,
-            "condition": cond,
-            "action": "modify_score",
-            "value": score_value,
-            "operation": "add",
-            "self_target": True,
-            "all": True,
-        }
-
-    hearts = f"自分のステージにいる「{name}」1人を選ぶ。自分と相手のステージの中で、そのメンバーが、ほかのすべてのメンバーより多くのハートを持つ場合"
-    blades = "多くのブレードを持つ場合"
-    costs = "コストが高い場合"
-    eff["actions"] = [
-        {
-            "action": "sequential",
-            "text": hearts,
-            "actions": [
-                select,
-                score(gate("heart_greater_than_all", hearts), hearts),
-            ],
-            "exclude_self": True,
-            "all": True,
-        },
-        score(gate("blade_greater_than_all", blades), blades),
-        score(gate("cost_greater_than_all", costs), costs),
-    ]
-    eff["text"] = f"{hearts}。その後、{blades}、{costs}についても同じことを行う"
-
-
-def _fix_heart_recolour_changed_gate(ability, eff, t):
-    """Generic shape (first user Solitude Rain PL!N-bp8-026-L): a
-    SOURCE-selective heart recolour plus a changed-heart gate.
-
-    The generic parser left the primary_effect as a bare `select` carrying the
-    colours, and the 「Nつ以上のハートが<dst>になった」 condition counted the
-    hearts ALREADY <dst>. Rebuild the primary as select → transform, and tag
-    the follow-up condition to count hearts changed by that transform.
-    Source/destination colours, threshold, duration and score value are all
-    read from the printed text.
-    """
-    text = t or ""
-    dst_m = re.search(r"すべて\{\{heart_\d+\.png\|(heart\d+)\}\}になる", text)
-    gate_m = re.search(r"(\d+)つ以上のハートが\{\{heart_\d+\.png\|(heart\d+)\}\}になった場合", text)
-    if not dst_m or not gate_m:
-        return
-    dst_color = dst_m.group(1)
-    threshold = as_int(gate_m.group(1))
-    src_m = re.search(r"持つ(.+?)は、すべて", text)
-    if not src_m:
-        return
-    src_colors = re.findall(r"\{\{heart_\d+\.png\|(heart\d+)\}\}", src_m.group(1))
-    if not src_colors:
-        return
-    prefix_m = re.search(r"([^。]*?)、そのメンバーが持つ", text)
-    duration_prefix = prefix_m.group(1) if prefix_m else ""
-    duration = DURATION_PREFIX_MAP.get(duration_prefix, "live_end")
-    value_m = re.search(r"スコアを\+(\d+)する", normalize_fullwidth_digits(text))
-    score_value = as_int(value_m.group(1)) if value_m else 1
-    if not isinstance(eff, dict) or eff.get("action") != "conditional_on_result":
-        return
-    primary = eff.get("primary_effect")
-    followup = eff.get("followup_action")
-    if not isinstance(primary, dict) or primary.get("action") != "select":
-        return
-    if not isinstance(followup, dict) or followup.get("action") != "modify_score":
-        return
-
-    joined_src = "と".join(src_colors)
-    gate_clause = f"これにより{threshold}つ以上のハートが{dst_color}になった場合"
-    transform = {
-        "text": f"{duration_prefix}、そのメンバーが持つ{joined_src}は、すべて{dst_color}になる",
-        "action": "transform_heart_colors",
-        "heart_colors": src_colors,
-        "heart_color": dst_color,
-        "target": "self",
-        "duration": duration,
-    }
-    # NOT conditional_on_result: that compound drops `primary_effect` when a
-    # select inside it suspends for a choice, so the recolour would never run.
-    # A plain sequential resumes cleanly and evaluates the score gate after
-    # the transform has recorded the changed-heart count.
-    score = {
-        "text": f"{gate_clause}、このカードのスコアを+{score_value}する",
-        "action": "modify_score",
-        "value": score_value,
-        "operation": "add",
-        "self_target": True,
-        "condition": {
-            "text": gate_clause,
-            "type": "comparison_condition",
-            "heart_colors": [dst_color],
-            "count": threshold,
-            "operator": ">=",
-            "changed_hearts_from_recolour": True,
-            "target": "self",
-        },
-    }
-    eff.clear()
-    eff["action"] = "sequential"
-    eff["text"] = t
-    eff["actions"] = [primary, transform, score]
+# Corpus-repair passes live in parser_corpus.py (P3 extraction);
+# imported at top. Execution-order contract: see _CORPUS_FIXES below.
 
 
 _CORPUS_FIXES = (
@@ -18165,49 +17234,18 @@ def _merge_parenthetical(target, parenthetical):
 
 def _list_rules() -> None:
     """Dump every registered rule across all four parse layers. Useful for
-    seeing the whole phrase → shape mapping at once."""
-    from parser_rules import _ACTION_RULES  # deferred circular import (see parse_action)
-    sep = "=" * 80
-    print(sep)
-    print("ACTION RULES  (_ACTION_RULES — first match wins, so LIST ORDER is the priority)")
-    print(sep)
-    for i, entry in enumerate(_ACTION_RULES):
-        desc = (
-            f"name={entry.name!r} match={entry.match!r} "
-            f"match_any={entry.match_any} action={entry.action!r}"
-        )
-        print(f"  {i:3}  {desc}")
-    print(sep)
-    print("COST HANDLERS  (_COST_HANDLERS — order = priority)")
-    print(sep)
-    for i, h in enumerate(_COST_HANDLERS):
-        print(f"  {i:3}  {getattr(h, '__name__', h)}")
-    print(sep)
-    print("EFFECT RULES  (_effect_registry — EFFECTIVE dispatch order, first match wins)")
-    print(sep)
-    for i, (_p, name, _r) in enumerate(_effect_registry.sorted_handlers()):
-        rule = _r
-        detail = (
-            f"match={getattr(rule, 'match', None)!r} "
-            f"match_any={getattr(rule, 'match_any', None)} "
-            f"action={getattr(rule, 'action', None)!r}"
-        )
-        print(f"  {i:3}  {name:34} {detail}")
-    print(sep)
-    print("CONDITION RULES  (_condition_registry — EFFECTIVE dispatch order, first match wins)")
-    print(sep)
-    for i, (_p, name, rule) in enumerate(_condition_registry.sorted_handlers()):
-        print(
-            f"  {i:3}  {name:34} tier={getattr(rule, 'tier', 0)} "
-            f"{getattr(getattr(rule, 'handler', None), '__name__', rule)}"
-        )
+    seeing the whole phrase → shape mapping at once. (Body in
+    parser_reports.py, P3 extraction; registries passed explicitly.)"""
+    from parser_reports import list_rules
+
+    list_rules(_COST_HANDLERS, _effect_registry, _condition_registry)
 
 
 # NOTE (P3): `_ACTION_RULES` is imported lazily inside `parse_action` /
-# `_list_rules` (call time), not at module top or bottom. parser_rules
-# imports helpers from this module at its top, so any module-level import
-# here either fails (top: names not yet defined) or imposes a fragile
-# bottom-of-file ordering covenant (the old arrangement).
+# `parser_reports.list_rules` (call time), not at module top or bottom.
+# parser_rules imports helpers from this module at its top, so any
+# module-level import here either fails (top: names not yet defined) or
+# imposes a fragile bottom-of-file ordering covenant (the old arrangement).
 
 if __name__ == "__main__":
     if "--list-rules" in sys.argv:

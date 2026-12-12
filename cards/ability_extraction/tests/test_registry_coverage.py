@@ -19,8 +19,10 @@ from parser import (
     parse_ability,
     _effect_registry,
     _condition_registry,
-    _ACTION_RULES,
 )
+# _ACTION_RULES lives in parser_rules (parser.py imports it lazily at call
+# time to dodge the circular import); importing it from parser fails.
+from parser_rules import _ACTION_RULES
 
 CORPUS_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "abilities.json"
@@ -93,6 +95,15 @@ def test_all_effect_rules_triggered():
     # Dedupe while preserving order so each rule is tested against every
     # distinct input form it might see in production.
     all_inputs = list(dict.fromkeys(texts + effect_texts))
+    # Clause-anchored rules (condition regexes starting ^) only fire after
+    # the conditional-sequential handler strips the outer 「…場合、」 prefix
+    # and recurses on the tail — feed those tails as inputs too, mirroring
+    # production dispatch (idx302/1051/1052 setters read as dead otherwise).
+    all_inputs = list(
+        dict.fromkeys(
+            all_inputs + [t.split("場合、", 1)[1] for t in all_inputs if "場合、" in t]
+        )
+    )
 
     triggered = set()
     for t in all_inputs:
