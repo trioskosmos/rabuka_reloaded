@@ -51,6 +51,249 @@ enum PlayTimeReduction {
 }
 
 impl super::TurnEngine {
+    /// Flatten the (card, colour) need-heart modifier table into one sorted
+    /// list. Both levels are `HashMap`s, so the raw iteration order is
+    /// arbitrary; the consumer dedups `(card_id, color)` first-wins and
+    /// resolves conflicting `set` values the same way, so sorting makes the
+    /// survivor a function of the card data, not iterator order.
+    fn flatten_need_heart_modifiers(
+        game_state: &GameState,
+    ) -> Vec<(
+        i16,
+        crate::card::HeartColor,
+        crate::core::game_modifiers::ModifierEntry,
+    )> {
+        let mut nhm_flat: Vec<(
+            i16,
+            crate::card::HeartColor,
+            crate::core::game_modifiers::ModifierEntry,
+        )> = game_state
+            .mods
+            .need_heart_modifiers
+            .iter()
+            .flat_map(|(&card_id, colors)| {
+                colors
+                    .iter()
+                    .map(move |(&color, entry)| (card_id, color, *entry))
+            })
+            .collect();
+        nhm_flat.sort_by_key(|(card_id, color, _)| (*card_id, color.index(), color.as_str()));
+        nhm_flat
+    }
+
+    /// Snapshot the initial yell reveals (and their owners, E9) BEFORE auto
+    /// abilities fire, since re-yell abilities may discard them (clearing
+    /// `revealed_cards`). No-op when a snapshot already exists.
+    fn snapshot_initial_yell_reveals(game_state: &mut GameState) {
+        if game_state.initial_yell_revealed_cards.is_empty() {
+            game_state.initial_yell_revealed_cards = game_state.revealed_cards.clone();
+            // E9: snapshot owners alongside (meta is index-aligned;
+            // pad defensively if a legacy path pushed without meta).
+            let mut owners: SmallVec<[Option<u8>; 8]> = game_state
+                .revealed_card_meta
+                .iter()
+                .map(|m| m.owner)
+                .collect();
+            if owners.len() != game_state.initial_yell_revealed_cards.len() {
+                log::debug!(
+                    "[YELL_SNAPSHOT] owner meta len={} != revealed len={}; padding/truncating",
+                    owners.len(),
+                    game_state.initial_yell_revealed_cards.len()
+                );
+                owners.resize(game_state.initial_yell_revealed_cards.len(), None);
+            }
+            game_state.initial_yell_revealed_card_owners = owners;
+        }
+    }
+
+    /// Apply any re-yell (replace) or additional yell (append) tallies stashed
+    /// by `execute_perform_yell` during the 8.3.14 window (rules 8.3.13.1 /
+    /// 8.3.14). A rebuild recorded for ANOTHER performer is put back.
+    fn apply_pending_reyell_rebuild(
+        game_state: &mut GameState,
+        performer_id: &str,
+        yell_data: &mut crate::types::LivePerformanceData,
+    ) {
+        let rebuild_for_this_performer = game_state
+            .pending_reyell_rebuild
+            .as_ref()
+            .is_some_and(|rb| rb.owner == performer_id);
+        if let Some(rebuilt) = game_state.pending_reyell_rebuild.take() {
+            if !rebuild_for_this_performer {
+                game_state.pending_reyell_rebuild = Some(rebuilt);
+            } else {
+                log::debug!(
+                    "[REYELL_APPLY] performer={} replace={} n={} cards={:?} note_icons={}",
+                    performer_id,
+                    rebuilt.replace,
+                    rebuilt.yell_cards.len(),
+                    rebuilt
+                        .yell_cards
+                        .iter()
+                        .map(|yc| yc.card_no.to_string())
+                        .collect::<Vec<_>>(),
+                    rebuilt.note_icons
+                );
+                if rebuilt.replace {
+                    // Full re-yell: only the re-yelled cards participate.
+                    yell_data.yell_cards = rebuilt.yell_cards;
+                    yell_data.note_icons = rebuilt.note_icons;
+                } else {
+                    // Additional N-card yell: append onto the initial yell.
+                    yell_data.yell_cards.extend(rebuilt.yell_cards);
+                    yell_data.note_icons =
+                        yell_data.note_icons.saturating_add(rebuilt.note_icons);
+                }
+                // Recompute total_hearts = stage_hearts + all surviving yell blade_hearts
+                // so stage hearts are never wiped out of snap.total_hearts.
+                let stage_hearts = {
+                    let p = if performer_id == game_state.player1.id {
+                        &game_state.player1
+                    } else {
+                        &game_state.player2
+                    };
+                    p.calculate_stage_hearts(
+                        &game_state.card_database,
+                        &game_state.mods.heart_color_multiplier,
+                        &game_state.mods.heart_override,
+                        &game_state.mods.heart_modifiers,
+                        &game_state.mods.heart_copy,
+                    )
+                };
+                let mut combined = [0u8; 8];
+                for (color, count) in &stage_hearts.hearts {
+                    let idx = color.index();
+                    if idx < 8 {
+                        combined[idx] = combined[idx].saturating_add(*count);
+                    }
+                }
+                for yc in &yell_data.yell_cards {
+                    for i in 0..8 {
+                        combined[i] = combined[i].saturating_add(yc.blade_hearts[i]);
+                    }
+                }
+                yell_data.total_hearts = combined;
+                game_state.set_cheer_count_by_id(performer_id, yell_data.note_icons);
+                game_state.re_yell_occurred = false;
+            }
+        }
+    }
+
+    /// Enrich member contributions / breakdown / triggered abilities from the
+    /// recorded ability applications (review-capture mode only; otherwise the
+    /// application ledgers are cleared). Draw-effect and constant-score
+    /// sources are folded in here as well.
+    #[allow(clippy::too_many_arguments)]
+    fn enrich_performance_snapshot(
+        game_state: &mut GameState,
+        is_first: bool,
+        perf_player_id: &str,
+        draw_effects_occurred: bool,
+        mc: &mut Vec<crate::types::MemberContribution>,
+        bd: &mut crate::types::Breakdown,
+        tas: &mut Vec<crate::types::TriggeredAbility>,
+    ) {
+        if crate::core::runtime_flags::review_capture_enabled() {
+            let all_apps = core::mem::take(&mut game_state.ability_applications);
+            let mut apps = Vec::new();
+            let mut other_apps = Vec::new();
+            let mut considered = Vec::new();
+            let mut other_considered = Vec::new();
+            {
+                let p = if perf_player_id == game_state.player1.id {
+                    &game_state.player1
+                } else {
+                    &game_state.player2
+                };
+                let performer_owns = |cid: i16| -> bool {
+                    p.stage.stage.contains(&cid)
+                        || p.live_card_zone.cards.contains(&cid)
+                        || p.success_live_card_zone.cards.contains(&cid)
+                };
+                for app in all_apps {
+                    let belongs = (app.target_card_id != -1 && performer_owns(app.target_card_id))
+                        || (app.source_card_id != -1 && performer_owns(app.source_card_id));
+                    if belongs {
+                        apps.push(app);
+                    } else {
+                        other_apps.push(app);
+                    }
+                }
+                game_state.ability_applications = other_apps.into();
+                let all_considered = core::mem::take(&mut game_state.considered_abilities);
+                for c in all_considered {
+                    if c.source_card_id != -1 && performer_owns(c.source_card_id) {
+                        considered.push(c);
+                    } else {
+                        other_considered.push(c);
+                    }
+                }
+                game_state.considered_abilities = other_considered.into();
+            }
+            crate::turn::live::enrich_from_applications(
+                mc,
+                bd,
+                tas,
+                &apps,
+                &considered,
+                &game_state.card_database,
+            );
+
+            // Also collect draw effect triggered ability
+            if draw_effects_occurred {
+                tas.push(crate::types::TriggeredAbility {
+                    source_card_id: -1,
+                    name: "Draw Effect".to_string(),
+                    card_name: crate::types::ArcStr::default(),
+                    effect_text: "カードを引く効果が発動しました".to_string().into(),
+                    condition_text: None,
+                    condition_passed: None,
+                    applied: true,
+                    is_public: true,
+                });
+            }
+
+            // Add constant score source info into breakdown.scores
+            let stage_cards = if is_first {
+                &game_state.first_attacker().stage.stage
+            } else {
+                &game_state.second_attacker().stage.stage
+            };
+            for (cid, text, val) in &game_state.mods.constant_score_sources {
+                if stage_cards.contains(cid) {
+                    bd.scores.push(crate::types::ScoreLine {
+                        source: text.clone(),
+                        value: u8::try_from(val.unsigned_abs()).unwrap_or(0),
+                    });
+                }
+            }
+        } else {
+            game_state.ability_applications.clear();
+            game_state.considered_abilities.clear();
+        }
+    }
+
+    /// Post-snapshot auto scans: the performer's own autos, then the
+    /// opponent's (e.g. "when opponent performs a live"), repeated when draw
+    /// effects occurred.
+    fn scan_post_snapshot_autos(
+        game_state: &mut GameState,
+        pid: &str,
+        draw_effects_occurred: bool,
+    ) {
+        Self::trigger_auto_abilities_for_player(game_state, pid);
+        game_state.process_pending_auto_abilities(pid);
+        let opponent_id = game_state.opponent_id(pid);
+        Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
+        game_state.process_pending_auto_abilities(&opponent_id);
+        if draw_effects_occurred {
+            Self::trigger_auto_abilities_for_player(game_state, pid);
+            game_state.process_pending_auto_abilities(pid);
+            Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
+            game_state.process_pending_auto_abilities(&opponent_id);
+        }
+    }
+
     /// Log a phase transition to both rule_log and structured_log.
     /// Uses [[key]] translatable markers for bilingual frontend rendering.
     /// No-op under the `headless` feature (bot playouts never render these).
@@ -597,26 +840,7 @@ impl super::TurnEngine {
                     }
                     return;
                 }
-                let mut nhm_flat: Vec<(
-                    i16,
-                    crate::card::HeartColor,
-                    crate::core::game_modifiers::ModifierEntry,
-                )> = game_state
-                    .mods
-                    .need_heart_modifiers
-                    .iter()
-                    .flat_map(|(&card_id, colors)| {
-                        colors
-                            .iter()
-                            .map(move |(&color, entry)| (card_id, color, *entry))
-                    })
-                    .collect();
-                // Both levels are `HashMap`s, so this flatten ran in an arbitrary order.
-                // The consumer dedups `(card_id, color)` with first-wins semantics and
-                // resolves conflicting `set` values the same way, so which duplicate
-                // survived a snapshot restore depended on iteration order. Sorting makes
-                // the survivor a function of the card data.
-                nhm_flat.sort_by_key(|(card_id, color, _)| (*card_id, color.index(), color.as_str()));
+                let nhm_flat = Self::flatten_need_heart_modifiers(game_state);
                 let player_id = if is_first {
                     game_state.first_attacker().id.clone()
                 } else {
@@ -698,27 +922,7 @@ impl super::TurnEngine {
                     crate::game_state::RevealType::Yell,
                     "yell",
                 );
-                // Save initial yell cards BEFORE auto abilities fire, since
-                // re-yell abilities may discard them (clearing revealed_cards).
-                if game_state.initial_yell_revealed_cards.is_empty() {
-                    game_state.initial_yell_revealed_cards = game_state.revealed_cards.clone();
-                    // E9: snapshot owners alongside (meta is index-aligned;
-                    // pad defensively if a legacy path pushed without meta).
-                    let mut owners: SmallVec<[Option<u8>; 8]> = game_state
-                        .revealed_card_meta
-                        .iter()
-                        .map(|m| m.owner)
-                        .collect();
-                    if owners.len() != game_state.initial_yell_revealed_cards.len() {
-                        log::debug!(
-                            "[YELL_SNAPSHOT] owner meta len={} != revealed len={}; padding/truncating",
-                            owners.len(),
-                            game_state.initial_yell_revealed_cards.len()
-                        );
-                        owners.resize(game_state.initial_yell_revealed_cards.len(), None);
-                    }
-                    game_state.initial_yell_revealed_card_owners = owners;
-                }
+                Self::snapshot_initial_yell_reveals(game_state);
                 let cheer_buf = game_state.cheer_revealed_cards_mut(&performer_id);
                 for cid in &revealed_ids {
                     cheer_buf.push(*cid);
@@ -767,71 +971,7 @@ impl super::TurnEngine {
 
         game_state.yell_occurred = false;
 
-        // Rule 8.3.13.1 / 8.3.14: Apply any re-yell (replace) or additional yell
-        // (append) tallies stashed by execute_perform_yell during the 8.3.14 window.
-        let rebuild_for_this_performer = game_state
-            .pending_reyell_rebuild
-            .as_ref()
-            .is_some_and(|rb| rb.owner == performer_id);
-        if let Some(rebuilt) = game_state.pending_reyell_rebuild.take() {
-            if !rebuild_for_this_performer {
-                game_state.pending_reyell_rebuild = Some(rebuilt);
-            } else {
-                log::debug!(
-                    "[REYELL_APPLY] performer={} replace={} n={} cards={:?} note_icons={}",
-                    performer_id,
-                    rebuilt.replace,
-                    rebuilt.yell_cards.len(),
-                    rebuilt
-                        .yell_cards
-                        .iter()
-                        .map(|yc| yc.card_no.to_string())
-                        .collect::<Vec<_>>(),
-                    rebuilt.note_icons
-                );
-                if rebuilt.replace {
-                    // Full re-yell: only the re-yelled cards participate.
-                    yell_data.yell_cards = rebuilt.yell_cards;
-                    yell_data.note_icons = rebuilt.note_icons;
-                } else {
-                    // Additional N-card yell: append onto the initial yell.
-                    yell_data.yell_cards.extend(rebuilt.yell_cards);
-                    yell_data.note_icons =
-                        yell_data.note_icons.saturating_add(rebuilt.note_icons);
-                }
-                // Recompute total_hearts = stage_hearts + all surviving yell blade_hearts
-                // so stage hearts are never wiped out of snap.total_hearts.
-                let stage_hearts = {
-                    let p = if performer_id == game_state.player1.id {
-                        &game_state.player1
-                    } else {
-                        &game_state.player2
-                    };
-                    p.calculate_stage_hearts(
-                        &game_state.card_database,
-                        &game_state.mods.heart_color_multiplier,
-                        &game_state.mods.heart_override,
-                        &game_state.mods.heart_modifiers,
-                        &game_state.mods.heart_copy,
-                    )
-                };
-                let mut combined = [0u8; 8];
-                for (color, count) in &stage_hearts.hearts {
-                    let idx = color.index();
-                    if idx < 8 {
-                        combined[idx] = combined[idx].saturating_add(*count);
-                    }
-                }
-                for yc in &yell_data.yell_cards {
-                    for i in 0..8 {
-                        combined[i] = combined[i].saturating_add(yc.blade_hearts[i]);
-                    }
-                }
-                yell_data.total_hearts = combined;
-                game_state.set_cheer_count_by_id(&performer_id, yell_data.note_icons);
-                game_state.re_yell_occurred = false;
-            }
-        }
+        Self::apply_pending_reyell_rebuild(game_state, &performer_id, &mut yell_data);
 
         Self::reconcile_resolution_zone(game_state, &mut resolution_zone, &performer_id);
 
@@ -894,84 +1034,15 @@ impl super::TurnEngine {
         };
         let mut tas = Vec::new();
         let draw_effects_occurred = perf_data.draw_effects_occurred;
-        if crate::core::runtime_flags::review_capture_enabled() {
-            let all_apps = core::mem::take(&mut game_state.ability_applications);
-            let mut apps = Vec::new();
-            let mut other_apps = Vec::new();
-            let mut considered = Vec::new();
-            let mut other_considered = Vec::new();
-            {
-                let p = if perf_player_id == game_state.player1.id {
-                    &game_state.player1
-                } else {
-                    &game_state.player2
-                };
-                let performer_owns = |cid: i16| -> bool {
-                    p.stage.stage.contains(&cid)
-                        || p.live_card_zone.cards.contains(&cid)
-                        || p.success_live_card_zone.cards.contains(&cid)
-                };
-                for app in all_apps {
-                    let belongs = (app.target_card_id != -1 && performer_owns(app.target_card_id))
-                        || (app.source_card_id != -1 && performer_owns(app.source_card_id));
-                    if belongs {
-                        apps.push(app);
-                    } else {
-                        other_apps.push(app);
-                    }
-                }
-                game_state.ability_applications = other_apps.into();
-                let all_considered = core::mem::take(&mut game_state.considered_abilities);
-                for c in all_considered {
-                    if c.source_card_id != -1 && performer_owns(c.source_card_id) {
-                        considered.push(c);
-                    } else {
-                        other_considered.push(c);
-                    }
-                }
-                game_state.considered_abilities = other_considered.into();
-            }
-            crate::turn::live::enrich_from_applications(
-                &mut mc,
-                &mut bd,
-                &mut tas,
-                &apps,
-                &considered,
-                &game_state.card_database,
-            );
-
-            // Also collect draw effect triggered ability
-            if draw_effects_occurred {
-                tas.push(crate::types::TriggeredAbility {
-                    source_card_id: -1,
-                    name: "Draw Effect".to_string(),
-                    card_name: crate::types::ArcStr::default(),
-                    effect_text: "カードを引く効果が発動しました".to_string().into(),
-                    condition_text: None,
-                    condition_passed: None,
-                    applied: true,
-                    is_public: true,
-                });
-            }
-
-            // Add constant score source info into breakdown.scores
-            let stage_cards = if is_first {
-                &game_state.first_attacker().stage.stage
-            } else {
-                &game_state.second_attacker().stage.stage
-            };
-            for (cid, text, val) in &game_state.mods.constant_score_sources {
-                if stage_cards.contains(cid) {
-                    bd.scores.push(crate::types::ScoreLine {
-                        source: text.clone(),
-                        value: u8::try_from(val.unsigned_abs()).unwrap_or(0),
-                    });
-                }
-            }
-        } else {
-            game_state.ability_applications.clear();
-            game_state.considered_abilities.clear();
-        }
+        Self::enrich_performance_snapshot(
+            game_state,
+            is_first,
+            &perf_player_id,
+            draw_effects_occurred,
+            &mut mc,
+            &mut bd,
+            &mut tas,
+        );
 
         let final_note_icons = perf_data.note_icons;
         let snap = crate::turn::live::build_snapshot(
@@ -987,18 +1058,7 @@ impl super::TurnEngine {
         );
         game_state.push_performance_snapshot(snap);
         let pid = perf_player_id;
-        Self::trigger_auto_abilities_for_player(game_state, &pid);
-        game_state.process_pending_auto_abilities(&pid);
-        // Also scan the opponent's auto-abilities (e.g. "when opponent performs a live")
-        let opponent_id = game_state.opponent_id(&pid);
-        Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
-        game_state.process_pending_auto_abilities(&opponent_id);
-        if draw_effects_occurred {
-            Self::trigger_auto_abilities_for_player(game_state, &pid);
-            game_state.process_pending_auto_abilities(&pid);
-            Self::trigger_auto_abilities_for_player(game_state, &opponent_id);
-            game_state.process_pending_auto_abilities(&opponent_id);
-        }
+        Self::scan_post_snapshot_autos(game_state, &pid, draw_effects_occurred);
         if is_first {
             Self::log_phase(game_state, "phase_performance_second");
             game_state.current_phase = Phase::SecondAttackerPerformance;
