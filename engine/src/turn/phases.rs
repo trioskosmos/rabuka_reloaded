@@ -50,6 +50,21 @@ enum PlayTimeReduction {
     },
 }
 
+/// Performance state restored from a Rule 8.3.14 pause or freshly built by
+/// Phase A (yell), handed to the heart check. Field-for-field the paused
+/// `PendingPerformance` snapshot.
+struct PerfSetup {
+    performer_id: String,
+    turn: u8,
+    nhm_flat: Vec<(
+        i16,
+        crate::card::HeartColor,
+        crate::core::game_modifiers::ModifierEntry,
+    )>,
+    yell_data: crate::types::LivePerformanceData,
+    resolution_zone: ResolutionZone,
+}
+
 impl super::TurnEngine {
     /// Flatten the (card, colour) need-heart modifier table into one sorted
     /// list. Both levels are `HashMap`s, so the raw iteration order is
@@ -760,215 +775,246 @@ impl super::TurnEngine {
     }
     }
 
+    /// Resume a performance phase that paused at Rule 8.3.14 while yell
+    /// auto-abilities waited on choices. `None` = no pending phase (caller
+    /// runs fresh); `Some(None)` = still paused on a choice (pending restored,
+    /// caller returns); `Some(Some(setup))` = resumed state.
+    fn resume_pending_performance(
+        game_state: &mut GameState,
+    ) -> Option<Option<PerfSetup>> {
+        let pending = game_state.pending_performance.take()?;
+        game_state.process_pending_auto_abilities(&pending.performer_id);
+        if game_state.has_pending_choice() {
+            game_state.pending_performance = Some(pending);
+            return Some(None);
+        }
+        // If a re-yell / additional yell revealed new cards (re-arming
+        // `yell_occurred`), scan once now that the previous ability's
+        // ターン1回 limit has been recorded.
+        if game_state.yell_occurred
+            && game_state
+                .pending_reyell_rebuild
+                .as_ref()
+                .is_some_and(|rb| rb.owner == pending.performer_id)
+        {
+            game_state.trigger_auto_abilities_for_player(&pending.performer_id);
+            game_state.yell_occurred = false;
+            game_state.process_pending_auto_abilities(&pending.performer_id);
+            if game_state.has_pending_choice() {
+                game_state.pending_performance = Some(pending);
+                return Some(None);
+            }
+        }
+        log::debug!(
+            "[PERF_RESUME] performer={} is_first={} resuming after 8.3.14 choices",
+            pending.performer_id,
+            pending.is_first
+        );
+        let p = *pending;
+        Some(Some(PerfSetup {
+            performer_id: p.performer_id,
+            turn: p.turn,
+            nhm_flat: p.nhm_flat,
+            yell_data: p.yell_data,
+            resolution_zone: p.resolution_zone,
+        }))
+    }
+
+    /// Fresh performance setup: rule 8.3.10 early end, yell (Phase A), reveal
+    /// snapshot, and the 8.3.14 auto scan. `None` = the phase ended here
+    /// (8.3.10 transition taken, or paused at 8.3.14 with `PendingPerformance`
+    /// stored) and the caller must return.
+    fn begin_fresh_performance(
+        game_state: &mut GameState,
+        is_first: bool,
+    ) -> Option<PerfSetup> {
+        // ver.1.09 rule 8.3.10: if a ライブ開始時 ability removed the last live
+        // card AFTER 8.3.6 already saw a non-empty zone, the performance phase
+        // ends here — no yell (8.3.12), no heart check (8.3.15/8.3.16), no live
+        // success (8.3.18). Skipping only the TRANSITION preserves the pre-existing
+        // Q32 empty-zone snapshot path for zones that started the turn empty.
+        let early_performer = if is_first {
+            game_state.first_attacker().id.clone()
+        } else {
+            game_state.second_attacker().id.clone()
+        };
+        let early_seat = game_state.seat_index_by_id(&early_performer) as usize;
+        let zone_now_empty = if early_performer == game_state.player1.id {
+            game_state.player1.live_card_zone.cards.is_empty()
+        } else {
+            game_state.player2.live_card_zone.cards.is_empty()
+        };
+        if game_state
+            .live_start_had_live_cards
+            .get(early_seat)
+            .copied()
+            .unwrap_or(false)
+            && zone_now_empty
+        {
+            log::debug!(
+                "[RULE_8310] performer={} live zone emptied by ライブ開始時 ability — ending performance phase",
+                early_performer
+            );
+            if is_first {
+                Self::log_phase(game_state, "phase_performance_second");
+                game_state.current_phase = Phase::SecondAttackerPerformance;
+            } else {
+                Self::log_phase(game_state, "phase_victory");
+                game_state.current_phase = Phase::LiveVictoryDetermination;
+            }
+            return None;
+        }
+        let nhm_flat = Self::flatten_need_heart_modifiers(game_state);
+        let player_id = if is_first {
+            game_state.first_attacker().id.clone()
+        } else {
+            game_state.second_attacker().id.clone()
+        };
+        let performer = if game_state.player1.id.eq(&player_id) {
+            &mut game_state.player1
+        } else {
+            &mut game_state.player2
+        };
+        performer.live_card_zone.face_up = true;
+        // The live being performed is what causes the yell, so it is the reveal's
+        // source. Captured here while `performer` is still borrowed; the yell loop
+        // below runs after that borrow ends.
+        let yell_source: Option<i16> = performer.live_card_zone.cards.first().copied();
+        log::debug!(
+            "[LIVE_REVEAL] performer={} cards={:?}",
+            player_id,
+            performer.live_card_zone.cards
+        );
+        Self::check_timing(game_state);
+        let mut resolution_zone = core::mem::take(&mut game_state.resolution_zone);
+        let cannot_live = game_state.cannot_live_players.contains(&player_id);
+        let performer_seat = game_state.seat_index_by_id(&player_id);
+        let performer_slot = performer_seat + 1;
+        let yell_count_delta: i32 = game_state
+            .yell_count_modifiers
+            .iter()
+            .filter(|m| m.0 == performer_slot)
+            .map(|m| m.1)
+            .sum();
+        let performer_id = player_id.clone();
+
+        // Phase A: yell + blade heart (rules 8.3.10-8.3.12).
+        // Borrow game_state fields directly (no clones) within a scope so the
+        // borrows drop before later mutable game_state methods.
+        let mut yell_data = {
+            let card_db = &game_state.card_database;
+            let player = if is_first {
+                if game_state.player1.is_first_attacker {
+                    &mut game_state.player1
+                } else {
+                    &mut game_state.player2
+                }
+            } else if game_state.player1.is_first_attacker {
+                &mut game_state.player2
+            } else {
+                &mut game_state.player1
+            };
+            Self::player_perform_live(
+                player,
+                &mut resolution_zone,
+                &performer_id,
+                performer_seat,
+                card_db,
+                &game_state.mods,
+                cannot_live,
+                yell_count_delta,
+            )
+        };
+
+        let turn = game_state.turn_number;
+        let note_icons = yell_data.note_icons;
+
+        // Collect revealed card IDs from resolution zone before success check drains it.
+        let revealed_ids: Vec<i16> = core::mem::take(&mut yell_data.revealed_ids);
+        log::debug!(
+            "[YELL_DEBUG] pid={} is_first={} yell_delta={} revealed_ids={:?}",
+            player_id,
+            is_first,
+            yell_count_delta,
+            revealed_ids
+        );
+        let yell_owner: Option<u8> = Some(performer_seat);
+        game_state.reveal_cards(
+            &revealed_ids,
+            yell_source,
+            yell_owner,
+            crate::game_state::RevealType::Yell,
+            "yell",
+        );
+        Self::snapshot_initial_yell_reveals(game_state);
+        let cheer_buf = game_state.cheer_revealed_cards_mut(&performer_id);
+        for cid in &revealed_ids {
+            cheer_buf.push(*cid);
+        }
+        game_state.set_cheer_count_by_id(&performer_id, note_icons);
+
+        if !yell_data.moved_live_card_ids.is_empty() || !yell_data.refreshed_ids.is_empty() {
+            let mut batch: SmallVec<[i16; 4]> = SmallVec::new();
+            batch.extend(yell_data.moved_live_card_ids.drain(..));
+            batch.extend(yell_data.refreshed_ids.drain(..));
+            game_state.set_recently_moved_batch(batch, None);
+        }
+
+        // Rule 8.3.14: Check timing — auto abilities fire here.
+        // "When you yell" abilities (re-yell, additional yell, heart gains)
+        // MUST finish before 8.3.15-8.3.17 heart check runs.
+        game_state.yell_occurred = !revealed_ids.is_empty();
+        game_state.trigger_auto_abilities_for_player(&performer_id);
+        game_state.process_pending_auto_abilities(&performer_id);
+        if game_state.has_pending_choice() {
+            log::debug!(
+                "[PERF_PAUSE] performer={} is_first={} pausing at 8.3.14 for pending choice",
+                performer_id,
+                is_first
+            );
+            game_state.pending_performance = Some(Box::new(
+                crate::types::PendingPerformance {
+                    is_first,
+                    performer_id: performer_id.to_string(),
+                    turn,
+                    nhm_flat,
+                    yell_data,
+                    resolution_zone,
+                },
+            ));
+            return None;
+        }
+        Some(PerfSetup {
+            performer_id: performer_id.to_string(),
+            turn,
+            nhm_flat,
+            yell_data,
+            resolution_zone,
+        })
+    }
+
     pub(crate) fn execute_performance_phase(game_state: &mut GameState, is_first: bool) {
         #[cfg(not(feature = "no_std"))]
         let _t = crate::timer::Timer::start("execute_performance_phase");
 
         // Resume a performance phase that paused at Rule 8.3.14 while yell
-        // auto-abilities (`re_yell`, `perform_yell`, etc.) waited on choices.
-        let (performer_id, turn, nhm_flat, mut yell_data, mut resolution_zone) =
-            if let Some(pending) = game_state.pending_performance.take() {
-                game_state.process_pending_auto_abilities(&pending.performer_id);
-                if game_state.has_pending_choice() {
-                    game_state.pending_performance = Some(pending);
-                    return;
-                }
-                // If a re-yell / additional yell revealed new cards (re-arming
-                // `yell_occurred`), scan once now that the previous ability's
-                // ターン1回 limit has been recorded.
-                if game_state.yell_occurred
-                    && game_state
-                        .pending_reyell_rebuild
-                        .as_ref()
-                        .is_some_and(|rb| rb.owner == pending.performer_id)
-                {
-                    game_state.trigger_auto_abilities_for_player(&pending.performer_id);
-                    game_state.yell_occurred = false;
-                    game_state.process_pending_auto_abilities(&pending.performer_id);
-                    if game_state.has_pending_choice() {
-                        game_state.pending_performance = Some(pending);
-                        return;
-                    }
-                }
-                log::debug!(
-                    "[PERF_RESUME] performer={} is_first={} resuming after 8.3.14 choices",
-                    pending.performer_id,
-                    pending.is_first
-                );
-                let p = *pending;
-                (
-                    p.performer_id,
-                    p.turn,
-                    p.nhm_flat,
-                    p.yell_data,
-                    p.resolution_zone,
-                )
-            } else {
-                // ver.1.09 rule 8.3.10: if a ライブ開始時 ability removed the last live
-                // card AFTER 8.3.6 already saw a non-empty zone, the performance phase
-                // ends here — no yell (8.3.12), no heart check (8.3.15/8.3.16), no live
-                // success (8.3.18). Skipping only the TRANSITION preserves the pre-existing
-                // Q32 empty-zone snapshot path for zones that started the turn empty.
-                let early_performer = if is_first {
-                    game_state.first_attacker().id.clone()
-                } else {
-                    game_state.second_attacker().id.clone()
-                };
-                let early_seat = game_state.seat_index_by_id(&early_performer) as usize;
-                let zone_now_empty = if early_performer == game_state.player1.id {
-                    game_state.player1.live_card_zone.cards.is_empty()
-                } else {
-                    game_state.player2.live_card_zone.cards.is_empty()
-                };
-                if game_state
-                    .live_start_had_live_cards
-                    .get(early_seat)
-                    .copied()
-                    .unwrap_or(false)
-                    && zone_now_empty
-                {
-                    log::debug!(
-                        "[RULE_8310] performer={} live zone emptied by ライブ開始時 ability — ending performance phase",
-                        early_performer
-                    );
-                    if is_first {
-                        Self::log_phase(game_state, "phase_performance_second");
-                        game_state.current_phase = Phase::SecondAttackerPerformance;
-                    } else {
-                        Self::log_phase(game_state, "phase_victory");
-                        game_state.current_phase = Phase::LiveVictoryDetermination;
-                    }
-                    return;
-                }
-                let nhm_flat = Self::flatten_need_heart_modifiers(game_state);
-                let player_id = if is_first {
-                    game_state.first_attacker().id.clone()
-                } else {
-                    game_state.second_attacker().id.clone()
-                };
-                let performer = if game_state.player1.id.eq(&player_id) {
-                    &mut game_state.player1
-                } else {
-                    &mut game_state.player2
-                };
-                performer.live_card_zone.face_up = true;
-                // The live being performed is what causes the yell, so it is the reveal's
-                // source. Captured here while `performer` is still borrowed; the yell loop
-                // below runs after that borrow ends.
-                let yell_source: Option<i16> = performer.live_card_zone.cards.first().copied();
-                log::debug!(
-                    "[LIVE_REVEAL] performer={} cards={:?}",
-                    player_id,
-                    performer.live_card_zone.cards
-                );
-                Self::check_timing(game_state);
-                let mut resolution_zone = core::mem::take(&mut game_state.resolution_zone);
-                let cannot_live = game_state.cannot_live_players.contains(&player_id);
-                let performer_seat = game_state.seat_index_by_id(&player_id);
-                let performer_slot = performer_seat + 1;
-                let yell_count_delta: i32 = game_state
-                    .yell_count_modifiers
-                    .iter()
-                    .filter(|m| m.0 == performer_slot)
-                    .map(|m| m.1)
-                    .sum();
-                let performer_id = player_id.clone();
-
-                // Phase A: yell + blade heart (rules 8.3.10-8.3.12).
-                // Borrow game_state fields directly (no clones) within a scope so the
-                // borrows drop before later mutable game_state methods.
-                let mut yell_data = {
-                    let card_db = &game_state.card_database;
-                    let player = if is_first {
-                        if game_state.player1.is_first_attacker {
-                            &mut game_state.player1
-                        } else {
-                            &mut game_state.player2
-                        }
-                    } else if game_state.player1.is_first_attacker {
-                        &mut game_state.player2
-                    } else {
-                        &mut game_state.player1
-                    };
-                    Self::player_perform_live(
-                        player,
-                        &mut resolution_zone,
-                        &performer_id,
-                        performer_seat,
-                        card_db,
-                        &game_state.mods,
-                        cannot_live,
-                        yell_count_delta,
-                    )
-                };
-
-                let turn = game_state.turn_number;
-                let note_icons = yell_data.note_icons;
-
-                // Collect revealed card IDs from resolution zone before success check drains it.
-                let revealed_ids: Vec<i16> = core::mem::take(&mut yell_data.revealed_ids);
-                log::debug!(
-                    "[YELL_DEBUG] pid={} is_first={} yell_delta={} revealed_ids={:?}",
-                    player_id,
-                    is_first,
-                    yell_count_delta,
-                    revealed_ids
-                );
-                let yell_owner: Option<u8> = Some(performer_seat);
-                game_state.reveal_cards(
-                    &revealed_ids,
-                    yell_source,
-                    yell_owner,
-                    crate::game_state::RevealType::Yell,
-                    "yell",
-                );
-                Self::snapshot_initial_yell_reveals(game_state);
-                let cheer_buf = game_state.cheer_revealed_cards_mut(&performer_id);
-                for cid in &revealed_ids {
-                    cheer_buf.push(*cid);
-                }
-                game_state.set_cheer_count_by_id(&performer_id, note_icons);
-
-                if !yell_data.moved_live_card_ids.is_empty() || !yell_data.refreshed_ids.is_empty() {
-                    let mut batch: SmallVec<[i16; 4]> = SmallVec::new();
-                    batch.extend(yell_data.moved_live_card_ids.drain(..));
-                    batch.extend(yell_data.refreshed_ids.drain(..));
-                    game_state.set_recently_moved_batch(batch, None);
-                }
-
-                // Rule 8.3.14: Check timing — auto abilities fire here.
-                // "When you yell" abilities (re-yell, additional yell, heart gains)
-                // MUST finish before 8.3.15-8.3.17 heart check runs.
-                game_state.yell_occurred = !revealed_ids.is_empty();
-                game_state.trigger_auto_abilities_for_player(&performer_id);
-                game_state.process_pending_auto_abilities(&performer_id);
-                if game_state.has_pending_choice() {
-                    log::debug!(
-                        "[PERF_PAUSE] performer={} is_first={} pausing at 8.3.14 for pending choice",
-                        performer_id,
-                        is_first
-                    );
-                    game_state.pending_performance = Some(Box::new(
-                        crate::types::PendingPerformance {
-                            is_first,
-                            performer_id: performer_id.to_string(),
-                            turn,
-                            nhm_flat,
-                            yell_data,
-                            resolution_zone,
-                        },
-                    ));
-                    return;
-                }
-                (
-                    performer_id.to_string(),
-                    turn,
-                    nhm_flat,
-                    yell_data,
-                    resolution_zone,
-                )
-            };
-
+        // auto-abilities (`re_yell`, `perform_yell`, etc.) waited on choices;
+        // otherwise build the fresh Phase-A (yell) state.
+        let setup = match Self::resume_pending_performance(game_state) {
+            Some(Some(setup)) => setup,
+            Some(None) => return,
+            None => match Self::begin_fresh_performance(game_state, is_first) {
+                Some(setup) => setup,
+                None => return,
+            },
+        };
+        let PerfSetup {
+            performer_id,
+            turn,
+            nhm_flat,
+            mut yell_data,
+            mut resolution_zone,
+        } = setup;
         game_state.yell_occurred = false;
 
         Self::apply_pending_reyell_rebuild(game_state, &performer_id, &mut yell_data);
