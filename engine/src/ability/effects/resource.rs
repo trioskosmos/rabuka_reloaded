@@ -856,6 +856,271 @@ pub(crate) fn execute_gain_surplus_heart(
                 && effect.distinct_any().is_none())
     }
 
+    /// E6 extraction: appeared/moved-this-turn candidate set, pre-computed
+    /// before the mutable player borrow in target resolution.
+    fn precompute_appeared_ids(
+        gs: &GameState,
+        effect: &AbilityEffect,
+        target: &str,
+    ) -> HashSet<i16> {
+        // Issue 6: Pre-compute appeared/moved-this-turn sets before mutable borrow
+        if effect.timing_condition_any() == Some("appeared_this_turn") {
+            let p = gs.resolve_target_player(target);
+            p.stage
+                .stage
+                .iter()
+                .filter(|&&cid| cid != -1 && gs.has_card_appeared_this_turn(cid))
+                .copied()
+                .collect()
+        } else if effect.timing_condition_any() == Some("moved_this_turn") {
+            let area_moved_ids: HashSet<i16> = gs
+                .turn_area_movements
+                .iter()
+                .map(|m| m.moved_card_id)
+                .collect();
+            let p = gs.resolve_target_player(target);
+            p.stage
+                .stage
+                .iter()
+                .filter(|&&cid| {
+                    if cid == -1 {
+                        return false;
+                    }
+                    // Prefer turn_area_movements (precise area-move tracking),
+                    // fall back to cards_moved_this_turn for backward compat.
+                    if !area_moved_ids.is_empty() {
+                        area_moved_ids.contains(&cid)
+                    } else {
+                        gs.cards_moved_this_turn.iter().any(|x| x == &cid)
+                    }
+                })
+                .copied()
+                .collect()
+        } else {
+            HashSet::default()
+        }
+    }
+
+    /// E6 extraction: record resolved grant targets in the shared selection
+    /// so the next sequential action can exclude them. Only when the effect
+    /// carries an explicit selection limit (target_count/distinct), to avoid
+    /// polluting all_selected for blanket effects.
+    fn store_gain_selected_targets(
+        &mut self,
+        effect: &AbilityEffect,
+        kind: ResourceKind,
+        blade_targets: &[i16],
+        heart_targets: &[i16],
+    ) {
+        if effect.target_count_any().is_some() || effect.distinct_any().is_some() {
+            let selected_targets: Vec<i16> = if kind == ResourceKind::Blade {
+                blade_targets.to_vec()
+            } else {
+                heart_targets.to_vec()
+            };
+            for &cid in &selected_targets {
+                if !self.selection.cards.contains(&cid) {
+                    self.selection.cards.push(cid);
+                }
+            }
+        }
+    }
+
+    /// E6 extraction: heart distribution for fixed multi-color grants —
+    /// distribute the count across all specified colors instead of using a
+    /// single color.
+    fn heart_distribution_for(
+        effect: &AbilityEffect,
+        resource: &str,
+        heart_selection: bool,
+        final_count: u8,
+        heart_color_str: &Option<String>,
+    ) -> Vec<(crate::card::HeartColor, u8)> {
+        let heart_color_val = crate::card::parse_heart_color(
+            heart_color_str
+                .as_deref()
+                .unwrap_or(crate::ability::util::HEART_ALL_KEY),
+        );
+        if resource == "heart"
+            && !heart_selection
+            && !effect.heart_colors_any().is_empty()
+            && (final_count as usize) >= effect.heart_colors_any().len()
+        {
+            let colors = effect.heart_colors_any();
+            let per_color = crate::ability::util::heart_gain_per_entry(
+                i32::from(final_count),
+                colors,
+            )
+            .u8_count();
+            colors
+                .iter()
+                .map(|c| (crate::card::parse_heart_color(c), per_color))
+                .collect()
+        } else {
+            vec![(heart_color_val, final_count)]
+        }
+    }
+
+    /// E6 extraction: the self-target grant branch of
+    /// `execute_gain_resource`. Returns None when there is no activating
+    /// card (caller falls through), Some(Err) when the activating card is
+    /// not on stage, Some(Ok) after granting + temporary registration.
+    #[allow(clippy::too_many_arguments)]
+    fn try_apply_self_target_gain(
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        kind: ResourceKind,
+        target: &str,
+        activating_card_id: Option<i16>,
+        blades_to_add: i16,
+        heart_distribution: &[(crate::card::HeartColor, u8)],
+        is_negative: bool,
+        is_temporary: bool,
+        duration: Option<&str>,
+        resource: &str,
+        final_count: u8,
+    ) -> Option<Result<(), String>> {
+        let card_id = activating_card_id?;
+        if !gs
+            .resolve_target_player_mut(target)
+            .stage
+            .stage
+            .contains(&card_id)
+        {
+            return Some(Err(
+                "Cannot use self_target on gain_resource: activating card not on stage"
+                    .to_string(),
+            ));
+        }
+        let mut effect_data: Option<crate::core::types::EffectData> = None;
+        if kind == ResourceKind::Blade {
+            Self::grant_blade(gs, effect, card_id, blades_to_add);
+            if is_temporary {
+                effect_data = Some(Self::make_card_effect_data(card_id, blades_to_add, None));
+            }
+        }
+        if kind == ResourceKind::Heart {
+            Self::grant_heart_distribution(
+                gs,
+                &effect.text,
+                card_id,
+                heart_distribution,
+                is_negative,
+            );
+            if is_temporary && effect_data.is_none() {
+                let mut items: Vec<crate::core::types::CardEffectItem> = Vec::new();
+                for (color, color_amount) in heart_distribution {
+                    let color_name = format!("{:?}", color).to_lowercase();
+                    items.push(crate::core::types::CardEffectItem {
+                        card_id,
+                        amount: *color_amount as i16,
+                        color: Some(color_name),
+                    });
+                }
+                effect_data = Some(crate::core::types::EffectData::MultiCard { items });
+            }
+        }
+        if is_temporary {
+            util::push_temporary_effect(
+                gs,
+                &format!("gain_{}", resource),
+                duration,
+                target,
+                &format!("Gain {} {}", final_count, resource),
+                effect_data,
+            );
+        }
+        Some(Ok(()))
+    }
+
+    /// E6 extraction: group_reference "same_group_name" — filter heart
+    /// targets to only include cards whose group name (c.group, card
+    /// position ②) matches the group of the card discarded as cost
+    /// (tracked in self.selection.moved_cards).
+    fn filter_same_group_heart_targets(
+        &self,
+        gs: &GameState,
+        effect: &AbilityEffect,
+        heart_targets: &mut Vec<i16>,
+    ) {
+        if effect.group_reference_any() == Some("same_group_name") {
+            log::debug!("[SAME_GROUP] moved_cards={:?}", self.selection.moved_cards);
+            let ref_group: Option<String> = self
+                .selection
+                .moved_cards
+                .first()
+                .and_then(|cid| {
+                    let c = gs.card_database.get_card(*cid);
+                    log::debug!(
+                        "[SAME_GROUP] cid={} card={:?}",
+                        cid,
+                        c.as_ref().map(|c| (&c.name, &c.group))
+                    );
+                    c
+                })
+                .map(|c| c.group.to_string());
+            log::debug!("[SAME_GROUP] ref_group={:?}", ref_group);
+            if let Some(ref group) = ref_group {
+                let before = heart_targets.len();
+                heart_targets.retain(|cid: &i16| {
+                    let matches =
+                        util::card_matches_group_str(&gs.card_database, *cid, Some(group.as_str()));
+                    log::debug!(
+                        "[SAME_GROUP] cid={} matches={} group={}",
+                        cid,
+                        matches,
+                        group
+                    );
+                    matches
+                });
+                log::debug!(
+                    "[SAME_GROUP] heart_targets: {} -> {}",
+                    before,
+                    heart_targets.len()
+                );
+            }
+        }
+    }
+
+    /// E6 extraction: temporary-effect registration + rule-log tail of
+    /// `execute_gain_resource`.
+    #[allow(clippy::too_many_arguments)]
+    fn finish_gain_resource_log(
+        &self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        resource: &str,
+        duration: Option<&str>,
+        target: &str,
+        final_count: u8,
+        is_temporary: bool,
+        effect_data: Option<crate::core::types::EffectData>,
+    ) {
+        // Resource gain details captured in structured ability_resolution entry
+        if is_temporary {
+            util::push_temporary_effect(
+                gs,
+                &format!("gain_{}", resource),
+                duration,
+                target,
+                &format!("Gain {} {}", final_count, resource),
+                effect_data,
+            );
+        }
+        let pp = self.player_prefix(gs);
+        let act_name = gs
+            .activating_card
+            .map(|c| self.card_name(c))
+            .unwrap_or_default();
+        gs.push_rule_log_fmt(format_args!(
+            "{} {}: [[log_gain_resource:n={},type={}]]",
+            pp,
+            act_name,
+            effect.count_any().unwrap_or(1),
+            effect.resource_any().unwrap_or("?")
+        ));
+    }
+
     pub fn execute_gain_resource(
         &mut self,
         gs: &mut GameState,
@@ -967,43 +1232,7 @@ pub(crate) fn execute_gain_surplus_heart(
 
         let orientation_modifiers = gs.mods.orientation_modifiers.clone();
         let last_energy = gs.mods.last_cost_energy_count;
-        // Issue 6: Pre-compute appeared/moved-this-turn sets before mutable borrow
-        let appeared_ids: HashSet<i16> =
-            if effect.timing_condition_any() == Some("appeared_this_turn") {
-                let p = gs.resolve_target_player(&target);
-                p.stage
-                    .stage
-                    .iter()
-                    .filter(|&&cid| cid != -1 && gs.has_card_appeared_this_turn(cid))
-                    .copied()
-                    .collect()
-            } else if effect.timing_condition_any() == Some("moved_this_turn") {
-                let area_moved_ids: HashSet<i16> = gs
-                    .turn_area_movements
-                    .iter()
-                    .map(|m| m.moved_card_id)
-                    .collect();
-                let p = gs.resolve_target_player(&target);
-                p.stage
-                    .stage
-                    .iter()
-                    .filter(|&&cid| {
-                        if cid == -1 {
-                            return false;
-                        }
-                        // Prefer turn_area_movements (precise area-move tracking),
-                        // fall back to cards_moved_this_turn for backward compat.
-                        if !area_moved_ids.is_empty() {
-                            area_moved_ids.contains(&cid)
-                        } else {
-                            gs.cards_moved_this_turn.iter().any(|x| x == &cid)
-                        }
-                    })
-                    .copied()
-                    .collect()
-            } else {
-                HashSet::default()
-            };
+        let appeared_ids = Self::precompute_appeared_ids(gs, effect, &target);
         let GainTargets {
             blade_targets,
             mut heart_targets,
@@ -1039,22 +1268,7 @@ pub(crate) fn execute_gain_surplus_heart(
             },
         );
 
-        // Store selected card IDs when target_count/distinct is set
-        // so the next sequential action can exclude these cards.
-        // Only store when we have explicit selection limits to avoid
-        // polluting all_selected for blanket effects like "both players gain blade".
-        if effect.target_count_any().is_some() || effect.distinct_any().is_some() {
-            let selected_targets: Vec<i16> = if kind == ResourceKind::Blade {
-                blade_targets.to_vec()
-            } else {
-                heart_targets.clone()
-            };
-            for &cid in &selected_targets {
-                if !self.selection.cards.contains(&cid) {
-                    self.selection.cards.push(cid);
-                }
-            }
-        }
+        self.store_gain_selected_targets(effect, kind, &blade_targets, &heart_targets);
 
         let mut effect_data: Option<crate::core::types::EffectData> = None;
         let is_negative = sign == Some("negative");
@@ -1068,85 +1282,30 @@ pub(crate) fn execute_gain_surplus_heart(
         } else {
             i16::from(final_count)
         };
-        let heart_color_val = crate::card::parse_heart_color(
-            heart_color_str
-                .as_deref()
-                .unwrap_or(crate::ability::util::HEART_ALL_KEY),
+        let heart_distribution = Self::heart_distribution_for(
+            effect,
+            &resource,
+            heart_selection,
+            final_count,
+            &heart_color_str,
         );
 
-        // Build heart distribution: for fixed multi-color grants, distribute count
-        // across all specified colors instead of using a single color.
-        let heart_distribution: Vec<(crate::card::HeartColor, u8)> = if resource == "heart"
-            && !heart_selection
-            && !effect.heart_colors_any().is_empty()
-            && (final_count as usize) >= effect.heart_colors_any().len()
-        {
-            let colors = effect.heart_colors_any();
-            let per_color = crate::ability::util::heart_gain_per_entry(
-                i32::from(final_count),
-                colors,
-            )
-            .u8_count();
-            colors
-                .iter()
-                .map(|c| (crate::card::parse_heart_color(c), per_color))
-                .collect()
-        } else {
-            vec![(heart_color_val, final_count)]
-        };
-
         if is_self_target {
-            if let Some(card_id) = activating_card_id {
-                if !gs
-                    .resolve_target_player_mut(&target)
-                    .stage
-                    .stage
-                    .contains(&card_id)
-                {
-                    return Err(
-                        "Cannot use self_target on gain_resource: activating card not on stage"
-                            .to_string(),
-                    );
-                }
-                if kind == ResourceKind::Blade {
-                    Self::grant_blade(gs, effect, card_id, blades_to_add);
-                    if is_temporary {
-                        effect_data =
-                            Some(Self::make_card_effect_data(card_id, blades_to_add, None));
-                    }
-                }
-                if kind == ResourceKind::Heart {
-                    Self::grant_heart_distribution(
-                        gs,
-                        &effect.text,
-                        card_id,
-                        &heart_distribution,
-                        is_negative,
-                    );
-                    if is_temporary && effect_data.is_none() {
-                        let mut items: Vec<crate::core::types::CardEffectItem> = Vec::new();
-                        for (color, color_amount) in &heart_distribution {
-                            let color_name = format!("{:?}", color).to_lowercase();
-                            items.push(crate::core::types::CardEffectItem {
-                                card_id,
-                                amount: *color_amount as i16,
-                                color: Some(color_name),
-                            });
-                        }
-                        effect_data = Some(crate::core::types::EffectData::MultiCard { items });
-                    }
-                }
-                if is_temporary {
-                    util::push_temporary_effect(
-                        gs,
-                        &format!("gain_{}", resource),
-                        duration,
-                        &target,
-                        &format!("Gain {} {}", final_count, resource),
-                        effect_data,
-                    );
-                }
-                return Ok(());
+            if let Some(result) = Self::try_apply_self_target_gain(
+                gs,
+                effect,
+                kind,
+                &target,
+                activating_card_id,
+                blades_to_add,
+                &heart_distribution,
+                is_negative,
+                is_temporary,
+                duration,
+                &resource,
+                final_count,
+            ) {
+                return result;
             }
         }
 
@@ -1165,45 +1324,7 @@ pub(crate) fn execute_gain_surplus_heart(
             effect_data = Some(ed);
         }
 
-        // group_reference: "same_group_name" — filter heart targets to only
-        // include cards whose group name (c.group, card position ②) matches the
-        // group of the card that was discarded as cost (tracked in self.moved_cards).
-        if effect.group_reference_any() == Some("same_group_name") {
-            log::debug!("[SAME_GROUP] moved_cards={:?}", self.selection.moved_cards);
-            let ref_group: Option<String> = self
-                .selection.moved_cards
-                .first()
-                .and_then(|cid| {
-                    let c = gs.card_database.get_card(*cid);
-                    log::debug!(
-                        "[SAME_GROUP] cid={} card={:?}",
-                        cid,
-                        c.as_ref().map(|c| (&c.name, &c.group))
-                    );
-                    c
-                })
-                .map(|c| c.group.to_string());
-            log::debug!("[SAME_GROUP] ref_group={:?}", ref_group);
-            if let Some(ref group) = ref_group {
-                let before = heart_targets.len();
-                heart_targets.retain(|cid: &i16| {
-                    let matches =
-                        util::card_matches_group_str(&gs.card_database, *cid, Some(group.as_str()));
-                    log::debug!(
-                        "[SAME_GROUP] cid={} matches={} group={}",
-                        cid,
-                        matches,
-                        group
-                    );
-                    matches
-                });
-                log::debug!(
-                    "[SAME_GROUP] heart_targets: {} -> {}",
-                    before,
-                    heart_targets.len()
-                );
-            }
-        }
+        self.filter_same_group_heart_targets(gs, effect, &mut heart_targets);
 
         if let Some(ed) = self.apply_heart_resource(
             gs,
@@ -1238,29 +1359,16 @@ pub(crate) fn execute_gain_surplus_heart(
             effect_data = Some(crate::core::types::EffectData::MultiCard { items });
         }
 
-        // Resource gain details captured in structured ability_resolution entry
-        if is_temporary {
-            util::push_temporary_effect(
-                gs,
-                &format!("gain_{}", resource),
-                duration,
-                &target,
-                &format!("Gain {} {}", final_count, resource),
-                effect_data,
-            );
-        }
-        let pp = self.player_prefix(gs);
-        let act_name = gs
-            .activating_card
-            .map(|c| self.card_name(c))
-            .unwrap_or_default();
-        gs.push_rule_log_fmt(format_args!(
-            "{} {}: [[log_gain_resource:n={},type={}]]",
-            pp,
-            act_name,
-            effect.count_any().unwrap_or(1),
-            effect.resource_any().unwrap_or("?")
-        ));
+        self.finish_gain_resource_log(
+            gs,
+            effect,
+            &resource,
+            duration,
+            &target,
+            final_count,
+            is_temporary,
+            effect_data,
+        );
         Ok(())
     }
 
@@ -1599,198 +1707,156 @@ pub(crate) fn execute_gain_surplus_heart(
             })
     }
 
-    fn resolve_gain_resource_targets(
-        &mut self,
-        gs: &mut GameState,
+    /// E6 extraction: blade recipient resolution for gain_resource.
+    /// `all_candidates` is consumed (one arm truncates/moves it).
+    fn resolve_blade_targets(
+        &self,
         effect: &AbilityEffect,
-        req: &GainResourceRequest<'_>,
-    ) -> GainTargets {
-        // Unpacked by value so the body below reads exactly as it did when
-        // these were 26 positional parameters. The struct is the documentation.
-        let GainResourceRequest {
-            kind,
-            resource,
-            count,
-            per_unit,
+        tc: Option<u8>,
+        selected_for_current: &[i16],
+        selection_is_count_source: bool,
+        selection_targets_are_valid_recipients: bool,
+        mut all_candidates: SmallVec<[i16; 8]>,
+    ) -> SmallVec<[i16; 8]> {
+        if effect.target_from_selection_any().unwrap_or(false) {
+            selected_for_current.iter().copied().collect()
+        } else if let Some(tgt_count) = tc {
+            // This effect's own target choice just collected its
+            // recipients (per-unit saved effects keep target_count):
+            // the after-save suffix IS the recipient set, never
+            // the preceding discard selection.
+            let after_save =
+                selected_after_save(selected_for_current, self.selection.count_at_save);
+            if self.selection.count_at_save.is_some()
+                && !after_save.is_empty()
+                && selection_targets_are_valid_recipients
+            {
+                after_save
+                    .iter()
+                    .take(tgt_count as usize)
+                    .copied()
+                    .collect()
+            } else if !selected_for_current.is_empty() && all_candidates.is_empty() {
+                // Pure-selection shapes with no filter-matched candidates:
+                // inherit the preceding step's selection.
+                selected_for_current
+                    .iter()
+                    .take(tgt_count as usize)
+                    .copied()
+                    .collect()
+            } else {
+                // The effect's own filter (card_type/group/location)
+                // describes fresh targets — a preceding step's selection
+                // must NOT leak into them (「そうした場合」 chains where
+                // step 1's choice would otherwise hijack step 2).
+                all_candidates.truncate(tgt_count as usize);
+                all_candidates
+            }
+        } else if !selected_for_current.is_empty()
+            && effect.distinct_any().is_none()
+            && !selection_is_count_source
+            && selection_targets_are_valid_recipients
+        {
+            // Same reasoning as `use_raw` above: when the selection only supplies
+            // the COUNT, the recipients are resolved from the effect's own
+            // position/group filters (PL!S-cl1-010-CL).
+            selected_for_current.iter().copied().collect()
+        } else {
+            all_candidates
+        }
+    }
+
+    /// E6 extraction: heart-target finishing filters (position limit,
+    /// energy-under membership, current-blade eligibility, heart-colour
+    /// possession), applied in the original order.
+    fn finish_heart_targets(
+        player: &crate::player::Player,
+        effect: &AbilityEffect,
+        card_db: &crate::card::CardDatabase,
+        per_unit_type_str: Option<&str>,
+        effect_position: Option<&str>,
+        current_blade_eligible: &[i16],
+        has_current_blade_filter: bool,
+        mut heart_targets: Vec<i16>,
+    ) -> Vec<i16> {
+        heart_targets =
+            position_limited_targets(player, effect_position, &heart_targets).to_vec();
+        // 「エネルギーカードが下にある…メンバー1人につき、選んだハートを1つ得る」
+        // (PL!N-bp8-007-P): recipients are the SAME members the printed unit
+        // counts.
+        if matches!(
             per_unit_type_str,
-            this_ability_moved,
-            target,
-            is_all,
-            is_self_target,
-            card_type_filter,
-            group_filter,
-            activating_card_id,
-            exclude_self_id,
-            all_selected,
-            selected_for_current,
-            appeared_ids,
-            last_energy,
-            last_discard_count,
-            recently_moved,
-            entry_snapshot,
-            preceding_moved,
-            orientation_modifiers,
-            single_fixed_heart,
-        } = req.clone();
-        let card_db = self.card_db();
-        // 「そのバトンタッチで登場したメンバーは…を得る」 (PL!-PR-025-PR, PL!S-PR-047-PR,
-        // PL!HS-PR-040-PR): the activating member is the REPLACED one — her condition
-        // carries trigger_event.location=discard — so the printed target is the member
-        // that ARRIVED in that baton touch, never every member standing on stage.
-        let baton_arriver: SmallVec<[i16; 8]> = Self::baton_arriver_for(effect, gs);
-        let mut filter = effect.filter_subset();
-        filter.exclude_self = exclude_self_id;
-        // Resolved by the shared helper so `exclude_by_name_source` values this
-        // path does not special-case ("activating_card", from
-        // 「このメンバーと名前の異なる」) are still honoured rather than dropped.
-        let exclude_names: Vec<String> = util::resolve_excluded_names_with_selection(
-            gs,
-            effect,
-            preceding_moved.as_deref().unwrap_or(&[]),
-            &selected_for_current,
-        );
-        if !exclude_names.is_empty() {
-            filter.exclude_names = Some(&exclude_names);
+            Some("member_with_energy_under") | Some("energy_under_member")
+        ) {
+            heart_targets.retain(|cid| {
+                player
+                    .stage
+                    .stage
+                    .iter()
+                    .position(|&id| id == *cid)
+                    .is_some_and(|slot| {
+                        player.stage.under_cards.get(slot).is_some_and(|under| {
+                            under
+                                .iter()
+                                .any(|&u| card_db.get_card(u).is_some_and(|c| c.is_energy()))
+                        })
+                    })
+            });
+            log::debug!("[HEART_TARGET] energy-under recipients={:?}", heart_targets);
         }
-
-        let final_count = self.calculate_gain_multiplier(
-            gs,
-            effect,
-            &GainMultiplierRequest {
-                per_unit,
-                base_count: count,
-                per_unit_type_str,
-                target,
-                recently_moved,
-                entry_snapshot,
-                last_energy,
-                last_discard_count,
-                this_ability_moved: &this_ability_moved,
-                orientation_modifiers,
-                filter: &filter,
-            },
-        );
-
-        // "ブレードをNつ以上持つ" (no 元々) — CURRENT blade total filter
-        // (base or set + modifiers). Snapshot the eligible stage members
-        // BEFORE the mutable `player` borrow (matches() only handles
-        // printed/original blade values).
-        let current_blade_eligible: SmallVec<[i16; 8]> =
-            Self::current_blade_eligible_snapshot(gs, target, &filter);
-
-        // 「そうした場合、そのメンバーは…」 (e.g. PL!N-bp3-025-L Awakening
-        // Promise): a per-unit gain that follows an under_member→energy_deck
-        // move targets THE HOST MEMBER(S) of the moved energy — never the
-        // whole stage card_type-filter match set. Snapshot before the mutable
-        // `player` borrow below.
-        let under_move_hosts: SmallVec<[i16; 4]> = if kind == ResourceKind::Heart
-            && per_unit
-            && per_unit_type_str == Some("energy_deck")
-        {
-            gs.mods.last_under_move_host_ids.clone()
-        } else {
-            SmallVec::new()
-        };
-        if !under_move_hosts.is_empty() {
-            log::debug!(
-                "[UNDER_MOVE_HOSTS] targeting members {:?} for per-unit heart gain",
-                under_move_hosts
-            );
+        // "ブレードをNつ以上持つ" (no 元々) — heart targets resolved via a
+        // SEPARATE matching_ids_filtered call get the same post-filter.
+        if has_current_blade_filter {
+            heart_targets.retain(|cid| current_blade_eligible.contains(cid));
         }
-
-        // A raw selection stops being a valid RECIPIENT set once an earlier
-        // step has actually MOVED those cards out of every grantable zone.
-        // That happened in PL!N-bp8-004-P 朝香果林: the revealed member was
-        // topdecked, yet the following bare 「そのハートを1つ得る」 still
-        // handed the heart to that deck card instead of the activating member.
-        // A plain select (三船栞子's live-card pick) removes its card into
-        // selection limbo but never records it in `moved_cards`, so it stays
-        // a legitimate recipient here.
-        let selection_targets_are_valid_recipients = Self::selection_targets_still_valid(
-            gs,
-            target,
-            &selected_for_current,
-            &self.selection.moved_cards,
-        );
-        log::debug!(
-            "[SELECTION_TARGETS] selected={:?} valid_recipients={}",
-            selected_for_current,
-            selection_targets_are_valid_recipients
-        );
-
-        let player = gs.resolve_target_player_mut(target);
-
-        let has_selection_filter =
-            effect.target_count_any().is_some() || effect.distinct_any().is_some();
-        // When a distinct choice was saved (target_count cleared), exclude
-        // only cards selected BEFORE the choice, not the card selected BY it.
-        let saved_exclude: Option<SmallVec<[i16; 8]>> = if effect.target_count_any().is_none()
-            && effect.distinct_any().is_some()
-            && !all_selected.is_empty()
+        // Heart-colour possession filter when the effect specifies it.
+        if effect.filter_targets_by_heart_colors_any().unwrap_or(false)
+            && !effect.heart_colors_any().is_empty()
         {
-            let before = selected_before_save(all_selected, self.selection.count_at_save);
-            (!before.is_empty()).then(|| before.into())
-        } else {
-            None
-        };
-        let exclude: Option<&[i16]> = if let Some(ref saved) = saved_exclude {
-            Some(saved.as_slice())
-        } else if has_selection_filter && !all_selected.is_empty() {
-            Some(all_selected)
-        } else {
-            None
-        };
-        let tc = effect.target_count_any();
-        let dn = effect.distinct_any();
+            heart_targets.retain(|&id| {
+                if effect.require_all_heart_colors_any().unwrap_or(false) {
+                    util::card_matches_all_heart_colors(card_db, id, effect.heart_colors_any())
+                } else {
+                    util::card_matches_heart_colors(card_db, id, effect.heart_colors_any())
+                }
+            });
+        }
+        heart_targets
+    }
 
-        let has_characters = effect.characters_any().is_some_and(|c| !c.is_empty());
-        let has_blade_filter =
-            card_type_filter.is_some() || group_filter.is_some() || has_characters;
-        // When has_selection_filter is set (target_count/distinct), don't blindly
-        // use all_selected — apply the filter with exclusion to find the right targets.
-        // Only use all_selected directly for pure sequential select→gain_resource.
-        // When distinct is set, the saved action must filter by exclude to
-        // prevent cards selected in previous steps from also getting the resource.
-        // `use_raw` is the "select X, then give X the resource" shortcut: the
-        // selection IS the target set. It must not apply when the selection is only
-        // the COUNT source — PL!S-cl1-010-CL selects LIVE cards from the 控え室 (to
-        // count 「1枚につき」) and grants to the 『Aqours』 member at CENTRE, so
-        // taking the selection as targets handed the blades to the moved live.
-        //
-        // 「これにより…置いたカードN枚につき」 ALWAYS makes the selection the count
-        // source and never the recipient: the cards are in a different zone by the
-        // time the grant resolves. The `position` qualifier this used to carry was
-        // too narrow — PL!S-cl1-013-CL (「自分のステージにいる『Aqours』のメンバー
-        // 1人は…」) names no area, so the predicate was false, `use_raw`/the heart
-        // selection branch took the 6 moved 控え室 members as recipients and the
-        // hearts landed on cards in the wrong zone. Same defect on
-        // PL!S-bp7-007-P and LL-bp6-001-R＋. A selection-backed grant with no
-        // per-unit count source keeps the shortcut (its own position-scoped cards
-        // are the targets, e.g. the Syncrise constant-blade card).
-        let selection_is_count_source =
-            effect.per_unit_source_any() == Some("previous_moved_cards");
-        let use_raw = !all_selected.is_empty()
+    /// E6 extraction: the `use_raw` shortcut predicate — the selection IS
+    /// the target set. The long-form rationale lives at the call site in
+    /// `resolve_gain_resource_targets`.
+    fn use_raw_selection(
+        effect: &AbilityEffect,
+        all_selected: &[i16],
+        has_selection_filter: bool,
+        selection_is_count_source: bool,
+        selection_targets_are_valid_recipients: bool,
+    ) -> bool {
+        !all_selected.is_empty()
             && !has_selection_filter
             && effect.distinct_any().is_none()
             && !selection_is_count_source
-            && selection_targets_are_valid_recipients;
-        let mut all_candidates: SmallVec<[i16; 8]> = if use_raw {
-            all_selected.iter().copied().collect()
-        } else if has_blade_filter || is_all {
-            util::matching_ids_filtered(
-                util::zone_cards(player, Zone::Stage.to_str()),
-                &card_db,
-                &filter,
-                true,
-                None, // don't truncate yet — we may need a player choice
-                if kind == ResourceKind::Blade { dn } else { None },
-                exclude,
-            )
-            .into()
-        } else {
-            SmallVec::new()
-        };
+            && selection_targets_are_valid_recipients
+    }
 
+    /// E6 extraction: candidate finishing shared by blade/heart resolution —
+    /// current-blade eligibility, baton-arriver override, position limit,
+    /// timing-condition retain, and same-name filter, in the original order.
+    #[allow(clippy::too_many_arguments)]
+    fn finish_gain_candidates(
+        &self,
+        player: &crate::player::Player,
+        effect: &AbilityEffect,
+        card_db: &crate::card::CardDatabase,
+        filter: &util::CardFilter<'_>,
+        current_blade_eligible: &[i16],
+        baton_arriver: SmallVec<[i16; 8]>,
+        effect_position: Option<&str>,
+        appeared_ids: &HashSet<i16>,
+        mut all_candidates: SmallVec<[i16; 8]>,
+    ) -> SmallVec<[i16; 8]> {
         // "ブレードをNつ以上持つ" (no 元々) — restrict to the snapshot of
         // current-blade-eligible stage members computed before the borrow.
         if filter.has_current_blade_filter() {
@@ -1808,9 +1874,7 @@ pub(crate) fn execute_gain_surplus_heart(
         // Filter by position if the effect specifies one (e.g. "center"). Read
         // once and applied to both the blade and the heart target list, so the
         // constraint cannot hold for one and be skipped for the other.
-        let effect_position: Option<String> =
-            effect.position_any().and_then(|p| p.get_position().map(str::to_string));
-        all_candidates = position_limited_targets(player, effect_position.as_deref(), &all_candidates)
+        all_candidates = position_limited_targets(player, effect_position, &all_candidates)
             .into();
         // Issue 6: Filter by timing_condition (e.g. "appeared_this_turn")
         log::debug!(
@@ -1833,68 +1897,40 @@ pub(crate) fn execute_gain_surplus_heart(
             all_candidates = same_name_targets(&card_db, &self.selection.moved_cards, &all_candidates).into();
             log::debug!("[SAME_NAME] after={}", all_candidates.len());
         }
+        all_candidates
+    }
 
-        // If target_count is set and more candidates than needed,
-        // create a choice for the player (unless already selected via previous choice).
-        log::debug!("[GAIN_RESOURCE] res={} is_all={} has_filter={} tc={:?} dn={:?} all_cand={} selected={}",
-            resource, is_all, has_blade_filter, tc, dn, all_candidates.len(), self.selection.cards.len());
-        log::debug!(
-            "[GAIN_RESOURCE] blade_targets computation starts ({} candidates)",
-            all_candidates.len()
-        );
-        let blade_targets: SmallVec<[i16; 8]> =
-            if effect.target_from_selection_any().unwrap_or(false) {
-                selected_for_current.iter().copied().collect()
-            } else if let Some(tgt_count) = tc {
-                // This effect's own target choice just collected its
-                // recipients (per-unit saved effects keep target_count):
-                // the after-save suffix IS the recipient set, never
-                // the preceding discard selection.
-                let after_save =
-                    selected_after_save(&selected_for_current, self.selection.count_at_save);
-                if self.selection.count_at_save.is_some()
-                    && !after_save.is_empty()
-                    && selection_targets_are_valid_recipients
-                {
-                    after_save
-                        .iter()
-                        .take(tgt_count as usize)
-                        .copied()
-                        .collect()
-                } else if !selected_for_current.is_empty() && all_candidates.is_empty() {
-                    // Pure-selection shapes with no filter-matched candidates:
-                    // inherit the preceding step's selection.
-                    selected_for_current
-                        .iter()
-                        .take(tgt_count as usize)
-                        .copied()
-                        .collect()
-                } else {
-                    // The effect's own filter (card_type/group/location)
-                    // describes fresh targets — a preceding step's selection
-                    // must NOT leak into them (「そうした場合」 chains where
-                    // step 1's choice would otherwise hijack step 2).
-                    all_candidates.truncate(tgt_count as usize);
-                    all_candidates
-                }
-            } else if !selected_for_current.is_empty()
-                && effect.distinct_any().is_none()
-                && !selection_is_count_source
-                && selection_targets_are_valid_recipients
-            {
-                // Same reasoning as `use_raw` above: when the selection only supplies
-                // the COUNT, the recipients are resolved from the effect's own
-                // position/group filters (PL!S-cl1-010-CL).
-                selected_for_current.iter().copied().collect()
-            } else {
-                all_candidates
-            };
-
-        let heart_color_inner = single_fixed_heart
-            .clone()
-            .or_else(|| effect.heart_color_any().map(|s| s.to_string()))
-            .or_else(|| effect.heart_colors_any().first().map(|s| s.to_string()));
-        let mut heart_targets: Vec<i16> = if !under_move_hosts.is_empty() {
+    /// E6 extraction: the heart-target resolution chain of
+    /// `resolve_gain_resource_targets` (under-move hosts / selection
+    /// shortcuts / matching-ids fallback), followed by the shared
+    /// `finish_heart_targets` finishing filters.
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_heart_targets(
+        &self,
+        player: &crate::player::Player,
+        effect: &AbilityEffect,
+        card_db: &crate::card::CardDatabase,
+        filter: &util::CardFilter<'_>,
+        kind: ResourceKind,
+        use_raw: bool,
+        selection_is_count_source: bool,
+        selection_targets_are_valid_recipients: bool,
+        selected_for_current: &[i16],
+        all_selected: &[i16],
+        activating_card_id: Option<i16>,
+        under_move_hosts: &[i16],
+        is_self_target: bool,
+        is_all: bool,
+        tc: Option<u8>,
+        dn: Option<crate::card::DistinctType>,
+        exclude: Option<&[i16]>,
+        appeared_ids: &HashSet<i16>,
+        per_unit_type_str: Option<&str>,
+        effect_position: Option<&str>,
+        current_blade_eligible: &[i16],
+        has_current_blade_filter: bool,
+    ) -> Vec<i16> {
+        let heart_targets: Vec<i16> = if !under_move_hosts.is_empty() {
             under_move_hosts.to_vec()
         } else if effect.target_from_selection_any().unwrap_or(false) {
             // Explicitly target only the cards selected by the preceding
@@ -1966,54 +2002,314 @@ pub(crate) fn execute_gain_surplus_heart(
         } else {
             vec![]
         };
-        heart_targets = position_limited_targets(player, effect_position.as_deref(), &heart_targets);
-
-        // 「エネルギーカードが下にある…メンバー1人につき、選んだハートを1つ得る」
-        // (PL!N-bp8-007-P): the recipients are the SAME members the printed unit
-        // counts. Without this filter the group filter alone admitted every
-        // staged 虹ヶ咲 member and the single counted heart landed on whichever
-        // one happened to be first on the stage.
-        if matches!(
+        Self::finish_heart_targets(
+            player,
+            effect,
+            &card_db,
             per_unit_type_str,
-            Some("member_with_energy_under") | Some("energy_under_member")
-        ) {
-            heart_targets.retain(|cid| {
-                player
-                    .stage
-                    .stage
-                    .iter()
-                    .position(|&id| id == *cid)
-                    .is_some_and(|slot| {
-                        player.stage.under_cards.get(slot).is_some_and(|under| {
-                            under
-                                .iter()
-                                .any(|&u| card_db.get_card(u).is_some_and(|c| c.is_energy()))
-                        })
-                    })
-            });
-            log::debug!("[HEART_TARGET] energy-under recipients={:?}", heart_targets);
+            effect_position,
+            current_blade_eligible,
+            has_current_blade_filter,
+            heart_targets,
+        )
+    }
+
+    /// E6 extraction: gain-resolution preparation — filter construction
+    /// (with the caller's exclude-name list), the multiplier count, and the
+    /// pre-borrow snapshots (current-blade eligibility, under-move hosts,
+    /// selection-recipient validity). Returns
+    /// (filter, final_count, current_blade_eligible, under_move_hosts,
+    /// selection_targets_are_valid_recipients).
+    fn prepare_gain_resolution<'x>(
+        &mut self,
+        gs: &mut GameState,
+        effect: &'x AbilityEffect,
+        req: &GainResourceRequest<'_>,
+        exclude_names: &'x Vec<String>,
+    ) -> (
+        util::CardFilter<'x>,
+        u8,
+        SmallVec<[i16; 8]>,
+        SmallVec<[i16; 4]>,
+        bool,
+    ) {
+        let mut filter = effect.filter_subset();
+        filter.exclude_self = req.exclude_self_id;
+        // Resolved by the shared helper so `exclude_by_name_source` values this
+        // path does not special-case ("activating_card", from
+        // 「このメンバーと名前の異なる」) are still honoured rather than dropped.
+        if !exclude_names.is_empty() {
+            filter.exclude_names = Some(exclude_names);
         }
 
-        // "ブレードをNつ以上持つ" (no 元々) — heart targets are resolved via
-        // a SEPARATE matching_ids_filtered call, so apply the current-blade
-        // post-filter here as well (the blade_targets path already filters).
-        if filter.has_current_blade_filter() {
-            heart_targets.retain(|cid| current_blade_eligible.contains(cid));
-        }
+        let final_count = self.calculate_gain_multiplier(
+            gs,
+            effect,
+            &GainMultiplierRequest {
+                per_unit: req.per_unit,
+                base_count: req.count,
+                per_unit_type_str: req.per_unit_type_str,
+                target: req.target,
+                recently_moved: req.recently_moved,
+                entry_snapshot: req.entry_snapshot,
+                last_energy: req.last_energy,
+                last_discard_count: req.last_discard_count,
+                this_ability_moved: req.this_ability_moved,
+                orientation_modifiers: req.orientation_modifiers,
+                filter: &filter,
+            },
+        );
 
-        // Apply heart_colors as a target filter when the effect
-        // specifies that targets must already possess the heart color.
-        if effect.filter_targets_by_heart_colors_any().unwrap_or(false)
-            && !effect.heart_colors_any().is_empty()
+        // "ブレードをNつ以上持つ" (no 元々) — CURRENT blade total filter
+        // (base or set + modifiers). Snapshot the eligible stage members
+        // BEFORE the mutable `player` borrow (matches() only handles
+        // printed/original blade values).
+        let current_blade_eligible: SmallVec<[i16; 8]> =
+            Self::current_blade_eligible_snapshot(gs, req.target, &filter);
+
+        // 「そうした場合、そのメンバーは…」 (e.g. PL!N-bp3-025-L Awakening
+        // Promise): a per-unit gain that follows an under_member→energy_deck
+        // move targets THE HOST MEMBER(S) of the moved energy — never the
+        // whole stage card_type-filter match set. Snapshot before the mutable
+        // `player` borrow below.
+        let under_move_hosts: SmallVec<[i16; 4]> = if req.kind == ResourceKind::Heart
+            && req.per_unit
+            && req.per_unit_type_str == Some("energy_deck")
         {
-            heart_targets.retain(|&id| {
-                if effect.require_all_heart_colors_any().unwrap_or(false) {
-                    util::card_matches_all_heart_colors(&card_db, id, effect.heart_colors_any())
-                } else {
-                    util::card_matches_heart_colors(&card_db, id, effect.heart_colors_any())
-                }
-            });
+            gs.mods.last_under_move_host_ids.clone()
+        } else {
+            SmallVec::new()
+        };
+        if !under_move_hosts.is_empty() {
+            log::debug!(
+                "[UNDER_MOVE_HOSTS] targeting members {:?} for per-unit heart gain",
+                under_move_hosts
+            );
         }
+
+        // A raw selection stops being a valid RECIPIENT set once an earlier
+        // step has actually MOVED those cards out of every grantable zone.
+        // That happened in PL!N-bp8-004-P 朝香果林: the revealed member was
+        // topdecked, yet the following bare 「そのハートを1つ得る」 still
+        // handed the heart to that deck card instead of the activating member.
+        // A plain select (三船栞子's live-card pick) removes its card into
+        // selection limbo but never records it in `moved_cards`, so it stays
+        // a legitimate recipient here.
+        let selection_targets_are_valid_recipients = Self::selection_targets_still_valid(
+            gs,
+            req.target,
+            req.selected_for_current,
+            &self.selection.moved_cards,
+        );
+        log::debug!(
+            "[SELECTION_TARGETS] selected={:?} valid_recipients={}",
+            req.selected_for_current,
+            selection_targets_are_valid_recipients
+        );
+
+        (
+            filter,
+            final_count,
+            current_blade_eligible,
+            under_move_hosts,
+            selection_targets_are_valid_recipients,
+        )
+    }
+
+    fn resolve_gain_resource_targets(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        req: &GainResourceRequest<'_>,
+    ) -> GainTargets {
+        // Unpacked by value so the body below reads exactly as it did when
+        // these were 26 positional parameters. The struct is the documentation.
+        let GainResourceRequest {
+            kind,
+            resource,
+            per_unit_type_str,
+            target,
+            is_all,
+            is_self_target,
+            card_type_filter,
+            group_filter,
+            activating_card_id,
+            all_selected,
+            selected_for_current,
+            appeared_ids,
+            preceding_moved,
+            single_fixed_heart,
+            // Read inside prepare_gain_resolution via `req` itself.
+            count: _,
+            per_unit: _,
+            this_ability_moved: _,
+            exclude_self_id: _,
+            last_energy: _,
+            last_discard_count: _,
+            recently_moved: _,
+            entry_snapshot: _,
+            orientation_modifiers: _,
+        } = req.clone();
+        let card_db = self.card_db();
+        // 「そのバトンタッチで登場したメンバーは…を得る」 (PL!-PR-025-PR, PL!S-PR-047-PR,
+        // PL!HS-PR-040-PR): the activating member is the REPLACED one — her condition
+        // carries trigger_event.location=discard — so the printed target is the member
+        // that ARRIVED in that baton touch, never every member standing on stage.
+        let baton_arriver: SmallVec<[i16; 8]> = Self::baton_arriver_for(effect, gs);
+        // Resolved by the shared helper so `exclude_by_name_source` values this
+        // path does not special-case ("activating_card", from
+        // 「このメンバーと名前の異なる」) are still honoured rather than dropped.
+        let exclude_names: Vec<String> = util::resolve_excluded_names_with_selection(
+            gs,
+            effect,
+            preceding_moved.as_deref().unwrap_or(&[]),
+            &selected_for_current,
+        );
+        let (
+            filter,
+            final_count,
+            current_blade_eligible,
+            under_move_hosts,
+            selection_targets_are_valid_recipients,
+        ) = self.prepare_gain_resolution(gs, effect, req, &exclude_names);
+
+        let player = gs.resolve_target_player_mut(target);
+
+        let has_selection_filter =
+            effect.target_count_any().is_some() || effect.distinct_any().is_some();
+        // When a distinct choice was saved (target_count cleared), exclude
+        // only cards selected BEFORE the choice, not the card selected BY it.
+        let saved_exclude: Option<SmallVec<[i16; 8]>> = if effect.target_count_any().is_none()
+            && effect.distinct_any().is_some()
+            && !all_selected.is_empty()
+        {
+            let before = selected_before_save(all_selected, self.selection.count_at_save);
+            (!before.is_empty()).then(|| before.into())
+        } else {
+            None
+        };
+        let exclude: Option<&[i16]> = if let Some(ref saved) = saved_exclude {
+            Some(saved.as_slice())
+        } else if has_selection_filter && !all_selected.is_empty() {
+            Some(all_selected)
+        } else {
+            None
+        };
+        let tc = effect.target_count_any();
+        let dn = effect.distinct_any();
+
+        let has_characters = effect.characters_any().is_some_and(|c| !c.is_empty());
+        let has_blade_filter =
+            card_type_filter.is_some() || group_filter.is_some() || has_characters;
+        // When has_selection_filter is set (target_count/distinct), don't blindly
+        // use all_selected — apply the filter with exclusion to find the right targets.
+        // Only use all_selected directly for pure sequential select→gain_resource.
+        // When distinct is set, the saved action must filter by exclude to
+        // prevent cards selected in previous steps from also getting the resource.
+        // `use_raw` is the "select X, then give X the resource" shortcut: the
+        // selection IS the target set. It must not apply when the selection is only
+        // the COUNT source — PL!S-cl1-010-CL selects LIVE cards from the 控え室 (to
+        // count 「1枚につき」) and grants to the 『Aqours』 member at CENTRE, so
+        // taking the selection as targets handed the blades to the moved live.
+        //
+        // 「これにより…置いたカードN枚につき」 ALWAYS makes the selection the count
+        // source and never the recipient: the cards are in a different zone by the
+        // time the grant resolves. The `position` qualifier this used to carry was
+        // too narrow — PL!S-cl1-013-CL (「自分のステージにいる『Aqours』のメンバー
+        // 1人は…」) names no area, so the predicate was false, `use_raw`/the heart
+        // selection branch took the 6 moved 控え室 members as recipients and the
+        // hearts landed on cards in the wrong zone. Same defect on
+        // PL!S-bp7-007-P and LL-bp6-001-R＋. A selection-backed grant with no
+        // per-unit count source keeps the shortcut (its own position-scoped cards
+        // are the targets, e.g. the Syncrise constant-blade card).
+        let selection_is_count_source =
+            effect.per_unit_source_any() == Some("previous_moved_cards");
+        let use_raw = Self::use_raw_selection(
+            effect,
+            all_selected,
+            has_selection_filter,
+            selection_is_count_source,
+            selection_targets_are_valid_recipients,
+        );
+        let mut all_candidates: SmallVec<[i16; 8]> = if use_raw {
+            all_selected.iter().copied().collect()
+        } else if has_blade_filter || is_all {
+            util::matching_ids_filtered(
+                util::zone_cards(player, Zone::Stage.to_str()),
+                &card_db,
+                &filter,
+                true,
+                None, // don't truncate yet — we may need a player choice
+                if kind == ResourceKind::Blade { dn } else { None },
+                exclude,
+            )
+            .into()
+        } else {
+            SmallVec::new()
+        };
+
+        // Filter by position if the effect specifies one (e.g. "center"). Read
+        // once and applied to both the blade and the heart target list, so the
+        // constraint cannot hold for one and be skipped for the other.
+        let effect_position: Option<String> =
+            effect.position_any().and_then(|p| p.get_position().map(str::to_string));
+        all_candidates = self.finish_gain_candidates(
+            player,
+            effect,
+            &card_db,
+            &filter,
+            &current_blade_eligible,
+            baton_arriver,
+            effect_position.as_deref(),
+            appeared_ids,
+            all_candidates,
+        );
+
+        // If target_count is set and more candidates than needed,
+        // create a choice for the player (unless already selected via previous choice).
+        log::debug!("[GAIN_RESOURCE] res={} is_all={} has_filter={} tc={:?} dn={:?} all_cand={} selected={}",
+            resource, is_all, has_blade_filter, tc, dn, all_candidates.len(), self.selection.cards.len());
+        log::debug!(
+            "[GAIN_RESOURCE] blade_targets computation starts ({} candidates)",
+            all_candidates.len()
+        );
+        let blade_targets: SmallVec<[i16; 8]> = self.resolve_blade_targets(
+            effect,
+            tc,
+            &selected_for_current,
+            selection_is_count_source,
+            selection_targets_are_valid_recipients,
+            all_candidates,
+        );
+
+        let heart_color_inner = single_fixed_heart
+            .clone()
+            .or_else(|| effect.heart_color_any().map(|s| s.to_string()))
+            .or_else(|| effect.heart_colors_any().first().map(|s| s.to_string()));
+        let heart_targets = self.resolve_heart_targets(
+            player,
+            effect,
+            &card_db,
+            &filter,
+            kind,
+            use_raw,
+            selection_is_count_source,
+            selection_targets_are_valid_recipients,
+            selected_for_current,
+            all_selected,
+            activating_card_id,
+            &under_move_hosts,
+            is_self_target,
+            is_all,
+            tc,
+            dn,
+            exclude,
+            appeared_ids,
+            per_unit_type_str,
+            effect_position.as_deref(),
+            &current_blade_eligible,
+            filter.has_current_blade_filter(),
+        );
 
         GainTargets {
             blade_targets,
