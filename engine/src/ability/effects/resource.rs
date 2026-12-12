@@ -894,6 +894,71 @@ pub(crate) fn execute_gain_surplus_heart(
         Ok(())
     }
 
+    /// E6 extraction: the fixed-heart resolution prologue of
+    /// `execute_gain_resource` (preceding select's chosen colour, else a
+    /// heart-colour prompt for non-per-unit heart gains). `PromptOpened`
+    /// means a choice is now pending and the caller must return Ok.
+    fn resolve_single_fixed_heart(
+        &mut self,
+        gs: &mut GameState,
+        effect: &AbilityEffect,
+        resource: &str,
+        count: u8,
+        per_unit: bool,
+        kind: ResourceKind,
+        heart_selection: bool,
+    ) -> Result<Option<Option<String>>, String> {
+        let existing_choice =
+            gs.ability_queue
+                .current_entry()
+                .and_then(|e| match &e.conditional_choice {
+                    Some(ConditionalChoice::Str(s)) => Some(s.clone()),
+                    _ => None,
+                });
+        if let Some(chosen) = existing_choice {
+            return Ok(Some(Some(chosen)));
+        }
+        if per_unit && kind == ResourceKind::Heart {
+            return Ok(Some(None));
+        }
+        let effective_heart_colors: Vec<String> = effect
+            .heart_color_any()
+            .map(|hc| vec![hc.to_string()])
+            .unwrap_or_else(|| effect.heart_colors_any().to_vec());
+        let result = self.resolve_gain_heart_color(
+            gs,
+            effect,
+            resource,
+            count,
+            &effective_heart_colors,
+            heart_selection,
+        )?;
+        if self.awaiting.choice.is_some() {
+            return Ok(None);
+        }
+        Ok(Some(result.or_else(|| {
+            if kind == ResourceKind::Heart {
+                gs.ability_queue
+                    .current_entry()
+                    .and_then(|e| match &e.conditional_choice {
+                        Some(ConditionalChoice::Str(s)) => Some(s.clone()),
+                        _ => None,
+                    })
+                    .or_else(|| {
+                        // Fallback: conditional_on.rs records the chosen colour in
+                        // prohibition_effects as "selected_heart_color:{color}" before
+                        // clear_choice_meta resets conditional_choice.
+                        gs.prohibition_effects
+                            .iter()
+                            .find_map(|e| e.strip_prefix("selected_heart_color:"))
+                            .map(|s| s.to_string())
+                    })
+            } else {
+                None
+            }
+        })))
+    }
+
     /// Whether this gain-resource effect targets ALL matching cards
     /// (E6 extraction from `execute_gain_resource`): the `all` flag, or a
     /// member-targeting clause with no source/count/exclude limits.
@@ -987,59 +1052,11 @@ pub(crate) fn execute_gain_surplus_heart(
         // conditional_choice, use it directly — skip any heart_colors prompt.
         // This handles both per_unit and non-per_unit gain_resource that
         // follow a select in a sequential effect.
-        let existing_choice =
-            gs.ability_queue
-                .current_entry()
-                .and_then(|e| match &e.conditional_choice {
-                    Some(ConditionalChoice::Str(s)) => Some(s.clone()),
-                    _ => None,
-                });
-        let single_fixed_heart = if let Some(chosen) = existing_choice {
-            Some(chosen)
-        } else if per_unit && kind == ResourceKind::Heart {
-            gs.ability_queue
-                .current_entry()
-                .and_then(|e| match &e.conditional_choice {
-                    Some(ConditionalChoice::Str(s)) => Some(s.clone()),
-                    _ => None,
-                })
-        } else {
-            let effective_heart_colors: Vec<String> = effect
-                .heart_color_any()
-                .map(|hc| vec![hc.to_string()])
-                .unwrap_or_else(|| effect.heart_colors_any().to_vec());
-            let result = self.resolve_gain_heart_color(
-                gs,
-                effect,
-                resource,
-                count,
-                &effective_heart_colors,
-                heart_selection,
-            )?;
-            if self.awaiting.choice.is_some() {
-                return Ok(());
-            }
-            result.or_else(|| {
-                if kind == ResourceKind::Heart {
-                    gs.ability_queue
-                        .current_entry()
-                        .and_then(|e| match &e.conditional_choice {
-                            Some(ConditionalChoice::Str(s)) => Some(s.clone()),
-                            _ => None,
-                        })
-                        .or_else(|| {
-                            // Fallback: conditional_on.rs records the chosen colour in
-                            // prohibition_effects as "selected_heart_color:{color}" before
-                            // clear_choice_meta resets conditional_choice.
-                            gs.prohibition_effects
-                                .iter()
-                                .find_map(|e| e.strip_prefix("selected_heart_color:"))
-                                .map(|s| s.to_string())
-                        })
-                } else {
-                    None
-                }
-            })
+        let single_fixed_heart = match self.resolve_single_fixed_heart(
+            gs, effect, resource, count, per_unit, kind, heart_selection,
+        )? {
+            Some(fixed) => fixed,
+            None => return Ok(()),
         };
 
         // Extract accumulated selected card IDs from resolver
