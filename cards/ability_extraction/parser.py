@@ -16431,6 +16431,19 @@ def _fix_condition_enrichment(eff, t):
         ct = cond.get("text") or ""
         if "{{heart_" not in ct and not re.search(r"\{\{blade_heart0\d\.png\|", ct):
             del cond["heart_colors"]
+    # P2 fold: formerly the corpus pass `_fix_collective_heart_color_presence`.
+    # 「heart02、heart04、heart05を持つ …カードがそれぞれある場合」 is collective:
+    # existence clauses over the named set (one revealed member may carry all
+    # three, or three different members one each), marked with
+    # `all_heart_colors_present` — NOT `require_all_heart_colors`, which is a
+    # per-card filter used by select legs.
+    cond = eff.get("condition")
+    if isinstance(cond, dict) and cond.get("type") == "location_condition":
+        colors = cond.get("heart_colors") or []
+        if len(colors) >= 2:
+            ct = cond.get("text") or t or ""
+            if "それぞれある場合" in ct or "それぞれある" in ct:
+                cond["all_heart_colors_present"] = True
 
 
 def _prefix_condition_reparse(ability, eff, cond):
@@ -16532,6 +16545,9 @@ def _fix_primary_negation(eff):
     # all:false on single-target primary when parent has all:true
     if eff.get("all") and "all" not in pe and pe.get("count") == 1:
         pe["all"] = False
+    # P2 fold: formerly the corpus pass `_fix_primary_effect_trailing_period`.
+    if isinstance(pe.get("text"), str) and pe["text"].endswith("。"):
+        pe["text"] = pe["text"].rstrip("。")
 
 
 def _fix_compound_gain_split(eff, cond, t):
@@ -16807,13 +16823,6 @@ def _fix_conditional_on_result(eff, t):
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
     _fix_conditional_on_result(eff, t)
-
-
-def _fix_primary_effect_trailing_period(ability, eff, t):
-    pe = eff.get("primary_effect")
-    if isinstance(pe, dict) and isinstance(pe.get("text"), str):
-        if pe["text"].endswith("。"):
-            pe["text"] = pe["text"].rstrip("。")
 
 
 def _fix_dollchestra_primary_split(ability, eff, t):
@@ -17710,31 +17719,7 @@ def _fix_different_name_selected_exclusion(ability, eff, t):
             node.pop("group_names", None)
 
 
-def _fix_collective_heart_color_presence(ability, eff, t):
-    """「heart02、heart04、heart05を持つ …カードがそれぞれある場合」 is collective.
-
-    The three colours are existence clauses over the named set of cards: one
-    revealed Aqours member may carry all three, or three different members may
-    carry one each. Plain `heart_colors` on a `location_condition` means ANY
-    matching card, which silently accepted a two-of-three reveal for
-    PL!S-bp7-022-L. Mark the collective reading; `require_all_heart_colors`
-    would be wrong here because it is a per-card filter used by select legs.
-    """
-    cond = eff.get("condition")
-    if not isinstance(cond, dict) or cond.get("type") != "location_condition":
-        return
-    colors = cond.get("heart_colors") or []
-    if len(colors) < 2:
-        return
-    ct = cond.get("text") or t or ""
-    if "それぞれある場合" not in ct and "それぞれある" not in ct:
-        return
-    cond["all_heart_colors_present"] = True
-
-
 _CORPUS_FIXES = (
-    _fix_collective_heart_color_presence,
-    _fix_primary_effect_trailing_period,
     _fix_conditional_on_result_pass,
     _fix_dollchestra_primary_split,
     _fix_surplus_heart_revert,
