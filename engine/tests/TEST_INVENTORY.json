@@ -1,6 +1,6 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-12T09:13:38.245850+00:00",
+  "generated_at": "2026-12-12T09:29:39.566231+00:00",
   "stats": {
     "total_cards": 2998,
     "cards_with_abilities": 1907,
@@ -1460,25 +1460,13 @@
       ]
     },
     "duplicate_stage_id": {
-      "count": 3,
+      "count": 1,
       "rows": [
         {
           "file": "engine/tests/test_modules/effects/position/area_move/formation_change_test.rs",
           "test": "formation_change_with_duplicated_stage_id_keeps_every_member",
           "line": 133,
           "detail": "a in 2 slots"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/state/per_card/butterfly_wing_suppress_test.rs",
-          "test": "butterfly_wing_does_not_suppress_another_live_cards_live_start",
-          "line": 21,
-          "detail": "filler in 2 slots"
-        },
-        {
-          "file": "engine/tests/test_modules/effects/state/per_card/butterfly_wing_suppress_test.rs",
-          "test": "butterfly_wing_still_suppresses_stage_member_live_start",
-          "line": 64,
-          "detail": "filler in 2 slots"
         }
       ]
     },
@@ -1487,15 +1475,8 @@
       "rows": []
     },
     "unresolvable_card_id": {
-      "count": 1,
-      "rows": [
-        {
-          "file": "engine/tests/test_modules/effects/cost_mod/activation_discount/distinct_group_activation_discount_q228_test.rs",
-          "test": "<literal>",
-          "line": 323,
-          "detail": "PL!-bp5-003-R"
-        }
-      ]
+      "count": 0,
+      "rows": []
     }
   },
   "n_test_fns_parsed": 5769,

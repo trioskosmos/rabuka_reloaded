@@ -320,7 +320,11 @@ fn distinct_group_activation_umi_waits_cost_ten_but_not_cost_eleven() {
     let umi = game.id("PL!-bp5-004-R\u{ff0b}");
     let ally = game.id("PL!-sd1-010-SD");
     let cost_ten = game.id("PL!-bp5-005-R"); // 星空凛, cost 10
-    let cost_eleven = game.id("PL!-bp5-003-R"); // 南ことり, cost 11
+    game.assert_card_identity(cost_ten, "PL!-bp5-005-R");
+    // NB: there is no plain -R print of bp5-003 (AR/P/R＋/SEC only) — the
+    // old literal silently fell back to another print via game.id().
+    let cost_eleven = game.id("PL!-bp5-003-P"); // 南ことり, cost 11
+    game.assert_card_identity(cost_eleven, "PL!-bp5-003-P");
     assert_eq!(game.db.get_card(cost_ten).unwrap().cost, Some(10));
     assert_eq!(game.db.get_card(cost_eleven).unwrap().cost, Some(11));
 

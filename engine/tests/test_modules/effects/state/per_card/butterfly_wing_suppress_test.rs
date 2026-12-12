@@ -40,7 +40,8 @@ fn butterfly_wing_does_not_suppress_another_live_cards_live_start() {
         "fixture: Special Color must carry a live-start ability"
     );
 
-    game.state.player1.stage.stage = [filler, center_liella, filler];
+    let filler_right = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [filler, center_liella, filler_right];
     game.state.player1.live_card_zone.cards.clear();
     game.state.player1
         .live_card_zone
@@ -71,7 +72,8 @@ fn butterfly_wing_still_suppresses_stage_member_live_start() {
     let filler = game.id("PL!-sd1-010-SD");
     let ecard = game.id("LL-E-001-SD");
 
-    game.state.player1.stage.stage = [filler, mei, filler];
+    let filler_right = game.new_id("PL!-sd1-010-SD");
+    game.state.player1.stage.stage = [filler, mei, filler_right];
     game.state.player1.live_card_zone.cards.clear();
     game.state.player1
         .live_card_zone

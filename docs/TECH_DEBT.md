@@ -14,6 +14,48 @@ evidence and re-labelled to avoid collision:
 
 Fix-size tags (`S`/`M`/`L`) are the audit's estimates, kept per item.
 
+## Status update (2026-12-12, later — concurrent-session pass)
+
+A second session was concurrently working the same tree/list. Files it owns
+in flight (`engine/build.rs`, `cards/test_inventory.py`, `docs/FINDINGS.md`,
+`ability/effects/resource.rs`, `reyell.rs`, `target.rs`, `game_state/mod.rs`,
+`tracking.rs`, `bot/mod.rs`, `solver/pimc.rs`, `timer.rs`, `turn/live/*`,
+3ds, most `tests/test_modules/**`) were left alone; items below marked
+DEFERRED touch those files. Full suite after this pass: **5966 passed / 0
+failed** (`cargo test --test run_all`, `CARGO_TARGET_DIR` temp).
+
+| Item | Status | What landed |
+|---|---|---|
+| E1 | DEFERRED | `tracking.rs` + `game_state/mod.rs` in flight in the other session |
+| E2 | PARTIAL | `CardFilter::matches_with_mods` + `count_with_mods`; condition sites (location/card_count/compound/hearts) migrated, `effective_cost_gate` deleted. Remaining: transitive count helpers + select_card closure still printed-cost |
+| E3 | PARTIAL | `recalc_prologue` extracted from `recalculate_constants` (verbatim move). Accumulation loop + commit tail still inline |
+| E4 | DEFERRED | `util.rs` actively edited by the other session (their E5) |
+| E5 | PARTIAL | `CardDatabase.name_to_ids` + `build_name_index` + `cards_named`, built in `load_or_create`/`card_binary`, maintained in `create_copy`. Other session's `qualifying_name_set` already scans once per expansion; index adoption in `qualifying_constituent_names` pending |
+| E6 | PARTIAL | `reconcile_resolution_zone` extracted in `phases.rs`. `pay_cost_inner`/`execute_gain_resource` god fns remain (resource.rs in flight elsewhere) |
+| E7 | PARTIAL | Triplicated claim/push tail unified as `claim_scan_tail`. Per-loop guards stay separate (borrow constraints documented in code) |
+| E8 | DONE | One `PreviousSelected` resolver (`Selection::previous_selected` + `ConditionContext::previous_selected`); comparison/location/ability_ops consume it |
+| E9 | DONE | `revealed_history_for_seat` canonical union; card_count fallback scoped via `revealed_cards_scoped_to`. Residual: initial/re-yell segments carry no owner meta (documented in helper) |
+| E10 | PARTIAL | `dynamic_count` precedences are explicit data (`moved_count_by_precedence`, inversion preserved visibly). The four `util.rs` per-unit fns not yet unified |
+| E11 | PARTIAL | Deferred-cost leak fixed at 4 bypass sites + resolver-reuse reset. Unknown-owner `unwrap_or(true)` in `owner_is_active/opponent` retained (both-arms-pass is load-bearing legacy; changing it needs a corpus-wide audit) |
+| E12 | DONE* | `Duration::ThisLive` removed, write-only `AreaCandidate::name` + `HandContext::budget` removed, dead pool fns removed, stale `#[allow(dead_code)]` removed. Kept deliberately: `compat.rs` cfg shims (GBA), RAII guard fields (Drop side effect) |
+| P1 | DEFERRED | `test_inventory.py`/`build.rs` in flight elsewhere |
+| P2 | PARTIAL | Load-bearing step order documented as a phase list at `_normalize_parsed_effect`. Folding passes into handlers still pending |
+| P3 | DONE* | Bottom-of-file `_ACTION_RULES` import removed; lazy call-time imports in `parse_action`/`_list_rules` (verified: probe parses + lists). Monolith split still pending |
+| P4 | PARTIAL | 5 condition `insert(0,…)` promotions replaced by explicit `_CONDITION_FRONT_PRIORITY` (order verified identical, 42 handlers). Effect dispatch still index-ordered |
+| P5 | PARTIAL | Stale "_type_count_as_multiple is NOT wired" comment corrected (call is wired). bp8 one-off families remain |
+| P6 | DEFERRED | `build.rs` in flight elsewhere |
+| P7 | DEFERRED | `build.rs` in flight elsewhere (plan unchanged: hard-fail digest, warn mtime) |
+| P8 | PARTIAL | `--add` now requires the complete checklist + `--card-no` membership (+ negative-idx guard); verified exit 1 with no registry write. Per-function hashing pending |
+| P9 | PARTIAL | Consumer-less `cards/build/cards_gen.rs` dual-write removed in `compile_cards.py` (stale copy deleted). Consumed copies (C port text parse, SNES `bytecode_data.c`) kept, now documented |
+| P10 | DEFERRED | `test_inventory.py` in flight elsewhere |
+| P11 | DEFERRED | `FINDINGS.md` in flight elsewhere |
+| P12 | DEFERRED | Tied to P7 (`build.rs`) |
+
+New issue found while working (fixed): two dirty-tree test files used
+`Phase` without import (E0433) — imports added, then deduplicated against
+the other session's identical fix. Test files under `test_modules/` are
+that session's; left alone after dedupe.
+
 ---
 
 ## E — Engine debt
@@ -529,3 +571,18 @@ Fix-size tags (`S`/`M`/`L`) are the audit's estimates, kept per item.
   Note: the Q361/Q359 Batch-C changes and this batch are unpushed local
   commits; `master` was fast-forwarded to include Batch C after a branch
   switch mid-session.
+- **2026-12-12, Batch D2 (T4 flagged sites)**:
+  `butterfly_wing_suppress_test.rs` — both tests staged the SAME pooled
+  filler id in two stage slots; now distinct instances via `new_id`.
+  `distinct_group_activation_discount_q228_test.rs` — the cost-11 leg used
+  literal `PL!-bp5-003-R`, which does not exist (prints are AR/P/R＋/SEC);
+  `game.id()` silently fell back to another print. Now the P print with
+  `assert_card_identity` on both cost-ten and cost-eleven fixtures.
+  `formation_change_test.rs`'s duplicated-id board is the intentional
+  regression fixture for the slot-keyed plan (doc comment says so) — left
+  as-is. E8's `PreviousSelected` unification and E10's
+  `moved_count_by_precedence` were found already landed by the parallel
+  session (sweep was stale there); the only E8-adjacent change from this
+  session is `can_activate_effect` now threading `chosen_names`, riding
+  along uncommitted in `resolver.rs` with that session's diff. Suite at
+  commit: 5966 passed / 0 failed (full run over the shared dirty tree).
