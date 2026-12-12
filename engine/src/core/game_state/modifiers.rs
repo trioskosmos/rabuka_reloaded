@@ -1518,88 +1518,7 @@ fn commit_constant_results(
                 //   - Legacy text parse: bonus_score → icon_score.png badge
                 //     PLUS bonus_triggers → trigger texticon
                 crate::ability::enums::ActionType::GainAbility => {
-                    if effect.ability_gain_any()
-                        == Some("{{icon_all.png|ハート}}")
-                        || effect
-                            .ability_gain_any()
-                            .is_some_and(|t| t.contains("ALL"))
-                    {
-                        // All-heart: store as single "all" entry (HeartColor::All)
-                        *acc.exp_heart
-                            .entry(card_id)
-                            .or_default()
-                            .entry("all".to_string())
-                            .or_insert(0) += 1i16;
-                        acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
-                            card_id,
-                            ui_text(&effect.text),
-                            card_id,
-                            1,
-                            Some("all".to_string()),
-                            ui_kind("gained_ability"),
-                        ));
-                    } else if let Some(gain_text) = effect.ability_gain_any()
-                    {
-                        // Determine which player this card belongs to
-                        let belongs_to_p1 = self.player1.stage.stage.contains(&card_id);
-                        let bonus_target = if belongs_to_p1 {
-                            &mut acc.p1_constant_score_bonus
-                        } else {
-                            &mut acc.p2_constant_score_bonus
-                        };
-
-                        let texts = acc.expected_gained_texts.entry(card_id).or_default();
-                        if !texts.iter().any(|text| text == gain_text) {
-                            texts.push(ui_text(gain_text));
-                        }
-
-                        // Use gained_effect if available (structured data from parser)
-                        if let Some(gained) = effect.gained_effect_any() {
-                            let action = gained.action;
-                            if action
-== crate::ability::enums::ActionType::ModifyScore
-                        {
-                            let val = i16::from(gained.value_any().unwrap_or(0));
-                            *bonus_target += val;
-                            if val != 0 {
-                                self.mods.constant_score_sources.push((
-                                    card_id,
-                                    ui_text(gain_text),
-                                    i16::try_from(val).unwrap(),
-                                ));
-                            }
-                            } else if action
-                                == crate::ability::enums::ActionType::ConditionalAlternative
-                            {
-                                // Conditional gained effects (e.g. live_success score
-                                // based on revealed card count) can't be evaluated at
-                                // constant evaluation time.  Store them for later
-                                // evaluation during execute_live_victory_determination.
-                                acc.exp_delayed_gained_effects
-                                    .push((card_id, gained.clone()));
-                            }
-                        } else {
-                            // Fallback: parse value from text (legacy path)
-                            if let Some(val) =
-                                gain_text.split('+').nth(1).and_then(|s| {
-                                    s.chars()
-                                        .take_while(|c| c.is_ascii_digit())
-                                        .collect::<String>()
-                                        .parse::<i16>()
-                                        .ok()
-                                })
-                            {
-                                *bonus_target += val;
-                                if val != 0 {
-                                    self.mods.constant_score_sources.push((
-                                        card_id,
-                                        ui_text(gain_text),
-                                        val,
-                                    ));
-                                }
-                            }
-                        }
-                    }
+                    self.accumulate_gain_ability_constant(acc, card_id, effect);
                 }
                 crate::ability::enums::ActionType::GainAbilityFromSource => {
                     self.accumulate_gain_ability_from_source_constant(effect);
@@ -1607,204 +1526,11 @@ fn commit_constant_results(
                 crate::ability::enums::ActionType::ModifyRequiredHeartsGlobal => {
                     self.accumulate_modify_required_hearts_global_constant(acc, card_id, effect);
                 }
-crate::ability::enums::ActionType::ModifyRequiredHearts => {
-                    // A 常時 `modify_required_hearts` on a STAGE card
-                    // (as opposed to `...Global`, and as opposed to the
-                    // success-zone path in `apply_success_zone_effect`)
-                    // had no arm here at all, so the effect never ran.
-                    // PL!-bp8-001-P prints 「常時 …自分のライブカード置き
-                    // 場にあるすべての元々のスコアが4以下の『μ's』のライ
-                    // ブカードの必要ハートをheart0減らす」 — a live-zone
-                    // reduction driven from a member on stage.
-                    //
-                    // The gate (「成功ライブカード置き場のスコアの合計が
-                    // 6以上であるかぎり」) is already applied by
-                    // `constant_entry_gate_met` before we get here, so this
-                    // arm only has to apply the target filters.
-                    let target_name = effect.target_name();
-                    let target_player = self.resolve_target_player(target_name);
-                    let value = i16::from(effect.value_or_count(1));
-                    let op_str = effect.operation_any().unwrap_or("decrease");
-                    let delta = match op_str {
-                        "increase" => value,
-                        "decrease" => value.saturating_neg(),
-                        _ => value,
-                    };
-                    let heart_colors = effect.heart_colors_any();
-                    let colors: Vec<String> = heart_colors
-                        .iter()
-                        .map(|s| s.to_string())
-                        .chain(
-                            heart_colors
-                                .is_empty()
-                                .then(|| crate::ability::util::HEART_ALL_KEY.to_string()),
-                        )
-                        .collect();
-                    // 「元々のスコアが4以下」 — a bound on the card's
-                    // PRINTED score. `OriginalScoreFilter` treats a
-                    // missing threshold as "accept", so an unparsed
-                    // bound silently widens the target set.
-                    let orig_enabled = effect.original_value_any().unwrap_or(false);
-                    let orig_count = effect.original_count_any();
-                    let orig_op = effect.original_operator_any();
-                    let group_name = effect.group_names_any();
-                    let db = self.card_database.clone();
-                    let candidates: Vec<i16> =
-                        target_player.live_card_zone.cards.to_vec();
-                    for live_id in candidates {
-                        if let Some(groups) = group_name.as_ref() {
-                            if !groups.iter().any(|g| {
-                                crate::ability::util::card_matches_group_str(
-                                    &db,
-                                    live_id,
-                                    Some(g),
-                                )
-                            }) {
-                                continue;
-                            }
-                        }
-                        if orig_enabled {
-                            let passes = match (
-                                db.get_card(live_id).and_then(|c| c.score),
-                                orig_count,
-                                orig_op.as_deref(),
-                            ) {
-                                (Some(score), Some(thr), Some(op)) => {
-                                    crate::ability::util::compare_with_operator(
-                                        op, score, thr,
-                                    )
-                                    .unwrap_or(true)
-                                }
-                                // No printed score, or a bound the
-                                // parser did not complete: accept, the
-                                // same rule `OriginalScoreFilter` uses.
-                                _ => true,
-                            };
-                            if !passes {
-                                continue;
-                            }
-                        }
-                        for color in &colors {
-                            acc.exp_constant_need_heart.push((
-                                live_id,
-                                color.clone(),
-                                delta,
-                            ));
-                            acc.exp_constant_nh_sources.push(
-                                crate::core::game_modifiers::BonusSource::new(
-                                    card_id,
-                                    ui_text(&effect.text),
-                                    live_id,
-                                    delta,
-                                    Some(color.clone()),
-                                    ui_kind("need_heart"),
-                                ),
-                            );
-                        }
-                    }
+                crate::ability::enums::ActionType::ModifyRequiredHearts => {
+                    self.accumulate_modify_required_hearts_constant(acc, card_id, effect);
                 }
                 crate::ability::enums::ActionType::Sequential => {
-                    if let Some(actions) = effect.actions() {
-                        // A nested condition needs its own context: the one
-                        // inside `constant_entry_gate_met` is gone by the time
-                        // the accumulation half runs. Same construction as that
-                        // helper — `skip_phase_gate` for the same reason.
-                        let self_player = if self.player1.stage.stage.contains(&card_id) {
-                            Some(&self.player1)
-                        } else {
-                            Some(&self.player2)
-                        };
-                        let mut ctx = crate::ability::condition::ConditionContext::new_with_self(self, self_player);
-                        ctx.skip_phase_gate = true;
-
-                        // Walk the tree to its LEAVES. PL!-bp8-009-P
-                        // 矢澤にこ nests the 「heart01 ブレード」 pair in a
-                        // SECOND sequential whose per-unit multiplier lives
-                        // on the WRAPPER, not on the gain_resource leaves;
-                        // the old loop looked only one level deep and saw
-                        // another `sequential` where a gain should be, so
-                        // the whole 常時 aura was dead (0 / 0 / 0).
-                        let mut leaves: Vec<(
-                            &crate::card::AbilityEffect,
-                            Option<&crate::card::AbilityEffect>,
-                        )> = Vec::new();
-                        collect_constant_sequential_leaves(actions, None, &mut leaves);
-
-                        for (sub, wrapper) in leaves {
-                            let sub_cond = sub
-                                .condition
-                                .as_ref()
-                                .is_none_or(|c| ctx.evaluate_condition(c));
-                            if !sub_cond {
-                                continue;
-                            }
-                            if sub.action
-                                != crate::ability::enums::ActionType::GainResource
-                            {
-                                continue;
-                            }
-                            // Own per-unit clause wins; otherwise inherit
-                            // the nearest sequential wrapper's.
-                            let per_unit = if sub.per_unit_any().unwrap_or(false) {
-                                Some(sub)
-                            } else {
-                                wrapper.filter(|w| w.per_unit_any().unwrap_or(false))
-                            };
-                            match sub.resource_any().unwrap_or("") {
-                                "blade" => {
-                                    let base = sub
-                                        .resource_icon_count_any()
-                                        .unwrap_or(sub.count.unwrap_or(1));
-                                    let n = constant_sequential_units(
-                                        self, card_id, per_unit, base,
-                                    );
-                                    *acc.exp_blade.entry(card_id).or_insert(0) += n;
-                                    acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                        card_id,
-                                        ui_text(&effect.text),
-                                        card_id,
-                                        n,
-                                        None,
-                                        ui_kind("blade"),
-                                    ));
-                                }
-                                "heart" => {
-                                    let n = constant_sequential_units(
-                                        self,
-                                        card_id,
-                                        per_unit,
-                                        sub.count.unwrap_or(1),
-                                    );
-                                    let hc_list = sub.heart_colors_any();
-                                    // Split the count evenly across the
-                                    // named colours. `i32` for the
-                                    // division only: a colour list
-                                    // can be long enough that the
-                                    // quotient must not itself be
-                                    // the thing that saturates.
-                                    let per_color = crate::constants::saturate_i16(
-                                        n.i32_count() / hc_list.len().max(1).i32_count(),
-                                    );
-                                    for hc in hc_list {
-                                        *acc.exp_heart
-                                            .entry(card_id)
-                                            .or_default()
-                                            .entry(hc.clone())
-                                            .or_insert(0) += per_color;
-                                        acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
-                                            card_id,
-                                            ui_text(&effect.text),
-                                            card_id,
-                                            per_color,
-                                            Some(hc.clone()),
-                                            ui_kind("heart"),
-                                        ));
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
+                    self.accumulate_sequential_constant(acc, card_id, effect);
                 }
                 _ => {}
             }
@@ -1925,6 +1651,297 @@ crate::ability::enums::ActionType::ModifyRequiredHearts => {
                         ui_kind("need_heart"),
                     ),
                 );
+            }
+        }
+    }
+
+    /// E3 per-arm split: the `GainAbility` arm of `accumulate_constant_entry`,
+    /// verbatim (dedented; the flush-left `==` continuation normalized).
+    fn accumulate_gain_ability_constant(
+        &mut self,
+        acc: &mut ConstantAccum,
+        card_id: i16,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        if effect.ability_gain_any() == Some("{{icon_all.png|ハート}}")
+            || effect
+                .ability_gain_any()
+                .is_some_and(|t| t.contains("ALL"))
+        {
+            // All-heart: store as single "all" entry (HeartColor::All)
+            *acc.exp_heart
+                .entry(card_id)
+                .or_default()
+                .entry("all".to_string())
+                .or_insert(0) += 1i16;
+            acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                card_id,
+                ui_text(&effect.text),
+                card_id,
+                1,
+                Some("all".to_string()),
+                ui_kind("gained_ability"),
+            ));
+        } else if let Some(gain_text) = effect.ability_gain_any() {
+            // Determine which player this card belongs to
+            let belongs_to_p1 = self.player1.stage.stage.contains(&card_id);
+            let bonus_target = if belongs_to_p1 {
+                &mut acc.p1_constant_score_bonus
+            } else {
+                &mut acc.p2_constant_score_bonus
+            };
+
+            let texts = acc.expected_gained_texts.entry(card_id).or_default();
+            if !texts.iter().any(|text| text == gain_text) {
+                texts.push(ui_text(gain_text));
+            }
+
+            // Use gained_effect if available (structured data from parser)
+            if let Some(gained) = effect.gained_effect_any() {
+                let action = gained.action;
+                if action == crate::ability::enums::ActionType::ModifyScore {
+                    let val = i16::from(gained.value_any().unwrap_or(0));
+                    *bonus_target += val;
+                    if val != 0 {
+                        self.mods.constant_score_sources.push((
+                            card_id,
+                            ui_text(gain_text),
+                            i16::try_from(val).unwrap(),
+                        ));
+                    }
+                } else if action
+                    == crate::ability::enums::ActionType::ConditionalAlternative
+                {
+                    // Conditional gained effects (e.g. live_success score
+                    // based on revealed card count) can't be evaluated at
+                    // constant evaluation time.  Store them for later
+                    // evaluation during execute_live_victory_determination.
+                    acc.exp_delayed_gained_effects
+                        .push((card_id, gained.clone()));
+                }
+            } else {
+                // Fallback: parse value from text (legacy path)
+                if let Some(val) = gain_text.split('+').nth(1).and_then(|s| {
+                    s.chars()
+                        .take_while(|c| c.is_ascii_digit())
+                        .collect::<String>()
+                        .parse::<i16>()
+                        .ok()
+                }) {
+                    *bonus_target += val;
+                    if val != 0 {
+                        self.mods.constant_score_sources.push((
+                            card_id,
+                            ui_text(gain_text),
+                            val,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    /// E3 per-arm split: the `ModifyRequiredHearts` arm of
+    /// `accumulate_constant_entry`, verbatim.
+    fn accumulate_modify_required_hearts_constant(
+        &mut self,
+        acc: &mut ConstantAccum,
+        card_id: i16,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        // A 常時 `modify_required_hearts` on a STAGE card
+        // (as opposed to `...Global`, and as opposed to the
+        // success-zone path in `apply_success_zone_effect`)
+        // had no arm here at all, so the effect never ran.
+        // PL!-bp8-001-P prints 「常時 …自分のライブカード置き
+        // 場にあるすべての元々のスコアが4以下の『μ's』のライ
+        // ブカードの必要ハートをheart0減らす」 — a live-zone
+        // reduction driven from a member on stage.
+        //
+        // The gate (「成功ライブカード置き場のスコアの合計が
+        // 6以上であるかぎり」) is already applied by
+        // `constant_entry_gate_met` before we get here, so this
+        // arm only has to apply the target filters.
+        let target_name = effect.target_name();
+        let target_player = self.resolve_target_player(target_name);
+        let value = i16::from(effect.value_or_count(1));
+        let op_str = effect.operation_any().unwrap_or("decrease");
+        let delta = match op_str {
+            "increase" => value,
+            "decrease" => value.saturating_neg(),
+            _ => value,
+        };
+        let heart_colors = effect.heart_colors_any();
+        let colors: Vec<String> = heart_colors
+            .iter()
+            .map(|s| s.to_string())
+            .chain(
+                heart_colors
+                    .is_empty()
+                    .then(|| crate::ability::util::HEART_ALL_KEY.to_string()),
+            )
+            .collect();
+        // 「元々のスコアが4以下」 — a bound on the card's
+        // PRINTED score. `OriginalScoreFilter` treats a
+        // missing threshold as "accept", so an unparsed
+        // bound silently widens the target set.
+        let orig_enabled = effect.original_value_any().unwrap_or(false);
+        let orig_count = effect.original_count_any();
+        let orig_op = effect.original_operator_any();
+        let group_name = effect.group_names_any();
+        let db = self.card_database.clone();
+        let candidates: Vec<i16> = target_player.live_card_zone.cards.to_vec();
+        for live_id in candidates {
+            if let Some(groups) = group_name.as_ref() {
+                if !groups.iter().any(|g| {
+                    crate::ability::util::card_matches_group_str(&db, live_id, Some(g))
+                }) {
+                    continue;
+                }
+            }
+            if orig_enabled {
+                let passes = match (
+                    db.get_card(live_id).and_then(|c| c.score),
+                    orig_count,
+                    orig_op.as_deref(),
+                ) {
+                    (Some(score), Some(thr), Some(op)) => {
+                        crate::ability::util::compare_with_operator(op, score, thr)
+                            .unwrap_or(true)
+                    }
+                    // No printed score, or a bound the
+                    // parser did not complete: accept, the
+                    // same rule `OriginalScoreFilter` uses.
+                    _ => true,
+                };
+                if !passes {
+                    continue;
+                }
+            }
+            for color in &colors {
+                acc.exp_constant_need_heart.push((
+                    live_id,
+                    color.clone(),
+                    delta,
+                ));
+                acc.exp_constant_nh_sources.push(
+                    crate::core::game_modifiers::BonusSource::new(
+                        card_id,
+                        ui_text(&effect.text),
+                        live_id,
+                        delta,
+                        Some(color.clone()),
+                        ui_kind("need_heart"),
+                    ),
+                );
+            }
+        }
+    }
+
+    /// E3 per-arm split: the `Sequential` arm of `accumulate_constant_entry`,
+    /// verbatim.
+    fn accumulate_sequential_constant(
+        &mut self,
+        acc: &mut ConstantAccum,
+        card_id: i16,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        if let Some(actions) = effect.actions() {
+            // A nested condition needs its own context: the one
+            // inside `constant_entry_gate_met` is gone by the time
+            // the accumulation half runs. Same construction as that
+            // helper — `skip_phase_gate` for the same reason.
+            let self_player = if self.player1.stage.stage.contains(&card_id) {
+                Some(&self.player1)
+            } else {
+                Some(&self.player2)
+            };
+            let mut ctx =
+                crate::ability::condition::ConditionContext::new_with_self(self, self_player);
+            ctx.skip_phase_gate = true;
+
+            // Walk the tree to its LEAVES. PL!-bp8-009-P
+            // 矢澤にこ nests the 「heart01 ブレード」 pair in a
+            // SECOND sequential whose per-unit multiplier lives
+            // on the WRAPPER, not on the gain_resource leaves;
+            // the old loop looked only one level deep and saw
+            // another `sequential` where a gain should be, so
+            // the whole 常時 aura was dead (0 / 0 / 0).
+            let mut leaves: Vec<(
+                &crate::card::AbilityEffect,
+                Option<&crate::card::AbilityEffect>,
+            )> = Vec::new();
+            collect_constant_sequential_leaves(actions, None, &mut leaves);
+
+            for (sub, wrapper) in leaves {
+                let sub_cond = sub
+                    .condition
+                    .as_ref()
+                    .is_none_or(|c| ctx.evaluate_condition(c));
+                if !sub_cond {
+                    continue;
+                }
+                if sub.action != crate::ability::enums::ActionType::GainResource {
+                    continue;
+                }
+                // Own per-unit clause wins; otherwise inherit
+                // the nearest sequential wrapper's.
+                let per_unit = if sub.per_unit_any().unwrap_or(false) {
+                    Some(sub)
+                } else {
+                    wrapper.filter(|w| w.per_unit_any().unwrap_or(false))
+                };
+                match sub.resource_any().unwrap_or("") {
+                    "blade" => {
+                        let base = sub
+                            .resource_icon_count_any()
+                            .unwrap_or(sub.count.unwrap_or(1));
+                        let n = constant_sequential_units(self, card_id, per_unit, base);
+                        *acc.exp_blade.entry(card_id).or_insert(0) += n;
+                        acc.exp_blade_sources.push(crate::core::game_modifiers::BonusSource::new(
+                            card_id,
+                            ui_text(&effect.text),
+                            card_id,
+                            n,
+                            None,
+                            ui_kind("blade"),
+                        ));
+                    }
+                    "heart" => {
+                        let n = constant_sequential_units(
+                            self,
+                            card_id,
+                            per_unit,
+                            sub.count.unwrap_or(1),
+                        );
+                        let hc_list = sub.heart_colors_any();
+                        // Split the count evenly across the
+                        // named colours. `i32` for the
+                        // division only: a colour list
+                        // can be long enough that the
+                        // quotient must not itself be
+                        // the thing that saturates.
+                        let per_color = crate::constants::saturate_i16(
+                            n.i32_count() / hc_list.len().max(1).i32_count(),
+                        );
+                        for hc in hc_list {
+                            *acc.exp_heart
+                                .entry(card_id)
+                                .or_default()
+                                .entry(hc.clone())
+                                .or_insert(0) += per_color;
+                            acc.exp_heart_sources.push(crate::core::game_modifiers::BonusSource::new(
+                                card_id,
+                                ui_text(&effect.text),
+                                card_id,
+                                per_color,
+                                Some(hc.clone()),
+                                ui_kind("heart"),
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
     }
