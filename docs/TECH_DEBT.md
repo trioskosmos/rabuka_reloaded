@@ -569,7 +569,7 @@ that session's; left alone after dedupe.
   success-zone score-reference bonus) extracted verbatim to
   `ver109_bp08_sections2_4_test.rs` (deps: `setup()`/`dollchestra_member` +
   KOTON/SNOW_HALATION/UMIHARE/DOLLCHESTRA_VANILLA consts duplicated;
-  orphans removed from ver109 head). ver109 now 174 lines — section 1
+  orphans removed from ver109 head). ver109 now 170 lines — section 1
   (the file's namesake four-effect suite) remains.
 
 ### T7. Reveal/yell state fabricated instead of driven
