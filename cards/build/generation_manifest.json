@@ -1,10 +1,10 @@
 {
   "schema": "compiled_abilities.v1",
   "compiler": "cards/compile_abilities.py",
-  "engine_commit": "38baad67",
+  "engine_commit": "f0e774cc",
   "input": {
     "source": "cards/abilities.json",
-    "sha256": "6f3a05c3350bc11e",
+    "sha256": "b0e88f142623110a",
     "count": 1142
   },
   "output": {

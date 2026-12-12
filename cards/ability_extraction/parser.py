@@ -16936,6 +16936,65 @@ def _fix_conditional_on_result(eff, t):
     # `_apply_recursive_fixes` ran before COR created this shape).
     _propagate_context(eff, t=t, eff_root=eff)
 
+    # Former corpus pass `_fix_named_character_exclusion`: 「「X」以外の
+    # メンバー」 is an EXCLUSION, not an inclusion — the generic quoted-name
+    # extraction put the named character into `characters` (read by the
+    # engine as "candidates must be X"). Move 「X」以外 entries to
+    # `exclude_characters`.
+    for node in iter_dict_nodes(eff):
+        chars = node.get("characters")
+        text = node.get("text") or ""
+        if not isinstance(chars, list) or not chars:
+            continue
+        excluded = [c for c in chars if f"「{c}」以外" in text]
+        if not excluded:
+            continue
+        node["exclude_characters"] = excluded
+        remaining = [c for c in chars if c not in excluded]
+        if remaining:
+            node["characters"] = remaining
+        else:
+            node.pop("characters", None)
+
+    # Former corpus pass `_fix_surplus_heart_per_unit`:
+    # 「余剰ハートの{heart02}2つにつき」 counts SURPLUS HEARTS, not energy paid
+    # for a cost (`_per_unit_count_type` reads 「2つ」 and the wire-enum pass
+    # would turn 「つ」 into `paid_energy`). Anchor on the reference clause
+    # BEFORE the first 「につき」 so this cannot fire on a card that merely
+    # LOSES surplus hearts later in the same sentence. At this point the
+    # counter is still raw 「つ」; accept the normalised spelling too so the
+    # fold does not depend on pass ordering.
+    per_clause = (t or "").split("につき", 1)[0]
+    if "余剰ハート" in per_clause:
+        for node in iter_dict_nodes(eff):
+            if not node.get("per_unit"):
+                continue
+            if node.get("per_unit_type") not in ("つ", "paid_energy"):
+                continue
+            if not node.get("per_unit_heart_colors"):
+                continue
+            node["per_unit_type"] = "surplus_heart"
+
+    # Former corpus pass `_fix_score_increase_cap`:
+    # 「この能力ではスコアは＋3までしか増えない」 caps the SCORE leg, not the
+    # leg whose sub-text happens to carry the trailing sentence. The generic
+    # `N(枚|回|つ)?までしか` pass writes `max_repeats` on whatever action text
+    # contains the phrase; move it onto the per-unit modify_score (pop and
+    # re-set is a no-op for cards whose cap already lives there).
+    if "までしか増えない" in (t or ""):
+        cap = None
+        for node in iter_dict_nodes(eff):
+            if "までしか増えない" in (node.get("text") or "") and isinstance(
+                node.get("max_repeats"), int
+            ):
+                cap = node.pop("max_repeats")
+                break
+        if cap is not None:
+            for node in iter_dict_nodes(eff):
+                if node.get("action") == "modify_score" and node.get("per_unit"):
+                    node["max_repeats"] = cap
+                    break
+
 
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
@@ -17014,96 +17073,6 @@ def _fix_selected_vs_self_or_gate(ability, eff, t):
                 "text": node.get("text"),
                 "conditions": [cond, blade_cond],
             }
-
-
-def _fix_named_character_exclusion(ability, eff, t):
-    """「「X」以外のメンバー」 is an EXCLUSION, not an inclusion.
-
-    The generic quoted-name extraction put the named character into
-    `characters`, which the engine reads as "candidates must be X" — so
-    PL!N-bp3-011-P/R's 「相手のステージにいる「ミア・テイラー」以外のメンバーを
-    1人選ぶ」 had NO candidate at all (the only ミア on stage is the activator,
-    which `exclude_self` already removes). With no selection, every
-    `reference_card: "previous_selected"` gate downstream failed closed.
-    Move it to `exclude_characters`, which is what the printed 以外 means.
-    Measured: this is the only node in the corpus where a `characters` entry is
-    named with 「…」以外 in its own text.
-    """
-    for node in iter_dict_nodes(eff):
-        chars = node.get("characters")
-        text = node.get("text") or ""
-        if not isinstance(chars, list) or not chars:
-            continue
-        excluded = [c for c in chars if f"「{c}」以外" in text]
-        if not excluded:
-            continue
-        node["exclude_characters"] = excluded
-        remaining = [c for c in chars if c not in excluded]
-        if remaining:
-            node["characters"] = remaining
-        else:
-            node.pop("characters", None)
-
-
-def _fix_surplus_heart_per_unit(ability, eff, t):
-    """「自分が持つ余剰ハートの{heart02}2つにつき」 counts SURPLUS HEARTS, not
-    energy paid for a cost.
-
-    `_per_unit_count_type` reads the counter 「2つ」 and the wire-enum pass turns
-    「つ」 into `paid_energy`. The engine then asks `last_cost_energy_count` —
-    zero for a costless ライブ成功時 ability — so the printed 「＋１ per 2
-    hearts」 became +0 for every board. Surplus hearts are not cards either, so
-    no zone tally can recover them: the effect needs its own discriminator and
-    the engine reads the per-colour surplus from `performance_snapshots`, the
-    same source `count_surplus_heart` already uses (Q174).
-
-    Anchor on the reference clause BEFORE the first 「につき」 so this cannot fire
-    on a card that merely LOSES surplus hearts later in the same sentence. In
-    the whole corpus only PL!N-bp8-029-L has a 余剰ハート per-unit reference.
-    """
-    per_clause = (t or "").split("につき", 1)[0]
-    if "余剰ハート" not in per_clause:
-        return
-    for node in iter_dict_nodes(eff):
-        if not node.get("per_unit"):
-            continue
-        # At corpus-fix time the counter is still raw 「つ」; accept the
-        # normalised spelling too so the fix does not depend on pass ordering.
-        if node.get("per_unit_type") not in ("つ", "paid_energy"):
-            continue
-        if not node.get("per_unit_heart_colors"):
-            continue
-        node["per_unit_type"] = "surplus_heart"
-
-
-def _fix_score_increase_cap(ability, eff, t):
-    """「この能力ではスコアは＋3までしか増えない」 caps the SCORE leg, not the
-    leg whose sub-text happens to carry the trailing sentence.
-
-    The generic `N(枚|回|つ)?までしか` pass writes `max_repeats` on whatever
-    action text contains the phrase. Inside a その後 sequential that is the
-    SECOND leg — here 「余剰ハートをすべて失う」 — so the surplus-loss action was
-    capped at 3 while the score leg stayed uncapped: the exact inverse of the
-    printed rule. `capped_units` reads `max_repeats` (decoded as
-    `repeat_limit`) on the per-unit `modify_score`, so move the cap there.
-    Cards whose cap already lives on the score leg (PL!SP-pb2-008-*) are
-    unchanged — pop and re-set is a no-op for them.
-    """
-    if "までしか増えない" not in (t or ""):
-        return
-    cap = None
-    for node in iter_dict_nodes(eff):
-        if "までしか増えない" in (node.get("text") or "") and isinstance(
-            node.get("max_repeats"), int
-        ):
-            cap = node.pop("max_repeats")
-            break
-    if cap is None:
-        return
-    for node in iter_dict_nodes(eff):
-        if node.get("action") == "modify_score" and node.get("per_unit"):
-            node["max_repeats"] = cap
-            return
 
 
 def _fix_distinct_cost_per_unit(ability, eff, t):
@@ -17710,9 +17679,6 @@ def _fix_different_name_selected_exclusion(ability, eff, t):
 _CORPUS_FIXES = (
     _fix_conditional_on_result_pass,
     _fix_selected_vs_self_or_gate,
-    _fix_named_character_exclusion,
-    _fix_surplus_heart_per_unit,
-    _fix_score_increase_cap,
     _fix_distinct_cost_per_unit,
     _fix_cost_waited_delayed_restriction,
     _fix_single_member_cost_pick_without_target,
