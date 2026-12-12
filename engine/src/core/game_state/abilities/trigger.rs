@@ -538,8 +538,21 @@ impl GameState {
             );
             return matched.max(1);
         }
+        // Q358: an `each_time` effect whose condition names a concrete
+        // source zone (「…置かれるたび、そのカードを…」) fires once PER
+        // matching moved card — Chika's watcher must enqueue three times
+        // for three failed lives placed together, or only one of them can
+        // ever go under her. The boundary is the condition's source:
+        // `preceding_moved` shapes are once-per-BATCH by ruling (Q241:
+        // a batch hand-discard is one event for 瑠璃乃's watcher), so the
+        // batch-pattern exceptions below still apply to those even when
+        // they carry `each_time`.
+        let is_each_time = effect.trigger_type_any() == Some("each_time");
+        let per_card_each_time = is_each_time
+            && condition.get_source().is_some()
+            && condition.get_source() != Some("preceding_moved");
         if !matches!(condition.as_ref(), crate::card::Condition::Location { .. })
-            || condition.get_source() != Some("preceding_moved")
+            || (condition.get_source() != Some("preceding_moved") && !per_card_each_time)
         {
             return 1;
         }
@@ -554,6 +567,19 @@ impl GameState {
                         return false;
                     }
                 }
+                if let Some(groups) = condition.get_group_names() {
+                    if !groups.is_empty()
+                        && !groups.iter().any(|g| {
+                            crate::ability::util::card_matches_group_str(
+                                card_db,
+                                cid,
+                                Some(g),
+                            )
+                        })
+                    {
+                        return false;
+                    }
+                }
                 if let Some(hc) = condition.get_heart_colors() {
                     if !hc.is_empty()
                         && !crate::ability::util::card_matches_heart_colors(card_db, cid, hc)
@@ -565,13 +591,19 @@ impl GameState {
             })
             .count()
             .u8_count();
+        log::debug!(
+            "[TRIGGER_MULT] per_card_each_time={} matched={} in batch of {}",
+            per_card_each_time,
+            match_count,
+            moved_cards.len()
+        );
         if match_count <= 1 {
             return match_count;
         }
-        if condition.get_count() == Some(1) && condition.get_operator() == Some(">=") {
+        if !per_card_each_time && condition.get_count() == Some(1) && condition.get_operator() == Some(">=") {
             return 1;
         }
-        if condition.get_self_target().unwrap_or(false) {
+        if !per_card_each_time && condition.get_self_target().unwrap_or(false) {
             return 1;
         }
         match_count

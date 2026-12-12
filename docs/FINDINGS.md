@@ -1292,3 +1292,35 @@ engine change — pinned as printed, each with isolation/distractor/decline legs
 Full suite after the Emma operator fix and the review edges (below-snapshot
 unshift, moved==0 registration, mixed grantor state, P2-seat skip):
 **5926 passed / 0 failed**.
+
+### QA batch Q354–Q358 — surplus snapshot, yell-refresh timing, mutual cover, redebut lock, per-card watcher (2026-12-12)
+
+19 new tests; two engine defects fixed end-to-end (full suite **5950 passed / 0 failed**):
+
+- **Q355 (FIXED)** — `core/game_state/abilities/event_bus.rs`: `dispatch_deck_refreshed`
+  enqueued only `WatchEvent::DeckRefreshed` autos. 花帆's watcher is a discard→deck
+  ZoneChange placement, so a refresh outside the yell path (draw step / check timing)
+  never fired it — the mid-yell path worked only because the yell code batches refreshed
+  ids into `recently_moved_cards` itself. Dispatch now seeds the moved batch from the
+  owner's deck (a refresh runs on an empty deck, so at refresh time the deck
+  IS the batch) and enqueues discard→deck placement watchers, guarded (any-overlap
+  with the live batch) so the yell path's own batch does not double-fire (Q339 stays
+  green); entries carry the seeded deck as their moved snapshot, so a simultaneous
+  other-seat refresh cannot clobber resolution. Pre-yell refreshes now grant in time and raise the
+  yell; mid-yell grants still resolve after the count is fixed (Q355's ruling).
+- **Q358 (FIXED)** — `core/game_state/abilities/trigger.rs::trigger_instance_count`:
+  an `each_time` watcher whose condition names a concrete source zone now counts
+  matching moved cards (type + group + heart colours) instead of returning the
+  batch-pattern singleton. Chika's watcher enqueues once per failed Aqours live, so
+  all three may go under her. The boundary is the condition's source: `preceding_moved`
+  shapes keep the once-per-batch semantics (Q241 瑠璃乃 batch-discard = one event;
+  the first full run caught exactly that regression in `q241_*`/`hs_pb1_003_*` and the
+  narrowing fixed all three families). (The shared counting loop now also
+  group-filters `preceding_moved` counts; the Q241 family's conditions carry no
+  group filter, so it is inert there.)
+
+Q354 (surplus snapshot frozen across Setsuna's live-success gain; allocation spends
+heart02 on the colourless need, so surplus = total − 3), Q356 (two 小鈴 cover each
+other through the baton window; resolution-time condition recheck carries it) and
+Q357 (Izumi's redebut already tracks deployment) needed no engine change — pinned
+as printed with isolation/distractor legs.

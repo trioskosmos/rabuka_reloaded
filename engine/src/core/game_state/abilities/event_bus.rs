@@ -255,13 +255,41 @@ impl GameState {
 
     fn dispatch_deck_refreshed(&mut self, owner_seat: u8) {
         let player_id = self.seat_player_id(owner_seat);
+        // Q355: a refresh is also a waitroom→deck PLACEMENT for every card
+        // it moved. Watchers classified ZoneChange{discard→deck} (花帆
+        // `PL!HS-bp8-001-R` ab#1: 「控え室にあるカードがデッキに置かれたとき」)
+        // must fire on ANY refresh — including check-timing/draw-step
+        // refreshes, where no recently-moved batch exists yet. A refresh
+        // only runs on an empty deck (rule 10.2.2.1), so the owner's whole
+        // deck IS the refreshed batch: seed it as the moved batch (the
+        // placement condition reads batch ∩ dest) and enqueue those
+        // watchers below. The yell path sets its own batch from the ids it
+        // refreshed; when that batch already intersects this deck, skip —
+        // the movement scan there owns the enqueue and double-firing would
+        // grant twice.
+        let owner_deck: SmallVec<[i16; 64]> = if owner_seat == 0 {
+            self.player1.main_deck.cards.iter().copied().collect()
+        } else {
+            self.player2.main_deck.cards.iter().copied().collect()
+        };
+        let batch_already_set = self.recently_moved_cards.as_ref().is_some_and(|b| {
+            b.iter().any(|cid| owner_deck.contains(cid))
+        });
+        if !batch_already_set && !owner_deck.is_empty() {
+            log::debug!(
+                "[Q355] DeckRefreshed owner_seat={} seeding discarded->deck moved batch {:?}",
+                owner_seat,
+                owner_deck
+            );
+            self.set_recently_moved_batch(owner_deck.iter().copied().collect(), Some("discard"));
+        }
         let stage_ids: [i16; 3] = if owner_seat == 0 {
             self.player1.stage.stage
         } else {
             self.player2.stage.stage
         };
 
-        let mut to_enqueue: SmallVec<[(i16, usize, crate::core::types::ArcStr); 4]> =
+        let mut to_enqueue: SmallVec<[(i16, usize, crate::core::types::ArcStr, bool); 4]> =
             SmallVec::new();
         for (slot, &card_id) in stage_ids.iter().enumerate() {
             if card_id == -1 {
@@ -280,7 +308,22 @@ impl GameState {
                     };
                     let ability_owned;
                     let ability = crate::resolve_ability!(ar, ability_owned);
-                    if ability.watch_event() != WatchEvent::DeckRefreshed {
+                    // Q355: also enqueue discard→deck ZoneChange watchers
+                    // (the refresh moved their trigger cards); skipped when
+                    // the yell path's own batch already covers this deck
+                    // (see the batch guard above) to avoid double-firing.
+                    let watch = ability.watch_event();
+                    let is_refresh_watcher = watch == WatchEvent::DeckRefreshed;
+                    let is_placement_watcher = !batch_already_set
+                        && matches!(
+                            watch,
+                            WatchEvent::ZoneChange {
+                                from: Some(Zone::Discard),
+                                to: Some(Zone::Deck),
+                                ..
+                            }
+                        );
+                    if !is_refresh_watcher && !is_placement_watcher {
                         continue;
                     }
                     if !crate::zones::check_effect_position(
@@ -295,6 +338,21 @@ impl GameState {
                     if !self.ability_has_remaining_uses(card_id, ability_idx) {
                         continue;
                     }
+                    // Claim the batch key for placement watchers so the
+                    // event scan that follows this flush cannot enqueue a
+                    // second copy of the same watcher off the same batch.
+                    if is_placement_watcher {
+                        let num_key =
+                            (card_id.u32_count() << 16) | ability_idx.u32_count();
+                        if !Self::claim_batch_key(
+                            &mut self.this_batch_triggered_ability_ids,
+                            num_key,
+                            None,
+                            false,
+                        ) {
+                            continue;
+                        }
+                    }
                     log::debug!(
                         "[EVENT_BUS] DeckRefreshed match owner={} card={} ({}) ab#{}",
                         player_id,
@@ -302,19 +360,31 @@ impl GameState {
                         card.card_no,
                         ability_idx
                     );
-                    to_enqueue.push((card_id, ability_idx, card.card_no.clone()));
+                    to_enqueue.push((
+                        card_id,
+                        ability_idx,
+                        card.card_no.clone(),
+                        is_placement_watcher,
+                    ));
                 }
             }
         }
 
-        for (card_id, ability_idx, card_no) in to_enqueue {
+        // Placement entries carry the seeded deck AS their moved snapshot:
+        // the global recently-moved batch can be overwritten by the other
+        // seat's refresh (or cleared) before this entry resolves, which
+        // would silently fizzle its placement condition. The entry snapshot
+        // has precedence in `any_moved_card_in_zone`, mirroring how the
+        // event scan snapshots its batch onto every entry it enqueues.
+        let moved_snapshot: SmallVec<[i16; 4]> = owner_deck.iter().copied().collect();
+        for (card_id, ability_idx, card_no, is_placement) in to_enqueue {
             self.trigger_auto_ability_by_index_refs(
                 AbilityTrigger::Auto,
                 player_id.clone(),
                 Some(card_no),
                 Some(card_id),
                 ability_idx,
-                None,
+                if is_placement { Some(&moved_snapshot) } else { None },
                 None,
             );
         }
