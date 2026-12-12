@@ -812,6 +812,57 @@ fn commit_constant_results(
             self.scratch_exp_heart = old_heart;
         }
         self.mods.constant_heart_bonuses = exp_heart;
+        // Q353 — standing recolour conversions (Solitude Rain): shift any
+        // INCREASE in a converted member's constant source-colour bonuses
+        // (above the snapshot taken when the recolour resolved) from the
+        // source colour to the destination colour. Decreases unshift, so
+        // the member's total hearts always equal base + constants, with
+        // the constant-derived source hearts recoloured. One-shot gained
+        // hearts never enter `constant_heart_bonuses`, so Q333's
+        // "gained after resolution keeps its colour" is untouched.
+        {
+            let mods = &mut self.mods;
+            let mut adjustments: Vec<(i16, crate::card::HeartColor, crate::card::HeartColor, i16)> =
+                Vec::new();
+            for conv in mods.heart_recolour_conversions.iter_mut() {
+                for (src, snap, shifted) in conv.per_source.iter_mut() {
+                    let cur = mods
+                        .constant_heart_bonuses
+                        .get(&conv.card_id)
+                        .map(|cols| {
+                            cols.iter()
+                                .filter(|(cs, _)| {
+                                    crate::card::parse_heart_color(cs) == *src
+                                })
+                                .map(|(_, d)| *d)
+                                .sum::<i16>()
+                        })
+                        .unwrap_or(0);
+                    // No floor at 0 (review finding): when the constant
+                    // falls BELOW its snapshot level, the snapshot dest
+                    // credit contains hearts whose constant has since
+                    // vanished — the shift must go negative to give them
+                    // back, or displayed hearts over-count by (snap − cur).
+                    let want = cur - *snap;
+                    let delta = want - *shifted;
+                    *shifted = want;
+                    if delta != 0 {
+                        adjustments.push((conv.card_id, *src, conv.dest, delta));
+                    }
+                }
+            }
+            for (cid, src, dest, delta) in adjustments {
+                log::debug!(
+                    "[Q353] standing recolour shift card={} {:?}->{:?} delta={}",
+                    cid,
+                    src,
+                    dest,
+                    delta
+                );
+                mods.add_heart_modifier(cid, src, -delta);
+                mods.add_heart_modifier(cid, dest, delta);
+            }
+        }
         self.mods.constant_heart_sources = exp_heart_sources.into_vec();
 
         tdbg!("RC:11 PROHIBITION");

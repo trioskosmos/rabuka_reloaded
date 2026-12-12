@@ -1910,6 +1910,21 @@ impl super::TurnEngine {
                         for &cid in &waited {
                             game_state.set_orientation(cid, "wait");
                         }
+                        // Q350: the payment just WAITED these members, and the
+                        // baton price computed below must see them as waited
+                        // sources — e.g. 南ことり's granted baton discount
+                        // (コスト+1) only registers for waited members during
+                        // the constant pass. Without this recalculation the
+                        // just-waited source carries no grant entry yet and
+                        // the play is charged the ordinary discount
+                        // (13 − 2 − 4 = 11 where the ruling says
+                        // 13 − 2 − (4 + 1) = 6).
+                        log::debug!(
+                            "[Q350] play-time payment waited {:?}; recalculating constants \
+                             so baton grants see the new orientations",
+                            waited
+                        );
+                        game_state.recalculate_constants();
                         Self::apply_play_time_cost_reduction(
                             game_state,
                             &player_id,

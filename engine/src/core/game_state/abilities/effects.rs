@@ -171,9 +171,54 @@ impl GameState {
             }
             s if s.starts_with("gain_heart") => {
                 if let Some(ref data) = effect.effect_data {
+                    // Q353: a recolour effect's snapshot items expire here;
+                    // first unwind any standing-conversion shifts written
+                    // after the snapshot (they are not part of `items`), or
+                    // the shifted hearts would survive the live they belong to.
+                    let mut unwound: Vec<(i16, crate::card::HeartColor)> = Vec::new();
                     for item in data.items() {
                         let color_str = item.color.unwrap_or("heart01");
                         let color = crate::card::parse_heart_color(color_str);
+                        if !unwound.contains(&(item.card_id, color)) {
+                            // Only a recolour-shaped item set may unwind: a
+                            // negative source item (the snapshot) or the
+                            // zero-amount dest marker a moved==0 conversion
+                            // left behind. An unrelated heart06 gain expiring
+                            // mid-live must not revert a standing conversion.
+                            let snapshot_shape = data.items().iter().any(|i| {
+                                i.card_id == item.card_id && i.amount <= 0
+                            });
+                            let shifts: Vec<(crate::card::HeartColor, i16)> = if snapshot_shape {
+                                self.mods
+                                    .heart_recolour_conversions
+                                    .iter()
+                                    .filter(|c| c.card_id == item.card_id && c.dest == color)
+                                    .flat_map(|conv| {
+                                        conv.per_source
+                                            .iter()
+                                            .filter(|(_, _, shifted)| *shifted != 0)
+                                            .map(|(src, _, shifted)| (*src, *shifted))
+                                            .collect::<Vec<_>>()
+                                    })
+                                    .collect()
+                            } else {
+                                Vec::new()
+                            };
+                            if snapshot_shape && self.mods.heart_recolour_conversions.iter().any(|c| c.card_id == item.card_id && c.dest == color) {
+                                unwound.push((item.card_id, color));
+                            }
+                            for (src, shifted) in shifts {
+                                log::debug!(
+                                    "[Q353] expiry unwind card={} {:?}->{:?} shifted={}",
+                                    item.card_id,
+                                    src,
+                                    color,
+                                    shifted
+                                );
+                                self.mods.add_heart_modifier(item.card_id, src, shifted);
+                                self.mods.add_heart_modifier(item.card_id, color, -shifted);
+                            }
+                        }
                         self.mods
                             .remove_heart_modifier(item.card_id, color, item.amount);
                         log::debug!(
@@ -182,6 +227,11 @@ impl GameState {
                             item.card_id,
                             color
                         );
+                    }
+                    if !unwound.is_empty() {
+                        self.mods
+                            .heart_recolour_conversions
+                            .retain(|c| !unwound.contains(&(c.card_id, c.dest)));
                     }
                 }
             }

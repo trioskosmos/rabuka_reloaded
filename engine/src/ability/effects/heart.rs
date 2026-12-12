@@ -318,6 +318,7 @@ impl AbilityResolver {
         gs.mods.last_recolour_changed_count = 0;
         gs.mods.last_recolour_target_card = -1;
         let mut items: Vec<crate::core::types::CardEffectItem> = Vec::new();
+        let mut registered_cards: Vec<i16> = Vec::new();
 
         for card_id in targets {
             let mut hearts = crate::core::stats_pipeline::member_original_hearts(
@@ -363,8 +364,66 @@ impl AbilityResolver {
                     dest
                 );
             }
+            // Q353: register the STANDING conversion for EVERY target —
+            // including one with zero source hearts right now (moved == 0),
+            // whose constant source hearts may only arrive later. The
+            // snapshot above moved the hearts present now (base + constant
+            // gains), but source-colour hearts the member continuously has
+            // via constant abilities — Setsuna's per-energy-under heart02 —
+            // keep converting as they grow (energy moved under her by a
+            // later ライブ開始時 ability included). Record each source's
+            // current constant bonus; the constant pass shifts only the
+            // increase above it (see GameModifiers::heart_recolour_conversions).
+            let per_source: Vec<(crate::card::HeartColor, i16, i16)> = sources
+                .iter()
+                .map(|color| {
+                    let snap = gs
+                        .mods
+                        .constant_heart_bonuses
+                        .get(&card_id)
+                        .map(|cols| {
+                            cols.iter()
+                                .filter(|(cs, _)| {
+                                    crate::card::parse_heart_color(cs) == *color
+                                })
+                                .map(|(_, d)| *d)
+                                .sum()
+                        })
+                        .unwrap_or(0);
+                    (*color, snap, 0)
+                })
+                .collect();
+            log::debug!(
+                "[Q353] standing recolour card={} moved={} dest={:?} const_snapshot={:?}",
+                card_id,
+                moved,
+                dest,
+                per_source
+            );
+            gs.mods
+                .heart_recolour_conversions
+                .push(crate::core::game_modifiers::HeartRecolourConversion {
+                    card_id,
+                    dest,
+                    per_source,
+                });
+            registered_cards.push(card_id);
         }
 
+        // A target that moved zero hearts still needs an expiry vehicle for
+        // its standing conversion (registered above): give it a zero-amount
+        // dest item so the gain_heart expiry sweep finds and unwinds it.
+        // The sweep only unwinds on a snapshot-shaped item (negative source
+        // item, or this zero dest marker) — see abilities/effects.rs.
+        if items.is_empty() {
+            for cid in &registered_cards {
+                items.push(crate::core::types::CardEffectItem {
+                    card_id: *cid,
+                    amount: 0,
+                    color: Some(dest.to_string()),
+                });
+            }
+        }
         if !items.is_empty() {
             util::push_temporary_effect(
                 gs,

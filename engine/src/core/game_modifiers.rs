@@ -246,6 +246,20 @@ pub struct BatonDiscountGrant {
     pub groups: Vec<String>,
 }
 
+/// One standing heart-colour conversion (Q353). `per_source` tracks, per
+/// source colour, the constant heart bonus recorded at conversion time and
+/// how much of any later INCREASE has already been shifted to `dest`.
+#[derive(Debug, Clone)]
+#[cfg_attr(
+    feature = "serde_support",
+    derive(serde::Serialize, serde::Deserialize)
+)]
+pub struct HeartRecolourConversion {
+    pub card_id: i16,
+    pub dest: HeartColor,
+    pub per_source: Vec<(HeartColor, i16, i16)>,
+}
+
 /// Holds all modifier data for GameState.
 /// Extracted to reduce the 99-field GameState struct.
 #[derive(Debug, Clone)]
@@ -354,6 +368,14 @@ pub struct GameModifiers {
     pub last_recolour_changed_count: u8,
     /// The member whose hearts were recoloured by that action (-1 = none).
     pub last_recolour_target_card: i16,
+    /// Standing heart-colour conversions (Q353, Solitude Rain): after the
+    /// snapshot recolour, source-colour hearts the member CONTINUOUSLY has
+    /// via constant abilities convert too — including increases from energy
+    /// moving under her after the recolour resolved. One-shot gained hearts
+    /// are NOT shifted (Q333: they keep their own colour); only the
+    /// constant-bonus delta above each entry's snapshot is moved, in the
+    /// constant-heart apply step of `recalculate_constants`.
+    pub heart_recolour_conversions: Vec<HeartRecolourConversion>,
     /// Blade bonuses contributed by constant abilities on success zone cards.
     /// Key: target member card_id, value: total blade amount from success zone.
     pub success_zone_blade_bonuses: HashMap<i16, i16>,
@@ -415,6 +437,7 @@ impl GameModifiers {
             last_surplus_loss_count: 0,
             last_recolour_changed_count: 0,
             last_recolour_target_card: -1,
+            heart_recolour_conversions: Vec::new(),
             success_zone_blade_bonuses: HashMap::default(),
             success_zone_heart_bonuses: HashMap::default(),
             success_zone_score_bonuses: HashMap::default(),
@@ -828,6 +851,8 @@ impl GameModifiers {
         self.blade_modifiers.remove(&card_id);
         self.blade_type_modifiers.remove(&card_id);
         self.heart_modifiers.remove(&card_id);
+        self.heart_recolour_conversions
+            .retain(|c| c.card_id != card_id);
         self.heart_override.remove(&card_id);
         self.score_modifiers.remove(&card_id);
         self.need_heart_modifiers.remove(&card_id);

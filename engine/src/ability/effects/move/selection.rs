@@ -62,6 +62,7 @@ pub(crate) fn take_cards_from_standard_zone(
         can_skip: bool,
         effect: &AbilityEffect,
         activating_card_id: Option<i16>,
+        reference_effective_costs: Option<&[(i16, u8)]>,
     ) -> Result<Option<Vec<i16>>, String> {
         // `zone_cards` borrows the zone's card slice directly.
         // The old `zone_card_ids` cloned it into an owned `Vec`
@@ -93,6 +94,105 @@ pub(crate) fn take_cards_from_standard_zone(
         } else {
             filtered_indices
         };
+        // Q351: `cost_reference: previous_moved_card` steps price
+        // candidates at their LIVE cost, under the effect's own operator
+        // ("=" for Miracreation's 「同じコスト」; "<" for the retrieve-a-
+        // cheaper-member shape, where equality would filter out every
+        // legal candidate). The resolved limit is the
+        // referenced card's printed cost (the ruling treats the returned
+        // member as its printed 20), but a hand candidate counts at its
+        // effective cost — 姫芽 at 18 with another Miracula staged must
+        // not be offered as a 20-cost deploy. Recompute the candidate set
+        // from a cost-blind clone of the filter and keep exactly the
+        // effective-cost matches; the prompt likewise carries no printed
+        // cost limit, so resume-time validation cannot re-admit a
+        // printed-only match.
+        if let Some(effective_costs) = reference_effective_costs {
+            if let Some(limit) = filter.cost_limit {
+                let mut cost_blind = filter.clone();
+                cost_blind.cost_limit = None;
+                cost_blind.cost_operator = None;
+                cost_blind.cost_limit_min = None;
+                cost_blind.cost_limit_max = None;
+                cost_blind.cost_values = None;
+                let operator = effect
+                    .cost_limit_operator_any()
+                    .map(|op| op.as_str())
+                    .unwrap_or("=");
+                let mut effective_indices: Vec<usize> =
+                    util::matching_indices(&cards, card_db, &cost_blind, false)
+                        .into_iter()
+                        .filter(|&i| {
+                            effective_costs
+                                .iter()
+                                .find(|(cid, _)| *cid == cards[i])
+                                .map(|(_, eff)| *eff)
+                                .is_some_and(|eff| {
+                                    util::compare_with_operator(operator, eff, limit)
+                                        .unwrap_or(eff <= limit)
+                                })
+                        })
+                        .collect();
+                if util::distinct_should_dedupe(effect.distinct_any()) {
+                    effective_indices = util::dedupe_by_normalized_name(
+                        &effective_indices,
+                        |&i| cards[i],
+                        card_db,
+                    );
+                }
+                log::debug!(
+                    "[Q351] cost_reference equality: limit={} effective_candidates={:?} (printed candidates were {:?})",
+                    limit,
+                    effective_indices,
+                    filtered_indices
+                );
+                if effective_indices.is_empty() {
+                    return Ok(Some(Vec::new()));
+                }
+                // Mirror the generic path's insufficient/is_all shapes
+                // (corpus cost_reference steps are all count-1 today, but
+                // the branch must not demand `count` picks from fewer
+                // candidates, nor prompt for an all-take).
+                if is_all {
+                    return Ok(Some(util::zone_remove_at_indices(
+                        player,
+                        zone_name,
+                        &effective_indices,
+                    )));
+                }
+                if effective_indices.len() < count {
+                    if can_skip {
+                        let available = effective_indices.len();
+                        self.prompt_card_selection(
+                            zone_name,
+                            available,
+                            can_skip,
+                            effect,
+                            &cost_blind,
+                            Some(effective_indices),
+                        );
+                        return Ok(None);
+                    }
+                    return Ok(Some(Vec::new()));
+                }
+                if effective_indices.len() == count && !is_all && !can_skip {
+                    return Ok(Some(util::zone_remove_at_indices(
+                        player,
+                        zone_name,
+                        &effective_indices,
+                    )));
+                }
+                self.prompt_card_selection(
+                    zone_name,
+                    count,
+                    can_skip,
+                    effect,
+                    &cost_blind,
+                    Some(effective_indices),
+                );
+                return Ok(None);
+            }
+        }
         let prompt_count = match util::resolve_selection(
             &cards, card_db, activating_card_id, count, is_all, filter,
             effect.is_self_target(), behavior, false,

@@ -1246,3 +1246,49 @@ the compiled ability carries `values` alone. The engine never depended on the sc
 shape — `comparison.rs:135-170` keys on `values` and returns first — so 10/20 passed and 8/12
 failed while the artifact was live; `reveal_hand_cost_total_grants_score_resolution_test.rs` pins
 all four, including the 12 case that separates "exact set" from "10 or more".
+
+### QA batch Q349–Q353 — baton price, same-cost deploy, empty-zone yell, standing recolour (2026-12-12)
+
+Official batch scraped by `cards/scrape_qa.py` (`qa_data.json` 347 → 363; Q348 arrived in the
+same scrape but is outside the named Q349–Q363 queue). Triage: `docs/QA_TRIAGE_Q349_Q363.md`.
+27 new tests; three engine defects fixed end-to-end:
+
+- **Q350 (FIXED)** — `turn/phases.rs`: the play-time wait-payment waited the two Printemps
+  members but never recalculated constants, and baton grants register only for already-waited
+  members during the constant pass. The just-waited ことり therefore carried no grant entry
+  when the price was computed and the stacked play charged 11 (13−2−4) instead of the
+  ruling's 6 (13−2−(4+1)). The payment arm now recalculates constants after waiting
+  (`[Q350]` debug line). Both legs were already correct in isolation (7 and 8).
+  Residual (pre-existing, not closed here): action GENERATION still prices this play
+  without the not-yet-made payment (advertised 9, affordability gate at 9), so a real
+  UI/bot at 6 energy is not offered the play it could pay for. The payment-only leg has
+  priced this way since the payment step landed; closing generation pricing (price the
+  best case when the source is a payable payment member) is separate work.
+- **Q351 (FIXED)** — `ability/effects/move/source.rs` + `selection.rs`: a
+  `cost_reference: previous_moved_card` deploy priced candidates at PRINTED cost, and the
+  cost operator was dropped (`"="` read as `"<="`) for hand sources. 姫芽 at live hand cost
+  18 was offered as the 20-cost redeploy Miracreation forbids. Candidates on
+  `cost_reference` steps now price at effective cost under the effect's own operator, with a
+  constants refresh before the snapshot (sequential steps do not recalculate between
+  themselves). The operator-aware comparison is load-bearing: the first full-suite run
+  caught the retrieve-cheaper shape (`emma_008_*`, 6 tests) that a hardcoded equality
+  broke; `<` now prices correctly there too.
+- **Q353 (FIXED)** — standing heart recolour for CONSTANT-derived hearts.
+  `execute_transform_heart_colors` snapshot-recolours what the member has now; Q353 adds
+  that source hearts gained afterwards through constant abilities (Setsuna's per-energy
+  heart02, incl. energy moved under her by a later ライブ開始時) convert too, while Q333's
+  one-shot gains keep their colour. Implementation: `GameModifiers::heart_recolour_conversions`
+  records each source's constant bonus at conversion; the constant-heart apply step shifts
+  only the delta above it — NEGATIVE below the snapshot level too, or dest hearts would
+  phantom-count a vanished constant; the gain_heart expiry arm unwinds shifts with the
+  snapshot, guarded to recolour-shaped item sets so an unrelated heart06 gain expiring
+  mid-live cannot revert a standing conversion (`[Q353]` debug lines). A member with zero
+  source hearts at resolution still registers (zero-amount dest marker item carries its
+  expiry). The 5+ score gate stays the resolution-time snapshot count.
+
+Q349 (two waited ことり grants never stack: 11−(4+1)=6, advertised and paid) and Q352
+(refresh-emptied live zone ends the performance before the yell, rule 8.3.10) needed no
+engine change — pinned as printed, each with isolation/distractor/decline legs.
+Full suite after the Emma operator fix and the review edges (below-snapshot
+unshift, moved==0 registration, mixed grantor state, P2-seat skip):
+**5926 passed / 0 failed**.

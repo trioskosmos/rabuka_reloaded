@@ -1032,6 +1032,47 @@ impl AbilityResolver {
         gs: &mut GameState,
         c: &MoveSourceContext,
     ) -> Result<Vec<i16>, String> {
+        // Q351: a `cost_reference: previous_moved_card` equality step
+        // (「これにより手札に戻したメンバーと同じコストを持つ」) prices
+        // candidates at their LIVE cost, not their printed cost — 姫芽 in
+        // hand at 18 (another Miracula staged) is not a 20-cost candidate
+        // for the 20-cost member Miracreation just returned. Snapshot the
+        // effective costs of this zone's cards BEFORE the mutable player
+        // borrow below; `take_cards_from_standard_zone` consumes the snapshot.
+        let reference_effective_costs: Option<Vec<(i16, u8)>> =
+            if c.effect.cost_reference_any() == Some("previous_moved_card") {
+                // The preceding sequential step (the return itself) changed
+                // the board the candidates' live costs read from — e.g.
+                // 姫芽's hand modifier counts Miracula members still staged
+                // AFTER the return. Constants are not recomputed between
+                // sequential steps, so refresh them before snapshotting or
+                // the snapshot reads the pre-return board (or no modifier
+                // at all, pricing every candidate at printed cost).
+                gs.recalculate_constants();
+                let zone_ids: Vec<i16> = {
+                    let p = if c.use_p2 { &gs.player2 } else { &gs.player1 };
+                    util::zone_cards(p, c.effective_source).to_vec()
+                };
+                let pairs: Vec<(i16, u8)> = zone_ids
+                    .into_iter()
+                    .map(|cid| {
+                        let base = c
+                            .card_db
+                            .get_card(cid)
+                            .and_then(|card| card.cost.or(card.score))
+                            .unwrap_or(0);
+                        (cid, gs.mods.effective_cost(cid, base))
+                    })
+                    .collect();
+                log::debug!(
+                    "[Q351] cost_reference step: zone={} effective_costs={:?}",
+                    c.effective_source,
+                    pairs
+                );
+                Some(pairs)
+            } else {
+                None
+            };
         let player = c.player_mut(gs);
         let card_db = c.card_db;
         let effect = c.effect;
@@ -1145,8 +1186,13 @@ impl AbilityResolver {
             c.group_name
         };
         let cost_limit = if from_energy { None } else { c.cost_limit };
+        // Q351: the operator must survive for HAND sources too — dropping
+        // it there silently read Miracreation's 「同じコスト」 ("=") as "<=",
+        // offering every printed-≤20 card as a same-cost deploy.
         let cost_limit_operator = match src_zone {
-            Some(Zone::Discard) => effect.cost_limit_operator_any().map(Operator::as_str),
+            Some(Zone::Discard | Zone::Hand) => {
+                effect.cost_limit_operator_any().map(Operator::as_str)
+            }
             _ => None,
         };
         let name_fragments = if from_hand_or_discard {
@@ -1300,6 +1346,7 @@ impl AbilityResolver {
             can_skip,
             effect,
             c.activating_card_id,
+            reference_effective_costs.as_deref(),
         )? {
             Some(cards) => Ok(cards),
             None => Ok(vec![]),
