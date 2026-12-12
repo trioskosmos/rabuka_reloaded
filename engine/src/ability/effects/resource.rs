@@ -894,6 +894,33 @@ pub(crate) fn execute_gain_surplus_heart(
         Ok(())
     }
 
+    /// E6 extraction: accumulated selection, pre-filtered to this effect's
+    /// characters to prevent cross-character leakage in sequential chains.
+    /// Returns `(all_selected, selected_for_current)`.
+    fn selected_for_current(
+        &self,
+        effect: &AbilityEffect,
+        card_db: &crate::card::CardDatabase,
+    ) -> (SmallVec<[i16; 8]>, Vec<i16>) {
+        let all_selected: SmallVec<[i16; 8]> = self.selection.cards.iter().copied().collect();
+        let selected_for_current: Vec<i16> = if !all_selected.is_empty() {
+            if let Some(chars) = effect.characters_any() {
+                all_selected
+                    .iter()
+                    .filter(|&&cid| {
+                        crate::ability::util::card_matches_characters(card_db, cid, Some(chars))
+                    })
+                    .copied()
+                    .collect()
+            } else {
+                all_selected.iter().copied().collect()
+            }
+        } else {
+            Vec::new()
+        };
+        (all_selected, selected_for_current)
+    }
+
     /// E6 extraction: the fixed-heart resolution prologue of
     /// `execute_gain_resource` (preceding select's chosen colour, else a
     /// heart-colour prompt for non-per-unit heart gains). `PromptOpened`
@@ -1059,27 +1086,8 @@ pub(crate) fn execute_gain_surplus_heart(
             None => return Ok(()),
         };
 
-        // Extract accumulated selected card IDs from resolver
-        let all_selected: SmallVec<[i16; 8]> = self.selection.cards.iter().copied().collect();
-
-        // Pre-filter selected_cards by current character/card_type to prevent
-        // cross-character leakage in sequential (e.g. blade for char A leaks
-        // into blade for char B).
-        let selected_for_current: Vec<i16> = if !all_selected.is_empty() {
-            if let Some(chars) = effect.characters_any() {
-                all_selected
-                    .iter()
-                    .filter(|&&cid| {
-                        crate::ability::util::card_matches_characters(&card_db, cid, Some(chars))
-                    })
-                    .copied()
-                    .collect()
-            } else {
-                all_selected.iter().copied().collect()
-            }
-        } else {
-            Vec::new()
-        };
+        let (all_selected, selected_for_current) =
+            self.selected_for_current(effect, &card_db);
 
         let recently_moved = gs.recently_moved_cards.clone();
         let entry_snapshot = gs.entry_trigger_moved_cards();
