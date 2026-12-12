@@ -16889,36 +16889,34 @@ def _fix_conditional_on_result(eff, t):
                 eff.pop("result_condition", None)
                 eff.pop("followup_action", None)
 
+    # Former `_fix_cor_followup_self_cost_pass`: self_cost on a
+    # このメンバー change_state inside a conditional_on_result. FIX 9b in
+    # `_apply_recursive_fixes` runs before COR restructuring creates the
+    # followup_action, so this stamps it last, once the structure is final
+    # (including sequential-wrapped CORs).
+    def _stamp_self_cost(cor_eff):
+        fa = cor_eff.get("followup_action")
+        if isinstance(fa, dict) and fa.get("action") == "change_state":
+            if "このメンバー" in fa.get("text", ""):
+                if fa.get("self_cost") is None:
+                    fa["self_cost"] = True
+
+    if eff.get("action") == "conditional_on_result":
+        _stamp_self_cost(eff)
+    elif eff.get("action") == "sequential":
+        for act in eff.get("actions", []):
+            if isinstance(act, dict) and act.get("action") == "conditional_on_result":
+                _stamp_self_cost(act)
+
+    # Former corpus pass `_fix_propagate_context`: re-propagate inherited
+    # context over the restructured tree (the parse-time pass in
+    # `_apply_recursive_fixes` ran before COR created this shape).
+    _propagate_context(eff, t=t, eff_root=eff)
+
 
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
     _fix_conditional_on_result(eff, t)
-
-
-def _fix_cor_followup_self_cost(cor_eff):
-    fa = cor_eff.get("followup_action")
-    if isinstance(fa, dict) and fa.get("action") == "change_state":
-        if "このメンバー" in fa.get("text", ""):
-            if fa.get("self_cost") is None:
-                fa["self_cost"] = True
-
-
-def _fix_cor_followup_self_cost_pass(ability, eff, t):
-    """self_cost on a このメンバー change_state inside a conditional_on_result.
-
-    FIX 9b in _apply_recursive_fixes runs before COR restructuring creates
-    followup_action, so this has to run after the structure is final.
-    """
-    if eff.get("action") == "conditional_on_result":
-        _fix_cor_followup_self_cost(eff)
-    elif eff.get("action") == "sequential":
-        for act in eff.get("actions", []):
-            if isinstance(act, dict) and act.get("action") == "conditional_on_result":
-                _fix_cor_followup_self_cost(act)
-
-
-def _fix_propagate_context(ability, eff, t):
-    _propagate_context(eff, t=t, eff_root=eff)
 
 
 def _fix_self_revival_allow_occupied_stage(ability, eff, t):
@@ -17725,8 +17723,6 @@ def _fix_different_name_selected_exclusion(ability, eff, t):
 
 _CORPUS_FIXES = (
     _fix_conditional_on_result_pass,
-    _fix_cor_followup_self_cost_pass,
-    _fix_propagate_context,
     _fix_self_revival_allow_occupied_stage,
     _fix_occupied_stage_by_text,
     _fix_live_card_set_phase_misparse,
