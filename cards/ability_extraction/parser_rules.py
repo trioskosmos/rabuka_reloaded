@@ -6,9 +6,11 @@ wins, so LIST ORDER is the priority. Each row names an action, a
 guard (condition / match / match_any / match_all / exclude*), and
 the setter that fills the fields. The setters are pure field
 fills - they read text and write the action dict. They call back
-into parser.py for the shared text/field helpers; that circular
-import is resolved by parser.py importing this module at its
-bottom, after those helpers are defined.
+into parser.py for the shared text/field helpers. The circularity is
+one-directional at import time: this module imports parser at the
+top, and parser.py imports this module only lazily at call time
+(inside `parse_action` / `_list_rules`), so the bottom-of-file
+import covenant no longer exists (P3).
 """
 
 import re

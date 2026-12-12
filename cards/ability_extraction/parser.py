@@ -12538,7 +12538,7 @@ def _try_start_ability_lock(text):
     return result
 
 
-def _try_bp8_energy_under_two_members(text):
+def _try_energy_under_each_of_two_hosts(text):
     """PL!N-bp8-001-P ab#0: 「このメンバーと…ほかの『虹ヶ咲』のメンバー1人の
     下に、自分のエネルギー置き場にあるエネルギーをそれぞれ1枚まで置く」.
 
@@ -12613,7 +12613,7 @@ def _try_bp8_energy_return_then_draw(text):
     )
 
 
-def _try_bp8_activate_named_then_wait(text):
+def _try_activate_named_then_wait(text):
     """PL!-bp8-020-L: 「自分のステージにいるウェイト状態の「南 ことり」1人を
     アクティブにする。そうしたとき、相手のステージにいるコスト4以下の
     メンバー1人をウェイトにする」.
@@ -12653,7 +12653,7 @@ def _try_bp8_activate_named_then_wait(text):
     )
 
 
-def _try_bp8_sacrifice_then_return(text):
+def _try_sacrifice_then_same_area_return(text):
     """PL!HS-bp8-008-P ab#1: 「自分のステージにいるこのメンバー以外の『Edel Note』
     のメンバー1人を控え室に置く。そうしたとき、自分の控え室から、これにより
     ステージから控え室に置いたメンバーカードを1枚、そのメンバーがいたエリアに
@@ -12920,16 +12920,16 @@ _EFFECT_FRONT_PRIORITY = [
     # (under-member energy placement/return). Narrowest-first, ahead of the
     # generic move / restriction / activate_ability rules.
     EffectPattern(action="custom", handler=_try_start_ability_lock),
-    EffectPattern(action="custom", handler=_try_bp8_energy_under_two_members),
+    EffectPattern(action="custom", handler=_try_energy_under_each_of_two_hosts),
     EffectPattern(action="custom", handler=_try_bp8_energy_return_then_draw),
     # ver.1.09 (PL!-bp8-020-L): a two-step 「Aする。そうしたとき、Bする」 whose
     # first leg the generic change_state rule collapses into a condition gate,
     # losing both the named character and the conditional second leg.
-    EffectPattern(action="custom", handler=_try_bp8_activate_named_then_wait),
+    EffectPattern(action="custom", handler=_try_activate_named_then_wait),
     # ver.1.09 (PL!HS-bp8-008-P ab#1): the sacrifice is an EFFECT leg, not a
     # condition. Must precede `_try_two_step_zone_move`, which claims every
     # 「Aする。そうしたとき、Bする」 sentence and would keep only the return.
-    EffectPattern(action="custom", handler=_try_bp8_sacrifice_then_return),
+    EffectPattern(action="custom", handler=_try_sacrifice_then_same_area_return),
     # ver.1.09 wave 10: the four parser-blocked 蓮ノ空 lives. All three effect
     # handlers must precede `_try_conditional` (p=57), `_try_shi_sequential`
     # (p=53) and `_try_implicit_sequential` (p=56), which would otherwise drop
@@ -14082,14 +14082,26 @@ def _mark_success_pile_difference(node):
     for current in iter_dict_nodes(node):
         dc = current.get("dynamic_count")
         cond = current.get("condition") or {}
-        if (
-            isinstance(dc, dict)
-            and dc.get("reference") == "その差"
-            and (
-                cond.get("location") == "success_live_card_zone"
-                or current.get("resource") == "blade"
-            )
-        ):
+        if not (isinstance(dc, dict) and dc.get("reference") == "その差"):
+            continue
+        # P2 fold (formerly the corpus pass `_fix_bp8_hand_shortfall_blades`):
+        # 「手札がN枚より少ないかぎり、その差に等しい数」のブレード (大沢瑠璃乃).
+        # The 差 is the HAND shortfall against N, not the success-pile
+        # difference the blade arm below would stamp — the engine already has
+        # `hand_size_below_base` (base_reference holds the threshold), so
+        # pre-empt that retag here, where the reference is still 「その差」.
+        cond_text = cond.get("text") or ""
+        node_text = current.get("text") or ""
+        hm = re.search(r"手札が(\d+)枚より少ない", cond_text) or re.search(
+            r"手札が(\d+)枚より少ない", node_text
+        )
+        if hm and ("その差に等しい数" in cond_text or "その差に等しい数" in node_text):
+            dc["reference"] = "hand_size_below_base"
+            dc["base_reference"] = hm.group(1)
+            dc.pop("count", None)
+        elif cond.get("location") == "success_live_card_zone" or current.get(
+            "resource"
+        ) == "blade":
             dc["reference"] = "success_pile_count_difference"
 
 
@@ -15831,33 +15843,6 @@ def _split_to_joined_character_lists(node):
     }
 
 
-def _propagate_late_alternative_card_property(effect):
-    """Give a 「代わりに」 alternative condition the card property of its main one.
-
-    `_inherit_condition_context` runs while the 代わりに rule builds the node, but
-    `card_property` is only attached to a card_count_condition by a LATER pass
-    (`_fix_condition_enrichment`, run from the finalization pipeline — not from
-    `parse_ability`, so nothing in the parse-time chain can see it). The main
-    condition of PL!-pb1-004-P 園田海未 「自分の成功ライブカード置き場にスコアを持つ
-    『μ's』のカードが1枚ある場合 … 2枚以上ある場合、代わりに+2」 therefore has
-    `card_property: has_score_icon` while its `alternative_condition` — the text
-    「2枚以上ある場合」 states no property of its own — does not, so two μ's cards
-    with no score icon wrongly granted +2.
-
-    Only `card_property` is propagated here. It is the one inherited key that is
-    derived late; re-running the full `_ALT_INHERITED_KEYS` pass at this point
-    would also fill keys that were deliberately left out when the node was built.
-    """
-    for node in iter_dict_nodes(effect):
-        alt = node.get("alternative_condition")
-        main = node.get("condition")
-        if not isinstance(alt, dict) or not isinstance(main, dict):
-            continue
-        prop = main.get("card_property")
-        if prop and not alt.get("card_property"):
-            alt["card_property"] = prop
-
-
 def _enrich_characters(d):
     for current in iter_dict_nodes(d):
         if current.get("action") in (
@@ -16417,6 +16402,22 @@ def _fix_condition_enrichment(eff, t):
         if nh:
             eff["need_heart_total"] = as_int(nh.group(1))
             eff["need_heart_operator"] = ">="
+    # P2 fold: formerly the separate finalization pass
+    # `_propagate_late_alternative_card_property`. It must run AFTER the
+    # enrichment above because `card_property` is only attached here, so a
+    # 「代わりに」 alternative can only borrow its main condition's property
+    # afterwards (PL!-pb1-004-P 園田海未). Only `card_property` is propagated:
+    # it is the one inherited key derived late; re-running the full
+    # `_ALT_INHERITED_KEYS` pass would also fill keys deliberately left out
+    # when the alternative node was built.
+    for node in iter_dict_nodes(eff):
+        alt = node.get("alternative_condition")
+        main = node.get("condition")
+        if not isinstance(alt, dict) or not isinstance(main, dict):
+            continue
+        prop = main.get("card_property")
+        if prop and not alt.get("card_property"):
+            alt["card_property"] = prop
 
 
 def _prefix_condition_reparse(ability, eff, cond):
@@ -16469,6 +16470,17 @@ def _infer_effect_action(eff):
             if all(f in eff for f in fields):
                 eff["action"] = action
                 return
+
+
+def _fix_both_target_to_self(condition):
+    # A `both` comparison target with a named comparison_target is read by the
+    # engine as the SELF side; `both` unscoped would count opponent cards too.
+    if (
+        isinstance(condition, dict)
+        and condition.get("target") == "both"
+        and condition.get("comparison_target")
+    ):
+        condition["target"] = "self"
 
 
 def _fix_primary_negation(eff):
@@ -17287,6 +17299,14 @@ def _fix_member_with_energy_under_per_unit(ability, eff, t):
                 node["per_unit_type"] = "member_with_energy_under"
                 # The card_type was the UNIT's filter, never the drawn card's.
                 node.pop("card_type", None)
+                # P2 fold (formerly `_fix_bp8_energy_under_gain_not_location`):
+                # on a GAIN the clause's 「自分のステージにいる」 also lands as a
+                # `location`, and `calculate_gain_multiplier` prefers
+                # `location` over `per_unit_type`, replacing the energy-under
+                # tally with a plain stage-member count (優木せつ菜). Drop it
+                # here, where the unit is retagged, so the printed unit wins.
+                if node.get("action") == "gain_resource":
+                    node.pop("location", None)
             for value in node.values():
                 visit(value)
         elif isinstance(node, list):
@@ -17301,34 +17321,6 @@ def _fix_member_with_energy_under_per_unit(ability, eff, t):
 # Every handler is anchored to its exact printed text and registered narrowest
 # first; none of them invents a new wire type (see BP08_STATUS.md §2.1g).
 # ---------------------------------------------------------------------------
-
-
-def _fix_bp8_hand_shortfall_blades(ability, eff, t):
-    """大沢瑠璃乃: 「手札が7枚より少ないかぎり、その差に等しい数」のブレード.
-
-    ``_mark_success_pile_difference`` retags EVERY 「その差」 on a blade gain
-    as the SUCCESS-PILE count difference. Here the printed 差 is the HAND
-    shortfall against 7; the engine already has ``hand_size_below_base``
-    (base_reference holds the threshold), so restore that reference.
-    """
-    text = t or ""
-    if "手札が7枚より少ない" not in text or "その差に等しい数" not in text:
-        return
-
-    def visit(node):
-        if isinstance(node, dict):
-            dc = node.get("dynamic_count")
-            if isinstance(dc, dict):
-                dc["reference"] = "hand_size_below_base"
-                dc["base_reference"] = "7"
-                dc.pop("count", None)
-            for value in node.values():
-                visit(value)
-        elif isinstance(node, list):
-            for item in node:
-                visit(item)
-
-    visit(eff)
 
 
 def _fix_bp8_reveal_to_bottom_then_look(ability, eff, t):
@@ -17381,34 +17373,6 @@ def _fix_bp8_reveal_to_bottom_then_look(ability, eff, t):
     eff["action"] = "sequential"
     eff["text"] = "これにより公開したカードをデッキの一番下に置く。その後、自分のデッキの上からカードを5枚見る"
     eff["actions"] = [move, follow]
-
-
-def _fix_bp8_energy_under_gain_not_location(ability, eff, t):
-    """優木せつ菜: 「選んだハートを…エネルギーカードが下にある…1人につき」.
-
-    ``calculate_gain_multiplier`` prefers ``location`` over ``per_unit_type``;
-    the clause's 「自分のステージにいる」 therefore replaced the correct
-    ``member_with_energy_under`` unit with a plain stage-member tally. Drop
-    the misleading location on that one gain so the printed unit is used.
-    """
-    text = t or ""
-    if "エネルギーカードが下にある" not in text or "選んだハート" not in text:
-        return
-
-    def visit(node):
-        if isinstance(node, dict):
-            if (
-                node.get("action") == "gain_resource"
-                and node.get("per_unit_type") == "member_with_energy_under"
-            ):
-                node.pop("location", None)
-            for value in node.values():
-                visit(value)
-        elif isinstance(node, list):
-            for item in node:
-                visit(item)
-
-    visit(eff)
 
 
 def _fix_bp8_hime_two_options(ability, eff, t):
@@ -17724,13 +17688,19 @@ def _fix_bp8_setsuna_chosen_colour_absence(ability, eff, t):
     }
 
 
-def _fix_bp8_sunny_day_different_name(ability, eff, t):
-    """SUNNY DAY SONG: 「そのメンバーと名前の異なる」 is not ``distinct``.
+def _fix_different_name_selected_exclusion(ability, eff, t):
+    """「そのメンバーと名前の異なるメンバー1人につき」 is not ``distinct``.
 
-    ``distinct: card_name`` dedupes the OPPONENT's members and leaves the
-    blades on the opponent's side. The printed recipient is the SELECTED
-    member; the exclusion is the selected member's NAME. Both fields already
-    exist on the wire (``target_from_selection`` / ``exclude_by_name_source``).
+    Shape-generic (promoted from the bp8 one-off `_fix_bp8_sunny_day_
+    different_name`, P5): ``distinct: card_name`` dedupes the OPPONENT's
+    members and leaves the blades on the opponent's side. The printed
+    recipient is the SELECTED member; the exclusion is the selected
+    member's NAME. Both fields already exist on the wire
+    (``target_from_selection`` / ``exclude_by_name_source``).
+
+    Stays a corpus pass, not a `_clean_gain_resource` fold: popping the
+    gain leg's ``group_names`` at normalize time would also remove the
+    copy propagated onto the sequential parent, changing the wire.
     """
     text = t or ""
     if "そのメンバーと名前の異なるメンバー1人につき" not in text:
@@ -17793,12 +17763,10 @@ _CORPUS_FIXES = (
     _fix_cost_waited_delayed_restriction,
     _fix_single_member_cost_pick_without_target,
     _fix_member_with_energy_under_per_unit,
-    _fix_bp8_hand_shortfall_blades,
     _fix_bp8_reveal_to_bottom_then_look,
-    _fix_bp8_energy_under_gain_not_location,
     _fix_bp8_hime_two_options,
     _fix_bp8_rina_live_start_two_legs,
-    _fix_bp8_sunny_day_different_name,
+    _fix_different_name_selected_exclusion,
     _fix_bp8_nico_superlative,
     _fix_bp8_setsuna_chosen_colour_absence,
     _fix_bp8_solitude_rain_recolour,
@@ -17879,24 +17847,41 @@ class _FinalizationPipeline:
             _dedupe_trigger_event(ability.get("effect"))
 
     def run(self, data):
+        # P2: the per-ability finalization sequence as DATA (mirrors the
+        # `_steps` table in `_normalize_parsed_effect`). Order is load-bearing:
+        # condition enrichment must attach `card_property` before the
+        # negation/split fixes read it, and the gain split must precede the
+        # spurious-sequential cleanup. Each step takes
+        # (ability, effect, condition, triggerless_text).
+        _steps = (
+            (
+                "prefix_condition_reparse",
+                lambda ab, eff, cond, tt: _prefix_condition_reparse(ab, eff, cond),
+            ),
+            ("both_target_to_self", lambda ab, eff, cond, tt: _fix_both_target_to_self(cond)),
+            ("infer_effect_action", lambda ab, eff, cond, tt: _infer_effect_action(eff)),
+            (
+                "fix_condition_enrichment",
+                lambda ab, eff, cond, tt: _fix_condition_enrichment(eff, tt),
+            ),
+            ("fix_primary_negation", lambda ab, eff, cond, tt: _fix_primary_negation(eff)),
+            (
+                "fix_compound_gain_split",
+                lambda ab, eff, cond, tt: _fix_compound_gain_split(eff, cond, tt),
+            ),
+            (
+                "fix_spurious_sequential_change_state",
+                lambda ab, eff, cond, tt: _fix_spurious_sequential_change_state(eff),
+            ),
+            ("fix_auto_condition", lambda ab, eff, cond, tt: _fix_auto_condition(ab, eff, tt)),
+        )
         for ability in data["unique_abilities"]:
             effect = ability.get("effect")
             if isinstance(effect, dict):
                 condition = effect.get("condition")
-                _prefix_condition_reparse(ability, effect, condition)
-                if isinstance(condition, dict) and condition.get("target") == "both" and condition.get("comparison_target"):
-                    condition["target"] = "self"
-                _infer_effect_action(effect)
                 triggerless_text = ability.get("triggerless_text", "")
-                _fix_condition_enrichment(effect, triggerless_text)
-                # Must follow _fix_condition_enrichment: that is the pass that
-                # gives the MAIN condition its `card_property`, so the shorthand
-                # 「代わりに」 alternative can only borrow it afterwards.
-                _propagate_late_alternative_card_property(effect)
-                _fix_primary_negation(effect)
-                _fix_compound_gain_split(effect, condition, triggerless_text)
-                _fix_spurious_sequential_change_state(effect)
-                _fix_auto_condition(ability, effect, triggerless_text)
+                for _step_name, _step_fn in _steps:
+                    _step_fn(ability, effect, condition, triggerless_text)
         _repair_corpus(data)
         self._apply_card_specific_overrides(data)
         self._validate_structured_output(data)

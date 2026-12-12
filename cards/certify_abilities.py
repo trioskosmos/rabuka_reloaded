@@ -23,7 +23,8 @@ Usage:
   python cards/certify_abilities.py            # validate + report
   python cards/certify_abilities.py --check    # same, exit 1 on any invalidation
   python cards/certify_abilities.py --add 572 --engine engine/src/turn/phases.rs,engine/src/turn/live/scoring.rs \
-      --pinned-by engine/tests/test_modules/.../some_test.rs --checks clause_trace,real_phase --note "..."
+      --pinned-by engine/tests/test_modules/.../some_test.rs \
+      --checks clause_trace,real_phase,boundary,distractor --note "..."
   python cards/certify_abilities.py --drop 572
 """
 
@@ -292,6 +293,10 @@ def drop_entry(args) -> int:
 
 
 def main() -> int:
+    # Windows consoles default to cp932 here, which cannot encode the
+    # Japanese card text / em-dashes in the report (UnicodeEncodeError).
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true", help="exit 1 if any entry is invalidated")
     ap.add_argument("--add", type=int, metavar="IDX", help="certify ability IDX")
