@@ -16418,6 +16418,19 @@ def _fix_condition_enrichment(eff, t):
         prop = main.get("card_property")
         if prop and not alt.get("card_property"):
             alt["card_property"] = prop
+    # P2 fold: formerly the corpus pass `_fix_leaked_condition_heart_colors`.
+    # Strip heart_colors that leaked from the effect onto a pure-count
+    # condition: heart_colors on a condition means "only count cards with
+    # this heart color", so if the condition text carries no {{heart_ icon
+    # (and no blade-heart icon — a deliberate blade-sourced count filter,
+    # e.g. PL!-bp8-022-L / Snow halation ab#1) it is effect metadata, not a
+    # count filter. Runs last here so the enrichment above (which may set
+    # heart_colors from icons in the text) is already applied.
+    cond = eff.get("condition")
+    if isinstance(cond, dict) and cond.get("heart_colors"):
+        ct = cond.get("text") or ""
+        if "{{heart_" not in ct and not re.search(r"\{\{blade_heart0\d\.png\|", ct):
+            del cond["heart_colors"]
 
 
 def _prefix_condition_reparse(ability, eff, cond):
@@ -16794,38 +16807,6 @@ def _fix_conditional_on_result(eff, t):
 def _fix_conditional_on_result_pass(ability, eff, t):
     """_repair_corpus entry with the uniform (ability, effect, text) signature."""
     _fix_conditional_on_result(eff, t)
-
-
-def _fix_leaked_condition_heart_colors(ability, eff, t):
-    """Strip heart_colors that leaked from the effect onto a pure-count condition.
-
-    heart_colors on a condition means "only count cards with this heart color".
-    If heart_colors is present but the condition text has no {{heart_ icons,
-    it's effect metadata that leaked into a pure-count condition.
-    """
-    cond = eff.get("condition")
-    if isinstance(cond, dict) and cond.get("heart_colors"):
-        ct = cond.get("text") or ""
-        # ver.1.09 exemption: a blade-heart ICON is a deliberate blade-sourced
-        # count filter (「{{blade_heart05.png|b_heart05}}を持つカードが5枚以上」,
-        # PL!-bp8-022-L; Snow halation ab#1), not leaked effect metadata.
-        # This used to name `{{blade_heart08.png` alone, so the b_heart05 filter
-        # emitted by `_enrich_card_count_condition` was stripped right back out
-        # and the clause counted every revealed card.
-        if "{{heart_" not in ct and not re.search(r"\{\{blade_heart0\d\.png\|", ct):
-            del cond["heart_colors"]
-
-
-def _fix_cost_card_property(ability, eff, t):
-    """Cost clauses do not run through the condition extractors, so ブレードハート
-    is read straight off the cost text."""
-    cost = ability.get("cost")
-    if isinstance(cost, dict) and not cost.get("card_property"):
-        ct = cost.get("text", "") or ""
-        if "ブレードハート" in ct:
-            cost["card_property"] = "has_blade_heart"
-            if "持たない" in ct or "ない" in ct:
-                cost["negation"] = True
 
 
 def _fix_primary_effect_trailing_period(ability, eff, t):
@@ -17752,9 +17733,7 @@ def _fix_collective_heart_color_presence(ability, eff, t):
 
 
 _CORPUS_FIXES = (
-    _fix_leaked_condition_heart_colors,
     _fix_collective_heart_color_presence,
-    _fix_cost_card_property,
     _fix_primary_effect_trailing_period,
     _fix_conditional_on_result_pass,
     _fix_dollchestra_primary_split,
@@ -18048,7 +18027,7 @@ _COST_ACTION_NAMES = frozenset(
 )
 
 
-def _normalize_cost_shape(cost):
+def _normalize_cost_shape(cost, _is_root=True):
     """Rewrite a cost subtree into the SAME shape the engine uses for effects.
 
     Costs used to be a second dialect (`type` instead of `action`, `zone`
@@ -18060,6 +18039,16 @@ def _normalize_cost_shape(cost):
     """
     if not isinstance(cost, dict):
         return
+    # P2 fold: formerly the corpus pass `_fix_cost_card_property`. Cost
+    # clauses do not run through the condition extractors, so ブレードハート
+    # is read straight off the (root) cost text. Root only: the corpus pass
+    # never descended into sub-costs.
+    if _is_root and not cost.get("card_property"):
+        ct = cost.get("text", "") or ""
+        if "ブレードハート" in ct:
+            cost["card_property"] = "has_blade_heart"
+            if "持たない" in ct or "ない" in ct:
+                cost["negation"] = True
     t = cost.get("type")
     if "action" not in cost and t in _COST_ACTION_NAMES:
         cost["action"] = t
@@ -18081,7 +18070,7 @@ def _normalize_cost_shape(cost):
     actions = cost.get("actions")
     if isinstance(actions, list):
         for item in actions:
-            _normalize_cost_shape(item)
+            _normalize_cost_shape(item, _is_root=False)
 
 
 def _clean(obj):
