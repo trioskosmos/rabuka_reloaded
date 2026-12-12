@@ -981,6 +981,28 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 135 result (2026-12-12):** PBLS02 QA batch idx988 + 1034-1038
+certified. Parser gap fixed end-to-end (idx1035 only in semantic
+regen diff): _restore_chosen_heart_gain post-pass restores the
+dropped 「選んだハートを1つ得る」leg after conditional heart-choice
+selects (bare select converted hearts instead of gaining one;
+guard scans all steps for an existing heart gain, precedents
+untouched). Debug-only engine change: permanent [CARD_COUNT_VERDICT]
+(final passed, after same-name overwrite) + [CARD_COUNT_MATCH]
+property-gated lines in card_count.rs — added while tracing 988 and
+kept as first-class diagnostics. Behavioural tests: Daisuki real
+yell walk (accept discards all + re-yells with deck arithmetic,
+decline, 3-blade-heart gate; lose-blade-hearts numeric supply rides
+the shared reyell mechanics — same laxity as the certified reyell
+suite); Chika debut opp-draw-2 + heart02x3; Riko mill-4 same-unit
+choose-heart (02/04/05 picks, mixed-unit negative, no-override
+assert); Kanan heart04>=10 constant (printed max 9 precondition
+asserted, +1 gained-heart fixture, lapse); Kanan activation
+discard-convert (Ok asserted, turn-1 refusal); You live-zone
+CYaRon blades (mus/empty negatives). Suite 5795/0; inventory
+regenerated; registry entries 988, 1034-1038 [OK] (--check mass
+invalidation pre-existing). Remaining PBLS02 queue: idx1039-1053.
+
 **Cycle 134 result (2026-12-12):** PBLS02 QA batch idx604-610 certified
 (PBLS02 ingestion range complete: 587-610). Parser gaps fixed
 end-to-end (semantic regen diff limited to 607/609): idx607 per-unit

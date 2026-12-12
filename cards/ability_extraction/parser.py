@@ -14094,6 +14094,46 @@ def _split_gain_ability_heart(node):
         )
 
 
+def _restore_chosen_heart_gain(node):
+    """「…を選ぶ。…選んだハートを1つ得る」inside a CONDITIONAL leg.
+
+    The conditional-sequential handler keeps only the select sentence
+    and drops the gain sentence (PL!S-pb2-020-N: same-unit-name gate +
+    heart choice), leaving a bare select step whose answer converts
+    hearts instead of gaining one. Precedent shapes (idx30 etc.) parse
+    [select, gain_resource] and are untouched: only select steps with
+    heart_colors and NO following heart gain get the leg restored.
+    """
+    for current in iter_dict_nodes(node):
+        if current.get("action") != "sequential":
+            continue
+        actions = current.get("actions") or []
+        for idx, step in enumerate(actions):
+            if step.get("action") != "select" or not step.get("heart_colors"):
+                continue
+            # Any existing heart-gain step anywhere in this sequential
+            # (not just the next one) means the leg already exists.
+            if any(
+                s.get("action") == "gain_resource" and s.get("resource") == "heart"
+                for s in actions
+            ):
+                continue
+            parent_text = current.get("text", "")
+            m = re.search(r"(ライブ終了時まで、)?選んだハートを1つ得る", parent_text)
+            if not m:
+                continue
+            gain = {
+                "action": "gain_resource",
+                "resource": "heart",
+                "count": 1,
+                "text": "選んだハートを1つ得る",
+            }
+            if m.group(1):
+                gain["duration"] = "live_end"
+            actions.insert(idx + 1, gain)
+            break
+
+
 def _canonicalize_dynamic_counts(node):
     """Replace raw dynamic_count references with engine-dispatchable tokens."""
     for current in iter_dict_nodes(node):
@@ -14704,6 +14744,7 @@ def _normalize_parsed_effect(effect, original_text=None):
     _mark_live_total_clamp(effect, original_text or effect.get("text", "") or "")
     _mark_success_pile_difference(effect)
     _split_gain_ability_heart(effect)
+    _restore_chosen_heart_gain(effect)
     _canonicalize_dynamic_counts(effect)
     effect = _walk_split_mixed(effect)
     effect = _walk_split_look(effect)

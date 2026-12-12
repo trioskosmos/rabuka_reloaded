@@ -1,32 +1,32 @@
 {
   "generated_by": "cards/test_inventory.py",
-  "generated_at": "2026-12-11T23:49:51.836107+00:00",
+  "generated_at": "2026-12-12T00:19:25.215842+00:00",
   "stats": {
     "total_cards": 2998,
     "cards_with_abilities": 1907,
     "total_abilities": 2459,
     "unique_abilities": 1142
   },
-  "n_files": 1281,
-  "n_tests": 5648,
+  "n_files": 1287,
+  "n_tests": 5664,
   "total_cards": 942,
-  "covered_cards": 924,
-  "abilities_on_covered": 1123,
+  "covered_cards": 927,
+  "abilities_on_covered": 1127,
   "trigger_counts": {
     "起動": [
-      118,
+      119,
       120
     ],
     "登場": [
-      310,
+      311,
       317
     ],
     "ライブ開始時": [
-      321,
+      322,
       326
     ],
     "常時": [
-      143,
+      144,
       144
     ],
     "(none)": [
@@ -52,11 +52,11 @@
       87
     ],
     "gain_resource": [
-      188,
+      190,
       192
     ],
     "sequential": [
-      273,
+      274,
       280
     ],
     "play_baton_touch": [
@@ -172,7 +172,7 @@
       2
     ],
     "set_heart_type": [
-      3,
+      4,
       4
     ],
     "set_blade_count": [
@@ -194,7 +194,7 @@
   },
   "cond_counts": {
     "none": [
-      662,
+      664,
       676
     ],
     "location_condition": [
@@ -210,7 +210,7 @@
       2
     ],
     "group_condition": [
-      54,
+      56,
       57
     ],
     "card_count_condition": [
@@ -296,7 +296,7 @@
       52
     ],
     "pb2": [
-      115,
+      119,
       134
     ],
     "PR": [
@@ -337,20 +337,16 @@
     ]
   },
   "depth_counts": {
-    "L2+choice": 1032,
-    "L2": 90,
-    "L1+choice": 1,
-    "none": 19
+    "L2+choice": 1036,
+    "L2": 91,
+    "none": 15
   },
-  "trigger_driven_count": 1121,
-  "direct_asserted_count": 1122,
-  "behavioural_count": 1121,
+  "trigger_driven_count": 1126,
+  "direct_asserted_count": 1127,
+  "behavioural_count": 1126,
   "trigger_path_gaps": {
     "446": [
       "PL!N-PR-038/自動"
-    ],
-    "1034": [
-      "PL!S-pb2-019/登場"
     ]
   },
   "qa_rulings": {
@@ -444,7 +440,6 @@
   "specific_requirements": {
     "total": 173,
     "thin_idxs": [
-      1037,
       1043,
       1046
     ]
@@ -1552,7 +1547,7 @@
       ]
     }
   },
-  "n_test_fns_parsed": 5648,
+  "n_test_fns_parsed": 5664,
   "abilities": [
     {
       "idx": 0,
@@ -2064,6 +2059,7 @@
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_live_start_waitroom_ten_heart04_gain_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/hasunosora_pb1_025_live_start_and_success_real_walk_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/per_card/riko_pb2_020_mill4_same_unit_choose_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/sumire_highest_center_cost_gains_heart03_test.rs",
         "engine/tests/test_modules/effects/look_select/debut_look_five_take_blade_heart_less_mus_member_pl_pb2_032_n_test.rs",
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
@@ -2131,7 +2127,7 @@
         "an_ineligible_only_pool_raises_no_prompt_and_recovers_nothing",
         "an_opponent_effect_really_cannot_wait_the_protected_member"
       ],
-      "covering_test_count": 599,
+      "covering_test_count": 603,
       "direct_tests": [
         "activation_takes_one_cheap_hs_member_and_leaves_the_expensive_and_other_group",
         "ai_screeam_soreigai_all_members_on_both_sides_gain_blade",
@@ -2164,7 +2160,7 @@
         "cl1_010_plain_aqours_live_satisfies_none_of_the_three_picks",
         "cl1_010_score_icon_live_goes_to_the_deck_bottom"
       ],
-      "direct_test_count": 146,
+      "direct_test_count": 147,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -22679,7 +22675,8 @@
         "engine/tests/test_modules/effects/recover/per_card/s_cl1_011_omoi_hitotsu_compound_gate_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/ruby_pb2_018_recover_up_to_two_then_opponent_test.rs",
         "engine/tests/test_modules/effects/state/wait_activation/riko_pb2_011_debut_wait_fewer_blades_test.rs",
-        "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs"
+        "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
+        "engine/tests/test_modules/jidou/yell/daisuki_bp3_020_reyell_when_le2_blade_hearts_test.rs"
       ],
       "covering_tests": [
         "chika_pb2_010_no_other_cyaron_draws_nothing_still_discards",
@@ -22696,6 +22693,9 @@
         "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05",
         "cl1_013_two_placed_cards_grant_two_heart05_to_one_member",
+        "daisuki_bp3_020_decline_keeps_reveal_no_reyell",
+        "daisuki_bp3_020_three_blade_hearts_no_trigger",
+        "daisuki_bp3_020_two_blade_hearts_accept_discards_all_and_reyells",
         "ddd_decline_pay_does_nothing",
         "ddd_option_a_retrieves_any_member_from_waitroom",
         "ddd_option_b_requires_two_cards_in_live_zone",
@@ -22708,12 +22708,9 @@
         "kanan_mill_then_debut_exact_cost_plus_two_same_area",
         "kanan_no_matching_cost_only_the_mill_happens",
         "kanan_pb2_012_non_azalea_third_member_places_nothing",
-        "kanan_pb2_012_opponent_stage_azalea_not_counted",
-        "kanan_pb2_012_three_distinct_azalea_places_one_wait_energy",
-        "kanan_pb2_012_three_same_name_azalea_places_nothing",
-        "kanan_pb2_012_two_distinct_azalea_places_nothing"
+        "kanan_pb2_012_opponent_stage_azalea_not_counted"
       ],
-      "covering_test_count": 81,
+      "covering_test_count": 84,
       "direct_tests": [
         "chika_pb2_010_two_other_cyaron_draws_two_then_discards_one",
         "cl1_011_non_aqours_revealed_cards_are_not_candidates",
@@ -22724,6 +22721,9 @@
         "cl1_013_multiple_picks_all_land_at_the_bottom",
         "cl1_013_two_placed_cards_grant_two_heart05",
         "cl1_013_two_placed_cards_grant_two_heart05_to_one_member",
+        "daisuki_bp3_020_decline_keeps_reveal_no_reyell",
+        "daisuki_bp3_020_three_blade_hearts_no_trigger",
+        "daisuki_bp3_020_two_blade_hearts_accept_discards_all_and_reyells",
         "hanamaru_pb2_016_heart04_five_places_wait_energy",
         "kanan_no_matching_cost_only_the_mill_happens",
         "kanan_pb2_012_non_azalea_third_member_places_nothing",
@@ -22741,12 +22741,9 @@
         "riko_pb2_011_all_gk_live_both_sides_waited_grants_blade_total",
         "riko_pb2_011_blade_comparison_uses_printed_values",
         "riko_pb2_011_center_slot_never_counts_even_when_waited",
-        "riko_pb2_011_choice_among_eligible_picks_by_identity",
-        "riko_pb2_011_empty_live_zone_grants_vacuously",
-        "riko_pb2_011_non_gk_live_breaks_the_gate",
-        "riko_pb2_011_off_center_grants_nothing"
+        "riko_pb2_011_choice_among_eligible_picks_by_identity"
       ],
-      "direct_test_count": 42,
+      "direct_test_count": 45,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -44850,6 +44847,7 @@
         "engine/tests/test_modules/effects/gain/blades/constants/riko_pb2_011_center_gk_waited_side_blade_total_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/q273_fired_debut_ability_cost_paid_test.rs",
         "engine/tests/test_modules/effects/gain/blades/per_card/yell_same_group_members_multi_color_hearts_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/per_card/riko_pb2_020_mill4_same_unit_choose_heart_test.rs",
         "engine/tests/test_modules/jidou/ability_watch/live_start_resolved_own_center_group_reposition_q255_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/blade_heartless_reveals_threshold_grants_all_heart_test.rs",
         "engine/tests/test_modules/jidou/yell/yell_reveal_threshold_resources/umi_bp5_004_real_yell_all_heart_test.rs",
@@ -44887,7 +44885,7 @@
         "q273_fired_debut_ability_cost_is_paid",
         "q273_watanabe_own_debut_fires"
       ],
-      "covering_test_count": 47,
+      "covering_test_count": 51,
       "direct_tests": [
         "cl1_010_centre_member_gains_a_blade_per_placed_card",
         "cl1_010_colourless_blade_heart_live_is_the_third_pick",
@@ -44914,12 +44912,13 @@
         "riko_pb2_011_non_gk_live_breaks_the_gate",
         "riko_pb2_011_opponent_side_waited_aqours_not_counted",
         "riko_pb2_011_side_member_blade_modifier_counts_effective",
+        "riko_pb2_020_mixed_units_mills_without_choice",
         "the_blade_heart_fixtures_are_what_the_clause_assumes",
         "yell_three_members_without_blade_heart_gains_all_heart_modifier",
         "yell_three_non_blade_plus_one_blade_member_still_gains_all_heart_modifier",
         "yell_two_members_without_blade_heart_does_not_gain_all_heart_modifier"
       ],
-      "direct_test_count": 29,
+      "direct_test_count": 30,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -45323,6 +45322,7 @@
         "engine/tests/test_modules/effects/draw/flat/live_success_own_revealed_live_draw_pl_s_pr_046_pr_test.rs",
         "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/integration/per_card/hard_tier_cards_cost_copy_discount_mill_and_dual_retrieve_test.rs",
+        "engine/tests/test_modules/jidou/yell/daisuki_bp3_020_reyell_when_le2_blade_hearts_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/dia_daisuki_both_activate_order_from_mixed_deck_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/no_live_card_revealed_discard_all_and_re_yell_test.rs",
@@ -45356,12 +45356,12 @@
         "condition_1_revealed_triggers",
         "condition_5_revealed_all_blade_heart_no_trigger",
         "daisuki_and_umi_both_orders_compose_exactly",
-        "ddd_decline_pay_does_nothing",
-        "ddd_option_a_retrieves_any_member_from_waitroom",
-        "ddd_option_b_requires_two_cards_in_live_zone",
-        "ddd_option_b_with_two_live_cards_fetches_hasunosora_live"
+        "daisuki_bp3_020_decline_keeps_reveal_no_reyell",
+        "daisuki_bp3_020_three_blade_hearts_no_trigger",
+        "daisuki_bp3_020_two_blade_hearts_accept_discards_all_and_reyells",
+        "ddd_decline_pay_does_nothing"
       ],
-      "covering_test_count": 94,
+      "covering_test_count": 97,
       "direct_tests": [
         "center_other_member_cost_plus_two_deploy_sacrifice_and_summon_cost_plus_two_to_vacated_area",
         "center_other_member_cost_plus_two_deploy_sacrifice_from_full_stage_other_members_undisturbed",
@@ -49590,6 +49590,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/dia_pb2_013_hand_cost_azalea_heart04_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/constants/kanan_pb2_021_azalea_heart04_ten_blades_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/dia_pb2_013_azalea_heart04_ten_recover_test.rs"
       ],
       "covering_tests": [
@@ -49602,9 +49603,12 @@
         "dia_pb2_013_heart04_ten_recovers_azalea_live_only",
         "dia_pb2_013_non_azalea_heart04_not_counted",
         "dia_pb2_013_on_stage_no_hand_reduction",
-        "dia_pb2_013_two_azalea_lives_recovers_exactly_one"
+        "dia_pb2_013_two_azalea_lives_recovers_exactly_one",
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades"
       ],
-      "covering_test_count": 10,
+      "covering_test_count": 13,
       "direct_tests": [
         "dia_pb2_013_azalea_heart04_total_five_reduces_hand_cost_by_three",
         "dia_pb2_013_azalea_member_decoy_not_recovered",
@@ -49615,9 +49619,12 @@
         "dia_pb2_013_heart04_ten_recovers_azalea_live_only",
         "dia_pb2_013_non_azalea_heart04_not_counted",
         "dia_pb2_013_on_stage_no_hand_reduction",
-        "dia_pb2_013_two_azalea_lives_recovers_exactly_one"
+        "dia_pb2_013_two_azalea_lives_recovers_exactly_one",
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -49652,6 +49659,7 @@
       "has_negative": true,
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/dia_pb2_013_hand_cost_azalea_heart04_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/constants/kanan_pb2_021_azalea_heart04_ten_blades_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/dia_pb2_013_azalea_heart04_ten_recover_test.rs"
       ],
       "covering_tests": [
@@ -49664,9 +49672,12 @@
         "dia_pb2_013_heart04_ten_recovers_azalea_live_only",
         "dia_pb2_013_non_azalea_heart04_not_counted",
         "dia_pb2_013_on_stage_no_hand_reduction",
-        "dia_pb2_013_two_azalea_lives_recovers_exactly_one"
+        "dia_pb2_013_two_azalea_lives_recovers_exactly_one",
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades"
       ],
-      "covering_test_count": 10,
+      "covering_test_count": 13,
       "direct_tests": [
         "dia_pb2_013_azalea_heart04_total_five_reduces_hand_cost_by_three",
         "dia_pb2_013_azalea_member_decoy_not_recovered",
@@ -49677,9 +49688,12 @@
         "dia_pb2_013_heart04_ten_recovers_azalea_live_only",
         "dia_pb2_013_non_azalea_heart04_not_counted",
         "dia_pb2_013_on_stage_no_hand_reduction",
-        "dia_pb2_013_two_azalea_lives_recovers_exactly_one"
+        "dia_pb2_013_two_azalea_lives_recovers_exactly_one",
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades"
       ],
-      "direct_test_count": 10,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -49813,6 +49827,7 @@
       "covering_files": [
         "engine/tests/test_modules/effects/cost_mod/activation_discount/dia_pb2_013_hand_cost_azalea_heart04_test.rs",
         "engine/tests/test_modules/effects/energy/place/hanamaru_pb2_016_azalea_heart04_wait_energy_test.rs",
+        "engine/tests/test_modules/effects/gain/blades/constants/kanan_pb2_021_azalea_heart04_ten_blades_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/dia_pb2_013_azalea_heart04_ten_recover_test.rs"
       ],
       "covering_tests": [
@@ -49829,9 +49844,12 @@
         "hanamaru_pb2_016_alone_places_nothing",
         "hanamaru_pb2_016_heart04_five_places_wait_energy",
         "hanamaru_pb2_016_heart04_four_places_nothing",
-        "hanamaru_pb2_016_non_azalea_heart04_not_counted"
+        "hanamaru_pb2_016_non_azalea_heart04_not_counted",
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades"
       ],
-      "covering_test_count": 14,
+      "covering_test_count": 17,
       "direct_tests": [
         "dia_pb2_013_azalea_heart04_total_five_reduces_hand_cost_by_three",
         "dia_pb2_013_azalea_member_decoy_not_recovered",
@@ -49843,9 +49861,12 @@
         "hanamaru_pb2_016_alone_places_nothing",
         "hanamaru_pb2_016_heart04_five_places_wait_energy",
         "hanamaru_pb2_016_heart04_four_places_nothing",
-        "hanamaru_pb2_016_non_azalea_heart04_not_counted"
+        "hanamaru_pb2_016_non_azalea_heart04_not_counted",
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades"
       ],
-      "direct_test_count": 11,
+      "direct_test_count": 14,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -62274,6 +62295,7 @@
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/per_card/riko_pb2_020_mill4_same_unit_choose_heart_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
@@ -62356,7 +62378,7 @@
         "anju_debut_decline_skips_wait_discard_and_look",
         "anju_debut_pay_looks_three_takes_chosen_rest_to_waitroom"
       ],
-      "covering_test_count": 693,
+      "covering_test_count": 697,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "ab1_real_winning_live_recovers_different_group_card",
@@ -62389,7 +62411,7 @@
         "chika_pb2_010_opponent_stage_cyaron_not_counted",
         "chika_pb2_010_two_other_cyaron_draws_two_then_discards_one"
       ],
-      "direct_test_count": 271,
+      "direct_test_count": 275,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -62479,6 +62501,7 @@
         "engine/tests/test_modules/effects/gain/hearts/live_start/live_start_equal_success_counts_heart02_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/live_start/you_bp5_005_live_start_debuted_member_heart_test.rs",
         "engine/tests/test_modules/effects/gain/hearts/per_card/izumi_debut_other_heart06_member_gain_test.rs",
+        "engine/tests/test_modules/effects/gain/hearts/per_card/riko_pb2_020_mill4_same_unit_choose_heart_test.rs",
         "engine/tests/test_modules/effects/look_select/bottom_inspect/inspect_bottom_and_select_test.rs",
         "engine/tests/test_modules/effects/look_select/honoka_live_success_look_total_score_plus_two_test.rs",
         "engine/tests/test_modules/effects/look_select/optional_look_and_select_negative_branches_test.rs",
@@ -62561,7 +62584,7 @@
         "anju_debut_decline_skips_wait_discard_and_look",
         "anju_debut_pay_looks_three_takes_chosen_rest_to_waitroom"
       ],
-      "covering_test_count": 693,
+      "covering_test_count": 697,
       "direct_tests": [
         "a_group_filter_that_matches_nothing_banks_every_looked_card",
         "ab1_real_winning_live_recovers_different_group_card",
@@ -62594,7 +62617,7 @@
         "chika_pb2_010_opponent_stage_cyaron_not_counted",
         "chika_pb2_010_two_other_cyaron_draws_two_then_discards_one"
       ],
-      "direct_test_count": 271,
+      "direct_test_count": 275,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -76475,6 +76498,7 @@
         "engine/tests/test_modules/effects/look_select/per_card/turn_limited_yell_second_activation_blocked_test.rs",
         "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
+        "engine/tests/test_modules/jidou/yell/daisuki_bp3_020_reyell_when_le2_blade_hearts_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/dia_daisuki_both_activate_order_from_mixed_deck_test.rs",
         "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_heart06_member_as_live_q112_q113_test.rs",
@@ -76489,6 +76513,9 @@
         "condition_1_revealed_triggers",
         "condition_5_revealed_all_blade_heart_no_trigger",
         "daisuki_and_umi_both_orders_compose_exactly",
+        "daisuki_bp3_020_decline_keeps_reveal_no_reyell",
+        "daisuki_bp3_020_three_blade_hearts_no_trigger",
+        "daisuki_bp3_020_two_blade_hearts_accept_discards_all_and_reyells",
         "dia_pl_s_bp5_013_n_empty_live_zone_no_grant",
         "dia_pl_s_bp5_013_n_heart04_total_exactly_four_grants_heart04",
         "dia_pl_s_bp5_013_n_heart04_total_three_no_grant",
@@ -76507,12 +76534,9 @@
         "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "no_yell_no_heart_for_both_watchers",
         "once_per_turn_does_not_trigger_again_same_turn",
-        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06",
-        "sumire_pr024_real_yell_without_liella_live_grants_nothing",
-        "sumire_real_yell_grants_exactly_one_heart06",
-        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live"
+        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 44,
       "direct_tests": [
         "a_real_yell_reveals_one_card_per_blade_and_all_of_them_are_distinct",
         "blade_heart_0_triggers_discard",
@@ -76582,6 +76606,7 @@
         "engine/tests/test_modules/effects/look_select/per_card/turn_limited_yell_second_activation_blocked_test.rs",
         "engine/tests/test_modules/effects/yell/reyell_order_and_combinations_test.rs",
         "engine/tests/test_modules/jidou/combination/yell_real_yell_no_blade_heart_grants_heart_test.rs",
+        "engine/tests/test_modules/jidou/yell/daisuki_bp3_020_reyell_when_le2_blade_hearts_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/blade_heart_two_or_fewer_discard_all_and_re_yell_test.rs",
         "engine/tests/test_modules/jidou/yell/discard_revealed_then_re_yell/dia_daisuki_both_activate_order_from_mixed_deck_test.rs",
         "engine/tests/test_modules/jidou/yell/no_blade_heart_reveal_gain/no_blade_heart_reveal_heart06_member_as_live_q112_q113_test.rs",
@@ -76596,6 +76621,9 @@
         "condition_1_revealed_triggers",
         "condition_5_revealed_all_blade_heart_no_trigger",
         "daisuki_and_umi_both_orders_compose_exactly",
+        "daisuki_bp3_020_decline_keeps_reveal_no_reyell",
+        "daisuki_bp3_020_three_blade_hearts_no_trigger",
+        "daisuki_bp3_020_two_blade_hearts_accept_discards_all_and_reyells",
         "dia_pl_s_bp5_013_n_empty_live_zone_no_grant",
         "dia_pl_s_bp5_013_n_heart04_total_exactly_four_grants_heart04",
         "dia_pl_s_bp5_013_n_heart04_total_three_no_grant",
@@ -76614,12 +76642,9 @@
         "natsumi_and_mirai_ticket_both_orders_reveal_exact_cards",
         "no_yell_no_heart_for_both_watchers",
         "once_per_turn_does_not_trigger_again_same_turn",
-        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06",
-        "sumire_pr024_real_yell_without_liella_live_grants_nothing",
-        "sumire_real_yell_grants_exactly_one_heart06",
-        "sumire_real_yell_with_no_blade_heart_grants_heart06_during_the_live"
+        "sumire_pr024_real_yell_revealing_liella_score_live_grants_heart06"
       ],
-      "covering_test_count": 41,
+      "covering_test_count": 44,
       "direct_tests": [
         "blade_heart_0_triggers_discard",
         "blade_heart_2_triggers_discard",
@@ -76627,6 +76652,9 @@
         "condition_0_revealed_no_trigger",
         "condition_1_revealed_triggers",
         "condition_5_revealed_all_blade_heart_no_trigger",
+        "daisuki_bp3_020_decline_keeps_reveal_no_reyell",
+        "daisuki_bp3_020_three_blade_hearts_no_trigger",
+        "daisuki_bp3_020_two_blade_hearts_accept_discards_all_and_reyells",
         "dia_pl_s_bp5_013_n_heart04_total_three_no_grant",
         "discard_accept_then_re_yells",
         "discard_skip_no_re_yell",
@@ -76638,7 +76666,7 @@
         "with_dia_mixed_deck_both_trigger",
         "with_dia_only_dia_triggers"
       ],
-      "direct_test_count": 16,
+      "direct_test_count": 19,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -77598,6 +77626,7 @@
       "has_choice": true,
       "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/you_pb2_023_cyaron_live_zone_blades_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/ruby_pb2_018_recover_up_to_two_then_opponent_test.rs",
         "engine/tests/test_modules/effects/score/card_score/opponent_energy_gated_score_test.rs",
         "engine/tests/test_modules/integration/multi_card/round5_seat_relative_live_success_and_live_start_cross_player_test.rs"
@@ -77622,9 +77651,12 @@
         "ruby_pb2_018_up_to_two_with_one_available_each",
         "s_bp6_022_live_success_with_equal_energy_gains_no_score",
         "s_bp6_022_live_success_with_more_opponent_energy_gains_one_score",
-        "waited_energy_still_counts_for_comparison"
+        "waited_energy_still_counts_for_comparison",
+        "you_pb2_023_cyaron_live_in_zone_gains_three_blades",
+        "you_pb2_023_empty_live_zone_gains_nothing",
+        "you_pb2_023_mus_live_only_gains_nothing"
       ],
-      "covering_test_count": 20,
+      "covering_test_count": 23,
       "direct_tests": [
         "hot_passion_waited_energy_flips_opponent_score_comparison",
         "mirror_copies_each_evaluate_against_own_opponent",
@@ -77637,9 +77669,10 @@
         "ruby_pb2_018_up_to_two_with_one_available_each",
         "s_bp6_022_live_success_with_equal_energy_gains_no_score",
         "s_bp6_022_live_success_with_more_opponent_energy_gains_one_score",
-        "waited_energy_still_counts_for_comparison"
+        "waited_energy_still_counts_for_comparison",
+        "you_pb2_023_cyaron_live_in_zone_gains_three_blades"
       ],
-      "direct_test_count": 12,
+      "direct_test_count": 13,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -79260,26 +79293,32 @@
       ],
       "base": "PL!S-pb2-019",
       "covered": true,
-      "depth": "L1+choice",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
-      "direct_asserted": false,
-      "behavioural": false,
+      "depth": "L2+choice",
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
+      "direct_asserted": true,
+      "behavioural": true,
       "has_assert": true,
       "has_choice": true,
-      "has_negative": false,
+      "has_negative": true,
       "covering_files": [
+        "engine/tests/test_modules/effects/draw/flat/chika_pb2_019_debut_opp_draws_two_heart02x3_test.rs",
         "engine/tests/test_modules/effects/recover/to_hand/debut_score6_plus_recover_live_from_waitroom_pl_pr_018_pr_test.rs"
       ],
       "covering_tests": [
         "a_live_of_score_five_is_below_the_bound_and_is_not_taken",
         "a_live_of_score_seven_also_qualifies",
         "a_live_of_score_six_is_the_exact_bound_and_is_taken",
+        "chika_pb2_019_debut_opp_draws_two_and_gains_heart02x3",
         "only_the_qualifying_live_is_offered_when_both_are_in_the_zone"
       ],
-      "covering_test_count": 4,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covering_test_count": 5,
+      "direct_tests": [
+        "chika_pb2_019_debut_opp_draws_two_and_gains_heart02x3"
+      ],
+      "direct_test_count": 1,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -79300,20 +79339,34 @@
         "PL!S-pb2-020-N"
       ],
       "base": "PL!S-pb2-020",
-      "covered": false,
-      "depth": "none",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
-      "direct_asserted": false,
-      "behavioural": false,
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "driven_triggers": [
+        "登場"
+      ],
+      "trigger_path_verified": true,
+      "direct_asserted": true,
+      "behavioural": true,
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/gain/hearts/per_card/riko_pb2_020_mill4_same_unit_choose_heart_test.rs"
+      ],
+      "covering_tests": [
+        "riko_pb2_020_choose_heart02_gains_heart02",
+        "riko_pb2_020_choose_heart04_gains_heart04",
+        "riko_pb2_020_mixed_units_mills_without_choice",
+        "riko_pb2_020_same_unit_mill_choose_heart05_gains_one"
+      ],
+      "covering_test_count": 4,
+      "direct_tests": [
+        "riko_pb2_020_choose_heart02_gains_heart02",
+        "riko_pb2_020_choose_heart04_gains_heart04",
+        "riko_pb2_020_mixed_units_mills_without_choice",
+        "riko_pb2_020_same_unit_mill_choose_heart05_gains_one"
+      ],
+      "direct_test_count": 4,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -79334,20 +79387,37 @@
         "PL!S-pb2-021-N"
       ],
       "base": "PL!S-pb2-021",
-      "covered": false,
-      "depth": "none",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
-      "direct_asserted": false,
-      "behavioural": false,
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "driven_triggers": [
+        "常時"
+      ],
+      "trigger_path_verified": true,
+      "direct_asserted": true,
+      "behavioural": true,
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/constants/kanan_pb2_021_azalea_heart04_ten_blades_test.rs",
+        "engine/tests/test_modules/effects/state/per_card/kanan_pb2_021_discard_convert_hearts_test.rs"
+      ],
+      "covering_tests": [
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_discard_converts_original_hearts_to_heart04",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades",
+        "kanan_pb2_021_turn_limit_blocks_second_activation"
+      ],
+      "covering_test_count": 5,
+      "direct_tests": [
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_discard_converts_original_hearts_to_heart04",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades",
+        "kanan_pb2_021_turn_limit_blocks_second_activation"
+      ],
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,
@@ -79368,20 +79438,37 @@
         "PL!S-pb2-021-N"
       ],
       "base": "PL!S-pb2-021",
-      "covered": false,
-      "depth": "none",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
-      "direct_asserted": false,
-      "behavioural": false,
-      "has_assert": false,
-      "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "covered": true,
+      "depth": "L2+choice",
+      "driven_triggers": [
+        "起動"
+      ],
+      "trigger_path_verified": true,
+      "direct_asserted": true,
+      "behavioural": true,
+      "has_assert": true,
+      "has_choice": true,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/constants/kanan_pb2_021_azalea_heart04_ten_blades_test.rs",
+        "engine/tests/test_modules/effects/state/per_card/kanan_pb2_021_discard_convert_hearts_test.rs"
+      ],
+      "covering_tests": [
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_discard_converts_original_hearts_to_heart04",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades",
+        "kanan_pb2_021_turn_limit_blocks_second_activation"
+      ],
+      "covering_test_count": 5,
+      "direct_tests": [
+        "kanan_pb2_021_blades_lapse_when_member_leaves",
+        "kanan_pb2_021_discard_converts_original_hearts_to_heart04",
+        "kanan_pb2_021_heart04_total_nine_grants_nothing",
+        "kanan_pb2_021_heart04_total_ten_grants_two_blades",
+        "kanan_pb2_021_turn_limit_blocks_second_activation"
+      ],
+      "direct_test_count": 5,
       "is_null": false,
       "use_limit": 1,
       "watches_abilities": false,
@@ -79402,20 +79489,32 @@
         "PL!S-pb2-023-N"
       ],
       "base": "PL!S-pb2-023",
-      "covered": false,
-      "depth": "none",
-      "driven_triggers": [],
-      "trigger_path_verified": false,
-      "direct_asserted": false,
-      "behavioural": false,
-      "has_assert": false,
+      "covered": true,
+      "depth": "L2",
+      "driven_triggers": [
+        "ライブ開始時"
+      ],
+      "trigger_path_verified": true,
+      "direct_asserted": true,
+      "behavioural": true,
+      "has_assert": true,
       "has_choice": false,
-      "has_negative": false,
-      "covering_files": [],
-      "covering_tests": [],
-      "covering_test_count": 0,
-      "direct_tests": [],
-      "direct_test_count": 0,
+      "has_negative": true,
+      "covering_files": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/you_pb2_023_cyaron_live_zone_blades_test.rs"
+      ],
+      "covering_tests": [
+        "you_pb2_023_cyaron_live_in_zone_gains_three_blades",
+        "you_pb2_023_empty_live_zone_gains_nothing",
+        "you_pb2_023_mus_live_only_gains_nothing"
+      ],
+      "covering_test_count": 3,
+      "direct_tests": [
+        "you_pb2_023_cyaron_live_in_zone_gains_three_blades",
+        "you_pb2_023_empty_live_zone_gains_nothing",
+        "you_pb2_023_mus_live_only_gains_nothing"
+      ],
+      "direct_test_count": 3,
       "is_null": false,
       "use_limit": null,
       "watches_abilities": false,

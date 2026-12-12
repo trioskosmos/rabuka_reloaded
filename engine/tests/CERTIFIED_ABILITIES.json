@@ -278,12 +278,10 @@
       "note": "LiveSuccess take 1 Nijigasaki member from yell-revealed to hand; real LiveVictoryDetermination with a Nijigasaki live distractor. Re-reviewed after the under_member drain-limit change: no routing through resolve_from_under_member; pinned tests pass (5118/0). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
     },
     "988": {
-      "card_no": "PL!S-cl1-002-CL",
-      "trigger": "ライブ成功時",
-      "ir_hash": "9a9a5cde9b56082558221dca91264eea76c1b01e7f246ca8c4762d8328d18168",
-      "engine": {
-        "engine/src/ability/effects/move/source.rs": "7df023d5fbdb1428484cc1fb0f17489a9c8a9e4a7d97158a1255ca986399d4f0"
-      },
+      "card_no": "PL!S-bp3-020-SRL",
+      "trigger": "自動",
+      "ir_hash": "4204c739d1c226af28c20253d23ce29b26dee908beff3009a096d7c3f60b71ea",
+      "engine": {},
       "checks": [
         "clause_trace",
         "real_phase",
@@ -291,10 +289,10 @@
         "distractor"
       ],
       "pinned_by": [
-        "engine/tests/test_modules/effects/recover/per_card/s_cl1_002_riko_live_success_revealed_aqours_to_deck_bottom_test.rs"
+        "engine/tests/test_modules/jidou/yell/daisuki_bp3_020_reyell_when_le2_blade_hearts_test.rs"
       ],
-      "certified_at": "2026-12-10",
-      "note": "LiveSuccess put up to 3 Aqours yell-revealed cards to deck bottom in chosen order. Re-reviewed after the under_member drain-limit change: deck-bottom ordering path untouched; pinned tests pass (5118/0). Recertified 2026-12-10: engine deltas (snapshot purge, rehomed exclusion, owner-seat recipient, waitroom alias) re-reviewed, dispatch semantics unchanged."
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle135: Auto turn1 real yell walk; <=2 blade hearts among >=1 revealed -> optional discard-all + lose yell blade hearts + re-yell (accept/decline/3BH-gate pinned, deck arithmetic); lose-leg numeric supply rides shared reyell mechanics (pre-existing suite laxity noted)"
     },
     "274": {
       "card_no": "PL!-bp3-007-P",
@@ -3449,6 +3447,91 @@
       ],
       "certified_at": "2026-12-12",
       "note": "PBLS02 QA cycle134: recover up to 2 CYaRon lives to hand then opponent up to 2 any-group; picker routing, cap with 3 candidates, member/type decoys, decline independence"
+    },
+    "1034": {
+      "card_no": "PL!S-pb2-019-N",
+      "trigger": "登場",
+      "ir_hash": "d6c9fb870133f9d3b0c31bcd567389c2084959c9593a8c6f895fdf74c60388ef",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/chika_pb2_019_debut_opp_draws_two_heart02x3_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle135: Debut opponent draws 2 deck-top cards then self heart02 x3 live_end"
+    },
+    "1035": {
+      "card_no": "PL!S-pb2-020-N",
+      "trigger": "登場",
+      "ir_hash": "9057a598d24ea3567a4fc46d6a1f362f459e9834954c9c63995a997af904dc3d",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/per_card/riko_pb2_020_mill4_same_unit_choose_heart_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle135: Debut mill top4; all-same-unit -> choose heart02/04/05 gain 1 (parser restored dropped gain leg; additive not conversion, no override); mixed-unit mills without choice"
+    },
+    "1036": {
+      "card_no": "PL!S-pb2-021-N",
+      "trigger": "常時",
+      "ir_hash": "aafc54276ec24657a281eacda99aea89008f7ddbfcac3a115be2cea92e005ab5",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/constants/kanan_pb2_021_azalea_heart04_ten_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle135: constant AZALEA heart04>=10 -> +2 blades (printed max 9 with her on stage, +1 gained-heart fixture reaches gate; 9-below and lapse-on-leave pinned)"
+    },
+    "1037": {
+      "card_no": "PL!S-pb2-021-N",
+      "trigger": "起動",
+      "ir_hash": "a3795e9ab910cabd1e3f124d31aaebc25d5f5aacf2cacff9c7849a0734d70e05",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/per_card/kanan_pb2_021_discard_convert_hearts_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle135: Activation discard-1 (Ok asserted, seed by identity) -> original hearts all heart04 override live_end; turn-1 second activation refused"
+    },
+    "1038": {
+      "card_no": "PL!S-pb2-023-N",
+      "trigger": "ライブ開始時",
+      "ir_hash": "1184be15e41900dd73dc978e51bd4a6c027c6d081d616061b250fd3f14723e1e",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/blades/live_start/you_pb2_023_cyaron_live_zone_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle135: LiveStart CYaRon card in own live zone -> +3 blades live_end; mus-live and empty-zone negatives"
     }
   }
 }

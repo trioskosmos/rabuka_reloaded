@@ -709,6 +709,15 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
             }
             passed = duplicate;
         }
+        log::debug!(
+            "[CARD_COUNT_VERDICT] location={} actual={} count={} op={:?} passed={} card_property={:?}",
+            location,
+            actual,
+            count,
+            count_op,
+            passed,
+            condition.get_card_property()
+        );
         let mut dbg = AbDebug::new();
         dbg.condition(condition, actual, count, passed);
         // One line that answers "why did the gate fire / not fire" without a
@@ -959,6 +968,14 @@ pub(crate) fn card_matches_count_filters(
                 continue;
             }
             matching.push(card_id);
+        }
+        if card_property.is_some() {
+            log::debug!(
+                "[CARD_COUNT_MATCH] property={:?} input={:?} matched={:?}",
+                card_property,
+                cards,
+                matching
+            );
         }
         matching
     }
