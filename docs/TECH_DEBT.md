@@ -545,7 +545,10 @@ that session's; left alone after dedupe.
   Ranju/Karin/Hime) extracted verbatim to `ver109_bp08_wave9_test.rs`
   (deps measured: only `setup()`/`FILLER` from the head, duplicated; no
   reverse deps; orphaned `Choice` import removed from ver109). ver109 now
-  2,931 lines. Suite unchanged (5977).
+  2,931 lines. Suite unchanged (5977). Same day: sections 26/36/37
+  (484 lines: yell-reveal counting, Library recycle/score, EdelinieN)
+  extracted verbatim to `ver109_bp08_sections26_37_test.rs` (deps: only
+  `setup()` duplicated; no reverse deps). ver109 now 2,446 lines.
 
 ### T7. Reveal/yell state fabricated instead of driven
 
