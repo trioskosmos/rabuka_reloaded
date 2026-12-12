@@ -548,7 +548,12 @@ that session's; left alone after dedupe.
   2,931 lines. Suite unchanged (5977). Same day: sections 26/36/37
   (484 lines: yell-reveal counting, Library recycle/score, EdelinieN)
   extracted verbatim to `ver109_bp08_sections26_37_test.rs` (deps: only
-  `setup()` duplicated; no reverse deps). ver109 now 2,446 lines.
+  `setup()` duplicated; no reverse deps). ver109 now 2,446 lines. Same day:
+  sections 19–24 (779 lines: Sayaka cost-scaled blades + live-start legs,
+  Seras debut tutor, Eutopia most-hearts grant, Circle of Love surplus
+  scoring, Aiishii wait-cost lock + cost-boost gate) extracted verbatim to
+  `ver109_bp08_sections19_24_test.rs` (deps: only `setup()`/`FILLER`
+  duplicated). ver109 now 1,667 lines — sections 1–18 remain.
 
 ### T7. Reveal/yell state fabricated instead of driven
 
