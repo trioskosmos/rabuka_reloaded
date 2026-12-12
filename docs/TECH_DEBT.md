@@ -559,7 +559,12 @@ that session's; left alone after dedupe.
   required-heart gates, Kosuzu live-start blades, Kaho mill gate) extracted
   verbatim to `ver109_bp08_sections10_18_test.rs` (deps: `setup()`/`FILLER`/
   `SERAS` duplicated; orphaned BladeColor/HeartColor/AbilityTrigger imports
-  removed from ver109). ver109 now 832 lines — sections 1–9 remain.
+  removed from ver109). ver109 now 832 lines. Same day: sections 5–9
+  (374 lines: Iko baton-touch extra draw, Berry Train named-activation
+  chain, Seras start-ability lock, LL joint copy sources, Ayumu
+  energy-under distribution) extracted verbatim to
+  `ver109_bp08_sections5_9_test.rs` (deps: only `setup()` duplicated).
+  ver109 now 458 lines — sections 1–4 remain.
 
 ### T7. Reveal/yell state fabricated instead of driven
 
