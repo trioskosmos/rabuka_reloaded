@@ -1361,55 +1361,7 @@ fn commit_constant_results(
                     }
                 }
                 crate::ability::enums::ActionType::ModifyScore => {
-                    // `i16` throughout: the value is a modifier, and
-                    // it feeds the same i16 accumulators as every
-                    // other constant score delta. It was widened to
-                    // i32 here and narrowed again three lines down.
-                    let sv = i16::from(effect.value_any().unwrap_or(0));
-                    // The reference bonus is NOT a live-score
-                    // source — it only re-prices what other
-                    // effects read, so keep it out of the
-                    // breakdown's score lines.
-                    if sv != 0 && effect.target_any() != Some("success_zone_score_ref")
-                    {
-                        self.mods.constant_score_sources.push((
-                            card_id,
-                            ui_text(&effect.text),
-                            sv,
-                        ));
-                    }
-                    // target="live_total" (parser-emitted for
-                    // 「ライブの合計スコアを＋１する」) modifies the
-                    // player's live TOTAL — route it into the same
-                    // per-player accumulator used by gained 常時
-                    // score abilities. Keying it under the member's
-                    // card_id could never match a live card and
-                    // silently no-op'd.
-                    if effect.target_any() == Some("live_total") {
-                        let belongs_to_p1 =
-                            self.player1.stage.stage.contains(&card_id);
-                        if belongs_to_p1 {
-                            acc.p1_constant_score_bonus += sv;
-                        } else {
-                            acc.p2_constant_score_bonus += sv;
-                        }
-                    } else if effect.target_any() == Some("success_zone_score_ref") {
-                        // ver.1.09 / PL!-bp8-013-N: +2 whenever this
-                        // player's card effects reference their
-                        // success-zone live-card score total. Consumed
-                        // by count_for_player_target's success-zone
-                        // score branch (card_count.rs), NOT added to
-                        // the live total itself.
-                        let belongs_to_p1 =
-                            self.player1.stage.stage.contains(&card_id);
-                        if belongs_to_p1 {
-                            acc.p1_success_zone_score_ref_bonus += sv;
-                        } else {
-                            acc.p2_success_zone_score_ref_bonus += sv;
-                        }
-                    } else {
-                        *acc.exp_score.entry(card_id).or_insert(0) += sv;
-                    }
+                    self.accumulate_modify_score_constant(acc, card_id, effect);
                 }
                 // `delayed` restrictions (「次のターン」) are transient: the
                 // runtime arm in effects/restriction.rs stores them
@@ -1650,52 +1602,10 @@ fn commit_constant_results(
                     }
                 }
                 crate::ability::enums::ActionType::GainAbilityFromSource => {
-                    let mut resolver = crate::ability::resolver::AbilityResolver::new(
-                        self.card_database.clone(),
-                        self.activating_card,
-                    );
-                    let _ = resolver.execute_gain_ability_from_source(self, effect);
+                    self.accumulate_gain_ability_from_source_constant(effect);
                 }
                 crate::ability::enums::ActionType::ModifyRequiredHeartsGlobal => {
-                    let target_name = effect.target_name();
-                    let target_player = self.resolve_target_player(target_name);
-                    let value = i16::from(effect.value_or_count(1));
-                    let op_str = effect.operation_any().unwrap_or("increase");
-                    let op = op_str;
-                    // `saturating_neg` so a "decrease" of a value
-                    // that cannot be negated in i16 clamps rather
-                    // than wrapping into a positive delta.
-                    let delta = match op {
-                        "increase" => value,
-                        "decrease" => value.saturating_neg(),
-                        _ => value,
-                    };
-                    let heart_colors = effect.heart_colors_any();
-                    let colors = heart_colors.iter().map(String::as_str).chain(
-                        heart_colors
-                            .is_empty()
-                            .then_some(crate::ability::util::HEART_ALL_KEY),
-                    );
-                    let host_id = card_id;
-                    for card_id in &target_player.live_card_zone.cards {
-                        for color in colors.clone() {
-                            acc.exp_global_need_heart.push((
-                                *card_id,
-                                color.to_string(),
-                                delta,
-                            ));
-                            acc.exp_global_nh_sources.push(
-                                crate::core::game_modifiers::BonusSource::new(
-                                    host_id,
-                                    ui_text(&effect.text),
-                                    *card_id,
-                                    delta,
-                                    Some(color.to_string()),
-                                    ui_kind("need_heart"),
-                                ),
-                            );
-                        }
-                    }
+                    self.accumulate_modify_required_hearts_global_constant(acc, card_id, effect);
                 }
 crate::ability::enums::ActionType::ModifyRequiredHearts => {
                     // A 常時 `modify_required_hearts` on a STAGE card
@@ -1898,6 +1808,125 @@ crate::ability::enums::ActionType::ModifyRequiredHearts => {
                 }
                 _ => {}
             }
+    }
+
+    /// E3 per-arm split: the `ModifyScore` arm of `accumulate_constant_entry`,
+    /// verbatim (dedented). `live_total` routes to the per-player accumulator;
+    /// `success_zone_score_ref` only re-prices other effects' reads.
+    fn accumulate_modify_score_constant(
+        &mut self,
+        acc: &mut ConstantAccum,
+        card_id: i16,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        // `i16` throughout: the value is a modifier, and
+        // it feeds the same i16 accumulators as every
+        // other constant score delta. It was widened to
+        // i32 here and narrowed again three lines down.
+        let sv = i16::from(effect.value_any().unwrap_or(0));
+        // The reference bonus is NOT a live-score
+        // source — it only re-prices what other
+        // effects read, so keep it out of the
+        // breakdown's score lines.
+        if sv != 0 && effect.target_any() != Some("success_zone_score_ref") {
+            self.mods.constant_score_sources.push((
+                card_id,
+                ui_text(&effect.text),
+                sv,
+            ));
+        }
+        // target="live_total" (parser-emitted for
+        // 「ライブの合計スコアを＋１する」) modifies the
+        // player's live TOTAL — route it into the same
+        // per-player accumulator used by gained 常時
+        // score abilities. Keying it under the member's
+        // card_id could never match a live card and
+        // silently no-op'd.
+        if effect.target_any() == Some("live_total") {
+            let belongs_to_p1 = self.player1.stage.stage.contains(&card_id);
+            if belongs_to_p1 {
+                acc.p1_constant_score_bonus += sv;
+            } else {
+                acc.p2_constant_score_bonus += sv;
+            }
+        } else if effect.target_any() == Some("success_zone_score_ref") {
+            // ver.1.09 / PL!-bp8-013-N: +2 whenever this
+            // player's card effects reference their
+            // success-zone live-card score total. Consumed
+            // by count_for_player_target's success-zone
+            // score branch (card_count.rs), NOT added to
+            // the live total itself.
+            let belongs_to_p1 = self.player1.stage.stage.contains(&card_id);
+            if belongs_to_p1 {
+                acc.p1_success_zone_score_ref_bonus += sv;
+            } else {
+                acc.p2_success_zone_score_ref_bonus += sv;
+            }
+        } else {
+            *acc.exp_score.entry(card_id).or_insert(0) += sv;
+        }
+    }
+
+    /// E3 per-arm split: the `GainAbilityFromSource` arm of
+    /// `accumulate_constant_entry`, verbatim.
+    fn accumulate_gain_ability_from_source_constant(
+        &mut self,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        let mut resolver = crate::ability::resolver::AbilityResolver::new(
+            self.card_database.clone(),
+            self.activating_card,
+        );
+        let _ = resolver.execute_gain_ability_from_source(self, effect);
+    }
+
+    /// E3 per-arm split: the `ModifyRequiredHeartsGlobal` arm of
+    /// `accumulate_constant_entry`, verbatim.
+    fn accumulate_modify_required_hearts_global_constant(
+        &mut self,
+        acc: &mut ConstantAccum,
+        card_id: i16,
+        effect: &crate::card::AbilityEffect,
+    ) {
+        let target_name = effect.target_name();
+        let target_player = self.resolve_target_player(target_name);
+        let value = i16::from(effect.value_or_count(1));
+        let op_str = effect.operation_any().unwrap_or("increase");
+        let op = op_str;
+        // `saturating_neg` so a "decrease" of a value
+        // that cannot be negated in i16 clamps rather
+        // than wrapping into a positive delta.
+        let delta = match op {
+            "increase" => value,
+            "decrease" => value.saturating_neg(),
+            _ => value,
+        };
+        let heart_colors = effect.heart_colors_any();
+        let colors = heart_colors.iter().map(String::as_str).chain(
+            heart_colors
+                .is_empty()
+                .then_some(crate::ability::util::HEART_ALL_KEY),
+        );
+        let host_id = card_id;
+        for card_id in &target_player.live_card_zone.cards {
+            for color in colors.clone() {
+                acc.exp_global_need_heart.push((
+                    *card_id,
+                    color.to_string(),
+                    delta,
+                ));
+                acc.exp_global_nh_sources.push(
+                    crate::core::game_modifiers::BonusSource::new(
+                        host_id,
+                        ui_text(&effect.text),
+                        *card_id,
+                        delta,
+                        Some(color.to_string()),
+                        ui_kind("need_heart"),
+                    ),
+                );
+            }
+        }
     }
 
     pub fn recalculate_constants(&mut self) {
