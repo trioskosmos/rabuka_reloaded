@@ -15,13 +15,11 @@ fn pl_sp_pr_018_pr_seven_liella_reveals_add_one_energy_on_live_success() {
     game.give_energy(5);
     fill_energy_deck(&mut game, 0, 3);
     let zone_before = game.state.player1.energy_zone.cards.len();
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     for _ in 0..7 {
-        game.state
-            .revealed_cards
-            .push(game.new_id("PL!SP-bp1-026-L"));
+        game.state.push_revealed_card(game.new_id("PL!SP-bp1-026-L"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
-    game.state.revealed_cards.push(filler);
+    game.state.push_revealed_card(filler, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
     let mut guard = 0;
     while game.has_pending_choice() && guard < 10 {
@@ -47,7 +45,7 @@ fn pl_sp_pr_018_pr_six_liella_reveals_add_no_energy() {
     game.give_energy(5);
     fill_energy_deck(&mut game, 0, 3);
     let zone_before = game.state.player1.energy_zone.cards.len();
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     for _ in 0..6 {
         game.state
             .revealed_cards
@@ -74,7 +72,7 @@ fn pl_sp_pr_018_pr_opponents_liella_reveals_add_no_energy() {
     game.give_energy(5);
     fill_energy_deck(&mut game, 0, 3);
     let zone_before = game.state.player1.energy_zone.cards.len();
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     // 「エールによって公開された自分のカードの中に」— at LiveVictoryDetermination
     // the pool holds BOTH performers' reveals, each tagged with its performer's
     // seat (phases.rs:437-439). The opponent's seven Liella! cards must not
@@ -87,7 +85,11 @@ fn pl_sp_pr_018_pr_opponents_liella_reveals_add_no_energy() {
             .push_revealed_card(opp, None, false, Some(1), RevealType::Yell);
     }
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.player1.energy_zone.cards.len(),
         zone_before,

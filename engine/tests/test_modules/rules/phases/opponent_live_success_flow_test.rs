@@ -77,7 +77,11 @@ fn p2_owned_trapper_scores_from_p1_success_in_real_round() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        g.drain_choices();
+        let drained = g.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
     }
     g.set_live_card(p1_live);
 
@@ -86,7 +90,11 @@ fn p2_owned_trapper_scores_from_p1_success_in_real_round() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     g.set_live_card(trapper);
 
     // Performances + victory determination. Drain prompts (yell reveals,
@@ -97,7 +105,11 @@ fn p2_owned_trapper_scores_from_p1_success_in_real_round() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        g.drain_choices();
+        let drained = g.drain_choices();
+        assert!(
+            drained.iter().all(|k| matches!(*k, "SelectCard")),
+            "unexpected prompt kinds: {drained:?}"
+        );
         if g.state.p1_live_success_this_turn || g.state.p2_live_success_this_turn {
             break;
         }
@@ -106,7 +118,11 @@ fn p2_owned_trapper_scores_from_p1_success_in_real_round() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Capture at determination.
     let p1_won = g.state.p1_live_success_this_turn;
@@ -128,7 +144,11 @@ fn p2_owned_trapper_scores_from_p1_success_in_real_round() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        g.drain_choices();
+        let drained = g.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
     }
 
     // The interaction payoff: P2's Trapper sees ITS opponent (P1) succeed

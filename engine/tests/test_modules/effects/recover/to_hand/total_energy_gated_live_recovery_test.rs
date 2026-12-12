@@ -22,7 +22,11 @@ fn sp_bp1_007_debut_counts_total_energy_not_active() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Full-price play: 13 of 15 flipped to wait → only 2 ACTIVE left.
     assert_eq!(
@@ -76,7 +80,11 @@ fn sp_bp1_007_debut_no_retrieve_when_total_below_11_via_baton_touch() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.stage.stage.contains(&card),

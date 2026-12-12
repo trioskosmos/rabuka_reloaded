@@ -29,7 +29,6 @@ pub(super) fn choice_type(choice: &Choice) -> &'static str {
     }
 }
 
-#[allow(dead_code)]
 impl TestGame {
     pub fn has_pending_choice(&self) -> bool {
         self.state.has_pending_choice()
@@ -57,6 +56,7 @@ impl TestGame {
     /// (`SelectHeartColor` needs `select_option`, `SelectPosition` needs
     /// `select_generated`), so "pick the first option" means the same thing
     /// for every prompt type.
+    #[track_caller]
     pub fn drain_choices(&mut self) -> Vec<&'static str> {
         let mut seen = Vec::new();
         while let Some(choice) = self.state.get_pending_choice().cloned() {

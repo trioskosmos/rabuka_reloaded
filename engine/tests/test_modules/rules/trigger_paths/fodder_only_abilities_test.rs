@@ -42,7 +42,11 @@ fn take(game: &mut TestGame) {
 /// Decline every skippable prompt and answer mandatory ones with their first
 /// option (heart-colour prompts need `select_option`).
 fn drain(game: &mut TestGame) {
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 /// Pay the first `pay_optional_cost:skip_optional_cost` gate, then take the
@@ -184,7 +188,7 @@ fn hs_bp6_001_live_success_pins_one_yell_revealed_card_to_deck_top() {
     let me = game.id("PL!HS-bp6-001-P");
     game.state.player1.stage.stage = [me, -1, -1];
     let revealed = game.new_id(FILLER);
-    game.state.revealed_cards.push(revealed);
+    game.state.push_revealed_card(revealed, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(
         &mut game,
@@ -322,7 +326,7 @@ fn bp4_023_live_success_draws_when_surplus_heart01_exists() {
 fn s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score() {
     let mut game = setup();
     let me = game.id("PL!S-bp3-002-P");
-    game.state.revealed_cards.push(me);
+    game.state.push_revealed_card(me, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state.player1.success_live_card_zone.cards.push(game.id(MUS_LIVE_2));
     game.state.player2.success_live_card_zone.cards.push(game.id(MUS_LIVE_1));
 
@@ -346,7 +350,7 @@ fn s_bp3_002_live_success_returns_a_yell_revealed_riko_when_ahead_on_score() {
     // Losing on score must not offer the return at all.
     let mut control = setup();
     let me2 = control.id("PL!S-bp3-002-P");
-    control.state.revealed_cards.push(me2);
+    control.state.push_revealed_card(me2, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     control.state.player1.success_live_card_zone.cards.push(control.id(MUS_LIVE_1));
     control.state.player2.success_live_card_zone.cards.push(control.id(MUS_LIVE_2));
     fire_trigger(
@@ -413,7 +417,7 @@ fn sp_bp7_028_live_success_scores_with_a_liella_reveal() {
     let me = game.id("PL!SP-bp7-028-L");
     game.state.player1.stage.stage = [me, -1, -1];
     for _ in 0..2 {
-        game.state.revealed_cards.push(game.new_id("PL!SP-bp1-013-N"));
+        game.state.push_revealed_card(game.new_id("PL!SP-bp1-013-N"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     fire_trigger(
         &mut game,
@@ -434,8 +438,8 @@ fn sp_bp7_028_live_success_mixed_reveal_scores_nothing() {
     let mut game = setup();
     let me = game.id("PL!SP-bp7-028-L");
     game.state.player1.stage.stage = [me, -1, -1];
-    game.state.revealed_cards.push(game.new_id("PL!SP-bp1-013-N"));
-    game.state.revealed_cards.push(game.new_id(FILLER));
+    game.state.push_revealed_card(game.new_id("PL!SP-bp1-013-N"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(game.new_id(FILLER), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     fire_trigger(
         &mut game,
         me,

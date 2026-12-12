@@ -101,7 +101,7 @@ fn taken_member(revealed: &[&str]) -> Option<String> {
     game.assert_card_identity(spring, SPRING);
     game.state.player1.live_card_zone.cards.push(spring);
     for c in revealed {
-        game.state.revealed_cards.push(game.id(c));
+        game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 
     let mut h = BaseHeart { hearts: HeartMap::new() };
@@ -291,7 +291,7 @@ fn one_candidate_is_taken_without_a_prompt_and_two_are_a_choice() {
         }
         game.state.player1.live_card_zone.cards.push(game.id(SPRING));
         for c in revealed {
-            game.state.revealed_cards.push(game.id(c));
+            game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         }
         let mut h = BaseHeart { hearts: HeartMap::new() };
         h.hearts.insert(HeartColor::Heart00, 20);

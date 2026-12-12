@@ -42,7 +42,11 @@ fn q137_keke_active_cost_pay_applies_wait() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Keke on stage, cost paid
     assert!(game.state.player1.stage.stage.contains(&keke));
@@ -71,7 +75,11 @@ fn q137_keke_skip_cost_no_wait() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Keke should NOT be in wait state
     let ori = game.state.mods.get_orientation_modifier(keke);
@@ -102,7 +110,11 @@ fn q137_keke_already_waited_cannot_pay_again() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(keke),

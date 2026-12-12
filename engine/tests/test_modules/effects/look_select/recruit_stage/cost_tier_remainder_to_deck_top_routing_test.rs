@@ -148,7 +148,11 @@ fn proof_cost_total_of_exactly_twenty_triggers_the_look() {
         Some(2),
         "デッキの上のカードを2枚見る — the selection offers both looked-at cards"
     );
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 }
 
 /// Threshold sweep across seven stage-cost totals, asserting where the 「合計20以上」 gate sits.
@@ -242,7 +246,11 @@ fn proof_threshold_table_across_seven_totals() {
             triple.join(" + ")
         );
 
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.iter().all(|k| matches!(*k, "SelectCard")),
+            "unexpected prompt kinds: {drained:?}"
+        );
     }
 }
 

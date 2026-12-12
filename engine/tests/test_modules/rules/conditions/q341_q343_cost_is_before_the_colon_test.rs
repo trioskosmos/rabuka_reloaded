@@ -81,7 +81,11 @@ fn run_kidou(target: &str, live_in_waitroom: usize) -> TestGame {
     game.state.player1.hand.cards.push(id);
 
     game.activate_ability(nagi);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     game
 }
 

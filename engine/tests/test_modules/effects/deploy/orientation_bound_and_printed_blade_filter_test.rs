@@ -49,10 +49,6 @@ fn printed_blades(game: &TestGame, card: i16) -> u8 {
     game.state.card_database.get_card(card).unwrap().blade
 }
 
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
-
 
 // ====================================================================
 // 桂城 泉 — both stages, PRINTED blades <= 3, all of them
@@ -76,7 +72,7 @@ fn izumi_waits_every_member_on_both_stages_whose_printed_blades_are_three_or_few
     let foe_three = game.id(BLADES_3);
     let filler = game.id(FILLER);
     game.assert_card_identity(izumi, IZUMI);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
 
     // Premises: the exact printed counts the text keys on, including 泉's own.
     for (id, want) in [
@@ -105,7 +101,11 @@ fn izumi_waits_every_member_on_both_stages_whose_printed_blades_are_three_or_few
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // `自分と相手のステージ` — the opponent's members are included.
     assert_eq!(
@@ -164,7 +164,7 @@ fn izumi_judges_the_printed_blade_count_not_a_modified_one() {
     let izumi = game.id(IZUMI);
     let two = game.id(BLADES_2);
     game.assert_card_identity(izumi, IZUMI);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     assert_eq!(
         printed_blades(&game, two),
         2,
@@ -189,7 +189,11 @@ fn izumi_judges_the_printed_blade_count_not_a_modified_one() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         orientation(&game, two),

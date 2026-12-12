@@ -41,7 +41,11 @@ fn dream_with_you_blade_10_score_plus_1() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let mod_val = game.state.mods.get_score_modifier(dream);
     assert_eq!(mod_val, 1, "Blade ≥10 → score +1");
@@ -86,7 +90,11 @@ fn dream_with_you_blade_exactly_ten_scores_plus_one() {
     game.set_live_card(dream);
     game.pass();
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_score_modifier(dream),
@@ -127,7 +135,11 @@ fn dream_with_you_blade_6_no_score() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let mod_val = game.state.mods.get_score_modifier(dream);
     assert_eq!(mod_val, 0, "Blade <10 → no score");
@@ -157,7 +169,11 @@ fn dream_with_you_reduced_yell_count_does_not_block_score() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // The yell buffer has already been consumed by this point, so assert the
     // printed Wien reduction through the value it actually controls. A base of

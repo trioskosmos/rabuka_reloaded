@@ -2489,7 +2489,7 @@ fn reveal(game: &mut TestGame, cards: &[&str]) -> Vec<i16> {
     let mut ids = Vec::new();
     for no in cards {
         let id = game.id(no);
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         ids.push(id);
     }
     ids
@@ -4746,7 +4746,7 @@ fn w10_holiday_board() -> (TestGame, i16) {
 /// the cause was this player's card effect, `area` whether the zone changed.
 fn w10_holiday_fire(game: &mut TestGame, live: i16, moved: i16, revealed: bool, own: bool, area: bool) {
     if revealed {
-        game.state.revealed_cards.push(moved);
+        game.state.push_revealed_card(moved, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     let pid = game.state.player1.id.clone();
     let cause = if own { pid.clone() } else { game.state.player2.id.clone() };
@@ -4809,14 +4809,14 @@ fn holiday_bp8_018_ignores_a_same_zone_position_change() {
 fn holiday_bp8_018_scores_only_once_per_turn() {
     let (mut game, live) = w10_holiday_board();
     let moved = game.new_id(FILLER);
-    game.state.revealed_cards.push(moved);
+    game.state.push_revealed_card(moved, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     let pid = game.state.player1.id.clone();
     game.state
         .push_movement_event(moved, "deck", "discard", Some(live), pid.as_str(), true);
     TurnEngine::trigger_auto_abilities_for_player(&mut game.state, &pid);
     game.state.process_pending_auto_abilities(&pid);
     let second = game.new_id(FILLER);
-    game.state.revealed_cards.push(second);
+    game.state.push_revealed_card(second, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state
         .push_movement_event(second, "deck", "discard", Some(live), pid.as_str(), true);
     TurnEngine::trigger_auto_abilities_for_player(&mut game.state, &pid);

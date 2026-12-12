@@ -184,7 +184,11 @@ fn paying_the_cost_waits_the_cost_nine_member_and_not_the_cost_ten_member() {
 
     let (mut game, erena) = debuted_with_opponent_stage([m9, m10, -1]);
     game.select_choice_option(1); // pay 「このメンバーをウェイトにしてもよい」
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, erena),
@@ -263,7 +267,11 @@ fn the_offered_candidate_set_excludes_the_cost_ten_member() {
 
     // Answer it, and check the choice landed on the card that was offered.
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(is_waited(&game, erena), "Erena paid her own orientation");
     assert!(
@@ -291,7 +299,11 @@ fn exactly_one_member_is_waited_even_when_all_three_qualify() {
     let (mut game, _erena) = debuted_with_opponent_stage([m9, m4, m4b]);
     game.select_choice_option(1);
     game.select_indices(&[1]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let waited = [m9, m4, m4b].iter().filter(|&&c| is_waited(&game, c)).count();
     assert_eq!(
@@ -325,7 +337,11 @@ fn an_already_waited_member_is_not_offered_and_the_remaining_candidate_resolves(
         "with the cost-4 member already waited, only one candidate remains, so \
          candidates.len() > count is false and no member prompt may open (change_state.rs:504)"
     );
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(is_waited(&game, erena), "Erena paid her own orientation");
     assert!(
@@ -356,7 +372,11 @@ fn declining_the_optional_self_wait_does_not_wait_the_opponent() {
 
     let (mut game, erena) = debuted_with_opponent_stage([m9, m4, -1]);
     game.select_choice_option(0); // decline 「このメンバーをウェイトにしてもよい」
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         !is_waited(&game, erena),
@@ -418,7 +438,11 @@ fn a_cost_ten_only_opponent_stage_waits_nobody() {
 
     let (mut game, erena) = debuted_with_opponent_stage([m10, m10b, -1]);
     game.select_choice_option(1);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, erena),
@@ -464,7 +488,11 @@ fn paying_the_debut_cost_switches_on_her_own_constant_heart05() {
 
     let mut game = game;
     game.select_choice_option(1);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, erena),
@@ -531,7 +559,11 @@ fn the_waited_opponent_member_crosses_another_cards_constant_threshold() {
     game.add_to_hand(erena);
     game.play_to_stage(erena, MemberArea::Center);
     game.select_choice_option(1);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, m9),
@@ -559,7 +591,11 @@ fn the_waited_opponent_member_crosses_another_cards_constant_threshold() {
 fn an_empty_opponent_stage_resolves_cleanly() {
     let (mut game, erena) = debuted_with_opponent_stage([-1, -1, -1]);
     game.select_choice_option(1);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, erena),
@@ -617,7 +653,11 @@ fn two_copies_each_pay_their_own_orientation_and_see_the_updated_board() {
         "three qualifying members, so the member prompt opens for the first copy"
     );
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(is_waited(&game, erena_a), "the first copy paid its orientation");
     assert!(is_waited(&game, m9), "the first copy waited the cost-9 member");
@@ -655,7 +695,11 @@ fn two_copies_each_pay_their_own_orientation_and_see_the_updated_board() {
          candidate set (Q137)"
     );
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, erena_b),
@@ -716,7 +760,11 @@ fn the_prompted_path_applies_the_wait_to_the_chosen_member_only() {
 
     // Choose the SECOND candidate (stage slot 1).
     game.select_indices(&[1]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, m4),
@@ -819,7 +867,11 @@ fn waiting_an_opponent_erena_grants_the_opponent_her_own_heart() {
     game.add_to_hand(ours);
     game.play_to_stage(ours, MemberArea::Center);
     game.select_choice_option(1);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, theirs),
@@ -937,7 +989,11 @@ fn a_cost_free_self_wait_debut_repeats_on_the_first_copy() {
 
     game.add_to_hand(kanata_a);
     game.play_to_stage(kanata_a, MemberArea::LeftSide);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert!(
         is_waited(&game, kanata_a),
         "premise: the first copy's 登場 waited itself — it is unconditional, so no prompt \
@@ -961,7 +1017,11 @@ fn a_cost_free_self_wait_debut_repeats_on_the_first_copy() {
 
     game.add_to_hand(kanata_b);
     game.play_to_stage(kanata_b, MemberArea::Center);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // KNOWN ENGINE DEFECT, written to document rather than to pass. The correct pair is
     // (A not-waited, B waited). Before the fix the engine produced (A waited, B not-waited):
@@ -1056,7 +1116,11 @@ fn a_baton_touch_debut_belongs_to_the_arriving_copy() {
     // on it about 137 tests accidentally baton-touching. This test means it, so it uses the
     // dedicated helper.
     game.play_to_stage_baton(arriving, MemberArea::Center);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.stage.stage[MemberArea::Center as usize],
@@ -1117,7 +1181,11 @@ fn a_second_entry_to_the_stage_offers_the_debut_gate_again() {
     let (mut game, erena) = debuted_with_opponent_stage([m9, m4, -1]);
     game.select_choice_option(1);
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert!(
         is_waited(&game, erena) && is_waited(&game, m9),
         "premise: the first debut resolved — Erena waited herself and the cost-9 member
@@ -1159,7 +1227,11 @@ fn a_second_entry_to_the_stage_offers_the_debut_gate_again() {
          entry event, not to the first time the card is seen"
     );
     game.select_choice_option(0);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         !is_waited(&game, erena),
@@ -1217,7 +1289,11 @@ fn a_wait_immune_opponent_member_is_offered_but_not_actually_waited() {
     );
 
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         !is_waited(&game, m9),
@@ -1265,7 +1341,11 @@ fn the_p_plus_print_has_the_same_debut() {
         "the P＋ print must open the same optional self-wait gate",
     );
     game.select_choice_option(1);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         is_waited(&game, erena),

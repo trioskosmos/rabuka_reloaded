@@ -110,7 +110,11 @@ fn deploy_and_pay(me: i16, mut game: TestGame) -> TestGame {
     game.select_indices(&[0]);
     // Whatever the retrieval then asks (a candidate list, or nothing at all), answer
     // it without inventing an answer for a mandatory prompt.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game
 }
 
@@ -232,7 +236,11 @@ fn declining_the_optional_discard_retrieves_nothing() {
     game.play_to_stage(me, MemberArea::Center);
     assert!(game.has_pending_choice(), "optional cost offered");
     game.select_indices(&[]); // decline
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         !game.state.player1.hand.cards.contains(&t[0]),

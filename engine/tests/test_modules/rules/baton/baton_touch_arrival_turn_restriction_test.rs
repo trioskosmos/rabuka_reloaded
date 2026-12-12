@@ -62,7 +62,11 @@ fn baton_touch_blocked_on_arrival_turn_allowed_next_turn() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
     }
 
     game.try_play_to_stage_for(Side::P1, second, MemberArea::LeftSide)

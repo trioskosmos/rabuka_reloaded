@@ -210,7 +210,11 @@ fn debut_second_ayumu_copy_counts_as_cost11_peer() {
         .position(|&c| c == fodder)
         .expect("fodder in hand");
     game.select_indices(&[fodder_pos]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(game.state.player1.hand.cards.contains(&ids[0]), "second copy unlocks recovery");
 }
@@ -270,7 +274,11 @@ fn debut_wrong_pool_recovers_nothing() {
         .position(|&c| c == fodder)
         .expect("fodder in hand");
     game.select_indices(&[fodder_pos]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(!game.has_pending_choice());
     assert!(game.state.player1.waitroom.cards.contains(&fodder), "cost still paid");

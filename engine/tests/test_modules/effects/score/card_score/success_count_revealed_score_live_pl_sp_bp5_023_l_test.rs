@@ -17,7 +17,7 @@ fn pl_sp_bp5_023_l_live_success_two_success_cards_and_revealed_score_live_grant_
         let s = game.new_id(no);
         game.state.player1.success_live_card_zone.cards.push(s);
     }
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     game.state
         .revealed_cards
         .push(game.new_id("PL!SP-bp1-023-L"));
@@ -51,7 +51,7 @@ fn pl_sp_bp5_023_l_live_success_single_success_card_grants_no_score() {
     game.set_live_card(live);
     let s = game.new_id("PL!-sd1-019-SD");
     game.state.player1.success_live_card_zone.cards.push(s);
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     game.state
         .revealed_cards
         .push(game.new_id("PL!SP-bp1-023-L"));

@@ -75,7 +75,11 @@ fn cost_skipped_does_not_apply_wait_state() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Verify Rin is NOT in wait state
     let orientation = game.state.mods.get_orientation_modifier(rin);
@@ -122,7 +126,11 @@ fn select_zero_cards_both_discarded() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Both looked-at cards go to discard
     assert!(
@@ -171,7 +179,11 @@ fn select_one_card_other_discarded() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.main_deck.cards[0], card_a,
@@ -241,7 +253,11 @@ fn select_both_cards_stay_on_deck() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(game.state.player1.main_deck.cards.contains(&card_a));
     assert!(game.state.player1.main_deck.cards.contains(&card_b));
@@ -308,7 +324,11 @@ fn select_both_cards_any_order_card_b_on_top() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.main_deck.cards[0], card_b,
@@ -356,7 +376,11 @@ fn card_count_integrity() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let total_final = total_cards(&mut game);
     assert_eq!(

@@ -110,7 +110,11 @@ fn modifier_with(staged: usize, activated: usize) -> i16 {
     // in the test and silently moves when a phase gains or loses a step.
     game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(hikari);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let mut h = BaseHeart { hearts: HeartMap::new() };
     h.hearts.insert(HeartColor::Heart00, 30);
@@ -254,7 +258,11 @@ fn a_member_waited_again_after_being_activated_still_counts() {
     // in the test and silently moves when a phase gains or loses a step.
     game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(hikari);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let mut h = BaseHeart { hearts: HeartMap::new() };
     h.hearts.insert(HeartColor::Heart00, 30);

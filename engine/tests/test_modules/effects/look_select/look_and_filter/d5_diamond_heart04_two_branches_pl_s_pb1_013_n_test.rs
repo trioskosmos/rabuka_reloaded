@@ -85,7 +85,11 @@ fn diamond_takes_member_with_two_owned_heart04() {
         "an eligible member must be offered for selection"
     );
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&member),
@@ -134,7 +138,11 @@ fn diamond_takes_live_with_two_required_heart04() {
         "an eligible live must be offered for selection"
     );
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&live),

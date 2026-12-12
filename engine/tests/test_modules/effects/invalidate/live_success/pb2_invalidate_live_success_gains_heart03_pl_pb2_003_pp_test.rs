@@ -20,16 +20,7 @@ const KOTORI: &str = "PL!-pb2-003-PP";
 const OPP_LIVE_SUCCESS: &str = "PL!-bp6-001-P"; // 高坂穂乃果, Printemps
 /// An opponent member with no ライブ成功時 ability.
 const OPP_PLAIN: &str = "PL!-bp6-017-N"; // 小泉花陽, Printemps
-const FILLER: &str = "PL!-sd1-010-SD";
 const L_CARD: &str = "PL!-sd1-019-SD"; // START:DASH!! live, score 1
-
-fn fill_decks(game: &mut TestGame) {
-    let f = game.id(FILLER);
-    for _ in 0..12 {
-        game.state.player1.main_deck.cards.push(f);
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
 
 /// Stage `kotori_copies` Kotori copies on P1 and the given opponent centre,
 /// set a real live, and step into FirstAttackerPerformance. Returns the
@@ -39,7 +30,7 @@ fn walk_to_invalidate_prompt(
     kotori_copies: usize,
     opponent: Option<&str>,
 ) -> Vec<i16> {
-    fill_decks(game);
+    append_decks_default_n(game, 12);
     let mut kotories = Vec::new();
     for _ in 0..kotori_copies {
         let k = game.new_id(KOTORI);

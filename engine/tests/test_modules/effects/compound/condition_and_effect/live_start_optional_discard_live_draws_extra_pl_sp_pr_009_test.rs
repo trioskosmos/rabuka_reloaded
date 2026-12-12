@@ -114,7 +114,11 @@ fn pay_with(game: &mut TestGame) {
     );
     // SelectCard over the hand; the only card is the one under test.
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 /// Discarding a LIVE card: blade is gained AND one extra card is drawn.

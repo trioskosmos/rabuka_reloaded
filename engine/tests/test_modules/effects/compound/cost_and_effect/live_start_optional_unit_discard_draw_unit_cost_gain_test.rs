@@ -51,7 +51,11 @@ fn optional_unit_discard_draw_cost_gain_live_start_modify_cost_pick_applies_to_c
     );
     game.select_indices(&[0]); // choose 徒町小鈴 (doll)
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_cost_modifier(doll),
@@ -99,7 +103,11 @@ fn optional_unit_discard_draw_cost_gain_live_start_pick_can_choose_activating_ca
     game.select_indices(&[0]);
     assert!(game.has_pending_choice(), "Should prompt to choose a member");
     game.select_indices(&[1]); // choose 村野さやか, the activating card
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_cost_modifier(sayaka),
@@ -139,7 +147,11 @@ fn optional_unit_discard_draw_cost_gain_skip_cost_no_cost_modifier() {
     assert!(game.has_pending_choice(), "optional cost prompt expected");
     // Skip the cost (empty selection)
     game.select_indices(&[]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     // No draw, no cost mod when cost skipped
     assert_eq!(game.state.mods.get_cost_modifier(doll), 0, "skipped cost should give 0");
     assert_eq!(game.state.mods.get_cost_modifier(sayaka), 0, "skipped cost should give 0");

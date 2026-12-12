@@ -91,7 +91,11 @@ fn mifune_q231_excess_heart_2_score_cancels_to_0() {
     game.pass();
     game.pass();
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let mod_val = game.state.mods.get_score_modifier(mifune);
     assert_eq!(
@@ -128,7 +132,11 @@ fn mifune_q231_excess_heart_2_score_cancels_to_0_all_rarities() {
         advance_to_live_set(&mut game);
         game.set_live_card(mifune);
         game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+            "unexpected prompt kinds: {drained:?}"
+        );
 
         assert_eq!(
             game.state.mods.get_score_modifier(mifune),

@@ -14,16 +14,6 @@
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for p in [&mut game.state.player1, &mut game.state.player2] {
-        p.main_deck.cards.clear();
-        for _ in 0..50 {
-            p.main_deck.cards.push(filler);
-        }
-    }
-}
-
 fn add_live_to_success_zone(game: &mut TestGame, card_no: &str) {
     let cid = game.id(card_no);
     game.state.player1.success_live_card_zone.cards.push(cid);
@@ -37,7 +27,7 @@ fn nagisa_one_card_gets_plus_one() {
 
     let nagisa = game.id("PL!-pb1-004-R");
 
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.state.player1.hand.cards.push(nagisa);
     game.state.player1.stage.stage = [-1, -1, -1];
     game.give_energy(15);
@@ -59,7 +49,7 @@ fn nagisa_zero_cards_nothing_happens() {
 
     let nagisa = game.id("PL!-pb1-004-R");
 
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.state.player1.hand.cards.push(nagisa);
     game.state.player1.stage.stage = [-1, -1, -1];
     game.give_energy(15);
@@ -80,7 +70,7 @@ fn nagisa_two_cards_gets_plus_two() {
 
     let nagisa = game.id("PL!-pb1-004-R");
 
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.state.player1.hand.cards.push(nagisa);
     game.state.player1.stage.stage = [-1, -1, -1];
     game.give_energy(15);
@@ -103,7 +93,7 @@ fn nagisa_not_at_center_does_not_fire() {
 
     let nagisa = game.id("PL!-pb1-004-R");
 
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.state.player1.hand.cards.push(nagisa);
     game.state.player1.stage.stage = [-1, -1, -1];
     game.give_energy(15);
@@ -125,7 +115,7 @@ fn nagisa_effect_expires_on_clear() {
 
     let nagisa = game.id("PL!-pb1-004-R");
 
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.state.player1.hand.cards.push(nagisa);
     game.state.player1.stage.stage = [-1, -1, -1];
     game.give_energy(15);

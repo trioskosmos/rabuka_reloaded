@@ -46,13 +46,6 @@ const FILLER: &str = "PL!-sd1-010-SD"; // 高坂穂乃果
 const TOUCH_A: &str = "PL!SP-PR-005-PR"; // 嵐 千砂都, 5yncri5e!
 const TOUCH_B: &str = "PL!SP-PR-003-PR"; // 澁谷かのん, CatChu!
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    for _ in 0..20 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 fn the_constant_effect(game: &TestGame, card: &str) -> rabuka_engine::card::AbilityEffect {
     game.db
         .get_card(game.id(card))
@@ -235,7 +228,7 @@ fn a_double_baton_debut_draws_one_per_member_it_displaced() {
     for _ in 0..6 {
         game.state.player1.hand.cards.push(filler);
     }
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 20);
 
     // Measured on the DECK, not the hand. The debut consumes the card being played, so a
     // hand delta conflates the play with the draws and can even underflow. The deck
@@ -303,7 +296,7 @@ fn the_blade_half_also_reads_the_displaced_members() {
     for _ in 0..6 {
         game.state.player1.hand.cards.push(filler);
     }
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 20);
 
     game.play_to_stage_double_baton(
         duo,
@@ -352,7 +345,7 @@ fn a_plain_debut_without_a_baton_touch_draws_nothing() {
     for _ in 0..6 {
         game.state.player1.hand.cards.push(filler);
     }
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 20);
 
     let deck_before = game.state.player1.main_deck.cards.len();
     game.play_to_stage(duo, MemberArea::Center);

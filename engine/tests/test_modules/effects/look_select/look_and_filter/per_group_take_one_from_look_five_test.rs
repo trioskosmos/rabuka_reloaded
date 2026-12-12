@@ -45,7 +45,11 @@ fn select_and_finish(game: &mut TestGame, count: usize) {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
 }
 

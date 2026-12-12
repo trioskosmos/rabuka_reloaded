@@ -46,7 +46,11 @@ fn solitude_q67_hasetsu_member_with_heart01_score_plus_1() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let score_mod = game.state.mods.get_score_modifier(solitude);
     // hasetsu has heart01, heart02, heart04 → 3 unique colors → +3
@@ -88,7 +92,11 @@ fn solitude_q67_non_hasetsu_member_no_score() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let score_mod = game.state.mods.get_score_modifier(solitude);
     assert_eq!(score_mod, 0, "Non-虹ヶ咲 should not contribute score");

@@ -81,7 +81,11 @@ fn run_live(game: &mut TestGame) {
     // `execute_performance_phase`). Without this pass nothing is revealed and
     // the test would be asserting on a live that never happened.
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 /// Q339 literal case: the main deck is empty and the waitroom is not, so the

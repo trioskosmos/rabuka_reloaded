@@ -81,7 +81,11 @@ fn discard_member_gives_heart04_and_blade_to_same_name() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(game.state.player1.waitroom.cards.contains(&nahone_hand));
     assert_eq!(get_heart04(&game, nahone_stage), 1);
@@ -159,7 +163,11 @@ fn discard_non_member_no_buff() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(game.state.player1.waitroom.cards.contains(&live_discard));
     assert_eq!(get_heart04(&game, nahone_stage), 0);
@@ -228,7 +236,11 @@ fn discard_member_different_name_than_activating() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(game.state.player1.waitroom.cards.contains(&other_member));
     assert_eq!(get_heart04(&game, nahone_stage), 1);
@@ -266,7 +278,11 @@ fn discard_same_name_as_activating_card() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(get_heart04(&game, nahone_stage), 1);
     assert_eq!(get_blade(&game, nahone_stage), 1);
@@ -420,7 +436,11 @@ fn discarded_card_goes_to_waitroom() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(!game.state.player1.hand.cards.contains(&nahone_hand));
     assert!(game.state.player1.waitroom.cards.contains(&nahone_hand));
@@ -457,7 +477,11 @@ fn heart04_only_no_other_colors() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(get_heart04(&game, nahone_stage), 1);
     assert_eq!(
@@ -517,7 +541,11 @@ fn p_variant_works() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(get_heart04(&game, nahone_stage), 1);
     assert_eq!(get_blade(&game, nahone_stage), 1);
@@ -554,7 +582,11 @@ fn p_plus_variant_works() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(get_heart04(&game, nahone_stage), 1);
     assert_eq!(get_blade(&game, nahone_stage), 1);
@@ -591,7 +623,11 @@ fn sec_variant_works() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(get_heart04(&game, nahone_stage), 1);
     assert_eq!(get_blade(&game, nahone_stage), 1);
@@ -629,7 +665,11 @@ fn discard_from_non_contiguous_hand() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(game.state.player1.waitroom.cards.contains(&nahone_hand));
     assert_eq!(get_heart04(&game, nahone_stage), 1);
@@ -695,7 +735,11 @@ fn nahone_at_left_position() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(get_heart04(&game, nahone_stage), 1);
     assert_eq!(get_blade(&game, nahone_stage), 1);
@@ -732,7 +776,11 @@ fn nahone_at_right_position() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(get_heart04(&game, nahone_stage), 1);
     assert_eq!(get_blade(&game, nahone_stage), 1);
@@ -770,7 +818,11 @@ fn hand_mixed_cards_discard_member_only() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(game.state.player1.waitroom.cards.contains(&nahone_hand));
     assert_eq!(get_heart04(&game, nahone_stage), 1);
@@ -812,7 +864,11 @@ fn discard_different_name_member_no_target() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(game.state.player1.waitroom.cards.contains(&other_member));
     assert_eq!(
@@ -916,7 +972,11 @@ fn effect_tracked_as_temporary_live_end() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let has_live_end_effect = game
         .state

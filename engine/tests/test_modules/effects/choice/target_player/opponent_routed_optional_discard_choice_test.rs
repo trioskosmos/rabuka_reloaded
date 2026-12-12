@@ -388,7 +388,11 @@ fn serasu_edelnote_appear_no_opponent_member() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     scan_autos_both(&mut game);
 
     // No crash is necessary but not sufficient: assert the fizzle changed
@@ -473,7 +477,11 @@ fn kowareyasuki_opponent_loses_surplus_hearts_score_up() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Score should be unchanged since no surplus hearts were set
     assert_eq!(
@@ -543,7 +551,11 @@ fn kowareyasuki_opponent_loses_2plus_hearts_gets_score_bonus() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Opponent had surplus hearts (from p2_member on stage, ≥2), so score bonus +1
     // Check via performance snapshot (modifiers with live_end duration are cleaned up
@@ -605,7 +617,11 @@ fn kowareyasuki_opponent_loses_exactly_2_gets_bonus() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Check via performance snapshot (modifiers with live_end duration are cleaned up
     // after the live ends)
@@ -666,7 +682,11 @@ fn kowareyasuki_opponent_loses_1_no_bonus() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_score_modifier(koware),

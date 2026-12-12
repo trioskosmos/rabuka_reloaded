@@ -43,7 +43,11 @@ fn optional_discard_look_five_selects_unit_live_q82_bp1_023() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(!game.has_pending_choice(), "Ability should have ended");
     assert!(

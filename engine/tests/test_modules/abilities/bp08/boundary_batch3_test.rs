@@ -87,9 +87,9 @@ fn pb8_008_live_success_takes_a_mus_card_from_yell_reveal() {
     game.state.player1.stage.stage = [-1, me, -1];
     game.state.player1.hand.cards.push(game.new_id("PL!-sd1-010-SD"));
     let mus = game.new_id("PL!-PR-001-PR");
-    game.state.revealed_cards.push(mus);
+    game.state.push_revealed_card(mus, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     let other = game.new_id("PL!N-PR-001-PR");
-    game.state.revealed_cards.push(other);
+    game.state.push_revealed_card(other, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
     let mut guard = 0;

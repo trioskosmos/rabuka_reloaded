@@ -44,7 +44,11 @@ fn test_draw_phase_no_unwanted_discards() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let p2_deck_after = game.state.player2.main_deck.cards.len();
     let p2_discard_after = game.state.player2.waitroom.cards.len();

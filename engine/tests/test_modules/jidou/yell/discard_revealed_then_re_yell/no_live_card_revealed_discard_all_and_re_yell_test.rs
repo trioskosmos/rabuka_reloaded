@@ -5,14 +5,6 @@
 /// 置かれた場合、そのエールで得たブレードハートを失い、もう一度エールを行う。
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..60 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 fn advance_to_p1_performance(game: &mut TestGame, dia: i16) {
     game.state.player1.stage.stage[2] = dia;
     let live = game.id("PL!-sd1-020-SD");
@@ -35,7 +27,7 @@ fn q107_dia_re_yell_works() {
 
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
 
     advance_to_p1_performance(&mut game, dia);
@@ -74,7 +66,7 @@ fn q107_dia_skip_discard_no_followup() {
 
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
 
     advance_to_p1_performance(&mut game, dia);

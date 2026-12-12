@@ -88,7 +88,11 @@ fn reveal_into_hand_is_not_drained_to_the_waitroom_by_the_live() {
     // Run the first attacker's performance — the phase that reconciles
     // `revealed_cards` into the resolution zone and drains it.
     game.advance_to_phase(Phase::SecondAttackerPerformance);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&pick),
@@ -115,7 +119,11 @@ fn yelled_cards_still_reach_the_waitroom() {
     );
 
     game.advance_to_phase(Phase::SecondAttackerPerformance);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state

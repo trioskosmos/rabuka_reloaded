@@ -15,7 +15,7 @@ fn wish_song_bp4_026_live_success_with_five_distinct_liella_revealed_gains_one_s
     game.state.player1.live_card_zone.cards.push(live);
 
     for id in [game.id(KANON), game.id(KEKE), game.id(REN), game.id(SUMIRE), game.id(WIEN)] {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
@@ -35,7 +35,7 @@ fn wish_song_bp4_026_live_success_with_four_distinct_liella_revealed_gains_no_sc
     game.state.player1.live_card_zone.cards.push(live);
 
     for id in [game.id(KANON), game.id(KEKE), game.id(REN), game.id(SUMIRE)] {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
@@ -83,7 +83,7 @@ fn wish_song_five_distinct_non_liella_members_are_not_counted() {
              名前が異なる is not what is being tested (saw {name:?} twice)"
         );
         seen.push(name);
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
@@ -114,7 +114,7 @@ fn wish_song_five_revealed_with_a_duplicate_name_is_only_four_distinct() {
 
     // Five revealed cards: KANON appears twice, so five cards but four distinct names.
     for no in [KANON, KEKE, REN, SUMIRE, KANON] {
-        game.state.revealed_cards.push(game.id(no));
+        game.state.push_revealed_card(game.id(no), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 
     let mut names: Vec<String> = game

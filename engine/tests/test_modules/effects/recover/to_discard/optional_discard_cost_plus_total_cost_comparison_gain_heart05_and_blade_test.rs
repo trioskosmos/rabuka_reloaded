@@ -97,7 +97,11 @@ fn kosuzu_bp6_condition_met_gains_heart05_and_blade() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     game.print_trace();
 
@@ -210,7 +214,11 @@ fn kosuzu_bp6_condition_not_met_no_heart05_no_blade() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // 蓮ノ空 total with +6 = 16 < opponent 19 → should NOT gain blade or heart05
     let blade = game.state.mods.get_blade_modifier(kosuzu);
@@ -298,7 +306,11 @@ fn kosuzu_bp6_opponent_side_is_unfiltered() {
         hand_before_cost - 1,
         "paying the optional discard must remove exactly one card from hand"
     );
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // P1 filtered total 16; P2 unfiltered 11+15=26. 16 is not > 26 → no grant.
     // A wrongly-filtered P2 (11) would make 16 > 11 and grant the bonuses.

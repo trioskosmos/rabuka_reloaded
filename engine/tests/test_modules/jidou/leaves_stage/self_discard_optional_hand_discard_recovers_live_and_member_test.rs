@@ -103,7 +103,11 @@ fn hanabiko_static_discard_no_trigger() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Verify hanabiko did not trigger (it was already in discard, not moved)
     assert!(
@@ -138,7 +142,11 @@ fn hanabiko_static_stage_no_trigger() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Hanabiko should still be on stage — its ability should NOT trigger
     assert!(
@@ -358,7 +366,13 @@ fn hanabiko_replaced_by_new_card_on_same_position_triggers() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained
+            .iter()
+            .all(|k| matches!(*k, "SelectAutoAbility" | "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // After the replacement, Hanabiko should be in waitroom
     assert!(

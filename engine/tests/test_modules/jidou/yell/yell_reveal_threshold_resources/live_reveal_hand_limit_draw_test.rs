@@ -4,7 +4,7 @@ fn setup_live_reveal_draw(game: &mut TestGame, revealed_ids: &[i16]) {
     let source = game.id("PL!S-bp2-007-R\u{ff0b}");
     game.state.player1.stage.stage = [-1, source, -1];
     for &id in revealed_ids {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         game.state.player1.waitroom.cards.push(id);
     }
     let filler = game.id("PL!-sd1-010-SD");

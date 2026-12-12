@@ -55,7 +55,11 @@ fn cost11_baton_replacement_moves_debut_watcher_to_waitroom_q198() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Verify no extra energy was placed (energy deck unchanged)
     // Initial give_energy(20) adds 20 energy to energy zone.
@@ -98,7 +102,11 @@ fn cost11_debut_with_watcher_retains_nonempty_energy_zone_q198() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert!(
         game.state.player1.energy_zone.cards.contains(&energy)
@@ -145,7 +153,11 @@ fn cost10_baton_replacement_does_not_draw_from_departed_watcher_q197() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // The play must have happened — otherwise an empty hand would "prove"
     // nothing about the watcher.
@@ -203,7 +215,11 @@ fn cost10_debut_with_watcher_draws_to_replace_played_card_q197() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // Hand: [cost10] → play cost10 → [] → draw → [drawn]. hand_before=1, final=1.
     // The draw compensates the play. Auto fires = hand stays same.
@@ -262,7 +278,11 @@ fn hand_activation_empty_stage_resolves_draw_after_discard_choices_q196() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Hand: [shizuku, filler, filler] = 3
     // Self-cost removes shizuku: [filler, filler] = 2
@@ -319,7 +339,11 @@ fn hand_activation_draw_and_lone_nijigasaki_blade_resolve_q196() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Hand: 3 → 2 (self-cost) → 3 (draw)
     assert_eq!(game.state.player1.hand.cards.len(), 3);

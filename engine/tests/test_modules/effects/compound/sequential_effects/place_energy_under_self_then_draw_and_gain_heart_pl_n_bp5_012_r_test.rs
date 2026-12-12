@@ -236,7 +236,11 @@ fn rin_live_success_ability_triggers() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Rin's LiveSuccess must be routed and resolved with an explicit verdict.
     let rin_live_success = game.state.rule_log.iter().any(|l| {

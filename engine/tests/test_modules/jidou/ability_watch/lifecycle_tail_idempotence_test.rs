@@ -67,10 +67,6 @@ fn granted_text_count(game: &TestGame, card: i16) -> usize {
         .unwrap_or(0)
 }
 
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
-
 /// Drain every pending prompt, answering a NON-SKIPPABLE one properly.
 ///
 /// `select_indices(&[])` is the skip gesture and is rejected outright by a prompt
@@ -132,7 +128,7 @@ fn joint_three_score_grant_stays_single_across_repeated_scans() {
     let filler = game.id(FILLER);
     game.assert_card_identity(joint, JOINT);
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [-1, joint, -1];
     game.state.player1.hand.cards.clear();
     for card in [ayumu, kanon, kaho, filler] {
@@ -189,7 +185,7 @@ fn joint_three_score_grant_expires_at_the_real_live_end_rollover() {
     let mut game = TestGame::new(load_real_database());
     let joint = game.id(JOINT);
     let filler = game.id(FILLER);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [-1, joint, -1];
     game.state.player1.hand.cards.clear();
     for card in [game.id(AYUMU), game.id(KANON), game.id(KAHO), filler] {
@@ -246,7 +242,7 @@ fn nozomi_grant_stays_single_then_expires_at_live_end() {
     game.assert_card_identity(nozomi, NOZOMI);
     game.assert_card_in_group(nozomi, "lilywhite", "the host is a lilywhite member");
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [-1, nozomi, -1];
     game.give_energy(11);
     // The condition: p1's SUCCESS zone holds 1 card worth at most 1.
@@ -332,7 +328,7 @@ fn hanamaru_grant_stays_single_then_expires_at_live_end() {
     game.assert_distinct_card_names(hanamaru, friend, "花丸 and her 『Aqours』 friend");
     game.assert_card_in_group(friend, "Aqours", "the beneficiary is an 『Aqours』 member");
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.add_to_stage(MemberArea::Center, hanamaru);
     game.add_to_stage(MemberArea::LeftSide, friend);
     game.add_to_stage(MemberArea::RightSide, outsider);
@@ -425,7 +421,7 @@ fn honoka_grant_is_permanent_and_leaves_only_on_zone_exit() {
     let honoka = game.id(HONOKA);
     game.assert_card_identity(honoka, HONOKA);
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     // Her ライブ開始時 is printed with a センター restriction, so she belongs in
     // the middle slot; in a side slot the ability cannot resolve at all and every
     // assertion below would pass for the wrong reason.
@@ -545,7 +541,7 @@ fn genki_zenkai_own_live_success_stays_invalidated_across_repeated_derivation() 
         game.assert_card_in_group(member, "Aqours", "the heart-holder is an 『Aqours』 member");
     }
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     // The condition reads the heart02 the STAGED 『Aqours』 members actually hold,
     // so the total has to come from real members on the board — setting
     // `stage_hearts` does not satisfy it, because that is the performance heart
@@ -586,7 +582,11 @@ fn genki_zenkai_own_live_success_stays_invalidated_across_repeated_derivation() 
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // The performance is EXECUTED on a later pass, not on entry to its phase, so
     // keep stepping until a snapshot exists. Without one the gated dispatch below is
@@ -599,7 +599,11 @@ fn genki_zenkai_own_live_success_stays_invalidated_across_repeated_derivation() 
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     }
 
     // Re-derive as many times as a live window does, keeping the invalidation
@@ -689,7 +693,7 @@ fn butterfly_wing_suppression_survives_repeated_constant_scans() {
     let aqours = game.id(AQOURS);
     game.assert_card_identity(butterfly, BUTTERFLY);
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [aqours, -1, -1];
     game.state.player1.live_card_zone.cards.push(butterfly);
 

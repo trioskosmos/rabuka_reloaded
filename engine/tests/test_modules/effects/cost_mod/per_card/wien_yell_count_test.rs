@@ -16,14 +16,6 @@ use crate::helpers::*;
 const WIEN: &str = "PL!SP-bp2-010-R\u{ff0b}"; // full-width plus
 const FILLER: &str = "PL!-sd1-010-SD";
 
-fn fill_decks(game: &mut TestGame) {
-    let fill = game.id(FILLER);
-    for _ in 0..10 {
-        game.state.player1.main_deck.cards.push(fill);
-        game.state.player2.main_deck.cards.push(fill);
-    }
-}
-
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     for _ in 0..5 {
         game.pass();
@@ -58,7 +50,7 @@ fn wien_with_partner_reduces_cheer_checks_by_8() {
     game.state.player1.stage.stage = [-1, wien, partner];
     let live_card = game.id("PL!-sd1-020-SD");
     game.state.player1.hand.cards.push(live_card);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(live_card);
@@ -89,7 +81,7 @@ fn wien_alone_no_reduction() {
     game.state.player1.stage.stage = [-1, wien, -1];
     let live_card = game.id("PL!-sd1-020-SD");
     game.state.player1.hand.cards.push(live_card);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(live_card);
@@ -120,7 +112,7 @@ fn opponent_cheer_checks_unaffected() {
     game.state.player1.stage.stage = [-1, wien, partner];
     let live_card = game.id("PL!-sd1-020-SD");
     game.state.player1.hand.cards.push(live_card);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(live_card);
@@ -151,7 +143,7 @@ fn q117_second_wien_copy_counts_as_other_member() {
     game.state.player1.stage.stage = [-1, wien1, wien2];
     let live_card = game.id("PL!-sd1-020-SD");
     game.state.player1.hand.cards.push(live_card);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(live_card);
@@ -180,7 +172,7 @@ fn blade_gained_after_live_start_does_not_reduce_yell_checks() {
     game.state.player1.stage.stage = [-1, wien, partner];
     game.state.mods.add_blade_modifier(partner, -3);
     game.state.player1.hand.cards.push(live_card);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(live_card);

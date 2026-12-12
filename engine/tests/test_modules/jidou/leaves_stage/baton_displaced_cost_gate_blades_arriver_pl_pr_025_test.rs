@@ -46,7 +46,11 @@ fn baton_over_subject(
     // Baton plays can queue the replaced member's watcher together with the
     // arrival itself; `drain_choices` answers each prompt by kind (declines
     // only the skippable ones) instead of blind index-0 selection.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert!(
         !game.has_pending_choice(),
         "baton play must drain clean, still pending: {:?}",

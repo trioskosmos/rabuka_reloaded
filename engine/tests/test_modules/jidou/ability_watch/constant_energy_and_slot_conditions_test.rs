@@ -44,10 +44,6 @@ fn energy_cards(game: &TestGame) -> usize {
     game.state.player1.energy_zone.cards.len()
 }
 
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
-
 /// Put exactly `total` ENERGY cards in p1's zone, all active.
 fn set_energy(game: &mut TestGame, total: usize) {
     let energy = game.id("LL-E-001-SD");
@@ -78,7 +74,7 @@ fn niko_two_blades_only_at_exactly_seven_energy_cards() {
     let mut game = TestGame::new(load_real_database());
     let niko = game.id(NIKO);
     game.assert_card_identity(niko, NIKO);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [niko, -1, -1];
 
     // Below the boundary.
@@ -135,7 +131,7 @@ fn natsumi_three_blades_while_own_stage_cost_total_is_below_the_opponents() {
     let mut game = TestGame::new(load_real_database());
     let natsumi = game.id(NATSUMI);
     game.assert_card_identity(natsumi, NATSUMI);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
 
     // 鬼塚夏美 prints cost 9. One filler (cost 6) with her → 15. Give p2 18 so
     // 15 < 18 holds.
@@ -208,7 +204,7 @@ fn kakko_costs_two_more_only_when_both_energy_clauses_hold() {
     let mut game = TestGame::new(load_real_database());
     let kakko = game.id(KAKKO);
     game.assert_card_identity(kakko, KAKKO);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [kakko, -1, -1];
     let energy = game.id("LL-E-001-SD");
 
@@ -321,7 +317,7 @@ fn sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_membe
         "precondition: the partner must be a DIFFERENT character — a second print of \
          吟子 would make ほかの ambiguous"
     );
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     // 6 energy with 5 active and 1 WAITED. Playing 吟子 costs 2, taking active to 3,
     // and her effect activates the one waited card, taking it to 4. So the reading is
     // 4 WITH the effect and 3 WITHOUT it — an exact one-card difference that no cost
@@ -349,7 +345,11 @@ fn sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_membe
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
         3,
@@ -363,7 +363,7 @@ fn sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_membe
     let mut positive = TestGame::new(load_real_database());
     let sayaka2 = positive.id(SAYAKA);
     let other2 = positive.id(OTHER_SUR);
-    fill_decks(&mut positive);
+    fill_decks_default(&mut positive);
     positive.give_energy(6);
     positive.state.player1.energy_zone.set_active_count(5);
     positive.state.player1.stage.stage[0] = other2;
@@ -373,7 +373,11 @@ fn sayaka_no_energy_from_her_own_presence_but_yes_from_another_suriesubeke_membe
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    positive.drain_choices();
+    let drained = positive.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         positive.state.player1.energy_zone.active_count(),
@@ -401,7 +405,7 @@ fn fuyuri_which_three_hearts_she_grants_depends_entirely_on_her_slot() {
     let mut game = TestGame::new(load_real_database());
     let fuyuri = game.id(FUYURI);
     game.assert_card_identity(fuyuri, FUYURI);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
 
     let read_all = |game: &TestGame| {
         (
@@ -459,7 +463,7 @@ fn fuyuri_grants_no_unprinted_colours_in_any_slot() {
     let mut game = TestGame::new(load_real_database());
     let fuyuri = game.id(FUYURI);
     game.assert_card_identity(fuyuri, FUYURI);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
 
     for (slot_name, stage) in [
         ("left", [fuyuri, -1, -1]),

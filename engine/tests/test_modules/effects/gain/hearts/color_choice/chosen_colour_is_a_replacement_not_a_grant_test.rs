@@ -60,16 +60,6 @@ fn printed_hearts(game: &TestGame, cid: i16) -> Vec<HeartColor> {
     .collect()
 }
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..40 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 /// Fire her ライブ開始時, then answer the colour prompt with `option`.
 fn choose_color(game: &mut TestGame, cid: i16, option: i16) {
     let card = game.db.get_card(cid).unwrap();
@@ -98,7 +88,11 @@ fn choose_color(game: &mut TestGame, cid: i16, option: i16) {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 // ====================================================================
@@ -122,7 +116,7 @@ fn kasumi_chosen_colour_is_a_replacement_not_a_granted_heart() {
         !printed.is_empty(),
         "precondition: she must PRINT hearts, or there is nothing to replace"
     );
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage[1] = kasumi;
 
     // Option 0 is the FIRST colour on offer, which is not one she prints for
@@ -160,7 +154,7 @@ fn shioriko_unchosen_printed_hearts_are_superseded() {
     let shioriko = game.id(SHIORIKO);
     game.assert_card_identity(shioriko, SHIORIKO);
     let printed = printed_hearts(&game, shioriko);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage[1] = shioriko;
 
     // Her choice is heart03/heart04/heart05, and she prints hearts from that range,
@@ -201,7 +195,7 @@ fn kasumi_colour_override_does_not_survive_the_live_that_set_it() {
     let mut game = TestGame::new(load_real_database());
     let kasumi = game.id(KASUMI);
     let live = game.id(LIVE);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage[1] = kasumi;
     game.state.player1.hand.cards.push(live);
     game.give_energy(10);
@@ -223,7 +217,11 @@ fn kasumi_colour_override_does_not_survive_the_live_that_set_it() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.iter().all(|k| matches!(*k, "SelectHeartColor")),
+            "unexpected prompt kinds: {drained:?}"
+        );
     }
     game.state.recalculate_constants();
 

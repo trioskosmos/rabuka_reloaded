@@ -38,7 +38,11 @@ fn set_stage_hearts(game: &mut TestGame) {
 /// exactly what a wrong answer produces, so nothing failed. See
 /// `TestGame::drain_choices`.
 fn drain_choices(game: &mut TestGame) {
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility" | "SelectHeartColor")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 }
 
 /// `drain_choices`, under the name the older call sites use.
@@ -50,7 +54,11 @@ fn drain_choices(game: &mut TestGame) {
 /// with its first option — so the two are the same walk and the name is kept
 /// only so the call sites below still read as "pick something real".
 fn drain_choices_picking_first(game: &mut TestGame) {
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 }
 
 /// Pre-grant All hearts to a staged card. All (icon_all) covers every COLOURED
@@ -754,7 +762,11 @@ fn test_each_time_drains_between_live_starts_no_mix() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility" | "SelectHeartColor")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // ── Step 6: Verify both members got All Heart from each_time triggers ──
     assert!(
@@ -828,7 +840,11 @@ fn test_one_live_start_each_time_drains_no_choice() {
 
     // follows is exactly what a wrong answer produces.
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility" | "SelectHeartColor")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
 
 
@@ -961,7 +977,11 @@ fn test_three_live_starts_each_order_possible() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility" | "SelectHeartColor")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // All 3 members should have All Heart from the each_time triggers
     assert!(has_all_heart(&game.state, ls_a), "ls_a got all-heart");

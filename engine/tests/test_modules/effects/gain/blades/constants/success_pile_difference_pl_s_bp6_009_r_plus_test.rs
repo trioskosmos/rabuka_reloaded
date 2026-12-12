@@ -91,7 +91,7 @@ fn ruby_center_live_success_scores_revealed_aqours_score_icon_live() {
     let revealed = game.id(AQOURS_SCORE_ICON_LIVE);
     assert_eq!(game.db.get_card(ruby).unwrap().card_no, "PL!S-bp6-009-R＋");
     game.state.player1.stage.stage[1] = ruby;
-    game.state.revealed_cards.push(revealed);
+    game.state.push_revealed_card(revealed, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_ruby_live_success(&mut game, live_card);
 
@@ -108,7 +108,7 @@ fn ruby_off_center_live_success_does_not_score() {
     let live_card = game.id(CONTROL_LIVE);
     let revealed = game.id(AQOURS_SCORE_ICON_LIVE);
     game.state.player1.stage.stage[0] = ruby;
-    game.state.revealed_cards.push(revealed);
+    game.state.push_revealed_card(revealed, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_ruby_live_success(&mut game, live_card);
 

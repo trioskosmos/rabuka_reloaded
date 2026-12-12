@@ -32,7 +32,11 @@ fn distinct_group_activation_discount_q228_four_unique_groups_cost_zero() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let active = game.state.player1.energy_zone.active_count();
     assert_eq!(active, 0, "Cost=0, no active energy consumed");
@@ -53,7 +57,11 @@ fn distinct_group_activation_discount_q228_zero_cost_all_rarities() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
 
         assert_eq!(
             game.state.player1.energy_zone.active_count(),
@@ -155,7 +163,11 @@ fn distinct_group_activation_discount_q228_reduction_charges_effective_cost() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
@@ -291,7 +303,11 @@ fn distinct_group_activation_selects_one_eligible_opponent_physical_instance() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(target_b),
@@ -343,7 +359,11 @@ fn distinct_group_activation_umi_waits_cost_ten_but_not_cost_eleven() {
         );
         game.select_indices(&[0]);
     }
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(cost_ten),

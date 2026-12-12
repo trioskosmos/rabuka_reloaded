@@ -37,11 +37,6 @@ use rabuka_engine::turn::TurnEngine;
 
 const KANON: &str = "PL!SP-sd2-012-SD2"; // 澁谷かのん — area move -> heart02
 const FUYUMARI: &str = "PL!SP-sd2-022-SD2"; // 鬼塚冬毬 — area move -> heart03
-const FILLER: &str = "PL!-sd1-010-SD";
-
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
 
 /// Push an area move caused by `by` and run p1's 自動 to completion.
 ///
@@ -80,7 +75,7 @@ fn kanon_turn1_blocks_a_second_area_move() {
     let kanon = game.id(KANON);
     game.assert_card_identity(kanon, KANON);
     assert_eq!(game.db.get_card(kanon).unwrap().name, "澁谷かのん");
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage[1] = kanon;
 
     move_and_trigger(&mut game, kanon);
@@ -114,7 +109,7 @@ fn fuyumari_turn1_blocks_a_second_area_move() {
     let fuyu = game.id(FUYUMARI);
     game.assert_card_identity(fuyu, FUYUMARI);
     assert_eq!(game.db.get_card(fuyu).unwrap().name, "鬼塚冬毬");
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage[1] = fuyu;
 
     move_and_trigger(&mut game, fuyu);
@@ -148,7 +143,7 @@ fn kanon_heart02_does_not_survive_the_live_that_granted_it() {
     let mut game = TestGame::new(load_real_database());
     let kanon = game.id(KANON);
     let live = game.id("PL!-sd1-019-SD");
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage[1] = kanon;
     game.state.player1.hand.cards.push(live);
     game.give_energy(10);
@@ -173,7 +168,11 @@ fn kanon_heart02_does_not_survive_the_live_that_granted_it() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
     }
     game.state.recalculate_constants();
 
@@ -191,7 +190,7 @@ fn fuyumari_heart03_does_not_survive_the_live_that_granted_it() {
     let mut game = TestGame::new(load_real_database());
     let fuyu = game.id(FUYUMARI);
     let live = game.id("PL!-sd1-019-SD");
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage[1] = fuyu;
     game.state.player1.hand.cards.push(live);
     game.give_energy(10);
@@ -214,7 +213,11 @@ fn fuyumari_heart03_does_not_survive_the_live_that_granted_it() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
     }
     game.state.recalculate_constants();
 

@@ -58,7 +58,11 @@ fn you_bp3_005_live_success_trigger_is_evaluated_and_records_a_verdict() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     // The LiveSuccess ability must be routed and resolved with an explicit
     // verdict — silence would mean the trigger never reached the resolver.
     let you_live_success = game

@@ -71,7 +71,11 @@ fn yoshiko_look_select_member_heart05_2() {
 
     // follows is exactly what a wrong answer produces.
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
 
 
@@ -117,7 +121,11 @@ fn yoshiko_look_select_live_heart05_2() {
 
     // follows is exactly what a wrong answer produces.
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
 
 
@@ -218,7 +226,11 @@ fn yoshiko_look_select_both_types_eligible() {
 
     // follows is exactly what a wrong answer produces.
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
 
 
@@ -433,7 +445,11 @@ fn yoshiko_look_select_discard_remaining() {
 
     // follows is exactly what a wrong answer produces.
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
 
 

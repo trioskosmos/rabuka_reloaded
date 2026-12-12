@@ -1,15 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame) {
-    for _ in 0..10 {
-        let f = game.new_id("PL!-sd1-010-SD");
-        game.state.player1.main_deck.cards.push(f);
-        let f = game.new_id("PL!-sd1-010-SD");
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
-
 #[test]
 fn shioriko_bp4_basic_swap_one_niji_one_niji() {
     let db = load_real_database();
@@ -19,7 +10,7 @@ fn shioriko_bp4_basic_swap_one_niji_one_niji() {
     let niji_a = game.new_id("PL!N-sd1-025-SD");
     let niji_b = game.new_id("PL!N-sd1-025-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(shioriko);
     game.give_energy(10);
 
@@ -71,7 +62,7 @@ fn shioriko_bp4_skip_optional_nothing_moves() {
     let shioriko = game.id("PL!N-bp4-010-R＋");
     let niji = game.new_id("PL!N-sd1-025-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(shioriko);
     game.give_energy(10);
 
@@ -105,7 +96,7 @@ fn shioriko_bp4_two_niji_in_success_choose_one() {
     let niji_b = game.new_id("PL!N-sd1-025-SD");
     let niji_c = game.new_id("PL!N-sd1-025-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(shioriko);
     game.give_energy(10);
 
@@ -173,7 +164,7 @@ fn shioriko_bp4_non_niji_in_success_not_offered() {
     let non_niji = game.new_id("PL!SP-sd1-023-SD");
     let niji_b = game.new_id("PL!N-sd1-025-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(shioriko);
     game.give_energy(10);
 
@@ -236,7 +227,7 @@ fn shioriko_bp4_non_niji_in_discard_not_offered() {
     let niji_b = game.new_id("PL!N-sd1-025-SD");
     let non_niji = game.new_id("PL!SP-sd1-023-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(shioriko);
     game.give_energy(10);
 
@@ -294,7 +285,7 @@ fn shioriko_bp4_no_niji_in_success_skips_entirely() {
     let non_niji = game.new_id("PL!SP-sd1-023-SD");
     let niji = game.new_id("PL!N-sd1-025-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(shioriko);
     game.give_energy(10);
 
@@ -334,7 +325,7 @@ fn shioriko_bp4_no_niji_in_discard_after_move_swaps_same_card_back() {
     let shioriko = game.id("PL!N-bp4-010-R＋");
     let niji = game.new_id("PL!N-sd1-025-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(shioriko);
     game.give_energy(10);
 
@@ -372,7 +363,7 @@ fn shioriko_bp4_both_zones_empty_skips() {
 
     let shioriko = game.id("PL!N-bp4-010-R＋");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(shioriko);
     game.give_energy(10);
 

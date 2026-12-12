@@ -125,7 +125,11 @@ fn ab0_triggers_for_p2_during_p2_main_phase() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert!(
         !g.state.player2.live_card_zone.cards.contains(&dive),
@@ -156,7 +160,11 @@ fn ab0_no_trigger_outside_main_phase() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         !g.state.player1.live_card_zone.cards.contains(&dive),
@@ -184,7 +192,11 @@ fn ab0_no_trigger_from_static_hand() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         !g.state.player1.live_card_zone.cards.contains(&dive),

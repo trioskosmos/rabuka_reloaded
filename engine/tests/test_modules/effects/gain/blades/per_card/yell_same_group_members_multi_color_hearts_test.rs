@@ -15,7 +15,7 @@ fn setup(game: &mut TestGame, member_ids: &[i16]) -> i16 {
     let ability_card = game.id(ABILITY_CARD);
     game.state.player1.stage.stage = [-1, ability_card, -1];
     for &id in member_ids {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         game.state.player1.waitroom.cards.push(id);
     }
     ability_card
@@ -66,7 +66,7 @@ fn multi_color_heart_wrong_group_does_not_trigger() {
 
     game.state.player1.stage.stage = [-1, ability_card, -1];
     for &id in &[wrong1, wrong2, wrong3] {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         game.state.player1.waitroom.cards.push(id);
     }
 

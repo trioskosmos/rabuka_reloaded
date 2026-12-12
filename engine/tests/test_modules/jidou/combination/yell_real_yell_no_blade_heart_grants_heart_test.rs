@@ -54,7 +54,13 @@ fn advance_into_performance(game: &mut TestGame, live_card: &str) {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained
+                .iter()
+                .all(|k| matches!(*k, "SelectAutoAbility" | "SelectCard")),
+            "unexpected prompt kinds: {drained:?}"
+        );
     }
 }
 

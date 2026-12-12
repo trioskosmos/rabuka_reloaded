@@ -35,7 +35,11 @@ fn wait_other_group_draw_self_excluded_no_other_group_cost_fails() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Cost should fail since exclude_self leaves no candidates.
     // The failed cost should not proceed to draw.

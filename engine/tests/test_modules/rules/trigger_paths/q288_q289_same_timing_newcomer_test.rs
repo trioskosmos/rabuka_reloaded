@@ -31,15 +31,6 @@ const NEWCOMER: &str = "PL!HS-bp5-003-P";
 const KOTORI: &str = "PL!-bp6-003-P";
 /// cost 2 『μ's』 printing ライブ成功時 — the deployed under-card.
 const UNDER_LIVE_SUCCESS: &str = "PL!-bp6-016-N";
-const FILLER: &str = "PL!-sd1-010-SD";
-
-fn fill_decks(game: &mut TestGame) {
-    let f = game.new_id(FILLER);
-    for _ in 0..12 {
-        game.state.player1.main_deck.cards.push(f);
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
 
 /// Answer a 「〜してもよい」 Pay/Skip gate and assert its exact kind.
 fn answer_optional_yes(game: &mut TestGame) {
@@ -62,7 +53,7 @@ fn answer_optional_yes(game: &mut TestGame) {
 fn q288_a_member_deployed_during_live_start_does_not_fire_its_own_live_start() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     let live = game.id(MIRAKURI);
     game.assert_card_identity(live, MIRAKURI);
     game.state.player1.live_card_zone.cards.push(live);
@@ -158,7 +149,7 @@ fn fire_live_success(game: &mut TestGame, live: i16) {
 fn q289_a_member_deployed_during_live_success_does_not_fire_its_own_live_success() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     let live = game.id("PL!-sd1-020-SD");
     let kotori = game.id(KOTORI);
     let newcomer = game.id(UNDER_LIVE_SUCCESS);
@@ -220,7 +211,7 @@ fn q289_a_member_deployed_during_live_success_does_not_fire_its_own_live_success
 fn control_q288_the_newcomers_live_start_does_fire_when_it_is_staged_from_the_start() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     let member = game.new_id(NEWCOMER);
     game.assert_card_identity(member, NEWCOMER);
     game.state.player1.stage.stage = [member, -1, -1];
@@ -262,7 +253,7 @@ fn control_q288_the_newcomers_live_start_does_fire_when_it_is_staged_from_the_st
 fn control_q289_the_newcomers_live_success_does_fire_when_it_is_staged_from_the_start() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     let live = game.id("PL!-sd1-020-SD"); // abilityless live
     let member = game.id(UNDER_LIVE_SUCCESS);
     game.assert_card_identity(member, UNDER_LIVE_SUCCESS);
@@ -290,7 +281,7 @@ fn control_q289_the_newcomers_live_success_does_fire_when_it_is_staged_from_the_
 fn q289_declining_the_optional_deploy_never_creates_a_newcomer_to_trigger() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     let live = game.id("PL!-sd1-020-SD");
     let kotori = game.id(KOTORI);
     let newcomer = game.id(UNDER_LIVE_SUCCESS);

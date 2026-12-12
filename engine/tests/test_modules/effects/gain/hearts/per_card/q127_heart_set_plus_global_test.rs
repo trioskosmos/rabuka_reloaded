@@ -83,7 +83,11 @@ fn q127_wien_plus1_stacks_on_bloom_set() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let bloom_id = game.state.player1.live_card_zone.cards[0];
 
@@ -165,7 +169,11 @@ fn q127_wien_plus1_stacks_on_hareruya_set() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let hareruya_id = game.state.player1.live_card_zone.cards[0];
 
@@ -233,7 +241,11 @@ fn q127_two_wien_stack_plus2_heart00() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let bloom_id = game.state.player1.live_card_zone.cards[0];
 
@@ -280,7 +292,11 @@ fn q127_wien_leaves_stage_modifier_removed() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let bloom_id = game.state.player1.live_card_zone.cards[0];
 
@@ -366,7 +382,11 @@ fn q127_wien_adds_heart00_not_in_set() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let hareruya_id = game.state.player1.live_card_zone.cards[0];
 
@@ -431,7 +451,11 @@ fn q127_wien_only_affects_heart00() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let bloom_id = game.state.player1.live_card_zone.cards[0];
 
@@ -498,7 +522,11 @@ fn q127_wien_plus_bloom_heart04_pattern() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let bloom_id = game.state.player1.live_card_zone.cards[0];
 
@@ -553,7 +581,11 @@ fn q127_wien_plus_bloom_heart05_pattern() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let bloom_id = game.state.player1.live_card_zone.cards[0];
 
@@ -607,7 +639,11 @@ fn q127_no_wien_bloom_set_standalone() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let bloom_id = game.state.player1.live_card_zone.cards[0];
 
@@ -654,7 +690,11 @@ fn q127_build_card_needs_set_plus_additive() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let bloom_id = game.state.player1.live_card_zone.cards[0];
     let card = game.db.get_card(bloom_id).expect("card should exist");

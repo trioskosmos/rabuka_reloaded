@@ -553,7 +553,11 @@ fn test_bp4_debut_look_select_puts_card_in_hand() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert!(
         !game.has_pending_choice(),
         "All choices should be resolved after look-and-select completes"
@@ -669,7 +673,11 @@ fn test_bp4_debut_wait_opponent_members_after_selection() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // ayumu cost=2 → filter: cost≤2 AND original blade≤3
     // p2_low (cost=2, blade=1) should be waited (orientation = "wait")

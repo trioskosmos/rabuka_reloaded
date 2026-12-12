@@ -53,7 +53,11 @@ fn maki_debut_pay_cost_opponent_waits_one() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // Maki should be waited (state change, not moved to waitroom)
     assert_eq!(
@@ -102,7 +106,11 @@ fn maki_debut_skip_cost_no_effect() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let orientation = game.state.mods.orientation_modifiers.get(&maki);
     assert!(
@@ -154,7 +162,11 @@ fn maki_ab1_draws_on_cost4_or_less_opponent_waited() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -191,7 +203,11 @@ fn maki_ab1_no_draw_on_cost_over4_opponent_waited() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -236,7 +252,11 @@ fn maki_ab1_use_limit_once_per_turn() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     // hand = [filler, drawn] = 2 (play -1, draw +1 = net 0)
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -290,7 +310,11 @@ fn maki_ab0_plus_ab1_end_to_end() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.orientation_modifiers.get(&p2_member),
@@ -342,7 +366,11 @@ fn maki_ab1_second_trigger_instance_is_a_clean_skip_not_a_fail() {
 
     // Answer what cannot be declined, decline what can: the doubled ab#1
     // standby offers its instances (SelectAutoAbility), the first draws.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // Exactly ONE draw: the first instance consumed the ターン1回 use and the
     // surplus instance must have been skipped, not failed.

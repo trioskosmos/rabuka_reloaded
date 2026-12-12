@@ -275,7 +275,11 @@ fn chisato_promo_ab1_live_start() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Since Chisato's ab#1 triggers automatically and is not optional,
     // the members and energy should be activated.
@@ -361,7 +365,11 @@ fn chisato_ab1_non_liella_member_not_activated() {
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
     game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_ne!(
         game.state.mods.orientation_modifiers.get(&liella).copied(),
@@ -524,7 +532,11 @@ fn chisato_ab1_off_center_activates_nothing() {
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
     game.set_live_card(live_card);
     game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.orientation_modifiers.get(&liella).copied(),

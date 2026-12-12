@@ -732,7 +732,11 @@ fn center_other_member_cost_plus_two_deploy_empty_hand_cost_fails() {
 
     let result = game.try_activate_ability(yoshiko);
     assert!(result.is_err(), "unpayable discard cost must refuse activation, got {:?}", result);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.player().stage.stage,

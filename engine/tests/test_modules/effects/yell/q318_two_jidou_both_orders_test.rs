@@ -73,9 +73,9 @@ fn run(umi_first: bool) -> Outcome {
         game.state.player1.main_deck.cards.push(hasu);
     }
     let score = game.id(MUS_SCORE);
-    game.state.revealed_cards.push(score);
-    game.state.revealed_cards.push(hasu);
-    game.state.revealed_cards.push(hasu);
+    game.state.push_revealed_card(score, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(hasu, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(hasu, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state.yell_occurred = true;
     game.state.current_phase = Phase::Main;
 

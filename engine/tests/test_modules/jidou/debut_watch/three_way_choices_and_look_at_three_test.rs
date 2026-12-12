@@ -41,13 +41,8 @@ use rabuka_engine::core::types::AbilityTrigger;
 
 const ERICHO: &str = "PL!-bp5-011-N"; // 絢瀬絵里 — choose 1 of 3 hearts, scaled per success card
 const WAKANA: &str = "PL!SP-pb2-030-N"; // 若菜四季 — choose 1 of 3, REPLACES her hearts
-const FILLER: &str = "PL!-sd1-010-SD";
 const LIVE: &str = "PL!-sd1-019-SD";
 
-
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
 
 fn heart_mod(game: &TestGame, card: i16, colour: HeartColor) -> i16 {
     game.state.mods.get_heart_modifier(card, colour)
@@ -82,7 +77,7 @@ fn ericho_gains_only_the_chosen_heart_two_per_success_card() {
     let mut game = TestGame::new(load_real_database());
     let ericho = game.id(ERICHO);
     game.assert_card_identity(ericho, ERICHO);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [ericho, -1, -1];
     // Two ライブ in own SUCCESS zone → the chosen heart is gained twice.
     for _ in 0..2 {
@@ -128,7 +123,7 @@ fn ericho_gains_only_the_chosen_heart_two_per_success_card() {
 fn ericho_gains_one_chosen_heart04_for_one_success_card() {
     let mut game = TestGame::new(load_real_database());
     let ericho = game.id(ERICHO);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [ericho, -1, -1];
     game.state
         .player1
@@ -153,7 +148,7 @@ fn ericho_gains_one_chosen_heart04_for_one_success_card() {
 fn ericho_gains_only_the_middle_heart05_for_one_success_card() {
     let mut game = TestGame::new(load_real_database());
     let ericho = game.id(ERICHO);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [ericho, -1, -1];
     game.state
         .player1
@@ -179,7 +174,7 @@ fn ericho_gains_only_the_middle_heart05_for_one_success_card() {
 fn ericho_gains_nothing_with_an_empty_success_zone() {
     let mut game = TestGame::new(load_real_database());
     let ericho = game.id(ERICHO);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [ericho, -1, -1];
     game.state.player1.success_live_card_zone.cards.clear();
 
@@ -216,7 +211,7 @@ fn wakana_the_chosen_heart_replaces_her_printed_hearts() {
     let mut game = TestGame::new(load_real_database());
     let wakana = game.id(WAKANA);
     game.assert_card_identity(wakana, WAKANA);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [wakana, -1, -1];
 
     // Her PRINTED heart before the choice, so the replacement is a change FROM

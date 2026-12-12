@@ -175,7 +175,11 @@ fn q290_a_met_condition_activates_energy_and_takes_the_live_card() {
 
     let active_before = game.state.player1.energy_zone.active_count();
     game.play_to_stage(hime, MemberArea::Center);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
@@ -225,7 +229,11 @@ fn q290_tutor_resolves_with_every_energy_already_active() {
         "Q290 premise: every energy must be active when the tutor resolves"
     );
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let taken = lives
         .iter()

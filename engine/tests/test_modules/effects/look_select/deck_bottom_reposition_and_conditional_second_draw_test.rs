@@ -80,10 +80,6 @@ use rabuka_engine::zones::MemberArea;
 const CHIKA: &str = "PL!S-bp7-010-N"; // 高海千歌 — look at the deck BOTTOM, optionally reposition
 const FILLER: &str = "PL!-sd1-010-SD";
 
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
-
 /// Seed the deck with `count` individually-identified cards and return them plus
 /// the card at the LAST index.
 ///
@@ -114,7 +110,7 @@ fn chika_repositions_the_examined_card_to_the_fourth_from_the_top() {
     let mut game = TestGame::new(load_real_database());
     let chika = game.id(CHIKA);
     game.assert_card_identity(chika, CHIKA);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.give_energy(10);
 
     let (ids, bottom) = seeded_deck(&mut game, 8);

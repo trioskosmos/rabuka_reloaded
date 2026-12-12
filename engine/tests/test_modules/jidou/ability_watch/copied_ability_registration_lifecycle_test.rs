@@ -118,15 +118,6 @@ fn printed_live_success_count(game: &TestGame, card: i16) -> usize {
         .count()
 }
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..40 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 /// Stage `host` in the left area and `source` directly under it, with a deck
 /// large enough that a draw can never be the reason a count changed.
 ///
@@ -137,7 +128,7 @@ fn stage_host_with_source_under(game: &mut TestGame, host: &str, source: &str) -
     let source = game.id(source);
     game.state.player1.stage.stage = [host, filler, -1];
     game.state.player1.stage.under_cards[0].push(source);
-    fill_decks(game, filler);
+    fill_decks_n(game, filler, 40);
     (host, source)
 }
 
@@ -255,7 +246,7 @@ fn rina_copied_live_success_places_one_energy_after_repeated_scans() {
     let mut game = TestGame::new(load_real_database());
     let (rina, _) = stage_host_with_source_under(&mut game, RINA, AYUMU);
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     // p1 behind on energy (0 vs 1) so 上原歩夢's copied gate 「自分のエネルギーが
     // 相手より少ない場合」 is true, and 4 live cards in the deck so a second
@@ -383,7 +374,7 @@ fn hazuki_offers_no_activation_once_the_source_is_gone() {
     let mut game = TestGame::new(load_real_database());
     let (hazuki, kinoko) = stage_host_with_source_under(&mut game, HAZUKI, KINOKO);
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
     game.give_energy(5);
 
     let count_offers = |game: &TestGame| -> usize {
@@ -437,7 +428,7 @@ fn the_offered_gained_activation_executes_its_own_copied_effect() {
     let mut game = TestGame::new(load_real_database());
     let (hazuki, kinoko) = stage_host_with_source_under(&mut game, HAZUKI, KINOKO);
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     // A live card in the waitroom so the copied effect has something to take,
     // and a deck that cannot be the reason the hand grew.
@@ -487,7 +478,11 @@ fn the_offered_gained_activation_executes_its_own_copied_effect() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         !game.state.player1.stage.stage.contains(&hazuki),
@@ -524,7 +519,7 @@ fn rina_copy_is_registered_once_after_a_withdraw_and_regrant() {
     let mut game = TestGame::new(load_real_database());
     let (rina, ayumu) = stage_host_with_source_under(&mut game, RINA, AYUMU);
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     game.state.recalculate_constants();
     let after_first = game
@@ -590,7 +585,7 @@ fn two_eligible_sources_register_one_copy_each_and_no_more() {
 
     game.state.player1.stage.stage = [rina, filler, -1];
     game.state.player1.stage.under_cards[0].extend([ayumu, shizuku]);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     for round in 0..4 {
         game.state.recalculate_constants();
@@ -618,7 +613,7 @@ fn host_zone_exit_clears_the_copy_so_a_returned_host_starts_clean() {
     let mut game = TestGame::new(load_real_database());
     let (rina, _) = stage_host_with_source_under(&mut game, RINA, AYUMU);
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     for _ in 0..3 {
         game.state.recalculate_constants();
@@ -683,7 +678,7 @@ fn real_phase_walk_to_live_success_registers_and_fires_the_copy_once() {
     let mut game = TestGame::new(load_real_database());
     let (rina, ayumu) = stage_host_with_source_under(&mut game, RINA, AYUMU);
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     // The copied gate is 「自分のエネルギーが相手より少ない場合」, and the real
     // walk charges BOTH energy zones in the Energy phase — so the way to hold it
@@ -738,7 +733,11 @@ fn real_phase_walk_to_live_success_registers_and_fires_the_copy_once() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
         scans += 1;
         assert!(
             scans < 32,
@@ -795,7 +794,11 @@ fn real_phase_walk_to_live_success_registers_and_fires_the_copy_once() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.energy_deck.cards.len(),
@@ -834,7 +837,7 @@ fn hazuki_copies_only_the_kidou_and_not_a_sources_other_triggers() {
     let mut game = TestGame::new(load_real_database());
     let (hazuki, source) = stage_host_with_source_under(&mut game, HAZUKI, SHIKI_SOURCE);
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
     game.give_energy(5);
 
     game.assert_card_in_group(
@@ -886,7 +889,7 @@ fn rina_copies_only_the_live_success_and_not_a_sources_other_triggers() {
     let mut game = TestGame::new(load_real_database());
     let (rina, source) = stage_host_with_source_under(&mut game, RINA, SETSUNA_SOURCE);
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     game.assert_card_in_group(
         source,
@@ -935,7 +938,7 @@ fn a_source_over_the_cost_ceiling_copies_nothing_even_in_the_right_group() {
     let mut game = TestGame::new(load_real_database());
     let (rina, source) = stage_host_with_source_under(&mut game, RINA, "PL!N-bp4-007-R＋");
     let filler = game.id(FILLER);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     game.assert_card_in_group(source, "A・ZU・NA", "the source IS in the right group");
     game.assert_card_cost(source, 13);

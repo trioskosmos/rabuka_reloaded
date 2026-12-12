@@ -38,7 +38,7 @@ fn trigger_success(game: &mut TestGame, revealed: &[&str]) -> i16 {
     let cd = game.id(CD);
     game.state.player1.live_card_zone.cards.push(cd);
     for &r in revealed {
-        game.state.revealed_cards.push(game.id(r));
+        game.state.push_revealed_card(game.id(r), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     let card = game.db.get_card(cd).unwrap();
     let ab = card

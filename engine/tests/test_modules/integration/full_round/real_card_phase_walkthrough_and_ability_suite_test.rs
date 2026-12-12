@@ -2470,7 +2470,11 @@ fn bella_positive_surplus_heart04_ability_fires() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
     }
 
     // Surplus heart04 = 4 - 2 = 2 ≥ 1 → condition TRUE → ability fires.
@@ -3332,8 +3336,8 @@ fn revealed_cards_filtered_by_player_ownership() {
 
     // Populate revealed_cards with both players' cards
     // Leave per-player cheer_bufs empty to force the fallback path
-    game.state.revealed_cards.push(p1_card);
-    game.state.revealed_cards.push(p2_card);
+    game.state.push_revealed_card(p1_card, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(p2_card, None, false, Some(1), rabuka_engine::game_state::RevealType::Yell);
 
     // Inject a SelectCard choice for the revealed_cards zone targeting self
     let choice = rabuka_engine::ability::types::Choice::select_cards(

@@ -33,7 +33,11 @@ fn cutie_panther_live_start_reduce_hearts() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     use rabuka_engine::card::HeartColor;
     assert_eq!(
@@ -65,7 +69,11 @@ fn cutie_panther_live_start_no_wait_opponent_no_reduction() {
     game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(cutie);
     game.advance_to_phase(Phase::FirstAttackerPerformance);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_need_heart_modifier(cutie, HeartColor::Heart00),

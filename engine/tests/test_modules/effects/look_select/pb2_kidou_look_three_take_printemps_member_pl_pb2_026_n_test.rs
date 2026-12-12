@@ -83,7 +83,11 @@ fn resolve_with_top(top: &[&str]) -> (Pools, Pools, TestGame) {
     game.give_energy(20);
     game.state.player1.stage.stage = [-1, -1, -1];
     game.play_to_stage(me, MemberArea::Center);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     game.activate_ability(me);
     let at_activation = pools(&game);
@@ -201,7 +205,11 @@ fn only_printemps_members_are_offered_from_the_look() {
     game.give_energy(20);
     game.state.player1.stage.stage = [-1, -1, -1];
     game.play_to_stage(me, MemberArea::Center);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.activate_ability(me);
 
     // Pay 手札を1枚控え室に置く. Identified by the hand shrinking, not by the prompt

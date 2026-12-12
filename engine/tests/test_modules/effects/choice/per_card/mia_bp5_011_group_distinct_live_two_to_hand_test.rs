@@ -86,7 +86,11 @@ fn mia_group_distinct_option_adds_two_same_named_lives() {
         "the group branch must prompt for the two lives to add"
     );
     game.try_select_indices(&[0, 1]).unwrap();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let gained = game.state.player1.hand.cards.len() - hand_before;
     assert_eq!(

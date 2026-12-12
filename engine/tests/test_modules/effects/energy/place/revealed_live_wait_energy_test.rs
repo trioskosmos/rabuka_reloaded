@@ -12,7 +12,7 @@ fn revealed_live_places_wait_energy_pl_s_pb1_007_r() {
     let hanamaru = game.id("PL!S-pb1-007-R");
     game.add_to_stage(MemberArea::Center, hanamaru);
     fill_energy_deck(&mut game, 0, 2);
-    game.state.revealed_cards.push(game.id("PL!-sd1-019-SD"));
+    game.state.push_revealed_card(game.id("PL!-sd1-019-SD"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     let zone_before = game.state.player1.energy_zone.cards.len();
     let active_before = game.state.player1.energy_zone.active_count();
@@ -58,7 +58,7 @@ fn member_only_or_empty_reveal_places_no_energy_pl_s_pb1_007_r() {
         "no reveal → no placement"
     );
 
-    game.state.revealed_cards.push(game.new_id(FILLER));
+    game.state.push_revealed_card(game.new_id(FILLER), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     fire_trigger(
         &mut game,
         hanamaru,
@@ -81,9 +81,9 @@ fn multiple_revealed_lives_still_place_only_one_energy_pl_s_pb1_007_r() {
     game.add_to_stage(MemberArea::Center, hanamaru);
     fill_energy_deck(&mut game, 0, 3);
 
-    game.state.revealed_cards.push(game.id("PL!-sd1-019-SD"));
-    game.state.revealed_cards.push(game.new_id(FILLER));
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-021-SD"));
+    game.state.push_revealed_card(game.id("PL!-sd1-019-SD"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(game.new_id(FILLER), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(game.new_id("PL!-sd1-021-SD"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     let zone_before = game.state.player1.energy_zone.cards.len();
     fire_trigger(

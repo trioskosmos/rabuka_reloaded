@@ -192,7 +192,11 @@ fn chosen_player_look_two_live_start_sufficient_deck_fires() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert!(
         !game.has_pending_choice(),
@@ -249,7 +253,11 @@ fn chosen_player_look_two_choose_opponent_look_at_opponent_deck() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert!(!game.has_pending_choice(), "No more pending choices");
 

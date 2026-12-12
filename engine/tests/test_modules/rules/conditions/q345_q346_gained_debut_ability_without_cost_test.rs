@@ -301,7 +301,11 @@ fn q346_the_two_card_discard_is_not_waived() {
     game.assert_pending_choice_type("SelectCard", "Q346: gained 登場's optional discard");
     game.select_indices(&[0, 1]);
     // 3. the tutor's own selections, if any.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert!(
         spares

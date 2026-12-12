@@ -108,7 +108,7 @@ fn pr035_pr039_twelve_opponent_reveals_add_one_to_live_total() {
         game.assert_card_identity(me, no);
         game.add_to_stage(MemberArea::Center, me);
         let filler = game.id("PL!-sd1-010-SD");
-        game.state.revealed_cards.clear();
+        game.state.clear_revealed_cards();
         reveal(&mut game, 1, &vec![filler; 12]);
         let before = game.state.mods.p1_constant_total_score_bonus;
 
@@ -130,7 +130,7 @@ fn pr035_pr039_eleven_opponent_reveals_add_nothing() {
         let me = game.id(no);
         game.add_to_stage(MemberArea::Center, me);
         let filler = game.id("PL!-sd1-010-SD");
-        game.state.revealed_cards.clear();
+        game.state.clear_revealed_cards();
         reveal(&mut game, 1, &vec![filler; 11]);
         let before = game.state.mods.p1_constant_total_score_bonus;
 
@@ -157,7 +157,7 @@ fn pr033_takes_a_liella_member_with_blade_at_most_four() {
     game.assert_card_identity(me, "PL!SP-PR-033-PR");
     game.add_to_stage(MemberArea::Center, me);
     let prize = game.id("PL!SP-bp1-001-R"); // Liella!, blade 3 <= 4
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     reveal(&mut game, 0, &[prize]);
     game.state.player1.hand.cards.push(game.id("PL!-sd1-010-SD")); // cost fodder
 
@@ -176,7 +176,7 @@ fn pr033_rejects_a_member_whose_blade_exceeds_four() {
     let me = game.id("PL!SP-PR-033-PR");
     game.add_to_stage(MemberArea::Center, me);
     let too_many = game.id("PL!-sd1-009-SD"); // blade 5 > 4
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     reveal(&mut game, 0, &[too_many]);
     game.state.player1.hand.cards.push(game.id("PL!-sd1-010-SD"));
 

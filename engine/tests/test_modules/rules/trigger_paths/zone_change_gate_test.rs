@@ -313,7 +313,11 @@ fn miyamiya_baton_touch_cost15_newcomer_full_payoff() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let ai_cost = i32::from(
         g.state.card_database.get_card(ai).unwrap().cost.unwrap(),
@@ -363,7 +367,11 @@ fn miyamiya_baton_touch_cost13_newcomer_energy_only() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let ai_cost = i32::from(
         g.state.card_database.get_card(ai).unwrap().cost.unwrap(),
@@ -445,7 +453,11 @@ fn miyamiya_baton_touch_blade_heart_newcomer_nothing() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let ai_cost = i32::from(
         g.state.card_database.get_card(ai).unwrap().cost.unwrap(),
@@ -507,7 +519,11 @@ fn miyamiya_baton_touch_cost10_newcomer_energy_only() {
     let hand_before = g.state.player1.hand.cards.len();
 
     g.play_to_stage_baton(newcomer, rabuka_engine::zones::MemberArea::Center);
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let ai_cost = i32::from(g.state.card_database.get_card(ai).unwrap().cost.unwrap());
     let nc_cost = i32::from(g.state.card_database.get_card(newcomer).unwrap().cost.unwrap());
@@ -558,7 +574,11 @@ fn miyamiya_baton_touch_cost9_newcomer_nothing() {
     let hand_before = g.state.player1.hand.cards.len();
 
     g.play_to_stage_baton(newcomer, rabuka_engine::zones::MemberArea::Center);
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let ai_cost = i32::from(g.state.card_database.get_card(ai).unwrap().cost.unwrap());
     let nc_cost = i32::from(g.state.card_database.get_card(newcomer).unwrap().cost.unwrap());
@@ -612,7 +632,11 @@ fn miyamiya_baton_touch_wrong_group_newcomer_nothing() {
     let hand_before = g.state.player1.hand.cards.len();
 
     g.play_to_stage_baton(newcomer, rabuka_engine::zones::MemberArea::Center);
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let ai_cost = i32::from(g.state.card_database.get_card(ai).unwrap().cost.unwrap());
     let nc_cost = i32::from(g.state.card_database.get_card(newcomer).unwrap().cost.unwrap());
@@ -653,7 +677,11 @@ fn miyamiya_non_baton_departure_nothing() {
     let pid = g.state.player1.id.clone();
     rabuka_engine::turn::TurnEngine::trigger_auto_abilities_for_player(&mut g.state, &pid);
     g.state.process_pending_auto_abilities(&pid);
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         g.state.player1.energy_zone.active_count(),

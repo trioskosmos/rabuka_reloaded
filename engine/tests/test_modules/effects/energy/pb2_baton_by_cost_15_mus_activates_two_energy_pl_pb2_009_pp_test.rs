@@ -48,7 +48,7 @@ fn auto_activates(arriving: &str) -> u8 {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let filler = game.new_id(FILLER);
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 12);
 
     // Inactive energy for the 自動 to activate.
     for _ in 0..5 {
@@ -74,7 +74,11 @@ fn auto_activates(arriving: &str) -> u8 {
     let before = game.state.player1.energy_zone.active_count();
     game.state.trigger_auto_abilities_for_player("p1");
     game.state.process_pending_auto_abilities("p1");
-    let _ = game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.state.player1.energy_zone.active_count() - before
 }
 
@@ -86,7 +90,7 @@ fn q319_cost_fifteen_reduced_to_thirteen_does_not_energize() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let filler = game.new_id(FILLER);
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 12);
     for _ in 0..5 {
         game.state.player1.energy_zone.cards.push(game.new_id(ENERGY));
     }
@@ -108,19 +112,16 @@ fn q319_cost_fifteen_reduced_to_thirteen_does_not_energize() {
     let before = game.state.player1.energy_zone.active_count();
     game.state.trigger_auto_abilities_for_player("p1");
     game.state.process_pending_auto_abilities("p1");
-    let _ = game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
         before,
         "Q319: the effective cost is 13 → にこ's 自動 must not activate energy"
     );
-}
-
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    for _ in 0..12 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
 }
 
 /// The two fixture properties both gates rest on. Without these the boundaries below would

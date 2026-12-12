@@ -61,7 +61,11 @@ fn debut_discard_two_recovers_same_edelnote_live_q209() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&edel_live),
@@ -108,7 +112,11 @@ fn debut_discard_two_recovers_preexisting_edelnote_live_q209() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&edel_live),
@@ -153,7 +161,11 @@ fn debut_discard_two_without_edelnote_live_recovers_nothing_q209() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -197,7 +209,11 @@ fn debut_declined_discard_two_preserves_hand_count_q209() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -250,7 +266,11 @@ fn debut_discard_two_selects_one_of_multiple_edelnote_lives_q209() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&edel_b),
@@ -318,7 +338,11 @@ fn activation_energy_and_discard_recovers_same_nijigasaki_live_q209() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Strict outcome:
     assert!(
@@ -381,7 +405,11 @@ fn activation_energy_and_discard_without_nijigasaki_live_recovers_nothing_q209()
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Hand: initially [kasumi, filler, filler] = 3
     // After play_to_stage: [filler, filler] = 2
@@ -500,7 +528,11 @@ fn activation_energy_and_discard_recovers_preexisting_nijigasaki_live_q209() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&niji_a),

@@ -89,9 +89,9 @@ fn prop_condition(game: &TestGame, card_no: &str, want: CardProperty) -> Conditi
 
 /// Evaluate `cond` with `reveal` as the yell-revealed set.
 fn eval(game: &mut TestGame, cond: &Condition, reveal: &[i16]) -> bool {
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     for &id in reveal {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     // The yell-revealed shapes gate on this; without it `evaluate_location_condition`
     // returns false before the property is ever consulted, and the test would be

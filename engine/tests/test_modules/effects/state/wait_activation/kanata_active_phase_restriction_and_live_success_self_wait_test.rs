@@ -129,12 +129,20 @@ fn kanata_live_success_with_others_waits_self() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     advance_to_live_victory(&mut game);
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility" | "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     game.pass();
     assert_eq!(
         game.state.mods.get_orientation_modifier(kanata),
@@ -164,12 +172,20 @@ fn kanata_live_success_no_others_does_not_wait() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     advance_to_live_victory(&mut game);
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility" | "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     game.pass();
     assert!(
         game.state.mods.get_orientation_modifier(kanata) != Some("wait"),

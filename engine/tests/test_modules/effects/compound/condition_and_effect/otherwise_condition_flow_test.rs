@@ -1,15 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame) {
-    for _ in 0..10 {
-        let f = game.new_id("PL!-sd1-010-SD");
-        game.state.player1.main_deck.cards.push(f);
-        let f = game.new_id("PL!-sd1-010-SD");
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
-
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     for _ in 0..5 {
         game.pass();
@@ -53,7 +44,7 @@ fn karin_reveal_condition_met_cheap_member_goes_to_hand() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, cheap);
 
     game.add_to_hand(live_card);
@@ -100,7 +91,7 @@ fn karin_reveal_condition_met_cheap_member_not_in_discard() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, cheap);
 
     game.add_to_hand(live_card);
@@ -146,7 +137,7 @@ fn karin_reveal_condition_met_card_removed_from_deck_top() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, cheap);
 
     game.add_to_hand(live_card);
@@ -197,7 +188,7 @@ fn karin_reveal_condition_met_hand_count_increases() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, cheap);
 
     game.add_to_hand(live_card);
@@ -253,7 +244,7 @@ fn karin_reveal_non_member_live_card_goes_to_discard() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, deck_top);
 
     game.add_to_hand(live_card);
@@ -299,7 +290,7 @@ fn karin_reveal_non_member_not_added_to_hand() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, deck_top);
 
     game.add_to_hand(live_card);
@@ -347,7 +338,7 @@ fn karin_reveal_expensive_member_goes_to_discard() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, expensive);
 
     game.add_to_hand(live_card);
@@ -399,7 +390,7 @@ fn karin_reveal_condition_met_position_changes() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, cheap);
 
     game.add_to_hand(live_card);
@@ -458,7 +449,7 @@ fn karin_reveal_condition_not_met_position_unchanged() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, deck_top);
 
     game.add_to_hand(live_card);
@@ -511,7 +502,7 @@ fn karin_reveal_card_in_exactly_one_zone() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, deck_top);
 
     game.add_to_hand(live_card);
@@ -563,7 +554,7 @@ fn karin_reveal_condition_met_deck_top_becomes_filler() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, cheap);
     // After insert(1, cheap): [filler_0, cheap, filler_1, ...]
     // 1 draw removes filler_0 → [cheap, filler_1, ...]
@@ -614,7 +605,7 @@ fn karin_reveal_condition_failed_deck_top_becomes_filler() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.state.player1.main_deck.cards.insert(1, deck_top);
     // After insert(1, deck_top): [filler_0, deck_top, filler_1, ...]
     // 1 draw removes filler_0 → [deck_top, filler_1, ...]

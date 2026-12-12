@@ -29,15 +29,6 @@ fn check_heart_reduction(game: &TestGame, card_id: i16, expected: i16) {
     assert_eq!(reduction, expected);
 }
 
-fn fill_decks(game: &mut TestGame) {
-    for _ in 0..10 {
-        let f = game.new_id("PL!-sd1-010-SD");
-        game.state.player1.main_deck.cards.push(f);
-        let f = game.new_id("PL!-sd1-010-SD");
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
-
 #[test]
 fn jellyfish_two_members_appeared_reduce_by_2() {
     let db = load_real_database();
@@ -47,7 +38,7 @@ fn jellyfish_two_members_appeared_reduce_by_2() {
     let chisato = game.id("PL!SP-pb1-014-N");
     let natsumi = game.id("PL!SP-pb1-009-R");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.add_to_hand(chisato);
     game.add_to_hand(natsumi);
@@ -73,7 +64,7 @@ fn jellyfish_q99_one_member_both_flags_counts_once() {
     let jellyfish = game.id("PL!SP-pb1-025-L");
     let chisato = game.id("PL!SP-pb1-014-N");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.add_to_hand(chisato);
     game.give_energy(10);
@@ -97,7 +88,7 @@ fn jellyfish_position_change_swap_creates_countable_movement() {
     let wakana = game.id("PL!SP-pb1-008-R");
     let chisato = game.id("PL!SP-pb1-014-N");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.add_to_hand(wakana);
     game.give_energy(20);
@@ -144,7 +135,7 @@ fn jellyfish_mixed_qualifying_and_non_qualifying() {
     let natsumi = game.id("PL!SP-pb1-009-R");
     let honoka = game.id("PL!-sd1-010-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.add_to_hand(chisato);
     game.add_to_hand(natsumi);
@@ -171,7 +162,7 @@ fn jellyfish_no_qualifying_members_no_reduction() {
     let jellyfish = game.id("PL!SP-pb1-025-L");
     let honoka = game.id("PL!-sd1-010-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.add_to_hand(honoka);
     game.give_energy(10);
@@ -196,7 +187,7 @@ fn jellyfish_three_members_all_qualify_reduce_by_3() {
     let natsumi = game.id("PL!SP-pb1-009-R");
     let wakana_pr = game.id("PL!SP-PR-010-PR");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.add_to_hand(chisato);
     game.add_to_hand(natsumi);
@@ -225,7 +216,7 @@ fn jellyfish_member_moved_by_position_change_without_appearing_this_turn_counts(
     let chisato = game.id("PL!SP-pb1-014-N");
     let honoka = game.id("PL!-sd1-010-SD");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.add_to_hand(wakana);
     game.give_energy(20);
@@ -252,7 +243,7 @@ fn jellyfish_member_neither_appeared_nor_moved_does_not_count() {
     let jellyfish = game.id("PL!SP-pb1-025-L");
     let chisato = game.id("PL!SP-pb1-014-N");
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.state.player1.stage.stage = [chisato, -1, -1];
 
@@ -275,7 +266,7 @@ fn jellyfish_q98_member_appeared_then_left_not_counted() {
     let jellyfish = game.id("PL!SP-pb1-025-L");
     let chisato = game.id("PL!SP-pb1-014-N"); // 5yncri5e!
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.give_energy(20);
 
@@ -307,7 +298,7 @@ fn jellyfish_q98_one_left_one_stays() {
     let chisato = game.id("PL!SP-pb1-014-N"); // 5yncri5e!
     let natsumi = game.id("PL!SP-pb1-009-R"); // 5yncri5e!
 
-    fill_decks(&mut game);
+    append_decks_new_ids_n(&mut game, "PL!-sd1-010-SD", 10);
     game.add_to_hand(jellyfish);
     game.give_energy(20);
 

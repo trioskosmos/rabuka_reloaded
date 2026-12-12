@@ -977,7 +977,11 @@ fn sayaka_q243_max_three_per_activation_recounts() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let heart_1 = game
         .state
@@ -1011,7 +1015,11 @@ fn sayaka_q243_max_three_per_activation_recounts() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let heart_total = game
         .state
@@ -1028,7 +1036,11 @@ fn sayaka_q243_max_three_per_activation_recounts() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let heart_final = game
         .state
@@ -1357,7 +1369,11 @@ fn sayaka_p_plus_over_cap_four_under_cards_cost_capped_at_12() {
         "4 under-cards staged"
     );
     trigger_sayaka_live_start(&mut game, sayaka);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     let cost_mod = game.state.mods.get_cost_modifier(sayaka);
     let heart = game
         .state
@@ -1385,7 +1401,11 @@ fn sayaka_p_plus_over_cap_five_under_cards_cost_capped_at_12() {
             .place_under_card(MemberArea::Center, s);
     }
     trigger_sayaka_live_start(&mut game, sayaka);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     let cost_mod = game.state.mods.get_cost_modifier(sayaka);
     let heart = game
         .state

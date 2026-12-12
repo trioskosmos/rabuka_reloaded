@@ -144,7 +144,11 @@ fn vivid_world_live_phase_blade_and_success() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.pass();
     game.pass();
     game.pass();
@@ -302,7 +306,11 @@ fn natsumi_sunshine_pay_any_energy_for_score() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     game.pass();
     game.pass();
@@ -362,13 +370,21 @@ fn natsumi_sunshine_paying_nothing_grants_no_score() {
     game.set_live_card(live);
     game.pass();
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.pass();
     game.pass();
     game.pass();
 
     assert!(game.has_pending_choice(), "LiveSuccess must fire");
-    game.drain_choices(); // decline every optional energy payment
+    let drained = game.drain_choices(); // decline every optional energy payment
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_score_modifier(live),
@@ -421,14 +437,22 @@ fn vitamin_summer_live_success_hand_condition() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     game.pass();
     game.pass();
     game.pass();
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_score_modifier(live),

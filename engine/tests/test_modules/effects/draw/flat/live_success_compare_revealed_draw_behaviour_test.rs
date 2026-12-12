@@ -113,7 +113,11 @@ fn run(game: &mut TestGame, p1_reveals: usize, p2_reveals: usize) -> Run {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility" | "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let log: Vec<String> = game
         .state
@@ -297,7 +301,11 @@ fn the_live_cards_own_draw_only_happens_inside_the_open_window() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.main_deck.cards.len(),

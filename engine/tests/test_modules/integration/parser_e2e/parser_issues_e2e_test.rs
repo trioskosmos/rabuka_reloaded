@@ -386,7 +386,11 @@ fn issue5_solitude_rain_heart_color_scoring() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // Only the 虹ヶ咲 member counts: the two μ's members on stage contribute
     // nothing. The assertion below is the printed rule's value, not ">= 0".
@@ -437,7 +441,11 @@ fn issue6_natsumi_self_and_other_blade() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let b_self = game.state.mods.get_blade_modifier(natsumi);
     let b_other = game.state.mods.get_blade_modifier(other_liella);
@@ -466,7 +474,11 @@ fn issue6_natsumi_self_only_blade() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_blade_modifier(natsumi),
@@ -495,7 +507,11 @@ fn issue6_natsumi_low_energy_no_blade() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_blade_modifier(natsumi),
@@ -531,7 +547,11 @@ fn issue6_natsumi_blade_expires_after_live_victory_determination() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     // Blade granted at LiveStart with duration=live_end
     assert_eq!(
         game.state.mods.get_blade_modifier(natsumi),
@@ -563,7 +583,11 @@ fn issue6_natsumi_blade_expires_after_live_victory_determination() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // Pass again: LiveVictoryDetermination → Active, which runs
     // check_expired_effects and cleans up live_end-temporary effects.
@@ -613,7 +637,11 @@ fn issue7_hajimari_set_required_hearts() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_score_modifier(live_card),
@@ -660,7 +688,11 @@ fn issue7_hajimari_no_success_live_no_effect() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_score_modifier(live_card),
@@ -693,7 +725,11 @@ fn issue7_hajimari_set_modifier_replaces_not_adds() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Verify set modifiers are correct type (set not additive)
     if let Some(color_mods) = game.state.mods.need_heart_modifiers.get(&live_card) {
@@ -813,7 +849,11 @@ fn issue9_izumi_debut_draw_2_discard_1() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // net: -izumi + 2 draws - 1 discard = 0
     assert_eq!(
@@ -857,7 +897,11 @@ fn issue9_izumi_debut_empty_hand() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // draw 2 - discard 1 = 1 card in hand
     assert_eq!(
@@ -892,7 +936,11 @@ fn issue10_dream_with_you_no_blade_no_score() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // No blade on stage → condition fails
     assert_eq!(
@@ -925,7 +973,11 @@ fn issue10_dream_with_you_high_blade_plus_1_score() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // With 3+4+5 = 12 blade on stage, condition should be met
     let score = game.state.mods.get_score_modifier(dream);

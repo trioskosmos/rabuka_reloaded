@@ -41,10 +41,6 @@ fn blade_mod(game: &TestGame, card: i16) -> i16 {
     game.state.mods.get_blade_modifier(card)
 }
 
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
-
 /// How many members sit on p1's stage, for the premise assertions.
 fn p1_members(game: &TestGame) -> usize {
     game.state.player1.stage.stage.iter().filter(|c| **c != -1).count()
@@ -72,7 +68,7 @@ fn kanan_grants_only_at_exactly_two_members_not_at_one_and_not_at_three() {
     let mut game = TestGame::new(load_real_database());
     let kanan = game.id(KANAN);
     game.assert_card_identity(kanan, KANAN);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
 
     // One member: below the boundary.
     game.state.player1.stage.stage = [kanan, -1, -1];
@@ -157,7 +153,7 @@ fn komari_grants_only_when_both_stages_together_hold_six_members() {
     let mut game = TestGame::new(load_real_database());
     let komari = game.id(KOMARI);
     game.assert_card_identity(komari, KOMARI);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
 
     // 2 on p1, 3 on p2 = 5 total.
     game.state.player1.stage.stage = [komari, game.new_id(FILLER), -1];
@@ -265,7 +261,7 @@ fn wakana_grants_heart02_and_heart03_on_the_same_six_member_condition() {
     let mut game = TestGame::new(load_real_database());
     let wakana = game.id(WAKANA);
     game.assert_card_identity(wakana, WAKANA);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
 
     // Below the boundary: nothing.
     game.state.player1.stage.stage = [wakana, -1, -1];

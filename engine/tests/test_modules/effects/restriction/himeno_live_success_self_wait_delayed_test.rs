@@ -136,12 +136,20 @@ fn delayed_flag_expires_at_owner_next_active_and_himeno_activates_after() {
             && game.state.active_player_index() == 0
         {
             game.pass(); // process P1's Active (tick + activation)
-            game.drain_choices();
+            let drained = game.drain_choices();
+            assert!(
+                drained.is_empty(),
+                "expected no pending prompts, got {drained:?}"
+            );
             saw_p1_active_after = true;
             break;
         }
         game.pass();
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
     }
     assert!(saw_p1_active_after, "walk must pass through P1's next Active phase");
 

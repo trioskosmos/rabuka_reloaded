@@ -7,17 +7,6 @@
 /// Both trigger on ライブ成功時. Q261 confirms the player can choose the order.
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..60 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..60 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 fn setup(game: &mut TestGame) -> i16 {
     let neutral = game.id("PL!SP-pb2-049-L");
     let st1 = game.id("PL!SP-sd1-010-SD"); // heart02=3, heart06=3, blade=4
@@ -304,7 +293,7 @@ fn q261_live_fails_no_trigger() {
     let filler_copy3 = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage = [filler, filler_copy2, filler_copy3];
     game.state.player1.hand.cards.push(neutral);
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 60);
     game.give_energy(1);
 
     advance_to_live_card_set(&mut game);

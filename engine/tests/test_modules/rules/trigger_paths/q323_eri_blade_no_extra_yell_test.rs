@@ -88,7 +88,7 @@ fn board(with_eri: bool, with_psychic: bool) -> Board {
     let foe = game.new_id(OPP);
     game.state.player2.stage.stage[MemberArea::Center as usize] = foe;
     for c in [NICO, MAKI, REVEALED_ERI] {
-        game.state.revealed_cards.push(game.id(c));
+        game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     let psychic = game.new_id(PSYCHIC);
     game.assert_card_identity(psychic, PSYCHIC);

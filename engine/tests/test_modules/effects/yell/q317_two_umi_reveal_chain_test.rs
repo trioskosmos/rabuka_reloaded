@@ -74,8 +74,8 @@ fn run_two_umi(deck_card: &str) -> ChainResult {
     for _ in 0..120 {
         game.state.player1.main_deck.cards.push(deck);
     }
-    game.state.revealed_cards.push(seed);
-    game.state.revealed_cards.push(seed);
+    game.state.push_revealed_card(seed, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(seed, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state.yell_occurred = true;
     game.state.current_phase = Phase::Main;
 

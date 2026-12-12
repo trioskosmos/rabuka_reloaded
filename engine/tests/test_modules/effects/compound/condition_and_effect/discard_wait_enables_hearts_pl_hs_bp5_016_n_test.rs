@@ -74,7 +74,11 @@ fn pl_hs_bp5_016_n_decline_without_waited_opponents_no_constant_heart06() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     let h06 = game
         .state
         .mods

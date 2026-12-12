@@ -108,19 +108,11 @@ const NICO: &str = "PL!-pb2-003-PP"; // 南ことり, BiBi
 /// Not μ's.
 const AZALEA: &str = "PL!S-bp5-012-N"; // 松浦果南
 
-fn fill_decks(game: &mut TestGame) {
-    let f = game.id("PL!-sd1-010-SD");
-    for _ in 0..12 {
-        game.state.player1.main_deck.cards.push(f);
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
-
 /// Stage `stage` members, reveal `revealed`, succeed the live, return 039's score.
 fn score_with(stage: &[&str], revealed: &[&str]) -> i16 {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
 
     let hikari = game.id(HIKARI);
     game.assert_card_identity(hikari, HIKARI);
@@ -128,7 +120,7 @@ fn score_with(stage: &[&str], revealed: &[&str]) -> i16 {
         game.state.player1.stage.stage[i] = game.id(c);
     }
     for c in revealed {
-        game.state.revealed_cards.push(game.id(c));
+        game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     game.state.player1.live_card_zone.cards.push(hikari);
 

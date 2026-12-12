@@ -1,20 +1,12 @@
 /// Q107 (黒澤ダイヤ) + Q156 (ダイスキだったらダイジョウブ！)
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..60 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 fn setup(game: &mut TestGame, dia: i16, daisuki: i16) {
     game.state.player1.stage.stage[2] = dia;
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.hand.cards.push(daisuki);
-    fill_decks(game);
+    append_decks_default_n(game, 60);
     game.give_energy(15);
     for _ in 0..5 {
         game.pass();

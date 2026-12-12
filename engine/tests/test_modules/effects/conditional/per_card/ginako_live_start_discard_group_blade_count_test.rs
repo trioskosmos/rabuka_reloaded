@@ -146,7 +146,11 @@ fn ginako_discard_non_ginako_gains_one_blade() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let blade = game.state.mods.get_blade_modifier(ginako);
     assert_eq!(blade, 1);
@@ -176,7 +180,11 @@ fn ginako_skip_cost_gains_zero_blades() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let blade = game.state.mods.get_blade_modifier(ginako);
     assert_eq!(blade, 0);
@@ -230,7 +238,11 @@ fn two_ginako_discard_one_gains_blade_on_self() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let blade1 = game.state.mods.get_blade_modifier(ginako1);
     let blade2 = game.state.mods.get_blade_modifier(ginako2);

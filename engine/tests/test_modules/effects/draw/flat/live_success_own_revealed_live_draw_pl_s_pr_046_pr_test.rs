@@ -71,7 +71,11 @@ fn fire_live_success(game: &mut TestGame, subject: i16) {
     );
     game.state.activating_card = Some(subject);
     game.state.process_pending_auto_abilities(&pid);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 #[test]

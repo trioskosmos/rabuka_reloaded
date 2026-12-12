@@ -210,7 +210,11 @@ fn both_seats_junk_members_are_evicted_and_never_reach_success_zone() {
     game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
     game.set_live_card(p1_junk);
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.current_phase,
         Phase::LiveCardSetSecondAttacker,
@@ -244,13 +248,21 @@ fn both_seats_junk_members_are_evicted_and_never_reach_success_zone() {
     );
 
     for _ in 0..10 {
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
         if game.state.current_phase == Phase::LiveVictoryDetermination {
             break;
         }
         game.pass();
     }
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     for (label, success) in [
         ("P1", &game.state.player1.success_live_card_zone.cards),

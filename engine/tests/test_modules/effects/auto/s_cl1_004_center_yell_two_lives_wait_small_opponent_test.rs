@@ -78,9 +78,9 @@ fn setup(game: &mut TestGame, area: MemberArea, lives_revealed: usize) -> (i16, 
     game.state.player2.stage.stage[0] = big;
     game.state.player2.stage.stage[1] = small;
 
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     for _ in 0..lives_revealed {
-        game.state.revealed_cards.push(live);
+        game.state.push_revealed_card(live, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     game.state.yell_occurred = true;
     game.state.current_phase = rabuka_engine::game_state::Phase::Main;

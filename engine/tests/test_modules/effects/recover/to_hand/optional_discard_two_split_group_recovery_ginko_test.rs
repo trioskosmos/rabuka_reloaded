@@ -71,7 +71,11 @@ fn ginko_member_recovery_forces_a_pick_and_is_not_skippable() {
     );
 
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(!game.has_pending_choice());
     let hand = &game.state.player1.hand.cards;

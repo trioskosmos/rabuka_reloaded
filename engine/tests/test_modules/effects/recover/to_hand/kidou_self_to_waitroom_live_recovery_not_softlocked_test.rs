@@ -2,14 +2,6 @@ use crate::helpers::*;
 use rabuka_engine::game::game_setup;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..10 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 /// Reproduce: play a kidou card to stage, check actions are not softlocked.
 /// The card PL!-sd1-005-SD (星空 凛) has a kidou ability:
 ///   Move this member from stage to discard: add 1 live card from discard to hand.
@@ -22,7 +14,7 @@ fn kidou_card_play_to_stage_not_softlocked() {
 
     game.state.player1.hand.cards.push(kidou_card);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
     game.give_energy(25);
 
     // Play the kidou card to stage
@@ -32,7 +24,11 @@ fn kidou_card_play_to_stage_not_softlocked() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Now check: generate actions. We should NOT be softlocked.
     let actions = game_setup::generate_possible_actions(&game.state);

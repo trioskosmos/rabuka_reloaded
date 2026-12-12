@@ -209,9 +209,17 @@ fn live_start_blade_expires_when_the_live_ends() {
     assert_eq!(blade(&w.game, w.liella_stage), 1, "precondition: blade is active");
 
     w.game.advance_to_phase(Phase::LiveVictoryDetermination);
-    w.game.drain_choices();
+    let drained = w.game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     w.game.advance_to_phase(Phase::Active);
-    w.game.drain_choices();
+    let drained = w.game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         blade(&w.game, w.liella_stage),

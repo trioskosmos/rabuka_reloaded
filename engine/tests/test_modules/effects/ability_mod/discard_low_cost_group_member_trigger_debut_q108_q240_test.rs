@@ -135,7 +135,11 @@ fn discard_low_cost_group_member_trigger_debut_center_gate_fails_in_waitroom_q10
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Sumire should be in discard (cost paid)
     assert!(
@@ -193,7 +197,11 @@ fn discard_low_cost_group_member_trigger_debut_center_gate_fails_for_all_kinako_
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
 
         assert!(
             game.state.player1.waitroom.cards.contains(&sumire),
@@ -253,7 +261,11 @@ fn discard_low_cost_group_member_trigger_debut_non_center_cost_card_reaches_wait
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.waitroom.cards.contains(&debut_card),

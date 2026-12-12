@@ -11,17 +11,6 @@ use rabuka_engine::core::card::{BaseHeart, HeartColor, HeartMap};
 use rabuka_engine::game_state::Phase;
 use rabuka_engine::turn::TurnEngine;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..40 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..40 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 /// Basic: Rina on stage, Ayumu under her → Ayumu's live_success ability text is stored.
 #[test]
 fn rina_gains_ability_from_under_member() {
@@ -36,7 +25,7 @@ fn rina_gains_ability_from_under_member() {
     game.state.player1.stage.stage = [rina, filler, -1];
     game.state.player1.stage.under_cards[0].push(ayumu);
 
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
     game.give_energy(5);
 
     game.pass();
@@ -89,7 +78,7 @@ fn rina_only_copies_live_success_not_constant() {
     game.state.player1.stage.stage = [rina, filler, -1];
     game.state.player1.stage.under_cards[0].push(karin);
 
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
     game.give_energy(5);
 
     game.pass();
@@ -137,7 +126,7 @@ fn rina_respects_cost_limit() {
     game.state.player1.stage.stage = [rina, filler, -1];
     game.state.player1.stage.under_cards[0].push(setsuna);
 
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
     game.give_energy(5);
 
     game.pass();
@@ -199,7 +188,7 @@ fn rina_gain_run(rina_on_stage: bool, ayumu_under_rina: bool) -> (TestGame, i16,
         game.state.player1.stage.under_cards[0].push(ayumu);
     }
 
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
     game.give_energy(5);
 
     game.advance_to_phase(Phase::Energy);
@@ -314,7 +303,7 @@ fn rina_copies_from_multiple_under_cards() {
     game.state.player1.stage.under_cards[0].push(ayumu);
     game.state.player1.stage.under_cards[0].push(shizuku);
 
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
     game.give_energy(5);
 
     game.pass();

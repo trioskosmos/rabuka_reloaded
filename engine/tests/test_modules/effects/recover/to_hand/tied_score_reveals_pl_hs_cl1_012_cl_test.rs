@@ -39,8 +39,8 @@ fn pl_hs_cl1_012_cl_tied_scores_retrieve_expensive_revealed_member_not_cheap_mem
     place_tied_live(&mut game, 2);
     let expensive = game.new_id("PL!HS-bp5-004-R");
     let cheap = game.new_id("PL!SP-PR-003-PR");
-    game.state.revealed_cards.push(expensive);
-    game.state.revealed_cards.push(cheap);
+    game.state.push_revealed_card(expensive, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(cheap, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     let live_id = game.id_ref("PL!HS-cl1-012-CL");
     fire_trigger(
         &mut game,
@@ -71,7 +71,7 @@ fn pl_hs_cl1_012_cl_unequal_scores_do_not_retrieve_revealed_member() {
     pl_hs_cl1_012_cl_setup_live(&mut game);
     place_tied_live(&mut game, 1);
     let expensive = game.new_id("PL!HS-bp5-004-R");
-    game.state.revealed_cards.push(expensive);
+    game.state.push_revealed_card(expensive, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     let live_id = game.id_ref("PL!HS-cl1-012-CL");
     fire_trigger(
         &mut game,

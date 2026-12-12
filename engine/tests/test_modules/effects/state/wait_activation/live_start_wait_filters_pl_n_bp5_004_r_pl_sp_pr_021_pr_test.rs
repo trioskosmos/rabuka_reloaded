@@ -102,7 +102,11 @@ fn pl_sp_pr_021_pr_below_five_hearts_no_opponent_wait() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_ne!(
         game.state.mods.get_orientation_modifier(opponent_member),
         Some("wait"),

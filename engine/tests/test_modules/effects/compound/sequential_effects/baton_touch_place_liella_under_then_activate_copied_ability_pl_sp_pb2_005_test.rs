@@ -8,14 +8,6 @@ use rabuka_engine::zones::MemberArea;
 ///
 /// ab#1 (常時): このメンバーは、このメンバーの下に置かれている『Liella!』の
 ///   メンバーカードが持つ起動能力をすべて得る。
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..10 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 /// ab#0: Baton touch 葉月恋 over a Liella! member → member is placed under.
 #[test]
 fn hazuki_baton_touch_places_liella_under() {
@@ -28,7 +20,7 @@ fn hazuki_baton_touch_places_liella_under() {
     game.state.player1.stage.stage[1] = liella_member;
     game.state.player1.hand.cards.push(hazuki);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
     game.give_energy(25);
 
     game.play_to_stage_baton(hazuki, MemberArea::Center);
@@ -36,7 +28,11 @@ fn hazuki_baton_touch_places_liella_under() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let under = game.state.player1.stage.get_under_cards(MemberArea::Center);
     assert!(
@@ -61,7 +57,7 @@ fn hazuki_baton_touch_non_liella_places_nothing() {
     game.state.player1.stage.stage[1] = non_liella;
     game.state.player1.hand.cards.push(hazuki);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
     game.give_energy(25);
 
     game.play_to_stage_baton(hazuki, MemberArea::Center);
@@ -69,7 +65,11 @@ fn hazuki_baton_touch_non_liella_places_nothing() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let under = game.state.player1.stage.get_under_cards(MemberArea::Center);
     assert!(
@@ -92,7 +92,7 @@ fn hazuki_full_workflow_gains_abilities_from_under() {
     game.state.player1.stage.stage[1] = liella_with_kidou;
     game.state.player1.hand.cards.push(hazuki);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
     game.give_energy(25);
 
     game.play_to_stage_baton(hazuki, MemberArea::Center);
@@ -100,7 +100,11 @@ fn hazuki_full_workflow_gains_abilities_from_under() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let under = game.state.player1.stage.get_under_cards(MemberArea::Center);
     assert!(
@@ -136,7 +140,7 @@ fn hazuki_activates_kidou_copied_from_under() {
     game.state.player1.stage.under_cards[1].push(liella_with_kidou);
     game.state.player1.hand.cards.push(filler);
     game.state.player1.waitroom.cards.push(live);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
     game.give_energy(5);
 
     // Force recalculate_constants so ab#1 copies the kidou ability
@@ -164,7 +168,11 @@ fn hazuki_activates_kidou_copied_from_under() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.waitroom.cards.contains(&hazuki),
@@ -236,7 +244,7 @@ fn hazuki_non_liella_under_no_abilities_gained() {
 
     game.state.player1.stage.stage[1] = hazuki;
     game.state.player1.stage.under_cards[1].push(non_liella);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
     game.give_energy(5);
 
     game.advance_to_phase(rabuka_engine::game_state::Phase::Energy);

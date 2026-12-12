@@ -154,7 +154,11 @@ fn serasu_edelnote_appears_fires_once() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.ability_queue.is_idle(),
@@ -207,7 +211,11 @@ fn serasu_edelnote_appears_with_non_edelnote_on_stage() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let a_waited =
         game.state.mods.orientation_modifiers.get(&p2_member_a) == Some(&CardOrientation::Wait);
@@ -250,7 +258,11 @@ fn hanaho_played_to_stage_no_baton_touch_does_not_trigger() {
 
     // follows is exactly what a wrong answer produces.
 
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
 
 
@@ -314,7 +326,11 @@ fn hanaho_baton_touch_triggers_activates_energy() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert!(
         game.state.player1.waitroom.cards.contains(&hanaho),
@@ -355,7 +371,11 @@ fn hanaho_baton_touch_low_cost_no_trigger() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let energy_after = game.state.player1.energy_zone.active_count();
     // low_cost = 4, hanaho = 9. Since cost < 4, the engine pays 0 (cost wraps).
@@ -389,7 +409,11 @@ fn hanaho_baton_touch_wrong_group_no_trigger() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let energy_after = game.state.player1.energy_zone.active_count();
     // wrong_group cost = 9, hanaho cost = 9, baton cost = 0
@@ -420,7 +444,11 @@ fn hanaho_baton_touch_triggers_exactly_once() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let energy_after = game.state.player1.energy_zone.active_count();
     // - If fires once:  -6 + 2 = -4
@@ -475,7 +503,11 @@ fn baton_touch_cleared_between_actions() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // Action 2: play a plain card to an empty area (no baton touch)
     game.add_to_hand(fresh_card);
@@ -484,7 +516,11 @@ fn baton_touch_cleared_between_actions() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // No stale baton touch state should leak into action 2
     let cost = game
@@ -552,7 +588,11 @@ fn serasu_double_trigger_regression() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.ability_queue.is_idle(),

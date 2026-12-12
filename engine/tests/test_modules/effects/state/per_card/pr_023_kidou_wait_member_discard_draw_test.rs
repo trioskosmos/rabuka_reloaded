@@ -144,7 +144,11 @@ fn kidou_is_refused_a_second_time_in_the_same_turn() {
         game.try_activate_ability_index(eri, 1).is_err(),
         "ターン1回 — the second activation must be refused, got Ok"
     );
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.assert_energy_untouched_after_refusal(energy_before, "起動 ターン1回");
     assert_eq!(
         game.state.player1.hand.cards.len(),

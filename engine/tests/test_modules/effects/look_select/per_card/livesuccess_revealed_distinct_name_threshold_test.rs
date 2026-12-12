@@ -39,9 +39,9 @@ fn stage_and_reveal(game: &mut TestGame, revealed: &[i16]) -> i16 {
     let keke = game.id(KEKE);
     game.assert_card_identity(keke, KEKE);
     game.state.player1.stage.stage[0] = keke;
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     for card in revealed {
-        game.state.revealed_cards.push(*card);
+        game.state.push_revealed_card(*card, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     keke
 }

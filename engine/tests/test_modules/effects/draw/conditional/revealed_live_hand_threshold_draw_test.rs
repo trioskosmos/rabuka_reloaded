@@ -54,7 +54,11 @@ fn revealed_live_above_hand_threshold_does_not_draw_again() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let hand = game.state.player1.hand.cards.as_slice();
     assert_eq!(hand.len(), 8, "only the selected live should enter hand");

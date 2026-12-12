@@ -73,7 +73,11 @@ fn chika_bp5_001_baton_touch_from_ability_member_no_draw() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(game.state.player1.stage.stage[1], chika, "Chika at Center");
     assert_eq!(
@@ -105,7 +109,11 @@ fn chika_bp5_001_normal_debut_no_draw() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(game.state.player1.stage.stage[1], chika, "Chika at Center");
     assert_eq!(

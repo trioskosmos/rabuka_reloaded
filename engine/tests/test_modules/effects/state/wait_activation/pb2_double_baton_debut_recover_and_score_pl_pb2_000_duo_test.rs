@@ -261,7 +261,7 @@ fn the_recovery_moves_a_mus_live_out_of_the_waitroom() {
     for _ in 0..4 {
         game.state.player1.hand.cards.push(filler);
     }
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 20);
 
     game.play_to_stage_double_baton(
         duo,
@@ -351,7 +351,7 @@ fn the_live_end_score_bonus_needs_a_cost_total_of_fifteen() {
     for _ in 0..4 {
         game.state.player1.hand.cards.push(filler);
     }
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 20);
 
     game.play_to_stage_double_baton(
         duo,
@@ -410,7 +410,7 @@ fn the_single_card_debut_also_recovers() {
     for _ in 0..4 {
         game.state.player1.hand.cards.push(filler);
     }
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 20);
 
     game.play_to_stage_double_baton(
         r,
@@ -429,11 +429,4 @@ fn the_single_card_debut_also_recovers() {
         game.state.player1.hand.cards.contains(&mus_live),
         "PL!-pb2-000-R carries the same 登場 text and the same parse, so the recovery runs"
     );
-}
-
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    for _ in 0..20 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
 }

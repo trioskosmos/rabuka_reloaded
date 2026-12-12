@@ -90,7 +90,11 @@ fn reveal_and_resolve(game: &mut TestGame, chisato: i16, pick: usize) -> bool {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     true
 }
 
@@ -221,7 +225,11 @@ fn reveal_hand_cost_total_turn1_blocks_second() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.mods.p1_constant_total_score_bonus,
         1,

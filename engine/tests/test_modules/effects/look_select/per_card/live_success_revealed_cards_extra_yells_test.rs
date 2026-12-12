@@ -12,7 +12,7 @@ fn setup_mirai(game: &mut TestGame, aqours_ids: &[i16]) {
         game.state.player1.main_deck.cards.push(filler);
     }
     for &id in aqours_ids {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     game.state.yell_occurred = true;
 }
@@ -156,7 +156,7 @@ fn mirai_ticket_use_limit_blocks_second_trigger() {
         "first trigger: card should move from revealed"
     );
 
-    game.state.revealed_cards.push(aq2);
+    game.state.push_revealed_card(aq2, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state.player1.waitroom.cards.push(aq2);
     game.state.yell_occurred = true;
     fire(&mut game);

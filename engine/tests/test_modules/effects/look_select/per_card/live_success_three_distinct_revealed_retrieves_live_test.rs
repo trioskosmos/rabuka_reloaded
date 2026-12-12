@@ -44,10 +44,10 @@ fn sp_bp4_006_live_success_with_three_distinct_liella_revealed_retrieves_liella_
     );
 
     for id in members {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     let liella_live = game.id(LIELLA_LIVE);
-    game.state.revealed_cards.push(liella_live);
+    game.state.push_revealed_card(liella_live, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     let hand_before = game.state.player1.hand.cards.len();
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");

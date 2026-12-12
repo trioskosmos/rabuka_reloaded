@@ -63,7 +63,11 @@ fn himeko_debut_repositions_opponent_member_and_koko_responds() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // 1) 姫芽's effect moved 可可 off P2-right…
     assert_ne!(
@@ -112,7 +116,11 @@ fn himeko_gate_blocked_no_reposition_no_koko_response() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    g.drain_choices();
+    let drained = g.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         g.state.player2.stage.stage[2], koko,

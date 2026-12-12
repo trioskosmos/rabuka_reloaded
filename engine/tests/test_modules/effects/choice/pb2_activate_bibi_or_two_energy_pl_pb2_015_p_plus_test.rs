@@ -41,14 +41,6 @@ const ENERGY: &str = "LL-E-001-SD";
 const FILLER: &str = "PL!-sd1-010-SD"; // 高坂穂乃果, μ's — a NON-BiBi own card
 const OPPONENT: &str = "PL!S-bp5-012-N";
 
-fn fill_decks(game: &mut TestGame) {
-    let f = game.id(FILLER);
-    for _ in 0..12 {
-        game.state.player1.main_deck.cards.push(f);
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
-
 /// Stage ERI, wait an opponent member (the trigger), and fire the 自動 with the
 /// choice pending. Three energy cards sit in the zone and none are active, so
 /// 「2枚」 is observable.
@@ -61,7 +53,7 @@ fn fill_decks(game: &mut TestGame) {
 fn fired_with_cause(bibi_cause: bool) -> TestGame {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
 
     let eri = game.id(ERI);
     game.assert_card_identity(eri, ERI);

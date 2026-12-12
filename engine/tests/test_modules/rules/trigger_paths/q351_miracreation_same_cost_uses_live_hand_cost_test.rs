@@ -29,20 +29,11 @@ const HIMEGYU: &str = "PL!HS-bp6-006-R＋";
 const OTHER2: &str = "PL!HS-PR-021-PR";
 /// `PL!HS-bp5-003-P` — cost 2 『みらくらぱーく！』 (q288's newcomer).
 const NEWCOMER2: &str = "PL!HS-bp5-003-P";
-const FILLER: &str = "PL!-sd1-010-SD";
-
-fn fill_decks(game: &mut TestGame) {
-    let f = game.new_id(FILLER);
-    for _ in 0..12 {
-        game.state.player1.main_deck.cards.push(f);
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
 
 fn setup() -> (TestGame, i16) {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     let live = game.id(MIRAKURI);
     game.assert_card_identity(live, MIRAKURI);
     game.state.player1.live_card_zone.cards.push(live);

@@ -71,7 +71,11 @@ fn own_effect_wait_of_cheap_opponent_after_debut_draws_one_q177() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     // Ab#1 draws 1 → hand goes from 1 to 2
     assert_eq!(
@@ -133,7 +137,11 @@ fn declined_unit_wait_cost_leaves_expensive_opponent_active_and_no_draw() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Member was NOT waited (cost wasn't paid)
     assert!(
@@ -224,7 +232,11 @@ fn declined_unit_wait_cost_with_empty_opponent_stage_draws_nothing() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.hand.cards.len(),

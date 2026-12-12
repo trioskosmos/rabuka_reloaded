@@ -19,11 +19,6 @@ use rabuka_engine::zones::MemberArea;
 
 const DECK_FILLER: &str = "PL!-sd1-010-SD";
 
-fn fill_decks_of(game: &mut TestGame) {
-    let filler = game.new_id(DECK_FILLER);
-    fill_decks(game, filler);
-}
-
 // ====================================================================
 // 桜坂しずく PL!N-sd2-003-SD2 (cost 9)
 // 「自分の成功ライブカード置き場に『虹ヶ咲』のカードがあるかぎり、
@@ -34,7 +29,8 @@ fn fill_decks_of(game: &mut TestGame) {
 fn shizuku_play_pays_full_cost_without_success_zone_card() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let shizuku = game.id("PL!N-sd2-003-SD2");
     game.add_to_hand(shizuku);
@@ -53,7 +49,8 @@ fn shizuku_play_pays_full_cost_without_success_zone_card() {
 fn shizuku_play_pays_minus_two_with_nijigasaki_live_in_success_zone() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let shizuku = game.id("PL!N-sd2-003-SD2");
     let niji_live = game.id("PL!N-sd1-025-SD");
@@ -78,7 +75,8 @@ fn shizuku_play_pays_minus_two_with_nijigasaki_live_in_success_zone() {
 fn shizuku_play_pays_full_cost_with_non_nijigasaki_live_in_success_zone() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let shizuku = game.id("PL!N-sd2-003-SD2");
     let aqours_live = game.id("PL!-sd1-020-SD");
@@ -110,7 +108,8 @@ fn shizuku_play_pays_full_cost_with_non_nijigasaki_live_in_success_zone() {
 fn rin_play_pays_full_cost_without_lilywhite_in_success_zone() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let rin = game.id("PL!-pb1-014-R");
     let aqours_live = game.id("PL!-sd1-020-SD");
@@ -135,7 +134,8 @@ fn rin_play_pays_full_cost_without_lilywhite_in_success_zone() {
 fn rin_play_pays_minus_two_with_lilywhite_live_in_success_zone() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let rin = game.id("PL!-pb1-014-R");
     let lilywhite_live = game.id("PL!-bp4-025-L");
@@ -165,7 +165,8 @@ fn rin_play_pays_minus_two_with_lilywhite_live_in_success_zone() {
 fn rin_staged_copy_does_not_stack_with_hand_copy_reduction() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let rin_hand = game.id("PL!-pb1-014-R");
     let rin_staged = game.new_id("PL!-pb1-014-R");
@@ -198,7 +199,8 @@ fn rin_staged_copy_does_not_stack_with_hand_copy_reduction() {
 fn emma_play_pays_full_cost_with_wait_non_nijigasaki_member() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let emma = game.id("PL!N-pb1-008-R");
     // A WAIT-state member that is NOT 『虹ヶ咲』 (嵐千砂都, Liella!, cost 2):
@@ -224,7 +226,8 @@ fn emma_play_pays_full_cost_with_wait_non_nijigasaki_member() {
 fn emma_play_pays_minus_two_with_wait_nijigasaki_member() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let emma = game.id("PL!N-pb1-008-R");
     // 桜坂しずく (虹ヶ咲) in wait state satisfies the condition.
@@ -253,7 +256,8 @@ fn emma_play_pays_minus_two_with_wait_nijigasaki_member() {
 fn kinako_play_pays_full_cost_without_moved_liella() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let kinako = game.id("PL!SP-bp5-017-N");
     let liella = game.new_id("PL!SP-sd1-002-SD");
@@ -274,7 +278,8 @@ fn kinako_play_pays_full_cost_without_moved_liella() {
 fn kinako_play_pays_minus_two_with_moved_liella() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let kinako = game.id("PL!SP-bp5-017-N");
     let liella = game.new_id("PL!SP-sd1-002-SD");
@@ -297,7 +302,8 @@ fn kinako_play_pays_minus_two_with_moved_liella() {
 fn kinako_play_pays_full_cost_with_only_non_liella_moved() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks_of(&mut game);
+    let filler = game.new_id(DECK_FILLER);
+    fill_decks_n(&mut game, filler, 30);
 
     let kinako = game.id("PL!SP-bp5-017-N");
     let outsider = game.new_id("PL!N-bp1-002-P"); // Nijigasaki member, not Liella!

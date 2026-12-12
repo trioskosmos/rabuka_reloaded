@@ -72,7 +72,7 @@ fn extra_yell_draws(revealed: &[(&str, usize)]) -> usize {
     for (card_no, count) in revealed {
         let id = game.id(card_no);
         for _ in 0..*count {
-            game.state.revealed_cards.push(id);
+            game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         }
     }
     game.state.yell_occurred = true;

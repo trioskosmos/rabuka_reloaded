@@ -25,7 +25,7 @@ fn surplus_heart01_draw_live_resolves_out_of_live_card_zone() {
     let m_copy2 = game.new_id("PL!-sd1-001-SD");
     let m_copy3 = game.new_id("PL!-sd1-001-SD");
     game.state.player1.stage.stage = [m, m_copy2, m_copy3];
-    fill_decks(&mut game, fid);
+    append_decks_n(&mut game, fid, 20);
     game.state.player1.hand.cards.push(live);
 
     advance_to_live_card_set_p1(&mut game);
@@ -56,7 +56,7 @@ fn surplus_heart01_draw_live_leaves_no_choice_with_hasunosora_stage() {
     let hasu_copy2 = game.new_id("PL!HS-bp1-001-R");
     let hasu_copy3 = game.new_id("PL!HS-bp1-001-R");
     game.state.player1.stage.stage = [hasu, hasu_copy2, hasu_copy3];
-    fill_decks(&mut game, fid);
+    append_decks_n(&mut game, fid, 20);
     game.state.player1.hand.cards.push(live);
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(live);
@@ -87,12 +87,5 @@ fn surplus_heart01_draw_live_leaves_no_choice_with_empty_decks() {
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     for _ in 0..5 {
         game.pass();
-    }
-}
-
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    for _ in 0..20 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
     }
 }

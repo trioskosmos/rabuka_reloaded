@@ -231,7 +231,11 @@ fn bp4_003_kidou_sends_self_to_waitroom_and_recovers_one_live() {
     game.state.player1.waitroom.cards.push(live);
 
     game.activate_ability(me);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert!(game.state.player1.waitroom.cards.contains(&me), "self goes to waitroom");
     assert!(!game.state.player1.stage.stage.contains(&me), "self leaves the stage");
     assert!(game.state.player1.hand.cards.contains(&live), "one live recovered to hand");
@@ -245,7 +249,7 @@ fn pr023_yell_with_three_same_group_members_grants_heart01_and_heart04() {
         game.assert_card_identity(me, PR023);
         game.state.player1.stage.stage = [-1, me, -1];
         for _ in 0..if three { 3 } else { 2 } {
-            game.state.revealed_cards.push(game.new_id("PL!N-bp1-018-N"));
+            game.state.push_revealed_card(game.new_id("PL!N-bp1-018-N"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         }
 
         fire_trigger(&mut game, me, AbilityTrigger::Auto, "自動");
@@ -312,8 +316,8 @@ fn pr027_live_success_takes_a_cost_two_member_from_yell_reveal() {
     game.state.player1.hand.cards.push(game.new_id("PL!-sd1-010-SD"));
     let target = game.new_id("PL!-PR-001-PR"); // cost 4 — NOT cost≤2
     let cheap = game.new_id("PL!-sd1-002-SD"); // cost 2 — qualifies
-    game.state.revealed_cards.push(target);
-    game.state.revealed_cards.push(cheap);
+    game.state.push_revealed_card(target, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(cheap, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
     let mut guard = 0;

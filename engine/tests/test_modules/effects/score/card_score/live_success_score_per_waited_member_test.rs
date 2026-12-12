@@ -44,7 +44,11 @@ fn live_success_score_counts_waited_members_but_not_active_members() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let score = game.state.mods.get_score_modifier(live);
     assert_eq!(
@@ -89,7 +93,11 @@ fn live_success_waited_member_bonus_reaches_performance_score_and_success_zone()
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // FirstAttackerPerformance → SecondAttackerPerformance → victory phase
     game.pass();
@@ -100,7 +108,11 @@ fn live_success_waited_member_bonus_reaches_performance_score_and_success_zone()
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // The bonus feeds the performance total and the board resets when the
     // turn rolls over, so the durable observable is the player-facing

@@ -9,7 +9,7 @@ fn hs_cl1_009_live_success_hasunosora_cost_four_recovers_revealed_member() {
     let target = game.id("PL!HS-bp1-012-PR"); // 乙宗 梢, cost 4 (lower boundary)
 
     game.state.player1.live_card_zone.cards.push(live);
-    game.state.revealed_cards.push(target);
+    game.state.push_revealed_card(target, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     // Single valid candidate auto-resolves — no selection prompt.
@@ -32,7 +32,7 @@ fn hs_cl1_009_live_success_hasunosora_cost_nine_recovers_revealed_member() {
     let target = game.id("PL!HS-pb1-015-R"); // セラス, cost 9 (upper boundary)
 
     game.state.player1.live_card_zone.cards.push(live);
-    game.state.revealed_cards.push(target);
+    game.state.push_revealed_card(target, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     // Single valid candidate auto-resolves — no selection prompt.
@@ -55,7 +55,7 @@ fn hs_cl1_009_live_success_cost_ten_no_prompt_or_recovery() {
     let outside = game.id("PL!HS-PR-005-PR"); // 大沢瑠璃乃, cost 10 (> 9)
 
     game.state.player1.live_card_zone.cards.push(live);
-    game.state.revealed_cards.push(outside);
+    game.state.push_revealed_card(outside, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     assert!(
@@ -77,7 +77,7 @@ fn hs_cl1_009_live_success_wrong_group_cost_four_no_prompt() {
     let mus = game.new_id("PL!-sd1-010-SD");
 
     game.state.player1.live_card_zone.cards.push(live);
-    game.state.revealed_cards.push(mus);
+    game.state.push_revealed_card(mus, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     assert!(
@@ -94,7 +94,7 @@ fn hs_bp6_032_live_success_cost_four_recovers_revealed_member() {
     let target = game.id("PL!HS-bp1-009-R"); // 安養寺 姫芽, cost 4 (== boundary)
 
     game.state.player1.live_card_zone.cards.push(live);
-    game.state.revealed_cards.push(target);
+    game.state.push_revealed_card(target, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     // Single valid candidate auto-resolves — no selection prompt.
@@ -117,7 +117,7 @@ fn hs_bp6_032_live_success_cost_above_four_no_prompt() {
     let expensive = game.id("PL!HS-bp5-001-P"); // 日野下花帆, cost 11
 
     game.state.player1.live_card_zone.cards.push(live);
-    game.state.revealed_cards.push(expensive);
+    game.state.push_revealed_card(expensive, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     assert!(

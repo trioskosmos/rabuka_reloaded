@@ -104,7 +104,7 @@ fn love_u_q192_recolored_all_blade_does_not_score() {
     }
     game.state.player1.stage_hearts = Some(stage_hearts);
     game.state.player1.live_card_zone.cards.push(love_u);
-    game.state.revealed_cards.push(b_all);
+    game.state.push_revealed_card(b_all, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state
         .mods
         .set_blade_type_modifier(b_all, BladeColor::Purple);

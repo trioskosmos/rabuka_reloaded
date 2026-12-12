@@ -45,24 +45,15 @@ const MUS_A: &str = "PL!-pb1-029-SRL"; // 知らないLove
 const MUS_B: &str = "PL!-bp4-025-SRL"; // 微熱からMystery
 /// Not μ's: an Aqours live, `series=ラブライブ！サンシャイン!!`.
 const NON_MUS: &str = "PL!S-bp2-019-L"; // WATER BLUE NEW WORLD
-const FILLER: &str = "PL!-sd1-010-SD";
 /// Blade high enough that the +10 is visible.
 const BASE_BLADE: u8 = 30;
-
-fn fill_decks(game: &mut TestGame) {
-    let f = game.id(FILLER);
-    for _ in 0..12 {
-        game.state.player1.main_deck.cards.push(f);
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
 
 /// Load `zone` into our success live zone, run ライブ開始時, then a cheer check.
 /// Returns the number of cards the cheer requires the player to reveal.
 fn cheer_checks_with(zone: &[&str]) -> u8 {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     for c in zone {
         game.state
             .player1
@@ -157,7 +148,7 @@ fn q325_no_blade_holders_on_stage_still_gets_the_ten_yell_cards() {
 fn cheer_checks_with_board(zone: &[&str], members: &[&str], wait_all: bool) -> u8 {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     for c in zone {
         game.state.player1.success_live_card_zone.add_card(game.id(c));
     }
@@ -243,7 +234,7 @@ fn an_empty_zone_leaves_the_cheer_unmodified() {
 fn the_opponents_success_zone_does_not_count() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
     let hikari = game.id(HIKARI);
     game.state.player1.hand.cards.push(hikari);
     for c in [MUS_A, MUS_B] {

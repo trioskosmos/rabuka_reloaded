@@ -60,7 +60,11 @@ fn fire_live_success(game: &mut TestGame) -> (i16, i16) {
     );
     TurnEngine::trigger_live_success_abilities(&mut game.state, "p1");
     game.state.process_pending_auto_abilities("p1");
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility" | "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     // The live card was only a window prop; drop it so a later real live in the
     // step-through below cannot re-fire this very trigger and reset the flag.
     game.state.player1.live_card_zone.cards.clear();
@@ -84,11 +88,19 @@ fn step_to_active_for(game: &mut TestGame, pid: &rabuka_engine::player::PlayerId
         if game.state.current_phase == Phase::Active
             && game.state.active_player().id == *pid
         {
-            game.drain_choices();
+            let drained = game.drain_choices();
+            assert!(
+                drained.is_empty(),
+                "expected no pending prompts, got {drained:?}"
+            );
             return;
         }
         game.pass();
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
     }
 }
 
@@ -137,7 +149,11 @@ fn waited_opponent_skips_its_next_active_phase_then_wakes() {
          own owner's active phase"
     );
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.mods.get_orientation_modifier(opponent_member),
         Some("wait"),
@@ -152,7 +168,11 @@ fn waited_opponent_skips_its_next_active_phase_then_wakes() {
     // The active phase AFTER the missed one: restriction over, member wakes.
     step_to_active_for(&mut game, &p2);
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.mods.get_orientation_modifier(opponent_member),
         Some("active"),

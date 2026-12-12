@@ -49,7 +49,11 @@ fn setup_and_trigger_himeno(game: &mut TestGame, center: i16, right: i16) {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 /// No matching character on stage → ability must NOT fire.
@@ -193,7 +197,11 @@ fn finish_live_setup(game: &mut TestGame) {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 }
 
 /// Helper: place characters on stage, set up live card, advance to live start.

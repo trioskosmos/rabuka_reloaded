@@ -18,9 +18,9 @@ fn pl_s_bp5_019_l_two_own_success_cards_retrieve_two_revealed_members() {
     }
     let m1 = game.new_id("PL!N-sd1-006-P");
     let m2 = game.new_id("PL!N-bp1-009-R");
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(m1);
-    game.state.revealed_cards.push(m2);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(m1, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+    game.state.push_revealed_card(m2, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     assert!(
         game.has_pending_choice(),
@@ -99,7 +99,7 @@ fn pl_s_bp5_019_l_zero_or_one_success_card_does_not_retrieve() {
                 .cards
                 .push(game.new_id("PL!-sd1-019-SD"));
         }
-        game.state.revealed_cards.push(member);
+        game.state.push_revealed_card(member, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
 
         fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
 

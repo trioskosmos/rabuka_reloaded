@@ -56,7 +56,11 @@ fn walk_live_success_resolution(game: &mut TestGame, dododo: i16, expect_success
         );
     }
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 fn zone_state(game: &TestGame) -> (usize, u8, usize) {

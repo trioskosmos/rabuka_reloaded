@@ -116,6 +116,10 @@ fn live_success_yell_reveal_live_to_deck_bottom() {
             .resolved_abilities()
             .find(|a| a.triggers.as_deref() == Some("ライブ成功時"))
             .expect("PL!S-bp2-021-L should have LiveSuccess");
+        // Owned copies: the push_revealed_card loop below needs &mut state,
+        // which conflicts with the `card`/`ab` borrows (T7 door migration).
+        let card_no_owned = card.card_no.to_string();
+        let ab_full_text_owned = ab.full_text.to_string();
         let pid = game.state.player1.id.clone();
         // Simulate success: push live to success zone and fire
         if !game.state.player1.success_live_card_zone.cards.contains(&live) {
@@ -125,13 +129,16 @@ fn live_success_yell_reveal_live_to_deck_bottom() {
         // The snapshot's yell already has the live, and revealed_cards should still contain it if LiveSuccess triggered via performance;
         // for manual trigger, we need to ensure revealed_cards is set from the snapshot's yell.
         if game.state.revealed_cards.is_empty() {
-            game.state.revealed_cards = snap.yell_cards.iter().map(|yc| yc.card_id).collect();
+            let yell_ids: Vec<i16> = snap.yell_cards.iter().map(|yc| yc.card_id).collect();
+            for cid in yell_ids {
+                game.state.push_revealed_card(cid, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
+            }
         }
         game.state.trigger_auto_ability(
-            format!("{}_{}", card.card_no, ab.full_text),
+            format!("{}_{}", card_no_owned, ab_full_text_owned),
             rabuka_engine::core::types::AbilityTrigger::LiveSuccess,
             pid.clone(),
-            Some(card.card_no.to_string()),
+            Some(card_no_owned.clone()),
             Some(live),
             None,
             None,

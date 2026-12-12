@@ -125,7 +125,11 @@ fn debut_from_hand_waits_low_blade_opponent_member() {
     }
     game.give_energy(15);
     game.play_to_stage(maki, MemberArea::Center);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(low),

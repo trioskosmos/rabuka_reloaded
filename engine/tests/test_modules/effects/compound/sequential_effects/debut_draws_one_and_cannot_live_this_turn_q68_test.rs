@@ -31,7 +31,11 @@ fn tote_mari_q68_debut_draws_and_sets_cannot_live() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Hand: 3 initial - 1 played + 1 drawn = 3
     assert_eq!(game.state.player1.hand.cards.len(), 3, "Debut drew 1 card");
@@ -71,7 +75,11 @@ fn tote_mari_q68_can_still_set_live_card() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Now advance to live phase — by NAME. A 5-pass walk means "roughly the
     // live", and Q68 is precisely about which phase this turn can still reach.
@@ -123,7 +131,11 @@ fn tote_mari_q68_live_performance_discards_live_card() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Advance to LiveCardSetFirstAttacker (P1's turn to set live cards).
     // Each pass() advances ONE phase without settle: Main→Active→Energy→Draw→Main→LiveCardSetFirstAttacker

@@ -13,8 +13,8 @@ fn pl_sp_bp7_023_l_selected_revealed_liella_card_increases_deck_count() {
     game.add_to_hand(live);
     game.set_live_card(live);
     let liella_card = game.new_id("PL!SP-bp1-026-L");
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(liella_card);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(liella_card, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     let deck_before = game.state.player1.main_deck.cards.len();
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");
     let mut guard = 0;
@@ -42,8 +42,8 @@ fn pl_sp_bp7_023_l_non_liella_reveal_is_a_noop() {
     let live = game.id("PL!SP-bp7-023-L");
     game.add_to_hand(live);
     game.set_live_card(live);
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(game.new_id("PL!-sd1-010-SD"));
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(game.new_id("PL!-sd1-010-SD"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     let deck_before = game.state.player1.main_deck.cards.len();
 
     fire_trigger(&mut game, live, AbilityTrigger::LiveSuccess, "ライブ成功時");

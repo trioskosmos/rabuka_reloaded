@@ -58,7 +58,11 @@ fn trigger_mei_live_success(game: &mut TestGame, mei: i16) {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 fn trigger_mei_energy_activation(game: &mut TestGame, mei: i16) {
@@ -85,7 +89,11 @@ fn trigger_mei_energy_activation(game: &mut TestGame, mei: i16) {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 // ====================================================================

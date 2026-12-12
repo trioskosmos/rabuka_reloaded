@@ -12,14 +12,6 @@ use crate::helpers::*;
 use rabuka_engine::turn::TurnEngine;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..20 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 fn advance_to_live_start(game: &mut TestGame, live_card: i16) {
     game.add_to_hand(live_card);
     for _ in 0..5 {
@@ -42,7 +34,7 @@ fn advance_to_live_start(game: &mut TestGame, live_card: i16) {
 fn setup_aspire_game() -> TestGame {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 20);
     game.give_energy(10);
     game
 }
@@ -532,7 +524,11 @@ fn fuyumari_real_play_to_stage_triggers_appearance() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Fuyumari should be on P1 stage
     assert_eq!(
@@ -589,7 +585,11 @@ fn fuyumari_p2_play_to_stage_triggers_appearance() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
         let phase = game.state.current_phase.to_string();
         let active = game.state.active_player().id.clone();
         let p2 = game.state.player2.id.clone();
@@ -614,7 +614,11 @@ fn fuyumari_p2_play_to_stage_triggers_appearance() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let ori = game.state.mods.get_orientation_modifier(target);
     assert_eq!(
@@ -653,7 +657,11 @@ fn fuyumari_baton_touch_triggers_area_move() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Fuyumari should be on stage at Center
     assert_eq!(
@@ -709,7 +717,11 @@ fn fuyumari_baton_touch_left_to_center_triggers() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let ori = game.state.mods.get_orientation_modifier(target);
     assert_eq!(

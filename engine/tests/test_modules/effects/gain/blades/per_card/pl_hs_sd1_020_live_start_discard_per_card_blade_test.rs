@@ -99,7 +99,11 @@ fn discarding_two_members_gives_the_stage_member_two_blades() {
     );
     // Take the first two hand cards; the third stays in hand.
     game.select_indices(&[0, 1]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.waitroom.cards.len(),
@@ -132,7 +136,11 @@ fn discarding_one_member_gives_exactly_one_blade() {
     let (mut game, live, member, _hand) = fired(3);
 
     game.select_indices(&[1]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.waitroom.cards.len(),
@@ -157,7 +165,11 @@ fn declining_the_optional_cost_grants_no_blades() {
 
     assert!(game.has_pending_choice(), "the optional cost must be offered");
     game.select_indices(&[]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.waitroom.cards.is_empty(),
@@ -170,6 +182,44 @@ fn declining_the_optional_cost_grants_no_blades() {
         "no card discarded this way → no blade on the stage member"
     );
     assert_eq!(blade_of(&game, live), 0, "and none on the live card either");
+}
+
+/// With TWO eligible stage members the blade recipient must be
+/// CHOSEN (pending SelectCard), not silently truncated to the first
+/// candidate: discarding two gives the CHOSEN member two blades and
+/// the other none. (target.rs: a singular member recipient on a
+/// non-member source offers the choice even though the parsed
+/// effect is per_unit + target:self.)
+#[test]
+fn two_stage_members_blade_recipient_is_chosen() {
+    let (mut game, _live, member, _hand) = fired(3);
+    // Second eligible Hasunosora stage member, left slot.
+    let other = game.id("PL!HS-sd1-003-SD");
+    game.state.player1.stage.stage[0] = other;
+
+    game.select_indices(&[0, 1]);
+    assert!(
+        game.has_pending_choice(),
+        "blade recipient choice must appear with 2 candidates; got {:?}",
+        game.pending_choice_summary()
+    );
+    // Drain answers the blade choice with its first option (left).
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
+
+    assert_eq!(
+        blade_of(&game, other),
+        2,
+        "chosen left member receives both blades"
+    );
+    assert_eq!(
+        blade_of(&game, member),
+        0,
+        "unchosen center member receives none"
+    );
 }
 
 /// With an empty hand the cost cannot be paid, so nothing happens and no prompt

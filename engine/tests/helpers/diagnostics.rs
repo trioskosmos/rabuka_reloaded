@@ -3,15 +3,6 @@ use rabuka_engine::ability::types::AbilityTraceNode;
 
 use super::TestGame;
 
-#[allow(dead_code)]
-pub fn count_debug_trace(game: &TestGame, needle: &str) -> usize {
-    game.state
-        .debug_trace
-        .iter()
-        .filter(|e| e.contains(needle))
-        .count()
-}
-
 pub fn ability_verdicts(game: &mut TestGame, player: &str) -> String {
     use rabuka_engine::ability::debug::set_debug;
     use rabuka_engine::ability::log::{clear_verdicts, drain_verdicts, AbilityLogItem};
@@ -117,6 +108,9 @@ impl Drop for TestGame {
     }
 }
 
+// On-demand debug dumpers (structured/rule log, hand/discard views): kept
+// for interactive debugging sessions even though no test calls them today
+// (T12 narrowed the former file-wide allow to this impl only).
 #[allow(dead_code)]
 impl TestGame {
     pub fn dump_structured_log(&self) {

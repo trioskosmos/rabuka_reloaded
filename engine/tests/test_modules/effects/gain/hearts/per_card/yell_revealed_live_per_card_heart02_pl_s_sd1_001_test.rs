@@ -62,7 +62,7 @@ fn board() -> (TestGame, i16) {
 fn reveal_lives(game: &mut TestGame, count: usize) {
     let live = game.id(LIVE);
     for _ in 0..count {
-        game.state.revealed_cards.push(live);
+        game.state.push_revealed_card(live, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 }
 
@@ -147,7 +147,7 @@ fn a_revealed_member_card_is_not_counted() {
     let (mut game, chika) = board();
     let member = game.id(FILLER);
     for _ in 0..5 {
-        game.state.revealed_cards.push(member);
+        game.state.push_revealed_card(member, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     trigger_auto(&mut game, chika);
     assert_eq!(
@@ -164,10 +164,10 @@ fn a_mixed_reveal_counts_only_the_live_cards() {
     let live = game.id(LIVE);
     let member = game.id(FILLER);
     for _ in 0..3 {
-        game.state.revealed_cards.push(member);
+        game.state.push_revealed_card(member, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     for _ in 0..2 {
-        game.state.revealed_cards.push(live);
+        game.state.push_revealed_card(live, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     trigger_auto(&mut game, chika);
     assert_eq!(

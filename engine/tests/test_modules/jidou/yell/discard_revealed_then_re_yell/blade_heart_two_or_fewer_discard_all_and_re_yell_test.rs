@@ -6,14 +6,6 @@
 /// @covers PL!S-bp3-020 trigger = 自動
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..60 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 fn advance_to_p1_performance(game: &mut TestGame, daisuki: i16) {
     game.state.player1.hand.cards.push(daisuki);
     for _ in 0..5 {
@@ -31,7 +23,7 @@ fn condition_0_revealed_no_trigger() {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let daisuki = game.id("PL!S-bp3-020-L");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
     advance_to_p1_performance(&mut game, daisuki);
     assert!(!game.has_pending_choice(), "0 revealed → no trigger");
@@ -44,7 +36,7 @@ fn condition_1_revealed_triggers() {
     let mut game = TestGame::new(db);
     let daisuki = game.id("PL!S-bp3-020-L");
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
     advance_to_p1_performance(&mut game, daisuki);
     assert_eq!(game.state.initial_yell_revealed_cards.len(), 1);
@@ -62,7 +54,7 @@ fn condition_5_revealed_all_blade_heart_no_trigger() {
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[2] = m3;
     game.state.mods.add_blade_modifier(m3, 2);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
     advance_to_p1_performance(&mut game, daisuki);
     assert_eq!(game.state.initial_yell_revealed_cards.len(), 5);
@@ -96,7 +88,7 @@ fn blade_heart_2_triggers_discard() {
     let daisuki = game.id("PL!S-bp3-020-L");
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
     advance_to_p1_performance(&mut game, daisuki);
     assert_eq!(game.state.initial_yell_revealed_cards.len(), 2);
@@ -112,7 +104,7 @@ fn blade_heart_3_blocks_entire_ability() {
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[2] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
     advance_to_p1_performance(&mut game, daisuki);
     assert_eq!(game.state.initial_yell_revealed_cards.len(), 3);
@@ -127,7 +119,7 @@ fn discard_accept_then_re_yells() {
     let daisuki = game.id("PL!S-bp3-020-L");
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
 
     let deck_before = game.state.player1.main_deck.cards.len();
@@ -165,7 +157,7 @@ fn discard_skip_no_re_yell() {
     let daisuki = game.id("PL!S-bp3-020-L");
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
 
     advance_to_p1_performance(&mut game, daisuki);
@@ -183,7 +175,7 @@ fn full_flow_accept_discard_and_re_yell() {
     let daisuki = game.id("PL!S-bp3-020-L");
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
 
     let deck_before = game.state.player1.main_deck.cards.len();
@@ -215,7 +207,7 @@ fn once_per_turn_does_not_trigger_again_same_turn() {
     let daisuki = game.id("PL!S-bp3-020-L");
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
 
     advance_to_p1_performance(&mut game, daisuki);
@@ -258,7 +250,7 @@ fn with_dia_only_dia_triggers() {
     game.state.player1.stage.stage[0] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.stage.stage[1] = game.new_id("PL!-sd1-010-SD");
     game.state.player1.hand.cards.push(daisuki);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 60);
     game.give_energy(15);
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
     game.set_live_card(daisuki);

@@ -88,7 +88,11 @@ fn kanon_select_liella_cost4_keep_in_hand() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectTarget")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     assert!(
         game.state.player1.hand.cards.contains(&liella),
         "Liella! in hand"
@@ -155,7 +159,11 @@ fn kanon_skip_cost_effect_not_executed() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     assert!(
         !game.state.player1.hand.cards.contains(&liella),
         "not in hand"
@@ -177,7 +185,11 @@ fn kanon_no_matching_cards_discard_all() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectTarget")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     assert!(
         game.state.player1.waitroom.cards.contains(&filler),
         "discarded"
@@ -202,7 +214,11 @@ fn kanon_cost_above_4_rejected() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectTarget")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     // Cost-11 Kanon copy is Liella! but above the cost≤4 filter → rejected,
     // so nothing was selected and both looked_at cards end up discarded.
     assert!(
@@ -229,7 +245,11 @@ fn kanon_non_liella_cost4_rejected() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectTarget")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     // μ's member fails the 『Liella!』 group filter → rejected and discarded.
     assert!(
         !game.state.player1.hand.cards.contains(&non_liella),
@@ -257,7 +277,11 @@ fn kanon_max_1_enforced() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectTarget")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     // Only 1 of the 2 Liella! cards should be in hand (max=1)
     let hand_count = game
         .state

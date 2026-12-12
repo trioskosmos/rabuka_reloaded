@@ -120,6 +120,12 @@ pub fn load_real_database() -> Arc<CardDatabase> {
 }
 
 pub fn card_id(db: &CardDatabase, card_no: &str) -> i16 {
+    // Fuzzy rarity fallback (`get_card_id`) is INTENTIONAL here: much of
+    // the suite stages prints by base number or deliberately unrecognized
+    // literals (type-filter characterization). An exact-print panic here
+    // was tried in Batch D4 and broke 156 tests the same day — reverted.
+    // Typo safety for CONFUSABLE prints comes from `assert_card_identity`
+    // pins at the staging sites instead (TECH_DEBT T4).
     db.get_card_id(card_no)
         .unwrap_or_else(|| panic!("Card {card_no} not found in database"))
 }
@@ -127,34 +133,6 @@ pub fn card_id(db: &CardDatabase, card_no: &str) -> i16 {
 pub fn push_energy_zone_change(game: &mut TestGame, player: &str) {
     game.state
         .push_movement_event(-1, "energy_zone", "energy_deck", None, player, true);
-}
-
-/// Find the ability a `fire_trigger` call names.
-///
-/// Exact printed-trigger match first (`triggers == "登場"`), then a
-/// trigger-MASK fallback: combined printed strings ("登場/ライブ成功時") carry
-/// several triggers in ONE ability, and the engine's own
-/// `ability_matches_trigger` dispatches on the parsed mask, not the raw
-/// string — a helper that only exact-matches can never fire those abilities
-/// (idx 679 LL-bp8-001-R＋ ab#0 was unreachable from tests for exactly this).
-fn find_firable_ability(
-    card: &rabuka_engine::card::Card,
-    trigger: rabuka_engine::core::types::AbilityTrigger,
-    trig: &str,
-) -> Option<rabuka_engine::Arc<rabuka_engine::card::Ability>> {
-    use rabuka_engine::core::types::AbilityTrigger as T;
-    use rabuka_engine::triggers::TriggerKind;
-    let kind = match trigger {
-        T::Activation => TriggerKind::Activation,
-        T::Debut => TriggerKind::Debut,
-        T::LiveStart => TriggerKind::LiveStart,
-        T::LiveSuccess => TriggerKind::LiveSuccess,
-        T::Constant => TriggerKind::Constant,
-        T::Auto => TriggerKind::Auto,
-    };
-    card.resolved_abilities()
-        .find(|a| a.triggers.as_deref() == Some(trig))
-        .or_else(|| card.resolved_abilities().find(|a| a.has_trigger(kind)))
 }
 
 pub fn fire_trigger(
@@ -296,7 +274,6 @@ pub struct TestGame {
     _alloc_guard: Option<rabuka_engine::alloc_counter::AllocGuard>,
 }
 
-#[allow(dead_code)]
 impl TestGame {
     pub fn new(db: Arc<CardDatabase>) -> Self {
         let mut p1 = Player::new("p1".into(), "Player 1".into(), true);
@@ -704,9 +681,15 @@ impl TestGame {
 }
 
 pub fn fill_decks(game: &mut TestGame, filler: i16) {
+    fill_decks_n(game, filler, 30);
+}
+
+/// Clear both main decks, then put `n` copies of `filler` in each (T5:
+/// count-parameterised form of the hoisted local `fill_decks` variants).
+pub fn fill_decks_n(game: &mut TestGame, filler: i16, n: usize) {
     game.state.player1.main_deck.cards.clear();
     game.state.player2.main_deck.cards.clear();
-    for _ in 0..30 {
+    for _ in 0..n {
         game.state.player1.main_deck.cards.push(filler);
         game.state.player2.main_deck.cards.push(filler);
     }
@@ -715,12 +698,39 @@ pub fn fill_decks(game: &mut TestGame, filler: i16) {
 /// The suite's most common deck setup: 40 copies of the standard filler in
 /// each main deck. Hoisted from 11 identical local `fill_decks(game)` helpers.
 pub fn fill_decks_default(game: &mut TestGame) {
+    fill_decks_default_n(game, 40);
+}
+
+/// [`fill_decks_n`] with the standard filler (`PL!-sd1-010-SD`, shared id).
+pub fn fill_decks_default_n(game: &mut TestGame, n: usize) {
     let filler = game.id("PL!-sd1-010-SD");
-    game.state.player1.main_deck.cards.clear();
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..40 {
+    fill_decks_n(game, filler, n);
+}
+
+/// Append `n` copies of `filler` to each main deck WITHOUT clearing (the
+/// pre-T5 local variants relied on the decks' current contents, e.g.
+/// staged deck-top cards staying under the filler).
+pub fn append_decks_n(game: &mut TestGame, filler: i16, n: usize) {
+    for _ in 0..n {
         game.state.player1.main_deck.cards.push(filler);
         game.state.player2.main_deck.cards.push(filler);
+    }
+}
+
+/// [`append_decks_n`] with the standard filler (shared id).
+pub fn append_decks_default_n(game: &mut TestGame, n: usize) {
+    let filler = game.id("PL!-sd1-010-SD");
+    append_decks_n(game, filler, n);
+}
+
+/// Append `n` FRESH instances (one `new_id` per push, both decks) without
+/// clearing — for tests that need distinct filler instances per slot.
+pub fn append_decks_new_ids_n(game: &mut TestGame, card_no: &str, n: usize) {
+    for _ in 0..n {
+        let f = game.new_id(card_no);
+        game.state.player1.main_deck.cards.push(f);
+        let f = game.new_id(card_no);
+        game.state.player2.main_deck.cards.push(f);
     }
 }
 

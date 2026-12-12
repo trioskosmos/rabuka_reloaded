@@ -65,19 +65,19 @@ fn setup_fire(
         None
     };
     if include_cheap {
-        game.state.revealed_cards.push(cheap);
+        game.state.push_revealed_card(cheap, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     if let Some(c2) = cheap2 {
-        game.state.revealed_cards.push(c2);
+        game.state.push_revealed_card(c2, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     let aq_live = game.new_id(AQ_LIVE);
     game.assert_card_in_group(aq_live, "Aqours", "revealed Aqours live");
     others.push(aq_live);
-    game.state.revealed_cards.push(aq_live);
+    game.state.push_revealed_card(aq_live, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     let riko = game.new_id(RIKO);
     game.assert_card_identity(riko, RIKO);
     others.push(riko);
-    game.state.revealed_cards.push(riko);
+    game.state.push_revealed_card(riko, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     if include_mus {
         let mus = game.new_id(MUS_MEMBER);
         game.assert_card_identity(mus, MUS_MEMBER);
@@ -86,7 +86,7 @@ fn setup_fire(
             "precondition: breaker card is not Aqours"
         );
         others.push(mus);
-        game.state.revealed_cards.push(mus);
+        game.state.push_revealed_card(mus, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 
     fire_trigger(game, hana, AbilityTrigger::LiveSuccess, "ライブ成功時");

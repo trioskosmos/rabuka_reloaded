@@ -39,7 +39,6 @@ const IN_GROUP_KANATO: &str = "PL!N-bp1-006-R＋";
 const IN_GROUP_AYUMU: &str = "PL!N-bp1-013-PR";
 /// μ's — the right zone, the wrong group.
 const OUTSIDER: &str = "PL!-sd1-010-SD";
-const FILLER: &str = "PL!-sd1-010-SD";
 
 /// Drive Wondermates' ライブ開始時 through a real set-live walk. The old
 /// helper pushed the ability directly; naming `FirstAttackerPerformance`
@@ -50,10 +49,6 @@ fn trigger(game: &mut TestGame, _cid: i16) {
     game.state.player1.hand.cards.push(live);
     game.set_live_card(live);
     game.advance_to_phase(Phase::FirstAttackerPerformance);
-}
-
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
 }
 
 fn is_active(game: &TestGame, cid: i16) -> bool {
@@ -81,7 +76,7 @@ fn wondermates_activates_a_nijigasaki_member_and_never_the_outsider() {
         "precondition: the μ's card must be OUTSIDE the group the filter names"
     );
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [first, wondermates, outsider];
     game.state.mods.add_orientation_modifier(first, "wait");
     game.state.mods.add_orientation_modifier(second, "wait");
@@ -127,7 +122,7 @@ fn wondermates_activates_nothing_when_no_nijigasaki_member_is_staged() {
         "precondition: neither staged member may satisfy the filter"
     );
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [outsider, wondermates, second_outsider];
     game.state.mods.add_orientation_modifier(outsider, "wait");
     game.state.mods.add_orientation_modifier(second_outsider, "wait");
@@ -156,7 +151,7 @@ fn wondermates_leaves_an_already_active_nijigasaki_member_alone() {
     let niji = game.id(IN_GROUP_KANATO);
     let outsider = game.id(OUTSIDER);
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [niji, wondermates, outsider];
     // niji is staged ACTIVE: no orientation modifier, or explicitly active.
     game.state

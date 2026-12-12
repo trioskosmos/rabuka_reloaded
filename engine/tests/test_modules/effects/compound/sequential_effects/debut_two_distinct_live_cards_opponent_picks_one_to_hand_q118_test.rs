@@ -188,7 +188,11 @@ fn fuyumari_q118_only_one_live_card_no_effect() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert!(
         !game.state.player1.hand.cards.contains(&live),
         "No live card should be added when <2 available"
@@ -240,7 +244,11 @@ fn fuyumari_q118_card_count_integrity() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let total_after = total_cards(&game.state.player1);
     assert_eq!(

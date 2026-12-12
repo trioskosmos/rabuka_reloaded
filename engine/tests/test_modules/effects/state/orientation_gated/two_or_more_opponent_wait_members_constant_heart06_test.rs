@@ -1,17 +1,6 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    game.state.player1.main_deck.cards.clear();
-    for _ in 0..40 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    game.state.player2.main_deck.cards.clear();
-    for _ in 0..40 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 /// 桂城 泉 (PL!HS-bp5-016-N): "常時: 相手のステージにウェイト状態のメンバーが2人以上いるかぎり、heart06を得る。"
 /// 2 opponent wait members → condition met → heart06 gained.
 #[test]
@@ -23,7 +12,7 @@ fn opponent_has_2_wait_members_gains_heart06() {
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [izumi, -1, -1];
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     let opp_member1 = game.id("PL!-sd1-010-SD");
     let opp_member2 = game.id("PL!-sd1-010-SD");
@@ -58,7 +47,7 @@ fn opponent_has_0_wait_members_no_heart06() {
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [izumi, -1, -1];
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     let opp_member1 = game.id("PL!-sd1-010-SD");
     let opp_member2 = game.id("PL!-sd1-010-SD");
@@ -86,7 +75,7 @@ fn opponent_has_1_wait_member_no_heart06() {
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [izumi, -1, -1];
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     let opp_member1 = game.id("PL!-sd1-010-SD");
     let opp_member2 = game.id("PL!-sd1-010-SD");
@@ -126,7 +115,7 @@ fn own_wait_members_do_not_count_for_opponent_condition() {
     game.state
         .mods
         .add_orientation_modifier(own_member2, "wait");
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     game.state.player2.stage.stage = [-1, -1, -1];
     game.state.recalculate_constants();
@@ -152,7 +141,7 @@ fn opponent_has_2_wait_and_1_active_condition_met() {
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [izumi, -1, -1];
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     let opp_member1 = game.id("PL!-sd1-010-SD");
     let opp_member2 = game.id("PL!-sd1-010-SD");
@@ -202,7 +191,7 @@ fn opponent_goes_from_2_wait_to_1_wait_loses_heart06() {
     let filler = game.id("PL!-sd1-010-SD");
 
     game.state.player1.stage.stage = [izumi, -1, -1];
-    fill_decks(&mut game, filler);
+    fill_decks_n(&mut game, filler, 40);
 
     let opp_member1 = game.id("PL!-sd1-010-SD");
     let opp_member2 = game.id("PL!-sd1-010-SD");

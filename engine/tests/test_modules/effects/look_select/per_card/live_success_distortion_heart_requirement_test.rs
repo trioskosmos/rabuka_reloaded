@@ -23,14 +23,6 @@
 use crate::helpers::*;
 use rabuka_engine::card::HeartColor;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     for _ in 0..5 {
         game.pass();
@@ -64,7 +56,7 @@ fn setup_with_members(members: &[&str]) -> (TestGame, i16) {
     let db = load_real_database();
     let mut game = TestGame::new(db);
     let live = game.id("PL!SP-pb2-048-L");
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 30);
     // live card in live zone; members on stage
     game.state.player1.live_card_zone.cards.push(live);
     for (i, m) in members.iter().enumerate() {
@@ -150,7 +142,11 @@ fn distortion_three_distinct_catchu_reduces_and_scores() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let after_h00 = need_heart(&game, live, HeartColor::Heart00);
     let after_h02 = need_heart(&game, live, HeartColor::Heart02);
@@ -173,7 +169,11 @@ fn distortion_one_catchu_no_score_gate_not_met() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     let after_h00 = need_heart(&game, live, HeartColor::Heart00);
     let after_h02 = need_heart(&game, live, HeartColor::Heart02);
     assert_eq!(after_h00, 7, "heart00 9-2*1=7");
@@ -210,7 +210,11 @@ fn distortion_two_distinct_catchu_is_just_below_the_threshold() {
     );
     advance_to_live_card_set_p1(&mut game);
     advance_to_live_start(&mut game);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         need_heart(&game, live, HeartColor::Heart02),
@@ -252,7 +256,11 @@ fn distortion_duplicate_names_dedupe() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     let after_h00 = need_heart(&game, live, HeartColor::Heart00);
     let after_h02 = need_heart(&game, live, HeartColor::Heart02);
     assert_eq!(after_h00, 7, "duplicate names → 1 unit: 9-2=7");
@@ -269,7 +277,11 @@ fn distortion_no_catchu_no_change() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(need_heart(&game, live, HeartColor::Heart00), 9, "unchanged");
     assert_eq!(need_heart(&game, live, HeartColor::Heart02), 6, "unchanged");
     assert_eq!(live_score_mod(&game, live), 0);
@@ -288,7 +300,11 @@ fn distortion_gate_counts_only_this_cards_own_heart02() {
 
     advance_to_live_card_set_p1(&mut game);
     advance_to_live_start(&mut game);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(need_heart(&game, live, HeartColor::Heart02), 7, "6 + 1");
     assert_eq!(

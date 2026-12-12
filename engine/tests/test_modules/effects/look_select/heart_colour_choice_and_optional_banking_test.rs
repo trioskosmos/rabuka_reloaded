@@ -42,11 +42,6 @@ use crate::helpers::*;
 use rabuka_engine::core::types::AbilityTrigger;
 
 const HANA: &str = "PL!HS-cl1-001-CL"; // 日野下花帆 — mandatory look, optional banking
-const FILLER: &str = "PL!-sd1-010-SD";
-
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
 
 // ====================================================================
 // 日野下花帆 — a mandatory look and an optional banking
@@ -64,7 +59,7 @@ fn hanao_declining_the_banking_returns_the_looked_card_to_the_deck() {
     let mut game = TestGame::new(load_real_database());
     let hanao = game.id(HANA);
     game.assert_card_identity(hanao, HANA);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [hanao, -1, -1];
     let deck_before = game.state.player1.main_deck.cards.len();
     let waitroom_before = game.state.player1.waitroom.cards.len();
@@ -114,7 +109,7 @@ fn hanao_declining_the_banking_returns_the_looked_card_to_the_deck() {
 fn hanao_accepting_the_banking_sends_the_card_to_the_waitroom() {
     let mut game = TestGame::new(load_real_database());
     let hanao = game.id(HANA);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [hanao, -1, -1];
     let deck_before = game.state.player1.main_deck.cards.len();
     let waitroom_before = game.state.player1.waitroom.cards.len();

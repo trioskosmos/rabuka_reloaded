@@ -1324,7 +1324,11 @@ fn kanon_unless_pay_pay_avoids_discard() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 /// Skip paying → discard effect fires (2 cards removed from hand).
@@ -1397,7 +1401,11 @@ fn kanon_unless_pay_skip_triggers_discard() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     let energy_after = game.state.player1.energy_zone.active_count();
     assert!(
         energy_after < 11,
@@ -1409,14 +1417,6 @@ fn kanon_unless_pay_skip_triggers_discard() {
 // ====================================================================
 // PL!N-pb1-004-R 朝香果林 — Constant: blade 2 if not_moved; LiveStart: reveal+position_change
 // ====================================================================
-
-fn fill_decks_kari(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..20 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
 
 fn advance_to_live_start_kari(game: &mut TestGame, live_card: i16) {
     game.add_to_hand(live_card);
@@ -1448,7 +1448,7 @@ fn karin_position_change_removes_not_moved_blade() {
     let filler = game.id("PL!-sd1-010-SD");
     let live_card = game.id("PL!-sd1-020-SD");
 
-    fill_decks_kari(&mut game);
+    append_decks_default_n(&mut game, 20);
 
     // Put a member with cost≤9 at deck index 1 (index 0 gets drawn during phase advance
     // to LiveCardSetFirstAttacker, exposing our card as the new top for LiveStart reveal).

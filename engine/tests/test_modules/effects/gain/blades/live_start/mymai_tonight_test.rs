@@ -32,7 +32,11 @@ fn advance_to_performance(game: &mut TestGame) {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 }
 
 /// Condition: Aqours live card other than MY舞☆TONIGHT → blade gained.

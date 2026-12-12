@@ -77,7 +77,7 @@ fn bp8_022_score_plus_one_at_five_b_heart05_reveals_not_four() {
         game.state.player1.stage.stage = [-1, me, -1];
         // A-RISE member with b_heart05 (PL!-bp5-111-R).
         for _ in 0..n {
-            game.state.revealed_cards.push(game.new_id("PL!-bp5-111-R"));
+            game.state.push_revealed_card(game.new_id("PL!-bp5-111-R"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         }
         fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
         if n == 5 {
@@ -105,7 +105,7 @@ fn bp8_010_total_score_plus_one_at_three_bladeless_niji_not_two() {
         game.state.player1.stage.stage = [-1, me, -1];
         for _ in 0..n {
             // PL!N-PR-003-PR: 虹ヶ咲 member with no blade heart.
-            game.state.revealed_cards.push(game.new_id("PL!N-PR-003-PR"));
+            game.state.push_revealed_card(game.new_id("PL!N-PR-003-PR"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         }
         fire_trigger(&mut game, me, AbilityTrigger::LiveSuccess, "ライブ成功時");
         if n == 3 {

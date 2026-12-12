@@ -5,23 +5,13 @@ use rabuka_engine::core::types::Phase;
 use rabuka_engine::turn::TurnEngine;
 use rabuka_engine::zones::MemberArea;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for p in [&mut game.state.player1, &mut game.state.player2] {
-        p.main_deck.cards.clear();
-        for _ in 0..50 {
-            p.main_deck.cards.push(filler);
-        }
-    }
-}
-
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     for _ in 0..5 {
         game.pass();
     }
 }
 fn debut_play(game: &mut TestGame, card_id: i16, energy: usize, area: MemberArea) {
-    fill_decks(game);
+    fill_decks_default_n(game, 50);
     game.state.player1.hand.cards.push(card_id);
     game.give_energy(energy);
     game.state.turn_number = 1;
@@ -65,7 +55,7 @@ fn bouken_three_options() {
     let aqours = game.id("PL!S-bp2-001-R");
     let filler = game.id("PL!-sd1-010-SD");
 
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.state.player1.live_card_zone.cards.push(bouken);
     game.state.player1.stage.stage = [aqours, filler, -1];
     advance_to_live_card_set_p1(&mut game);
@@ -434,7 +424,7 @@ fn bouken_gain_ability_draws_on_live_success() {
     let aqours = game.id("PL!S-bp2-001-R");
     let filler = game.id("PL!-sd1-010-SD");
 
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     let initial_hand = game.state.player1.hand.cards.len();
     game.state.player1.live_card_zone.cards.push(bouken);
     game.state.player1.stage.stage = [aqours, filler, -1];
@@ -503,7 +493,7 @@ fn bouken_gain_ability_no_draw_on_failed_live() {
     let aqours = game.id("PL!S-bp2-001-R");
     let filler = game.id("PL!-sd1-010-SD");
 
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     let initial_hand = game.state.player1.hand.cards.len();
     game.state.player1.live_card_zone.cards.push(bouken);
     game.state.player1.stage.stage = [aqours, filler, -1];

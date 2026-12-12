@@ -204,9 +204,17 @@ fn granted_heart05_expires_when_the_live_ends() {
     assert_eq!(heart05(&f.game, f.hs_b), 1, "precondition: the grant is active");
 
     f.game.advance_to_phase(Phase::LiveVictoryDetermination);
-    f.game.drain_choices();
+    let drained = f.game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     f.game.advance_to_phase(Phase::Active);
-    f.game.drain_choices();
+    let drained = f.game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         heart05(&f.game, f.hs_b),

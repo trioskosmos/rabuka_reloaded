@@ -25,14 +25,6 @@ const HANAYO: &str = "PL!-bp6-017-N";
 /// Not μ's.
 const AZALEA: &str = "PL!S-bp5-012-N";
 
-fn fill_decks(game: &mut TestGame) {
-    let f = game.id("PL!-sd1-010-SD");
-    for _ in 0..12 {
-        game.state.player1.main_deck.cards.push(f);
-        game.state.player2.main_deck.cards.push(f);
-    }
-}
-
 /// Stage `stage`, reveal `revealed`, open the ライブ成功時 window, fire 039 and
 /// return `(score modifier, printed total)` **on 039 itself**. The total is the
 /// card's printed base score plus the modifier — Q313's answer is 「10」, so
@@ -40,7 +32,7 @@ fn fill_decks(game: &mut TestGame) {
 fn hikari_score(stage: &[&str], revealed: &[&str]) -> (i16, i16) {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 12);
 
     let hikari = game.id(HIKARI);
     game.assert_card_identity(hikari, HIKARI);
@@ -48,7 +40,7 @@ fn hikari_score(stage: &[&str], revealed: &[&str]) -> (i16, i16) {
         game.state.player1.stage.stage[i] = game.id(c);
     }
     for c in revealed {
-        game.state.revealed_cards.push(game.id(c));
+        game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     game.state.player1.live_card_zone.cards.push(hikari);
 

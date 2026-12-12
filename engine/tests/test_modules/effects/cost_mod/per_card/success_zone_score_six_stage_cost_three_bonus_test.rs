@@ -288,7 +288,11 @@ fn success_zone_score_six_stage_cost_baton_touch_uses_modified_cost() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Should have succeeded: 5 - 4 = 1 energy remaining
     let remaining = game.state.player1.energy_zone.active_count();

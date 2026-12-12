@@ -112,7 +112,11 @@ fn drain_choices_taking_pays_a_cost_that_drain_choices_would_decline() {
     );
 
     let (mut declining, before2) = hanano_at_optional_pair_cost();
-    declining.drain_choices();
+    let drained = declining.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectCard")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     assert_eq!(
         declining.state.player1.hand.cards.len(),
         before2,

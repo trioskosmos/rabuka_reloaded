@@ -14,8 +14,8 @@ fn s_bp2_021_live_success_with_live_in_yell_moves_to_deck_bottom() {
     game.state.player1.hand.cards.push(live);
     for _ in 0..10 { game.state.player1.main_deck.cards.push(filler); game.state.player2.main_deck.cards.push(filler); }
     // Simulate yell revealing a live card
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(live_in_yell);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(live_in_yell, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state.yell_occurred = true;
     game.state.player1.main_deck.cards.push(filler); // ensure deck has filler
     let deck_len_before = game.state.player1.main_deck.cards.len();
@@ -45,8 +45,8 @@ fn s_bp2_021_live_success_no_live_in_yell_no_move() {
     game.state.player1.stage.stage = [game.id("PL!S-sd1-001-SD"), -1, -1];
     game.state.player1.hand.cards.push(live);
     for _ in 0..10 { game.state.player1.main_deck.cards.push(filler); game.state.player2.main_deck.cards.push(filler); }
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(filler); // only filler, no live
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(filler, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell); // only filler, no live
     game.state.yell_occurred = true;
     let deck_before = game.state.player1.main_deck.cards.clone();
     crate::helpers::fire_trigger(&mut game, live, rabuka_engine::core::types::AbilityTrigger::LiveSuccess, "ライブ成功時");
@@ -72,7 +72,7 @@ fn s_bp2_021_live_success_empty_yell_no_move() {
     game.state.player1.stage.stage = [game.id("PL!S-sd1-001-SD"), -1, -1];
     game.state.player1.hand.cards.push(live);
     for _ in 0..10 { game.state.player1.main_deck.cards.push(filler); }
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     game.state.yell_occurred = false;
     let deck_before = game.state.player1.main_deck.cards.clone();
     crate::helpers::fire_trigger(&mut game, live, rabuka_engine::core::types::AbilityTrigger::LiveSuccess, "ライブ成功時");
@@ -98,8 +98,8 @@ fn s_bp2_021_live_success_skip_optional() {
     game.state.player1.stage.stage = [game.id("PL!S-sd1-001-SD"), -1, -1];
     game.state.player1.hand.cards.push(live);
     for _ in 0..10 { game.state.player1.main_deck.cards.push(filler); }
-    game.state.revealed_cards.clear();
-    game.state.revealed_cards.push(live_in_yell);
+    game.state.clear_revealed_cards();
+    game.state.push_revealed_card(live_in_yell, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     game.state.yell_occurred = true;
     let deck_before = game.state.player1.main_deck.cards.clone();
     crate::helpers::fire_trigger(&mut game, live, rabuka_engine::core::types::AbilityTrigger::LiveSuccess, "ライブ成功時");

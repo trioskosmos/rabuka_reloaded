@@ -52,7 +52,11 @@ fn run_live(game: &mut TestGame) {
     game.set_live_card(live);
     game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 fn p1_snapshot(game: &TestGame) -> rabuka_engine::types::PerformanceSnapshot {
@@ -191,7 +195,11 @@ fn q355_opponent_refresh_does_not_grant() {
 
     // P2's performance: her yell reveals her only deck card, then refreshes.
     game.pass();
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert!(
         game.state.player2.deck_refreshed_this_turn,
         "premise: P2's deck DID refresh during her yell"

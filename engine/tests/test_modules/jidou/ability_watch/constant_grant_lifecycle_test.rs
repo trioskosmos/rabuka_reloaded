@@ -69,15 +69,15 @@ fn granted_text_count(game: &TestGame, card: i16) -> usize {
         .unwrap_or(0)
 }
 
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
-
 fn drain(game: &mut TestGame) {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 /// Seat a live card and advance to the point where ライブ開始時 dispatch is real.
@@ -130,7 +130,7 @@ fn niko_grant_stays_single_across_repeated_constant_scans() {
     game.assert_card_identity(niko, NIKO);
     game.assert_card_in_group(niko, "BiBi", "the host is a 『μ's』 BiBi member");
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [niko, -1, -1];
     game.give_energy(15);
     for _ in 0..25 {
@@ -183,7 +183,7 @@ fn niko_grant_latches_at_live_start_and_survives_its_condition_later_failing() {
     let mut game = TestGame::new(load_real_database());
     let niko = game.id(NIKO);
     let mu = game.id(MU);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [niko, -1, -1];
     game.give_energy(15);
     for _ in 0..25 {
@@ -228,7 +228,7 @@ fn niko_grant_expires_through_the_real_live_end_rollover() {
     let mut game = TestGame::new(load_real_database());
     let niko = game.id(NIKO);
     let mu = game.id(MU);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.stage.stage = [niko, -1, -1];
     game.give_energy(15);
     for _ in 0..25 {
@@ -279,7 +279,7 @@ fn ai_grant_is_a_flat_bonus_past_its_two_debut_threshold() {
     let mut game = TestGame::new(load_real_database());
     let ai = game.id(AI);
     game.assert_card_identity(ai, AI);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.give_energy(30);
 
     // 宮下愛 must be ON STAGE for her own ライブ開始時 to resolve, and the
@@ -348,7 +348,7 @@ fn ai_grant_is_a_flat_bonus_past_its_two_debut_threshold() {
 fn ai_grant_expires_through_the_real_live_end_rollover() {
     let mut game = TestGame::new(load_real_database());
     let ai = game.id(AI);
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.give_energy(30);
 
     // Same arrangement as the flat-bonus test: 宮下愛 on stage, and her own debut

@@ -15,7 +15,7 @@ fn setup_blade_heartless_member_reveals(game: &mut TestGame, member_ids: &[i16])
     let source = game.id("PL!-bp5-004-R＋");
     game.state.player1.stage.stage = [-1, source, -1];
     for &id in member_ids {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
 }
 

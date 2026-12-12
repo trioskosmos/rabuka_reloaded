@@ -125,7 +125,11 @@ fn the_three_lives_go_to_deck_top_in_the_chosen_order() {
     );
     // The second-selected card goes on top.
     game.select_option(1);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectTarget")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let deck = game.state.player1.main_deck.cards.to_vec();
     assert_eq!(
@@ -163,7 +167,11 @@ fn nine_cards_in_the_waitroom_still_fires() {
     if game.pending_choice_type().as_deref() == Some("SelectTarget") {
         game.select_option(0);
     }
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectTarget")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     assert_eq!(
         game.state.player1.main_deck.cards.len(),
         deck_before + 3,
@@ -198,7 +206,11 @@ fn taking_one_still_places_it_on_deck_top() {
     if game.pending_choice_type().as_deref() == Some("SelectTarget") {
         game.select_option(0);
     }
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let deck = game.state.player1.main_deck.cards.to_vec();
     assert_eq!(
@@ -234,7 +246,11 @@ fn the_second_print_behaves_the_same() {
     if game.pending_choice_type().as_deref() == Some("SelectTarget") {
         game.select_option(0);
     }
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectTarget")),
+        "unexpected prompt kinds: {drained:?}"
+    );
 
     let deck = game.state.player1.main_deck.cards.to_vec();
     assert_eq!(

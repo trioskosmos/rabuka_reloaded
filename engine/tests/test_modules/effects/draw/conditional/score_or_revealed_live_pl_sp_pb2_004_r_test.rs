@@ -38,7 +38,7 @@ fn pl_sp_pb2_004_r_live_success_draw_score_or_revealed_live_and_neither() {
         "元々のスコアより高いスコアのライブカード → draw 1"
     );
     game.state.mods.add_score_modifier(live6, -2);
-    game.state.revealed_cards.push(game.id("PL!-sd1-019-SD"));
+    game.state.push_revealed_card(game.id("PL!-sd1-019-SD"), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     fire_trigger(
         &mut game,
         sumire,

@@ -22,14 +22,6 @@ fn advance_to_live_start(game: &mut TestGame) {
     game.pass();
 }
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..10 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 /// Happy path: Liella! member at center gets blade set to 3 (raw absolute value stored).
 #[test]
 fn special_color_q195_set_blade_liella_at_center() {
@@ -43,7 +35,7 @@ fn special_color_q195_set_blade_liella_at_center() {
     game.state.player1.stage.stage = [non_liella, liella, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(non_liella);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -74,7 +66,7 @@ fn liella_at_left_side_excluded_by_position() {
     game.state.player1.stage.stage = [liella, filler, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -101,7 +93,7 @@ fn liella_at_right_side_excluded_by_position() {
     game.state.player1.stage.stage = [filler, filler_copy2, liella];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -126,7 +118,7 @@ fn non_liella_at_center_excluded_by_group() {
     game.state.player1.stage.stage = [-1, non_liella, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(non_liella);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -153,7 +145,7 @@ fn multiple_liella_only_center_gets_modifier() {
     game.state.player1.stage.stage = [liella_left, liella_center, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -185,7 +177,7 @@ fn center_empty_no_one_gets_modifier() {
     game.state.player1.stage.stage = [liella_left, -1, liella_right];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -218,7 +210,7 @@ fn all_three_liella_only_center_gets_modifier() {
     game.state.player1.stage.stage = [liella_left, liella_center, liella_right];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -256,7 +248,7 @@ fn opponent_liella_not_affected_by_self_target() {
     game.state.player2.stage.stage = [-1, opp_liella, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -289,7 +281,7 @@ fn liella_blade_2_gets_correct_modifier() {
     game.state.player1.stage.stage = [-1, liella_blade2, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -335,7 +327,7 @@ fn liella_blade_1_gets_correct_modifier() {
     game.state.player1.stage.stage = [-1, liella_blade1, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -362,7 +354,7 @@ fn q195_existing_modifier_stacks_on_set_value() {
     game.state.player1.stage.stage = [-1, liella, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     // Add an existing +1 blade modifier (simulating an ongoing effect)
     game.state.mods.add_blade_modifier(liella, 1);
@@ -394,7 +386,7 @@ fn liella_blade_4_gets_set_to_3_not_plus_3() {
     game.state.player1.stage.stage = [-1, kinako, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -423,7 +415,7 @@ fn liella_blade_1_also_gets_set_to_3() {
     game.state.player1.stage.stage = [-1, liella_blade1, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     advance_to_live_card_set_p1(&mut game);
     game.set_live_card(special);
@@ -452,7 +444,7 @@ fn liella_blade_4_with_existing_modifier() {
     game.state.player1.stage.stage = [-1, kinako, -1];
     game.state.player1.hand.cards.push(special);
     game.state.player1.hand.cards.push(filler);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 10);
 
     // Existing +1 blade modifier before set_blade(3)
     game.state.mods.add_blade_modifier(kinako, 1);

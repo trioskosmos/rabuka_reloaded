@@ -96,7 +96,7 @@ fn setup_game_with_deck_top(deck_top: &[&str]) -> (TestGame, i16, i16) {
     // Ensure waitroom empty
     game.state.player1.waitroom.cards.clear();
     // Ensure revealed_cards empty
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     game.state.yell_occurred = false;
 
     (game, sumire, wien)
@@ -151,7 +151,11 @@ fn yell_proper_no_blade_gains_via_live() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     if heart06(&game, sumire) != 1 || heart03(&game, wien) != 1 {
         dump_live_diagnostics(&mut game, sumire, wien);
     }
@@ -180,7 +184,11 @@ fn yell_proper_with_blade_blocks_via_live() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     assert_eq!(
         heart06(&game, sumire),
         0,
@@ -203,7 +211,11 @@ fn yell_proper_all_blade_blocks_via_live() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.iter().all(|k| matches!(*k, "SelectAutoAbility")),
+        "unexpected prompt kinds: {drained:?}"
+    );
     assert_eq!(heart06(&game, sumire), 0, "ALL blade must block Sumire");
     assert_eq!(heart03(&game, wien), 0, "ALL blade must block Wien");
 }

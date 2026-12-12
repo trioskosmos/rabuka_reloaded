@@ -186,7 +186,11 @@ fn riko_bp5_condition_met_increases_opponent_hearts() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let mod_at_debut = game
         .state
@@ -255,7 +259,11 @@ fn riko_bp5_condition_met_increases_exactly_one_opponent_live_card() {
     game.give_energy(10);
 
     game.play_to_stage(riko_bp5, MemberArea::RightSide);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let debut_total = [opp_live_a, opp_live_b]
         .iter()
@@ -355,7 +363,11 @@ fn riko_bp5_condition_not_met_does_nothing() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     fire_opponent_live_start(&mut game);
 

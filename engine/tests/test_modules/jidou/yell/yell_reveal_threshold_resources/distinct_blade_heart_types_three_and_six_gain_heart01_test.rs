@@ -67,7 +67,7 @@ fn setup(game: &mut TestGame, revealed_card_ids: &[i16]) -> i16 {
 
     game.state.player1.stage.stage = [-1, ability_card, -1];
     for &id in revealed_card_ids {
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
         game.state.player1.waitroom.cards.push(id);
     }
     game.state.yell_occurred = true;

@@ -56,7 +56,7 @@ fn setup() -> (TestGame, i16, i16) {
     let m2 = game.new_id("PL!-sd1-001-SD");
     let m3 = game.new_id("PL!-sd1-001-SD");
     game.state.player1.stage.stage = [m, m2, m3];
-    fill_decks(&mut game, filler);
+    append_decks_n(&mut game, filler, 20);
     game.state.player1.hand.cards.push(live);
     (game, live, filler)
 }
@@ -175,11 +175,4 @@ fn success_zone_group_draw_live_ignores_an_empty_success_zone() {
 
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
-}
-
-fn fill_decks(game: &mut TestGame, filler: i16) {
-    for _ in 0..20 {
-        game.state.player1.main_deck.cards.push(filler);
-        game.state.player2.main_deck.cards.push(filler);
-    }
 }

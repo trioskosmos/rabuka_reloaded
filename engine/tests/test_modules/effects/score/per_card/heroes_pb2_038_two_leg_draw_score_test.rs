@@ -51,7 +51,7 @@ fn setup_fire(game: &mut TestGame, revealed_nos: &[&str]) -> Outcome {
             ),
             _ => {}
         }
-        game.state.revealed_cards.push(id);
+        game.state.push_revealed_card(id, None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     let top = game.state.player1.main_deck.cards[0];
 

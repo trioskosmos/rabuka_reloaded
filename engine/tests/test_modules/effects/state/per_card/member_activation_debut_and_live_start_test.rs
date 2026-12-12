@@ -37,7 +37,11 @@ fn bp3_005_debut_activates_all_waited_members() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(mate_a),
@@ -68,7 +72,11 @@ fn combo_bp3_005_mass_activate_readies_self_waited_ability_member() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Kanata's 起動: waits herself, activates 1 energy.
     let energy_before = game.state.player1.energy_zone.active_count();
@@ -76,7 +84,11 @@ fn combo_bp3_005_mass_activate_readies_self_waited_ability_member() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.mods.get_orientation_modifier(kanata),
         Some("wait"),
@@ -94,7 +106,11 @@ fn combo_bp3_005_mass_activate_readies_self_waited_ability_member() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.mods.get_orientation_modifier(kanata),
@@ -107,7 +123,11 @@ fn combo_bp3_005_mass_activate_readies_self_waited_ability_member() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     assert_eq!(
         game.state.player1.energy_zone.active_count(),
         e2 + 1,
@@ -137,7 +157,11 @@ fn bp3_001_live_start_activates_one_chosen_member() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     game.state.player1.hand.cards.push(live_card);
     game.advance_to_phase(Phase::LiveCardSetFirstAttacker);
@@ -204,7 +228,11 @@ fn bp3_001_live_start_can_skip_activation() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     game.state.player1.hand.cards.push(live_card);
     game.advance_to_phase(Phase::LiveCardSetFirstAttacker);

@@ -17,16 +17,6 @@ const RIKO: &str = "PL!S-bp3-002-R"; // 桜内梨子, cost 11 — matches
 const YO: &str = "PL!S-bp7-005-R＋"; // 渡辺曜, cost 15 — matches
 const HONOKA: &str = "PL!-sd1-001-SD"; // 高坂穂乃果, cost 11 — does NOT match
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for p in [&mut game.state.player1, &mut game.state.player2] {
-        p.main_deck.cards.clear();
-        for _ in 0..50 {
-            p.main_deck.cards.push(filler);
-        }
-    }
-}
-
 /// Play 千歌, pay the optional discard-1 cost, and recover `target` (the
 /// sole cost≥10 member in discard) to hand. With only one eligible member the
 /// recover resolves automatically (no selection prompt). Returns after the
@@ -65,7 +55,7 @@ fn chika_adds_riko_gets_2_blades() {
     let mut game = TestGame::new(db);
     let chika = game.id(CHIKA);
     let riko = game.id(RIKO);
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.give_energy(9);
 
     play_chika_add_to_hand(&mut game, chika, riko);
@@ -87,7 +77,7 @@ fn chika_adds_yo_gets_2_blades() {
     let mut game = TestGame::new(db);
     let chika = game.id(CHIKA);
     let yo = game.id(YO);
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.give_energy(9);
 
     play_chika_add_to_hand(&mut game, chika, yo);
@@ -109,7 +99,7 @@ fn chika_adds_non_matching_member_gets_no_blades() {
     let mut game = TestGame::new(db);
     let chika = game.id(CHIKA);
     let honoka = game.id(HONOKA);
-    fill_decks(&mut game);
+    fill_decks_default_n(&mut game, 50);
     game.give_energy(9);
 
     play_chika_add_to_hand(&mut game, chika, honoka);

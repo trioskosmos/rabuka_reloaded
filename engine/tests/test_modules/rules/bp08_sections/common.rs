@@ -37,6 +37,21 @@ pub fn setup() -> TestGame {
     game
 }
 
+/// T4 pin: `W7_SHIZUKU` (bp8-003-P) and `W7_NIJI_WITH_BLADE` (bp1-003-P) are
+/// a transposition away from each other; `game.id`'s fuzzy fallback would
+/// silently stage the wrong print. Pin both consts to their exact prints.
+#[test]
+fn w7_confusable_consts_resolve_to_their_prints() {
+    let mut game = setup();
+    let shizuku = game.id(W7_SHIZUKU);
+    game.assert_card_identity(shizuku, "PL!N-bp8-003-P");
+    let with_blade = game.id(W7_NIJI_WITH_BLADE);
+    game.assert_card_identity(with_blade, "PL!N-bp1-003-P");
+    let no1 = game.db.get_card(shizuku).map(|c| c.card_no.to_string());
+    let no2 = game.db.get_card(with_blade).map(|c| c.card_no.to_string());
+    assert_ne!(no1, no2, "bp8-003-P and bp1-003-P must be different cards");
+}
+
 /// Answer the remaining card-selection prompts with their first candidate,
 /// naming the kinds so a misrouted prompt fails.
 pub fn w7_drain(game: &mut TestGame) {

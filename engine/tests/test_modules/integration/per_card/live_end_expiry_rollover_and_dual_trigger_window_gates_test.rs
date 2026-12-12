@@ -68,7 +68,11 @@ fn live_end_grant_expires_through_real_phase_rollover() {
         // Answer what cannot be declined, decline what can: a mandatory prompt
         // left parked mid-ability, and the absence assertion that usually
         // follows is exactly what a wrong answer produces.
-        game.drain_choices();
+        let drained = game.drain_choices();
+        assert!(
+            drained.is_empty(),
+            "expected no pending prompts, got {drained:?}"
+        );
 
     }
 

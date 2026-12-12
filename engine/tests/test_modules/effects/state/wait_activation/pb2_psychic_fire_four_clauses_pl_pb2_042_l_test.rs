@@ -73,7 +73,7 @@ fn run(centre: &str, revealed: &[&str], foe: &str) -> bool {
     let centre_id = game.id(centre);
     game.state.player1.stage.stage[MemberArea::Center as usize] = centre_id;
     for c in revealed {
-        game.state.revealed_cards.push(game.id(c));
+        game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     game.state.player1.stage.stage[MemberArea::LeftSide as usize] = -1;
 
@@ -209,7 +209,7 @@ fn the_cost_qualified_bibi_must_be_in_the_centre_not_the_reveal() {
     let cheap = game.id(CENTRE_CHEAP);
     game.state.player1.stage.stage[MemberArea::Center as usize] = cheap;
     for c in [NICO, MAKI, ERI, CENTRE_DEAR] {
-        game.state.revealed_cards.push(game.id(c));
+        game.state.push_revealed_card(game.id(c), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     let psychic = game.id(PSYCHIC);
     game.state.player1.live_card_zone.cards.push(psychic);

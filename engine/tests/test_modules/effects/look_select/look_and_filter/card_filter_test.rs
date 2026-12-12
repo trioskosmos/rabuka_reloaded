@@ -64,7 +64,11 @@ fn ayase_group_filter_rejects_non_mus() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     let non_mus_waitroom = game
         .state
@@ -102,7 +106,11 @@ fn ayase_rejects_debut_trigger_mus() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Both debut cards should be rejected (has abilities, not 常時)
     assert!(
@@ -164,7 +172,11 @@ fn ayase_accepts_jyouji_rejects_debut() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // 常時 card goes to hand, debut card goes to waitroom
     assert!(
@@ -220,7 +232,11 @@ fn ayase_accepts_no_ability_mus() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&no_ability_mus),
@@ -271,7 +287,11 @@ fn ayase_both_match_only_one_selectable() {
     // Answer what cannot be declined, decline what can: a mandatory prompt
     // left parked mid-ability, and the absence assertion that usually
     // follows is exactly what a wrong answer produces.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert_eq!(
         game.state.player1.hand.cards.len(),
@@ -353,7 +373,11 @@ fn ayase_rejects_a_non_mus_card_even_when_it_has_the_required_constant_ability()
     // "declined the look" — and the assertions below are absences.
     game.assert_select_card("looked_at", 1, true);
     game.select_indices(&[0]);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&mus_no_ability),

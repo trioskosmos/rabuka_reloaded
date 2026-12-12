@@ -82,7 +82,11 @@ fn open_live_start_window(game: &mut TestGame) {
     game.advance_to_phase(rabuka_engine::game_state::Phase::LiveCardSetFirstAttacker);
     game.set_live_card(victory);
     game.advance_to_phase(rabuka_engine::game_state::Phase::FirstAttackerPerformance);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 }
 
 fn prints_trigger(game: &TestGame, cid: i16, trig: &str) -> bool {

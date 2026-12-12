@@ -1,15 +1,5 @@
 use crate::helpers::*;
 
-fn fill_decks(game: &mut TestGame) {
-    let filler = game.id("PL!-sd1-010-SD");
-    for _ in 0..30 {
-        game.state.player1.main_deck.cards.push(filler);
-    }
-    for _ in 0..30 {
-        game.state.player2.main_deck.cards.push(filler);
-    }
-}
-
 fn advance_to_live_card_set_p1(game: &mut TestGame) {
     for _ in 0..5 {
         game.pass();
@@ -30,7 +20,7 @@ fn advance_to_live_start(game: &mut TestGame) {
 fn run_with_stage(members: &[&str], active: u8) -> TestGame {
     let db = load_real_database();
     let mut game = TestGame::new(db);
-    fill_decks(&mut game);
+    append_decks_default_n(&mut game, 30);
     for (slot, member) in members.iter().enumerate() {
         game.state.player1.stage.stage[slot] = game.id(member);
     }

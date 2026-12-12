@@ -64,7 +64,11 @@ fn live_start_energy_delta(game: &mut TestGame, wanted: i16) -> (i32, i32) {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     }
     assert_eq!(
         game.state.current_phase,
@@ -94,7 +98,11 @@ fn live_start_energy_delta(game: &mut TestGame, wanted: i16) -> (i32, i32) {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     }
     panic!(
         "the turn never reached FirstAttackerPerformance within 16 passes (stuck \
@@ -143,10 +151,6 @@ fn stage_energy(game: &mut TestGame, cards: usize, active: u8) {
     assert!(game.state.player2.energy_deck.cards.is_empty());
 }
 
-fn fill_decks(game: &mut TestGame) {
-    crate::helpers::fill_decks_default(game);
-}
-
 /// Control run: 米女メイ on stage with NO invalidation. Proves the observable
 /// this file reads is really +2, so a later "0" means the invalidation and not
 /// a target that never fires.
@@ -163,7 +167,7 @@ fn control_delta_without_invalidation() -> i32 {
 
     game.state.player1.stage.stage = [mei, filler, -1];
     game.state.player1.live_card_zone.cards.push(game.id("PL!-sd1-019-SD"));
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
 
     live_start_energy_delta(&mut game, mei).0
 }
@@ -204,7 +208,7 @@ fn kanon_invalidation_silences_the_live_start_then_restores_it_next_live() {
     game.assert_card_in_group(mei, "Liella!", "the silenced target is inside 『Liella!』");
     game.assert_card_in_group(kanon, "Liella!", "Kanon's own group is 『Liella!』");
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     // Kanon's invalidation is optional, so the prompt is what arms it. She costs
     // 13; the recovery comes out of the waitroom, not the deck.
     game.state.player1.hand.cards.push(kanon);
@@ -228,7 +232,11 @@ fn kanon_invalidation_silences_the_live_start_then_restores_it_next_live() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.is_ability_invalidated(mei, &AbilityTrigger::LiveStart),
@@ -255,7 +263,11 @@ fn kanon_invalidation_silences_the_live_start_then_restores_it_next_live() {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     }
     assert_eq!(
         game.state.current_phase,
@@ -272,7 +284,7 @@ fn kanon_invalidation_silences_the_live_start_then_restores_it_next_live() {
     // dispatch, which is also why the second live needs a live card again —
     // ライブ開始時 is scanned per live, and p1's live card left the zone when the
     // first one ended.
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.live_card_zone.cards.push(live);
     assert!(
         !game.state.is_ability_invalidated(mei, &AbilityTrigger::LiveStart),
@@ -306,7 +318,7 @@ fn kanon_invalidation_does_not_touch_the_opponents_copy() {
         "the two stages must hold two DISTINCT card instances"
     );
 
-    fill_decks(&mut game);
+    fill_decks_default(&mut game);
     game.state.player1.hand.cards.push(kanon);
     game.state.player1.waitroom.cards.push(recovery);
     game.give_energy(13);
@@ -333,7 +345,11 @@ fn kanon_invalidation_does_not_touch_the_opponents_copy() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     assert!(
         game.state.is_ability_invalidated(mei_p1, &AbilityTrigger::LiveStart),

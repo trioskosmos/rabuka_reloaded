@@ -21,7 +21,11 @@ fn setup_yuna_staged(game: &mut TestGame, active_energy: usize, deck_energy: usi
     fill_energy_deck(game, 0, deck_energy);
     game.state.player1.hand.cards.push(yuna);
     game.play_to_stage(yuna, MemberArea::Center);
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.state.player1.hand.cards.push(live);
     (yuna, live)
 }

@@ -43,7 +43,7 @@ fn draw_under(game: &mut TestGame, revealed_live: bool, boost_live_zone: bool) -
     let sumire = game.id(SUMIRE);
     game.state.player1.stage.stage = [sumire, -1, -1];
     game.state.player1.live_card_zone.cards.clear();
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
 
     let live = game.new_id(LIVE);
     game.state.player1.live_card_zone.cards.push(live);
@@ -54,7 +54,7 @@ fn draw_under(game: &mut TestGame, revealed_live: bool, boost_live_zone: bool) -
         game.state.mods.add_score_modifier(live, 5);
     }
     if revealed_live {
-        game.state.revealed_cards.push(game.new_id(LIVE));
+        game.state.push_revealed_card(game.new_id(LIVE), None, false, Some(0), rabuka_engine::game_state::RevealType::Yell);
     }
     // A hand with cards to draw into, so "did it draw" is about the DECK, not
     // about a full hand.

@@ -333,7 +333,11 @@ fn required_hearts_twelve_gain_two_all_hearts_expires_at_live_end() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // During live phase: exactly +2 all-heart
     let all = game.state.mods.get_heart_modifier(riko, HeartColor::All);
@@ -350,7 +354,11 @@ fn required_hearts_twelve_gain_two_all_hearts_expires_at_live_end() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
 
     // Advance: LiveVictoryDetermination → Active
     game.pass();

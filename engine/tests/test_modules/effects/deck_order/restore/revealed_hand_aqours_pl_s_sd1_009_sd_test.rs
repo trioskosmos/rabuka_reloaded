@@ -14,7 +14,7 @@ fn pl_s_sd1_009_sd_live_start_revealed_aqours_card_moves_from_hand_to_deck() {
     let aqours_card = game.new_id("PL!S-sd1-003-SD");
     let non_aqours = game.new_id("PL!-sd1-010-SD");
     game.state.player1.hand.cards.clear();
-    game.state.revealed_cards.clear();
+    game.state.clear_revealed_cards();
     game.state.revealed_cost_cards.clear();
     game.state.player1.hand.cards = vec![non_aqours, aqours_card].into();
 

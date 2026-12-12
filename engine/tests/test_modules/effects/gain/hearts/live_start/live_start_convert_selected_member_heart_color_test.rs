@@ -19,7 +19,11 @@ fn pl_hs_bp5_021_l_single_hasunosora_member_heart01_conversion() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.state.player1.hand.cards.push(live_card);
     // Name the live phase explicitly: ライブ開始時 is scanned on entry to
     // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
@@ -80,12 +84,20 @@ fn pl_hs_bp5_021_l_multiple_hasunosora_members_only_selected_converted() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.play_to_stage(member_b, MemberArea::Center);
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.state.player1.hand.cards.push(live_card);
     // Name the live phase explicitly: ライブ開始時 is scanned on entry to
     // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
@@ -139,7 +151,11 @@ fn pl_hs_bp5_021_l_no_hasunosora_member_no_heart_conversion() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.state.player1.hand.cards.push(live_card);
     // Name the live phase explicitly: ライブ開始時 is scanned on entry to
     // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
@@ -172,17 +188,29 @@ fn pl_hs_bp5_021_l_three_eligible_members_only_picked_center_converted() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.play_to_stage(member_b, MemberArea::Center);
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.play_to_stage(member_c, MemberArea::RightSide);
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.state.player1.hand.cards.push(live_card);
     // Name the live phase explicitly: ライブ開始時 is scanned on entry to
     // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
@@ -252,12 +280,20 @@ fn pl_hs_bp5_021_l_one_eligible_one_ineligible_auto_selects_eligible() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.play_to_stage(non_hasuno, MemberArea::LeftSide);
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.state.player1.hand.cards.push(live_card);
     // Name the live phase explicitly: ライブ開始時 is scanned on entry to
     // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
@@ -325,7 +361,11 @@ fn pl_hs_bp5_021_l_heart01_conversion_preserves_exact_total() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let drained = game.drain_choices();
+    assert!(
+        drained.is_empty(),
+        "expected no pending prompts, got {drained:?}"
+    );
     game.state.player1.hand.cards.push(live_card);
     // Name the live phase explicitly: ライブ開始時 is scanned on entry to
     // FirstAttackerPerformance, and a blind two-pass walk hid that real driver
