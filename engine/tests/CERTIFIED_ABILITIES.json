@@ -3532,6 +3532,108 @@
       ],
       "certified_at": "2026-12-12",
       "note": "PBLS02 QA cycle135: LiveStart CYaRon card in own live zone -> +3 blades live_end; mus-live and empty-zone negatives"
+    },
+    "1039": {
+      "card_no": "PL!S-pb2-024-N",
+      "trigger": "登場",
+      "ir_hash": "93a68df1657225e8c3754710f879c81323dfac35eb9739edb9f036565ea3b904",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/pay_discard_look_take_group_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle136: Debut optional discard-1 cost -> look4 take1 GK (only match offered), skip-take discards all, decline-cost forfeits look"
+    },
+    "1040": {
+      "card_no": "PL!S-pb2-025-N",
+      "trigger": "登場",
+      "ir_hash": "1143001f2c77da61ca3e844d7523c9ecc7f9b5c85a017c80a5775eaabf1b103b",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/pay_discard_look_take_group_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle136: Debut optional discard-1 -> look5 take1 AZALEA"
+    },
+    "1042": {
+      "card_no": "PL!S-pb2-027-N",
+      "trigger": "登場",
+      "ir_hash": "0c39a53de203a6c29e5b78bf4fc2114de48eddb38fc99d603143f476fc0fc3f5",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/pay_discard_look_take_group_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle136: Debut optional discard-1 -> look3 take1 CYaRon"
+    },
+    "1041": {
+      "card_no": "PL!S-pb2-026-N",
+      "trigger": "登場",
+      "ir_hash": "7283f68f506c18ec31198cc97c07e8ccbc7aba4781a254d560d72f9b17e97e3d",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/wait_activation/mari_pb2_026_debut_wait_le2_blades_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle136: Debut optional cost bottom 3 distinct-name GK members (candidate dedupe + cost spawn-target pin fixed end-to-end) -> wait opp original blade<=2 (boundary 2 in, 3 out); decline negative"
+    },
+    "1043": {
+      "card_no": "PL!S-pb2-030-N",
+      "trigger": "起動",
+      "ir_hash": "5685b579f35b8e3dae7a71d04573118b23a9ef2c83cf9d5927c93a6a4397d4dc",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/gain/hearts/per_card/kanan_pb2_030_activation_heart04x2_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle136: Activation E1 -> heart04x2 live_end (exact payment, turn-1 refusal, no-energy refusal)"
+    },
+    "1044": {
+      "card_no": "PL!S-pb2-031-N",
+      "trigger": "登場",
+      "ir_hash": "dd086ce55b54bb307ca0cdeec9e3edc4f9004d54cd4e9f0e2979d61cc0374af0",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/look_select/per_card/pay_discard_look_take_group_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle136: Debut optional discard-1 -> look5 take1 live needing heart04 (heart04-less live not offered)"
     }
   }
 }

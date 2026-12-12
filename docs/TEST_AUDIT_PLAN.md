@@ -981,6 +981,25 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 136 result (2026-12-12):** PBLS02 QA batch idx1039-1044
+certified. ENGINE BUGS fixed end-to-end (no parser/IR change):
+(a) pay_cost_move_cards pins spawn_context.target to the COST's
+target — the selection-answer handler fell back to the ENTRY
+(payoff) effect's target, so Mari pb2-026's waitroom cost picks
+were validated against the opponent's empty waitroom and silently
+rejected while the payoff still fired (diag: deck 40->43 after fix);
+(b) prompted standard-zone moves now dedupe candidates by printed
+name when distinct is set (mirrors hand-cost path) — 1041's
+名前の異なる cost previously let a same-name pair satisfy the pick.
+Behavioural tests: optional-discard look family 1039/1040/1042/1044
+(pay/skip-take/decline-cost, group-only offering, heart04-need
+filter both ways); Mari debut (distinct dedupe options==3, shuffled
+pick-order bottom segment, original-blade <=2 boundary, decline);
+Kanan activation E1->heart04x2 (exact payment, turn-1, no-energy).
+Suite 5814/0; inventory regenerated; registry entries 1039-1044
+[OK] (--check mass invalidation pre-existing). Remaining PBLS02
+queue: idx1045-1053.
+
 **Cycle 135 result (2026-12-12):** PBLS02 QA batch idx988 + 1034-1038
 certified. Parser gap fixed end-to-end (idx1035 only in semantic
 regen diff): _restore_chosen_heart_gain post-pass restores the

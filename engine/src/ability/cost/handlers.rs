@@ -1120,6 +1120,21 @@ impl AbilityResolver {
         gs: &mut GameState,
         cost: &AbilityEffect,
     ) -> Result<(), String> {
+        // The selection-answer handler resolves its zone-operation
+        // target from spawn_context.target, falling back to the ENTRY
+        // (payoff) effect's target. For a cost whose payoff targets the
+        // opponent (PL!S-pb2-026-N: wait an opponent member), that
+        // fallback routed the cost's own waitroom picks against the
+        // OPPONENT's empty waitroom and silently rejected every index.
+        // Pin the spawn target to the COST's target for this payment.
+        self.in_flight.spawn_context.target =
+            Some(crate::types::ArcStr::from(cost.target_name()));
+        log::debug!(
+            "[COST_MOVE] spawn target pinned to cost target={:?} source={:?} dest={:?}",
+            cost.target_name(),
+            cost.source_str(),
+            cost.destination_any()
+        );
         let source = cost.source_str().unwrap_or("");
         // any_number means player chooses 0..N
         let is_any_number = cost.any_number_any().unwrap_or(false);

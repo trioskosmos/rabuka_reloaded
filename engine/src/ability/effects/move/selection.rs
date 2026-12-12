@@ -77,6 +77,22 @@ pub(crate) fn take_cards_from_standard_zone(
         );
         log::trace!(target: "rabuka_engine::ability::move_cards", "[TAKE_SOURCE_CARDS] ids={:?}", cards);
         let filtered_indices = util::matching_indices(&cards, card_db, filter, false);
+        // 「名前の異なる…3枚」on a PROMPTED move (PL!S-pb2-026-N's
+        // waitroom cost): dedupe the candidate set by printed name,
+        // mirroring the hand-cost path, so a same-name pair can never
+        // be offered — post-pick validation alone would let the pair
+        // through once a prompt exists.
+        let filtered_indices = if util::distinct_should_dedupe(effect.distinct_any()) {
+            let deduped = util::dedupe_by_normalized_name(&filtered_indices, |&i| cards[i], card_db);
+            log::debug!(
+                "[TAKE_SOURCE] distinct dedupe {} -> {} candidates",
+                filtered_indices.len(),
+                deduped.len()
+            );
+            deduped
+        } else {
+            filtered_indices
+        };
         let prompt_count = match util::resolve_selection(
             &cards, card_db, activating_card_id, count, is_all, filter,
             effect.is_self_target(), behavior, false,
