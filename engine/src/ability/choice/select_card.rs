@@ -838,6 +838,10 @@ impl super::resolver::AbilityResolver {
             }
         }
 
+        // E11: reveal confirmed (decline twin above goes through
+        // finalize_choice) — settle deferred binaries by verdict instead of
+        // discarding them via clear_choice_state below.
+        self.settle_deferred_costs(gs)?;
         self.clear_choice_state(gs);
         if !effect_started && selected_effect_uses_chosen {
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
@@ -1105,6 +1109,10 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
                 gs.ability_queue.set_pending_actions(vec![effect.clone()]);
             }
         }
+        // E11: success resumes directly here (the decline twin above goes
+        // through finalize_choice) — settle deferred binaries by the verdict
+        // recorded at :1047 instead of leaking them past the reveal.
+        self.settle_deferred_costs(gs)?;
         self.resume_pending_actions(gs)
     }
 

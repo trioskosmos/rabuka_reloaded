@@ -69,6 +69,20 @@ fn handle_any_number_skip(
     resolver: &mut AbilityResolver,
     gs: &mut GameState,
 ) -> Result<(), String> {
+    // E11: any-number skip after paying rounds is a CONFIRM (verdict
+    // Some(true) set by the payment rounds) — settle deferred binaries by
+    // verdict like the hand/energy finishes, instead of discarding them
+    // unconditionally via clear_choice_state. Skip with nothing paid has
+    // no Some(true) verdict and discards, per Rule 9.4.2.2.
+    let verdict = gs
+        .ability_queue
+        .current_entry()
+        .and_then(|e| e.optional_cost_result);
+    if verdict == Some(true) {
+        resolver.pay_deferred_costs(gs)?;
+    } else {
+        resolver.discard_deferred_costs();
+    }
     resolver.clear_choice_state_and_resume(gs)
 }
 

@@ -444,6 +444,18 @@ impl super::resolver::AbilityResolver {
             self.store_pending_choice(gs);
             return Ok(());
         }
+        // E11: settle deferred by verdict before clearing (clear_choice_state
+        // discards unconditionally — wrong on a confirmed payment). Mirrors
+        // the hand-payment empty finish above: only Some(true) pays.
+        let verdict = gs
+            .ability_queue
+            .current_entry()
+            .and_then(|e| e.optional_cost_result);
+        if verdict == Some(true) {
+            self.pay_deferred_costs(gs)?;
+        } else {
+            self.discard_deferred_costs();
+        }
         self.clear_choice_state(gs);
         self.resume_pending_actions(gs)
     }

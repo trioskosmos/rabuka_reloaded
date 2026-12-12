@@ -211,15 +211,7 @@ impl super::resolver::AbilityResolver {
         // that case, so the binary steps deferred ahead of the choice are dropped
         // rather than paid. Paying them would make 「このメンバーをウェイトにし、手札を
         // 1枚控え室に置いてもよい」 wait the member even when no card was discarded.
-        if gs
-            .ability_queue
-            .current_entry()
-            .is_some_and(|e| e.optional_cost_result == Some(false))
-        {
-            self.discard_deferred_costs();
-        } else {
-            self.pay_deferred_costs(gs)?;
-        }
+        self.settle_deferred_costs(gs)?;
 
         let sub_choice = self.in_flight.sub_choice_created;
         self.in_flight.sub_choice_created = false;
@@ -460,17 +452,23 @@ impl super::resolver::AbilityResolver {
             entry.choice_card_no = None;
             entry.conditional_choice = None;
         }
-        // On skip/clear, drop deferred costs so they aren't paid.
-        self.awaiting.deferred_costs.clear();
+        // On skip/clear, drop deferred costs so they aren't paid — unless a
+        // sub-choice was just created by the cost payment this clear follows
+        // (E11): the deferred binaries belong to THAT sub-choice's answer
+        // and are settled by its finalize epilogue. `clear_choice_state`
+        // calls this before resetting the flag so the guard sees it.
+        if !self.in_flight.sub_choice_created {
+            self.awaiting.deferred_costs.clear();
+        }
     }
 
     pub(in crate::ability::choice) fn clear_choice_state(&mut self, gs: &mut GameState) {
+        self.clear_choice_meta(gs);
         if self.in_flight.sub_choice_created {
             self.in_flight.sub_choice_created = false;
         } else {
             self.awaiting.choice = None;
         }
-        self.clear_choice_meta(gs);
     }
 
     pub(in crate::ability::choice) fn clear_choice_state_and_resume(&mut self, gs: &mut GameState) -> Result<(), String> {

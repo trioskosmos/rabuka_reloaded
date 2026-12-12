@@ -35,6 +35,34 @@ impl AbilityResolver {
     pub fn discard_deferred_costs(&mut self) {
         self.awaiting.deferred_costs.clear();
     }
+
+    /// E11: settle deferred binary sub-costs by the queue entry's
+    /// optional-cost verdict, mirroring `finalize_choice`: declined
+    /// (Some(false)) drops them whole (Rule 9.4.2.2), anything else pays.
+    /// Resume sites that bypass `finalize_choice` must call this — an
+    /// unsettled list otherwise leaks into the next choice/entry, where an
+    /// unrelated confirm would pay costs the player never agreed to (or a
+    /// later clear would silently drop costs the player DID agree to).
+    pub fn settle_deferred_costs(&mut self, gs: &mut GameState) -> Result<(), String> {
+        if gs
+            .ability_queue
+            .current_entry()
+            .is_some_and(|e| e.optional_cost_result == Some(false))
+        {
+            log::debug!(
+                "[COST] settle deferred: verdict=declined discarding deferred_costs={}",
+                self.awaiting.deferred_costs.len()
+            );
+            self.discard_deferred_costs();
+        } else {
+            log::debug!(
+                "[COST] settle deferred: paying deferred_costs={}",
+                self.awaiting.deferred_costs.len()
+            );
+            self.pay_deferred_costs(gs)?;
+        }
+        Ok(())
+    }
 }
 
 /// Returns true if the given cost type creates a "pay or skip" prompt.
@@ -1291,6 +1319,10 @@ impl AbilityResolver {
                             entry.pending_actions.clear();
                         }
                     }
+                    // E11: this decline just recorded Some(false) — settle
+                    // deferred binaries by verdict (discard) like
+                    // skip_optional_cost does, or they leak past the resume.
+                    self.settle_deferred_costs(gs)?;
                     return self.resume_pending_actions(gs);
                 }
             }
