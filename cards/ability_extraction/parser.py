@@ -12491,8 +12491,9 @@ def _try_optional_state_change_consequence(text):
 # neighbouring ability, and emits an encoding the Rust engine executes (or
 # one small documented branch added alongside it).
 # ----------------------------------------------------------------------
-def _try_bp8_start_ability_lock(text):
-    """PL!HS-bp8-007-P: 「…アクティブ状態の「桂城 泉」がいるかぎり、自分と
+def _try_start_ability_lock(text):
+    """Generic 「…能力は起動できない」 restriction (first user PL!HS-bp8-007-P):
+    「…アクティブ状態の「桂城 泉」がいるかぎり、自分と
     相手のステージにいるコスト4以下のメンバーの{{kidou.png|起動}}能力は
     起動できない」.
 
@@ -12795,8 +12796,9 @@ def _try_bp8_live_return_then_discard_then_score(text):
     )
 
 
-def _try_bp8_opponent_draw_choice(text):
-    """PL!HS-bp8-022-L トモダチになれる場所 ab#0.
+def _try_opponent_draw_choice(text):
+    """Generic 「相手がカードをN枚引くことを選んでもよい」 shape (first user
+    PL!HS-bp8-022-L トモダチになれる場所 ab#0).
 
     > 自分は、相手がカードを1枚引くことを選んでもよい。そうしたとき、
     > ライブ終了時まで、自分のステージにいるコスト10以上の『みらくらぱーく！』
@@ -12809,7 +12811,8 @@ def _try_bp8_opponent_draw_choice(text):
     first step of the accepted branch. The opponent-draw wire is copied from
     HOT PASSION!! (PL!SP-bp5-027-L).
     """
-    if "相手がカードを1枚引くことを選んでもよい" not in text:
+    _m = re.search(r"相手がカードを(\d+)枚引くことを選んでもよい", text)
+    if not _m:
         return None
     split = _split_optional_offer(text)
     if split is None:
@@ -12822,7 +12825,7 @@ def _try_bp8_opponent_draw_choice(text):
         return None
     draw = {
         "text": opt_text,
-        "count": 1,
+        "count": as_int(_m.group(1)),
         "action": "draw_card",
         "source": "deck",
         "destination": "hand",
@@ -12916,7 +12919,7 @@ _EFFECT_FRONT_PRIORITY = [
     # generic rules invert (起動できない → activate_ability) or silently drop
     # (under-member energy placement/return). Narrowest-first, ahead of the
     # generic move / restriction / activate_ability rules.
-    EffectPattern(action="custom", handler=_try_bp8_start_ability_lock),
+    EffectPattern(action="custom", handler=_try_start_ability_lock),
     EffectPattern(action="custom", handler=_try_bp8_energy_under_two_members),
     EffectPattern(action="custom", handler=_try_bp8_energy_return_then_draw),
     # ver.1.09 (PL!-bp8-020-L): a two-step 「Aする。そうしたとき、Bする」 whose
@@ -12932,7 +12935,7 @@ _EFFECT_FRONT_PRIORITY = [
     # (p=53) and `_try_implicit_sequential` (p=56), which would otherwise drop
     # the printed legs. Guards are exact printed phrases, so narrowest-first.
     EffectPattern(action="custom", handler=_try_bp8_live_return_then_discard_then_score),
-    EffectPattern(action="custom", handler=_try_bp8_opponent_draw_choice),
+    EffectPattern(action="custom", handler=_try_opponent_draw_choice),
     EffectPattern(action="custom", handler=_try_bp8_return_member_deploy_same_cost),
     # Ahead of every move handler: it owns a TWO-leg sentence the single-move
     # rules would otherwise claim, keeping the second leg and losing the first.
