@@ -1513,6 +1513,92 @@ pub(crate) fn execute_gain_surplus_heart(
     /// Resolve which stage members receive the resource and in what amount.
     /// Extracted verbatim from `execute_gain_resource` — see the audit doc
     /// (docs/CODE_AUDIT_2026-08-23.md, C1).
+    /// E6 extraction: the baton-touch arriver snapshot for gain targets.
+    /// When the activating member was the REPLACED one (condition location
+    /// discard/waitroom), the printed target is the ARRIVING member only.
+    fn baton_arriver_for(
+        effect: &AbilityEffect,
+        gs: &GameState,
+    ) -> SmallVec<[i16; 8]> {
+        match effect.condition.as_deref() {
+            Some(cond) if cond.get_movement() == Some("baton_touch") => {
+                let loc = cond
+                    .get_location()
+                    .or_else(|| cond.get_trigger_event().and_then(|t| t.location.as_deref()))
+                    .unwrap_or("");
+                let self_replaced =
+                    matches!(Zone::from_str(loc), Some(Zone::Discard | Zone::Waitroom));
+                let arriving = gs.baton_touch_arriving_card_id;
+                log::debug!(
+                    "[BATON_ARRIVER] loc={} self_replaced={} arriving={:?}",
+                    loc,
+                    self_replaced,
+                    arriving
+                );
+                let mut only: SmallVec<[i16; 8]> = SmallVec::new();
+                if self_replaced {
+                    if let Some(id) = arriving {
+                        only.push(id);
+                    }
+                }
+                only
+            }
+            _ => SmallVec::new(),
+        }
+    }
+
+    /// E6 extraction: stage members eligible under a CURRENT-blade filter
+    /// (snapshot before the mutable player borrow; `matches` only handles
+    /// printed/original blade values).
+    fn current_blade_eligible_snapshot(
+        gs: &GameState,
+        target: &str,
+        filter: &crate::ability::util::CardFilter<'_>,
+    ) -> SmallVec<[i16; 8]> {
+        if filter.has_current_blade_filter() {
+            let stage_ids: Vec<i16> = {
+                let p = gs.resolve_target_player(target);
+                util::zone_cards(p, Zone::Stage.to_str()).to_vec()
+            };
+            util::filter_current_blade(
+                stage_ids,
+                gs,
+                filter.current_blade_limit,
+                filter.current_blade_operator,
+            )
+            .into()
+        } else {
+            SmallVec::new()
+        }
+    }
+
+    /// E6 extraction: a raw selection stops being a valid RECIPIENT set once
+    /// an earlier step MOVED those cards out of every grantable zone.
+    fn selection_targets_still_valid(
+        gs: &GameState,
+        target: &str,
+        selected_for_current: &[i16],
+        moved_cards: &[i16],
+    ) -> bool {
+        let player = gs.resolve_target_player(target);
+        let stage_ids: Vec<i16> = player
+            .stage
+            .stage
+            .iter()
+            .copied()
+            .filter(|&cid| cid != -1)
+            .collect();
+        let still_grantable = |cid: i16| {
+            stage_ids.contains(&cid)
+                || player.live_card_zone.cards.contains(&cid)
+                || player.success_live_card_zone.cards.contains(&cid)
+        };
+        !selected_for_current.is_empty()
+            && !selected_for_current.iter().any(|&cid| {
+                moved_cards.contains(&cid) && !still_grantable(cid)
+            })
+    }
+
     fn resolve_gain_resource_targets(
         &mut self,
         gs: &mut GameState,
@@ -1551,31 +1637,7 @@ pub(crate) fn execute_gain_surplus_heart(
         // PL!HS-PR-040-PR): the activating member is the REPLACED one — her condition
         // carries trigger_event.location=discard — so the printed target is the member
         // that ARRIVED in that baton touch, never every member standing on stage.
-        let baton_arriver: SmallVec<[i16; 8]> = match effect.condition.as_deref() {
-            Some(cond) if cond.get_movement() == Some("baton_touch") => {
-                let loc = cond
-                    .get_location()
-                    .or_else(|| cond.get_trigger_event().and_then(|t| t.location.as_deref()))
-                    .unwrap_or("");
-                let self_replaced =
-                    matches!(Zone::from_str(loc), Some(Zone::Discard | Zone::Waitroom));
-                let arriving = gs.baton_touch_arriving_card_id;
-                log::debug!(
-                    "[BATON_ARRIVER] loc={} self_replaced={} arriving={:?}",
-                    loc,
-                    self_replaced,
-                    arriving
-                );
-                let mut only: SmallVec<[i16; 8]> = SmallVec::new();
-                if self_replaced {
-                    if let Some(id) = arriving {
-                        only.push(id);
-                    }
-                }
-                only
-            }
-            _ => SmallVec::new(),
-        };
+        let baton_arriver: SmallVec<[i16; 8]> = Self::baton_arriver_for(effect, gs);
         let mut filter = effect.filter_subset();
         filter.exclude_self = exclude_self_id;
         // Resolved by the shared helper so `exclude_by_name_source` values this
@@ -1613,21 +1675,8 @@ pub(crate) fn execute_gain_surplus_heart(
         // (base or set + modifiers). Snapshot the eligible stage members
         // BEFORE the mutable `player` borrow (matches() only handles
         // printed/original blade values).
-        let current_blade_eligible: SmallVec<[i16; 8]> = if filter.has_current_blade_filter() {
-            let stage_ids: Vec<i16> = {
-                let p = gs.resolve_target_player(target);
-                util::zone_cards(p, Zone::Stage.to_str()).to_vec()
-            };
-            util::filter_current_blade(
-                stage_ids,
-                gs,
-                filter.current_blade_limit,
-                filter.current_blade_operator,
-            )
-            .into()
-        } else {
-            SmallVec::new()
-        };
+        let current_blade_eligible: SmallVec<[i16; 8]> =
+            Self::current_blade_eligible_snapshot(gs, target, &filter);
 
         // 「そうした場合、そのメンバーは…」 (e.g. PL!N-bp3-025-L Awakening
         // Promise): a per-unit gain that follows an under_member→energy_deck
@@ -1657,25 +1706,12 @@ pub(crate) fn execute_gain_surplus_heart(
         // A plain select (三船栞子's live-card pick) removes its card into
         // selection limbo but never records it in `moved_cards`, so it stays
         // a legitimate recipient here.
-        let selection_targets_are_valid_recipients = {
-            let player = gs.resolve_target_player(target);
-            let stage_ids: Vec<i16> = player
-                .stage
-                .stage
-                .iter()
-                .copied()
-                .filter(|&cid| cid != -1)
-                .collect();
-            let still_grantable = |cid: i16| {
-                stage_ids.contains(&cid)
-                    || player.live_card_zone.cards.contains(&cid)
-                    || player.success_live_card_zone.cards.contains(&cid)
-            };
-            !selected_for_current.is_empty()
-                && !selected_for_current.iter().any(|&cid| {
-                    self.selection.moved_cards.contains(&cid) && !still_grantable(cid)
-                })
-        };
+        let selection_targets_are_valid_recipients = Self::selection_targets_still_valid(
+            gs,
+            target,
+            &selected_for_current,
+            &self.selection.moved_cards,
+        );
         log::debug!(
             "[SELECTION_TARGETS] selected={:?} valid_recipients={}",
             selected_for_current,
