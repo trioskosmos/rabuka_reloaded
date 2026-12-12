@@ -2,13 +2,12 @@
 //! headers; re-exported from `util` so paths are unchanged).
 
 use super::{
-    card_matches_all_heart_colors, card_matches_characters, card_matches_cost_limit_op_for,
+    card_matches_all_heart_colors_for, card_matches_characters_for, card_matches_cost_limit_op_for,
     card_matches_cost_limit_op_for_mods, card_matches_group_str_with_card,
-    card_matches_heart_colors, card_matches_name_constraint, card_matches_type_for,
-    compare_counts, compare_with_operator, distinct_should_dedupe, eq_canonical_name,
+    card_matches_heart_colors_for, card_matches_type_for, compare_counts, eq_canonical_name,
     CardDatabase, DistinctType, Unconstrained,
 };
-use crate::card::{AbilityEffect, AbilityFilter, Card, HeartColor, Operator};
+use crate::card::{AbilityEffect, AbilityFilter, Card, Operator};
 use crate::core::constants::CountCast;
 #[cfg(feature = "no_std")]
 use alloc::{string::String, vec::Vec};
@@ -83,12 +82,11 @@ pub struct CardFilter<'a> {
 /// How many hearts of `color` a card carries, for a threshold test such as
 /// 「heart05を2個以上」. Whichever of the printed base heart and the need heart
 /// is larger counts, because either one satisfies the phrase.
-fn heart_count_for_threshold(db: &CardDatabase, id: i16, color: &str) -> u8 {
+fn heart_count_for_threshold(card: Option<&Card>, color: &str) -> u8 {
     let hc = crate::card::parse_heart_color(color);
     let of = |hearts: Option<&crate::card::BaseHeart>| {
         hearts.map(|h| *h.hearts.get(&hc).unwrap_or(&0)).unwrap_or(0)
     };
-    let card = db.get_card(id);
     let base = of(card.and_then(|c| c.base_heart.as_ref()));
     let need = of(card.and_then(|c| c.need_heart.as_ref()));
     base.max(need)
@@ -181,9 +179,9 @@ impl<'a> CardFilter<'a> {
         true
     }
 
-    fn check_exclude_names(&self, db: &CardDatabase, id: i16) -> bool {
+    fn check_exclude_names(&self, card: Option<&Card>) -> bool {
         if let Some(ex_names) = self.exclude_names {
-            if let Some(card) = db.get_card(id) {
+            if let Some(card) = card {
                 let canonical_name = card.name_key.as_ref();
                 if ex_names
                     .iter()
@@ -222,12 +220,12 @@ impl<'a> CardFilter<'a> {
         true
     }
 
-    fn check_heart_colors(&self, db: &CardDatabase, id: i16) -> bool {
+    fn check_heart_colors(&self, card: Option<&Card>) -> bool {
         if !self.heart_colors.is_empty() {
             let matches = if self.require_all_heart_colors {
-                card_matches_all_heart_colors(db, id, self.heart_colors)
+                card_matches_all_heart_colors_for(card, self.heart_colors)
             } else {
-                card_matches_heart_colors(db, id, self.heart_colors)
+                card_matches_heart_colors_for(card, self.heart_colors)
             };
             if !matches {
                 return false;
@@ -236,7 +234,7 @@ impl<'a> CardFilter<'a> {
         // Heart color count threshold check (e.g. "heart05を2個以上").
         if let Some(min_count) = self.heart_color_count {
             let threshold = min_count;
-            let meets = |color: &String| heart_count_for_threshold(db, id, color) >= threshold;
+            let meets = |color: &String| heart_count_for_threshold(card, color) >= threshold;
             // 「require_all」 means EVERY named colour must meet the count;
             // otherwise any one of them does.
             let passes = if self.require_all_heart_colors {
@@ -263,8 +261,7 @@ impl<'a> CardFilter<'a> {
                 // Per-color check (e.g. heart06 >= 3 for specific-color
                 // live-card require conditions, not member base hearts).
                 let color = crate::card::parse_heart_color(color_str);
-                let card_amount = db
-                    .get_card(id)
+                let card_amount = card
                     .and_then(|c| c.need_heart.as_ref())
                     .map(|nh| *nh.hearts.get(&color).unwrap_or(&0))
                     .unwrap_or(0);
@@ -278,7 +275,7 @@ impl<'a> CardFilter<'a> {
                 // need_heart for live cards. need_heart_total() only checks the
                 // live card cost field which is always 0 for members, so we use
                 // total_hearts() instead. Per Q149 + Q172.
-                let card_total = db.get_card(id).map(|c| c.total_hearts()).unwrap_or(0);
+                let card_total = card.map(|c| c.total_hearts()).unwrap_or(0);
                 let op = self.need_heart_operator.unwrap_or(">=");
                 if !compare_counts(Some(op), card_total, need_total) {
                     return false;
@@ -335,9 +332,9 @@ impl<'a> CardFilter<'a> {
         }
     }
 
-    fn check_ability_filter(&self, db: &CardDatabase, id: i16) -> bool {
+    fn check_ability_filter(&self, card: Option<&Card>) -> bool {
         // ability_filter: filter by presence/absence of abilities or trigger types
-        if let (Some(af), Some(card)) = (self.ability_filter, db.get_card(id)) {
+        if let (Some(af), Some(card)) = (self.ability_filter, card) {
             if !Self::card_passes_ability_filter(
                 card,
                 Some(af),
@@ -357,7 +354,7 @@ impl<'a> CardFilter<'a> {
         // (PL!-bp6-002-P/R 絢瀬絵里).
         if let Some(branches) = self.or_ability_filters {
             if !branches.is_empty() {
-                if let Some(card) = db.get_card(id) {
+                if let Some(card) = card {
                     let passes_or = branches.iter().any(|branch| {
                         Self::card_passes_ability_filter(
                             card,
@@ -375,19 +372,19 @@ impl<'a> CardFilter<'a> {
         true
     }
 
-    fn check_card_property(&self, db: &CardDatabase, id: i16) -> bool {
+    fn check_card_property(&self, card: Option<&Card>) -> bool {
         if let Some(prop) = self.card_property {
             let has_property = match prop {
-                "has_blade_heart" => db.get_card(id).is_some_and(|c| c.has_blade_heart()),
-                "has_score_icon" => db.get_card(id).is_some_and(|c| c.has_score_icon()),
-                "has_all_blade" => db.get_card(id).is_some_and(|c| c.has_all_blade()),
-                "has_draw_icon" => db.get_card(id).is_some_and(|c| c.has_draw_icon()),
+                "has_blade_heart" => card.is_some_and(|c| c.has_blade_heart()),
+                "has_score_icon" => card.is_some_and(|c| c.has_score_icon()),
+                "has_all_blade" => card.is_some_and(|c| c.has_all_blade()),
+                "has_draw_icon" => card.is_some_and(|c| c.has_draw_icon()),
                 "has_colourless_blade_heart" => {
-                    db.get_card(id).is_some_and(|c| c.has_colourless_blade_heart())
+                    card.is_some_and(|c| c.has_colourless_blade_heart())
                 }
                 // 「ブレードハートを持たない」 — polarity carried by the property itself,
                 // so `negation` must stay false for it. See CardProperty::NoBladeHeart.
-                "no_blade_heart" => db.get_card(id).is_some_and(|c| !c.has_blade_heart()),
+                "no_blade_heart" => card.is_some_and(|c| !c.has_blade_heart()),
                 _ => false,
             };
             let passes = if self.negation {
@@ -438,14 +435,15 @@ impl<'a> CardFilter<'a> {
         if !self.check_exclude_cards(id) {
             return false;
         }
-        if !self.check_exclude_names(db, id) {
-            return false;
-        }
         // ONE database probe for every field check below. Previously each helper
         // re-ran `db.get_card(id)` — a SipHash plus a dependent L1 miss for the
         // SAME key, up to ten times per candidate. `Option<&Card>` is Copy, so
-        // the single lookup is threaded through freely.
+        // the single lookup is threaded through freely (E5: every check_*
+        // helper now takes this binding instead of re-probing by id).
         let card = db.get_card(id);
+        if !self.check_exclude_names(card) {
+            return false;
+        }
         if let Some(ct) = self.card_type {
             if !card_matches_type_for(card, Some(ct)) {
                 return false;
@@ -491,20 +489,20 @@ impl<'a> CardFilter<'a> {
             }
         }
         if let Some(ch) = self.characters {
-            if !card_matches_characters(db, id, Some(ch)) {
+            if !card_matches_characters_for(card, Some(ch)) {
                 return false;
             }
         }
         if let Some(ex_ch) = self.exclude_characters {
-            if card_matches_characters(db, id, Some(ex_ch)) {
+            if card_matches_characters_for(card, Some(ex_ch)) {
                 return false;
             }
         }
-        if !self.check_heart_colors(db, id) {
+        if !self.check_heart_colors(card) {
             return false;
         }
         if let Some(name) = self.name_fragments {
-            if !card_matches_name_fragments(db, id, name) {
+            if !card_matches_name_fragments(card, name) {
                 return false;
             }
         }
@@ -554,10 +552,10 @@ impl<'a> CardFilter<'a> {
                 }
             }
         }
-        if !self.check_ability_filter(db, id) {
+        if !self.check_ability_filter(card) {
             return false;
         }
-        if !self.check_card_property(db, id) {
+        if !self.check_card_property(card) {
             return false;
         }
         true
@@ -838,8 +836,8 @@ pub fn effect_uses_selected_cards(effect: &AbilityEffect) -> bool {
             })
 }
 
-fn card_matches_name_fragments(db: &CardDatabase, id: i16, fragments: &[String]) -> bool {
-    db.get_card(id).is_some_and(|card| {
+fn card_matches_name_fragments(card: Option<&Card>, fragments: &[String]) -> bool {
+    card.is_some_and(|card| {
         // Both sides canonical: `name_key` at load, `card_names` at parse time.
         let norm_name = card.name_key.as_ref();
         fragments

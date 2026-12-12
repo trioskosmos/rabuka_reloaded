@@ -702,6 +702,22 @@ impl super::TurnEngine {
                 // re-yell abilities may discard them (clearing revealed_cards).
                 if game_state.initial_yell_revealed_cards.is_empty() {
                     game_state.initial_yell_revealed_cards = game_state.revealed_cards.clone();
+                    // E9: snapshot owners alongside (meta is index-aligned;
+                    // pad defensively if a legacy path pushed without meta).
+                    let mut owners: SmallVec<[Option<u8>; 8]> = game_state
+                        .revealed_card_meta
+                        .iter()
+                        .map(|m| m.owner)
+                        .collect();
+                    if owners.len() != game_state.initial_yell_revealed_cards.len() {
+                        log::debug!(
+                            "[YELL_SNAPSHOT] owner meta len={} != revealed len={}; padding/truncating",
+                            owners.len(),
+                            game_state.initial_yell_revealed_cards.len()
+                        );
+                        owners.resize(game_state.initial_yell_revealed_cards.len(), None);
+                    }
+                    game_state.initial_yell_revealed_card_owners = owners;
                 }
                 let cheer_buf = game_state.cheer_revealed_cards_mut(&performer_id);
                 for cid in &revealed_ids {

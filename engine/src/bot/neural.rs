@@ -787,23 +787,6 @@ pub fn load_weights(&mut self, path: &str) -> std::io::Result<()> {
         h
     }
 
-    #[allow(clippy::chunks_exact_to_as_chunks)]
-    fn action_logit(&self, h_state: &[f32], action_enc: &[f32]) -> f32 {
-        let mut h = vec![0.0f32; HIDDEN];
-        for (i, row) in self.w1_action.chunks_exact(ACTION_ENC_DIM).enumerate() {
-            let mut s = h_state[i];
-            for (w, x) in row.iter().zip(action_enc) {
-                s += w * x;
-            }
-            h[i] = relu(s);
-        }
-        let mut logit = self.b_policy;
-        for (w, h_i) in self.w_policy.iter().zip(h.iter()) {
-            logit += w * h_i;
-        }
-        logit
-    }
-
     /// The pointer head's query, `q = q_proj · h`, computed ONCE per decision.
     ///
     /// This is where the head pays for itself: the shipped path multiplies every

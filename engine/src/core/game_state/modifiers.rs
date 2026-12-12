@@ -1918,7 +1918,7 @@ crate::ability::enums::ActionType::ModifyRequiredHearts => {
             log::trace!("[SZ_DEBUG] recalculate_constants");
         }
         tdbg!("RC:1 ATOMIC_LOAD_OK");
-        let (mut entries, mut acc, mut entry_positions, card_db) = self.recalc_prologue();
+        let (entries, mut acc, entry_positions, card_db) = self.recalc_prologue();
         for &(card_id, ability_idx) in &entries {
             tdbg!("RC:5_LOOP card_id={}", card_id);
             // Re-lookup effect through the local Arc clone — avoids 152B clone.

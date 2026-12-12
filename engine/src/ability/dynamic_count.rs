@@ -14,11 +14,10 @@ impl GameState {
     /// (shadows the scalars), exactly as the historical arms behaved.
     fn moved_count_request<'a>(
         &'a self,
-        moved_cards: &'a [i16],
+        _moved_cards: &'a [i16],
         last_draw_count: u8,
     ) -> crate::ability::util::PerUnitRequest<'a> {
         crate::ability::util::PerUnitRequest {
-            moved_cards,
             recently_moved: self.recently_moved_cards.as_deref(),
             last_discard_count: self.mods.last_cost_discard_count,
             last_draw_count,
@@ -121,7 +120,7 @@ impl GameState {
                 let req = self.moved_count_request(moved_cards, last_draw_count);
                 crate::ability::util::resolve_per_unit(
                     &req,
-                    &[LastDrawPositive, RawLen { pool: req.recently_moved }, Zero],
+                    &[LastDrawPositive, RawLen { pool: req.recently_moved }],
                     0,
                 )
             }

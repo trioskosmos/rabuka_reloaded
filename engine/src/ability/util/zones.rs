@@ -3,7 +3,6 @@
 
 use super::{count_matching, count_matching_iter, CardDatabase, CardFilter};
 use crate::ability::enums::Zone;
-use crate::core::constants::CountCast;
 #[cfg(feature = "no_std")]
 use alloc::vec::Vec;
 

@@ -11,7 +11,6 @@ use super::{
 use crate::ability::enums::Zone;
 use crate::card::parse_heart_color;
 use crate::core::constants::CountCast;
-use crate::core::types::ArcStr;
 use crate::{HashMap, HashSet};
 use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
@@ -114,9 +113,6 @@ pub(crate) enum CountSource<'a> {
     LastDiscardScalar,
     /// `last_draw_count > 0` → it; else miss.
     LastDrawPositive,
-    One,
-    Zero,
-    Scalar(u8),
 }
 
 /// Inputs for [`resolve_per_unit`]. `mods: None` = PRINTED cost (Q298) —
@@ -135,7 +131,6 @@ pub(crate) struct PerUnitRequest<'a> {
     pub host_card_id: Option<i16>,
     pub group_names: Option<&'a [String]>,
     pub mods: Option<&'a crate::core::game_modifiers::GameModifiers>,
-    pub moved_cards: &'a [i16],
     pub recently_moved: Option<&'a [i16]>,
     pub last_discard_count: u8,
     pub last_draw_count: u8,
@@ -311,9 +306,6 @@ fn eval_count_source(req: &PerUnitRequest<'_>, source: CountSource<'_>) -> Optio
         CountSource::LastDrawPositive => {
             (req.last_draw_count > 0).then_some(req.last_draw_count)
         }
-        CountSource::One => Some(1),
-        CountSource::Zero => Some(0),
-        CountSource::Scalar(v) => Some(v),
     }
 }
 

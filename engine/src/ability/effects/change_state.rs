@@ -598,7 +598,7 @@ impl AbilityResolver {
                 gs.ability_queue
                     .set_pending_actions(vec![crate::card::AbilityEffect {
                         action: crate::ability::enums::ActionType::ChangeState,
-                        target: Some(target.clone().into()),
+                        target: Some(target.into()),
                         count: Some(count),
                         kind: effect.kind.clone(),
                         ..Default::default()

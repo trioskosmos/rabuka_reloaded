@@ -1783,7 +1783,7 @@ fn area_candidates_for<'a>(
     arriver_id: i16,
     display: bool,
 ) -> ([AreaCandidate<'a>; 3], bool) {
-    let mut candidates: [AreaCandidate; 3] = core::array::from_fn(|slot| AreaCandidate {
+    let mut candidates: [AreaCandidate; 3] = core::array::from_fn(|_slot| AreaCandidate {
         available: false,
         cost: card_cost,
         is_baton_touch: false,

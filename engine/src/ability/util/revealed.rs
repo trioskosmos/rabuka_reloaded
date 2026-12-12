@@ -21,6 +21,30 @@ pub(crate) fn revealed_cards_for_seat(
     gs: &crate::game_state::GameState,
     wanted_seat: Option<u8>,
 ) -> Vec<i16> {
+    // E11 visibility: an unrecorded owner is KEPT (fixtures/legacy direct
+    // pushes), which can silently leak the opponent's reveals into a count.
+    // The keep stays (load-bearing), but say so in the trace so the next
+    // debugging session sees the fallback instead of inferring it.
+    if wanted_seat.is_some() {
+        let unrecorded = gs
+            .revealed_cards
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| {
+                gs.revealed_card_meta
+                    .get(*index)
+                    .and_then(|m| m.owner)
+                    .is_none()
+            })
+            .count();
+        if unrecorded > 0 {
+            log::debug!(
+                "[REVEALED_OWNER_FALLBACK] seat={:?}: {} revealed card(s) have no recorded owner and are kept unfiltered",
+                wanted_seat,
+                unrecorded
+            );
+        }
+    }
     gs.revealed_cards
         .iter()
         .enumerate()
@@ -54,19 +78,46 @@ pub(crate) fn revealed_cards_of(
     revealed_cards_for_seat(gs, wanted_seat)
 }
 
+/// Append one snapshot segment, owner-filtered by its parallel owners vec
+/// (E9). An index with no recorded owner is kept — the same permissive
+/// policy as [`revealed_cards_for_seat`].
+fn extend_owned_segment(
+    out: &mut SmallVec<[i16; 12]>,
+    cards: &[i16],
+    owners: &[Option<u8>],
+    wanted_seat: Option<u8>,
+) {
+    for (index, &card_id) in cards.iter().enumerate() {
+        match (wanted_seat, owners.get(index).copied().flatten()) {
+            (Some(want), Some(owner)) if owner != want => continue,
+            _ => out.push(card_id),
+        }
+    }
+}
+
 /// The full reveal HISTORY for one seat (E9): initial-yell snapshot +
 /// re-yell snapshot + the live pool (owner-filtered through
-/// [`revealed_cards_for_seat`]) + that seat's cheer buffer. The history
-/// vectors carry no owner meta (plain id lists), so those segments stay
-/// unfiltered — callers with a stricter gate (movement cause player)
-/// apply it on top. `None` seat = unscoped: both cheer buffers.
+/// [`revealed_cards_for_seat`]) + that seat's cheer buffer. The snapshot
+/// segments are owner-filtered through their parallel owners vecs; an
+/// unrecorded owner is kept (legacy policy). `None` seat = unscoped: both
+/// cheer buffers.
 pub(crate) fn revealed_history_for_seat(
     gs: &crate::game_state::GameState,
     wanted_seat: Option<u8>,
 ) -> SmallVec<[i16; 12]> {
     let mut out: SmallVec<[i16; 12]> = SmallVec::new();
-    out.extend(gs.initial_yell_revealed_cards.iter().copied());
-    out.extend(gs.re_yell_revealed_cards.iter().copied());
+    extend_owned_segment(
+        &mut out,
+        &gs.initial_yell_revealed_cards,
+        &gs.initial_yell_revealed_card_owners,
+        wanted_seat,
+    );
+    extend_owned_segment(
+        &mut out,
+        &gs.re_yell_revealed_cards,
+        &gs.re_yell_revealed_card_owners,
+        wanted_seat,
+    );
     out.extend(revealed_cards_for_seat(gs, wanted_seat).iter().copied());
     match wanted_seat {
         Some(0) => out.extend(gs.player1_cheer_revealed_cards.iter().copied()),

@@ -1,20 +1,10 @@
-use crate::core::constants::CountCast;
-use super::enums::{ActionType, Zone};
-use crate::card::{
-    parse_heart_color, Ability, AbilityEffect, AbilityFilter, Card, CardDatabase, DistinctType,
-    Operator,
-};
-use crate::core::types::ArcStr;
-use crate::{HashMap, HashSet};
+use crate::card::{CardDatabase, DistinctType};
 #[cfg(feature = "no_std")]
 use alloc::{
     borrow::Cow,
     string::{String, ToString},
     vec::Vec,
 };
-use smallvec::SmallVec;
-#[cfg(not(feature = "no_std"))]
-use std::borrow::Cow;
 
 pub mod cost;
 pub mod distinct;
@@ -54,11 +44,13 @@ pub(crate) use cost::is_play_time_cost;
 pub use predicates::{
     activation_position_index, BatonTouchProtection, CANONICAL_GROUPS, card_group_bits,
     card_group_options, card_has_group_outside, card_has_orange_blade_heart,
-    card_holds_blade_heart_color, card_matches_all_heart_colors, card_matches_any_group,
-    card_matches_characters, card_matches_cost_limit, card_matches_cost_limit_op,
+    card_holds_blade_heart_color, card_matches_all_heart_colors,
+    card_matches_all_heart_colors_for, card_matches_any_group, card_matches_characters,
+    card_matches_characters_for, card_matches_cost_limit, card_matches_cost_limit_op,
     card_matches_cost_limit_op_for, card_matches_cost_limit_op_for_mods,
     card_matches_group_str, card_matches_group_str_card, card_matches_group_str_with_card,
-    card_matches_heart_colors, card_matches_name_constraint, card_matches_type, DistinctNamesResult,
+    card_matches_heart_colors, card_matches_heart_colors_for, card_matches_name_constraint,
+    card_matches_type, DistinctNamesResult,
     card_matches_type_for, card_name_matches_group, has_cannot_baton_touch_protection,
     is_choosable_heart_color, is_constant_cannot_play, KNOWN_GROUPS,
     max_distinct_group_names, max_distinct_names, orientation_matches_state,

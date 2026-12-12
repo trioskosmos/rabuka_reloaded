@@ -174,6 +174,16 @@ impl AbilityResolver {
                     all_drawn.push(cid);
                 }
             }
+            // Exact-empty boundary (mirrors reveal_yell_cards): the last
+            // re-yell card emptied the deck — refresh now, while the
+            // drawn cards are still in limbo, not after they land.
+            if cards_to_reveal > 0
+                && player.main_deck.cards.is_empty()
+                && !player.waitroom.cards.is_empty()
+            {
+                refreshed_cards.extend_from_slice(&player.waitroom.cards);
+                player.refresh();
+            }
         }
         // QA Q339: record waitroom -> main_deck refresh movement events.
         for cid in refreshed_cards {
@@ -197,8 +207,14 @@ impl AbilityResolver {
                 .extend_from_slice(&all_drawn);
             if is_replace {
                 gs.re_yell_revealed_cards = all_drawn.iter().copied().collect();
+                // E9: owners mirror the cards (every drawn card is the
+                // re-yelling player's).
+                gs.re_yell_revealed_card_owners =
+                    all_drawn.iter().map(|_| reyell_owner).collect();
             } else {
                 gs.re_yell_revealed_cards.extend(all_drawn.iter().copied());
+                gs.re_yell_revealed_card_owners
+                    .extend(all_drawn.iter().map(|_| reyell_owner));
             }
         }
 

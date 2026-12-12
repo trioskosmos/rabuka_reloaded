@@ -3,7 +3,7 @@
 
 use super::{compare_with_operator, CardDatabase};
 use crate::ability::enums::ActionType;
-use crate::card::{parse_heart_color, Card, HeartColor};
+use crate::card::{parse_heart_color, Card};
 use crate::HashSet;
 use smallvec::SmallVec;
 #[cfg(feature = "no_std")]
@@ -675,11 +675,13 @@ pub const KNOWN_GROUPS: [&str; 5] = ["μ's", "Aqours", "虹ヶ咲", "Liella!", "
 pub const STANDALONE_GROUP_UNITS: [&str; 1] = ["Saint Snow"];
 
 /// Does this printed `unit` name a group of its own (see
-/// [`STANDALONE_GROUP_UNITS`])?  Composite units are split on `/` first.
-#[inline]
-fn unit_names_own_group(unit: &str) -> bool {
-    unit.split('/')
-        .any(|part| STANDALONE_GROUP_UNITS.contains(&part.trim()))
+/// [`STANDALONE_GROUP_UNITS`]) that is not in `allowed`?  Composite units
+/// are split on `/` first. This is the unit half of
+/// [`card_has_group_outside`]'s exclusivity test.
+fn unit_names_own_group_outside(unit: &str, allowed: &[String]) -> bool {
+    unit.split('/').map(str::trim).any(|part| {
+        STANDALONE_GROUP_UNITS.contains(&part) && !allowed.iter().any(|a| a.as_str() == part)
+    })
 }
 
 /// Does `card_id` belong to a group OUTSIDE `allowed`?
@@ -733,11 +735,7 @@ pub fn card_has_group_outside(
         }
     }
     // Units that are groups in their own right, likewise minus the allowed ones.
-    let unit = card.unit.as_deref().unwrap_or("");
-    unit.split('/').map(str::trim).any(|part| {
-        STANDALONE_GROUP_UNITS.contains(&part)
-            && !allowed.iter().any(|a| a.as_str() == part)
-    })
+    unit_names_own_group_outside(card.unit.as_deref().unwrap_or(""), allowed)
 }
 
 fn card_series_matches_group(series: &str, group: &str) -> bool {
@@ -834,6 +832,17 @@ pub fn card_matches_characters(
     card_id: i16,
     characters: Option<&[String]>,
 ) -> bool {
+    card_matches_characters_for(card_db.get_card(card_id), characters)
+}
+
+/// `_for` twin of [`card_matches_characters`] taking the already-looked-up
+/// card (E5): `CardFilter::matches` probes the DB once per candidate, so the
+/// characters check must not re-probe by id. `card_name_parts` is exactly
+/// `name_key.split('&')`, so splitting the threaded card is equivalent.
+pub fn card_matches_characters_for(
+    card: Option<&Card>,
+    characters: Option<&[String]>,
+) -> bool {
     match characters {
         Some(names) if !names.is_empty() => {
             // Needles are canonicalised once, at generation time
@@ -841,10 +850,11 @@ pub fn card_matches_characters(
             // `name_key` parts, so both sides are raw strings. This used to run
             // `normalize_name` over every needle per call — one allocation each,
             // 3 names x 20 candidates = 60 allocations to filter one zone.
-            let card_names = card_db.get_card_names(card_id);
-            names
-                .iter()
-                .any(|cn| card_names.iter().any(|part| part.contains(cn.as_str())))
+            card.is_some_and(|c| {
+                names
+                    .iter()
+                    .any(|cn| c.name_key.split('&').any(|part| part.contains(cn.as_str())))
+            })
         }
         _ => true,
     }
@@ -922,15 +932,27 @@ pub fn card_matches_heart_colors(
     if heart_colors.is_empty() {
         return true;
     }
-    // Fail CLOSED for an id absent from the database (including the -1 empty-slot
-    // sentinel): an unknown card cannot be shown to carry a printed heart, so it
-    // must not satisfy a heart-colour predicate. The old `is_none_or` accepted it,
-    // which let a stale/invalid id inflate any 「heartNNを持つ」 count.
-    let Some(card) = card_db.get_card(card_id) else {
+    let card = card_db.get_card(card_id);
+    if card.is_none() {
+        // Fail CLOSED for an id absent from the database (including the -1 empty-slot
+        // sentinel): an unknown card cannot be shown to carry a printed heart, so it
+        // must not satisfy a heart-colour predicate. The old `is_none_or` accepted it,
+        // which let a stale/invalid id inflate any 「heartNNを持つ」 count.
         log::debug!(
             "[HEART_COLOR_MATCH] unknown card id={} -> false (fail closed)",
             card_id
         );
+    }
+    card_matches_heart_colors_for(card, heart_colors)
+}
+
+/// `_for` twin of [`card_matches_heart_colors`] taking the already-looked-up
+/// card (E5). `None` (id absent) fails closed, matching the wrapper.
+pub fn card_matches_heart_colors_for(card: Option<&Card>, heart_colors: &[String]) -> bool {
+    if heart_colors.is_empty() {
+        return true;
+    }
+    let Some(card) = card else {
         return false;
     };
     let result = heart_colors.iter().any(|color| {
@@ -1030,14 +1052,26 @@ pub fn card_matches_all_heart_colors(
     if heart_colors.is_empty() {
         return true;
     }
-    // Fail CLOSED, matching `card_matches_heart_colors`: an id absent from the
-    // database cannot be shown to hold ALL named hearts. The old `is_none_or`
-    // accepted it, so an unknown id satisfied every require-all predicate.
-    let Some(card) = card_db.get_card(card_id) else {
+    let card = card_db.get_card(card_id);
+    if card.is_none() {
+        // Fail CLOSED, matching `card_matches_heart_colors`: an id absent from the
+        // database cannot be shown to hold ALL named hearts. The old `is_none_or`
+        // accepted it, so an unknown id satisfied every require-all predicate.
         log::debug!(
             "[ALL_HEART_COLOR_MATCH] unknown card id={} -> false (fail closed)",
             card_id
         );
+    }
+    card_matches_all_heart_colors_for(card, heart_colors)
+}
+
+/// `_for` twin of [`card_matches_all_heart_colors`] taking the
+/// already-looked-up card (E5). `None` (id absent) fails closed.
+pub fn card_matches_all_heart_colors_for(card: Option<&Card>, heart_colors: &[String]) -> bool {
+    if heart_colors.is_empty() {
+        return true;
+    }
+    let Some(card) = card else {
         return false;
     };
     let result = heart_colors.iter().all(|color| {

@@ -969,7 +969,7 @@ fn solve_live_set_adversarial_inner(
 
     let my_power = v8_model::supply_hearts(gs, me, db) as f64
         + 0.72 * v8_model::active_blades(gs, me, db) as f64;
-    let opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
+    let _opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
         + 0.72 * v8_model::active_blades(gs, 1 - me, db) as f64;
     let board_adv = board_advantage(gs, me, db);
     let table = MacroValueTable::for_board_advantage(board_adv);
@@ -2034,9 +2034,9 @@ pub fn ranked_live_portfolios(
     let opp_succ = opp_player.success_live_card_zone.cards.len();
     let i_am_first = p.is_first_attacker;
 
-    let my_power = v8_model::supply_hearts(gs, me, db) as f64
+    let _my_power = v8_model::supply_hearts(gs, me, db) as f64
         + 0.72 * v8_model::active_blades(gs, me, db) as f64;
-    let opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
+    let _opp_power = v8_model::supply_hearts(gs, 1 - me, db) as f64
         + 0.72 * v8_model::active_blades(gs, 1 - me, db) as f64;
     let board_adv = board_advantage(gs, me, db);
     let table = MacroValueTable::for_board_advantage(board_adv);

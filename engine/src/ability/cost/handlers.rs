@@ -1849,43 +1849,38 @@ impl AbilityResolver {
         Ok(())
     }
 
-    pub fn handle_optional_cost_payment(
-        &mut self,
-        gs: &mut GameState,
-        selected: &str,
-    ) -> Result<(), String> {
-        // Fresh cost-payment attempt: reset the by-this-cost wait tracking
-        // (see pay_cost_change_state). A skip leaves the list empty so the
-        // following effect draws nothing.
-        gs.last_cost_waited_members.clear();
-        if selected == "skip_optional_cost" || selected == "0" {
-            // Rule 9.4.2.2: a skipped optional cost drops deferred binary
-            // sub-costs (optional_cost_result=Some(false) below).
-            log::debug!("[COST] optional cost skipped: discarding deferred_costs={}", self.awaiting.deferred_costs.len());
-            self.discard_deferred_costs();
-            self.awaiting.choice = None;
-            self.awaiting.energy_payment = None;
-            if let Some(entry) = gs.ability_queue.current_entry_mut() {
-                entry.mark_cost_paid();
-                // If the cost has an alternative_effect ("unless you pay"),
-                // schedule it as a pending command so it fires after skip.
-                let alt = entry
-                    .ability
-                    .cost
-                    .as_ref()
-                    .and_then(|c| c.alternative_effect_any());
-                entry.effect_started = false;
-                entry.optional_cost_result = Some(false);
-                if let Some(alt_effect) = alt {
-                    entry.pending_actions = vec![alt_effect.clone()];
-                } else {
-                    entry.pending_actions.clear();
-                }
-            }
-            return self.resume_pending_actions(gs);
-        }
-        // "pay_optional_cost" or "1" from select_option(1)
+    /// Settle a SKIP answer to the optional-cost prompt (Rule 9.4.2.2).
+    fn skip_optional_cost(&mut self, gs: &mut GameState) -> Result<(), String> {
+        // Rule 9.4.2.2: a skipped optional cost drops deferred binary
+        // sub-costs (optional_cost_result=Some(false) below).
+        log::debug!("[COST] optional cost skipped: discarding deferred_costs={}", self.awaiting.deferred_costs.len());
+        self.discard_deferred_costs();
         self.awaiting.choice = None;
+        self.awaiting.energy_payment = None;
+        if let Some(entry) = gs.ability_queue.current_entry_mut() {
+            entry.mark_cost_paid();
+            // If the cost has an alternative_effect ("unless you pay"),
+            // schedule it as a pending command so it fires after skip.
+            let alt = entry
+                .ability
+                .cost
+                .as_ref()
+                .and_then(|c| c.alternative_effect_any());
+            entry.effect_started = false;
+            entry.optional_cost_result = Some(false);
+            if let Some(alt_effect) = alt {
+                entry.pending_actions = vec![alt_effect.clone()];
+            } else {
+                entry.pending_actions.clear();
+            }
+        }
+        self.resume_pending_actions(gs)
+    }
+
+    /// Settle an energy prepayment recorded at gate time. Returns `true`
+    /// when the prepayment was unpayable and the caller must resume (the
+    /// remaining commands have already been cancelled here).
+    fn settle_optional_energy_prepayment(&mut self, gs: &mut GameState) -> Result<bool, String> {
         if let Some(count) = self.awaiting.energy_payment {
             self.awaiting.energy_payment = None;
             let player = gs.resolve_target_player_mut("self");
@@ -1899,18 +1894,18 @@ impl AbilityResolver {
                 if let Some(entry) = gs.ability_queue.current_entry_mut() {
                     entry.pending_actions.clear();
                 }
-                return self.resume_pending_actions(gs);
+                return Ok(true);
             }
         }
-        let has_pending = gs.ability_queue.has_pending_actions();
-        let has_cost = gs.entry_cost().is_some();
-        // Sources whose optional gate re-enters the resolver with the effect
-        // still pending: on "pay" we mark decided (conditional_choice) so the
-        // second pass executes instead of re-asking. Applies to shared-gate
-        // source zones (see move_cards::optional_gate_source) reached via a
-        // plain MoveCards effect or as the first step of a Sequential;
-        // dedicated handlers like PlaceEnergyUnderMember manage their own
-        // optionality and must NOT be marked (double-executes otherwise).
+        Ok(false)
+    }
+
+    /// Is the pending effect (or a pending action) a shared-gate move whose
+    /// optional gate re-enters the resolver with the effect still pending?
+    /// See `move_cards::optional_gate_source`; dedicated handlers like
+    /// PlaceEnergyUnderMember manage their own optionality and must NOT be
+    /// marked (double-executes otherwise).
+    fn optional_gate_is_pending(gs: &GameState) -> bool {
         let gated_move = |a: &AbilityEffect| {
             a.source.is_some_and(Self::optional_gate_source)
                 && matches!(
@@ -1918,12 +1913,24 @@ impl AbilityResolver {
                     ActionType::MoveCards | ActionType::Sequential
                 )
         };
-        let is_gated_effect_move = gs.entry_effect().is_some_and(&gated_move)
+        gs.entry_effect().is_some_and(&gated_move)
             || gs
                 .ability_queue
                 .current_entry()
                 .map(|e| e.pending_actions.iter().any(&gated_move))
-                .unwrap_or(false);
+                .unwrap_or(false)
+    }
+
+    /// Mark the accepted optional cost on the queue entry. On "pay" the
+    /// gated-effect-move branch marks decided (conditional_choice) so the
+    /// second pass executes instead of re-asking; its
+    /// `optional_cost_result` resets to None because the cost is still
+    /// OUTSTANDING until the player answers the follow-up — recording a
+    /// payment there would let PL!-pb2-021-N's 自動 fire for a cost that
+    /// was never settled, so `record_cost_paid` runs only when a cost was
+    /// actually paid (`has_cost`).
+    fn mark_optional_cost_accepted(gs: &mut GameState, has_cost: bool) {
+        let is_gated_effect_move = Self::optional_gate_is_pending(gs);
         if let Some(entry) = gs.ability_queue.current_entry_mut() {
             entry.mark_cost_paid();
             entry.optional_cost_result = Some(true);
@@ -1934,13 +1941,135 @@ impl AbilityResolver {
                 entry.optional_cost_result = None;
             }
         }
-        // Only record a payment when a cost was actually paid. The gated-effect-move branch
-        // above deliberately resets `optional_cost_result` to None because the cost is still
-        // OUTSTANDING until the player answers the follow-up — recording there would let
-        // PL!-pb2-021-N's 自動 fire for a cost that was never settled.
         if has_cost {
             gs.record_cost_paid();
         }
+    }
+
+    /// Pay an accepted optional 「ウェイトにしてもよい」 cost. Returns `true`
+    /// when paying needs a selection prompt (now queued in
+    /// `awaiting.choice`) and the caller must stop here.
+    fn pay_optional_wait_costs(
+        &mut self,
+        gs: &mut GameState,
+        cost: &crate::card::AbilityCost,
+    ) -> Result<bool, String> {
+        if cost.state_change_any() != Some("wait") {
+            return Ok(false);
+        }
+        if cost.self_cost_any() == Some(true) {
+            if let Some(id) = gs.activating_card {
+                // Q159: The card must be on stage to be put to wait.
+                // When activated from discard (e.g. via activate_ability),
+                // the card is not on stage, so the cost cannot be paid.
+                let on_stage = gs
+                    .resolve_target_player_mut("self")
+                    .stage
+                    .stage.contains(&id);
+                if !on_stage {
+                    return Err("Cannot pay cost: member is not on stage".to_string());
+                }
+                // Q137: 「ウェイトにする」はアクティブ状態のメンバーをウェイト
+                // 状態にすることを意味します。既にウェイト状態の場合、
+                // その行為自体が行われません（Rule 1.3.2.1）。
+                let already_waited = gs
+                    .mods
+                    .get_orientation_modifier(id)
+                    .is_some_and(|o| o == "wait");
+                if !already_waited {
+                    gs.set_orientation(id, "wait");
+                }
+            }
+            return Ok(false);
+        }
+        let target = cost.target.as_deref().unwrap_or("self");
+        let count = cost.count.unwrap_or(1) as usize;
+        let exclude_self = cost.exclude_self_any().unwrap_or(false);
+        let state_change_binding = cost.state_change_any();
+        let state_change = state_change_binding.unwrap_or("");
+
+        let candidates = get_change_state_candidates(
+            gs,
+            target,
+            cost.card_type_any().map(|ct| ct.as_card_str()),
+            cost.group_names_any(),
+            exclude_self,
+            false,
+            false,
+            Some("active"),
+            gs.activating_card,
+        );
+
+        // Q137 / Rule 1.3.2.1: No active members to wait — cost cannot be paid.
+        if candidates.is_empty() {
+            return Err("No matching members on stage to change state".to_string());
+        }
+        // Exact-count guard, same rule as pay_cost_change_state:
+        // 「メンバー2人をウェイトにしてもよい」 needs two candidates;
+        // only a 「…まで」 ceiling (max/any_number) may be paid short.
+        let is_exact = !cost.max.unwrap_or(false) && !cost.any_number_any().unwrap_or(false);
+        if is_exact && candidates.len() < count {
+            return Err(format!(
+                "Not enough members to pay the exact wait cost ({} < {})",
+                candidates.len(),
+                count
+            ));
+        }
+
+        if candidates.len() <= count {
+            for &card_id in &candidates {
+                if state_change == "wait" {
+                    gs.set_orientation(card_id, "wait");
+                    gs.last_cost_waited_members.push(card_id);
+                } else if state_change == "rest" || state_change == "rested" {
+                    gs.set_orientation(card_id, "rest");
+                }
+            }
+            return Ok(false);
+        }
+        self.awaiting.choice = Some(
+            Choice::select_cards(
+                crate::ability::enums::Zone::Stage.to_str(),
+                count,
+                format!("Select {} stage member(s) to {}", count, state_change,),
+                false,
+            )
+            .description_ja(Some(format!(
+                "ステージのメンバーを{}人{}にする",
+                count,
+                crate::ability::describe::state_verb_ja(Some(state_change)),
+            )))
+            .card_type(cost.card_type_any().map(|s| s.to_string()))
+            .group(cost.group_names_any().map(|v| v.join(",")))
+            .target_player_id(Some(cost.target.as_deref().unwrap_or("self").to_string()))
+            .is_select_action(true)
+            .build(),
+        );
+        self.awaiting.stage_select_intent =
+            Some(crate::ability::types::StageSelectIntent::ChangeStateWait);
+        Ok(true)
+    }
+
+    pub fn handle_optional_cost_payment(
+        &mut self,
+        gs: &mut GameState,
+        selected: &str,
+    ) -> Result<(), String> {
+        // Fresh cost-payment attempt: reset the by-this-cost wait tracking
+        // (see pay_cost_change_state). A skip leaves the list empty so the
+        // following effect draws nothing.
+        gs.last_cost_waited_members.clear();
+        if selected == "skip_optional_cost" || selected == "0" {
+            return self.skip_optional_cost(gs);
+        }
+        // "pay_optional_cost" or "1" from select_option(1)
+        self.awaiting.choice = None;
+        if self.settle_optional_energy_prepayment(gs)? {
+            return self.resume_pending_actions(gs);
+        }
+        let has_pending = gs.ability_queue.has_pending_actions();
+        let has_cost = gs.entry_cost().is_some();
+        Self::mark_optional_cost_accepted(gs, has_cost);
         if has_pending {
             return self.resume_pending_actions(gs);
         }
@@ -1953,152 +2082,15 @@ impl AbilityResolver {
                         .pay_energy(energy)?;
                 }
             }
-            if cost.state_change_any() == Some("wait") {
-                if cost.self_cost_any() == Some(true) {
-                    if let Some(id) = gs.activating_card {
-                        // Q159: The card must be on stage to be put to wait.
-                        // When activated from discard (e.g. via activate_ability),
-                        // the card is not on stage, so the cost cannot be paid.
-                        let on_stage = gs
-                            .resolve_target_player_mut("self")
-                            .stage
-                            .stage.contains(&id);
-                        if !on_stage {
-                            return Err("Cannot pay cost: member is not on stage".to_string());
-                        }
-                        // Q137: 「ウェイトにする」はアクティブ状態のメンバーをウェイト
-                        // 状態にすることを意味します。既にウェイト状態の場合、
-                        // その行為自体が行われません（Rule 1.3.2.1）。
-                        let already_waited = gs
-                            .mods
-                            .get_orientation_modifier(id)
-                            .is_some_and(|o| o == "wait");
-                        if !already_waited {
-                            gs.set_orientation(id, "wait");
-                        }
-                    }
-                } else {
-                    let target = cost.target.as_deref().unwrap_or("self");
-                    let count = cost.count.unwrap_or(1) as usize;
-                    let exclude_self = cost.exclude_self_any().unwrap_or(false);
-                    let state_change_binding = cost.state_change_any();
-                    let state_change = state_change_binding.unwrap_or("");
-
-                    let candidates = get_change_state_candidates(
-                        gs,
-                        target,
-                        cost.card_type_any().map(|ct| ct.as_card_str()),
-                        cost.group_names_any(),
-                        exclude_self,
-                        false,
-                        false,
-                        Some("active"),
-                        gs.activating_card,
-                    );
-
-                    // Q137 / Rule 1.3.2.1: No active members to wait — cost cannot be paid.
-                    if candidates.is_empty() {
-                        return Err("No matching members on stage to change state".to_string());
-                    }
-                    // Exact-count guard, same rule as pay_cost_change_state:
-                    // 「メンバー2人をウェイトにしてもよい」 needs two candidates;
-                    // only a 「…まで」 ceiling (max/any_number) may be paid short.
-                    let is_exact =
-                        !cost.max.unwrap_or(false) && !cost.any_number_any().unwrap_or(false);
-                    if is_exact && candidates.len() < count {
-                        return Err(format!(
-                            "Not enough members to pay the exact wait cost ({} < {})",
-                            candidates.len(),
-                            count
-                        ));
-                    }
-
-                    if candidates.len() <= count {
-                        for &card_id in &candidates {
-                            if state_change == "wait" {
-                                gs.set_orientation(card_id, "wait");
-                                gs.last_cost_waited_members.push(card_id);
-                            } else if state_change == "rest" || state_change == "rested" {
-                                gs.set_orientation(card_id, "rest");
-                            }
-                        }
-                    } else {
-                        self.awaiting.choice = Some(
-                            Choice::select_cards(
-                                crate::ability::enums::Zone::Stage.to_str(),
-                                count,
-                                format!("Select {} stage member(s) to {}", count, state_change,),
-                                false,
-                            )
-                            .description_ja(Some(format!(
-                                "ステージのメンバーを{}人{}にする",
-                                count,
-                                crate::ability::describe::state_verb_ja(Some(
-                                    state_change
-                                )),
-                            )))
-                            .card_type(cost.card_type_any().map(|s| s.to_string()))
-                            .group(cost.group_names_any().map(|v| v.join(",")))
-                            .target_player_id(Some(
-                                cost.target.as_deref().unwrap_or("self").to_string(),
-                            ))
-                            .is_select_action(true)
-                            .build(),
-                        );
-                        self.awaiting.stage_select_intent =
-                            Some(crate::ability::types::StageSelectIntent::ChangeStateWait);
-                        return Ok(());
-                    }
-                }
+            if self.pay_optional_wait_costs(gs, &cost)? {
+                return Ok(());
             }
-            // Optional move costs. Both shapes are the same work with a
-            // different source: 「メンバーを控え室に置いてもよい：…」 and
-            // 「エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いても
-            // よい：…」. The player accepted, so run the move now with
-            // optionality stripped, or it loops back to this gate.
-            if cost.action == ActionType::MoveCards {
-                let source = Zone::from_str(cost.source_str().unwrap_or(""));
-                let from_stage = source == Some(Zone::Stage);
-                // A WAITROOM-sourced optional move (PL!-bp8-014-N 「控え室にある
-                // ブレードハートを持たない『μ's』のメンバーカード2枚を…デッキの下に
-                // 置いてもよい：カードを1枚引く」) is offered by
-                // `gate_optional_zone_cost`, so accepting it must actually RUN the
-                // move. Without this arm the player answers the yes/no, the gated
-                // draw fires, and the two cards stay in the 控え室 — the cost was
-                // charged in name only. Same set as the gate: stage | discard.
-                let from_discard = source == Some(Zone::Discard);
-                // 「デッキの一番下のカードを控え室に置いてもよい」 (PL!N-bp8-009-P
-                // ab#1): accepting the gate must actually mill the bottom card,
-                // or the following 「これにより控え室に置いたカードが…」 reads an
-                // empty `preceding_moved` and the whole payoff is skipped.
-                let from_deck_bottom = source == Some(Zone::DeckBottom);
-                let energy_to_deck =
-                    source == Some(Zone::Energy) && cost.destination_any() == Some("energy_deck");
-                if from_stage || from_discard || from_deck_bottom || energy_to_deck {
-                    log::debug!(
-                        "[OPT_ZONE_COST_GATE] accepted source={:?} dest={:?} cost_paid via accept_optional_move_cost",
-                        source,
-                        cost.destination_any()
-                    );
-                    return self.accept_optional_move_cost(gs, &cost);
-                }
+            if let Some(result) = self.try_accept_optional_move_cost(gs, &cost) {
+                return result;
             }
             // Handle sequential_cost sub-costs — pay each after user confirmed
-if let Some(costs) = cost.actions() {
-                    for sub_cost in costs.iter().map(|b| b.as_ref()) {
-                        if sub_cost.state_change_any() == Some("wait")
-                        && sub_cost.self_cost_any() == Some(true)
-                    {
-                        if let Some(id) = gs.activating_card {
-                            gs.set_orientation(id, "wait");
-                        }
-                    } else if let Err(e) = self.pay_cost(gs, sub_cost) {
-                        log::debug!("Warning: sub-cost payment error: {}", e);
-                    }
-                    if self.awaiting.choice.is_some() {
-                        return Ok(());
-                    }
-                }
+            if self.pay_optional_sequential_subcosts(gs, &cost) {
+                return Ok(());
             }
             log::debug!(
                 "[OPT_COST] checking cost_type: {:?}, entry_cost: {:?}, entry_effect_action: {:?}",
@@ -2111,6 +2103,85 @@ if let Some(costs) = cost.actions() {
             }
         }
         self.awaiting.choice = None;
+        self.execute_effect_after_optional_cost(gs);
+        Ok(())
+    }
+
+    /// Run an accepted optional MOVE cost now. `Some(result)` when the
+    /// cost's source is one of the gated set (stage | discard | deck
+    /// bottom | energy→energy-deck); `None` when this arm does not apply.
+    ///
+    /// Both shapes are the same work with a different source:
+    /// 「メンバーを控え室に置いてもよい：…」 and
+    /// 「エネルギー置き場にあるエネルギー1枚をエネルギーデッキに置いても
+    /// よい：…」. The player accepted, so run the move now with
+    /// optionality stripped, or it loops back to this gate.
+    fn try_accept_optional_move_cost(
+        &mut self,
+        gs: &mut GameState,
+        cost: &crate::card::AbilityCost,
+    ) -> Option<Result<(), String>> {
+        if cost.action != ActionType::MoveCards {
+            return None;
+        }
+        let source = Zone::from_str(cost.source_str().unwrap_or(""));
+        let from_stage = source == Some(Zone::Stage);
+        // A WAITROOM-sourced optional move (PL!-bp8-014-N 「控え室にある
+        // ブレードハートを持たない『μ's』のメンバーカード2枚を…デッキの下に
+        // 置いてもよい：カードを1枚引く」) is offered by
+        // `gate_optional_zone_cost`, so accepting it must actually RUN the
+        // move. Without this arm the player answers the yes/no, the gated
+        // draw fires, and the two cards stay in the 控え室 — the cost was
+        // charged in name only. Same set as the gate: stage | discard.
+        let from_discard = source == Some(Zone::Discard);
+        // 「デッキの一番下のカードを控え室に置いてもよい」 (PL!N-bp8-009-P
+        // ab#1): accepting the gate must actually mill the bottom card,
+        // or the following 「これにより控え室に置いたカードが…」 reads an
+        // empty `preceding_moved` and the whole payoff is skipped.
+        let from_deck_bottom = source == Some(Zone::DeckBottom);
+        let energy_to_deck =
+            source == Some(Zone::Energy) && cost.destination_any() == Some("energy_deck");
+        if from_stage || from_discard || from_deck_bottom || energy_to_deck {
+            log::debug!(
+                "[OPT_ZONE_COST_GATE] accepted source={:?} dest={:?} cost_paid via accept_optional_move_cost",
+                source,
+                cost.destination_any()
+            );
+            return Some(self.accept_optional_move_cost(gs, cost));
+        }
+        None
+    }
+
+    /// Pay each sub-cost of an accepted sequential optional cost. Returns
+    /// `true` when a sub-cost queued a choice prompt and the caller must
+    /// stop (the prompt is awaiting the player's answer).
+    fn pay_optional_sequential_subcosts(
+        &mut self,
+        gs: &mut GameState,
+        cost: &crate::card::AbilityCost,
+    ) -> bool {
+        if let Some(costs) = cost.actions() {
+            for sub_cost in costs.iter().map(|b| b.as_ref()) {
+                if sub_cost.state_change_any() == Some("wait")
+                    && sub_cost.self_cost_any() == Some(true)
+                {
+                    if let Some(id) = gs.activating_card {
+                        gs.set_orientation(id, "wait");
+                    }
+                } else if let Err(e) = self.pay_cost(gs, sub_cost) {
+                    log::debug!("Warning: sub-cost payment error: {}", e);
+                }
+                if self.awaiting.choice.is_some() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// After an accepted optional cost, run the entry effect (or resume
+    /// pending actions) exactly once.
+    fn execute_effect_after_optional_cost(&mut self, gs: &mut GameState) {
         let is_effect_optional = gs.entry_choice_card_no() == Some(ChoiceRoute::OptionalCost);
         log::debug!(
             "[HANDLE_OPT_COST] entry_cost={:?} entry_effect={:?} effect_action={:?}",
@@ -2156,7 +2227,6 @@ if let Some(costs) = cost.actions() {
                 self.execute_place_energy_under_member_non_optional(gs, &effect);
             }
         }
-        Ok(())
     }
 
     /// Handle the "discard entire hand" optional cost choice

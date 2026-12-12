@@ -235,6 +235,15 @@ pub struct GameState {
     /// ends before the yell (8.3.11). A zone that was ALREADY empty is handled by
     /// 8.3.6's `empty_live_performance`, so only the true transition is recorded.
     pub live_start_had_live_cards: [bool; 2],
+    /// (card_id, ability_index, turn) already enqueued by the live-start
+    /// scan this live. The scan re-runs on phase-arm re-entry after a
+    /// pending choice pauses processing mid-window; without this record
+    /// a second scan enqueues duplicate entries (whose later skip
+    /// completion can revert the first entry's grants). Turn-keyed, so
+    /// stale entries are inert next turn. Engine-internal: skipped on
+    /// the wire like the other bookkeeping fields.
+    #[cfg_attr(feature = "serde_support", serde(skip))]
+    pub live_start_fired: Vec<(i16, usize, u8)>,
     /// Member cards that are immune to being put to WAIT by an OPPONENT's effect
     /// ("相手の効果によってはウェイトしない"), recorded as (member_id, owner_id) by
     /// the `cannot_wait_by_effect` restriction. Cleared at the end of the live.
@@ -330,8 +339,12 @@ pub struct GameState {
     pub player2_cheer_revealed_cards: SmallVec<[i16; 8]>,
     /// Cards revealed by the initial yell (saved before re-yell overwrites them).
     pub initial_yell_revealed_cards: SmallVec<[i16; 8]>,
+    /// Owner seat per `initial_yell_revealed_cards` index (E9), parallel to it.
+    pub initial_yell_revealed_card_owners: SmallVec<[Option<u8>; 8]>,
     /// Cards revealed by a re-yell (set after perform_yell draws new cards).
     pub re_yell_revealed_cards: SmallVec<[i16; 8]>,
+    /// Owner seat per `re_yell_revealed_cards` index (E9), parallel to it.
+    pub re_yell_revealed_card_owners: SmallVec<[Option<u8>; 8]>,
     /// Pending play-time cost-reduction resume state (蟶ｸ譎ゅ後％縺ｮ繧ｫ繝ｼ繝峨ｒ繝励Ξ繧､縺吶ｋ髫・    /// 窶ｦ繧ｳ繧ｹ繝医・貂帙ｋ縲・. Set when a play action offers the optional reduction choice;
     /// consumed on the re-entered play action after the choice is answered.
     pub play_time_cost_play: Option<PlayTimeCostPlay>,
@@ -800,6 +813,7 @@ impl GameState {
             constant_cannot_play_members: SmallVec::new(),
             cannot_live_players: SmallVec::new(),
             live_start_had_live_cards: [false; 2],
+            live_start_fired: Vec::new(),
     wait_immune_members: SmallVec::new(),
     constant_wait_immune_members: SmallVec::new(),
             turn_limited_abilities_used: HashMap::default(),
@@ -835,7 +849,9 @@ impl GameState {
             player1_cheer_revealed_cards: SmallVec::new(),
             player2_cheer_revealed_cards: SmallVec::new(),
             initial_yell_revealed_cards: SmallVec::new(),
+            initial_yell_revealed_card_owners: SmallVec::new(),
             re_yell_revealed_cards: SmallVec::new(),
+            re_yell_revealed_card_owners: SmallVec::new(),
             play_time_cost_play: None,
             play_time_cost_reduction_accepted: None,
             play_time_cost_selection: None,

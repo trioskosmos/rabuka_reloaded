@@ -1194,13 +1194,21 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
                     // a zero-option prompt strands the non-matching remainder.
                     let remaining_indices: Vec<usize> = {
                         let card_db = &gs.card_database;
+                        // E2: re-prompt eligibility is selection validation, so it
+                        // reads EFFECTIVE cost like `validate_card` above (snapshot
+                        // the one map `effective_cost` reads).
+                        let mut cost_mods_snapshot =
+                            crate::core::game_modifiers::GameModifiers::default();
+                        cost_mods_snapshot.cost_modifiers = gs.mods.cost_modifiers.clone();
                         let filter = sa.map(|s| super::util::CardFilter::from_effect(s));
                         match filter {
                             Some(ref f) if f.has_filter() => gs
                                 .looked_at_cards
                                 .iter()
                                 .enumerate()
-                                .filter(|&(_, &cid)| f.matches(card_db, cid, false))
+                                .filter(|&(_, &cid)| {
+                                    f.matches_with_mods(card_db, cid, false, Some(&cost_mods_snapshot))
+                                })
                                 .map(|(i, _)| i)
                                 .collect(),
                             _ => (0..gs.looked_at_cards.len()).collect(),
