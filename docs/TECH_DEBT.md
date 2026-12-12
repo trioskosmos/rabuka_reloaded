@@ -535,7 +535,13 @@ that session's; left alone after dedupe.
   `real_card_phase_walkthrough_edge_cases_test.rs` (deps measured: only
   `advance_to_live_card_set_p1`/`advance_to_live_start` from the head,
   duplicated; no reverse deps). Source now 2,929 lines. Suite unchanged (5977).
-  Remaining mega-files: ver109 head sections (~4,550 lines in 35+ sections).
+  Same day: ver109 Wave-10-first block (sections 43–49, 757 lines) extracted
+  verbatim to `ver109_bp08_wave10_first_test.rs` (deps: `setup()` + 9 consts
+  duplicated, no reverse deps); ver109 now 3,792 lines, and its orphaned
+  local W7 const block + `w7_drain`/`w7_pay_hand_cost` copies (unused since
+  the bp08_sections split; six of them re-orphaned by this extraction) were
+  deleted — test warnings 79→51. Remaining mega-file: ver109 head sections
+  (~3,790 lines).
 
 ### T7. Reveal/yell state fabricated instead of driven
 
