@@ -222,15 +222,35 @@ impl<'a> ConditionContext<'a> {
         // the preceding step's moved card must carry the SELECTED
         // card's name. Selected = the name-choice pick; moved = the
         // card the primary then moved (deck-bottom mill).
+        // Q359: names are constituent-level. The name-choice pick records
+        // the chosen CONSTITUENT (`selected_names`, threaded from the
+        // resolver's selection): 「渡辺曜」 matches the multi-name
+        // `LL-bp2-001-R＋` when milled because 渡辺曜 is one of its
+        // constituents — and ONLY that constituent matches, never a
+        // cardmate the picker did not choose. When no constituent was
+        // recorded (card-pick shapes), fall back to constituent-set
+        // intersection of the picked and moved instances.
         if condition.get_comparison_type() == Some("name")
             && condition.get_reference_card() == Some("previous_selected")
         {
             let db = &self.game_state.card_database;
             let met = match (self.selected_card_ids.last(), self.moved_cards.last()) {
                 (Some(&sel), Some(&mov)) => {
-                    let a = db.get_card(sel).map(|c| c.name_key.clone());
-                    let b = db.get_card(mov).map(|c| c.name_key.clone());
-                    a.is_some() && a == b
+                    // Alignment guard: a recorded constituent only governs
+                    // when the parallel name list is in lockstep with the
+                    // picked cards (a desynced/stale list falls back).
+                    let chosen = (self.selected_names.len() == self.selected_card_ids.len())
+                        .then(|| self.selected_names.last())
+                        .flatten();
+                    if let Some(chosen) = chosen {
+                        db.get_card_names(mov)
+                            .iter()
+                            .any(|n| *n == &**chosen)
+                    } else {
+                        let a = db.get_card_names(sel);
+                        let b = db.get_card_names(mov);
+                        !a.is_empty() && a.iter().any(|n| b.contains(n))
+                    }
                 }
                 _ => false,
             };

@@ -96,10 +96,11 @@ pub(crate) fn execute_conditional_on_result(
                 // Carry BOTH moved and selected cards: result
                 // conditions may bind to either (preceding_moved
                 // batches, previous_selected name matches — idx591).
-                let ctx = ConditionContext::with_moved_and_selected(
+                let ctx = ConditionContext::with_moved_selected_names(
                     gs,
                     &resolver.selection.moved_cards,
                     &resolver.selection.cards,
+                    &resolver.selection.chosen_names,
                 );
                 ctx.evaluate_condition(c)
             }
@@ -121,6 +122,7 @@ pub(crate) fn execute_conditional_on_result(
     if condition_met {
         if let Some(followup) = followup_action {
             resolver.selection.cards.clear();
+            resolver.selection.chosen_names.clear();
             resolver.execute_effect(gs, followup)?;
         }
     } else {

@@ -161,10 +161,10 @@ impl AbilityResolver {
             select_action.count,
             any_number
         );
-        // NOTE: per-unit select scaling for single-node LookAndSelect
-        // lives in the sequential pipeline (compound/sequential.rs),
-        // which is where every look_and_select with steps routes;
-        // this direct path only runs with empty normalized steps.
+        // NOTE: per-unit LookAndSelect scales the LOOK count only
+        // (resolve_look_count, Q362); the take count is never scaled
+        // here or in the sequential pipeline. This direct path only
+        // runs with empty normalized steps.
         let count = select_action.count.unwrap_or(1);
         let optional = select_action.optional.unwrap_or(false);
         // Fresh pool, fresh cap: the cumulative "how many has this look already
@@ -892,6 +892,31 @@ pub fn execute_reveal(
                     .is_some_and(|c| unit_names.iter().any(|n| *n == c.name_key))
             });
             log::debug!("[SAME_NAME] pool_after={:?}", gs.looked_at_cards);
+        }
+
+        // Q359: a deck distinct-by-card-name select is a NAME choice
+        // (「名前を1つ選ぶ」, idx591 family): expand the pool to
+        // constituent granularity so a multi-name card is offered once
+        // per group-owned constituent name — never as its composite —
+        // and dedupe BY CONSTITUENT (first instance represents it). The
+        // answer handler records which constituent was picked from the
+        // entry's occurrence among duplicate positions.
+        if Zone::from_str(source) == Some(Zone::Deck)
+            && effect.distinct_any() == Some(crate::card::DistinctType::CardName)
+        {
+            let groups: Vec<String> = effect
+                .group_names_any()
+                .map(|v| v.to_vec())
+                .unwrap_or_default();
+            let expanded =
+                util::expand_constituent_candidates(&card_db, &gs.looked_at_cards, &groups);
+            log::debug!(
+                "[Q359] name-choice pool expansion {:?} -> {:?} groups={:?}",
+                gs.looked_at_cards,
+                expanded,
+                groups
+            );
+            gs.looked_at_cards = expanded.into();
         }
 
         let Some(count) = Self::clamp_select_count(

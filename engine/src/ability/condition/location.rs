@@ -993,12 +993,26 @@ impl<'a> ConditionContext<'a> {
                     if let Some(selected_card) = card_db.get_card(selected_id) {
                         let selected_name = selected_card.name_key.as_ref();
                         let target_cards: Vec<i16> = util::zone_cards(player, location).to_vec();
+                        // Q359: when the pick recorded a constituent name,
+                        // count cards CARRYING that constituent (a
+                        // multi-name card counts for each of its names);
+                        // otherwise legacy full-name_key equality.
+                        let chosen = (self.selected_names.len() == self.selected_card_ids.len())
+                            .then(|| self.selected_names.last())
+                            .flatten();
                         let matching = target_cards
                             .iter()
                             .filter(|&&cid| {
-                                card_db
-                                    .get_card(cid)
-                                    .is_some_and(|c| c.name_key.as_ref() == selected_name)
+                                if let Some(chosen) = chosen {
+                                    card_db
+                                        .get_card_names(cid)
+                                        .iter()
+                                        .any(|n| *n == &**chosen)
+                                } else {
+                                    card_db
+                                        .get_card(cid)
+                                        .is_some_and(|c| c.name_key.as_ref() == selected_name)
+                                }
                             })
                             .count()
                             .u8_count();

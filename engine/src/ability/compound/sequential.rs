@@ -97,10 +97,11 @@ pub(crate) fn route_sequential_step(
         // Dropping the selection here left `selected_card_ids` empty, so every
         // `reference_card: "previous_selected"` comparison failed closed —
         // correct for the no-selection case, but wrong for every real one.
-        let passed = ConditionContext::with_moved_and_selected(
+        let passed = ConditionContext::with_moved_selected_names(
             gs,
             &moved_cards,
             &resolver.selection.cards,
+            &resolver.selection.chosen_names,
         )
         .evaluate_condition(cond);
         if !action.optional.unwrap_or(false) {
@@ -384,42 +385,14 @@ pub(crate) fn execute_sequential_effect(
                     PreparedStep::Borrowed(a) => a,
                     PreparedStep::Owned(a) => a,
                 };
-                // Single-node per-unit LookAndSelect (「1人につき…2枚見る。
-                // その中から1枚を手札に」PL!S-pb2-015-P＋): the look count
-                // already scaled in the LookAt step (resolve_look_count);
-                // the SelectCards step's take count must scale by the
-                // same units. Scoped to LookAndSelect parents carrying a
-                // look_action — the two-step shape (idx462) is untouched.
-                let mut scaled_holder: Option<AbilityEffect> = None;
-                if effect.action == ActionType::LookAndSelect
-                    && effect.per_unit_any().unwrap_or(false)
-                    && effect.look_action().is_some()
-                    && action_to_execute.action == ActionType::SelectCards
-                {
-                    let player = gs.resolve_target_player(effect.target_name());
-                    let filter = crate::ability::util::CardFilter::from_effect(effect);
-                    let units = crate::ability::util::resolve_per_unit_count(
-                        true,
-                        effect.per_unit_type_any(),
-                        player,
-                        &gs.card_database,
-                        &filter,
-                        effect.heart_colors_any(),
-                        None,
-                        &crate::HashMap::default(),
-                        gs.activating_card,
-                    );
-                    let mut clone = action_to_execute.clone();
-                    clone.count = Some(action_to_execute.count.unwrap_or(1) * units);
-                    log::debug!(
-                        "[LOOK_SELECT] per-unit select scaling units={} count={:?}",
-                        units,
-                        clone.count
-                    );
-                    scaled_holder = Some(clone);
-                }
-                let action_to_execute: &AbilityEffect =
-                    scaled_holder.as_ref().unwrap_or(action_to_execute);
+                // Q362: single-node per-unit LookAndSelect (Yoshiko
+                // PL!S-pb2-015-P＋) scales the LOOK only (2 per other
+                // Guilty Kiss member); the take stays at the printed
+                // count (1) however many units there are — official
+                // ruling: with 2 others, look 4 and take 1. (A former
+                // scaling here multiplied the take too; the corpus has
+                // exactly one single-node per-unit LookAndSelect shape
+                // and Q362 settles it.)
 
                 if action.action == ActionType::OpponentAction
                     || action.action_by() == Some("opponent")

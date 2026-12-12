@@ -751,6 +751,7 @@ impl AbilityResolver {
                 && gs.try_add_ability_invalidation(card_id, trigger, duration)
         });
         self.selection.cards.clear();
+        self.selection.chosen_names.clear();
         self.carried.last_action_result = Some((effect.action, succeeded));
         if succeeded {
             if crate::core::runtime_flags::logging_enabled() {

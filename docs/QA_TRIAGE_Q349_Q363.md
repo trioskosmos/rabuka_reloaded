@@ -21,11 +21,11 @@ Scraped via `cards/scrape_qa.py` (JSON endpoint `/manage/rule-qa/list`).
 | Q356 | Two Suzu treat each other as other DOLLCHESTRA — no auto discard on third member's baton | **Pinned** — `q356_two_kosuzu_mutual_dollchestra_test.rs` (no engine change; resolution-time condition recheck carries the ruling) |
 | Q357 | Redebuted-via-Izumi member counts as debuted this turn — cannot baton same turn | **Pinned** — `q357_izumi_redebut_baton_block_test.rs` (no engine change; redebut already tracks deployment) |
 | Q358 | Failed live's 3 Aqours lives may all go under Chika | **Pinned, engine fixed** — `q358_chika_three_failed_lives_under_test.rs`; `trigger.rs` per-card multiplicity for concrete-zone `each_time` (Q241 `preceding_moved` batch shapes unchanged) |
-| Q359 | Kanan name pick: 9 single Aqours names only; multi-name card containing the pick still matches | Pending (Batch C) |
-| Q360 | Dia max-heart tie: look equals the single max colour count, never the sum | Pending (Batch C) |
-| Q361 | You live-success counts only cards STILL revealed by the yell | Pending (Batch C) |
-| Q362 | Yoshiko debut with 2 other Guilty Kiss: look 4, take 1 | Pending (Batch C) |
-| Q363 | Braveheart Coaster two-leg totals (hands ≥12 / energies ≥15), Q scenario = energy leg only | Pending (Batch C) |
+| Q359 | Kanan name pick: single constituent names only; multi-name card containing the pick still matches | **Pinned, engine redesigned** — `q359_kanan_name_choice_pool_test.rs`; constituent-expanded name pool + recorded chosen constituent (`util.rs`, `look.rs`, `select_card.rs`, `comparison.rs`) |
+| Q360 | Dia max-heart tie: look equals the single max colour count, never the sum | **Pinned** — `q360_dia_tie_max_colour_test.rs` (two tie-at-2 prints: 2/2/1 multisets on different colour pairs; no engine change) |
+| Q361 | You live-success counts only cards STILL revealed by the yell | **Pinned** — `q361_you_revealed_purged_card_not_counted_test.rs` (purge-principle legs; no engine change) |
+| Q362 | Yoshiko debut with 2 other Guilty Kiss: look 4, take 1 | **Pinned, engine fixed** — `q362_yoshiko_two_others_look_four_take_one_test.rs` + updated cycle134 leg; sequential take-scaling removed (`sequential.rs`) |
+| Q363 | Braveheart Coaster two-leg totals (hands ≥12 / energies ≥15), Q scenario = energy leg only | **Pinned** — `q363_braveheart_energy_leg_boundary_test.rs` (11/15 and 12/14 boundaries, 3-member gate; no engine change) |
 
 Engine fixes from Batch A are recorded in `docs/FINDINGS.md`
 ("QA batch Q349–Q353"). Note the inventory coverage % counts related-card

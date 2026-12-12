@@ -221,6 +221,12 @@ pub struct AwaitingChoice {
 #[derive(Clone, Debug, Default)]
 pub struct Selection {
     pub cards: SmallVec<[i16; 4]>,
+    /// Constituent names chosen alongside `cards` (parallel indices,
+    /// Q359): when a name-choice pick lands on a multi-name card through
+    /// one of its duplicated pool entries, this records WHICH constituent
+    /// name was chosen, so downstream name matches compare constituents
+    /// instead of inferring intent from the representative instance.
+    pub chosen_names: SmallVec<[crate::core::types::ArcStr; 4]>,
     /// Member card IDs actually changed state by the most recent change_state
     /// member-op step of THIS ability (e.g. members waited). Used by a
     /// following delayed restriction step ("そのメンバーは次のターンの…アクティブ

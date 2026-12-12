@@ -5,10 +5,10 @@
 //! The clause used to parse as move_cards (deck_top -> hand) and
 //! never executed (diag-proven: no look, no take, no prompt).
 //!
-//! Execution is the single scaled pool (look 2N, take N, discard
-//! rest) — the same pool semantics as the certified idx462 per-unit
-//! look, recorded here as a deliberate decision: the printed
-//! per-pair cycles would restrict takes to one per consecutive pair.
+//! Execution is the single scaled pool for the LOOK only (look 2N);
+//! the take stays at the printed 1. (Cycle134 originally scaled the
+//! take too; official Q362 settles it: with 2 others, look 4 and take
+//! 1 — see `q362_yoshiko_two_others_look_four_take_one_test.rs`.)
 
 use crate::helpers::*;
 use rabuka_engine::ability::types::Choice;
@@ -28,7 +28,8 @@ struct Staged {
 /// Stage Yoshiko (center) + `others`, seed distinct deck-top ids,
 /// fire Debut, answer the looked-at prompt by taking the first
 /// `take` options the engine offers (the prompt count itself is the
-/// scaled take count). Returns staged ids + (saw, options).
+/// scaled LOOK count; the take stays 1 per Q362). Returns staged ids
+/// + (saw, options).
 fn setup_fire(
     game: &mut TestGame,
     others: &[&str],
@@ -109,7 +110,7 @@ fn yoshiko_pb2_015_one_other_gk_looks_two_takes_one_discards_rest() {
 }
 
 #[test]
-fn yoshiko_pb2_015_two_other_gk_looks_four_takes_two() {
+fn yoshiko_pb2_015_two_other_gk_looks_four_takes_one_q362() {
     let mut game = TestGame::new(load_real_database());
     let (s, saw, options) = setup_fire(&mut game, &[RIKO, MARI]);
 
@@ -121,19 +122,17 @@ fn yoshiko_pb2_015_two_other_gk_looks_four_takes_two() {
     );
     assert_eq!(
         game.state.player1.hand.cards.len(),
-        2,
-        "take count scales: 1 per other GK member"
+        1,
+        "Q362: the take does NOT scale — exactly 1 card taken with 2 others"
     );
-    for &id in &s.top[..2] {
-        assert!(
-            game.state.player1.hand.cards.contains(&id),
-            "prompt positions 0-1 taken"
-        );
-    }
-    for &id in &s.top[2..] {
+    assert!(
+        game.state.player1.hand.cards.contains(&s.top[0]),
+        "Q362: prompt position 0 taken"
+    );
+    for &id in &s.top[1..] {
         assert!(
             game.state.player1.waitroom.cards.contains(&id),
-            "unselected looked-at cards discarded"
+            "Q362: every other looked-at card discarded"
         );
     }
 }

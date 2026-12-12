@@ -59,6 +59,10 @@ pub struct ConditionContext<'a> {
     pub activating_card_id: Option<i16>,
     pub moved_cards: &'a [i16],
     pub selected_card_ids: &'a [i16],
+    /// Constituent names chosen with `selected_card_ids` (Q359), parallel
+    /// indices. Empty outside name-choice flows; name-match conditions
+    /// prefer the last entry when present.
+    pub selected_names: &'a [crate::core::types::ArcStr],
     /// Whether a position change occurred this turn (fallback for snapshot).
     pub position_change_occurred: bool,
     /// Cached player reference for "self" target — resolved once at creation.
@@ -95,6 +99,7 @@ impl<'a> ConditionContext<'a> {
             activating_card_id: game_state.activating_card,
             moved_cards,
             selected_card_ids,
+            selected_names: &[],
             position_change_occurred: game_state.position_change_occurred_this_turn,
             self_player,
             skip_phase_gate: false,
@@ -135,6 +140,24 @@ impl<'a> ConditionContext<'a> {
             selected_card_ids,
             Self::resolve_self_player(game_state),
         )
+    }
+
+    /// Q359 variant carrying the constituent names chosen alongside the
+    /// selected cards (parallel indices into `selected_card_ids`).
+    pub fn with_moved_selected_names(
+        game_state: &'a crate::game_state::GameState,
+        moved_cards: &'a [i16],
+        selected_card_ids: &'a [i16],
+        selected_names: &'a [crate::core::types::ArcStr],
+    ) -> Self {
+        let mut ctx = Self::build(
+            game_state,
+            moved_cards,
+            selected_card_ids,
+            Self::resolve_self_player(game_state),
+        );
+        ctx.selected_names = selected_names;
+        ctx
     }
 
     /// Returns true if the effect has no condition, or if its condition passes.

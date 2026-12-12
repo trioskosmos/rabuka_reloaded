@@ -1748,9 +1748,11 @@ let player = gs.resolve_target_player(target);
 gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 }
                 self.selection.cards.clear();
+                self.selection.chosen_names.clear();
                 return Ok(moved);
             }
             self.selection.cards.clear();
+            self.selection.chosen_names.clear();
             return Ok(vec![]);
         }
 

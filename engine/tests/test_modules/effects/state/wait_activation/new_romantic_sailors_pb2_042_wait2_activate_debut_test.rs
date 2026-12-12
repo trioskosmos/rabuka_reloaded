@@ -143,6 +143,27 @@ fn setup_fire(
                     None => game.select_indices(&[]),
                 }
             }
+            Choice::SelectCard {
+                zone,
+                filtered_indices,
+                ..
+            } if zone == "looked_at" => {
+                // Yoshiko's activated Debut look (Q362: look scales per
+                // other GK member, the take stays 1): pick the seeded GK
+                // deck-top card by identity instead of blind first-N.
+                let pool = game.state.looked_at_cards.clone();
+                let pos = match &filtered_indices {
+                    Some(fi) => fi
+                        .iter()
+                        .position(|&li| pool.get(li) == Some(&gk_top))
+                        .expect("GK top among take options"),
+                    None => pool
+                        .iter()
+                        .position(|&c| c == gk_top)
+                        .expect("GK top in looked pool"),
+                };
+                game.select_indices(&[pos]);
+            }
             Choice::SelectCard { count, .. } => {
                 let picks: Vec<usize> = (0..count.max(1)).collect();
                 game.select_indices(&picks);

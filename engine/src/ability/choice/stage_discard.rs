@@ -856,6 +856,7 @@ gs.set_recently_moved_batch(moved.clone().into(), Some("under_member"));
                 ctx.target_player_id.as_deref(),
             )?;
             self.selection.cards.clear();
+            self.selection.chosen_names.clear();
             if self.in_flight.sub_choice_created {
                 self.store_pending_choice(gs);
             }

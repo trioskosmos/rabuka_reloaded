@@ -1324,3 +1324,36 @@ heart02 on the colourless need, so surplus = total − 3), Q356 (two 小鈴 cove
 other through the baton window; resolution-time condition recheck carries it) and
 Q357 (Izumi's redebut already tracks deployment) needed no engine change — pinned
 as printed with isolation/distractor legs.
+
+### QA batch Q359–Q363 — constituent name choice, tie-max look, purged reveals, fixed take (2026-12-12)
+
+16 new tests; two engine changes (full suite **5966 passed / 0 failed**).
+Q349–Q363
+are now all pinned (Q348 arrived in the scrape but stays outside the named queue):
+
+- **Q359 (REDESIGNED)** — name choice is constituent-level end to end.
+  `util::qualifying_constituent_names`/`expand_constituent_candidates`: a constituent
+  qualifies for a group when a single-name print of that character matches the
+  group; deck distinct-by-card-name selects expand their pool to one entry per
+  qualifying constituent (deduplicated by constituent, first instance as
+  representative) — the composite name is never offered. The deck-select answer
+  handler records the chosen constituent (`Selection::chosen_names`, occurrence-
+  indexed over duplicate pool positions), threaded through `ConditionContext` into
+  both name-match sites (`comparison.rs` previous_selected, `location.rs`
+  zone-count-by-selected-name). Choosing 渡辺曜 now matches a milled LL card, and
+  the LL representative pick cannot match a milled 鬼塚夏美 — the intersection-only
+  shortcut this replaces would have granted that. Pool remains deck-derived
+  (constituents of group-matching deck cards), preserving the certified idx591
+  option counts for single-name decks.
+- **Q362 (FIXED)** — `compound/sequential.rs`: removed the cycle134 take-count
+  scaling for single-node per-unit LookAndSelect. The look scales (2 per other
+  Guilty Kiss member); the take stays at the printed 1 — official ruling with 2
+  others is look 4, take 1. Corpus scan: Yoshiko's shape was the scaling block's
+  only reachable case (the idx462 two-step shape was already untouched). The
+  cycle134 Yoshiko leg and the pb2-042 sailors leg (blind first-N take picks)
+  were updated to take-by-identity under take=1.
+
+Q360 (tie max colour: printed-base max, never summed), Q361 (purged revealed
+cards leave the pool via `purge_revealed_snapshot`, the same primitive effect
+moves use) and Q363 (leg independence at the 11/14 boundaries; ≥2-member gate
+does not scale) needed no engine change — pinned as printed.

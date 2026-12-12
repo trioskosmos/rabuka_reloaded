@@ -2904,6 +2904,62 @@ pub fn dedupe_by_normalized_name<T: Copy>(
         .collect()
 }
 
+/// Constituent names of `card_id` that belong to `groups` (Q359):
+/// a constituent qualifies when some SINGLE-name print of that character
+/// matches one of the groups — multi-name cards match several groups
+/// through their series, so the instance alone cannot say which of its
+/// constituents the group owns (渡辺曜 is Aqours; her LL cardmates are
+/// not). Empty `groups` admits every constituent.
+pub fn qualifying_constituent_names(
+    db: &CardDatabase,
+    card_id: i16,
+    groups: &[String],
+) -> Vec<ArcStr> {
+    db.get_card_names(card_id)
+        .into_iter()
+        .filter(|name| {
+            groups.is_empty()
+                || db.cards.iter().enumerate().any(|(idx, slot)| {
+                    let Some(c) = slot else { return false };
+                    if c.name_key.as_ref() != *name {
+                        return false;
+                    }
+                    let Ok(cid) = i16::try_from(idx) else {
+                        return false;
+                    };
+                    groups
+                        .iter()
+                        .any(|g| card_matches_group_str(db, cid, Some(g)))
+                })
+        })
+        .map(ArcStr::from)
+        .collect()
+}
+
+/// Expand a name-choice candidate pool to constituent granularity
+/// (Q359): each candidate instance is emitted once per qualifying
+/// constituent name, deduplicated BY CONSTITUENT (first instance wins as
+/// the representative). Single-name cards pass through unchanged, so
+/// option counts for single-name decks are exactly as before; a
+/// multi-name card contributes one entry per group-owned constituent —
+/// never a composite-name entry.
+pub fn expand_constituent_candidates(
+    db: &CardDatabase,
+    candidates: &[i16],
+    groups: &[String],
+) -> Vec<i16> {
+    let mut seen = HashSet::<ArcStr>::default();
+    let mut out = Vec::new();
+    for &cid in candidates {
+        for name in qualifying_constituent_names(db, cid, groups) {
+            if seen.insert(name) {
+                out.push(cid);
+            }
+        }
+    }
+    out
+}
+
 /// Deduplicate by card name when `filter.distinct` is set.
 /// Returns indices into `cards`, deduplicated by card name.
 pub fn filter_distinct(

@@ -77,6 +77,7 @@ impl AbilityResolver {
                 // single-card `.first()` this replaced happened to mask by taking the
                 // wrong one instead of all of them.
                 self.selection.cards.clear();
+                self.selection.chosen_names.clear();
                 for &cid in &candidates {
                     self.selection.cards.push(cid);
                 }

@@ -123,11 +123,53 @@ impl super::resolver::AbilityResolver {
                     // discard the named card before the mill step runs.
                     let target = target_player_id.as_deref().unwrap_or("self");
                     let player = gs.resolve_target_player(target);
-                    for &i in &mapped {
+                    let name_groups: Vec<String> =
+                        ctx.group.iter().cloned().collect();
+                    for (ord, &i) in mapped.iter().enumerate() {
                         match player.main_deck.cards.get(i) {
                             Some(&cid) if validate_card(cid) => {
                                 if !self.selection.cards.contains(&cid) {
                                     self.selection.cards.push(cid);
+                                    // Q359: record WHICH constituent name
+                                    // this entry represents. Duplicate
+                                    // positions in filtered_indices are
+                                    // one entry per qualifying constituent;
+                                    // the occurrence index of this position
+                                    // among the entries up to the answer
+                                    // ordinal selects the constituent.
+                                    // Occurrence is counted over the
+                                    // PROMPT entries before this answer's
+                                    // ordinal (indices[ord]), not over the
+                                    // answer list position: duplicate pool
+                                    // entries for one card are one per
+                                    // constituent, in order.
+                                    let occurrence = ctx
+                                        .filtered_indices
+                                        .as_ref()
+                                        .map(|fi| {
+                                            let prompt_ord =
+                                                indices.get(ord).copied().unwrap_or(ord);
+                                            fi[..prompt_ord.min(fi.len())]
+                                                .iter()
+                                                .filter(|&&p| p == i)
+                                                .count()
+                                        })
+                                        .unwrap_or(0);
+                                    let constituents =
+                                        crate::ability::util::qualifying_constituent_names(
+                                            &card_db,
+                                            cid,
+                                            &name_groups,
+                                        );
+                                    if let Some(name) = constituents.get(occurrence) {
+                                        log::debug!(
+                                            "[Q359] name pick constituent={} card={} occurrence={}",
+                                            name,
+                                            cid,
+                                            occurrence
+                                        );
+                                        self.selection.chosen_names.push(name.clone());
+                                    }
                                 }
                             }
                             other => log::debug!(
@@ -583,6 +625,7 @@ impl super::resolver::AbilityResolver {
                 self.selection.cards = selected_hand_ids.into();
             } else {
                 self.selection.cards.clear();
+                self.selection.chosen_names.clear();
             }
         }
         if ctx.allow_skip {
@@ -681,6 +724,7 @@ impl super::resolver::AbilityResolver {
             .map(|&i| i.usize_count())
             .collect();
         self.selection.cards.clear();
+        self.selection.chosen_names.clear();
         for &hp in &hand_positions {
             if !all_indices.contains(&hp) {
                 all_indices.push(hp);
@@ -710,6 +754,7 @@ impl super::resolver::AbilityResolver {
         }
         if revealed_card_ids.is_empty() && ctx.allow_skip && !effect_started {
             self.selection.cards.clear();
+            self.selection.chosen_names.clear();
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.mark_cost_paid();
                 entry.optional_cost_result = Some(false);
@@ -977,6 +1022,7 @@ gs.set_recently_moved_batch(valid_ids.into(), Some(Zone::SuccessLiveZone.to_str(
         let count = cost.count.unwrap_or(1).usize_count();
         if card_ids.is_empty() && cost.optional.unwrap_or(false) {
             self.selection.cards.clear();
+            self.selection.chosen_names.clear();
             if let Some(entry) = gs.ability_queue.current_entry_mut() {
                 entry.mark_cost_paid();
                 entry.optional_cost_result = Some(false);
