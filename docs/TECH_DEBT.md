@@ -781,3 +781,30 @@ that session's; left alone after dedupe.
   `resource.rs` halves (other session's file), P2 remaining corpus folds,
   P3 monolith extraction, P8 recertification (147 human re-reviews),
   T3 incremental, T6 mega-file splits (Wave-10 block sized/ready).
+- **2026-12-13, Batch D7 (post-D6 continuation: E3 arms complete, P2/P3 folds,
+  T6 splits ×7)**:
+  P2: member-with-energy + revealed/different-name/chosen-colour/included-heart
+  sequenced into the COR wrapper tail (each regen-hash-identical, sha256
+  `c0553fb3…`); `_CORPUS_FIXES` now 6 entries (wrapper + 5 card-specific named
+  passes kept by design). E3: all 8 `accumulate_constant_entry` arms extracted
+  (`accumulate_*_constant` helpers, verbatim bodies); the loop is now a pure
+  dispatcher. (One full run showed a single foreign llcg failure, proven
+  pre-existing by stash-baseline at HEAD `modifiers.rs`.) P3: validation
+  tables + `_validate_effect` (205 lines) and the semantic cluster (849 lines)
+  extracted line-identical (probe-verified vs HEAD) to `parser_validate.py`;
+  parser re-exports the pipeline entry points, extract/pipeline_report imports
+  unchanged. T6: ver109 mega-file retired into 10 split files; real_card suite
+  3,970→453 lines (edge_cases/you_onward/nico/distortion extractions);
+  position_change, energy-under Sayaka, live_each_time, card_ability and
+  parser_e2e tails extracted — every move line-identical probe-verified with a
+  green full suite after each batch (5977→5998 passed; growth is concurrent
+  foreign llcg tests). Sweep: inventory `--check` shows only the foreign
+  soft-guard + generated-doc diffs; remaining `#[allow(dead_code)]` sites are
+  documented kept-by-design (compat cfg shims, RAII guard fields, bins).
+  Still open (documented in the status table): E1 field consolidation (no safe
+  increment without migrating ~180 hits), E6 `resource.rs` halves (other
+  session's uncommitted file), P8 147 human recertifications, P3 handler/
+  cascade blocks (callback injection), T3 incremental, remaining >1,000-line
+  T6 files (erena, performance_snapshot_audit, fodder_only, wave11,
+  position_change_multi, parser_issues_e2e_part3). Suite at last batch: 5998
+  passed / 0 failed (full run).
