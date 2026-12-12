@@ -981,6 +981,31 @@ eligible candidate auto-recovers without a prompt, traced
 CardMoved Discard->Hand. Suite 5624/0; inventory llcg-WIP-free;
 certification 151/1097, pack 87/135.
 
+**Cycle 138 result (2026-12-12):** PBLS02 QA batch idx1050-1053
+certified — PBLS02 queue complete (587-610, 988, 1034-1053). Parser
+gaps fixed end-to-end (semantic regen diff limited to
+301/1050/1052/1053; 301 is a value-only correction masked by
+max=true, behaviour-identical): _restore_distinct_names_condition
+rewrites the degraded distinct-names leg to same-unit+distinct
+group condition (engine scores same-unit buckets by distinct
+printed names when distinct is set); stage-member activation
+clauses now synthesize the preceding select step +
+previous_selected (was source_card=None, fired nobody);
+per-unit-heart modify_required_hearts value now reads the explicit
+decrement numeral (default 1) instead of counting clause icons
+(1052 read −10 for 5 hearts; 301's value corrected under its max
+mask). Engine: empty-location hand_count/energy conditions route
+through get_count_for_condition's both-sum arms (Braveheart legs
+read a flat 0 through the zone switch). Behavioural tests: Hop
+Step trio draw/recover (distinct/same-name/no-trio); Braveheart
+both-sum legs (exact 12/15, each leg alone, 11/14 misses, stage
+gate); Travel DNA bottom-and-reduce (−5/−2 per-heart, decline,
+mixed-stage gate); Sailors wait-2 cost + score + activate Debut
+(Yoshiko look, Mari condition true/false, costed Debut pays its
+cost, skip/decline). Suite 5858/0; inventory regenerated
+(1142/1142 referenced); registry entries 1050-1053 [OK] (--check
+mass invalidation pre-existing).
+
 **Cycle 137 result (2026-12-12):** PBLS02 QA batch idx1045-1049
 certified. Test-only batch (no engine/parser change; all five
 diag-verified working as printed). Behavioural tests: You

@@ -226,11 +226,19 @@ impl<'a> ConditionContext<'a> {
         // bucket among the group-filtered stage members, not distinct
         // units and not the raw group total. Unitless members never
         // share a bucket (each is its own singleton).
+        //
+        // With distinct=card_name (「それらのメンバーの名前がそれぞれ
+        // 異なる場合」second leg of the same card), a bucket scores by
+        // its DISTINCT printed names instead of its size: three
+        // same-name prints of one unit are one name, not three.
         if condition.get_same_unit_name().unwrap_or(false) {
             let card_db = &self.game_state.card_database;
             let groups = condition.get_group_names().unwrap_or(&[]);
             let ct = condition.get_card_type().map(|c| c.as_str());
-            let mut buckets: Vec<(String, u8)> = Vec::new();
+            let distinct_names = condition
+                .get_distinct()
+                .is_some_and(|d| d.is_distinct());
+            let mut buckets: Vec<(String, Vec<i16>)> = Vec::new();
             for &cid in g_player.stage.stage.iter() {
                 if cid == -1 {
                     continue;
@@ -257,14 +265,31 @@ impl<'a> ConditionContext<'a> {
                     unit.to_string()
                 };
                 match buckets.iter_mut().find(|(k, _)| *k == key) {
-                    Some((_, n)) => *n += 1,
-                    None => buckets.push((key, 1)),
+                    Some((_, ids)) => ids.push(cid),
+                    None => buckets.push((key, vec![cid])),
                 }
             }
-            let best = buckets.iter().map(|(_, n)| *n).max().unwrap_or(0);
+            let best = buckets
+                .iter()
+                .map(|(_, ids)| {
+                    if distinct_names {
+                        let mut seen = crate::HashSet::<crate::core::types::ArcStr>::default();
+                        ids.iter()
+                            .filter(|&&cid| {
+                                card_db
+                                    .get_card(cid)
+                                    .is_some_and(|c| seen.insert(c.name_key.clone()))
+                            })
+                            .count()
+                    } else {
+                        ids.len()
+                    }
+                })
+                .max()
+                .unwrap_or(0);
             let target_count = condition.get_count().unwrap_or(1);
             let operator = condition.get_operator().or(Some(">="));
-            let verdict = compare_counts(operator, best, target_count);
+            let verdict = compare_counts(operator, u8::try_from(best).unwrap_or(u8::MAX), target_count);
             log::debug!(
                 "[GROUP_SAME_UNIT] target={} buckets={:?} best={} need={} op={:?} verdict={}",
                 g_target, buckets, best, target_count, operator, verdict

@@ -564,6 +564,25 @@ let actual = if condition.get_member_has_resource_under() == Some(true) {
                 count
             );
             n
+        } else if location.is_empty()
+            && matches!(
+                condition.get_resource_type(),
+                Some("hand_count") | Some("energy")
+            )
+        {
+            // Both-sum resource counts (「自分と相手の手札/エネルギーの
+            // 合計」PL!S-pb2-040-L) carry no zone: route through
+            // get_count_for_condition, which owns the hand_count/energy
+            // both-sum arms. The zone switch would read location ""
+            // as a flat 0.
+            let n = self.get_count_for_condition(condition);
+            log::debug!(
+                "[CARD_COUNT_RESOURCE] resource_type={:?} both_total={} target={}",
+                condition.get_resource_type(),
+                n,
+                target
+            );
+            n
         } else {
             self.resolve_zone_card_count(condition, location, hc, is_both, player, card_type, group_names)
         };

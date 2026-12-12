@@ -3719,6 +3719,74 @@
       ],
       "certified_at": "2026-12-12",
       "note": "PBLS02 QA cycle137: LiveSuccess two independent legs (Aqours live in reveals -> draw1; >=2 bladeless Aqours members -> +1 score) each isolated and negative-paired"
+    },
+    "1050": {
+      "card_no": "PL!S-pb2-039-L",
+      "trigger": "ライブ成功時",
+      "ir_hash": "6c53c42bf3965c0154736731dd0bc1555ad2853ca39671df290e234c3de93646",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/draw/flat/hop_step_warai_pb2_039_same_unit_draw_recover_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle138: LiveSuccess same-unit trio draw1 + distinct-names recover (parser restored degraded leg2 condition to same-unit+distinct group condition; engine scores buckets by distinct names)"
+    },
+    "1051": {
+      "card_no": "PL!S-pb2-040-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "8094a235d68c5aed8252c01260d7293590178040f14ae61db3bdff4cc98d706c",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/score/per_card/braveheart_pb2_040_both_totals_score_need_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle138: LiveStart CYaRon>=2 gate; hands>=12 and energy>=15 both-sum legs independent (+1 score/+1 heart02 need each), exact boundaries"
+    },
+    "1052": {
+      "card_no": "PL!S-pb2-041-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "a092f54d904a53a47319504e136c3af5a1829454963b030b947806262b9bab0f",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/cost_mod/required_hearts/travel_dna_pb2_041_bottom_azalea_heart04_reduce_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle138: LiveStart all-AZALEA gate, optional bottom cost<=20 AZALEA member, need heart04 -1 per placed heart04 (parser per-unit value fix; -5/-2/decline/mixed-stage)"
+    },
+    "1053": {
+      "card_no": "PL!S-pb2-042-L",
+      "trigger": "ライブ開始時",
+      "ir_hash": "d6ba48e649f2b5f1f9120b76f8db0efc4cf9535148f5896d27a1e721d0ceab35",
+      "engine": {},
+      "checks": [
+        "clause_trace",
+        "real_phase",
+        "boundary",
+        "distractor"
+      ],
+      "pinned_by": [
+        "engine/tests/test_modules/effects/state/wait_activation/new_romantic_sailors_pb2_042_wait2_activate_debut_test.rs"
+      ],
+      "certified_at": "2026-12-12",
+      "note": "PBLS02 QA cycle138: LiveStart optional wait-2-distinct-GK cost -> +1 score, may activate 1 GK Debut (parser synthesized stage select+previous_selected; costed Debut pays its cost, Mari condition-false fizzles, skip/decline negatives)"
     }
   }
 }

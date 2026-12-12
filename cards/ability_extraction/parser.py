@@ -10714,6 +10714,28 @@ def _try_ability_activation(text):
     cnt = extract_count(text)
     if cnt:
         result["count"] = cnt
+    # 「自分のステージにいる『G』のメンバーN人が持つ…能力を発動させる」
+    # (PL!S-pb2-042-L): the member whose ability fires is CHOSEN by this
+    # clause itself — no preceding select step exists to point at, and
+    # without one the engine fires nobody (source_card unset). Emit the
+    # idx150 shape: a stage select step feeding previous_selected.
+    if "source_card" not in result:
+        sm = re.search(r"ステージにいる(.+?)メンバー(\d+)人", target_raw)
+        if sm:
+            gm = re.search(r"『([^』]+)』", sm.group(1))
+            select_step = {
+                "text": f"自分のステージにいる{sm.group(1)}メンバー{sm.group(2)}人を選ぶ",
+                "source": "stage",
+                "count": as_int(sm.group(2)) or 1,
+                "card_type": "member_card",
+                "target": "self",
+                "action": "select",
+                "optional": True,
+            }
+            if gm:
+                select_step["group_names"] = [gm.group(1)]
+            result["source_card"] = "previous_selected"
+            return make_sequential({"text": text}, [select_step, result])
     return result
 
 
@@ -13308,14 +13330,23 @@ def _walk_extract_heart_colors(d, d_text, ctx_text):
     # For modify_required_hearts, set value = per-color count (not total).
     # The icon sequence {heart02×3, heart03×3, ...} means 3 per color, not 12 total.
     if d.get("action") == "modify_required_hearts" and "value" not in d:
-        search_val = d_text or ""
-        if not re.search(HEART_HAS_REF, search_val) and ctx_text:
-            search_val = ctx_text
-        target_colors = d.get("heart_colors", [])
-        color_counts = _count_heart_refs(search_val, target_colors or None)
-        per_color = _uniform_count(color_counts)
-        if per_color is not None:
-            d["value"] = per_color
+        if d.get("per_unit_heart_colors"):
+            # Per-unit shapes (「heart04 1つにつき…heart04を1減らす」):
+            # the decrement per unit is the numeral before 減らす/増やす
+            # (default 1), NOT the icon count — the unit clause repeats
+            # the same icon, so counting icons double-counts it
+            # (PL!S-pb2-041-L read −10 for 5 hearts).
+            m = re.search(r"(\d+)(?:つ)?(?:減らす|増やす)", d_text or "")
+            d["value"] = int(m.group(1)) if m else 1
+        else:
+            search_val = d_text or ""
+            if not re.search(HEART_HAS_REF, search_val) and ctx_text:
+                search_val = ctx_text
+            target_colors = d.get("heart_colors", [])
+            color_counts = _count_heart_refs(search_val, target_colors or None)
+            per_color = _uniform_count(color_counts)
+            if per_color is not None:
+                d["value"] = per_color
 
     # Detect possession pattern (を持つ) in gain_resource heart effects:
     # when the text says "member POSSESSING heartXX", the heart_colors
@@ -14134,6 +14165,50 @@ def _restore_chosen_heart_gain(node):
             break
 
 
+def _restore_distinct_names_condition(node):
+    """「それらのメンバーの名前がそれぞれ異なる場合」second-leg conditions.
+
+    The anaphoric clause (referring to the same-unit trio named by the
+    preceding leg) degraded to a bare ">=1 member on stage" count, so
+    the followup fired even for a same-name trio or with no trio at
+    all (PL!S-pb2-039-L leg 2). Rewrite it to the group_condition the
+    first leg uses, plus distinct=card_name: the largest same-unit
+    bucket must hold `count` DISTINCT printed names.
+    """
+    for current in iter_dict_nodes(node):
+        if current.get("action") != "sequential":
+            continue
+        actions = current.get("actions") or []
+        for idx, step in enumerate(actions):
+            cond = step.get("condition") if isinstance(step, dict) else None
+            if not isinstance(cond, dict):
+                continue
+            if "名前がそれぞれ異なる" not in str(cond.get("text", "")):
+                continue
+            trio_count = 3
+            for prev in actions[:idx]:
+                pc = prev.get("condition") if isinstance(prev, dict) else None
+                if isinstance(pc, dict) and pc.get("same_unit_name"):
+                    trio_count = pc.get("count", 3)
+                    break
+            groups = current.get("group_names") or step.get("group_names") or []
+            cond.clear()
+            cond.update(
+                {
+                    "type": "group_condition",
+                    "text": "それらのメンバーの名前がそれぞれ異なる場合",
+                    "group_names": groups,
+                    "target": "self",
+                    "location": "stage",
+                    "card_type": "member_card",
+                    "count": trio_count,
+                    "operator": ">=",
+                    "same_unit_name": True,
+                    "distinct": "card_name",
+                }
+            )
+
+
 def _canonicalize_dynamic_counts(node):
     """Replace raw dynamic_count references with engine-dispatchable tokens."""
     for current in iter_dict_nodes(node):
@@ -14745,6 +14820,7 @@ def _normalize_parsed_effect(effect, original_text=None):
     _mark_success_pile_difference(effect)
     _split_gain_ability_heart(effect)
     _restore_chosen_heart_gain(effect)
+    _restore_distinct_names_condition(effect)
     _canonicalize_dynamic_counts(effect)
     effect = _walk_split_mixed(effect)
     effect = _walk_split_look(effect)

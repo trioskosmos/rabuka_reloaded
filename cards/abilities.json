@@ -1,9 +1,9 @@
 {
   "schema": "extracted_abilities.v1",
-  "generated_at": "2026-12-12T11:15:06.264516",
+  "generated_at": "2026-12-12T12:16:11.031075",
   "generated_by": "cards/ability_extraction/extract_card_abilities.py",
   "source_file": "cards/cards.json",
-  "engine_commit": "943f8df3",
+  "engine_commit": "c62c751f",
   "parser_version": "1.0",
   "input_hash": null,
   "statistics": {
@@ -12785,7 +12785,7 @@
           "type": "group_condition"
         },
         "max_repeats": 3,
-        "value": 2,
+        "value": 1,
         "position": "center"
       }
     },
@@ -44358,12 +44358,18 @@
           {
             "text": "それらのメンバーの名前がそれぞれ異なる場合、さらに自分の控え室から『Aqours』のカードを1枚手札に加える",
             "condition": {
+              "type": "group_condition",
               "text": "それらのメンバーの名前がそれぞれ異なる場合",
+              "group_names": [
+                "Aqours"
+              ],
+              "target": "self",
+              "location": "stage",
               "card_type": "member_card",
-              "count": 1,
+              "count": 3,
               "operator": ">=",
-              "type": "card_count_condition",
-              "location": "stage"
+              "same_unit_name": true,
+              "distinct": "card_name"
             },
             "source": "discard",
             "destination": "hand",
@@ -44553,7 +44559,7 @@
               ],
               "per_unit_source": "previous_moved_cards",
               "card_type": "member_card",
-              "value": 2
+              "value": 1
             },
             "group_names": [
               "AZALEA"
@@ -44603,11 +44609,33 @@
           },
           {
             "text": "自分のステージにいる『Guilty Kiss』のメンバー1人が持つ{{toujyou.png|登場}}能力1つを発動させてもよい",
-            "action": "activate_ability",
-            "target_trigger": "登場",
-            "ability_text": "登場_ability",
-            "count": 1,
-            "optional": true,
+            "action": "sequential",
+            "actions": [
+              {
+                "text": "自分のステージにいる『Guilty Kiss』のメンバー1人を選ぶ",
+                "source": "stage",
+                "count": 1,
+                "card_type": "member_card",
+                "target": "self",
+                "action": "select",
+                "optional": true,
+                "group_names": [
+                  "Guilty Kiss"
+                ]
+              },
+              {
+                "text": "自分のステージにいる『Guilty Kiss』のメンバー1人が持つ{{toujyou.png|登場}}能力1つを発動させてもよい",
+                "action": "activate_ability",
+                "target_trigger": "登場",
+                "ability_text": "登場_ability",
+                "count": 1,
+                "source_card": "previous_selected",
+                "optional": true,
+                "group_names": [
+                  "Guilty Kiss"
+                ]
+              }
+            ],
             "group_names": [
               "Guilty Kiss"
             ]

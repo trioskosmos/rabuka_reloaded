@@ -1202,6 +1202,12 @@ impl AbilityResolver {
         cost_already_paid: bool,
         dbg: &mut AbDebug,
     ) -> Result<(), String> {
+        log::debug!(
+            "[PAY_COST] source={:?} already_paid={} has_cost={}",
+            gs.activating_card,
+            cost_already_paid,
+            ability.cost.is_some()
+        );
         if cost_already_paid {
             return Ok(());
         }
