@@ -529,8 +529,13 @@ that session's; left alone after dedupe.
   `ver109_bp08_wave10_test.rs` with its `setup()`/`FILLER`/`W10_TOMODACHI`/
   `W7_HASU_LIVE_3`/`W7_MUS_LIVE` dependencies duplicated; ver109 now 4,550
   lines (its orphaned `TurnEngine` import removed). Suite unchanged (5977).
-  Remaining mega-files: ver109 head sections, real_card_phase_walkthrough
-  (3,518 lines).
+  Same day: `real_card_phase_walkthrough_and_ability_suite_test.rs` tail
+  (lines 2930–EOF, 1,041 lines: energy-capacity/Umi/Dia/revealed-ownership/
+  choice-condition/Kanon/Hanamaru/Rise-Up-High/Kosuzu) extracted verbatim to
+  `real_card_phase_walkthrough_edge_cases_test.rs` (deps measured: only
+  `advance_to_live_card_set_p1`/`advance_to_live_start` from the head,
+  duplicated; no reverse deps). Source now 2,929 lines. Suite unchanged (5977).
+  Remaining mega-files: ver109 head sections (~4,550 lines in 35+ sections).
 
 ### T7. Reveal/yell state fabricated instead of driven
 
