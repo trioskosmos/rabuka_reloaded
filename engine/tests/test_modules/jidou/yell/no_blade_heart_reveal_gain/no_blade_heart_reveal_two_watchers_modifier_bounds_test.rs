@@ -51,7 +51,11 @@ fn yell_two_no_blade_heart_watchers_are_covered_by_the_real_yell_test() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let seen = game.drain_choices();
+    assert!(
+        seen.is_empty(),
+        "no yell occurred, so no prompt may remain pending, got {seen:?}"
+    );
     assert!(
         !game.state.yell_occurred,
         "a 0-score live card produces no yell, so this fixture cannot exercise \

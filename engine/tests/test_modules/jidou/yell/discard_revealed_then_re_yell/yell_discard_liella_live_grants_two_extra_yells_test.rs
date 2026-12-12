@@ -114,7 +114,11 @@ fn pb2_020_decline_discard_no_extra_yells() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let seen = game.drain_choices();
+    assert!(
+        seen.is_empty(),
+        "after the explicit decline nothing may remain pending, got {seen:?}"
+    );
 
     assert!(
         game.state.player1.hand.cards.contains(&live),

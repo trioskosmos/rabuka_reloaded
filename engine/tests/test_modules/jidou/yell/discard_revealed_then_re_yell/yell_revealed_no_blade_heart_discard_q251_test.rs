@@ -195,7 +195,11 @@ fn yell_revealed_optional_discard_decline_keeps_member_revealed_q251() {
     // Answer what cannot be declined, decline what can: a mandatory
     // prompt left parked mid-ability produces exactly the absence
     // the next assertion checks, so nothing fails.
-    game.drain_choices();
+    let seen = game.drain_choices();
+    assert!(
+        seen.is_empty(),
+        "after the explicit skip nothing may remain pending, got {seen:?}"
+    );
     assert!(
         game.state.revealed_cards.contains(&m1),
         "Card stays in revealed_cards after skip"

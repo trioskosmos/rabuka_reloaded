@@ -24,7 +24,11 @@ fn advance_into_live(game: &mut TestGame, live_card: &str) {
         // Answer what cannot be declined, decline what can: a mandatory
         // prompt left parked mid-ability produces exactly the absence
         // the next assertion checks, so nothing fails.
-        game.drain_choices();
+        let seen = game.drain_choices();
+        assert!(
+            seen.iter().all(|k| *k == "SelectAutoAbility" || *k == "SelectCard"),
+            "performance-entry drains may only meet auto-ability ordering or card picks, got {seen:?}"
+        );
     }
 }
 

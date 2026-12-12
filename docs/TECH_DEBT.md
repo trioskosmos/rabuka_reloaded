@@ -602,6 +602,20 @@ that session's; left alone after dedupe.
   over the shared dirty tree; one transient q298 failure mid-batch was
   the parallel session's in-flight E2 constant-count change, since fixed
   by them — verified isolated + full green).
+- **2026-12-12, Batch D4 (T1 yell-dir sample)**:
+  The eight bare `drain_choices()` sites under `jidou/yell/` now capture
+  and assert the drained prompt kinds (empty-after-decline sites assert
+  `seen.is_empty()`; performance-entry loops assert kinds ⊆
+  {SelectAutoAbility} or {SelectAutoAbility, SelectCard}, measured via a
+  temporary DIAG print run, since removed). Remaining ~500 generic
+  `drain_choices()` sites (T1) continue in later batches. Note: during
+  this batch the parallel session's E3/E4 extraction saves repeatedly
+  broke compilation mid-flight (util `per_unit`/`zones` module moves,
+  `modifiers.rs` brace imbalance at the `accumulate_constant_entry`
+  tail); one extra closer in that tail was removed from this session
+  (`modifiers.rs` left uncommitted for that session to land with their
+  extraction) and the tree was re-verified stable+green before commit.
+  Suite at commit: 5967 passed / 0 failed (full run over the shared tree).
 - **2026-12-12, Batch D4 (round-2 claims: E1/E2/E3/E4/E5/E6/E7/E10/E11
   remainders + P1/P2/P4/P5/P6/P11)**:
   P6: build.rs generates test modules into OUT_DIR (`#[path]` decls, inline-

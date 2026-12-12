@@ -87,7 +87,11 @@ fn q107_dia_skip_discard_no_followup() {
     );
     game.select_indices(&[]);
     // Answer what cannot be declined, decline what can.
-    game.drain_choices();
+    let seen = game.drain_choices();
+    assert!(
+        seen.is_empty(),
+        "after the explicit decline nothing may remain pending, got {seen:?}"
+    );
 
     assert!(
         !game.state.re_yell_occurred,

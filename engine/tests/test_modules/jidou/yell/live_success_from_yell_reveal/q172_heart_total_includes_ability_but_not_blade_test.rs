@@ -106,7 +106,11 @@ fn advance_into_performance(game: &mut TestGame, live: i16) {
     game.set_live_card(live);
     for _ in 0..3 {
         game.pass();
-        game.drain_choices();
+        let seen = game.drain_choices();
+        assert!(
+            seen.iter().all(|k| *k == "SelectAutoAbility" || *k == "SelectCard"),
+            "performance-entry drains may only meet auto-ability ordering or card picks, got {seen:?}"
+        );
     }
 }
 
@@ -193,7 +197,11 @@ fn q172_blade_hearts_are_not_included_in_the_heart_total() {
     while game.pending_choice_type().as_deref() == Some("SelectCard") {
         game.select_indices(&[0]);
     }
-    game.drain_choices();
+    let seen = game.drain_choices();
+    assert!(
+        seen.iter().all(|k| *k == "SelectAutoAbility" || *k == "SelectCard"),
+        "post-payment drain may only meet auto-ability ordering or card picks, got {seen:?}"
+    );
 
     let printed = game.db.get_card(live).and_then(|c| c.score).expect("score");
     assert_eq!(

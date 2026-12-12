@@ -25,7 +25,11 @@ fn advance_into_live(game: &mut TestGame, live_card: &str) {
     game.set_live_card(live);
     for _ in 0..3 {
         game.pass();
-        game.drain_choices();
+        let seen = game.drain_choices();
+        assert!(
+            seen.iter().all(|k| *k == "SelectAutoAbility"),
+            "performance-entry drains may only meet auto-ability ordering prompts, got {seen:?}"
+        );
     }
 }
 
