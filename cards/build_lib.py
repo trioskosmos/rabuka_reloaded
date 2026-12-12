@@ -177,7 +177,7 @@ def write_generation_manifest(
                     print(f"  manifest: preserved '{k}' from the previous manifest")
 
     man_path.write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
     )
 
 

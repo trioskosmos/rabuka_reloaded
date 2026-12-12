@@ -420,7 +420,7 @@ def main():
 
     code = generate_decoder(ability_effect_fields, compound_fields, filter_fields)
 
-    with open(OUT_RS, "w", encoding="utf-8") as f:
+    with open(OUT_RS, "w", encoding="utf-8", newline="\n") as f:
         f.write(code)
 
     print(f"\nGenerated: {OUT_RS} ({len(code)} bytes)")

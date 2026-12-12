@@ -145,7 +145,9 @@ def load_registry():
 
 def write_registry(reg):
     REGISTRY.write_text(
-        json.dumps(reg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        json.dumps(reg, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
 
 

@@ -410,6 +410,7 @@ def _residual_main() -> None:
             )
             + "\n",
             encoding="utf-8",
+            newline="\n",
         )
         print(f"Residual baseline written: {len(keys)} reviewed pairs")
         return

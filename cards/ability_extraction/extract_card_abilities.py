@@ -576,7 +576,10 @@ def main():
     print("Clause linter: 0 printed-clause/IR mismatches; 0 new residual qualifiers.")
 
     if not args.validate_only:
-        with open(output_file, "w", encoding="utf-8") as f:
+        # newline="\n" (P12): without it, Windows text mode rewrites every
+        # \n json.dump emits to CRLF; gitattributes normalizes on commit, but
+        # the working file then differs byte-for-byte from the committed one.
+        with open(output_file, "w", encoding="utf-8", newline="\n") as f:
             json.dump(result, f, ensure_ascii=False, indent=2)
 
         print(f"Output written to {output_file}")
@@ -590,7 +593,7 @@ def main():
 
     current = _count_issues(semantic_issues, group_filter_issues)
     if args.update_baseline:
-        with open(baseline_file, "w", encoding="utf-8") as f:
+        with open(baseline_file, "w", encoding="utf-8", newline="\n") as f:
             json.dump(current, f, indent=2, sort_keys=True)
             f.write("\n")
         print(f"Baseline written to {baseline_file}")

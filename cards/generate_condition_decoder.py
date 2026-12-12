@@ -372,7 +372,7 @@ def main():
     lines.append("")
 
     code = "\n".join(lines)
-    with open(OUT_RS, "w", encoding="utf-8") as f:
+    with open(OUT_RS, "w", encoding="utf-8", newline="\n") as f:
         f.write(code)
     print(f"\nGenerated: {OUT_RS} ({len(code)} bytes)")
 
